@@ -45,7 +45,7 @@ fn leave(
         .as_deref()
         .ok_or(("leave_start_required", "leave_start_date"))?;
     let start = match parse_import_date_checked(raw) {
-        Ok(start) if hire.is_none_or(|hire| start >= hire) => start,
+        Ok(start) if hire.is_none_or(|h| start >= h) => start,
         Err(DateParseError::TwoDigitYear) => return Err(("two_digit_year", "leave_start_date")),
         _ => return Err(("invalid_date", "leave_start_date")),
     };
@@ -93,12 +93,12 @@ pub(super) fn new_status(
     decisions: &Decisions,
 ) -> Result<(&'static str, Option<SetupLeave>), Refusal> {
     const CONFLICT: Refusal = ("status_conflict", "employment_status");
-    if let (Some(hire), Some(exit)) = (hire, exit)
-        && exit < hire
+    if let (Some(h), Some(e)) = (hire, exit)
+        && e < h
     {
         return Err(("invalid_date", "exit_date"));
     }
-    let future = hire.is_some_and(|hire| hire > facts.today);
+    let future = hire.is_some_and(|h| h > facts.today);
     let status = match (status_of(row, decisions)?, exit) {
         // A former employee is a closed period: it cannot end without a start.
         (None | Some("EXITED"), Some(_)) if hire.is_none() => {

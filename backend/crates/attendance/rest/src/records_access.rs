@@ -11,6 +11,32 @@ pub(crate) fn unavailable(_: impl std::fmt::Display) -> ScheduleStoreError {
     ScheduleStoreError::Corrupt("attendance read access")
 }
 
+pub(crate) fn target_node(
+    org: OrgId,
+    target: BoardReadTarget,
+) -> Result<NodeRef, ScheduleStoreError> {
+    Ok(match target {
+        BoardReadTarget::Scope(level, id) => NodeRef {
+            kind: match level {
+                Level::LegalEntity => NodeKind::LegalEntity,
+                Level::Workplace => NodeKind::Workplace,
+                Level::Department => NodeKind::Department,
+                _ => return Err(ScheduleStoreError::Forbidden),
+            },
+            id,
+        },
+        BoardReadTarget::Person { workplace } => NodeRef {
+            // Keep the board's workplace boundary until all attendance surfaces move together.
+            kind: if workplace.is_some() {
+                NodeKind::Workplace
+            } else {
+                NodeKind::Tenant
+            },
+            id: workplace.unwrap_or(*org.as_uuid()),
+        },
+    })
+}
+
 pub(crate) fn access_for(
     facts: DecisionFacts,
     org: OrgId,
@@ -18,7 +44,7 @@ pub(crate) fn access_for(
 ) -> Result<BoardReadAccess, ScheduleStoreError> {
     let action = feature.as_str();
     let mut admitted = false;
-    for kind in [NodeKind::Tenant, NodeKind::Workplace] {
+    for kind in [NodeKind::Tenant, NodeKind::LegalEntity, NodeKind::Workplace] {
         admitted |= !facts
             .visible(action, kind, "id", 1)
             .map_err(unavailable)?
@@ -28,25 +54,7 @@ pub(crate) fn access_for(
         return Err(ScheduleStoreError::Forbidden);
     }
     Ok(Box::new(move |target| {
-        let node = match target {
-            BoardReadTarget::Scope(level, id) => NodeRef {
-                kind: match level {
-                    Level::Workplace => NodeKind::Workplace,
-                    Level::Department => NodeKind::Department,
-                    _ => return Err(ScheduleStoreError::Forbidden),
-                },
-                id,
-            },
-            BoardReadTarget::Person { workplace } => NodeRef {
-                // Keep the board's workplace boundary until all attendance surfaces move together.
-                kind: if workplace.is_some() {
-                    NodeKind::Workplace
-                } else {
-                    NodeKind::Tenant
-                },
-                id: workplace.unwrap_or(*org.as_uuid()),
-            },
-        };
+        let node = target_node(org, target)?;
         facts.authorize(action, node).map_err(unavailable)
     }))
 }
@@ -72,3 +80,59 @@ macro_rules! load {
     }};
 }
 pub(crate) use load;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn target_node_maps_entity_scope_and_keeps_person_reads_confined_to_workplace_or_tenant() {
+        let org = OrgId::one();
+        let entity_id = Uuid::new_v4();
+        let wp_id = Uuid::new_v4();
+        let dept_id = Uuid::new_v4();
+
+        assert_eq!(
+            target_node(org, BoardReadTarget::Scope(Level::LegalEntity, entity_id)).unwrap(),
+            NodeRef {
+                kind: NodeKind::LegalEntity,
+                id: entity_id,
+            }
+        );
+        assert_eq!(
+            target_node(org, BoardReadTarget::Scope(Level::Workplace, wp_id)).unwrap(),
+            NodeRef {
+                kind: NodeKind::Workplace,
+                id: wp_id,
+            }
+        );
+        assert_eq!(
+            target_node(org, BoardReadTarget::Scope(Level::Department, dept_id)).unwrap(),
+            NodeRef {
+                kind: NodeKind::Department,
+                id: dept_id,
+            }
+        );
+        assert_eq!(
+            target_node(
+                org,
+                BoardReadTarget::Person {
+                    workplace: Some(wp_id)
+                }
+            )
+            .unwrap(),
+            NodeRef {
+                kind: NodeKind::Workplace,
+                id: wp_id,
+            }
+        );
+        assert_eq!(
+            target_node(org, BoardReadTarget::Person { workplace: None }).unwrap(),
+            NodeRef {
+                kind: NodeKind::Tenant,
+                id: *org.as_uuid(),
+            }
+        );
+    }
+}

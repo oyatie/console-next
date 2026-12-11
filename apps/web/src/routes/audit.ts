@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createRoute, lazyRouteComponent, notFound } from "@tanstack/react-router";
+import { released, releaseTogglesRead } from "../lib/release-toggles";
 import { app, screen, str } from "./app";
 import { readRequirement, evidenceVaultAccess, integrityFindingsAccess, locationLedgerAccess, recordLifecycleAccess, restrictedAuditAccess } from "./route-reads";
 
@@ -46,6 +47,10 @@ const findings = createRoute({
   getParentRoute: () => app,
   path: "/audit/findings",
   staticData: { access: integrityFindingsAccess, floorplan: "P-03", pattern: "worklist" },
+  beforeLoad: async () => {
+    await releaseTogglesRead;
+    if (!released("integrity-findings")) throw notFound();
+  },
   component: lazyRouteComponent(screen(() => import("../features/audit/ui/findings")), "Findings"),
 });
 

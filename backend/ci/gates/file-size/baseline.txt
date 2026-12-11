@@ -2,7 +2,7 @@
 # Shrink-only: regenerate with `cargo run -p console-gate-file-size -- --write-baseline`.
 app/src/cedar_parity.rs	313
 app/src/collaboration.rs	1269
-app/src/hr.rs	2891
+app/src/hr.rs	2890
 app/src/hr/attendance_import_resolve.rs	328
 app/src/objects.rs	2007
 app/src/office.rs	885
@@ -32,7 +32,7 @@ app/tests/logistics_pilot_story.rs	593
 app/tests/m2_real_engine_drive.rs	479
 app/tests/maintenance_chain_api.rs	983
 app/tests/mobile_api.rs	357
-app/tests/notif_routing_api.rs	362
+app/tests/notif_routing_api.rs	360
 app/tests/object_graph_api.rs	740
 app/tests/object_links_api.rs	593
 app/tests/object_ontology_api.rs	537
@@ -67,11 +67,11 @@ ci/gates/pii-no-logs/src/lib.rs	399
 ci/gates/tenant-isolation/src/lib.rs	779
 ci/gates/writer-ownership/src/lib.rs	748
 ci/gates/writer-ownership/tests/gate_detects_violation.rs	2104
-crates/attendance/adapter-postgres/src/lib.rs	979
+crates/attendance/adapter-postgres/src/lib.rs	978
 crates/attendance/adapter-postgres/tests/cancel_substitution.rs	895
 crates/attendance/adapter-postgres/tests/concurrency.rs	403
-crates/attendance/application/src/lib.rs	394
-crates/attendance/rest/src/lib.rs	1104
+crates/attendance/application/src/lib.rs	373
+crates/attendance/rest/src/lib.rs	1091
 crates/benefit/adapter-postgres/src/lib.rs	1251
 crates/benefit/domain/src/lib.rs	307
 crates/benefit/rest/src/lib.rs	471
@@ -119,7 +119,6 @@ crates/financial/rest/src/lib.rs	1503
 crates/governance/adapter-postgres/src/lib.rs	762
 crates/governance/adapter-postgres/tests/approvals_create_as_runtime_role.rs	535
 crates/governance/adapter-postgres/tests/governance_rls_as_runtime_role.rs	781
-crates/governance/rest/src/lib.rs	355
 crates/identity/adapter-postgres/tests/subject_authz_versions_freshness_rls.rs	430
 crates/identity/application/src/org.rs	371
 crates/identity/rest/tests/authentication_locking.rs	862
@@ -133,10 +132,9 @@ crates/inventory/adapter-postgres/tests/consume_idempotency_concurrency.rs	861
 crates/inventory/application/src/lib.rs	406
 crates/inventory/domain/src/lib.rs	409
 crates/inventory/rest/src/lib.rs	795
-crates/leave/adapter-postgres/src/lib.rs	1574
+crates/leave/adapter-postgres/src/lib.rs	1079
 crates/leave/adapter-postgres/tests/leave_migration_expand_contract.rs	1743
 crates/leave/adapter-postgres/tests/leave_rls_surfaces_as_runtime_role.rs	2678
-crates/leave/application/src/lib.rs	306
 crates/leave/domain/src/lib.rs	562
 crates/leave/rest/src/lib.rs	775
 crates/leave/rest/tests/leave_http_personas.rs	426
@@ -151,7 +149,7 @@ crates/notices/rest/tests/api.rs	500
 crates/notifications/adapter-postgres/src/lib.rs	826
 crates/notifications/adapter-postgres/tests/notifications_rls_surfaces_as_runtime_role.rs	1005
 crates/notifications/rest/src/lib.rs	370
-crates/notifications/rest/tests/api.rs	545
+crates/notifications/rest/tests/api.rs	543
 crates/ontology/adapter-postgres/src/instances.rs	1590
 crates/ontology/adapter-postgres/src/lib.rs	1072
 crates/ontology/adapter-postgres/src/seed.rs	1134
@@ -206,7 +204,7 @@ crates/platform/auth/tests/credential_identity.rs	425
 crates/platform/auth/tests/jwt_es256.rs	485
 crates/platform/auth/tests/session_locking.rs	411
 crates/platform/auth/tests/webauthn_contention.rs	953
-crates/platform/authz-rest/src/lib.rs	435
+crates/platform/authz-rest/src/lib.rs	339
 crates/platform/authz-rest/src/store.rs	726
 crates/platform/authz/src/cedar_pbac/visible.rs	319
 crates/platform/authz/tests/cedar_pbac_readiness_cases.rs	499
@@ -224,7 +222,6 @@ crates/platform/db/tests/personal_data_classification.rs	4411
 crates/platform/db/tests/rls_isolation.rs	441
 crates/platform/db/tests/rls_rollout_isolation.rs	351
 crates/platform/erasure-ledger/tests/erasure_ledger_as_runtime_role.rs	858
-crates/platform/excel/src/lib.rs	497
 crates/platform/jobs/src/lib.rs	1468
 crates/platform/jobs/src/soak.rs	742
 crates/platform/jobs/tests/apalis_schema_contract.rs	957

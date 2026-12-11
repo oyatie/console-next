@@ -8,9 +8,8 @@ use std::io::Cursor;
 
 use calamine::{DataRef, DataType, Reader, Xlsx};
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
-use console_hr_domain::import::guard::zip::check_dimensions;
-use console_hr_domain::import::guard::{CellBudget, WorkbookCaps, codes};
-use console_hr_domain::import::workbook::check_workbook_signature;
+use console_platform_excel::guard::zip::{check_dimensions, open_xlsx_checked};
+use console_platform_excel::guard::{CellBudget, WorkbookCaps, check_workbook_signature, codes};
 use http::StatusCode;
 use unicode_normalization::UnicodeNormalization;
 
@@ -120,7 +119,7 @@ pub fn read_workbook(bytes: &[u8], caps: &WorkbookCaps) -> Result<Vec<GridSheet>
         };
         refused(code, message)
     })?;
-    let mut book = Xlsx::new(Cursor::new(bytes))
+    let mut book = open_xlsx_checked(bytes, caps)
         .map_err(|_| refused("workbook", "the workbook could not be read"))?;
     let mut budget = CellBudget::new(*caps);
     let names = book.sheet_names().clone();

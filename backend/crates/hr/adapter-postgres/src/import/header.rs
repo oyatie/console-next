@@ -43,7 +43,7 @@ pub fn employee_import_column(
 /// it — 422 `workbook_protected` for a password/DRM container, 422
 /// `workbook_not_xlsx` otherwise.
 pub fn check_employee_workbook(bytes: &[u8]) -> Result<(), HrError> {
-    console_hr_domain::import::workbook::check_workbook_signature(bytes).map_err(|code| HrError {
+    console_platform_excel::guard::check_workbook_signature(bytes).map_err(|code| HrError {
         errors: None,
         status: http::StatusCode::UNPROCESSABLE_ENTITY,
         code,

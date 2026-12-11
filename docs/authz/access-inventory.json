@@ -29,7 +29,7 @@
       "model": "BranchScope",
       "file": "backend/app/src/audit_api.rs",
       "kind": "reference",
-      "count": 9
+      "count": 4
     },
     {
       "model": "BranchScope",
@@ -89,7 +89,7 @@
       "model": "BranchScope",
       "file": "backend/crates/attendance/adapter-postgres/src/lib.rs",
       "kind": "reference",
-      "count": 8
+      "count": 3
     },
     {
       "model": "BranchScope",
@@ -1020,12 +1020,6 @@
       "file": "backend/crates/comms/rest/src/lib.rs",
       "kind": "reference",
       "count": 2
-    },
-    {
-      "model": "matrix",
-      "file": "backend/crates/compliance/integrity/src/rest.rs",
-      "kind": "reference",
-      "count": 4
     },
     {
       "model": "matrix",

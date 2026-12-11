@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- employee_id
+- items
+- can_edit
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  items:
+    type: array
+    items:
+      $ref: '#/components/schemas/EmployeeRosterFieldValue'
+  can_edit:
+    type: boolean

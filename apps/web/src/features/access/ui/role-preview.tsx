@@ -1,4 +1,5 @@
 import { t } from "@console/i18n";
+import { useReleasedToggles } from "../../../lib/release-toggles";
 import { effective, liveLevels, sellable, type Chosen, type Level, type Routed } from "../domain/grid";
 import type { AccessCatalogDomain } from "../api";
 import { domainHelp, domainText } from "../present";
@@ -14,7 +15,8 @@ const verbs = (levels: readonly Level[]) => levels.map((l, i) => t(i === levels.
  * opens the grid still knows the role. Built from the same grid the save sends.
  */
 export function RolePreview({ domains, grid, routed }: { domains: readonly AccessCatalogDomain[]; grid: Chosen; routed: Routed }) {
-  const offered = domains.filter((d) => sellable(d, routed));
+  const releases = useReleasedToggles();
+  const offered = domains.filter((d) => sellable(d, routed, releases));
   const can = offered.filter((d) => grid[d.domain]?.length);
   const cannot = offered.filter((d) => !grid[d.domain]?.length);
   // Only where an export exists today (governance-04): the rest never had one to miss.

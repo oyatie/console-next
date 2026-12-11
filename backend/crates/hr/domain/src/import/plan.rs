@@ -180,8 +180,8 @@ pub struct NewPerson {
     pub probation_end_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id_type: Option<String>,
-    /// Non-blocking data-health flags of the planned person (`missing_hire_date`).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// Non-blocking data-health / review flags carried by this planned row (e.g. `missing_hire_date`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub data_health_flags: Vec<&'static str>,
 }
 

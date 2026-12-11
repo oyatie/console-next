@@ -60,3 +60,14 @@ POST /api/v1/location-consent/withdraw the response property `branch_id` became 
 # Keep this exact line; other properties and endpoints remain errors. Remove
 # when no supported released baseline declares the property non-nullable.
 POST /api/v1/employees/import/{run_id}/dry-run the response property `rows/items/new_person/hire_date` became nullable for the status `200`
+
+# Reviewed OpenAPI drift correction: PromotionRequest and RefusalRequest in
+# backend/crates/leave/rest/src/lib.rs already required `track` and
+# `leave_period_end` (and never accepted `unused_days`) on the released server;
+# LeavePromotionRequest.yaml and LeaveRefusalRequest.yaml were out of sync with
+# the compiled handlers. Keep these four exact lines together; remove once the
+# released baseline publishes the corrected schemas.
+POST /api/v1/leave/promotions added the new required request property `leave_period_end`
+POST /api/v1/leave/promotions added the new required request property `track`
+POST /api/v1/leave/refusal-notices added the new required request property `leave_period_end`
+POST /api/v1/leave/refusal-notices added the new required request property `track`

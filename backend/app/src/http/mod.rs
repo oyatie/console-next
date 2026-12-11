@@ -7,6 +7,7 @@ pub(crate) mod metrics;
 pub(crate) mod ops;
 pub(crate) mod overload;
 pub(crate) mod redact;
+pub(crate) mod release_gate;
 pub(crate) mod release_toggles;
 pub(crate) mod security_headers;
 pub(crate) mod status;

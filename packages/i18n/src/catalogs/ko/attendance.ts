@@ -1,9 +1,13 @@
+import { koAttendanceEnterprise } from "../attendance-enterprise/ko";
+import { koAttendanceLeave } from "../attendance-leave/ko";
 import { koAttendanceRefusals } from "../attendance-refusals/ko";
 // Korean copy for `attendance.` ids: the 근태 page, its chain strip, first run and the shared enum words.
 // Rules: the header of ../ko.ts and packages/i18n/GUIDE.md; words per docs/design/copy-conventions.md.
 import type { enAttendance } from "../en/attendance";
 import { koOvertimeDecisions } from "../attendance-decisions/ko";
 export const koAttendance: Record<keyof typeof enAttendance, string> = {
+  ...koAttendanceEnterprise,
+  ...koAttendanceLeave,
   ...koOvertimeDecisions,
   ...koAttendanceRefusals,
   "attendance.period.label": "기간 이동",
@@ -169,6 +173,10 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.monthConsole.status.scopeSummary": "{people, number}명 · {days, number}일",
   "attendance.monthConsole.status.selected": "선택 · {name} {code} · 인정 {recognised}",
   "attendance.monthConsole.status.issues": "확인 필요 {count, number}건",
+  "attendance.scope.entityOption": "법인 · {name} · {count, number}명",
+  "attendance.scope.entitiesLabel": "법인별 요약",
+  "attendance.scope.allEntities": "전체 법인 · {count, number}명",
+  "attendance.scope.entityCount": "법인 {count, number}곳",
   "attendance.dayConsole.filter.label": "일별 필터",
   "attendance.dayConsole.mode.label": "표시 방식",
   "attendance.dayConsole.print": "출근부 인쇄",
@@ -283,27 +291,4 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.import.status.FAILED": "실패",
   "attendance.import.applyPartialAction": "정상 {ready, number}건 반영 (오류 {errors, number}건 제외)",
   "attendance.import.downloadSkippedCsv": "오류 행 CSV 내려받기 ({count, number}건)",
-  "attendance.tab.leave": "연차 관리",
-  "attendance.leave.title": "연차 관리",
-  "attendance.leave.statEmployees": "대상 인원",
-  "attendance.leave.statGrant": "총 부여 일수",
-  "attendance.leave.statUsed": "총 사용 일수",
-  "attendance.leave.statLeft": "잔여 일수",
-  "attendance.leave.filterAll": "전체",
-  "attendance.leave.filterPromote": "촉진 대상",
-  "attendance.leave.searchPlaceholder": "이름 · 부서 검색",
-  "attendance.leave.colName": "이름", "attendance.leave.colTeam": "소속",
-  "attendance.leave.colGrant": "부여", "attendance.leave.colUsed": "사용",
-  "attendance.leave.colLeft": "잔여", "attendance.leave.colStatus": "구분",
-  "attendance.leave.tone.ok": "정상", "attendance.leave.tone.promote": "촉진 대상",
-  "attendance.leave.tone.low": "잔여 적음", "attendance.leave.days": "{days, number}일",
-  "attendance.leave.emptyTitle": "조회된 연차 내역이 없습니다",
-  "attendance.leave.paneTitle": "연차 사용 촉진 · 노무수령 거부 통지",
-  "attendance.leave.branchLabel": "사업장",
-  "attendance.leave.promoteRound1": "1차 사용 촉진 통지",
-  "attendance.leave.promoteRound2": "2차 시기 지정 통지",
-  "attendance.leave.refusalNotice": "노무수령 거부 통지",
-  "attendance.leave.sentPromotion": "{name}에게 {round, number}차 연차 사용 촉진 통지를 발송했습니다",
-  "attendance.leave.sentRefusal": "{name}에게 노무수령 거부 통지를 발송했습니다",
-  "attendance.leave.selectAccountHint": "사업장과 연결된 직원 계정이 확인되면 통지를 발송할 수 있습니다.",
 };

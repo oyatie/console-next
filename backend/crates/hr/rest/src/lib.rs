@@ -5,6 +5,8 @@
 // --- lane: R2 shared ---
 mod error;
 pub use error::HrApiError;
+mod openapi;
+pub use openapi::OPENAPI_FRAGMENT;
 
 // --- lane: EMP-RECORD ---
 pub mod record;

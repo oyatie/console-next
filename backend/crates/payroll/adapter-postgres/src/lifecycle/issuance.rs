@@ -43,6 +43,7 @@ pub struct IssuanceLine {
 #[derive(Debug, Clone)]
 pub struct RunHead {
     pub id: Uuid,
+    pub org_id: Uuid,
     pub pay_group_id: Option<Uuid>,
     pub attribution_month: Option<String>,
     pub period_start: Date,
@@ -51,7 +52,9 @@ pub struct RunHead {
     pub pay_date: Option<Date>,
     pub source_label: String,
     pub status: String,
+    pub created_by: Option<Uuid>,
     pub submitted_by: Option<Uuid>,
+    pub close_receipt: Option<Value>,
     pub legal_basis: Value,
 }
 
@@ -60,12 +63,12 @@ pub(super) async fn run_head(
     run_id: Uuid,
     for_update: bool,
 ) -> Result<Option<RunHead>, LifecycleError> {
-    let sql_locked = "SELECT id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
+    let sql_locked = "SELECT id, org_id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
          period_start, period_end, variable_period_end, pay_date, source_label, status, \
-         submitted_by, legal_basis FROM payroll_draft_runs WHERE id = $1 FOR UPDATE";
-    let sql_plain = "SELECT id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
+         created_by, submitted_by, close_receipt, legal_basis FROM payroll_draft_runs WHERE id = $1 FOR UPDATE";
+    let sql_plain = "SELECT id, org_id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
          period_start, period_end, variable_period_end, pay_date, source_label, status, \
-         submitted_by, legal_basis FROM payroll_draft_runs WHERE id = $1";
+         created_by, submitted_by, close_receipt, legal_basis FROM payroll_draft_runs WHERE id = $1";
     let row = sqlx::query(if for_update { sql_locked } else { sql_plain })
         .bind(run_id)
         .fetch_optional(tx.as_mut())
@@ -73,6 +76,7 @@ pub(super) async fn run_head(
     row.map(|row| {
         Ok(RunHead {
             id: row.try_get("id")?,
+            org_id: row.try_get("org_id")?,
             pay_group_id: row.try_get("pay_group_id")?,
             attribution_month: row.try_get("attribution_month")?,
             period_start: row.try_get("period_start")?,
@@ -81,7 +85,9 @@ pub(super) async fn run_head(
             pay_date: row.try_get("pay_date")?,
             source_label: row.try_get("source_label")?,
             status: row.try_get("status")?,
+            created_by: row.try_get("created_by")?,
             submitted_by: row.try_get("submitted_by")?,
+            close_receipt: row.try_get("close_receipt")?,
             legal_basis: row.try_get("legal_basis")?,
         })
     })

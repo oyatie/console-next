@@ -99,15 +99,11 @@ pub fn holds_reason_code_manage(principal: &Principal) -> Result<(), KernelError
     }
 }
 
-/// Authorizes reason-code management through Cedar `reason_code_manage`.
+/// Authorizes reason-code management and tenant-wide usage stats through Cedar `reason_code_manage`.
 pub fn authorize_manage(
     principal: &Principal,
     domain: Option<ReasonDomain>,
 ) -> Result<(), KernelError> {
-    let Some(domain) = domain else {
-        return Err(KernelError::forbidden("reason code stats are not enabled"));
-    };
-
     let holds_res = holds_reason_code_manage(principal);
     match &holds_res {
         Err(err) if !principal.is_tenant_ops && err.code == Some("scope_tenant_wide_only") => {
@@ -117,17 +113,23 @@ pub fn authorize_manage(
     }
     let holds = holds_res.is_ok();
 
-    if !domain.tenant_extensible() {
-        return Err(KernelError::forbidden(
-            "governance reason domains are closed to tenant customization",
-        )
-        .with_code("reason_domain_closed")
-        .with_field("domain"));
-    }
+    let domain_extensible = match domain {
+        Some(domain) => {
+            if !domain.tenant_extensible() {
+                return Err(KernelError::forbidden(
+                    "governance reason domains are closed to tenant customization",
+                )
+                .with_code("reason_domain_closed")
+                .with_field("domain"));
+            }
+            true
+        }
+        None => true,
+    };
 
     let cedar_facts = Facts::new()
         .bool("actor_holds_permission", holds)
-        .bool("domain_tenant_extensible", domain.tenant_extensible());
+        .bool("domain_tenant_extensible", domain_extensible);
     let resource = AuthorizationResource::org_wide(principal.org_id, "reason_code");
     enforce_action(principal, Feature::ReasonCodeManage, resource, &cedar_facts)
 }

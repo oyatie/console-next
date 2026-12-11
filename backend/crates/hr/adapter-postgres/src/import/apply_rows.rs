@@ -19,6 +19,9 @@ fn metadata(person: &NewPerson, source: &StoredEmployeeImportRow) -> Value {
     if person.migrated_former {
         metadata.insert("migrated_former_employee".into(), json!(true));
     }
+    if person.hire_date.is_none() {
+        metadata.insert("missing_hire_date".into(), json!(true));
+    }
     if let Some(name) = &person.unresolved_org_unit {
         metadata.insert("unresolved_org_unit".into(), json!(name));
     }

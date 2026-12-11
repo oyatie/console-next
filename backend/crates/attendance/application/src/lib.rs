@@ -16,37 +16,15 @@ pub use week52::{Week52Limits, Week52Read, Week52Tone, validate_week52_start, we
 pub mod calendar;
 mod inputs;
 pub mod overtime;
+pub mod punch_import;
 pub mod records;
 pub mod records_read;
 pub mod schedule;
-pub use inputs::{CallerScope, validate_idempotency_key, validate_text};
+pub use inputs::{CallerScope, ListSubstitutions, validate_idempotency_key, validate_text};
 pub use self_service::{
     ListOwnExceptions, OwnAttendanceExceptionPage, OwnAttendanceExceptionRead,
     OwnExceptionResolutionRead, OwnWeek52Read, ReadOwnWeek52, SelfAttendanceScope,
 };
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ListSubstitutions {
-    pub range: AttendanceDateRange,
-    pub branch_id: Option<Uuid>,
-    pub limit: i64,
-    pub offset: i64,
-}
-impl ListSubstitutions {
-    pub fn new(
-        range: AttendanceDateRange,
-        branch_id: Option<Uuid>,
-        limit: Option<i64>,
-        offset: Option<i64>,
-    ) -> Self {
-        Self {
-            range,
-            branch_id,
-            limit: limit.unwrap_or(50).clamp(1, 200),
-            offset: offset.unwrap_or(0).clamp(0, 1_000_000),
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListExceptions {

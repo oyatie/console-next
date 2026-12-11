@@ -24,6 +24,7 @@ console-attendance-domain = { path = "../crates/attendance/domain" }
 console-hr-domain = { path = "../crates/hr/domain" }
 console-compliance-domain = { path = "../crates/compliance/domain" }
 console-entity-domain = { path = "../crates/entity/domain" }
+console-platform-excel = { path = "../crates/platform/excel", default-features = false }
 console-platform-preconditions = { path = "../crates/platform/preconditions" }
 
 # The workspace's [patch] does not reach a separate root: repeat the calamine one.

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- id
+- item_id
+- author_id
+- body
+- created_at
+properties:
+  id:
+    $ref: '#/components/schemas/Uuid'
+  item_id:
+    type: string
+  author_id:
+    $ref: '#/components/schemas/Uuid'
+  author_name:
+    type: string
+  body:
+    type: string
+  created_at:
+    type: string
+    format: date-time
+  redacted_at:
+    type: string
+    format: date-time

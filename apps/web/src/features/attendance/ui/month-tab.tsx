@@ -46,7 +46,8 @@ export function MonthTab() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const month = search.month ?? todayKst().slice(0, 7);
-  const gridRead = monthGridPages(month, search.wp, search.unit);
+  const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
+  const gridRead = monthGridPages(month, search.wp, search.unit, entityId);
   // A month a command changed since it was read (a schedule just assigned) is drawn once re-read, not swapped under
   // input; stepped onto, the month on screen stays until then.
   const grid = useFreshOnArrival(useInfiniteQuery({ ...gridRead, placeholderData: keepPreviousData }), gridRead, true);
@@ -62,7 +63,7 @@ export function MonthTab() {
   const workPatternSummary = firstPage?.work_pattern_summary ?? null;
   const serverSummary = firstPage?.summary;
   const monthState = useMemo(() => pageState(rows.map((r) => r.month_state)), [rows]);
-  const store = useDrafts(`${shown}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
+  const store = useDrafts(`${shown}:${entityId ?? ""}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
   const online = useOnline();
   const narrow = useNarrow();
   // Keep hook indices 0..5 stable for unit-test mocks.
@@ -119,6 +120,17 @@ export function MonthTab() {
       recognisedMinutes: serverSummary.recognised_minutes,
       outsideMinutes: serverSummary.outside_minutes,
       unapprovedMinutes: serverSummary.unapproved_minutes,
+      ...(serverSummary.scheduled_minutes !== undefined
+        ? {
+            hasPlannedVsActual: true,
+            scheduledMinutes: serverSummary.scheduled_minutes,
+            actualWorkedMinutes: serverSummary.recognised_minutes,
+            overtimeMinutes: serverSummary.overtime_minutes ?? local.overtimeMinutes,
+            nightMinutes: serverSummary.night_minutes ?? local.nightMinutes,
+            holidayMinutes: serverSummary.holiday_minutes ?? local.holidayMinutes,
+            varianceMinutes: serverSummary.variance_minutes ?? local.varianceMinutes,
+          }
+        : {}),
       blockingCount: serverSummary.blocking_count,
       decisionCount: serverSummary.decision_count,
       overtimePeopleCount: serverSummary.overtime_people_count,
@@ -158,8 +170,16 @@ export function MonthTab() {
     </>
   );
 
-  const emptyBlock = search.wp || search.unit ? (
-    <EmptyState title={t("attendanceRecords.empty.filteredTitle")} reason={t("attendanceRecords.empty.filteredReason")} actions={<Button onClick={() => go({ wp: undefined, unit: undefined })}>{t("attendanceRecords.empty.clear")}</Button>} />
+  const emptyBlock = search.wp || search.unit || entityId ? (
+    <EmptyState
+      title={t("attendanceRecords.empty.filteredTitle")}
+      reason={t("attendanceRecords.empty.filteredReason")}
+      actions={
+        <Button onClick={() => go({ wp: undefined, unit: undefined, ...(entityId ? { kind: undefined, id: undefined } : {}) })}>
+          {t("attendanceRecords.empty.clear")}
+        </Button>
+      }
+    />
   ) : (
     <EmptyState title={t("attendanceRecords.empty.title")} reason={t("attendanceRecords.empty.reason")} actions={<Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>{t("attendanceRecords.empty.toSchedule")}</Link>} />
   );
@@ -203,6 +223,7 @@ export function MonthTab() {
       grid={grid}
       month={month}
       wp={search.wp}
+      entityId={entityId}
       empty={empty}
       rows={rows}
       filteredRows={filteredRows}

@@ -45,6 +45,14 @@ async fn notifications_are_recipient_scoped_over_http_as_runtime_role(pool: PgPo
     let user_b = UserId::new();
     seed_user(&pool, user_a, "ADMIN", branch).await;
     seed_user(&pool, user_b, "ADMIN", branch).await;
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
+         VALUES ($1, 'notifications', true, 'test-notifications') ON CONFLICT DO NOTHING",
+    )
+    .bind(OrgId::one().as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
     let notif_a = seed_notification(&pool, user_a).await;
     let notif_b = seed_notification(&pool, user_b).await;
 
@@ -177,6 +185,7 @@ fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_a
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
+        ("CONSOLE_RELEASE_TOGGLES", "notification-center".to_owned()),
     ])?;
     AppState::new(config, DatabaseDependency::Postgres(pool))
 }

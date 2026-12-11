@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button-base";
 import { Chip } from "../../../ui/chip";
 import { DateField } from "../../../ui/date/date-field";
@@ -28,6 +30,7 @@ import { AttendanceTabNav } from "./attendance-head";
 import { ImportApplySection, ImportHistorySection } from "./import-console-sections";
 import s from "./attendance-console.module.css";
 
+const PunchImportSheet = lazy(() => chunk(import("./punch-import-sheet")).then((m) => ({ default: m.PunchImportSheet })));
 const ACCEPT: readonly Accept[] = [
   { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ext: ".xlsx" },
   { mime: "text/csv", ext: ".csv" },
@@ -36,6 +39,7 @@ const MAX_BYTES = 16 * 1024 * 1024;
 type KpiFilter = "all" | "error" | "duplicate" | "missing" | "ambiguous";
 
 export function ImportConsoleView() {
+  const punchImportEnabled = useReleaseToggle("attendance-punch-import");
   const today = todayKst();
   const summary = useQuery(attendanceImportSummaryQuery());
   const [file, setFile] = useState<File | null>(null);
@@ -45,6 +49,7 @@ export function ImportConsoleView() {
   const [dryRun, setDryRun] = useState<AttendanceImportDryRun | null>(null);
   const [kpiFilter, setKpiFilter] = useState<KpiFilter>("all");
   const [ack, setAck] = useState<string[]>([]);
+  const [punchOpen, setPunchOpen] = useState(false);
   const [applied, setApplied] = useState<{
     inserted: number;
     skipped: number;
@@ -137,7 +142,19 @@ export function ImportConsoleView() {
       head={{
         title: t("attendance.import.title"),
         titleId: "attendance-import-title",
+        actions: punchImportEnabled && !denied ? (
+          <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setPunchOpen(true)}>
+            {t("attendance.punchImport.openButton")}
+          </Button>
+        ) : undefined,
       }}
+      overlays={
+        punchImportEnabled && punchOpen ? (
+          <Suspense fallback={null}>
+            <PunchImportSheet onClose={() => setPunchOpen(false)} />
+          </Suspense>
+        ) : undefined
+      }
       notes={
         applied ? (
           <Receipt state="recorded" message={t("attendance.import.appliedReceipt", { inserted: applied.inserted, skipped: applied.skipped })} />

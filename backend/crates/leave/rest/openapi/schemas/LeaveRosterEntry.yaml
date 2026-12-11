@@ -30,3 +30,15 @@ properties:
     type: string
     description: Bar color / promotion bucket — one of ok, promote, low.
     enum: [ok, promote, low]
+  target_user_id:
+    type:
+    - string
+    - 'null'
+    format: uuid
+    description: Linked active user account id for statutory inbox delivery, when linked.
+  branch_id:
+    type:
+    - string
+    - 'null'
+    format: uuid
+    description: Authoritative branch id for statutory notice delivery, when assigned.

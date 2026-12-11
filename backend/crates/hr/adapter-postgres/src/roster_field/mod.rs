@@ -23,7 +23,13 @@ use crate::lifecycle::title_reason::coded;
 use crate::{HrError, HrService};
 
 mod rules;
+pub mod values;
+pub mod values_rules;
 pub use rules::{RosterFieldChoice, RosterFieldChoiceInput};
+pub use values_rules::{
+    EmployeeRosterFieldValue, EmployeeRosterFieldValuesResponse, PutEmployeeRosterFieldValue,
+    PutEmployeeRosterFieldsRequest,
+};
 
 /// Active fields per tenant; a retired field frees its place.
 pub const ACTIVE_LIMIT: i64 = 30;

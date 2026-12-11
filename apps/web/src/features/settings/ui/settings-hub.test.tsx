@@ -56,7 +56,7 @@ test("settingsHostedLinks gates access and audit destinations on server grants a
   expect(settingsHostedLinks(routes, ops, { modules: [{ key: "access", ready: false, unblock: null }] }).map(l => l.to)).toEqual(["/audit"]);
   expect(settingsHostedLinks(routes, accessOnly).map(l => l.to)).toEqual(["/access"]);
   expect(settingsHostedLinks(routes, none, { supportApproval: true, evidenceVault: true, findings: true, consents: true }).map(l => l.to))
-    .toEqual(["/audit/support-access", "/audit/evidence", "/audit/findings", "/audit/location-consents"]);
+    .toEqual(["/audit/support-access", "/audit/evidence", "/audit/location-consents"]);
 });
 
 test("SettingsHubView renders hosted governance cards and navigation links", async () => {

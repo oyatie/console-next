@@ -85,7 +85,7 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   const workplaceBound = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));
   await panel(admin).getByRole("radiogroup", { name: /A고객사 현장/ }).getByText("사업장이 아닌 고객 현장입니다").click();
   expect((await workplaceBound).status()).toBe(200);
-  // The form's own words (정규직, 계약직) read exactly; these spellings are matched by name and confirmed once.
+  // The form's own words read exactly; these other accepted spellings are matched by name and confirmed once.
   for (const [type, meant] of [["상용직", "정규직"], ["기간제", "계약직"]] as const) {
     await openItem(admin, type);
     const typeBound = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));

@@ -1,11 +1,12 @@
 //! REST API for the integrity / anomaly dashboard.
 //!
 //! Routes:
-//!   GET  /api/v1/integrity/findings         — list findings (requires IntegrityFindingsRead)
-//!   POST /api/v1/integrity/findings/{id}/triage — triage (requires IntegrityFindingTriage)
+//!   GET  /api/v1/integrity/findings            — list findings (requires `integrity::view`)
+//!   POST /api/v1/integrity/findings/{id}/triage — triage (requires `integrity::approve`)
 //!
-//! Both routes require EXECUTIVE or SUPER_ADMIN. An ADMIN must NOT see findings
-//! about themselves — enforcement is at the feature-matrix level (ADMIN = Deny).
+//! Access is granted via Cedar `integrity` domain/level tags (scoped by branch or
+//! tenant-wide), gated by `TenantModule::Integrity` enrollment/opt-out. Reviewers
+//! never see or triage findings about themselves.
 
 use axum::Json;
 use axum::Router;
@@ -13,9 +14,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use console_kernel_core::{ErrorKind, KernelError, TraceContext};
+use console_kernel_core::{BranchAudience, ErrorKind, KernelError, TraceContext};
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize_capability};
+use console_platform_authz::{Feature, Principal, feature_branches};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -60,7 +61,9 @@ pub fn router(state: IntegrityRestState) -> Router {
         .route(INTEGRITY_FINDINGS_PATH, get(list_findings))
         .route(INTEGRITY_FINDING_TRIAGE_PATH_TEMPLATE, post(triage_finding))
         .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
+    console_platform_request_context::with_request_context(router, verifier, pool).layer(
+        axum::Extension(console_platform_request_context::tenant_module::TenantModule::Integrity),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -81,11 +84,11 @@ async fn list_findings(
     Query(query): Query<FindingsQuery>,
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize_integrity_read(&principal).map_err(RestError::from_kernel)?;
+    let audience = authorize_integrity_read(&principal).map_err(RestError::from_kernel)?;
 
     let findings = state
         .store
-        .list_findings(query.status.as_deref())
+        .list_findings(query.status.as_deref(), &audience, principal.user_id)
         .await
         .map_err(RestError::from_store)?;
 
@@ -106,7 +109,7 @@ async fn triage_finding(
     Json(body): Json<TriageRequest>,
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize_integrity_triage(&principal).map_err(RestError::from_kernel)?;
+    let audience = authorize_integrity_triage(&principal).map_err(RestError::from_kernel)?;
 
     let new_status = parse_triage_target(&body.status)?;
     validate_triage_memo(new_status, &body.memo).map_err(RestError::from_kernel)?;
@@ -122,7 +125,7 @@ async fn triage_finding(
 
     let finding = state
         .store
-        .triage_finding(command)
+        .triage_finding(command, &audience)
         .await
         .map_err(RestError::from_store)?;
 
@@ -144,16 +147,14 @@ fn parse_triage_target(raw: &str) -> Result<TriageTarget, RestError> {
 // Authorization helpers
 // ---------------------------------------------------------------------------
 
-/// `governance_findings` (migration 0050) has no `branch_id` column, so these are
-/// capability decisions. NOT `authorize_org_wide`: both features are
-/// `[D,D,D,D,A,A]` (EXECUTIVE + SUPER_ADMIN), and a branch-scoped EXECUTIVE holds
-/// them today — org-wide routing would newly deny that principal.
-pub fn authorize_integrity_read(principal: &Principal) -> Result<(), KernelError> {
-    authorize_capability(principal, Action::new(Feature::IntegrityFindingsRead))
+/// Resolve the caller's admitted branch audience for reading integrity findings.
+pub fn authorize_integrity_read(principal: &Principal) -> Result<BranchAudience, KernelError> {
+    feature_branches(principal, &[Feature::IntegrityFindingsRead])
 }
 
-pub fn authorize_integrity_triage(principal: &Principal) -> Result<(), KernelError> {
-    authorize_capability(principal, Action::new(Feature::IntegrityFindingTriage))
+/// Resolve the caller's admitted branch audience for triaging integrity findings.
+pub fn authorize_integrity_triage(principal: &Principal) -> Result<BranchAudience, KernelError> {
+    feature_branches(principal, &[Feature::IntegrityFindingTriage])
 }
 
 // ---------------------------------------------------------------------------

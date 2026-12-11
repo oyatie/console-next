@@ -287,9 +287,7 @@ draw the same surface for hand-written markup:
 
 | Token | Read by |
 | --- | --- |
-| `--access-split-block` | `border-block-start` |
-| `--access-split-inline` | `border-inline-start` |
-| `--border` | `border`, `border-bottom` |
+| `--border` | `border` |
 | `--radius-lg` | `border-radius` |
 | `--shadow` | `box-shadow` |
 | `--space-3` | `gap` |

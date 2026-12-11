@@ -248,4 +248,10 @@ export const koAudit: Record<keyof typeof enAudit, string> = {
   "audit.log.action.employee.export": "직원 명부 내보내기",
   "audit.log.action.privacy.request.decide": "개인정보 권리 요구 결정",
   "audit.log.action.attendance.close.confirm": "근태 월 마감 확정",
+  "audit.log.action.audit.export": "감사 기록 내보내기",
+  "audit.log.export.csv": "CSV 내보내기",
+  "audit.log.export.jsonl": "JSONL 내보내기",
+  "audit.log.export.nextBatch": "다음 묶음 내보내기",
+  "audit.log.export.done": "감사 기록 {count, number}건을 내보냈습니다",
+  "audit.log.export.moreAvailable": "감사 기록 {count, number}건 내보냄 · 다음 커서로 이어서 내려받을 수 있습니다",
 };

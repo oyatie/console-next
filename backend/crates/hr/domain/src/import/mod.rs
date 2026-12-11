@@ -24,7 +24,6 @@ mod detect_candidates;
 pub mod detect_values;
 pub mod form;
 pub mod grid;
-pub mod guard;
 pub mod normalize;
 pub mod numbering;
 mod plan_identity;

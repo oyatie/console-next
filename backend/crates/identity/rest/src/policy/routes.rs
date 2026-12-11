@@ -1,5 +1,5 @@
 use crate::cedar_shadow::authorize_org_manage_observed;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::metrics::policy_branch_scope_label;
 use crate::metrics::record_policy_studio_operation;
@@ -14,11 +14,12 @@ use crate::policy::templates::policy_role_templates;
 use crate::policy::templates::system_policy_roles;
 use crate::state::IdentityRestState;
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::Query;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use console_platform_authz::Feature;
+use console_platform_authz::{Feature, Principal};
 
 // ---------------------------------------------------------------------------
 // Policy Studio handlers (G016-P0)
@@ -26,9 +27,10 @@ use console_platform_authz::Feature;
 
 pub(crate) async fn list_policy_features(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     let catalog = policy_feature_catalog();
     record_policy_studio_operation("list_features", "success");
@@ -46,9 +48,10 @@ pub(crate) async fn list_policy_features(
 
 pub(crate) async fn list_policy_roles(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     let custom_roles = state
         .store
@@ -86,9 +89,10 @@ pub(crate) async fn list_policy_roles(
 
 pub(crate) async fn list_policy_role_templates(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     let templates = policy_role_templates();
     record_policy_studio_operation("list_templates", "success");
@@ -106,10 +110,11 @@ pub(crate) async fn list_policy_role_templates(
 
 pub(crate) async fn list_policy_audit_events(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(query): Query<PolicyAuditEventsQuery>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     let limit = normalize_policy_audit_limit(query.limit)?;
     let events = state

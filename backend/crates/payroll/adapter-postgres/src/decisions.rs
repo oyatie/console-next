@@ -89,6 +89,7 @@ pub async fn decide_with_verification_in_tx(
             .bind(reason)
             .execute(tx.as_mut())
             .await?;
+            crate::decisions_self_approval::record_if_self_prepared(tx, &run, actor).await;
         }
         "REJECT" => {
             if reason.is_none_or(|r| r.trim().is_empty()) {

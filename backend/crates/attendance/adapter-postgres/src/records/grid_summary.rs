@@ -109,10 +109,27 @@ pub(super) fn summarize_month_grid(
     MonthGridSummary {
         scheduled_days,
         weekday_holidays: i64::try_from(weekday_holiday_dates.len()).unwrap_or(0),
+        scheduled_minutes: rows
+            .iter()
+            .map(|r| i64::from(r.totals.planned_minutes))
+            .sum(),
         recognised_minutes: rows.iter().map(|r| i64::from(r.totals.recognised)).sum(),
+        variance_minutes: rows
+            .iter()
+            .map(|r| i64::from(r.totals.variance_minutes))
+            .sum(),
         outside_minutes: rows
             .iter()
             .map(|r| i64::from(r.totals.outside_scheduled))
+            .sum(),
+        overtime_minutes: rows
+            .iter()
+            .map(|r| i64::from(r.totals.overtime_minutes))
+            .sum(),
+        night_minutes: rows.iter().map(|r| i64::from(r.totals.night_minutes)).sum(),
+        holiday_minutes: rows
+            .iter()
+            .map(|r| i64::from(r.totals.holiday_minutes))
             .sum(),
         unapproved_minutes: rows.iter().map(|r| i64::from(r.totals.unrecognised)).sum(),
         blocking_count: rows.iter().map(|r| r.totals.blocking).sum(),

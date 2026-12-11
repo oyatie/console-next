@@ -4525,6 +4525,44 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorBody'}
+  /api/v1/attendance/batches/import:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [attendance]
+      operationId: importAttendancePunchBatch
+      summary: Parse CSV or XLSX punch rows into an IMPORT/DEVICE_FILE batch with integer-minute KST precision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, minLength: 16, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttendancePunchBatchImportRequest' }
+      responses:
+        '200': { description: Dry-run preview, idempotent replay, refused commit, or no-op report, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
+        '201': { description: Punch batch imported, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Uploaded punch file exceeds the 8 MiB limit.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: { type: string }
+                      message: { type: string }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/batches/{batch_id}/undo:
     post:
       tags: [attendance]
@@ -4651,6 +4689,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
+        - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: unit_id, in: query, required: false, description: open this department group (all its rows), schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: issues_only, in: query, required: false, schema: { type: boolean } }
@@ -4900,6 +4939,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: month, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+        - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: unit_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: cursor, in: query, required: false, schema: { type: string } }
@@ -5330,6 +5370,114 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '503':
           description: JWT verification is not configured, or the database is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/audit/export:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "audit:export", "scope": "tenant"}
+      tags:
+        - audit
+      operationId: exportAuditLog
+      summary: Cursor-paginated SIEM export of audit log records (JSONL or CSV)
+      description: Exports the tenant's masked append-only audit records, across every branch, in JSONL or RFC 4180 CSV
+        format with keyset cursor pagination (X-Next-Cursor) and filter preservation. Requires tenant-wide Audit Export
+        authority (narrower grants receive 403 scope_tenant_wide_only) and records an audit.export event with row count,
+        distinct subjects, and payload SHA-256 hash in the same transaction.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - jsonl
+          - csv
+          default: jsonl
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 1000
+          default: 500
+      - name: cursor
+        in: query
+        required: false
+        description: Opaque keyset cursor returned in X-Next-Cursor from the previous page.
+        schema:
+          type: string
+      - name: target_type
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: target_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: actor
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: trace_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Timestamp'
+      - name: to
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Timestamp'
+      responses:
+        '200':
+          description: Exported audit log slice in JSONL or CSV format.
+          headers:
+            X-Export-Count:
+              description: Number of audit rows included in this response.
+              schema:
+                type: integer
+            X-Next-Cursor:
+              description: Opaque cursor to fetch the next page when more rows match the filter.
+              schema:
+                type: string
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Forbidden (`scope_tenant_wide_only`, `audit.export.support_forbidden`, `audit.export.identity_mismatch`, or `audit.export.forbidden`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid format, limit, cursor, or timestamp range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: Database is not configured for audit access.
           content:
             application/json:
               schema:
@@ -9066,6 +9214,13 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Optional YYYY-MM-DD effective date to project employment status, placement, and assignment as of that date.
       - name: company
         in: query
         required: false
@@ -9109,6 +9264,18 @@ paths:
         schema:
           type: boolean
         description: True selects people employed today without a live department (including site-only placement); false selects the complement.
+      - name: in_probation
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: True selects employees in an active, unconfirmed probation window (probation_end_date >= today); false selects the complement.
+      - name: address_missing
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: True selects employees without a recorded statutory register address; false selects those with an address.
       - name: org_unit_id
         in: query
         required: false
@@ -9145,6 +9312,32 @@ paths:
             - UNKNOWN
         description: One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every status,
           EXITED included. PRE_HIRE is a pending hire (a future hire date, ONBOARD scheduled).
+      - name: employment_type
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - REGULAR
+            - CONTRACT
+            - PART_TIME
+            - INTERN
+            - DAILY
+            - EXECUTIVE
+            - DISPATCHED_IN
+            - OUTSOURCED_ON_SITE
+            - FREELANCE
+        description: One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+      - name: chosung
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial.
       - name: employee_number
         in: query
         required: false
@@ -9488,6 +9681,13 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Optional YYYY-MM-DD effective date to export directory state as of that date.
       - name: company
         in: query
         required: false
@@ -9622,7 +9822,11 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '422':
-          $ref: '#/components/responses/ValidationError'
+          description: Validation error (`validation`, `export_purpose_required`, or `hr.export.register_as_of_unsupported` when `layout=register` is combined with `as_of`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/employees/facets:
     get:
       tags:
@@ -9634,6 +9838,13 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Optional YYYY-MM-DD effective date to compute roster counts as of that date.
       - name: company
         in: query
         required: false
@@ -9678,6 +9889,20 @@ paths:
           type: boolean
         description: true selects employed people without a live department; false selects all other records. Review
           counts ignore this filter, while total and the other facet groups apply it.
+      - name: in_probation
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true selects employees in an active, unconfirmed probation window; false selects all other records. Review
+          counts ignore this filter, while total and the other facet groups apply it.
+      - name: address_missing
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true selects employees without a recorded statutory register address; false selects all other records. Review
+          counts ignore this filter, while total and the other facet groups apply it.
       - name: org_unit_id
         in: query
         required: false
@@ -9709,6 +9934,32 @@ paths:
             enum: [ACTIVE, ON_LEAVE, EXITED, UNKNOWN]
         description: One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every
           status, EXITED included.
+      - name: employment_type
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - REGULAR
+            - CONTRACT
+            - PART_TIME
+            - INTERN
+            - DAILY
+            - EXECUTIVE
+            - DISPATCHED_IN
+            - OUTSOURCED_ON_SITE
+            - FREELANCE
+        description: One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+      - name: chosung
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial.
       - name: employee_number
         in: query
         required: false
@@ -10439,6 +10690,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/employees/lifecycle-events/bulk:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"action": "bulk_appointment", "scope": "tenant"}
+      tags:
+        - employees
+      operationId: listBulkLifecycleBatches
+      summary: List bulk employee lifecycle appointment batches
+      description: Keyset-paginated list of bulk lifecycle event batches with per-status counts and void eligibility. Requires tenant-wide bulk_appointment authority.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Bulk lifecycle batch page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkLifecycleBatchPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       x-console-authz: {"action": "bulk_appointment", "scope": "tenant"}
       tags:
@@ -11329,6 +11617,53 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/{id}/corrections:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - employees
+      operationId: listEmployeeCorrections
+      summary: Field-level correction ledger for an employee (audited read)
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Field-level correction ledger entries, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeCorrectionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid cursor or limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/employees/{id}/employee-number:
     post:
       tags:
@@ -13094,6 +13429,79 @@ paths:
           description: reveal_rate_limited — retry after the rolling one-hour window.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/employees/{id}/roster-fields:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - employees
+      operationId: getEmployeeRosterFields
+      summary: Read persisted custom roster field values for one employee
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Custom roster field definitions paired with the employee's stored values.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeRosterFieldValuesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - employees
+      operationId: putEmployeeRosterFields
+      summary: Upsert or clear custom roster field values for one employee
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutEmployeeRosterFieldsRequest'
+      responses:
+        '200':
+          description: Updated custom roster field values for the employee.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeRosterFieldValuesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Attempted to assign a value to a retired custom field or inactive choice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Value failed definition type validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/employees/{id}/rrn:
     get:
       tags:
@@ -19198,7 +19606,7 @@ paths:
         notice into the target's personal inbox and records the push. The engine AP-
         run binds once the annual-leave-promotion submittable definition exists; until then the
         push carries `ap_submission: pending_engine_definition`. Idempotent per
-        (target, round).
+        (target, round, track, leave_period_end).
       security:
       - bearerAuth: []
       requestBody:
@@ -19218,6 +19626,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Conflict (`leave.promotion.period_slot_occupied`) when this round slot is already recorded for a different leave period.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           description: Invalid round (§61 allows 1 or 2).
           content:
@@ -19234,7 +19648,7 @@ paths:
         Requires `employee_directory_manage` in the target `branch_id`. Delivers
         a receipt-gated refusal-to-accept-work notice into the target's personal inbox and records
         the push. Same engine-binding semantics as promotions. Idempotent per
-        target.
+        (target, track, leave_period_end).
       security:
       - bearerAuth: []
       requestBody:
@@ -19254,6 +19668,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Conflict (`leave.promotion.period_slot_occupied`) when the refusal or prerequisite promotion slot is already recorded for a different leave period.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/leave/requests:
     get:
       tags:
@@ -21726,6 +22146,125 @@ paths:
                         occurred_at:
                           type: string
                           format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/me/action-inbox/items/{id}/comments:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - me
+      operationId: listActionInboxItemComments
+      summary: List append-only comments on an action inbox item
+      description: Returns comments on an item resolved through the caller's own action inbox access scope.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Comments on the inbox item, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionInboxCommentsPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - me
+      operationId: createActionInboxItemComment
+      summary: Append a comment to an action inbox item
+      description: Records an append-only comment on an item resolved through the caller's own action inbox access scope.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: Optional idempotency key deduplicating comment submission retries.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActionInboxCommentRequest'
+      responses:
+        '200':
+          description: Existing comment returned on idempotent replay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionInboxComment'
+        '201':
+          description: Comment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionInboxComment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/me/action-inbox/items/{id}/comments/{comment_id}:
+    delete:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - me
+      operationId: redactActionInboxItemComment
+      summary: Redact an authored comment on an action inbox item
+      description: Replaces the comment body with a redaction marker and stamps redacted_at for a comment authored by the caller.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
+        schema:
+          type: string
+      - name: comment_id
+        in: path
+        required: true
+        description: The comment identifier to redact.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Comment redacted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionInboxComment'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -24337,6 +24876,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/onboarding/steps/{key}/owner:
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - onboarding
+      operationId: setSetupStepOwner
+      summary: Assign or clear the persisted owner account for a setup step
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - entity
+          - workplace
+          - org
+          - approval
+          - people
+          - passkey
+          - employees
+          - roles
+          - overtime
+          - golive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetSetupStepOwnerRequest'
+      responses:
+        '200':
+          description: Updated setup step owner assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetSetupStepOwnerResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid step key or inactive/missing account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/onboarding/steps/{step}/skip:
     post:
       tags:
@@ -26500,6 +27092,72 @@ paths:
           description: Unit is not visible in the authorized snapshot.
         '422':
           description: Invalid temporal coordinates.
+  /api/v1/org-structure/units/{orgUnitId}/reactivate:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: reactivateOrgUnit
+      summary: Restore a dissolved department with a new active revision (either phase)
+      description: Restores a dissolved department after go-live (or during setup) by appending a new active revision
+        pinned to expected_version. Verifies the parent unit is active, its workplace is open, no open org change holds
+        the unit, and neither the sibling name nor active department code collides. Audited as org_unit.reactivate.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      - name: orgUnitId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinnedVersionRequest'
+      responses:
+        '200':
+          description: Reactivated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupOrgUnitResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Cedar org_unit_manage denies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: org_change_routed, stale_revision, org_unit_not_dissolved, org_unit_change_open, parent_not_active, workplace_closed, name_taken, code_taken, site_is_a_workplace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/org-units:
     get:
       x-console-authz: {"permission": "OrgChangeRead", "scope": "capability"}
@@ -37761,6 +38419,7 @@ components:
       - appointment
       - exit
       - attendance
+      - leave
       - pay
       - bank
       - evaluation
@@ -37770,6 +38429,7 @@ components:
       - notice
       - access
       - audit
+      - integrity
       - settings
       - exceptions
       - retention
@@ -38745,6 +39405,7 @@ components:
           - appointment
           - exit
           - attendance
+          - leave
           - pay
           - bank
           - evaluation
@@ -38754,6 +39415,7 @@ components:
           - notice
           - access
           - audit
+          - integrity
           - settings
           - exceptions
           - retention
@@ -38926,6 +39588,42 @@ components:
         id: { type: string, format: uuid }
         label: { type: string }
         kind: { type: string, enum: [automation, policy] }
+    ActionInboxComment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - id
+      - item_id
+      - author_id
+      - body
+      - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        item_id:
+          type: string
+        author_id:
+          $ref: '#/components/schemas/Uuid'
+        author_name:
+          type: string
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        redacted_at:
+          type: string
+          format: date-time
+    ActionInboxCommentsPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionInboxComment'
     ActionInboxDoneItem:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -40571,7 +41269,7 @@ components:
       type: object
       # Additive for N-1 fixtures; the server always returns intervals.
       required: [date, plan, recognition, marks]
-      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } } }
+      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true } }
     AttendanceDayBoard:
       type: object
       required: [date, judged, ledger, marks, groups]
@@ -40647,7 +41345,7 @@ components:
       type: object
       description: Recognised total · work outside the schedule · unapproved excess (recognised included) · not worked · unresolved ▲ / ◆
       required: [recognised, approved, unrecognised, not_worked, blocking, decision]
-      properties: { recognised: { type: integer }, approved: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, blocking: { type: integer }, decision: { type: integer }, outside_scheduled: { type: integer } }
+      properties: { recognised: { type: integer }, approved: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, planned_minutes: { type: integer }, overtime_minutes: { type: integer }, night_minutes: { type: integer }, holiday_minutes: { type: integer }, variance_minutes: { type: integer }, blocking: { type: integer }, decision: { type: integer }, outside_scheduled: { type: integer } }
     AttendanceHistoryRow:
       type: object
       required: [date, entry]
@@ -41013,10 +41711,25 @@ components:
         weekday_holidays:
           type: integer
           format: int64
+        scheduled_minutes:
+          type: integer
+          format: int64
         recognised_minutes:
           type: integer
           format: int64
+        variance_minutes:
+          type: integer
+          format: int64
         outside_minutes:
+          type: integer
+          format: int64
+        overtime_minutes:
+          type: integer
+          format: int64
+        night_minutes:
+          type: integer
+          format: int64
+        holiday_minutes:
           type: integer
           format: int64
         unapproved_minutes:
@@ -41136,6 +41849,18 @@ components:
       type: object
       required: [kind, holiday_work]
       properties: { kind: { $ref: '#/components/schemas/AttendanceDayKind' }, shift: { $ref: '#/components/schemas/AttendanceShift' }, holiday_name: { type: string }, holiday_work: { type: boolean } }
+    AttendancePlannedVsActual:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [scheduled_minutes, actual_worked_minutes, overtime_minutes, night_minutes, holiday_minutes, variance_minutes, source_provenance]
+      properties:
+        scheduled_minutes: { type: integer }
+        actual_worked_minutes: { type: integer }
+        overtime_minutes: { type: integer }
+        night_minutes: { type: integer }
+        holiday_minutes: { type: integer }
+        variance_minutes: { type: integer }
+        source_provenance: { type: string }
     AttendancePreviewInput:
       type: object
       required: [cells]
@@ -41144,6 +41869,72 @@ components:
       type: object
       required: [date, name, kind, basis]
       properties: { date: { type: string, format: date }, name: { type: string }, kind: { type: string, enum: [NATIONAL, SUBSTITUTE, ELECTION, LABOR_DAY] }, substitute_for: { type: string, format: date, nullable: true }, basis: { type: string } }
+    AttendancePunchBatchImportReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, closes, opens]
+      properties:
+        dry_run: { type: boolean }
+        committed: { type: boolean }
+        batch_id: { $ref: '#/components/schemas/Uuid', nullable: true }
+        filename: { type: string }
+        source: { type: string }
+        evidence_kind: { type: string }
+        parsed_rows: { type: integer }
+        imported_cells: { type: integer }
+        unchanged_cells: { type: integer }
+        error_count: { type: integer }
+        errors: { type: array, items: { $ref: '#/components/schemas/AttendancePunchImportRowError' } }
+        long_spans:
+          type: array
+          items:
+            type: object
+            required: [employee_id, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              employee_number: { type: string, nullable: true }
+              work_date: { type: string, format: date }
+              value: { type: string }
+              span_minutes: { type: integer, minimum: 0 }
+              threshold_minutes: { type: integer, minimum: 0 }
+              source_rows:
+                type: array
+                items: { type: integer, minimum: 1 }
+              confirmed: { type: boolean }
+        closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
+        opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }
+    AttendancePunchBatchImportRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [filename]
+      properties:
+        filename: { type: string, minLength: 1, maxLength: 200 }
+        content_base64: { type: string, nullable: true, maxLength: 11184812 }
+        csv_text: { type: string, nullable: true, maxLength: 8388608 }
+        evidence_note: { type: string, nullable: true, maxLength: 500 }
+        dry_run: { type: boolean, default: false }
+        confirmed_long_spans:
+          type: array
+          maxItems: 10000
+          items:
+            type: object
+            additionalProperties: false
+            required: [employee_id, work_date]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              work_date: { type: string, format: date }
+    AttendancePunchImportRowError:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [row_number, source_rows, code, message]
+      properties:
+        row_number: { type: integer, minimum: 1 }
+        source_rows:
+          type: array
+          items: { type: integer, minimum: 1 }
+        code: { type: string }
+        message: { type: string }
     AttendanceReasonInput:
       type: object
       required: [reason]
@@ -42130,6 +42921,80 @@ components:
         code:
           type: string
         message:
+          type: string
+    BulkLifecycleBatchPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - items
+      - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkLifecycleBatchSummary'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    BulkLifecycleBatchSummary:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - batch_id
+      - event_type
+      - effective_date
+      - status
+      - total_count
+      - applied_count
+      - scheduled_count
+      - voided_count
+      - failed_count
+      - created_at
+      - voidable
+      properties:
+        batch_id:
+          $ref: '#/components/schemas/Uuid'
+        event_type:
+          type: string
+        effective_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - APPLIED
+          - SCHEDULED
+          - VOIDED
+          - PARTIAL
+          - FAILED
+        total_count:
+          type: integer
+          format: int64
+        applied_count:
+          type: integer
+          format: int64
+        scheduled_count:
+          type: integer
+          format: int64
+        voided_count:
+          type: integer
+          format: int64
+        failed_count:
+          type: integer
+          format: int64
+        created_by:
+          $ref: '#/components/schemas/Uuid'
+        created_by_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        comment:
+          type: string
+        voidable:
+          type: boolean
+        void_blocked_reason:
           type: string
     BulkLifecyclePreview:
       type: object
@@ -44107,6 +44972,21 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/AccessRoleLineInput'
+    CreateActionInboxCommentRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - body
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        idempotency_key:
+          type: string
+          minLength: 1
+          maxLength: 128
     CreateBranchRequest:
       type: object
       required:
@@ -46900,6 +47780,11 @@ components:
                 type: string
                 description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code).
           - type: 'null'
+        custom_fields:
+          type: object
+          description: Active tenant-defined custom roster field values keyed by field key; omitted when empty.
+          additionalProperties:
+            type: string
         created_at:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
@@ -47016,6 +47901,62 @@ components:
           nullable: true
           allOf:
           - $ref: '#/components/schemas/ChangeRequest'
+    EmployeeCorrectionItem:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - id
+      - employee_id
+      - field
+      - before
+      - after
+      - reason_code
+      - actor_id
+      - review_required
+      - recorded_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        field:
+          type: string
+        before: {}
+        after: {}
+        reason_code:
+          type: string
+        note:
+          type: string
+        actor_id:
+          $ref: '#/components/schemas/Uuid'
+        actor_name:
+          type: string
+        change_request_id:
+          $ref: '#/components/schemas/Uuid'
+        review_required:
+          type: boolean
+        batch_id:
+          $ref: '#/components/schemas/Uuid'
+        import_run_id:
+          $ref: '#/components/schemas/Uuid'
+        recorded_at:
+          type: string
+          format: date-time
+    EmployeeCorrectionPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - items
+      - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeCorrectionItem'
+        next_cursor:
+          type:
+          - string
+          - 'null'
     EmployeeCreateWarning:
       type: object
       required: [code, employee_ids]
@@ -47585,6 +48526,14 @@ components:
               - type: integer
                 format: int64
               - type: 'null'
+            in_probation:
+              type: integer
+              format: int64
+              description: Employees in an active, unconfirmed probation window, ignoring review filters.
+            address_missing:
+              type: integer
+              format: int64
+              description: Employees without a recorded statutory register address, ignoring review filters.
     EmployeeFieldRevealRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -48231,7 +49180,7 @@ components:
             unplaced_reason:
               type: string
               enum: [unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place]
-              description: 'W03: why a current person comes in as unplaced (absent: placed, or a former employee).'
+              description: 'Why a current person comes in as unplaced (absent: placed, or a former employee).'
             sex:
               type: string
               enum: [MALE, FEMALE]
@@ -49703,6 +50652,63 @@ components:
         changed:
           type: integer
           minimum: 0
+    EmployeeRosterFieldValue:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - field_id
+      - label
+      - value_type
+      - section
+      - active
+      - choices
+      - value_text
+      - value_choice_id
+      properties:
+        field_id:
+          $ref: '#/components/schemas/Uuid'
+        label:
+          type: string
+        value_type:
+          $ref: '#/components/schemas/RosterFieldValueType'
+        section:
+          $ref: '#/components/schemas/RosterFieldSection'
+        active:
+          type: boolean
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterFieldChoice'
+        value_text:
+          type:
+          - string
+          - 'null'
+        value_choice_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        value_choice_label:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    EmployeeRosterFieldValuesResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - employee_id
+      - items
+      - can_edit
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeRosterFieldValue'
+        can_edit:
+          type: boolean
     EmployeeRrnRecordRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -52885,6 +53891,12 @@ components:
         entity_id:
           type: string
           description: Identifier of the entity the finding concerns.
+        branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Optional branch scope of the flagged record; null for tenant-wide findings.
         source_audit_event_id:
           type:
           - string
@@ -54728,6 +55740,8 @@ components:
       - target_employee_id
       - target_name
       - round
+      - track
+      - leave_period_end
       properties:
         branch_id:
           $ref: '#/components/schemas/Uuid'
@@ -54741,10 +55755,20 @@ components:
           type: integer
           format: int32
           description: §61 round — 1 (urge use) or 2 (timing designation).
-        unused_days:
-          type: number
-          format: double
-          description: Unused annual-leave days motivating the push.
+        track:
+          type: string
+          enum: [annual, first_year_early, first_year_late]
+          description: Statutory §61 promotion track governing the legal notice window.
+        leave_period_end:
+          type: string
+          format: date
+          description: Last day of the annual-leave use period under §60(7) (ISO 8601 date).
+        designated_dates:
+          type: array
+          items:
+            type: string
+            format: date
+          description: Leave dates designated by a round-2 notice (ISO 8601 dates). Omitted or empty for round 1.
     LeaveProposeAlternateDatesRequest:
       type: object
       additionalProperties: false
@@ -54768,6 +55792,8 @@ components:
       - target_user_id
       - target_employee_id
       - target_name
+      - track
+      - leave_period_end
       properties:
         branch_id:
           $ref: '#/components/schemas/Uuid'
@@ -54777,9 +55803,14 @@ components:
           $ref: '#/components/schemas/Uuid'
         target_name:
           type: string
-        unused_days:
-          type: number
-          format: double
+        track:
+          type: string
+          enum: [annual, first_year_early, first_year_late]
+          description: Statutory §61 promotion track of the round-2 notice this refusal follows.
+        leave_period_end:
+          type: string
+          format: date
+          description: Last day of the annual-leave use period under §60(7) (ISO 8601 date).
     LeaveRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -55066,6 +56097,18 @@ components:
           type: string
           description: Bar color / promotion bucket — one of ok, promote, low.
           enum: [ok, promote, low]
+        target_user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Linked active user account id for statutory inbox delivery, when linked.
+        branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Authoritative branch id for statutory notice delivery, when assigned.
     LeaveRosterPage:
       type: object
       required:
@@ -64647,6 +65690,35 @@ components:
       - ONE_OFF
       - OTHER
       - LEGACY_MANUAL
+    PutEmployeeRosterFieldValue:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - field_id
+      properties:
+        field_id:
+          $ref: '#/components/schemas/Uuid'
+        value_text:
+          type:
+          - string
+          - 'null'
+        value_choice_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    PutEmployeeRosterFieldsRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - values
+      properties:
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/PutEmployeeRosterFieldValue'
     QuoteLine:
       type: object
       required:
@@ -67688,6 +68760,26 @@ components:
       properties:
         muted:
           type: boolean
+    SetSetupStepOwnerRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      properties:
+        owner_user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    SetSetupStepOwnerResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - step_key
+      properties:
+        step_key:
+          type: string
+        owner:
+          $ref: '#/components/schemas/SetupStepOwner'
     SetTodoDoneRequest:
       type: object
       required:
@@ -68497,6 +69589,19 @@ components:
         can_act:
           type: boolean
         needs:
+          type: string
+        owner:
+          $ref: '#/components/schemas/SetupStepOwner'
+    SetupStepOwner:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - user_id
+      - display_name
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Uuid'
+        display_name:
           type: string
     SetupStepState:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -70937,6 +72042,9 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/OrgProposalOp'
+        expected_version:
+          type: string
+          description: Optional optimistic-lock version token from the latest org-change detail; mismatches return 409 lifecycle.refuse.stale_version.
     UpdateOrgUnitRequest:
       type: object
       additionalProperties: false

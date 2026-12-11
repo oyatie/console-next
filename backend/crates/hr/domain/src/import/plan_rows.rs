@@ -238,7 +238,7 @@ fn new_person(
     ]) {
         if let Some(raw) = raw {
             match parse_plan_date(raw, field) {
-                Ok(date) if hire.is_none_or(|hire| date >= hire) => *slot = Some(date.to_string()),
+                Ok(date) if hire.is_none_or(|h| date >= h) => *slot = Some(date.to_string()),
                 Err((code, f)) => return refused(base, code, f),
                 _ => return refused(base, "invalid_date", field),
             }
@@ -286,6 +286,10 @@ fn new_person(
             at.named,
         )
     };
+    let mut data_health_flags = Vec::new();
+    if hire.is_none() {
+        data_health_flags.push("missing_hire_date");
+    }
     PlannedRow {
         new_person: Some(NewPerson {
             employee_number: row.employee_number.clone(),
@@ -314,12 +318,7 @@ fn new_person(
             contract_end_date,
             probation_end_date,
             id_type,
-            // The person is still bound and placed: a missing hire date is filled in later.
-            data_health_flags: if hire.is_none() {
-                vec!["missing_hire_date"]
-            } else {
-                Vec::new()
-            },
+            data_health_flags,
         }),
         unit_name: if left { None } else { unresolved },
         workplace_name,

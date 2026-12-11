@@ -7,6 +7,7 @@ import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
 import { entityName } from "../../../reference/entity/domain/names";
 import { FilterRail, type FilterRailTreeNode } from "../../../ui/filter-rail/filter-rail";
 import type { Review, StatusView } from "../domain/roster";
+import { EMPLOYMENT_TYPES } from "../domain/register";
 import type { EmpType } from "./roster-console-data";
 
 type LegalEntity = components["schemas"]["LegalEntity"];
@@ -22,7 +23,11 @@ export function RosterConsoleRail({
   empTypes,
   setEmpTypes,
   review,
+  inProbation = false,
+  addressMissing = false,
   registerMissingCount,
+  addressMissingCount = 0,
+  probationCount = 0,
   soonDays,
   contractSoonCount,
   activeFilterCount,
@@ -43,18 +48,23 @@ export function RosterConsoleRail({
   empTypes: ReadonlySet<EmpType>;
   setEmpTypes: Dispatch<SetStateAction<Set<EmpType>>>;
   review: readonly Review[];
+  inProbation?: boolean;
+  addressMissing?: boolean;
   registerMissingCount: number;
+  addressMissingCount?: number;
+  probationCount?: number;
   soonDays: number | undefined;
   contractSoonCount: number;
   activeFilterCount: number;
   q: string;
   status: StatusView;
-  setFilter: (patch: { unit?: string | null; review?: Review[] }) => void;
+  setFilter: (patch: { unit?: string | null; review?: Review[]; inProbation?: boolean; addressMissing?: boolean }) => void;
   resetAll: () => void;
   phoneTools?: React.ReactNode;
 }) {
   const entityCountMap = new Map((facets?.legal_entity ?? []).map(x => [x.value, x.count]));
   const workplaceCountMap = new Map((facets?.workplace ?? []).map(x => [x.value, x.count]));
+  const empTypeCountMap = new Map((facets?.employment_type ?? []).map(x => [x.value, x.count]));
   const activeEntityId = unit?.startsWith("le:") ? unit.slice(3) : undefined;
   const activeWorkplaceId = unit?.startsWith("wp:") ? unit.slice(3) : undefined;
 
@@ -105,18 +115,22 @@ export function RosterConsoleRail({
         {
           id: "empType",
           title: t("people.rail.empType"),
-          items: (["REGULAR", "CONTRACT", "PART_TIME"] as const).map(code => ({
-            id: code,
-            label: label(EMPLOYMENT_TYPE, code),
-            checked: empTypes.has(code),
-            onChange: checked =>
-              setEmpTypes(prev => {
-                const next = new Set(prev);
-                if (checked) next.add(code);
-                else next.delete(code);
-                return next;
-              }),
-          })),
+          items: EMPLOYMENT_TYPES.map(code => {
+            const count = empTypeCountMap.get(code);
+            return {
+              id: code,
+              label: label(EMPLOYMENT_TYPE, code),
+              checked: empTypes.has(code),
+              count: count && count > 0 ? fmtNumber(count) : undefined,
+              onChange: checked =>
+                setEmpTypes(prev => {
+                  const next = new Set(prev);
+                  if (checked) next.add(code);
+                  else next.delete(code);
+                  return next;
+                }),
+            };
+          }),
         },
         {
           id: "missing",
@@ -132,14 +146,28 @@ export function RosterConsoleRail({
                   review: checked ? [...review.filter(x => x !== "register"), "register"] : review.filter(x => x !== "register"),
                 }),
             },
+            {
+              id: "addressMissing",
+              label: t("people.rail.addressMissing"),
+              checked: addressMissing,
+              count: addressMissingCount > 0 ? fmtNumber(addressMissingCount) : undefined,
+              onChange: checked => setFilter({ addressMissing: checked }),
+            },
           ],
         },
-        ...(soonDays !== undefined
-          ? [
-              {
-                id: "upcoming",
-                title: t("people.rail.upcoming"),
-                items: [
+        {
+          id: "upcoming",
+          title: t("people.rail.upcoming"),
+          items: [
+            {
+              id: "probation",
+              label: t("people.rail.inProbation"),
+              checked: inProbation,
+              count: probationCount > 0 ? fmtNumber(probationCount) : undefined,
+              onChange: checked => setFilter({ inProbation: checked }),
+            },
+            ...(soonDays !== undefined
+              ? [
                   {
                     id: "contract",
                     label: t("people.rail.contractEnding"),
@@ -152,10 +180,10 @@ export function RosterConsoleRail({
                           : review.filter(x => x !== "contractSoon"),
                       }),
                   },
-                ],
-              },
-            ]
-          : []),
+                ]
+              : []),
+          ],
+        },
       ]}
       reset={{
         label: t("people.rail.clear"),

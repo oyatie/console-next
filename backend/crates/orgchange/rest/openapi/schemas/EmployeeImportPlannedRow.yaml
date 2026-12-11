@@ -121,7 +121,7 @@ properties:
       unplaced_reason:
         type: string
         enum: [unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place]
-        description: 'W03: why a current person comes in as unplaced (absent: placed, or a former employee).'
+        description: 'Why a current person comes in as unplaced (absent: placed, or a former employee).'
       sex:
         type: string
         enum: [MALE, FEMALE]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { AlertTriangle } from "lucide-react";
 import { TextInput } from "../field/field";
 import { ChoiceList } from "./choice-list";
@@ -38,15 +38,14 @@ export type SheetGridColumn<R> = {
   cell: (row: R, rowIndex: number) => SheetGridCell;
 };
 type SheetGridLeadingColumn<R> = { key: string; header: ReactNode; cell: (row: R) => ReactNode; className?: string };
-type SheetGridTailColumn<R> = {
-  header: ReactNode;
-  cell: (row: R) => { tone: "changed" | "error" | "same"; content: ReactNode };
-};
+type SheetGridTailColumn<R> = { header: ReactNode; cell: (row: R) => { tone: "changed" | "error" | "same"; content: ReactNode } };
 
 const id = (r: number, c: number) => `grid-${r}-${c}`;
 const same = (a: At | null, r: number, c: number) => a?.r === r && a.c === c;
 const choiceWords = <R,>(f: SheetGridColumn<R>) => f.options ?? [];
 const pickable = <R,>(f: SheetGridColumn<R>, text: string) => narrow(choiceWords(f), text);
+export type SheetGridHandle = { fillDown: () => void };
+
 /**
  * An editable, windowed data grid. It owns keyboard focus, rectangular selection and IME-safe editing; callers own
  * values, validation, labels and the eventual command. The focused cell keeps an input mounted even outside edit mode
@@ -54,7 +53,7 @@ const pickable = <R,>(f: SheetGridColumn<R>, text: string) => narrow(choiceWords
  */
 export function SheetGrid<R>({
   rows, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPasteResult, onPasteBlock, pasteSkipsBlanks, activeCell, onActiveChange,
-  visibleRows = DEFAULT_VISIBLE, overscan = DEFAULT_OVERSCAN,
+  visibleRows = DEFAULT_VISIBLE, overscan = DEFAULT_OVERSCAN, handleRef,
 }: {
   rows: readonly R[];
   rowKey: (row: R) => string;
@@ -74,6 +73,7 @@ export function SheetGrid<R>({
   onActiveChange?: (at: At | null) => void;
   visibleRows?: number;
   overscan?: number;
+  handleRef?: Ref<SheetGridHandle>;
 }) {
   const [uncontrolledActive, setUncontrolledActive] = useState<At | null>(null);
   const active = activeCell !== undefined ? activeCell : uncontrolledActive;
@@ -115,6 +115,7 @@ export function SheetGrid<R>({
     for (let c = box.left; c <= box.right; c++) for (let r = box.top + 1; r <= box.bottom; r++)
       if (!columns[c]!.cell(rows[r]!, r).readOnly) onCell(rows[r]!, c, shown(rows[box.top]!, box.top, c));
   };
+  useImperativeHandle(handleRef, () => ({ fillDown }));
   const clear = (r: number, c: number) => {
     const box = rectIn(selection, axes) ?? { top: r, bottom: r, left: c, right: c };
     for (let ri = box.top; ri <= box.bottom; ri++) for (let ci = box.left; ci <= box.right; ci++) if (!columns[ci]!.cell(rows[ri]!, ri).readOnly) onCell(rows[ri]!, ci, "");

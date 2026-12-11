@@ -29,6 +29,8 @@ pub enum TenantModule {
     Calendar,
     Compliance,
     Evaluation,
+    Integrity,
+    Notifications,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -57,6 +59,8 @@ impl TenantModule {
             Self::Calendar => ("calendar", SettingKey::ModuleCalendarEnabled),
             Self::Compliance => ("compliance", SettingKey::ModuleComplianceEnabled),
             Self::Evaluation => ("evaluation", SettingKey::ModuleEvaluationEnabled),
+            Self::Integrity => ("integrity", SettingKey::ModuleIntegrityEnabled),
+            Self::Notifications => ("notifications", SettingKey::ModuleNotificationsEnabled),
         }
     }
 

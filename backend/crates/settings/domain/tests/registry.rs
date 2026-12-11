@@ -16,7 +16,7 @@ use std::collections::HashSet;
 /// the saved-view ceiling, the privacy filing detail limit, three excess-disposition settings,
 /// the two inbox snooze preset day counts, the tenant default screen style, and three
 /// attendance/HR policy keys (overtime recognition, console clock-out, fixed-term limit),
-/// plus thirteen optional module preferences including equipment, reporting, support, and polls, plus three support retention policy settings.
+/// plus fifteen optional module preferences including equipment, integrity, notifications, reporting, support, and polls, plus three support retention policy settings.
 const EXPECTED_KEYS: usize = 34
     + 17
     + 1
@@ -47,7 +47,7 @@ const EXPECTED_KEYS: usize = 34
     + 2
     + 1
     + 3
-    + 13
+    + 15
     + 3;
 
 #[test]
@@ -143,6 +143,8 @@ fn only_neutral_keys_skip_a_risk_direction() {
                     || *key == SettingKey::ModuleNoticesEnabled
                     || *key == SettingKey::ModuleComplianceEnabled
                     || *key == SettingKey::ModuleEvaluationEnabled
+                    || *key == SettingKey::ModuleIntegrityEnabled
+                    || *key == SettingKey::ModuleNotificationsEnabled
                     || *key == SettingKey::ModulePayrollEnabled
                     // Visual style alters layout and chrome only, never access or statutory rules.
                     || *key == SettingKey::DisplayExperience,

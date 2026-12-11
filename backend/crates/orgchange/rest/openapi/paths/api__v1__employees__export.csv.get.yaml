@@ -10,6 +10,13 @@ description: Exports canonical employee fields only. Raw import ledger values, p
 security:
 - bearerAuth: []
 parameters:
+- name: as_of
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+  description: Optional YYYY-MM-DD effective date to export directory state as of that date.
 - name: company
   in: query
   required: false
@@ -144,4 +151,8 @@ responses:
   '403':
     $ref: '#/components/responses/Forbidden'
   '422':
-    $ref: '#/components/responses/ValidationError'
+    description: Validation error (`validation`, `export_purpose_required`, or `hr.export.register_as_of_unsupported` when `layout=register` is combined with `as_of`).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

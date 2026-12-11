@@ -5,6 +5,7 @@
     "deferred": [
       "src/auth/LoginRecovery.tsx",
       "src/auth/SetupPasskeyRecovery.tsx",
+      "src/features/notifications/ui/bell-drawer.tsx",
       "src/lib/react/crash-console-extras.tsx",
       "src/lib/react/crash-details.tsx",
       "src/routes/not-found.tsx"
@@ -18,6 +19,7 @@
       "src/lib/react/route-error.tsx",
       "src/lib/react/session.ts",
       "src/shell/console/console-account-menu.tsx",
+      "src/shell/console/console-notifications-bell.tsx",
       "src/shell/console/console-phone-chrome.tsx",
       "src/shell/console/console-scope-switcher.tsx",
       "src/shell/top-bar/needs-me.tsx",
@@ -48,6 +50,7 @@
       "src/features/attendance/ui/import-console-view.tsx",
       "src/features/attendance/ui/issues-console-sheets.tsx",
       "src/features/attendance/ui/leave-console-view.tsx",
+      "src/features/attendance/ui/punch-import-sheet.tsx",
       "src/features/attendance/ui/substitutions-sheet.tsx",
       "src/features/entity/ui/entity-record.tsx",
       "src/features/me/ui/me-attendance-page.tsx",
@@ -93,6 +96,7 @@
       "src/features/payroll/ui/payroll-home.tsx",
       "src/features/payroll/ui/reference-page.tsx",
       "src/features/people/Accounts.tsx",
+      "src/features/people/ui/accounts-console.tsx",
       "src/features/people/ui/appointments-content.tsx",
       "src/features/people/ui/certificates-page.tsx",
       "src/features/people/ui/data-health-console.tsx",

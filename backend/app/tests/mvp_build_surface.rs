@@ -26,6 +26,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "payroll",
         "leave",
         "inbox",
+        "notifications",
         "benefit",
         "compliance-catalog",
         "sales-internal",
@@ -40,6 +41,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "evaluation",
         "calendar",
         "consulting",
+        "integrity",
         "collaboration",
         "reporting-boards",
     ] {
@@ -66,6 +68,8 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
         "compliance",
         "/api/v1/location-consents/ledger.csv",
     ),
+    #[cfg(not(feature = "integrity"))]
+    ("integrity", "integrity", "/api/v1/integrity/findings"),
     #[cfg(not(feature = "polls"))]
     ("polls", "collaboration", "/api/v1/collaboration/polls"),
     #[cfg(not(feature = "reporting"))]
@@ -84,6 +88,8 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
     ("leave", "leave", "/api/v2/me/leave"),
     #[cfg(not(feature = "inbox"))]
     ("inbox", "inbox", "/api/v1/me/inbox-docs"),
+    #[cfg(not(feature = "notifications"))]
+    ("notifications", "notifications", "/api/v1/me/notifications"),
     #[cfg(not(feature = "inventory"))]
     ("inventory", "inventory", "/api/v1/inventory/items"),
     #[cfg(not(feature = "workorder"))]
@@ -197,6 +203,24 @@ async fn build_surface(pool: PgPool) -> Result<(), TestError> {
             assert_eq!(status, StatusCode::OK, "{body}");
             let (status, body) = get(&app, "/api/v1/me/inbox-docs?filter=payslip", &token).await?;
             assert_eq!(status, StatusCode::OK, "{body}");
+            // Notifications require explicit tenant enrollment; unenrolled tenants get 403 module_disabled.
+            let (status, body) = get(&app, "/api/v1/me/notifications", &token).await?;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            let err: serde_json::Value = serde_json::from_str(&body)?;
+            assert_eq!(err["error"]["code"], "module_disabled", "{body}");
+            let (status, authz_body) = get(&app, "/api/v1/me/authz", &token).await?;
+            assert_eq!(status, StatusCode::OK, "{authz_body}");
+            let authz: serde_json::Value = serde_json::from_str(&authz_body)?;
+            let caps = authz["capabilities"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            assert!(
+                !caps
+                    .iter()
+                    .any(|c| c["feature"].as_str() == Some("served_notification_center")),
+                "unenrolled tenant must not advertise served_notification_center: {authz_body}"
+            );
             let (status, body) = get(&app, "/api/v2/leave/requests", &token).await?;
             assert_eq!(status, StatusCode::OK, "{body}");
             let (status, body) = get(&app, "/api/v2/me/leave", &token).await?;
@@ -219,6 +243,31 @@ async fn build_surface(pool: PgPool) -> Result<(), TestError> {
                 "{path} fell through to the SPA"
             );
         }
+    }
+    #[cfg(feature = "mvp")]
+    {
+        sqlx::query(
+            "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
+             VALUES ($1, 'notifications', true, 'mvp-surface-test')",
+        )
+        .bind(console_kernel_core::OrgId::one().as_uuid())
+        .execute(&pool)
+        .await?;
+        let app = router(runtime, public_pem, None, false)?;
+        let (status, body) = get(&app, "/api/v1/me/notifications", &token).await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, authz_body) = get(&app, "/api/v1/me/authz", &token).await?;
+        assert_eq!(status, StatusCode::OK, "{authz_body}");
+        let authz: serde_json::Value = serde_json::from_str(&authz_body)?;
+        let caps = authz["capabilities"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            caps.iter()
+                .any(|c| c["feature"].as_str() == Some("served_notification_center")),
+            "enrolled tenant must advertise served_notification_center: {authz_body}"
+        );
     }
     std::fs::remove_dir_all(&*dist)?;
     Ok(())

@@ -82,10 +82,17 @@ impl RosterSort {
 
     /// The SQL sort expression; a missing value sorts as `''`.
     pub fn expr(self) -> &'static str {
+        self.expr_for(false)
+    }
+
+    /// The SQL sort expression, projecting `ao.*` columns when an `as_of` date is active.
+    pub fn expr_for(self, as_of: bool) -> &'static str {
         match self.key {
             SortKey::Name => "e.name",
             SortKey::EmployeeNumber => "COALESCE(e.employee_number, '')",
+            SortKey::HireDate if as_of => "COALESCE(to_char(ao.hire_on, 'YYYY-MM-DD'), '')",
             SortKey::HireDate => "COALESCE(e.hire_date, '')",
+            SortKey::OrgUnit if as_of => "COALESCE(ao.org_unit, '')",
             SortKey::OrgUnit => "COALESCE(e.org_unit, '')",
         }
     }

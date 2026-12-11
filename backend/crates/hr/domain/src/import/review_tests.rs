@@ -176,3 +176,23 @@ fn a_mismatch_is_excluded_or_corrected_on_the_card_never_picked() {
         ]
     );
 }
+
+#[test]
+fn missing_hire_date_produces_non_blocking_review_finding() {
+    let mut row = plan("u", "insert", None, None);
+    let mut person = new_person(Some("E-99"));
+    person.hire_date = None;
+    person.data_health_flags.push("missing_hire_date");
+    row.new_person = Some(person);
+    let rows = [ImportRow {
+        source_key: "u".into(),
+        ..ImportRow::default()
+    }];
+    let queue = review_queue(&rows, &[row], &[], &|k, f| Some(format!("{k}:{f}")));
+    assert_eq!(queue.blocking, 0);
+    assert_eq!(queue.count, 1);
+    assert_eq!(queue.items[0].reason, "missing_hire_date");
+    assert!(!queue.items[0].blocking);
+    assert_eq!(queue.items[0].field, Some("hire_date"));
+    assert_eq!(queue.items[0].expected_format, Some("YYYY-MM-DD"));
+}

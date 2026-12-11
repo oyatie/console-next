@@ -19,6 +19,7 @@
 use std::collections::{HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use cedar_policy::{
     Context, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicySet, Request,
@@ -50,8 +51,26 @@ pub use schema::{
 #[derive(Debug, Clone)]
 pub struct CompiledBundle {
     pub key: CompiledBundleCacheKey,
-    schema: Schema,
-    policies: PolicySet,
+    schema: Arc<Schema>,
+    policies: Arc<PolicySet>,
+}
+
+impl CompiledBundle {
+    pub(super) fn for_scope(&self, org_id: OrgId, policy_version: u64) -> Self {
+        let mut key = self.key.clone();
+        key.org_id = org_id;
+        key.policy_version = policy_version;
+        Self {
+            key,
+            schema: Arc::clone(&self.schema),
+            policies: Arc::clone(&self.policies),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn shares_compiled_material(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.schema, &other.schema) && Arc::ptr_eq(&self.policies, &other.policies)
+    }
 }
 
 /// Generate the Cedar policy text for `feature` directly from the legacy
@@ -228,8 +247,8 @@ pub fn compile_bundle_from_sources(
 
         Ok(CompiledBundle {
             key,
-            schema,
-            policies,
+            schema: Arc::new(schema),
+            policies: Arc::new(policies),
         })
     })
 }

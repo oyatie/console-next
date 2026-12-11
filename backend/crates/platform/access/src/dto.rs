@@ -40,8 +40,9 @@ fn catalog(err: CatalogError) -> AccessError {
     AccessError::invalid(err.code(), format!("role line refused: {}", err.code()))
 }
 
-/// Parse, normalize and order role lines; one line per domain.
-pub(crate) fn parse_lines(lines: &[LineIn]) -> Result<Vec<LineOut>, AccessError> {
+/// Parse, normalize and order role lines; one line per domain. A `held` domain
+/// is refused as not grantable.
+pub(crate) fn parse_lines(lines: &[LineIn], held: &[Domain]) -> Result<Vec<LineOut>, AccessError> {
     if lines.is_empty() {
         return Err(AccessError::invalid(
             "lines_empty",
@@ -51,6 +52,9 @@ pub(crate) fn parse_lines(lines: &[LineIn]) -> Result<Vec<LineOut>, AccessError>
     let mut out: Vec<LineOut> = Vec::with_capacity(lines.len());
     for line in lines {
         let domain = Domain::parse(&line.domain).map_err(catalog)?;
+        if held.contains(&domain) {
+            return Err(catalog(CatalogError::DomainNotGrantable));
+        }
         let levels = line
             .levels
             .iter()
@@ -180,10 +184,10 @@ mod tests {
 
     #[test]
     fn lines_normalize_and_refuse_with_wire_codes() {
-        let ok = parse_lines(&[line("org", &["view"]), line("hr_basic", &["edit"])]).unwrap();
+        let ok = parse_lines(&[line("org", &["view"]), line("hr_basic", &["edit"])], &[]).unwrap();
         assert_eq!(ok[0].domain, Domain::Org);
         assert_eq!(ok[1].levels, vec![Level::View, Level::Edit]);
-        let code = |l: &[LineIn]| parse_lines(l).unwrap_err().code;
+        let code = |l: &[LineIn]| parse_lines(l, &[]).unwrap_err().code;
         assert_eq!(code(&[]), "lines_empty");
         assert_eq!(code(&[line("payroll", &["view"])]), "domain_unknown");
         assert_eq!(

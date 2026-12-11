@@ -1,5 +1,5 @@
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Columns3, ClipboardPaste } from "lucide-react";
 import type { components } from "@console/api/schema";
@@ -15,7 +15,7 @@ import { Button, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
-import { SheetGrid, type SheetGridColumn } from "../../../ui/sheet-grid/sheet-grid";
+import { SheetGrid, type SheetGridColumn, type SheetGridHandle } from "../../../ui/sheet-grid/sheet-grid";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { commitBulkCorrection, previewBulkCorrection } from "../api";
 import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
@@ -53,6 +53,7 @@ function GridWorkspace() {
   const [typed, setTyped] = useState<Record<string, Partial<Record<GridKey, string>>>>({});
   const [filter, setFilter] = useState<Filter>("all");
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
+  const gridHandleRef = useRef<SheetGridHandle>(null);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [step, setStep] = useState<"edit" | "check" | "done">("edit");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -182,12 +183,12 @@ function GridWorkspace() {
             <span className={s.grow} />
             <Button aria-expanded={pick} onClick={() => setPick((x) => !x)}><Columns3 size={16} aria-hidden />{t("bulkGrid.columns", { n: cols.length })}</Button>
             <Button onClick={() => setActiveCell({ r: 0, c: 0 })}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
-            <Button onClick={() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true }))}>{t("bulkGrid.fill")}<Kbd keys="Ctrl+D" /></Button>
+            <Button onClick={() => gridHandleRef.current?.fillDown()}>{t("bulkGrid.fill")}<Kbd keys="Ctrl+D" /></Button>
           </div>
           {pasteNotice && <Banner tone="warn" placement="page" title={pasteNotice} />}
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable SheetGrid host needs keyboard access. */}
           <div className={s.gridWrapFlush} tabIndex={0} role="region" aria-label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })}>
-            <SheetGrid rows={shown} rowKey={(row) => row.id} columns={sheetColumns}
+            <SheetGrid handleRef={gridHandleRef} rows={shown} rowKey={(row) => row.id} columns={sheetColumns}
               leading={[{ key: "number", header: t("bulkGrid.col.number"), cell: (row) => row.number, className: "num" }, { key: "name", header: t("bulkGrid.col.name"), cell: (row) => row.name }]}
               tail={{ header: t("bulkGrid.col.status"), cell: (row) => {
                 const state = states[rows.indexOf(row)]!;
