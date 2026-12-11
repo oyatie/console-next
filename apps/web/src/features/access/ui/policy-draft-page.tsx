@@ -47,7 +47,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
   const draft = q.data;
 
   const [title, setTitle] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState("");
   const [effect, setEffect] = useState<"permit" | "forbid" | null>(null);
   const [action, setAction] = useState<PolicyNoCodeBlocks["action"] | null>(null);
   const [resourceType, setResourceType] = useState<string | null>(null);
@@ -57,25 +57,31 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
   const [simOutcome, setSimOutcome] = useState<PolicySimulationOutcome | null>(null);
 
   const curTitle = title ?? draft?.title ?? "";
-  const curNote = note ?? draft?.author_note ?? "";
-  const curEffect = effect ?? draft?.blocks?.effect ?? "permit";
-  const curAction = action ?? draft?.blocks?.action ?? "view";
-  const curResType = resourceType ?? draft?.blocks?.resource_type ?? "employee";
+  const curEffect = effect ?? draft?.normalized_row?.effect ?? "permit";
+  const curAction = action ?? draft?.normalized_row?.action ?? "view";
+  const curResType = resourceType ?? draft?.normalized_row?.resource_type ?? "employee";
 
   const saveCmd = useCommand({
     run: () =>
       updatePolicyDraft(draftId, {
         title: curTitle.trim(),
-        author_note: curNote.trim() || null,
+        ...(note.trim() ? { author_note: note.trim() } : {}),
         blocks: {
           effect: curEffect,
           action: curAction,
           resource_type: curResType.trim(),
-          conditions: draft?.blocks?.conditions ?? [],
+          conditions: draft?.normalized_row?.conditions ?? [],
         },
       }),
     invalidates: POLICY_READS,
     announce: () => t("accessPolicies.draft.saved"),
+    onSuccess: () => {
+      setTitle(null);
+      setNote("");
+      setEffect(null);
+      setAction(null);
+      setResourceType(null);
+    },
   });
 
   const validateCmd = useCommand({
@@ -92,7 +98,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
 
   const reviewCmd = useCommand({
     run: (decision: "approve" | "reject") =>
-      reviewPolicyDraft(draftId, { decision, note: reviewNote.trim() || null }),
+      reviewPolicyDraft(draftId, { decision, ...(reviewNote.trim() ? { note: reviewNote.trim() } : {}) }),
     invalidates: POLICY_READS,
     announce: () => t("accessPolicies.draft.reviewed"),
   });
@@ -115,6 +121,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
   });
 
   const err = reviewCmd.error ?? submitCmd.error ?? validateCmd.error ?? saveCmd.error ?? simCmd.error;
+  const canReview = draft?.review_status === "review_pending";
 
   return (
     <DocumentDecision
@@ -122,7 +129,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
       back={{ to: "/access/policies", label: t("accessPolicies.title") }}
       head={{
         title: t("accessPolicies.title"), recordTitle: draft?.title,
-        meta: draft ? <Chip tone="info">{draft.status}</Chip> : undefined,
+        meta: draft ? <Chip tone={draft.review_status === "approved_for_promotion" ? "ok" : draft.review_status === "rejected" ? "danger" : "info"}>{draft.review_status}</Chip> : undefined,
       }}
       notes={<CommandError error={err} />}
       document={
@@ -133,10 +140,21 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
                 <KeyValue
                   items={[
                     { key: "key", label: t("accessPolicies.form.draftKey"), value: draft.draft_key },
-                    { key: "status", label: t("accessPolicies.col.status"), value: draft.status },
-                    { key: "val", label: t("accessPolicies.draft.validate"), value: draft.validation_status ?? "—" },
+                    { key: "status", label: t("accessPolicies.col.status"), value: draft.review_status },
+                    { key: "val", label: t("accessPolicies.draft.validate"), value: draft.validation_status || "—" },
                   ]}
                 />
+              )}
+              {draft && draft.validation_errors.length > 0 && (
+                <Card title={t("accessPolicies.draft.validationErrors")} level={3} look="outline">
+                  <div role="alert">
+                    <ul>
+                      {draft.validation_errors.map((message, idx) => (
+                        <li key={idx}>{message}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </Card>
               )}
               <Field label={t("accessPolicies.form.title")} required>
                 {(p) => <TextInput {...p} value={curTitle} onChange={(e) => setTitle(e.target.value)} />}
@@ -155,7 +173,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
                 label={t("accessPolicies.form.action")}
                 placeholder={t("accessPolicies.form.action")}
                 value={curAction}
-                onChange={(v) => setAction(v as PolicyNoCodeBlocks["action"])}
+                onChange={(v) => setAction(v)}
                 options={[
                   { id: "view", label: "view" },
                   { id: "edit", label: "edit" },
@@ -168,7 +186,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
                 {(p) => <TextInput {...p} value={curResType} onChange={(e) => setResourceType(e.target.value)} />}
               </Field>
               <Field label={t("accessPolicies.form.note")} required={false}>
-                {(p) => <TextInput {...p} value={curNote} onChange={(e) => setNote(e.target.value)} />}
+                {(p) => <TextInput {...p} value={note} onChange={(e) => setNote(e.target.value)} />}
               </Field>
               <div className={s.actions}>
                 <Button variant="secondary" disabled={saveCmd.isPending} onClick={() => saveCmd.mutate(undefined)}>
@@ -183,6 +201,12 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
               </div>
             </div>
           </Card>
+
+          {draft?.generated_policy_text ? (
+            <Card title={t("accessPolicies.draft.generatedPolicy")}>
+              <pre><code>{draft.generated_policy_text}</code></pre>
+            </Card>
+          ) : null}
 
           <Card title={t("accessPolicies.draft.simulate")}>
             <div className={s.stack}>
@@ -216,14 +240,14 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
             <div className={s.actions}>
               <Button
                 variant="primary"
-                disabled={reviewCmd.isPending || draft?.status !== "review_pending"}
+                disabled={reviewCmd.isPending || !canReview}
                 onClick={() => reviewCmd.mutate("approve")}
               >
                 {t("accessPolicies.draft.approve")}
               </Button>
               <Button
                 variant="danger"
-                disabled={reviewCmd.isPending || draft?.status !== "review_pending"}
+                disabled={reviewCmd.isPending || !canReview}
                 onClick={() => reviewCmd.mutate("reject")}
               >
                 {t("accessPolicies.draft.reject")}

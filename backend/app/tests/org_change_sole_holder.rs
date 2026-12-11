@@ -74,8 +74,8 @@ async fn each_step_persists_its_bound_exception_notices_and_configured_review(po
             assert_eq!(notice.1["type"], "object");
             assert_eq!(notice.1["kind"], "org_change");
         }
-        let counts:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM governed_exceptions WHERE org_id=$1),(SELECT count(*) FROM notifications WHERE org_id=$1),(SELECT count(*) FROM step_up_assertions WHERE org_id=$1)").bind(w.org.as_uuid()).fetch_one(&pool).await.unwrap();
-        assert_eq!(counts, (4, 4, 4));
+        let counts:(i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM governed_exceptions WHERE org_id=$1),(SELECT count(*) FROM notifications WHERE org_id=$1),(SELECT count(*) FROM step_up_assertions WHERE org_id=$1),(SELECT count(*) FROM governance_findings WHERE org_id=$1 AND detector_id='anomaly.self_approval' AND entity_type='org_change_approval_step' AND subject_user_id=$2 AND status='OPEN')").bind(w.org.as_uuid()).bind(w.actor.as_uuid()).fetch_one(&pool).await.unwrap();
+        assert_eq!(counts, (4, 4, 4, 4));
     }
 }
 

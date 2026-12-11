@@ -1,5 +1,5 @@
 use crate::cedar_shadow::authorize_org_manage_observed;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::metrics::policy_branch_scope_label;
 use crate::metrics::record_policy_studio_operation;
@@ -15,6 +15,7 @@ use crate::policy::runtime::validate_policy_role_status_transition;
 use crate::policy::step_up::verify_policy_step_up;
 use crate::state::IdentityRestState;
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -22,17 +23,18 @@ use axum::response::IntoResponse;
 use console_identity_application::UpdatePolicyRoleStatusCommand;
 use console_kernel_core::KernelError;
 use console_kernel_core::TraceContext;
-use console_platform_authz::Feature;
+use console_platform_authz::{Feature, Principal};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub(crate) async fn preview_policy_role_status(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(body): Json<PolicyRoleStatusPreviewRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     let requested_status = normalize_policy_role_status(&body.status)?;
     let role = state
@@ -76,11 +78,12 @@ pub(crate) async fn preview_policy_role_status(
 
 pub(crate) async fn update_policy_role_status(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(body): Json<UpdatePolicyRoleStatusRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     let status = normalize_policy_role_status(&body.status)?;
     let role = state

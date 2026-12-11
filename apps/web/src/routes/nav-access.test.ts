@@ -45,9 +45,9 @@ const WORD: Readonly<Record<string, string>> = {
   "/settings": "shell.link.settings",
 };
 
-test("a findings-only reader can enter the authorized review queue from Audit", () => {
+test("a findings-only reader stays hidden from /audit/findings until the integrity-findings release toggle is enabled", () => {
   const nav = top(tenantNav(noGrants, routes, false, { ...live(), findings: true }));
-  expect(nav).toContain("/audit/findings");
+  expect(nav).not.toContain("/audit/findings");
   expect(nav).not.toContain("/audit");
   expect(nav).not.toContain("/audit/evidence");
 });

@@ -91,12 +91,9 @@ pub fn router(state: SettingsRestState) -> Router {
         )
 }
 
-/// History shows who changed what and why: settings administrators only.
-// deny-all (fail closed). Reading history is `policy_config_view`
-// (governance design §2.2), a GOV-CED-1 Feature not on trunk yet; swap this
-// body for `enforce_action(.., Feature::PolicyConfigView, ..)` when it lands.
-pub fn authorize_history(_principal: &Principal) -> Result<(), KernelError> {
-    Err(KernelError::forbidden("settings history is not enabled"))
+/// History shows who changed what and why: tenant-wide settings administrators and viewers only.
+pub fn authorize_history(principal: &Principal) -> Result<(), KernelError> {
+    authz::authorize_history(principal)
 }
 
 #[derive(Debug, Deserialize)]
@@ -167,7 +164,19 @@ async fn history(
     Extension(principal): Extension<Principal>,
     Path(key): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
-    authorize_history(&principal)?;
+    let facts = Authorization::default()
+        .load(state.store.pool(), &principal)
+        .await?;
+    let tenant_node = NodeRef {
+        kind: NodeKind::Tenant,
+        id: *principal.org_id.as_uuid(),
+    };
+    let can_view = facts
+        .authorize("settings::view", tenant_node)
+        .map_err(|error| KernelError::internal(error.to_string()))?;
+    if !can_view {
+        authorize_history(&principal)?;
+    }
     let key = parse_key(&key)?;
     let items = state.store.history(principal.org_id, key).await?;
     Ok(Json(serde_json::json!({ "items": items })))

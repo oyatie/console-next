@@ -21,6 +21,7 @@ properties:
     - notice
     - access
     - audit
+    - integrity
     - settings
     - exceptions
     - retention

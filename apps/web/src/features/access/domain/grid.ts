@@ -61,7 +61,7 @@ export const sellable = (d: Offered, routed?: Routed) => d.grantable && !NO_SCRE
 export const liveColumns = (domains: readonly Offered[], routed?: Routed): Level[] =>
   LEVELS.filter((l) => domains.some((d) => sellable(d, routed) && liveLevels(d, routed).includes(l)));
 
-/** What editing a held role changes (ROL-M2-role-edit): per domain, the levels added and the levels taken away. */
+/** What editing a held role changes: per domain, the levels added and the levels taken away. */
 export function diffLines(before: Chosen, after: Chosen, order: readonly string[]) {
   return order.flatMap((domain) => {
     const was = effective(before[domain] ?? []);
@@ -70,4 +70,75 @@ export function diffLines(before: Chosen, after: Chosen, order: readonly string[
     const removed = was.filter((l) => !now.includes(l));
     return added.length || removed.length ? [{ domain, added, removed }] : [];
   });
+}
+
+const DOMAIN_GROUPS = [
+  "org_hr",
+  "attendance_leave",
+  "payroll_finance",
+  "governance",
+  "other",
+] as const;
+export type DomainGroupId = (typeof DOMAIN_GROUPS)[number];
+
+const DOMAIN_GROUP_MAP: Readonly<Record<string, Exclude<DomainGroupId, "other">>> = {
+  org: "org_hr",
+  hr_basic: "org_hr",
+  appointment: "org_hr",
+  exit: "org_hr",
+  evaluation: "org_hr",
+  discipline: "org_hr",
+  documents: "org_hr",
+  notice: "org_hr",
+  todo_request: "org_hr",
+  attendance: "attendance_leave",
+  pay: "payroll_finance",
+  bank: "payroll_finance",
+  sensitive: "payroll_finance",
+  access: "governance",
+  audit: "governance",
+  integrity: "governance",
+  settings: "governance",
+  exceptions: "governance",
+  retention: "governance",
+  support_access: "governance",
+  tenant: "governance",
+};
+
+/** Resolve any catalog domain to a logical enterprise category, falling back to `other` for future domains. */
+export const domainGroup = (domain: string): DomainGroupId =>
+  Object.hasOwn(DOMAIN_GROUP_MAP, domain) ? DOMAIN_GROUP_MAP[domain]! : "other";
+
+type GroupedDomains<T extends Offered> = { id: DomainGroupId; domains: T[] };
+
+/** Filter sellable domains by search query and granted-only mode, then bucket into ordered category sections. */
+export function groupSellableDomains<T extends Offered>(
+  domains: readonly T[],
+  routed: Routed,
+  options?: {
+    query?: string;
+    grantedOnly?: boolean;
+    value?: Chosen;
+    textFor?: (domain: string) => string;
+  },
+): GroupedDomains<T>[] {
+  const needle = options?.query?.trim().toLowerCase() ?? "";
+  const grantedOnly = Boolean(options?.grantedOnly);
+  const value = options?.value;
+  const textFor = options?.textFor;
+  const buckets = new Map<DomainGroupId, T[]>(DOMAIN_GROUPS.map((id) => [id, []]));
+
+  for (const item of domains) {
+    if (!sellable(item, routed)) continue;
+    if (grantedOnly && !(value?.[item.domain]?.length)) continue;
+    if (needle) {
+      const hay = `${item.domain} ${textFor ? textFor(item.domain) : ""}`.toLowerCase();
+      if (!hay.includes(needle)) continue;
+    }
+    buckets.get(domainGroup(item.domain))!.push(item);
+  }
+
+  return DOMAIN_GROUPS
+    .map((id) => ({ id, domains: buckets.get(id)! }))
+    .filter((group) => group.domains.length > 0);
 }

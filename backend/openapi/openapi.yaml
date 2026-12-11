@@ -37708,6 +37708,7 @@ components:
       - notice
       - access
       - audit
+      - integrity
       - settings
       - exceptions
       - retention
@@ -38692,6 +38693,7 @@ components:
           - notice
           - access
           - audit
+          - integrity
           - settings
           - exceptions
           - retention
@@ -52741,6 +52743,12 @@ components:
         entity_id:
           type: string
           description: Identifier of the entity the finding concerns.
+        branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Optional branch scope of the flagged record; null for tenant-wide findings.
         source_audit_event_id:
           type:
           - string

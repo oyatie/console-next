@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { AuditTabs } from "../../../reference/audit/ui/audit-tabs";
 import { EmptyState } from "../../../ui/empty-state";
@@ -13,9 +14,11 @@ import { findingCode, findingDetector } from "../present";
 import { FindingRecord } from "./finding-record";
 
 export function Findings() {
-  const q = useQuery(findingsQuery);
+  const findingsReleased = useReleaseToggle("integrity-findings");
+  const q = useQuery({ ...findingsQuery, enabled: findingsReleased });
   const [selection, select] = useState<string | null>();
   const desktop = useIsDesktop();
+  if (!findingsReleased) return null;
   const rows = q.data ?? [];
   const selected = selection === undefined && desktop ? rows[0] : rows.find(row => row.id === selection);
   return <Worklist q={q} head={{ title: t("audit.findings.title"), titleId: "findings-title" }} tabs={<AuditTabs />}

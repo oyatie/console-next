@@ -239,3 +239,6 @@ async fn concurrent_document_edit_omits_an_offer_for_the_old_detail(pool: PgPool
     let detail = read.await.unwrap().unwrap();
     assert!(detail.sole_holder_decision.is_none());
 }
+
+#[path = "finding_failure.rs"]
+mod finding_failure;

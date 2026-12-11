@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { approveWord, autoView, diffLines, effective, fromLines, isEmpty, isRoutedApproval, LEVELS, liveColumns, liveLevels, sellable, toggle, toLines } from "./grid";
+import { approveWord, autoView, diffLines, domainGroup, effective, fromLines, groupSellableDomains, isEmpty, isRoutedApproval, LEVELS, liveColumns, liveLevels, sellable, toggle, toLines } from "./grid";
 
 /** Catalog rows that offer every level, in the given order. */
 const rows = (...domains: string[]) => domains.map((domain) => ({ domain, levels: LEVELS }));
@@ -115,9 +115,68 @@ test("payroll and sensitive clearance offer only server-catalogued levels and ro
   expect(fromLines(lines)).toEqual({ pay: ["view"], sensitive: ["edit"] });
 });
 
-test("ROL-M2: a held role's edit names what each domain gains and loses", () => {
+test("a held role's edit names what each domain gains and loses", () => {
   expect(diffLines({ hr_basic: ["edit"], org: ["view"] }, { hr_basic: ["edit", "export"] }, ["org", "hr_basic"])).toEqual([
     { domain: "org", added: [], removed: ["view"] },
     { domain: "hr_basic", added: ["export"], removed: [] },
+  ]);
+});
+
+const CORE_DOMAINS = [
+  "org", "hr_basic", "appointment", "exit", "attendance", "pay", "bank", "evaluation", "discipline", "sensitive",
+  "documents", "notice", "access", "audit", "integrity", "settings", "exceptions", "retention", "tenant",
+  "support_access", "todo_request",
+] as const;
+
+const OUT_OF_SCOPE_DOMAINS = [
+  "consulting", "consulting_actions", "inspection_scheduling", "inspection_rounds",
+  "equipment_register", "equipment_import", "equipment_ledger", "equipment_quotes", "rental_observation",
+  "rental_registration", "rental_quoting", "rental_approval", "rental_delivery", "rental_inspection",
+  "rental_assessment", "rental_disposition", "order_read", "order_intake", "order_assignment", "order_work",
+  "order_target", "order_review", "plan_request", "plan_review",
+] as const;
+
+test("in-scope domains including integrity map to named categories while out-of-scope and unknown domains fall back to other", () => {
+  expect(CORE_DOMAINS.length + OUT_OF_SCOPE_DOMAINS.length).toBe(45);
+  for (const domain of CORE_DOMAINS) {
+    expect(domainGroup(domain)).not.toBe("other");
+  }
+  expect(domainGroup("integrity")).toBe("governance");
+  for (const domain of OUT_OF_SCOPE_DOMAINS) {
+    expect(domainGroup(domain)).toBe("other");
+  }
+  expect(domainGroup("future_module_domain")).toBe("other");
+});
+
+test("groupSellableDomains filters by search text and granted-only mode while preserving in-scope category order", () => {
+  const catalog = [...CORE_DOMAINS, ...OUT_OF_SCOPE_DOMAINS, "future_custom"].map((domain) => op(domain, ["view", "edit"]));
+  const allGroups = groupSellableDomains(catalog, undefined);
+  expect(allGroups.map((g) => g.id)).toEqual([
+    "org_hr", "attendance_leave", "payroll_finance", "governance", "other",
+  ]);
+  // Screenless domains (notice, todo_request) are excluded while out-of-scope and future_custom stay selectable in other.
+  expect(allGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(44);
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("future_custom");
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("order_review");
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("rental_disposition");
+
+  const byCode = groupSellableDomains(catalog, undefined, { query: "INTEGRITY" });
+  expect(byCode).toHaveLength(1);
+  expect(byCode[0]?.id).toBe("governance");
+  expect(byCode[0]?.domains.map((d) => d.domain)).toEqual(["integrity"]);
+
+  const byText = groupSellableDomains(catalog, undefined, {
+    query: "anomaly",
+    textFor: (d) => (d === "integrity" ? "Integrity review anomaly findings" : d),
+  });
+  expect(byText.map((g) => g.domains.map((d) => d.domain))).toEqual([["integrity"]]);
+
+  const granted = groupSellableDomains(catalog, undefined, {
+    grantedOnly: true,
+    value: { pay: ["view"], integrity: ["edit"] },
+  });
+  expect(granted.map((g) => ({ id: g.id, domains: g.domains.map((d) => d.domain) }))).toEqual([
+    { id: "payroll_finance", domains: ["pay"] },
+    { id: "governance", domains: ["integrity"] },
   ]);
 });

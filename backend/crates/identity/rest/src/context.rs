@@ -1,5 +1,6 @@
 use crate::error::RestError;
 use crate::state::IdentityRestState;
+use axum::extract::Extension;
 use axum::http::HeaderMap;
 use console_kernel_core::KernelError;
 use console_platform_authz::Principal;
@@ -7,6 +8,17 @@ use console_platform_authz::Principal;
 // ---------------------------------------------------------------------------
 // Principal extraction
 // ---------------------------------------------------------------------------
+
+pub(crate) async fn resolve_request_principal(
+    state: &IdentityRestState,
+    principal: Option<Extension<Principal>>,
+    headers: &HeaderMap,
+) -> Result<Principal, RestError> {
+    if let Some(Extension(principal)) = principal {
+        return Ok(principal);
+    }
+    principal_from_headers(state, headers).await
+}
 
 pub(crate) async fn principal_from_headers(
     state: &IdentityRestState,

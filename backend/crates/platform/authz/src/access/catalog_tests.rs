@@ -83,6 +83,26 @@ fn a_todo_request_line_is_edit_only_and_carries_the_ask_key() {
 }
 
 #[test]
+fn integrity_domain_offers_view_and_approve_and_tags_both_operations() {
+    assert_eq!(
+        normalize_levels(Domain::Integrity, &[Level::Approve]),
+        Ok(vec![Level::View, Level::Approve])
+    );
+    assert_eq!(
+        normalize_levels(Domain::Integrity, &[Level::View]),
+        Ok(vec![Level::View])
+    );
+    assert_eq!(
+        tag(Feature::IntegrityFindingsRead),
+        Some((Domain::Integrity, Level::View))
+    );
+    assert_eq!(
+        tag(Feature::IntegrityFindingTriage),
+        Some((Domain::Integrity, Level::Approve))
+    );
+}
+
+#[test]
 fn wire_names_round_trip() {
     for d in Domain::ALL {
         assert_eq!(Domain::parse(d.as_str()), Ok(d));
