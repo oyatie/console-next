@@ -102,12 +102,24 @@ pub(super) async fn decision_rules(
             org,
             ReasonDomain::ApprovalReturn,
             code,
-            command.memo.as_deref(),
+            memo_as_note(command),
         )
         .await?;
         return Ok(());
     }
     if !command.approved {
+        // A rejection may go without a reason (the released client sends none), but a
+        // reason it names must be an active rejection reason.
+        if let Some(code) = command.reason_code.as_deref() {
+            console_settings_adapter_postgres::validate_reason_in_tx(
+                tx.as_mut(),
+                org,
+                ReasonDomain::OrgChangeReject,
+                code,
+                memo_as_note(command),
+            )
+            .await?;
+        }
         return Ok(());
     }
     if command.step_up.is_some() {
@@ -131,6 +143,17 @@ pub(super) async fn decision_rules(
         );
     }
     Ok(())
+}
+
+/// The memo holds a reason's note, and on the approvals console the decider's opinion
+/// too, which can take it past a note's length: only whether there is one counts here,
+/// and decide bounds the memo.
+fn memo_as_note(command: &StepDecisionCommand) -> Option<&'static str> {
+    command
+        .memo
+        .as_deref()
+        .filter(|memo| !memo.trim().is_empty())
+        .map(|_| "memo")
 }
 
 /// Whether the tenant approves org changes only with a fresh passkey step-up.

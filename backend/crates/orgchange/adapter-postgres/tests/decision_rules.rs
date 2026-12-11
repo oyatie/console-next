@@ -169,6 +169,40 @@ async fn a_return_needs_the_policy_and_a_catalog_reason(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_rejection_keeps_only_a_catalog_rejection_reason(pool: PgPool) {
+    let w = world(&pool, "reject-reason", RELEASED).await;
+    let (drafter, _) = person(&w, "drafter", DRAFTS).await;
+    let (approver, _) = person(&w, "approver", APPROVES).await;
+    let id = draft(&w, drafter, None).await;
+    let submitted = scope_org(w.org, w.store.submit(drafter, id)).await.unwrap();
+    let step = submitted.approval_steps[0].id;
+    let rejecting = |reason: Option<&str>| StepDecisionCommand {
+        memo: Some("Not this quarter".into()),
+        reason_code: reason.map(str::to_owned),
+        ..Default::default()
+    };
+    let before = snapshot(&pool, id).await;
+    // A return's reason, a tenant code nobody defined and a malformed code are refused.
+    for reason in ["NEEDS_SUPPLEMENT", "T_RETIRED", "NOT_A_CODE"] {
+        let refused = scope_org(
+            w.org,
+            w.store
+                .decide_step_command(approver, id, step, rejecting(Some(reason))),
+        )
+        .await;
+        assert_eq!(code(refused), Some("reason_code_invalid"), "{reason}");
+        assert_eq!(snapshot(&pool, id).await, before, "{reason}");
+    }
+    // The approvals console keeps the decider's opinion with the note in the memo.
+    let mut long = rejecting(Some("WRONG_TARGET"));
+    long.memo = Some("의견".repeat(700));
+    let rejected = scope_org(w.org, w.store.decide_step_command(approver, id, step, long))
+        .await
+        .unwrap();
+    assert_eq!(rejected.summary.status, OrgChangeStatus::Rejected);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_tenant_requiring_step_up_refuses_an_unverified_approval_on_every_route(pool: PgPool) {
     let w = world(&pool, "step-up", RELEASED).await;
     setting(
