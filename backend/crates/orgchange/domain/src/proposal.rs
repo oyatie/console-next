@@ -162,7 +162,7 @@ pub const ORG_CHANGE_SCHEDULED_LOCKED: &str = "org_change_scheduled_locked";
 /// Effective date falls inside a closed payroll or accounting period.
 pub const EFFECTIVE_DATE_FROZEN: &str = "effective_date_frozen";
 /// Machine-readable refusal codes returned by org-change mutations.
-pub const ORG_CHANGE_CODES: [&str; 26] = [
+pub const ORG_CHANGE_CODES: [&str; 27] = [
     "approval_delegation_sod_violation",
     "approval_return_not_allowed",
     "feature_not_released",
@@ -173,6 +173,7 @@ pub const ORG_CHANGE_CODES: [&str; 26] = [
     "reason_note_too_long",
     "passkey_step_up_required",
     "approval_head_unresolved",
+    "approval_step_undecidable",
     "org_change_sod_violation",
     "org_change.refuse.missing_grant",
     "org_change.refuse.not_drafter",

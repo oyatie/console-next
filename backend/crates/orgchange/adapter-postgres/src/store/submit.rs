@@ -133,6 +133,13 @@ impl PgOrgChangeStore {
                         policies,
                     )
                     .await?;
+                    super::step_authority::refuse_undecidable_in_tx(
+                        tx,
+                        org,
+                        request.drafted_by,
+                        &steps,
+                    )
+                    .await?;
                     super::approval_policy::insert_round_steps_in_tx(tx, org, id, &steps).await?;
                 }
                 insert_event(

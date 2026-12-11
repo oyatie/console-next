@@ -185,3 +185,57 @@ pub(crate) async fn decision_authority_in_tx(
     }
     .into())
 }
+
+/// Refuses a planned route with a step nobody but its drafter can decide, naming the step,
+/// unless the drafter may decide it alone: the sole-holder fallback, when the tenant takes
+/// it and the step falls to every approver. Only decision rights count here: a decider
+/// whose identity turns out unbound is still refused when they decide.
+// shortcut: each step is checked alone, so under the `refuse` sole-holder mode a route with
+// more steps than other deciders still submits and stalls where one decider would take two
+// steps; match deciders to steps when a tenant hits it.
+pub(crate) async fn refuse_undecidable_in_tx(
+    tx: Tx<'_, '_>,
+    org: OrgId,
+    drafted_by: Uuid,
+    steps: &[super::approval_policy::PlannedStep],
+) -> Result<(), PgOrgChangeError> {
+    let drafter = UserId::from_uuid(drafted_by);
+    let approvers = super::sole_holder::approval_candidates_in_tx(tx, org, drafter).await?;
+    let mut facts: HashMap<Uuid, Option<DecisionFacts>> = HashMap::new();
+    for step in steps {
+        let grant = step.required_grant.as_deref();
+        let gate = StepGate::new(step.assigned_user_id, step.eligible_user_ids.clone(), None);
+        let named = !gate.holders.is_empty();
+        let pool = if named { &gate.holders } else { &approvers };
+        let mut decidable = false;
+        for user in pool {
+            if super::approval_policy::same_person_in_tx(tx, org, drafted_by, *user).await? {
+                continue;
+            }
+            if !facts.contains_key(user) {
+                facts.insert(*user, load_facts(tx, org, *user).await.ok());
+            }
+            if facts[user].as_ref().is_some_and(|f| holds(f, org, grant)) {
+                decidable = true;
+                break;
+            }
+        }
+        if decidable
+            || (!named
+                && load_facts(tx, org, drafted_by)
+                    .await
+                    .is_ok_and(|f| holds(&f, org, grant))
+                && super::sole_holder::sole_holder_allowed_in_tx(tx, org).await?)
+        {
+            continue;
+        }
+        let label = grant.unwrap_or(&step.role_key);
+        return Err(KernelError::conflict(format!(
+            "approval step {} ({label}) can be decided by nobody but its drafter",
+            step.step_order
+        ))
+        .with_code("approval_step_undecidable")
+        .into());
+    }
+    Ok(())
+}

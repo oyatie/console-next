@@ -6,6 +6,9 @@
 //! `org_change_apply`. `route` keeps the BW-01 ordered steps and the apply
 //! permission. Driven through the store entry points the REST handlers call.
 
+#[path = "../../../../test-support/org_change_fixtures.rs"]
+mod org_change_fixtures;
+
 use console_kernel_core::{ErrorKind, OrgId, UserId};
 use console_orgchange_adapter_postgres::{CreateOrgChange, PgOrgChangeStore};
 use console_orgchange_domain::{
@@ -101,6 +104,9 @@ async fn route_still_creates_the_ordered_steps(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
+        // Another account approves, or nobody but the drafter could decide a step.
+        let approver = seed_user(&pool, org).await;
+        org_change_fixtures::grant_org_approve(&pool, approver).await;
         let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
         let (created, _) = store
             .create(

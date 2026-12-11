@@ -277,6 +277,11 @@ async fn configured_head_and_grant_holder_resolvers_have_no_executive_fallback(p
     .await
     .unwrap();
 
+    // Someone holds the grant the second step names, or nobody could decide it.
+    let payroll = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "payroll").await;
+    person_fixtures::bind_user_to_distinct_person(&pool, payroll).await;
+    org_change_fixtures::grant_org_approve(&pool, payroll).await;
+    org_change_fixtures::grant_levels(&pool, payroll, "pay", &["view", "approve"]).await;
     // Policy with ORG_UNIT_HEAD (acting allowed) + GRANT_HOLDER (finance).
     seed_policy(
         &pool,
