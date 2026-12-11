@@ -178,6 +178,11 @@ test("ConsoleApprovalSideView renders delegate chip, acted_as_delegate_for step,
     my_actions: { kind: "none" },
   };
 
+  // Delegate marks wait for the return, bulk and print release, like the list's.
+  const off = await renderInRouter(<ConsoleApprovalSideView document={doc} />);
+  expect(off).not.toContain(t("approvals.delegate.for", { name: "Choi Director" }));
+  expect(off).not.toContain(t("approvals.delegate.for", { name: "Han Manager" }));
+  released.names.add("approvals-return-bulk-print");
   const html = await renderInRouter(<ConsoleApprovalSideView document={doc} />);
   expect(html).toContain(t("approvals.delegate.for", { name: "Choi Director" }));
   expect(html).toContain(t("approvals.delegate.for", { name: "Han Manager" }));

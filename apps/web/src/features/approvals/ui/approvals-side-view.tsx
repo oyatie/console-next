@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { ChangeRows } from "../../../ui/change-rows/change-rows";
 import { Chip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -20,6 +21,8 @@ import { ApprovalFactsContent } from "./approval-viewer";
 import s from "./approvals-page.module.css";
 
 export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDocument }) {
+  // Delegate marks ship with the return, bulk and print release, as in the list.
+  const proposed = useReleaseToggle("approvals-return-bulk-print");
   const diffs = proposalDiffs(d);
   const proposalNames = Object.values(d.proposal_names ?? {}).filter(Boolean);
   const hasSummary = Boolean(d.summary && d.summary !== d.title);
@@ -41,7 +44,7 @@ export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDoc
     role: `${index + 1} ${step.label}`,
     actor: [
       step.assignee || step.label,
-      step.acted_as_delegate_for?.name ? t("approvals.delegate.for", { name: step.acted_as_delegate_for.name }) : null,
+      proposed && step.acted_as_delegate_for?.name ? t("approvals.delegate.for", { name: step.acted_as_delegate_for.name }) : null,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -56,7 +59,7 @@ export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDoc
           <div className={s.consoleKicker}>
             <bdi>{d.source.label}</bdi>
             <Chip tone={d.status.tone}>{d.status.label}</Chip>
-            {d.delegated_from ? (
+            {proposed && d.delegated_from ? (
               <Chip tone="info">{t("approvals.delegate.for", { name: d.delegated_from.name })}</Chip>
             ) : null}
           </div>
