@@ -247,6 +247,10 @@ mod tests {
         assert_eq!(memo("", None), None);
         assert_eq!(memo(" reviewed ", None).as_deref(), Some("reviewed"));
         assert_eq!(
+            memo("", Some("effective date")).as_deref(),
+            Some("effective date")
+        );
+        assert_eq!(
             memo("extra context", Some("effective date")).as_deref(),
             Some("effective date\n\nextra context")
         );
