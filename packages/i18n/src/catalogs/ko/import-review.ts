@@ -127,6 +127,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.identifier.rrn": "신분증 번호 (13자리)",
   "importReview.identifier.save": "패스키 확인 후 번호 기록",
   "importReview.identifier.recorded": "신분증 번호를 기록하고 모의 반영을 갱신했습니다.",
+  "importReview.hint.hire_date_required": "퇴직자는 근무 기간을 기록하려면 입사일이 필요합니다. 여기서 입력하십시오.",
   "importReview.hint.workplace_conflict": "부서가 속한 사업장과 일치시키거나 일괄 선택에서 기준을 정하십시오.",
   "importReview.hint.status_conflict": "입사일이 오늘 이후이면 입사 예정으로 전환하거나 입사일을 확인하십시오.",
   "importReview.hint.identity_mismatch": "기존 사번과 성명이 다릅니다. 인사카드에서 정정하십시오.",

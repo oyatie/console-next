@@ -123,6 +123,7 @@ export const enImportReview = {
   "importReview.identifier.rrn": "Registration number (13 digits)",
   "importReview.identifier.save": "Verify passkey and record",
   "importReview.identifier.recorded": "Identifier recorded and dry run refreshed.",
+  "importReview.hint.hire_date_required": "A former employee needs a hire date to record the period they worked. Enter it here.",
   "importReview.hint.workplace_conflict": "Match the department workplace or apply the group rule above.",
   "importReview.hint.status_conflict": "Set future start dates to Starting soon or verify the hire date.",
   "importReview.hint.identity_mismatch": "Name differs from the employee holding this number. Correct it on their HR card.",

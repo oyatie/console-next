@@ -100,12 +100,17 @@ pub(super) fn new_status(
     }
     let future = hire.is_some_and(|h| h > facts.today);
     let status = match (status_of(row, decisions)?, exit) {
+        // A former employee is a closed period: it cannot end without a start.
+        (None | Some("EXITED"), Some(_)) if hire.is_none() => {
+            return Err(("hire_date_required", "hire_date"));
+        }
         (None | Some("EXITED"), Some(_)) => "EXITED",
         (Some("EXITED"), None) => return Err(("exit_date_required", "exit_date")),
         (Some(_), Some(_)) => return Err(CONFLICT),
         (None, None) if future => "PRE_HIRE",
         (None, None) => "ACTIVE",
-        (Some("PRE_HIRE"), None) if hire.is_none() || future => "PRE_HIRE",
+        // A pending hire whose first day is not known yet stays pending.
+        (Some("PRE_HIRE"), None) if future || hire.is_none() => "PRE_HIRE",
         (Some(status @ ("ACTIVE" | "ON_LEAVE")), None) if !future => status,
         // r3:hire-19: employed with a future hire date, answered "as a pending hire".
         (Some("ACTIVE"), None)
