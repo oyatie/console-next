@@ -96,7 +96,7 @@ pub async fn versions(
 }
 
 pub async fn create(s: &AccessService, p: Principal, body: CreateRole) -> AccessResult<RoleOut> {
-    let lines = parse_lines(&body.lines)?;
+    let lines = parse_lines(&body.lines, &s.held)?;
     let status = match body.status.as_deref() {
         None | Some("ACTIVE") => "ACTIVE",
         Some("DRAFT") => "DRAFT",
@@ -140,7 +140,11 @@ pub async fn update(
     id: Uuid,
     body: UpdateRole,
 ) -> AccessResult<RoleOut> {
-    let new_lines = body.lines.as_deref().map(parse_lines).transpose()?;
+    let new_lines = body
+        .lines
+        .as_deref()
+        .map(|lines| parse_lines(lines, &s.held))
+        .transpose()?;
     let state = s.clone();
     let event = audit(&p, "access.role.update", "access_roles", id)?;
     let role = with_audit::<_, _, AccessError>(&s.pool, event, move |tx| {

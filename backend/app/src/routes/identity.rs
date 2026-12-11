@@ -76,7 +76,10 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
         ))
         .merge(console_platform_access_rest::router(AccessRestState::new(
             {
-                let service = AccessService::new(pool.clone(), state.policy_step_up.clone());
+                let service = crate::http::release_gate::hold_domains(
+                    AccessService::new(pool.clone(), state.policy_step_up.clone()),
+                    state,
+                );
                 match state.otp_hmac_key.clone() {
                     Some(key) => {
                         service.with_bootstrap_credentials(BootstrapCredentialStore::new(key))

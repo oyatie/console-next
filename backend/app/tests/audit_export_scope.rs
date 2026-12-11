@@ -8,7 +8,7 @@ use console_app::build_router;
 use console_kernel_core::{AuditAction, AuditEvent, BranchId, OrgId, TraceContext, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
 use http::{Request, StatusCode, header};
-use settings_support::{app_state, keys, runtime_pool, seed_legal_entity, seed_user};
+use settings_support::{keys, released_app_state, runtime_pool, seed_legal_entity, seed_user};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
@@ -218,7 +218,9 @@ async fn audit_export_refuses_narrow_grant_without_writing_audit_row(pool: PgPoo
     insert_audit(&pool, org, branch_b, "evt-b").await;
 
     let keys = keys();
-    let service = build_router(app_state(runtime_pool(&pool).await, keys.1.clone()).unwrap());
+    let service = build_router(
+        released_app_state(runtime_pool(&pool).await, keys.1.clone(), &["audit-export"]).unwrap(),
+    );
 
     // Narrow workplace audit:export paired with tenant-wide hr_basic:view must receive
     // 403 scope_tenant_wide_only and write zero audit.export rows.

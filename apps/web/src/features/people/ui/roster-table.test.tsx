@@ -15,9 +15,8 @@ vi.mock("../../../lib/release-toggles", () => ({
   useReleaseToggle: (name: string) => (name === "hr-custom-fields" ? toggleState.customFields : false),
 }));
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: vi.fn((options: { queryKey?: readonly unknown[] }) => {
-    const key = String(options.queryKey?.[0] ?? "");
-    if (key.includes("/roster-fields")) {
+  useQuery: vi.fn((options: object) => {
+    if (JSON.stringify(options).includes("/roster-fields")) {
       return { data: { items: [{ id: "cf-1", label: "Badge", active: true }] } };
     }
     return { data: { items: [{ id: "entity", workplaces: [{ id: "workplace", current: { name: "본사" } }] }] } };
@@ -76,7 +75,7 @@ test.each([false, true])("hr-custom-fields toggle gates roster-fields query and 
 
   toggleState.customFields = false;
   renderToStaticMarkup(<RosterTable rows={[employee]} today="2026-10-25" shown={["unit"]} density="regular" label="people" hasMore={false} onLoadMore={() => undefined} empty={null} consoleMode={consoleMode} />);
-  const offFieldCall = vi.mocked(useQuery).mock.calls.find(([options]) => String(options.queryKey?.[0] ?? "").includes("/roster-fields"));
+  const offFieldCall = vi.mocked(useQuery).mock.calls.find(([options]) => JSON.stringify(options).includes("/roster-fields"));
   expect(offFieldCall?.[0].enabled).toBe(false);
   const offColumns = vi.mocked(LongTable).mock.calls.at(-1)![0].columns;
   expect(offColumns.some(col => col.id.startsWith("rf:"))).toBe(false);
@@ -84,7 +83,7 @@ test.each([false, true])("hr-custom-fields toggle gates roster-fields query and 
   vi.mocked(useQuery).mockClear();
   toggleState.customFields = true;
   renderToStaticMarkup(<RosterTable rows={[employee]} today="2026-10-25" shown={["unit"]} density="regular" label="people" hasMore={false} onLoadMore={() => undefined} empty={null} consoleMode={consoleMode} />);
-  const onFieldCall = vi.mocked(useQuery).mock.calls.find(([options]) => String(options.queryKey?.[0] ?? "").includes("/roster-fields"));
+  const onFieldCall = vi.mocked(useQuery).mock.calls.find(([options]) => JSON.stringify(options).includes("/roster-fields"));
   expect(onFieldCall?.[0].enabled).toBe(true);
   const onColumns = vi.mocked(LongTable).mock.calls.at(-1)![0].columns;
   const customCol = onColumns.find(col => col.id === "rf:cf-1");

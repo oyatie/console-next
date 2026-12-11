@@ -31,13 +31,15 @@ test.each(["pull_request", "merge_group"])("%s audits a changed or unclassified 
   expect(checks).toBeGreaterThan(verify);
   expect(web.steps[verify]["continue-on-error"]).toBeUndefined();
 
-  for (const lockfile of ["true", "false", ""]) {
+  expect(web.strategy.matrix.shard).toEqual([1, 2]);
+  for (const shard of web.strategy.matrix.shard) for (const lockfile of ["true", "false", ""]) {
     const steps = { paths: { outputs: { web: "true", lockfile } }, import: { outputs: {} } };
     const outputs = Object.fromEntries(["web", "lockfile"].map(key =>
       [key, evaluate(affected.outputs[key] ?? "''", { steps }) ?? ""]));
-    const context = { github, needs: { affected: { outputs } } };
+    const context = { github, matrix: { shard }, needs: { affected: { outputs } } };
     const runs = evaluate(web.if ?? "true", context) && evaluate(web.steps[verify].if ?? "true", context);
-    expect(runs, `lockfile=${lockfile}`).toBe(lockfile !== "false");
+    // Shard 1 runs the checks after it, so one audit covers the job.
+    expect(runs, `shard=${shard} lockfile=${lockfile}`).toBe(shard === 1 && lockfile !== "false");
   }
 });
 

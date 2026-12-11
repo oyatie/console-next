@@ -13,6 +13,10 @@ vi.mock("react", async original => ({
 
 vi.mock("@tanstack/react-router", async original => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
+  ...await import("@console/i18n").then(({ t }) => ({
+    // The router's registered not-found page; the mock specs show the real one ("Page not found").
+    useRouter: () => ({ options: { defaultNotFoundComponent: () => createElement("h1", null, t("common.notFound.title")) } }),
+  })),
   Link: ({ children, to }: { children?: unknown; to?: string }) => createElement("span", { "data-to": to ?? "/" }, children as never),
 }));
 
@@ -114,7 +118,7 @@ test("AccessGate keeps integrity findings in loading while toggles are unread an
     </QueryClientProvider>,
   );
   expect(pendingHtml).not.toContain(secret);
-  expect(pendingHtml).not.toContain(i18n.t("common.read.notFound.title"));
+  expect(pendingHtml).not.toContain(i18n.t("common.notFound.title"));
   expect(pendingHtml).not.toContain("Request access");
   pendingClient.clear();
 
@@ -130,7 +134,8 @@ test("AccessGate keeps integrity findings in loading while toggles are unread an
     </QueryClientProvider>,
   );
   expect(closedHtml).not.toContain(secret);
-  expect(closedHtml).toContain(i18n.t("common.read.notFound.title"));
+  expect(closedHtml).toContain(i18n.t("common.notFound.title"));
+  expect(closedHtml).not.toContain(i18n.t("common.read.notFound.title"));
   expect(closedHtml).not.toContain("Request access");
   closedClient.clear();
 });

@@ -12,9 +12,8 @@ use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router
 use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
 use http::{Request, StatusCode, header};
-use p256::ecdsa::SigningKey;
-use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
+use p256::{ecdsa::SigningKey, elliptic_curve::Generate};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
@@ -354,6 +353,7 @@ fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_a
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
+        ("CONSOLE_RELEASE_TOGGLES", "notification-center".to_owned()),
     ])?;
     AppState::new(config, DatabaseDependency::Postgres(pool))
 }

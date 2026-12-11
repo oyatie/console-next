@@ -8,8 +8,9 @@ export { chromium, type Browser, type BrowserContext, type Page } from "@playwri
 export const browserEngine = () => ({ chromium, firefox, webkit }[e2eBrowser()]);
 
 // Virtual fixtures evade Vite's scanner; prebundle their shared dependencies before the browser loads React.
+// A dependency found later (the date calendar's, on its lazy load) re-runs the optimizer mid-file; with HMR off no reload follows, so a page loading across it gets two Reacts.
 export const browserTestOptimizeDeps: DepOptimizationOptions = {
-  include: ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom", "react-dom/client", "@tanstack/react-query", "@tanstack/react-router", "intl-messageformat", "lucide-react", "openapi-fetch", "react-aria-components"],
+  include: ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom", "react-dom/client", "@tanstack/react-query", "@tanstack/react-router", "intl-messageformat", "lucide-react", "@internationalized/date", "openapi-fetch", "react-aria-components"],
 };
 
 export async function openBrowserTestPage(page: Page, url: string, ready: Locator) {

@@ -77,14 +77,14 @@ test("a reader can inspect a finding without a triage grant", async ({ page }) =
 test("unserved integrity refuses a direct visit before findings are read", async ({ page }) => {
   const screen = await setup(page, ["integrity_findings_read"]);
   await page.goto("/audit/findings");
-  await expect(page.getByRole("main")).toContainText(/access|permission/i);
+  await expect(page.getByRole("heading", { name: "You don’t have access to this screen", exact: true })).toBeVisible();
   await expect(page.getByRole("grid")).toHaveCount(0);
   expect(screen.unexpected).toEqual([]);
 });
 test("default-off integrity-findings release toggle returns not-found on a direct visit before findings are read", async ({ page }) => {
   const screen = await setup(page, [view, edit], []);
   await page.goto("/audit/findings");
-  await expect(page.getByRole("heading", { name: "Record not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /request access/i })).toHaveCount(0);
   await expect(page.getByRole("grid")).toHaveCount(0);
   expect(screen.unexpected).toEqual([]);

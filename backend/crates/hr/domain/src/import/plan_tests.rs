@@ -253,6 +253,24 @@ fn future_and_former_people_get_their_status() {
 }
 
 #[test]
+fn a_former_employee_without_a_hire_date_is_refused_at_the_dry_run() {
+    let world = World::new(vec![]);
+    let mut undated_former = row("f", Some("E-8"), "Kim Jeon");
+    undated_former.hire_date = None;
+    undated_former.exit_date = Some("2025-12-31".into());
+    let mut stated_former = undated_former.clone();
+    stated_former.source_key = "g".into();
+    stated_former.employee_number = Some("E-7".into());
+    stated_former.status = Some("EXITED".into());
+    for former in world.plan(&[undated_former, stated_former], &Decisions::default()) {
+        assert_eq!(
+            (former.refusal_code, former.refusal_field),
+            (Some("hire_date_required"), Some("hire_date"))
+        );
+    }
+}
+
+#[test]
 fn an_excluded_row_is_only_excluded() {
     let world = World::new(vec![]);
     let decisions = Decisions {

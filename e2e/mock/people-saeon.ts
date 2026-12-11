@@ -196,7 +196,10 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     const emp = saeonEmployeeDetail(employeeIdFromPath(req.url(), 1)).employee;
     return { status: 200, json: { org_unit_id: emp.org_unit_id ?? null, index: 0, total: 0, prev_id: null, next_id: null, pre_hire_count: 0 } };
   });
-  await mockRoute(page, "get", "/api/v1/employees/facets", { status: 200, json: saeonEmployeeFacets() });
+  await mockRoute(page, "get", "/api/v1/employees/facets", req => ({
+    status: 200,
+    json: saeonEmployeeFacets(new URL(req.url()).searchParams),
+  }));
   await mockRoute(page, "get", "/api/v1/employees", req => ({
     status: 200,
     json: saeonFilterEmployees(new URL(req.url()).searchParams),
