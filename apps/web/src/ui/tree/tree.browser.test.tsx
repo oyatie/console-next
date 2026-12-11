@@ -12,7 +12,7 @@ let browser: Browser;
 let page: Page;
 beforeAll(async () => {
   server = await createServer({ configFile: false, cacheDir: ".cache/tree-test", logLevel: "error",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/ui/tree/tree.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });
   await server.listen();

@@ -75,7 +75,6 @@ export const enShellRoutes = {
   "shellRoutes.privacyIntake": "Privacy request",
   "shellRoutes.approvalNew": "New approval",
   "shellRoutes.locationConsent": "Location consent",
-  "shellRoutes.dispatchOffers": "Dispatch offers",
   "shellRoutes.jump.recent": "Recent destinations",
   "shellRoutes.jump.modules": "Modules",
   "shellRoutes.jump.actions": "Quick actions",

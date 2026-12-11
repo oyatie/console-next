@@ -41,6 +41,15 @@ export async function fetchSharedRead<T>(client: QueryClient, descriptor: { quer
   }
 }
 
+/**
+ * `enabled` for a reader whose gate turns on after mount (a route that finished loading, a case that arrived, a view
+ * picked). Turning `enabled` on refetches a read that already failed with nothing to show, skipping retryOnMount, and
+ * puts it back to pending for every screen reading it: drawn screens fall back to loading and their reads restart.
+ * So a read in that state stays failed until a person retries it or a live change invalidates it.
+ */
+export const joinLate = (gate: boolean) => (query: { state: { status: string; data: unknown } }) =>
+  gate || (query.state.status === "error" && query.state.data === undefined);
+
 /** Page reads stay live; a rail snapshot refreshes on navigation and successful command invalidation. */
 export const navigationRead = <T extends { queryKey: readonly unknown[] }>(descriptor: T) => ({
   ...descriptor,

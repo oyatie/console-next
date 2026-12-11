@@ -243,6 +243,7 @@ const keepVendorPasskey = async (page: Page) => {
 };
 
 let vendor: Page | null = null;
+let vendorShiftsCleared: string | null = null;
 /** The platform vendor: bootstrapped once per database, then signs in with its passkey. */
 export async function vendorPage(browser: Browser) {
   vendor ??= await withVendorPasskey(async () => {
@@ -267,6 +268,13 @@ export async function vendorPage(browser: Browser) {
     await acceptConsent(vendor);
     await vendor.getByRole("button", { name: "동의하고 계속", exact: true }).click();
     await expect(vendor).not.toHaveURL(/\/setup-passkey$/);
+  }
+  // One page serves every test in the worker: shifts an earlier test left on it are not this test's. Cleared once per
+  // test, so a helper fetching the page again mid-test keeps the shifts this test made.
+  const testId = test.info().testId;
+  if (vendorShiftsCleared !== testId) {
+    vendorShiftsCleared = testId;
+    await vendor.evaluate(clearShifts);
   }
   return vendor;
 }

@@ -17,10 +17,7 @@ beforeAll(async () => {
     configFile: false,
     cacheDir: ".cache/internal-sales-test",
     logLevel: "error",
-    optimizeDeps: {
-      ...browserTestOptimizeDeps,
-      entries: ["apps/web/src/features/sales/ui/sales.browser-fixture.tsx"],
-    },
+    optimizeDeps: browserTestOptimizeDeps,
     define: { "process.env.VIRT_ON": "true" },
     server: {
       host: "127.0.0.1",

@@ -37,7 +37,7 @@ beforeAll(async () => {
   server = await createServer({
     configFile: false, cacheDir: ".cache/vite-month-tab-test", logLevel: "error",
     define: { "process.env.VIRT_ON": "true" },
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/features/attendance/ui/month-tab.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     resolve: { dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });

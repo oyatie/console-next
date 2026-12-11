@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { User } from "lucide-react";
 import type { components } from "@console/api/schema";
@@ -49,7 +49,7 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
   const preview = useTrailPreview(["EXIT"], { exit_reason: reason ?? undefined, effective_date: date || undefined });
   const reasonsRead = !reasons.isPending;
   const exitClass = useExitClass(reason);
-  const guards = useQuery({ ...exitGuardsQuery(employee.id, date, reason), enabled: Boolean(date) });
+  const guards = useQuery({ ...exitGuardsQuery(employee.id, date, reason), enabled: Boolean(date), placeholderData: keepPreviousData });
   const [tried, setTried] = useState(false);
   const formId = useId();
   const navigate = route.useNavigate();

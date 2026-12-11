@@ -97,6 +97,15 @@ test("an unmatched tenant path keeps the home title", () => {
   expect(resolveRouteTabMeta({ pathname: "/unknown", allLinks: SAMPLE_LINKS, platform: false }).title).toBe(t("shell.link.home"));
 });
 
+test("a retired module's page has no title of its own, as any other page the app does not serve", () => {
+  for (const pathname of ["/reports/kpi", "/reports/work-diary", "/notices", "/settings/mail", "/polls", "/support", "/support/request",
+    "/work-orders", "/work-plans", "/equipment", "/equipment/import", "/equipment-3r/units", "/equipment-3r/rental-cases", "/inspections",
+    "/me/inspections", "/evaluation", "/evaluation/new", "/evaluation/subjects/s1", "/me/evaluations", "/compliance/new",
+    "/compliance/evidence/new", "/me/dispatch-offers", "/calendar", "/consulting/engagements/e1"]) {
+    expect(resolveRouteTabMeta({ pathname, allLinks: SAMPLE_LINKS, platform: false }).title, pathname).toBe(t("shell.link.home"));
+  }
+});
+
 function Probe({ pathname, searchStr = "" }: { pathname: string; searchStr?: string }) {
   const resolved = useResolvedTabTitle({ pathname, searchStr, allLinks: SAMPLE_LINKS, platform: false });
   return <output data-fallback={String(resolved.isFallback)}>{resolved.title}</output>;

@@ -6,6 +6,7 @@ import { accessRefusal, type AccessRequirement } from "../../../reference/authz/
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { homeEmployeeFacetsQuery, homeOrgStructureQuery } from "../api";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
+import { joinLate } from "../../../lib/query";
 
 /**
  * The bands' reads. `held` until each read the reader may make has answered, a failure included: the page draws its
@@ -16,7 +17,7 @@ export function useWorklistLowerReads({ enabled, orgNeed, canOrgStructure }: {
   orgNeed?: AccessRequirement;
   canOrgStructure?: boolean;
 }) {
-  const access = useQuery({ ...myAccessQuery, enabled });
+  const access = useQuery({ ...myAccessQuery, enabled: joinLate(enabled) });
   const granted = enabled ? access.data : undefined;
   const canDirectory = Boolean(granted && accessRefusal(granted, operationAccess["GET /api/v1/employees"]) === null);
   const canOrg =
