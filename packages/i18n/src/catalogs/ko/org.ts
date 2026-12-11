@@ -77,4 +77,12 @@ export const koOrg: Record<keyof typeof enOrg, string> = {
   "org.heads.endConfirm.title": "조직장 임명을 종료하시겠습니까?",
   "org.heads.endConfirm.consequence": "{name}의 {role} 임명이 {date}까지로 종료되고 조직장 이력에 남습니다. 다시 열 수 없으며, 되돌리려면 새로 임명해야 합니다.",
   "org.heads.endConfirm.action": "임명 종료",
+  "org.heads.personRequired": "지정 대상을 선택하십시오.",
+  "org.heads.startRequired": "시작일을 입력하십시오.",
+  "org.heads.refused.head_unavailable": "퇴직한 사람은 조직장으로 지정할 수 없습니다. 다른 사람을 선택하십시오.",
+  "org.heads.refused.workplace_closed": "폐쇄된 사업장에는 조직장을 지정할 수 없습니다.",
+  "org.heads.refused.appointment_not_found": "대행 대상 지정이 더 이상 없습니다. 다른 대상을 선택하거나 대행 대상을 비워 두십시오.",
+  "org.heads.refused.head_appointment_not_found": "이 조직장 지정이 더 이상 없습니다. 이미 종료되었거나 대체되었을 수 있으니 새로고침하여 현재 조직장을 확인하십시오.",
+  "org.heads.refused.valid_to_before_valid_from": "종료일이 시작일보다 빠릅니다. 시작일 당일 또는 그 이후로 선택하십시오.",
+  "org.heads.refused.only_for_acting_head": "대행 대상은 직무대행만 지정할 수 있습니다. 역할을 직무대행으로 선택하거나 대행 대상을 비워 두십시오.",
 };

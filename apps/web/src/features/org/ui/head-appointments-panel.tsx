@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { get } from "../../../lib/query";
+import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -12,7 +13,6 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { STRUCTURE_READS } from "../../../reference/org/api";
-import { ownRefusal } from "../../../reference/crud/present";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
@@ -22,6 +22,7 @@ import type { SelectOption } from "../../../ui/select/select-field";
 import css from "../../../reference/org/ui/structure.module.css";
 import { HeadAppointmentForm } from "./head-appointments-form";
 import { HeadEndConfirm } from "./head-end-confirm";
+import { headRefusal } from "./head-refusal";
 import s from "./head-appointments-panel.module.css";
 import {
   appointOrgUnitHead,
@@ -99,6 +100,8 @@ export function HeadAppointmentsPanel({
   const [memo, setMemo] = useState("");
   const [submittedAttempt, setSubmittedAttempt] = useState(false);
   const [ending, setEnding] = useState<HeadAppointment | null>(null);
+  // The heading's id; the form's is derived from it.
+  const id = useId();
 
   const unitHeadsQuery = useQuery({ ...orgUnitHeadsQuery(targetId, asOf), enabled: enabled && targetKind === "ORG_UNIT" });
   const wpHeadsQuery = useQuery({ ...workplaceHeadsQuery(targetId, asOf), enabled: enabled && targetKind === "WORKPLACE" });
@@ -117,6 +120,8 @@ export function HeadAppointmentsPanel({
     setActingForId(null);
     setMemo("");
     setSubmittedAttempt(false);
+    // Saved or cancelled, the form leaves with the button that had focus: the heading takes it, not the page.
+    focusSoon(id);
   };
 
   const appointCmd = useCommand({
@@ -136,7 +141,8 @@ export function HeadAppointmentsPanel({
     invalidates: STRUCTURE_READS,
     awaitFirstRead: true,
     announce: () => t("org.heads.ended"),
-    onSuccess: () => setEnding(null),
+    // The ended row leaves with its End button, where the closing dialog would hand focus back.
+    onSuccess: () => { setEnding(null); focusSoon(id); },
   });
 
   if (!enabled) return null;
@@ -186,6 +192,7 @@ export function HeadAppointmentsPanel({
   return (
     <Card
       title={t("org.heads.title")}
+      titleId={id}
       level={3}
       look="outline"
       tools={
@@ -197,10 +204,10 @@ export function HeadAppointmentsPanel({
       }
     >
       <div className={s.stack}>
-        {appointCmd.error != null && <CommandError error={appointCmd.error} own={ownRefusal} />}
+        {appointCmd.error != null && <CommandError error={appointCmd.error} own={headRefusal} formId={`${id}-form`} />}
 
         {/* A failed or refused read says so; it is never drawn as "no heads". */}
-        <QueryState q={headsQuery} inline own={ownRefusal}>
+        <QueryState q={headsQuery} inline own={headRefusal}>
           {(data) => {
             const split = splitHeads(data.items, data.as_of ?? asOf ?? today);
             return (
@@ -231,6 +238,7 @@ export function HeadAppointmentsPanel({
 
                 {effectiveCanManage && adding && (
                   <HeadAppointmentForm
+                    id={`${id}-form`}
                     role={role}
                     onRoleChange={(next) => {
                       setRole(next);

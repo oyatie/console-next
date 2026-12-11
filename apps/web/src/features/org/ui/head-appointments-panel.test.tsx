@@ -157,7 +157,11 @@ function renderPanel(props: Partial<Parameters<typeof HeadAppointmentsPanel>[0]>
   );
 }
 
-beforeAll(() => loadCatalog("ko"));
+beforeAll(async () => {
+  await loadCatalog("ko");
+  // A save pressed with gaps moves focus a frame later; with no DOM here the frame runs at once and finds nothing.
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => (frame(0), 0));
+});
 
 beforeEach(() => {
   state.values = [];

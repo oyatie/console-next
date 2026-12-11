@@ -70,4 +70,12 @@ export const enOrg = {
   "org.heads.endConfirm.title": "End this head appointment?",
   "org.heads.endConfirm.consequence": "{name} stops serving as {role} after {date}. The appointment stays in the head history and cannot be reopened; to restore it, appoint them again.",
   "org.heads.endConfirm.action": "End appointment",
+  "org.heads.personRequired": "Choose who to appoint.",
+  "org.heads.startRequired": "Enter a start date.",
+  "org.heads.refused.head_unavailable": "This person has left the company and can’t be appointed. Choose someone else.",
+  "org.heads.refused.workplace_closed": "This workplace is closed, so no head can be appointed to it.",
+  "org.heads.refused.appointment_not_found": "The appointment being covered no longer exists. Choose another one or leave Covering for empty.",
+  "org.heads.refused.head_appointment_not_found": "This head appointment no longer exists. It may already have been ended or replaced; reload to see the current heads.",
+  "org.heads.refused.valid_to_before_valid_from": "The end date is before the start date. Choose an end date on or after the start date.",
+  "org.heads.refused.only_for_acting_head": "Only an acting head covers for another appointment. Choose Acting, or leave Covering for empty.",
 } as const;
