@@ -4,8 +4,22 @@ use console_notifications_application::NotificationSummary;
 use console_platform_request_context::error_i18n::prefers_korean;
 
 pub(super) fn localize(notice: &mut NotificationSummary, headers: &HeaderMap) {
-    if notice.category == "org_change.sole_holder" {
-        notice.text = render(&notice.text, prefers_korean(headers)).to_owned();
+    if let Some(text) = localized(&notice.category, &notice.text, prefers_korean(headers)) {
+        notice.text = text;
+    }
+}
+
+fn localized(category: &str, body: &str, korean: bool) -> Option<String> {
+    match category {
+        "org_change.sole_holder" => Some(render(body, korean).to_owned()),
+        // The body is the reason, in the words of whoever withdrew the change.
+        "org_change.withdrawn" if korean => {
+            Some(format!("상신한 조직 변경이 회수되었습니다. 사유: {body}"))
+        }
+        "org_change.withdrawn" => Some(format!(
+            "Your submitted organization change was withdrawn. Reason: {body}"
+        )),
+        _ => None,
     }
 }
 
@@ -29,5 +43,19 @@ mod tests {
         assert!(render("org_change.sole_holder.recorded.v1", true).contains("사후 검토"));
         assert!(render("org_change.sole_holder.recorded.v1", false).contains("follow-up review"));
         assert_eq!(render("Existing notice", true), "Existing notice");
+    }
+
+    #[test]
+    fn a_withdrawn_change_tells_its_drafter_why_in_both_locales() {
+        let notice = |korean| localized("org_change.withdrawn", "Unit merged", korean);
+        assert_eq!(
+            notice(true).as_deref(),
+            Some("상신한 조직 변경이 회수되었습니다. 사유: Unit merged")
+        );
+        assert_eq!(
+            notice(false).as_deref(),
+            Some("Your submitted organization change was withdrawn. Reason: Unit merged")
+        );
+        assert_eq!(localized("leave", "Approved", true), None);
     }
 }

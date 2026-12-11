@@ -7,6 +7,7 @@ fn a_drafter_knows_their_document_but_still_needs_live_authority_to_cancel_a_dra
         holds_permission: false,
         actor_is_drafter: true,
         in_approval: false,
+        administers: false,
     };
     let refusal = enforce("u", "o", "o", facts).unwrap_err();
     assert_eq!(refusal.kind, console_kernel_core::ErrorKind::Forbidden);
@@ -30,29 +31,32 @@ fn a_drafter_knows_their_document_but_still_needs_live_authority_to_cancel_a_dra
 }
 
 #[test]
-fn withdrawal_is_owned_by_the_drafter_and_other_cancels_need_live_authority() {
+fn withdrawal_is_owned_by_the_drafter_and_administrators_and_other_cancels_need_live_authority() {
     for holds_permission in [false, true] {
         for actor_is_drafter in [false, true] {
             for in_approval in [false, true] {
-                let facts = Facts {
-                    holds_permission,
-                    actor_is_drafter,
-                    in_approval,
-                };
-                assert_eq!(
-                    enforce("u", "o", "o", facts).is_ok(),
-                    if in_approval {
-                        actor_is_drafter
-                    } else {
-                        holds_permission
-                    }
-                );
-                assert!(enforce("u", "o", "foreign", facts).is_err());
-                if in_approval && !actor_is_drafter && holds_permission {
+                for administers in [false, true] {
+                    let facts = Facts {
+                        holds_permission,
+                        actor_is_drafter,
+                        in_approval,
+                        administers,
+                    };
                     assert_eq!(
-                        enforce("u", "o", "o", facts).err().and_then(|e| e.code),
-                        Some("org_change.refuse.not_drafter")
+                        enforce("u", "o", "o", facts).is_ok(),
+                        if in_approval {
+                            actor_is_drafter || administers
+                        } else {
+                            holds_permission
+                        }
                     );
+                    assert!(enforce("u", "o", "foreign", facts).is_err());
+                    if in_approval && !actor_is_drafter && !administers && holds_permission {
+                        assert_eq!(
+                            enforce("u", "o", "o", facts).err().and_then(|e| e.code),
+                            Some("org_change.refuse.not_drafter")
+                        );
+                    }
                 }
             }
         }

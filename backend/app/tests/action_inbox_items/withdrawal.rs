@@ -52,38 +52,30 @@ async fn drafter_withdraws_in_approval_without_a_current_grant(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn only_the_drafter_withdraws_even_with_higher_authority(pool: PgPool) {
+async fn the_drafter_or_an_org_change_administrator_withdraws_and_nobody_else(pool: PgPool) {
     let (org, ops) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
     let maker = http::add_user(&pool, org, &["MEMBER"]).await;
     let lower = http::add_user(&pool, org, &["MEMBER"]).await;
     let (id, _) = org_change::request(&pool, org, maker).await;
-    for (actor, role) in [(ops, "SUPER_ADMIN"), (lower, "MEMBER")] {
-        let ctx = http::ctx(&pool, org, actor, &[role], None).await;
-        let before = org_change::snapshot(&pool, id).await;
-        let (status, body) = ctx
-            .call(
-                "POST",
-                &format!("/api/v1/org-changes/{id}/cancel"),
-                Some(json!({"reason":"다른 사람의 상신 회수"})),
-            )
-            .await;
-        let (expected, code) = if actor == lower {
-            (StatusCode::NOT_FOUND, "org_change.refuse.missing_grant")
-        } else {
-            (StatusCode::FORBIDDEN, "org_change.refuse.not_drafter")
-        };
-        assert_eq!(status, expected, "{body}");
-        assert_eq!(body["error"]["code"], code);
-        assert!(
-            body["error"]["support_ref"]
-                .as_str()
-                .is_some_and(|s| !s.is_empty())
-        );
-        assert_eq!(org_change::snapshot(&pool, id).await, before);
-    }
+    let before = org_change::snapshot(&pool, id).await;
+    let ctx = http::ctx(&pool, org, lower, &["MEMBER"], None).await;
+    let (status, body) = ctx
+        .call(
+            "POST",
+            &format!("/api/v1/org-changes/{id}/cancel"),
+            Some(json!({"reason":"다른 사람의 상신 회수"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["error"]["code"], "org_change.refuse.missing_grant");
+    assert!(
+        body["error"]["support_ref"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+    );
+    assert_eq!(org_change::snapshot(&pool, id).await, before);
     let (foreign_org, foreign) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
     let ctx = http::ctx(&pool, foreign_org, foreign, &["SUPER_ADMIN"], None).await;
-    let before = org_change::snapshot(&pool, id).await;
     for target in [id, uuid::Uuid::new_v4()] {
         let (status, _) = ctx
             .call(
@@ -95,6 +87,18 @@ async fn only_the_drafter_withdraws_even_with_higher_authority(pool: PgPool) {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
     assert_eq!(org_change::snapshot(&pool, id).await, before);
+    // Whoever administers org changes withdraws another's change, with a reason.
+    let ctx = http::ctx(&pool, org, ops, &["SUPER_ADMIN"], None).await;
+    let path = format!("/api/v1/org-changes/{id}/cancel");
+    let (status, body) = ctx.call("POST", &path, Some(json!({"reason":" "}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "org_change.refuse.reason_required");
+    assert_eq!(org_change::snapshot(&pool, id).await, before);
+    let (status, body) = ctx
+        .call("POST", &path, Some(json!({"reason":"조직 개편으로 회수"})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"], "CANCELLED");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

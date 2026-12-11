@@ -92,6 +92,13 @@ impl PgOrgChangeStore {
         id: Uuid,
         reason: String,
     ) -> Result<OrgChangeDetail, PgOrgChangeError> {
+        if reason.trim().is_empty() {
+            return Err(
+                KernelError::validation("a withdrawal or cancellation needs a reason")
+                    .with_code("org_change.refuse.reason_required")
+                    .into(),
+            );
+        }
         bounded_text(&reason, "reason", 4000)?;
         let org = current_org().map_err(KernelError::from)?;
         with_audits(&self.pool, org, |tx| {
@@ -122,18 +129,36 @@ impl PgOrgChangeStore {
                     now,
                 )
                 .await?;
+                if request.drafted_by != *actor.as_uuid() {
+                    // Withdrawn by whoever administers org changes: the drafter is told why.
+                    sqlx::query(
+                        "INSERT INTO notifications (org_id, recipient_user_id, category, body, link, dedup_key) \
+                         VALUES ($1, $2, 'org_change.withdrawn', $3, \
+                         jsonb_build_object('type', 'object', 'kind', 'org_change', 'id', $4::uuid::text), $5) \
+                         ON CONFLICT DO NOTHING",
+                    )
+                    .bind(*org.as_uuid())
+                    .bind(request.drafted_by)
+                    .bind(&reason)
+                    .bind(id)
+                    .bind(format!("org_change.withdrawn:{id}"))
+                    .execute(tx.as_mut())
+                    .await?;
+                }
                 let detail = require_detail(tx, id).await?;
-                Ok((
-                    detail,
-                    vec![audit(
-                        org,
-                        actor,
-                        "org_change.cancel",
-                        "org_change_request",
-                        id.to_string(),
-                        now,
-                    )?],
-                ))
+                let record = audit(
+                    org,
+                    actor,
+                    "org_change.cancel",
+                    "org_change_request",
+                    id.to_string(),
+                    now,
+                )?
+                .with_snapshots(
+                    Some(serde_json::json!({ "status": request.status.as_db() })),
+                    Some(serde_json::json!({ "status": "CANCELLED", "drafted_by": request.drafted_by })),
+                );
+                Ok((detail, vec![record]))
             })
         })
         .await
