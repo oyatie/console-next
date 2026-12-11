@@ -117,6 +117,44 @@ async fn the_reconcile_aligns_appointments_with_the_legacy_heads(pool: PgPool) {
         Some(next),
     )
     .await;
+    // Written through the appointment screen, which moves the legacy head only for today:
+    // a successor whose start has passed...
+    let passed = unit(&pool, &a, &[names(Some(a0), Some("2026-01-01"))]).await;
+    let successor = appointment(
+        &pool,
+        &a,
+        ("ORG_UNIT", passed),
+        a1,
+        "PRIMARY",
+        t - d(2),
+        None,
+        None,
+    )
+    .await;
+    appointment(
+        &pool,
+        &a,
+        ("ORG_UNIT", passed),
+        a0,
+        "PRIMARY",
+        jan,
+        Some(t - d(3)),
+        Some(successor),
+    )
+    .await;
+    // ...and a head whose end date has passed.
+    let ended_early = unit(&pool, &a, &[names(Some(a0), Some("2026-01-01"))]).await;
+    appointment(
+        &pool,
+        &a,
+        ("ORG_UNIT", ended_early),
+        a0,
+        "PRIMARY",
+        jan,
+        Some(t - d(2)),
+        None,
+    )
+    .await;
     // A workplace head set through the legacy column only.
     let set = workplace(&pool, &a, Some(a2), Some(date("2026-10-01")), None, false).await;
     // A workplace an older pod closed, with a head and a co-head still open.
@@ -188,6 +226,19 @@ async fn the_reconcile_aligns_appointments_with_the_legacy_heads(pool: PgPool) {
             row(a1, "PRIMARY", t + d(30), None, None),
         ],
         "a scheduled successor and its predecessor stay"
+    );
+    assert_eq!(
+        rows(&pool, passed).await,
+        vec![
+            row(a0, "PRIMARY", jan, Some(t - d(3)), Some(successor)),
+            row(a1, "PRIMARY", t - d(2), None, None),
+        ],
+        "the screen's successor keeps the unit"
+    );
+    assert_eq!(
+        rows(&pool, ended_early).await,
+        vec![row(a0, "PRIMARY", jan, Some(t - d(2)), None)],
+        "an ended head stays ended"
     );
     assert_eq!(
         rows(&pool, set).await,

@@ -6,6 +6,8 @@
 -- new version in the release after the one that shipped 20261209090001000: by then no pod
 -- writes workplaces.head_employee_id or a department's head_employee_id without the rows.
 -- Idempotent: a second run changes nothing.
+-- It reconciles only targets whose rows are as the backfill left them; an older pod's legacy
+-- write to a target the new release has already written to stays unreconciled.
 SET LOCAL lock_timeout = '2s';
 
 -- Migrations may run as a non-bypass owner against forced RLS: one tenant at a time, and
@@ -19,6 +21,7 @@ DECLARE
     tenant UUID;
     today DATE := (now() AT TIME ZONE 'Asia/Seoul')::date;
     previous_org TEXT := current_setting('app.current_org', true);
+    touched UUID[];
 BEGIN
     FOR tenant IN SELECT id FROM platform_list_organizations() LOOP
         PERFORM set_config('app.current_org', tenant::text, true);
@@ -37,6 +40,18 @@ BEGIN
           AND (a.superseded_by IS NULL
                OR (SELECT s.valid_from FROM org_unit_head_appointments s
                    WHERE s.org_id = tenant AND s.id = a.superseded_by) > GREATEST(a.valid_from, w.closed_on));
+
+        -- A target the appointment screen or a dated close has written holds more than the one
+        -- open PRIMARY the backfill leaves. Its legacy head moves only for today, so it is no
+        -- guide to those rows, and they stay as written.
+        SELECT COALESCE(array_agg(x.target_id), '{}') INTO touched
+        FROM (SELECT a.target_id
+              FROM org_unit_head_appointments a
+              WHERE a.org_id = tenant
+              GROUP BY a.target_kind, a.target_id
+              HAVING count(*) > 1
+                  OR bool_or(a.valid_to IS NOT NULL OR a.superseded_by IS NOT NULL
+                             OR a.head_role <> 'PRIMARY')) x;
 
         -- Today's PRIMARY that the legacy head no longer names ends the day before the legacy
         -- head's start, or yesterday when nobody is named.
@@ -65,6 +80,7 @@ BEGIN
             SELECT l.kind, l.target, l.head,
                    CASE WHEN l.head IS NULL THEN today ELSE l.since END AS on_day
             FROM legacy l
+            WHERE l.target <> ALL (touched)
         )
         UPDATE org_unit_head_appointments a
         SET valid_to = GREATEST(a.valid_from, e.on_day - 1),
@@ -124,7 +140,8 @@ BEGIN
             ORDER BY n.valid_from, n.created_at
             LIMIT 1
         ) n ON true
-        WHERE NOT EXISTS (
+        WHERE l.target <> ALL (touched)
+          AND NOT EXISTS (
             SELECT 1
             FROM org_unit_head_appointments a
             LEFT JOIN org_unit_head_appointments s ON s.org_id = tenant AND s.id = a.superseded_by
