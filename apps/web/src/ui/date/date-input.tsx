@@ -77,6 +77,9 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onPro
   const selected = isDate(value) && inBounds(value, minimum, maximum) && !blocked.has(value) ? value : undefined;
   const valueTaken = value === "" || selected === value;
 
+  const bounds = `${minimum ?? ""}|${maximum ?? ""}|${[...blocked].sort().join()}`;
+  const seenBounds = useRef(bounds);
+
   useEffect(() => {
     if (value === previousValue.current) return;
     previousValue.current = value;
@@ -87,9 +90,11 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onPro
     dirty.current = false;
     setEditing(false);
     setText(isDate(value) ? fmtDateInput(value) : value);
+    // The text now shows the form's date, so bounds that moved with it have no refused date to hand over.
+    seenBounds.current = bounds;
     // A date the field takes (a quick pick or the form set it) ends a refusal, and with it the reason to hold the form.
     if (valueTaken) onInvalid?.(false);
-  }, [value, onInvalid, valueTaken]);
+  }, [value, onInvalid, valueTaken, bounds]);
 
   // Marks a change this input sends, so its return does not reset the text. An unchanged value never returns, and its
   // mark would swallow the next equal value from outside (a form clearing the field after a refused date).
@@ -109,8 +114,6 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onPro
   // Bounds that now let a refused date in (the form moved a limit) hand it to the form, so the form never misses, or holds
   // its save on, a date the field shows as fine. Unmarked, it returns as a value from outside: written in the locale's
   // form, the refusal ended. A caller with drafts validates its own text.
-  const bounds = `${minimum ?? ""}|${maximum ?? ""}|${[...blocked].sort().join()}`;
-  const seenBounds = useRef(bounds);
   useEffect(() => {
     if (seenBounds.current === bounds) return;
     seenBounds.current = bounds;

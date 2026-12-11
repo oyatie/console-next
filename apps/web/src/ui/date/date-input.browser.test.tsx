@@ -54,12 +54,14 @@ beforeAll(async () => {
           const [value, setValue] = useState('');
           const [min, setMin] = useState('2026-11-10');
           const [held, setHeld] = useState(false);
-          return h('div', { 'data-save-held': held ? 'true' : undefined },
+          return h('div', { 'data-save-held': held ? 'true' : undefined, 'data-form-value': value },
             h(DateField, { value, onChange: setValue, onInvalid: setHeld, label: 'Hire date', required: true, today: '2026-11-15', min,
               presets: [{ label: 'Today', date: '2026-11-15' }], echo: 'Registered as employed', error: value ? undefined : 'Pick a hire date' }),
             h('button', { type: 'button', onClick: () => setValue('2026-11-15') }, 'Set by the form'),
             h('button', { type: 'button', onClick: () => setValue('') }, 'Cleared by the form'),
             h('button', { type: 'button', onClick: () => setMin('2026-11-01') }, 'Allow earlier dates'),
+            h('button', { type: 'button', onClick: () => { setValue(''); setMin('2026-11-01'); } }, 'Cleared with earlier dates'),
+            h('button', { type: 'button', onClick: () => { setValue('2026-11-12'); setMin('2026-11-01'); } }, 'Set with earlier dates'),
           );
         }
         function Disabled() {
@@ -190,6 +192,32 @@ test("a refused date shows one error, why it was refused, while that line is on 
   await page.getByRole("button", { name: /^Today/ }).click();
   await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
   await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
+});
+
+// The field passes through the form's date for one render before its effects run, so these read the settled state once.
+const settled = async () => {
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  return { shown: await page.getByRole("textbox", { name: /^Hire date/ }).inputValue(), form: await page.locator("[data-form-value]").getAttribute("data-form-value") };
+};
+
+test("a form that clears a date as it moves the field's bounds gets nothing handed back", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}date-test?field`);
+  const input = page.getByRole("textbox", { name: /^Hire date/ });
+  await input.fill("2026-11-12");
+  await input.blur();
+  await expectElement(page.locator("[data-form-value]")).toHaveAttribute("data-form-value", "2026-11-12");
+  await page.getByRole("button", { name: "Cleared with earlier dates" }).click();
+  expect(await settled()).toEqual({ shown: "", form: "" });
+});
+
+test("a date the form sets as it moves the field's bounds wins over a refused date the field showed", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}date-test?field`);
+  const input = page.getByRole("textbox", { name: /^Hire date/ });
+  await input.fill("2026-11-05");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toHaveText(t("uiDate.outOfRange"));
+  await page.getByRole("button", { name: "Set with earlier dates" }).click();
+  expect(await settled()).toEqual({ shown: fmtDateInput("2026-11-12"), form: "2026-11-12" });
 });
 
 test("short-weekday DateInput reverts to formatted weekday on blur without editing", async () => {
