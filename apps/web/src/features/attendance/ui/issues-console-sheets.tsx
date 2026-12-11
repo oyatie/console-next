@@ -10,6 +10,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { TextInput } from "../../../ui/field/text-input";
+import { NumberField } from "../../../ui/number-field/number-field";
 import { SelectField, type SelectOption } from "../../../ui/select/select-field";
 import { peopleQuery, raiseException, resolveException } from "../api";
 
@@ -167,7 +168,7 @@ export function ResolveExceptionSheet({
             {(props) => <TextInput {...props} value={linkedWorkRef} onChange={(e) => setLinkedWorkRef(e.target.value)} />}
           </Field>
           <Field label={t("attendance.issues.otHours")} required>
-            {(props) => <TextInput {...props} type="number" step="0.5" min="0.5" value={otHours} onChange={(e) => setOtHours(e.target.value)} />}
+            {(props) => <NumberField {...props} variant="decimal" step={0.5} min={0.5} value={otHours} onChange={setOtHours} />}
           </Field>
         </>
       )}

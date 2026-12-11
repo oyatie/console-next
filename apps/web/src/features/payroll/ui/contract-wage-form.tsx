@@ -7,6 +7,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { DateInput } from "../../../ui/date/date-input";
+import { MoneyField, NumberField } from "../../../ui/number-field/number-field";
 import { recordContractWage, payGroupSchemas, type ContractWage } from "../api";
 const rules = payGroupSchemas.ContractWage.properties;
 const refusal = (code: string) => ({
@@ -31,8 +32,8 @@ export function ContractWageForm({ employeeId, onClose }: { employeeId: string; 
   }}>
     <Field label={t("payroll.employee.effective")} required>{control => <DateInput {...control} value={effective} onChange={setEffective} />}</Field>
     <Field label={t("payroll.employee.kind")} required>{control => <SelectInput {...control} value={kind} onChange={event => setKind(event.target.value as ContractWage["wage_kind"])}><option value="" disabled>{t("payroll.setup.choose")}</option>{rules.wage_kind.enum.map(value => <option key={value} value={value}>{t(`payroll.rule.${value}`)}</option>)}</SelectInput>}</Field>
-    <Field label={t("payroll.employee.amount")} required>{control => <TextInput {...control} type="number" min={rules.amount_won.minimum} max={Number.MAX_SAFE_INTEGER} step={1} value={amount} onChange={event => setAmount(event.target.value)} />}</Field>
-    <Field label={t("payroll.employee.hours")} required>{control => <TextInput {...control} type="number" min={rules.monthly_standard_hours.minimum} max={rules.monthly_standard_hours.maximum} step={1} value={hours} onChange={event => setHours(event.target.value)} />}</Field>
+    <Field label={t("payroll.employee.amount")} required>{control => <MoneyField {...control} min={rules.amount_won.minimum} max={Number.MAX_SAFE_INTEGER} value={amount} onChange={setAmount} />}</Field>
+    <Field label={t("payroll.employee.hours")} required>{control => <NumberField {...control} variant="integer" min={rules.monthly_standard_hours.minimum} max={rules.monthly_standard_hours.maximum} step={1} value={hours} onChange={setHours} />}</Field>
     <Field label={t("payroll.employee.source")} required>{control => <TextInput {...control} maxLength={rules.source_note.maxLength} pattern={".*\\S.*"} value={source} onChange={event => setSource(event.target.value)} />}</Field>
   </Composer>;
 }

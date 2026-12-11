@@ -66,9 +66,9 @@ const getPhoneSnapshot = () =>
 const getPhoneServerSnapshot = () => false;
 
 export function RosterConsole({
-  manage, scoped = false, notice, actions, tabs, screen,
+  manage, notice, actions, tabs, screen,
 }: {
-  manage: boolean; scoped?: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
+  manage: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
 }) {
   const {
     contractWindow, soonDays, search, navigate, today, status, review, unit, ids, open, openUnit, select, selectRelated,
@@ -132,6 +132,8 @@ export function RosterConsole({
   const rangeEnd = displayedRows.length > 0 ? effectiveOffset + displayedRows.length : 0;
   const rangeTotal = hasClientFilter ? displayedRows.length : (total ?? displayedRows.length);
   const missingViewCount = displayedRows.filter(e => e.register_review_required || e.identity_review_required || !e.employment_type).length;
+  const empTypeCount = (code: EmpType) =>
+    empTypes.size > 0 && !empTypes.has(code) ? 0 : displayedRows.filter(e => e.employment_type === code).length;
   const openPerson = open ? (sourceRows.find(e => e.id === open) ?? r.rows.find(e => e.id === open)) : undefined;
   const listQ = needsFullRoster && fullRoster.isError ? { ...r.list, error: fullRoster.error, data: undefined } : r.list;
   const order = toOrderField(sort);
@@ -175,7 +177,7 @@ export function RosterConsole({
         <>
           {contractWindow.isError ? <QueryState q={contractWindow} inline>{() => null}</QueryState> : null}
           {status === "EXITED" ? <ExitTabs view={exitView} kept={r.status.totals.EXITED} onView={setExitView} /> : null}
-          {notice || scoped ? <div className={s.notes}><bdi className="muted t-xs" role={notice ? "note" : undefined}>{notice}{notice && scoped ? " " : null}{scoped ? t("roster.scope.branches") : null}</bdi></div> : null}
+          {notice ? <div className={s.notes}><bdi className="muted t-xs" role="note">{notice}</bdi></div> : null}
           {sameName > 1 ? <RecordBannerBand tone="warn"><bdi role="note">{t("roster.sameName", { count: sameName, name: r.rows[0]!.name })}</bdi></RecordBannerBand> : null}
           {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batch && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batch.count })}</Button> : undefined} /></div> : null}
           {rescinding && batch ? <Suspense fallback={null}><BulkRescind batchId={batch.id} count={batch.count} onClose={() => setRescinding(false)} onDone={n => { setRescinding(false); setBatch(null); setRecorded(t("bulk.rescind.done", { count: n })); }} /></Suspense> : null}
@@ -232,9 +234,9 @@ export function RosterConsole({
           <ListSummaryFooter
             start={
               <>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "REGULAR"), count: displayedRows.filter(e => e.employment_type === "REGULAR").length })}</bdi>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "CONTRACT"), count: displayedRows.filter(e => e.employment_type === "CONTRACT").length })}</bdi>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "PART_TIME"), count: displayedRows.filter(e => e.employment_type === "PART_TIME").length })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "REGULAR"), count: empTypeCount("REGULAR") })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "CONTRACT"), count: empTypeCount("CONTRACT") })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "PART_TIME"), count: empTypeCount("PART_TIME") })}</bdi>
                 {r.changed ? <Button size="sm" variant="ghost" onClick={() => void r.list.refetch()}>{t("roster.changed")}</Button> : null}
               </>
             }

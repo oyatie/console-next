@@ -18,13 +18,21 @@ export default function KeyValueGallery() {
           { key: "open", label: tg("facts.open"), value: <span className="num">{tg("facts.openValue")}</span> },
         ]}
       />
+      <KeyValue
+        label={tg("facts.label")}
+        density="dense"
+        items={[
+          { key: "name", label: tg("facts.name"), value: tg("facts.nameValue"), action: fix(tg("facts.name")) },
+          { key: "open", label: tg("facts.open"), value: <span className="num">{tg("facts.openValue")}</span> },
+        ]}
+      />
       <KeyValue label={tg("facts.label")} items={[]} loading />
       <StatRow
         label={tg("facts.stats")}
         items={[
-          { key: "active", label: tg("facts.active"), value: "1,213" },
-          { key: "leave", label: tg("facts.leave"), value: "23" },
-          { key: "joining", label: tg("facts.joining"), value: "16" },
+          { key: "active", label: tg("facts.active"), value: "1,213", to: "#active", active: true },
+          { key: "leave", label: tg("facts.leave"), value: "23", href: "#leave", tone: "warn" },
+          { key: "joining", label: tg("facts.joining"), value: "16", tone: "ok" },
           { key: "total", label: tg("facts.total"), value: "1,236" },
         ]}
       />

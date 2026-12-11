@@ -65,11 +65,11 @@ test("the rail grows from setup facts and keeps module navigation flat", async (
 
   await setupCompany(admin, "메뉴검증회사");
   await go(admin, "/");
-  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.people"), t("shell.link.access"), t("shell.link.settings")]);
+  await expectTopLinks(admin, [todo(), t("shell.link.people"), t("shell.link.org"), t("shell.link.access"), t("shell.link.settings")]);
   await go(admin, "/people");
   await registerEmployee(admin, { name: "메뉴직원", number: "NAV-001", unit: SETUP_DEPARTMENT });
   await startOperations(admin);
-  await expectTopLinks(admin, [todo(), t("shell.link.requests"), t("notificationCenter.title"), t("shell.link.approvals"), t("shell.link.org"), t("shell.link.team"), t("shell.link.people"), t("shell.link.attendance"), t("shell.link.payroll"), t("shell.link.statutory"), t("shell.link.access"), t("shell.link.audit"), t("mailSettings.title"), t("shell.link.settings")]);
+  await expectTopLinks(admin, [todo(), t("shell.link.people"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.payroll"), t("shell.link.approvals"), t("shell.link.statutory"), t("notificationCenter.title"), t("shell.link.settings")]);
   await go(admin, "/people");
   await expectAccessible(admin, "operating return to people");
   await captureRail(admin, info, "operating");
@@ -102,8 +102,8 @@ test("the rail grows from setup facts and keeps module navigation flat", async (
 
   await exec.reload();
   await go(exec, "/");
-  await expectTopLinks(exec, [todo(), t("shell.link.requests"), t("shell.link.approvals")]);
-  await rail(exec).getByRole("link", { name: t("shell.link.requests"), exact: true }).click();
+  await expectTopLinks(exec, [todo(), t("shell.link.approvals")]);
+  await exec.getByRole("main").getByRole("link", { name: t("shell.link.requests"), exact: true }).click();
   await expect(exec).toHaveURL(/\/people\/requests$/);
   await expect(exec.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
   await expectAccessible(exec, "requester navigation");

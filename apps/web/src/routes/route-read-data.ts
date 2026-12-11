@@ -49,6 +49,7 @@ export const routeReads = {
   "/setup/go-live": { reads: ["GET /api/v1/onboarding/go-live/preview"] },
   "/settings/company-domain": { reads: ["GET /api/v1/tenant/company-domain/request"] },
   "/people": { reads: [people, "GET /api/v1/directory/people"] },
+  "/people/appointments": { reads: ["GET /api/v1/appointment-notices"] },
   "/team": { reads: [people] },
   "/people/new": { reads: [people, units, entities, structure], command: register },
   "/people/run": { reads: [units, entities, structure], command: register },

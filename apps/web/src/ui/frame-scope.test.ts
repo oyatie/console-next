@@ -5,7 +5,6 @@ import { contrastRatio, experienceFiles, experienceThemes, meetsContrast, themeT
 import { decodeIdent, experienceBlocks, parseCss } from "../../../../scripts/check-ds-refs.mjs";
 
 const TOKENS_CSS = readFileSync("packages/tokens/tokens.css", "utf8");
-const CONSOLE_CSS = readFileSync("packages/tokens/experiences/console.css", "utf8");
 const APP_CSS = readFileSync("apps/web/src/app.css", "utf8");
 
 function flatResolve(tokens: Record<string, string>, value: string, seen = new Set<string>()): string {
@@ -95,32 +94,27 @@ test("base and Console token files define the frame roles, bar insets, kbd sizin
     expect(base.light[name], `missing ${name} in tokens.css light`).toBeDefined();
     expect(base.dark[name], `missing ${name} in tokens.css dark`).toBeDefined();
   }
-  expect(base.light["--chrome-scheme"]).toBe("light");
+  expect(base.light["--chrome"]).toBe("#15202b");
+  expect(base.light["--chrome-raised"]).toBe("#202d3a");
+  expect(base.light["--chrome-border"]).toBe("#33414f");
+  expect(base.light["--chrome-control-border"]).toBe("#7f8c99");
+  expect(base.light["--on-chrome"]).toBe("#eef2f6");
+  expect(base.light["--on-chrome-muted"]).toBe("#a7b3c0");
+  expect(base.light["--chrome-accent"]).toBe("#6fd3df");
+  expect(base.light["--chrome-attention"]).toBe("#f5bd4f");
+  expect(base.light["--chrome-danger"]).toBe("#ffb4aa");
+  expect(base.dark["--chrome-danger"]).toBe("#ffb4aa");
+  expect(base.light["--chrome-danger-bg"]).toBe("#402321");
+  expect(base.light["--chrome-warn-bg"]).toBe("#3a2d13");
+  expect(base.dark["--chrome-danger-bg"]).toBeDefined();
+  expect(base.dark["--chrome-warn-bg"]).toBeDefined();
+  expect(base.light["--chrome-scheme"]).toBe("dark");
   expect(base.dark["--chrome-scheme"]).toBe("dark");
-  expect(base.light["--radius-avatar"]).toBe("50%");
-
-  const cr = experienceBlocks(CONSOLE_CSS, "console");
-  expect(cr.problems).toEqual([]);
-  expect(cr.light["--chrome"]).toBe("#15202b");
-  expect(cr.light["--chrome-raised"]).toBe("#202d3a");
-  expect(cr.light["--chrome-border"]).toBe("#33414f");
-  expect(cr.light["--chrome-control-border"]).toBe("#7f8c99");
-  expect(cr.light["--on-chrome"]).toBe("#eef2f6");
-  expect(cr.light["--on-chrome-muted"]).toBe("#a7b3c0");
-  expect(cr.light["--chrome-accent"]).toBe("#6fd3df");
-  expect(cr.light["--chrome-attention"]).toBe("#f5bd4f");
-  expect(cr.light["--chrome-danger"]).toBe("#ffb4aa");
-  expect(cr.dark["--chrome-danger"]).toBe("#ffb4aa");
-  expect(cr.light["--chrome-danger-bg"]).toBe("#402321");
-  expect(cr.light["--chrome-warn-bg"]).toBe("#3a2d13");
-  expect(cr.dark["--chrome-danger-bg"]).toBeDefined();
-  expect(cr.dark["--chrome-warn-bg"]).toBeDefined();
-  expect(cr.light["--chrome-scheme"]).toBe("dark");
-  expect(cr.light["--chrome-chevron"]).toBe("var(--select-chevron-on-dark)");
-  expect(cr.light["--radius-avatar"]).toBe("2px");
-  expect(cr.light["--kbd-h"]).toBe("16px");
-  expect(cr.light["--kbd-min-w"]).toBe("16px");
-  expect(cr.dark["--chrome"]).toBe("#0a1017");
+  expect(base.light["--chrome-chevron"]).toBe("var(--select-chevron-on-dark)");
+  expect(base.light["--radius-avatar"]).toBe("2px");
+  expect(base.light["--kbd-h"]).toBe("16px");
+  expect(base.light["--kbd-min-w"]).toBe("16px");
+  expect(base.dark["--chrome"]).toBe("#0a1017");
 });
 
 test("[data-surface='chrome'] repeats every derived token from tokens.css and meets WCAG contrast in every style and theme", () => {

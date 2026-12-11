@@ -4,10 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { get } from "../../../lib/query";
-import { QueryState } from "../../../lib/react/query-state";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { SettingsPattern } from "../../../ui/patterns/settings";
-import { CompanyDomain } from "./company-domain";
 
 const CompanyDomainConsole = lazy(() =>
   chunk(import("./company-domain-console")).then((m) => ({ default: m.CompanyDomainConsole })),
@@ -26,14 +23,6 @@ export function CompanyDomainPage() {
           </Suspense>
         ) : null
       }
-      baseline={() => (
-        <div className="page">
-          <PageHead title={t("account.domain.title")} />
-          <QueryState q={me} layout="record">
-            {(u) => <CompanyDomain signInId={u.sign_in_id} ops={u.is_tenant_ops} />}
-          </QueryState>
-        </div>
-      )}
     />
   );
 }

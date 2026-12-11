@@ -107,12 +107,13 @@ const OWN_LISTENERS = [
   // Not a shortcut: any key cancels a focus move that is still waiting, and ends a receipt's hold on heading reads.
   "lib/react/announce.ts",
   "lib/react/use-keys.ts",
-  "shell/baseline/shell.tsx",
   "shell/frame/shell-frame.tsx",
   "ui/action-grid/action-grid.tsx",
   "ui/composer/composer.tsx",
   "ui/flexible-columns/flexible-columns.tsx",
   "ui/long-table/row-keys.ts",
+  // Not a shortcut: Escape dismisses a hovered tooltip without moving pointer or focus (WCAG 1.4.13).
+  "ui/tooltip/tooltip.tsx",
 ];
 
 test("only the listed files listen for keys on the document or window", () => {

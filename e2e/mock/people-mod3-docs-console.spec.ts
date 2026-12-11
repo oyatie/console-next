@@ -162,7 +162,7 @@ for (const failure of ["unavailable", "denied"] as const) {
   });
 }
 
-test("Console handles 403 refusal and preserves baseline on notices/exits/certificates", async ({ page }) => {
+test("Console handles 403 refusal on notices/exits/certificates", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const refused = await setupConsoleSaeonPeople(page, { experience: "console", canManage: false });
   await mockRoute(page, "get", "/api/v1/hr/exit-cases", { status: 403, json: failure("forbidden") });
@@ -176,20 +176,7 @@ test("Console handles 403 refusal and preserves baseline on notices/exits/certif
     await expect(page.getByRole("main").getByRole("heading", { name: t("common.denied.title.plain"), exact: true })).toBeVisible();
     expect(refused.unexpected).toEqual([]);
   } finally {
-    refused.release();
-  }
-
-  await page.goto("about:blank");
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  const baseline = await setupConsoleSaeonPeople(page, { experience: "baseline", canManage: true });
-  try {
-    for (const url of ["/people/notices", "/people/exits", `/people/exits/${SAEON_EXIT_CASE_ID}`, "/people/certificates", `/people/certificates/${SAEON_CERT_ID}`]) {
-      await page.goto(url);
-      await expect(page.locator("[data-pattern]")).toHaveCount(0);
-    }
-    expect(baseline.unexpected).toEqual([]);
-  } finally {
     await page.close();
-    baseline.release();
+    refused.release();
   }
 });

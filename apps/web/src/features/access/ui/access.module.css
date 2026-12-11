@@ -75,9 +75,9 @@
 .personCell { display: inline-flex; align-items: baseline; gap: var(--space-2); min-width: 0; max-width: 100%; }
 .personCell > a { min-width: 0; flex: 0 1 auto; }
 .personCell > a:nth-child(2) { flex: none; white-space: nowrap; }
-:where([data-experience]:not([data-experience="baseline"])) .personCell bdi[title] { flex-direction: row; align-items: baseline; gap: var(--space-2); min-width: 0; max-width: 100%; }
-:where([data-experience]:not([data-experience="baseline"])) .personCell bdi[title] > bdi:first-child { flex: 0 0 auto; max-width: 60%; }
-:where([data-experience]:not([data-experience="baseline"])) .personCell bdi[title] > bdi:nth-child(2) { flex: 0 1 auto; min-width: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.personCell bdi[title] { flex-direction: row; align-items: baseline; gap: var(--space-2); min-width: 0; max-width: 100%; }
+.personCell bdi[title] > bdi:first-child { flex: 0 0 auto; max-width: 60%; }
+.personCell bdi[title] > bdi:nth-child(2) { flex: 0 1 auto; min-width: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 @container list-table (max-width: 480px) {
   .desktopOnly { display: none; }
   .phoneOnly { display: inline; }

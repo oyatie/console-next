@@ -21,7 +21,6 @@ export function SettingsPattern({
   facts: _facts,
   overlays,
   statusSegments,
-  baseline,
   ...panes
 }: SettingsPatternProps) {
   return (
@@ -36,7 +35,6 @@ export function SettingsPattern({
       phoneHeadAware
       detailActive={Boolean(panes.record)}
       statusSegments={statusSegments}
-      baseline={baseline}
     >
       {() => (
         <div className={s.shell}>

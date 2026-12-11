@@ -8,8 +8,8 @@ import type { Checklist, ChecklistStep } from "@console/api/pending";
 import { loadCatalog } from "@console/i18n";
 import { browserEngine, type Browser, type Page } from "../../../lib/browser-test";
 import { SetupHome } from "./setup-home";
-// The Console style's tokens over the shared ones, then the app's rules, as the app loads them.
-const appCss = ["packages/tokens/tokens.css", "packages/tokens/experiences/console.css"].map(file => readFileSync(resolve(file), "utf8")).join("\n")
+// The shared tokens, then the app's rules, as the app loads them.
+const appCss = readFileSync(resolve("packages/tokens/tokens.css"), "utf8") + "\n"
   + readFileSync(resolve("apps/web/src/app.css"), "utf8").replace(/^@import .*;$/gm, "");
 const railCss = readFileSync(new URL("../../../ui/setup-rail/setup-rail.module.css", import.meta.url), "utf8");
 // The face the Console style asks for first, from the boot subset (it covers catalog text): without it each platform

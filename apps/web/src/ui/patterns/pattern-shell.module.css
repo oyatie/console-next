@@ -42,7 +42,7 @@
   max-width: 100%;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .frame {
+.frame {
   flex: 1 0 auto;
 }
 
@@ -55,7 +55,7 @@
 }
 
 @media (min-width: 768px) {
-  :where([data-experience]:not([data-experience="baseline"])) .frame:has([data-day-board]) {
+  .frame:has([data-day-board]) {
     flex: 1 1 0%;
     min-height: 0;
     height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
@@ -64,17 +64,17 @@
   }
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .head {
+.head {
   padding: 0;
   background: var(--surface);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .frame:is([data-pattern="form"], [data-pattern="phone-statement"]) {
+.frame:is([data-pattern="form"], [data-pattern="phone-statement"]) {
   background: var(--canvas);
 }
 
 @media (--phone) {
-  :where([data-experience]:not([data-experience="baseline"])) .frame:is([data-pattern="form"], [data-pattern="phone-statement"]) {
+  .frame:is([data-pattern="form"], [data-pattern="phone-statement"]) {
     background: var(--surface);
   }
 

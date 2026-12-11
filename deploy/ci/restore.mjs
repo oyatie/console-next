@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import yaml from 'js-yaml';
@@ -14,6 +14,272 @@ const witnessPath = `${evidence}/erasure-witness.json`;
 const run = (command, args, options = {}) => execFileSync(command, args, {encoding:'utf8', ...options}).trim();
 const kubectl = (...args) => run('kubectl', args);
 const flux = (...args) => run('flux', args);
+const sha256Hex = data => createHash('sha256').update(data).digest('hex');
+const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
+
+export const OBJECT_CHECK_MODES = Object.freeze({
+  LIVE_STORAGE_READBACK: 'live-storage-readback',
+  INDEPENDENT_OBJECT_RESTORE: 'independent-object-restore',
+});
+
+const SOURCE_OBJECT_SERVICE = 'service/console-objects';
+const SOURCE_OBJECT_NAMESPACE = 'console';
+const SOURCE_OBJECT_PORT = '8333';
+
+function normalizeBucket(bucket) {
+  assert.ok(typeof bucket === 'string' && bucket.trim().length > 0, 'object-storage bucket must be non-empty');
+  return bucket.trim();
+}
+
+function normalizeServiceRef(serviceRef, defaultNamespace = SOURCE_OBJECT_NAMESPACE) {
+  assert.ok(typeof serviceRef === 'string' && serviceRef.trim().length > 0, 'object-storage service must be non-empty');
+  const cleaned = serviceRef.trim().replace(/^(?:service|svc)\//i, '');
+  const parts = cleaned.split('/').filter(Boolean);
+  if (parts.length === 1) return `service:${defaultNamespace.toLowerCase()}/${parts[0].toLowerCase()}`;
+  if (parts.length === 2) return `service:${parts[0].toLowerCase()}/${parts[1].toLowerCase()}`;
+  assert.fail(`invalid object-storage service reference: ${serviceRef}`);
+}
+
+function normalizeEndpointRef(endpoint) {
+  assert.ok(typeof endpoint === 'string' && endpoint.trim().length > 0, 'object-storage endpoint must be non-empty');
+  const parsed = new URL(endpoint.trim());
+  assert.ok(parsed.protocol === 'http:' || parsed.protocol === 'https:', 'object-storage endpoint must use http or https');
+  const path = parsed.pathname.replace(/\/+$/, '');
+  return `url:${parsed.origin.toLowerCase()}${path}`;
+}
+
+function canonicalTargetIdentities({endpoint, service, namespace = SOURCE_OBJECT_NAMESPACE, bucket}) {
+  const normBucket = normalizeBucket(bucket);
+  const identities = new Set();
+  if (service) identities.add(`${normalizeServiceRef(service, namespace)}|${normBucket}`);
+  if (endpoint) identities.add(`${normalizeEndpointRef(endpoint)}|${normBucket}`);
+  assert.ok(identities.size > 0, 'object-storage target requires an endpoint or service');
+  return identities;
+}
+
+export function buildObjectProbe(id, mode = OBJECT_CHECK_MODES.LIVE_STORAGE_READBACK) {
+  assert.ok(typeof id === 'string' && id.length > 0, 'object probe requires a non-empty id');
+  assert.ok(
+    mode === OBJECT_CHECK_MODES.LIVE_STORAGE_READBACK || mode === OBJECT_CHECK_MODES.INDEPENDENT_OBJECT_RESTORE,
+    `unsupported object probe mode: ${mode}`,
+  );
+  const kind = mode === OBJECT_CHECK_MODES.INDEPENDENT_OBJECT_RESTORE
+    ? 'object-storage-restore-probe'
+    : 'object-storage-live-readback-probe';
+  const body = Buffer.from(`${JSON.stringify({kind, id})}\n`, 'utf8');
+  return {key:`restore-drill/object-probe-${id}.json`, kind, mode, body, sha256:sha256Hex(body)};
+}
+
+export function signS3Request({method, url, body = Buffer.alloc(0), accessKey, secretKey, region = 'us-east-1', now = new Date()}) {
+  const parsed = new URL(url);
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = sha256Hex(body);
+  const canonicalUri = parsed.pathname.split('/').map(seg => encodeURIComponent(decodeURIComponent(seg))).join('/');
+  const canonicalHeaders = `host:${parsed.host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+  const canonicalRequest = [method.toUpperCase(), canonicalUri, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const scope = `${dateStamp}/${region}/s3/aws4_request`;
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
+  const signingKey = hmac(hmac(hmac(hmac(`AWS4${secretKey}`, dateStamp), region), 's3'), 'aws4_request');
+  const signature = hmac(signingKey, stringToSign).toString('hex');
+  return {
+    'x-amz-date': amzDate,
+    'x-amz-content-sha256': payloadHash,
+    authorization: `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+  };
+}
+
+export async function putProbeObject(endpoint, bucket, probe, credentials, fetchImpl = fetch) {
+  const url = `${endpoint.replace(/\/$/, '')}/${bucket}/${probe.key}`;
+  const headers = {
+    'content-type': 'application/json',
+    ...signS3Request({method:'PUT', url, body:probe.body, ...credentials}),
+  };
+  const response = await fetchImpl(url, {method:'PUT', headers, body:probe.body});
+  assert.ok(response.ok, `object-storage PutObject failed with HTTP ${response.status}`);
+  return {bucket, key:probe.key, sha256:probe.sha256, bytes:probe.body.length};
+}
+
+export async function getProbeObject(endpoint, bucket, key, credentials, fetchImpl = fetch) {
+  const url = `${endpoint.replace(/\/$/, '')}/${bucket}/${key}`;
+  const headers = signS3Request({method:'GET', url, ...credentials});
+  const response = await fetchImpl(url, {method:'GET', headers});
+  assert.equal(response.status, 200, `object-storage GetObject failed with HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+export function verifyObjectReadback(expected, actualBytes) {
+  assert.match(expected?.sha256 ?? '', /^[a-f0-9]{64}$/, 'missing object probe digest');
+  assert.ok(Buffer.isBuffer(actualBytes) || actualBytes instanceof Uint8Array, 'object readback must be bytes');
+  const actual = Buffer.from(actualBytes);
+  const actualSha256 = sha256Hex(actual);
+  assert.equal(actualSha256, expected.sha256, 'withhold recovery: object-storage readback SHA-256 mismatch');
+  if (expected.body) {
+    assert.equal(Buffer.compare(actual, expected.body), 0, 'withhold recovery: object-storage readback bytes differ');
+  }
+  return {key:expected.key, sha256:actualSha256, bytes:actual.length};
+}
+
+export async function verifyLiveStorageReadback({endpoint, bucket, credentials, probe, fetchImpl = fetch}) {
+  const normalizedBucket = normalizeBucket(bucket);
+  const bytes = await getProbeObject(endpoint, normalizedBucket, probe.key, credentials, fetchImpl);
+  const verified = verifyObjectReadback(probe, bytes);
+  return {
+    mode: OBJECT_CHECK_MODES.LIVE_STORAGE_READBACK,
+    independentObjectRestoreVerified: false,
+    bucket: normalizedBucket,
+    ...verified,
+    scope: 'same-service-and-pvc-durability-only',
+  };
+}
+
+export async function verifyIndependentObjectRecovery({source, target, probe, fetchImpl = fetch}) {
+  assert.ok(source && typeof source === 'object', 'withhold recovery: source object-store descriptor is required');
+  assert.ok(target && typeof target === 'object', 'withhold recovery: independent target object-store descriptor is required');
+  assert.ok(probe && typeof probe === 'object' && probe.key, 'withhold recovery: object probe is required');
+
+  const sourceIdentities = canonicalTargetIdentities(source);
+  const targetIdentities = canonicalTargetIdentities(target);
+  for (const identity of targetIdentities) {
+    assert.ok(
+      !sourceIdentities.has(identity),
+      `withhold recovery: independent object recovery target must not resolve to the same object store and bucket as source (${identity})`,
+    );
+  }
+
+  assert.ok(source.endpoint, 'withhold recovery: source endpoint is required to confirm source unavailability');
+  const sourceUrl = `${source.endpoint.replace(/\/$/, '')}/${normalizeBucket(source.bucket)}/${probe.key}`;
+  const sourceHeaders = signS3Request({method:'GET', url:sourceUrl, ...source.credentials});
+  // Only the source answering that it no longer holds the probe proves it; a 5xx or a failed request may be a
+  // broken forward or a wrong endpoint in front of a source that still serves the data.
+  let sourceResponse;
+  try {
+    sourceResponse = await fetchImpl(sourceUrl, {method:'GET', headers:sourceHeaders});
+  } catch (error) {
+    assert.fail(`withhold recovery: source object store could not be reached to confirm it no longer holds the probe object (${error.message})`);
+  }
+  if (sourceResponse.status >= 200 && sourceResponse.status < 300) {
+    assert.fail(
+      `withhold recovery: source object store still serves probe object (HTTP ${sourceResponse.status}); independent object recovery cannot be claimed while source remains readable`,
+    );
+  }
+  assert.ok(
+    sourceResponse.status === 404 || sourceResponse.status === 410,
+    `withhold recovery: source object store returned HTTP ${sourceResponse.status} instead of confirming unavailability`,
+  );
+  const sourceUnavailableCheck = `http-${sourceResponse.status}`;
+
+  const targetBucket = normalizeBucket(target.bucket);
+  const bytes = await getProbeObject(target.endpoint, targetBucket, probe.key, target.credentials, fetchImpl);
+  const verified = verifyObjectReadback(probe, bytes);
+  return {
+    mode: OBJECT_CHECK_MODES.INDEPENDENT_OBJECT_RESTORE,
+    independentObjectRestoreVerified: true,
+    sourceUnavailableVerified: true,
+    sourceUnavailableCheck,
+    bucket: targetBucket,
+    ...verified,
+  };
+}
+
+export function resolveIndependentObjectTarget(env = process.env) {
+  const endpoint = env.RESTORE_OBJECT_ENDPOINT?.trim() ?? '';
+  const service = env.RESTORE_OBJECT_SERVICE?.trim() ?? '';
+  const bucket = env.RESTORE_OBJECT_BUCKET?.trim() ?? '';
+  const accessKey = env.RESTORE_OBJECT_ACCESS_KEY_ID?.trim() ?? '';
+  const secretKey = env.RESTORE_OBJECT_SECRET_KEY?.trim() ?? '';
+  const namespace = env.RESTORE_OBJECT_NAMESPACE?.trim() || SOURCE_OBJECT_NAMESPACE;
+  const port = env.RESTORE_OBJECT_PORT?.trim() || SOURCE_OBJECT_PORT;
+  const secretName = env.RESTORE_OBJECT_SECRET?.trim() ?? '';
+
+  if (!endpoint && !service && !bucket && !accessKey && !secretKey && !secretName) {
+    return null;
+  }
+
+  assert.ok(bucket, 'withhold recovery: RESTORE_OBJECT_BUCKET is required when configuring an independent object recovery target');
+  assert.ok(
+    endpoint || service,
+    'withhold recovery: RESTORE_OBJECT_ENDPOINT or RESTORE_OBJECT_SERVICE is required for independent object recovery',
+  );
+  assert.ok(
+    (Boolean(accessKey) === Boolean(secretKey)),
+    'withhold recovery: RESTORE_OBJECT_ACCESS_KEY_ID and RESTORE_OBJECT_SECRET_KEY must be provided together',
+  );
+
+  if (endpoint) {
+    normalizeEndpointRef(endpoint);
+    assert.ok(
+      accessKey && secretKey,
+      'withhold recovery: RESTORE_OBJECT_ACCESS_KEY_ID and RESTORE_OBJECT_SECRET_KEY are required with RESTORE_OBJECT_ENDPOINT',
+    );
+    return {
+      kind: 'endpoint',
+      endpoint,
+      ...(service ? {service, namespace} : {}),
+      bucket,
+      credentials: {accessKey, secretKey},
+    };
+  }
+
+  normalizeServiceRef(service, namespace);
+  assert.match(port, /^[1-9][0-9]{0,4}$/, 'withhold recovery: RESTORE_OBJECT_PORT must be a valid TCP port');
+  assert.ok(Number(port) <= 65535, 'withhold recovery: RESTORE_OBJECT_PORT must be <= 65535');
+  return {
+    kind: 'service',
+    service,
+    namespace,
+    port,
+    bucket,
+    credentials: accessKey ? {accessKey, secretKey} : null,
+    secretName: secretName || 'console-object-credentials',
+  };
+}
+
+function readClusterObjectCredentials(secretName = 'console-object-credentials', namespace = SOURCE_OBJECT_NAMESPACE) {
+  const secretField = field => Buffer.from(
+    kubectl('get', 'secret', secretName, '-n', namespace, '-o', `jsonpath={.data.${field}}`),
+    'base64',
+  ).toString('utf8');
+  const credentials = {accessKey:secretField('ACCESS_KEY_ID'), secretKey:secretField('ACCESS_SECRET_KEY')};
+  assert.ok(credentials.accessKey && credentials.secretKey, `missing ${secretName} credentials`);
+  return credentials;
+}
+
+async function withServicePortForward({service, namespace = SOURCE_OBJECT_NAMESPACE, port = SOURCE_OBJECT_PORT}, task) {
+  const targetRef = service.includes('/') ? service : `service/${service}`;
+  const forward = spawn('kubectl', ['port-forward', '-n', namespace, targetRef, `0:${port}`], {stdio:['ignore', 'pipe', 'pipe']});
+  try {
+    const localPort = await new Promise((resolvePort, rejectPort) => {
+      let stdout = '';
+      let stderr = '';
+      const timer = globalThis.setTimeout(() => rejectPort(new Error(`object-storage port-forward timed out: ${stderr}`)), 30_000);
+      forward.stdout.on('data', chunk => {
+        stdout += chunk.toString('utf8');
+        const match = stdout.match(new RegExp(`Forwarding from 127\\.0\\.0\\.1:(\\d+) -> ${port}`));
+        if (match) { globalThis.clearTimeout(timer); resolvePort(match[1]); }
+      });
+      forward.stderr.on('data', chunk => { stderr += chunk.toString('utf8'); });
+      forward.once('error', error => { globalThis.clearTimeout(timer); rejectPort(error); });
+      forward.once('exit', code => { globalThis.clearTimeout(timer); rejectPort(new Error(`object-storage port-forward exited (${code}): ${stderr}`)); });
+    });
+    return await task(`http://127.0.0.1:${localPort}`);
+  } finally {
+    forward.kill();
+  }
+}
+
+function readSourceObjectStoreConfig() {
+  const bucket = kubectl('get', 'configmap', 'console-object-settings', '-n', SOURCE_OBJECT_NAMESPACE, '-o', 'jsonpath={.data.bucket}');
+  assert.ok(bucket, 'missing console-object-settings bucket');
+  const credentials = readClusterObjectCredentials('console-object-credentials', SOURCE_OBJECT_NAMESPACE);
+  return {service:SOURCE_OBJECT_SERVICE, namespace:SOURCE_OBJECT_NAMESPACE, port:SOURCE_OBJECT_PORT, bucket, credentials};
+}
+
+async function withObjectStoreEndpoint(task) {
+  const sourceConfig = readSourceObjectStoreConfig();
+  return withServicePortForward(sourceConfig, endpoint => task({...sourceConfig, endpoint}));
+}
 
 function sql(cluster, statement, variables = {}) {
   const primary = kubectl('get', 'cluster', cluster, '-n', 'console', '-o', 'jsonpath={.status.currentPrimary}');
@@ -93,6 +359,14 @@ async function drill() {
     (SELECT count(*) FROM _sqlx_migrations)::text`, ids);
   const before = census(source);
   assert.ok(Number(before.split(':')[0]) > 0, 'restore must contain the synthetic OTP account');
+  const independentTarget = resolveIndependentObjectTarget();
+  const objectMode = independentTarget
+    ? OBJECT_CHECK_MODES.INDEPENDENT_OBJECT_RESTORE
+    : OBJECT_CHECK_MODES.LIVE_STORAGE_READBACK;
+  const objectProbe = buildObjectProbe(ids.org, objectMode);
+  const sourceObjectConfig = readSourceObjectStoreConfig();
+  const objectSeeded = await withServicePortForward(sourceObjectConfig, endpoint =>
+    putProbeObject(endpoint, sourceObjectConfig.bucket, objectProbe, sourceObjectConfig.credentials));
   flux('create', 'kustomization', 'console-backup', '--source=OCIRepository/console-deploy',
     '--path=./tests/backup', '--prune', '--interval=1m');
   flux('reconcile', 'kustomization', 'console-backup', '--timeout=120s');
@@ -135,8 +409,44 @@ async function drill() {
   verifyErasure(witness, postErasure);
   const after = census(current);
   assert.equal(after, before, 'synthetic users and migration lineage must survive S3 recovery');
+
+  let objectStorageCheck;
+  if (independentTarget) {
+    const runIndependentVerification = async (sourceDescriptor, fetchImpl = fetch) => {
+      if (independentTarget.kind === 'endpoint') {
+        return verifyIndependentObjectRecovery({
+          source: sourceDescriptor,
+          target: independentTarget,
+          probe: objectProbe,
+          fetchImpl,
+        });
+      }
+      const targetCredentials = independentTarget.credentials
+        ?? readClusterObjectCredentials(independentTarget.secretName, independentTarget.namespace);
+      return withServicePortForward(independentTarget, targetEndpoint => verifyIndependentObjectRecovery({
+        source: sourceDescriptor,
+        target: {
+          endpoint: targetEndpoint,
+          service: independentTarget.service,
+          namespace: independentTarget.namespace,
+          bucket: independentTarget.bucket,
+          credentials: targetCredentials,
+        },
+        probe: objectProbe,
+        fetchImpl,
+      }));
+    };
+
+    objectStorageCheck = await withServicePortForward(sourceObjectConfig, sourceEndpoint =>
+      runIndependentVerification({...sourceObjectConfig, endpoint:sourceEndpoint}));
+  } else {
+    objectStorageCheck = await withObjectStoreEndpoint(({endpoint, bucket, credentials}) =>
+      verifyLiveStorageReadback({endpoint, bucket, credentials, probe:objectProbe}));
+  }
+
+  assert.equal(objectStorageCheck.sha256, objectSeeded.sha256);
   writeFileSync(`${evidence}/restore.json`, JSON.stringify({before, after, source, recovered:current,
-    withheld:stale, beforeErasure, erasureWal:segment, preErasure, postErasure}, null, 2));
+    withheld:stale, beforeErasure, erasureWal:segment, preErasure, postErasure, objectStorageCheck}, null, 2));
 }
 
 if (import.meta.main) await drill();

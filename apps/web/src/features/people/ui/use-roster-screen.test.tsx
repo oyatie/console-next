@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { exactNumber } from "../domain/roster";
+import { bulkReceipt } from "../api/bulk-receipt";
 import { useRosterScreen } from "./use-roster-screen";
 
 const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false }));
@@ -92,4 +93,11 @@ test("typing a search filters the roster and Enter alone looks for the exact emp
   expect(exactNumber).not.toHaveBeenCalled();
   expect(after(screen => screen.find("E-12")).q).toBe("E-12");
   expect(exactNumber).toHaveBeenCalledWith([], "E-12");
+});
+
+test("a bulk appointment recorded on another tab opens the roster on its receipt and rescindable batch", () => {
+  expect(render()).toMatchObject({ recorded: undefined, batch: null });
+  bulkReceipt.hand("3명을 2026-12-11자로 전보했습니다", { id: "batch", count: 3 });
+  expect(render()).toMatchObject({ recorded: "3명을 2026-12-11자로 전보했습니다", batch: { id: "batch", count: 3 } });
+  bulkReceipt.clear();
 });

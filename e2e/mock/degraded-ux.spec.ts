@@ -6,7 +6,6 @@ import { expectAxe, fits } from "../a11y";
 import { EXPERIENCE_SOURCE_KEY } from "../../apps/web/src/experience/store";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { shot, withFullPage } from "../shots";
-import { clearShifts, expectStable, recordShifts } from "../stability";
 import { screens } from "../states/registry";
 import { failure, token } from "./fixtures";
 import { mockRoute } from "./route";
@@ -31,7 +30,7 @@ function statusPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function seedExperience(page: import("@playwright/test").Page, experience: "console" | "baseline", theme: "light" | "dark") {
+async function seedExperience(page: import("@playwright/test").Page, experience: "console", theme: "light" | "dark") {
   await page.addInitScript(
     ({ expKey, srcKey, exp, mode }) => {
       localStorage.setItem(expKey, exp);
@@ -325,108 +324,5 @@ test("unknown, expired, null evidence_expires_at, and network abort never claim 
     } finally {
       fixture.release();
     }
-  }
-});
-
-for (const width of [1440, 1024]) test(`baseline top bar keeps its controls in place while the stream reconnects at ${width}px`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 844 });
-  const fixture = await mockScreen(page, screens[0], "populated");
-  await seedExperience(page, "baseline", "light");
-  await page.addInitScript(recordShifts);
-  await page.addInitScript(() => {
-    const origFetch = window.fetch;
-    window.fetch = (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init);
-      if (new URL(request.url).pathname !== "/api/v1/events") return origFetch(input, init);
-      if (document.documentElement.dataset.streamDown) return Promise.resolve(new Response(null, { status: 503 }));
-      return Promise.resolve(new Response(new ReadableStream({ start(controller) {
-        controller.enqueue(new TextEncoder().encode(": connected\n\n"));
-        request.signal.addEventListener("abort", () => controller.close(), { once: true });
-      } }), { headers: { "content-type": "text/event-stream" } }));
-    };
-  });
-  await page.goto("/");
-  await expect(page.locator("[data-route-ready]")).toHaveAttribute("data-route-ready", "/");
-  const needsMe = page.locator("#top-needs-me");
-  const logout = page.getByRole("banner").getByRole("button", { name: t("shell.logout"), exact: true });
-  await expect(needsMe.locator("[data-count]")).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const boxes = async () => [await needsMe.boundingBox(), await logout.boundingBox()];
-  const before = await boxes();
-  await page.evaluate(clearShifts);
-  // The browser reports the network gone: the stream reconnects at once and its server refuses it.
-  await page.evaluate(() => { document.documentElement.dataset.streamDown = "1"; window.dispatchEvent(new Event("offline")); });
-  const reconnecting = page.getByText(t("live.status.reconnecting"), { exact: true });
-  await expect(reconnecting).toBeVisible({ timeout: 8_000 });
-  // Measured in the font it settles in: the chip's own glyphs may arrive after it appears.
-  await page.evaluate(() => document.fonts.ready);
-  // The search field gives way first: the warning is drawn whole, never cut to an ellipsis. Measured against an unclipped
-  // copy, since a fraction of a pixel short already draws the ellipsis and rounded scroll sizes cannot see it.
-  const [drawn, whole] = await reconnecting.evaluate(el => {
-    const copy = el.cloneNode(true) as HTMLElement;
-    copy.style.position = "absolute";
-    copy.style.visibility = "hidden";
-    el.after(copy);
-    const widths = [el.getBoundingClientRect().width, copy.getBoundingClientRect().width];
-    copy.remove();
-    return widths;
-  });
-  expect(drawn, "the reconnecting text is not clipped").toBeGreaterThanOrEqual(whole!);
-  expect(await boxes()).toEqual(before);
-  expect(await page.getByRole("banner").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await expectStable(page, "stream reconnecting");
-  expect(fixture.unexpected).toEqual([]);
-});
-
-test("baseline experience remains completely unaltered under outage, SSE drop, and crash", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 844 });
-  const fixture = await mockScreen(page, screens[0], "populated");
-  await seedExperience(page, "baseline", "light");
-  await page.route(STATUS_ACTIVE_URL, route =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        statusPayload({
-          components: { api: { name: { ko: "API", en: "API" }, status: "major", vantage_count: 1 } },
-        }),
-      ),
-    }),
-  );
-  await page.addInitScript(() => {
-    const origFetch = window.fetch;
-    window.fetch = (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init);
-      if (new URL(request.url).pathname === "/api/v1/events") {
-        return Promise.resolve(new Response(null, { status: 503 }));
-      }
-      return origFetch(input, init);
-    };
-  });
-  try {
-    await page.goto("/");
-    await expect(page.locator("[data-route-ready]")).toHaveAttribute("data-route-ready", "/");
-    await expect(page.getByText(t("live.status.reconnecting"), { exact: true })).toBeVisible({ timeout: 8_000 });
-    await expect(page.getByRole("region", { name: t("live.noticesLabel"), exact: true })).toHaveCount(0);
-    await expect(page.getByText(t("live.status.stale"))).toHaveCount(0);
-    await expect(page.getByRole("link", { name: t("live.statusPage"), exact: true })).toHaveCount(0);
-
-    await mockRoute(page, "post", "/api/v1/auth/passkey/login/start", { status: 403, json: failure("forbidden") });
-    await mockRoute(page, "post", "/api/v1/auth/otp/redeem", { status: 200, json: token() });
-    const liveAsset = (url: URL) => /\/live-[^/]+\.js$/.test(url.pathname);
-    await page.route(liveAsset, route => route.fulfill({ status: 404, body: "" }));
-    await armChunkLoadedBarrier(page);
-    await page.goto("/login");
-    await waitForChunkLoadedAndExhaustReload(page);
-    await page.locator("summary").first().click();
-    await page.getByRole("textbox", { name: t("auth.login.code"), exact: true }).fill("ABCD-EFGH");
-    await page.getByRole("button", { name: t("auth.login.submitCode"), exact: true }).click();
-    await expect(page.getByRole("heading", { name: t("common.crashed.title"), exact: true })).toBeVisible();
-    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
-    await expect(page.getByRole("link", { name: t("live.statusPage"), exact: true })).toHaveCount(0);
-    await expect(page.getByText(t("live.crashed.inputKept"), { exact: true })).toHaveCount(0);
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    fixture.release();
   }
 });

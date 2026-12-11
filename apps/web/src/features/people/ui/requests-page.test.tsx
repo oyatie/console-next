@@ -11,16 +11,11 @@ const { state, navigate, buttons, reads } = vi.hoisted(() => ({
     loading: false,
     pending: false,
     hr: true,
-    experience: "baseline" as "baseline" | "console",
     search: { lane: "all", status: "OPEN", sel: "selected", page: 3 },
   },
   navigate: vi.fn(),
   reads: [] as { path: string; enabled?: boolean }[],
   buttons: new Map<ReactNode, (() => void) | undefined>(),
-}));
-vi.mock("../../../experience/dom", async importOriginal => ({
-  ...await importOriginal<typeof import("../../../experience/dom")>(),
-  useActiveExperienceId: () => state.experience,
 }));
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => navigate }),
@@ -60,7 +55,6 @@ beforeEach(() => {
   state.loading = false;
   state.pending = false;
   state.hr = true;
-  state.experience = "baseline";
   reads.length = 0;
   state.search = { lane: "all", status: "OPEN", sel: "selected", page: 3 };
   buttons.clear();
@@ -122,9 +116,9 @@ test.each([false, true])("settled or disabled access keeps the filters and list 
   expect(html).toContain(t("requests.lane.role"));
   expect(reads.find(read => read.path === "/api/v1/change-requests")?.enabled).toBe(true);
   expect(reads.find(read => read.path === "/api/v1/change-requests/counts")?.enabled).toBe(true);
-  expect(html).toContain('data-count="3"');
-  expect(html).toContain('data-count="1"');
-  expect(html).toContain('data-count="2"');
+  expect(html).toMatch(new RegExp(`${t("requests.lane.all")}<span[^>]*>3</span>`));
+  expect(html).toMatch(new RegExp(`${t("requests.lane.me")}<span[^>]*>1</span>`));
+  expect(html).toMatch(new RegExp(`${t("requests.lane.role")}<span[^>]*>2</span>`));
 });
 
 test("non-HR reader keeps changeRequestCountsQuery disabled", () => {
@@ -134,15 +128,9 @@ test("non-HR reader keeps changeRequestCountsQuery disabled", () => {
   expect(reads.find(read => read.path === "/api/v1/change-requests/counts")?.enabled).toBe(false);
 });
 
-test("console experience renders P2 list-record pattern while baseline preserves legacy layout", () => {
-  state.experience = "baseline";
-  const baselineHtml = renderToStaticMarkup(<RequestsPage />);
-  expect(baselineHtml).not.toContain('data-pattern="list-record"');
-  expect(baselineHtml).toContain('class="card"');
-
-  state.experience = "console";
-  const consoleHtml = renderToStaticMarkup(<RequestsPage />);
-  expect(consoleHtml).toContain('data-pattern="list-record"');
-  expect(consoleHtml).toContain(t("requests.lane.all"));
-  expect(consoleHtml).toContain(">3<");
+test("requests screen renders the list-record pattern with lane counts", () => {
+  const html = renderToStaticMarkup(<RequestsPage />);
+  expect(html).toContain('data-pattern="list-record"');
+  expect(html).toContain(t("requests.lane.all"));
+  expect(html).toContain(">3<");
 });

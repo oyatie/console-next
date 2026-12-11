@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useId, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import { i18n, t } from "@console/i18n";
 import { SupportAccessIndicator } from "../../features/support-access/ui/support-access-status";
 import { chunk } from "../../lib/chunk-guard";
 import { todayKst } from "../../lib/pure/today";
+import { useReleaseToggle } from "../../lib/release-toggles";
 import { useSingleKeys } from "../../lib/react/use-single-keys";
 import { Avatar } from "../../ui/avatar/avatar";
 import { Kbd } from "../../ui/kbd/kbd";
@@ -26,6 +27,9 @@ function ConsoleBrandMark() {
 
 const ConsoleAccountMenu = lazy(() =>
   chunk(import("./console-account-menu")).then(m => ({ default: m.ConsoleAccountMenu })),
+);
+const ConsoleScopeSwitcher = lazy(() =>
+  chunk(import("./console-scope-switcher")).then(m => ({ default: m.ConsoleScopeSwitcher })),
 );
 
 function formatTodayShort(locale: string): string {
@@ -98,6 +102,7 @@ export function ConsoleTopBar({
   onSearch: () => void;
 }) {
   const singleKeys = useSingleKeys();
+  const scopeSwitcherEnabled = useReleaseToggle("entity-scope-switcher");
   const searchScopeId = useId();
   const held = !platform && profilePending;
   return (
@@ -112,14 +117,36 @@ export function ConsoleTopBar({
             ) : null}
           </Link>
 
-          {!platform ? <div className={s.scopeChip}>{t("shell.scope.allEntities")}</div> : null}
+          {!platform ? (
+            scopeSwitcherEnabled ? (
+              held ? (
+                <div className={s.scopeChip}>
+                  {t("shell.scope.allEntities")}
+                  <ChevronDown size={12} aria-hidden="true" />
+                </div>
+              ) : (
+                <Suspense
+                  fallback={
+                    <div className={s.scopeChip}>
+                      {t("shell.scope.allEntities")}
+                      <ChevronDown size={12} aria-hidden="true" />
+                    </div>
+                  }
+                >
+                  <ConsoleScopeSwitcher />
+                </Suspense>
+              )
+            ) : (
+              <div className={s.scopeChip}>{t("shell.scope.allEntities")}</div>
+            )
+          ) : null}
 
           <div className={s.navHost}>
-            {!platform && (held || navigationState === "loading") ? (
+            {!platform && (navigationState === "loading" || (held && navigationState !== "failed")) ? (
               <nav aria-label={t("shell.nav")} className={s.navSkeleton}>
                 <div className={s.navSkeleton} role="status" aria-busy="true" aria-label={t("common.loading")}>
-                  {TENANT_NAV.slice(0, 3).map(group => (
-                    <div key={group.hub} className={s.navSkeletonItem}>
+                  {(TENANT_NAV[0]?.links ?? []).slice(0, 3).map(link => (
+                    <div key={link.to} className={s.navSkeletonItem}>
                       <Skeleton decorative bones={["line"]} />
                     </div>
                   ))}

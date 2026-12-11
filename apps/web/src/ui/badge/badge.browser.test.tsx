@@ -62,41 +62,33 @@ afterAll(async () => {
   await server?.close();
 });
 
-test("frame scope, Badge, Kbd, and Avatar pass WCAG 2.2 AA axe checks and resolve exact geometry per experience", async () => {
-  for (const experience of ["baseline", "console"] as const) {
-    for (const theme of ["light", "dark"] as const) {
-      for (const width of [1440, 390]) {
-        await page.setViewportSize({ width, height: 900 });
-        await page.evaluate(([exp, thm]) => {
-          document.documentElement.dataset.experience = exp;
-          document.documentElement.dataset.theme = thm;
-        }, [experience, theme] as const);
+test("frame scope, Badge, Kbd, and Avatar pass WCAG 2.2 AA axe checks and resolve exact geometry", async () => {
+  for (const theme of ["light", "dark"] as const) {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate((thm) => {
+        document.documentElement.dataset.theme = thm;
+      }, theme);
 
-        const scan = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
-        expect(scan.violations, `${experience} ${theme} ${width}px axe violations`).toEqual([]);
+      const scan = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(scan.violations, `${theme} ${width}px axe violations`).toEqual([]);
 
-        const metrics = await page.evaluate(() => {
-          const chrome = document.querySelector<HTMLElement>("[data-surface='chrome']")!;
-          const kbd = chrome.querySelector<HTMLElement>("kbd")!;
-          const avatar = chrome.querySelector<HTMLElement>("[data-tone='accent']")!;
-          return {
-            chromeBg: getComputedStyle(chrome).backgroundColor,
-            kbdHeight: Math.round(kbd.getBoundingClientRect().height),
-            avatarRadius: getComputedStyle(avatar).borderTopLeftRadius,
-          };
-        });
+      const metrics = await page.evaluate(() => {
+        const chrome = document.querySelector<HTMLElement>("[data-surface='chrome']")!;
+        const kbd = chrome.querySelector<HTMLElement>("kbd")!;
+        const avatar = chrome.querySelector<HTMLElement>("[data-tone='accent']")!;
+        return {
+          chromeBg: getComputedStyle(chrome).backgroundColor,
+          kbdHeight: Math.round(kbd.getBoundingClientRect().height),
+          avatarRadius: getComputedStyle(avatar).borderTopLeftRadius,
+        };
+      });
 
-        if (experience === "baseline") {
-          expect(metrics.kbdHeight).toBe(20);
-          expect(metrics.avatarRadius).toBe("50%");
-        } else {
-          expect(metrics.chromeBg).toBe(theme === "light" ? "rgb(21, 32, 43)" : "rgb(10, 16, 23)");
-          expect(metrics.kbdHeight).toBe(16);
-          expect(metrics.avatarRadius).toBe("2px");
-        }
-      }
+      expect(metrics.chromeBg).toBe(theme === "light" ? "rgb(21, 32, 43)" : "rgb(10, 16, 23)");
+      expect(metrics.kbdHeight).toBe(16);
+      expect(metrics.avatarRadius).toBe("2px");
     }
   }
 });

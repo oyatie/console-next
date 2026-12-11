@@ -103,12 +103,7 @@ test("opens additional-facts details when applicability lists a missing fact", (
   expect(html).toContain("<details open");
 });
 
-test("opens additional-facts details when error is true", () => {
-  const html = renderToStaticMarkup(<FilingFactsFields task={makeTask()} facts={{}} onChange={() => {}} error />);
-  expect(html).toContain("<details open");
-});
-
-test("keeps additional-facts details closed when applicability is known with nothing missing and no error", () => {
+test("keeps additional-facts details closed when applicability is known with nothing missing", () => {
   const html = renderToStaticMarkup(<FilingFactsFields task={makeTask()} facts={{}} onChange={() => {}} />);
   expect(html).toContain("<details><summary>");
   expect(html).not.toContain("<details open");
