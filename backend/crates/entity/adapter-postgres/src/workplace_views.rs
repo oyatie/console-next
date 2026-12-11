@@ -94,16 +94,16 @@ pub(crate) async fn views_at(
         .collect::<Result<_, _>>()?;
     let mut insurance = insurance_views(tx, &ids, point).await?;
     // Head appointments are valid-time only; omit them from bitemporal known_at reads.
-    let mut heads = if point.known_at.is_none() {
-        crate::head_appointments::active_heads_for_targets_in_tx(
-            tx,
-            console_entity_domain::head_appointments::HeadTargetKind::Workplace,
-            &ids,
-            point.as_of,
+    let head_kind = console_entity_domain::head_appointments::HeadTargetKind::Workplace;
+    let (mut heads, recorded) = if point.known_at.is_none() {
+        let at = point.as_of;
+        (
+            crate::head_appointments::active_heads_for_targets_in_tx(tx, head_kind, &ids, at)
+                .await?,
+            crate::head_appointments::targets_with_appointments_in_tx(tx, head_kind, &ids).await?,
         )
-        .await?
     } else {
-        HashMap::new()
+        Default::default()
     };
     let address_ids: Vec<Uuid> = rows
         .iter()
@@ -206,6 +206,18 @@ pub(crate) async fn views_at(
             head_office_has_no_workplace: r.try_get("head_office_has_no_workplace")?,
         });
         let headcount: i64 = r.try_get("headcount")?;
+        let appointed = heads.remove(&id).unwrap_or_default();
+        let legacy_head = r
+            .try_get::<Option<Uuid>, _>("head_employee_id")?
+            .map(|employee_id| {
+                Ok::<_, sqlx::Error>(console_entity_application::OrgUnitHeadRef {
+                    employee_id,
+                    name: r.try_get("head_name")?,
+                    since: r.try_get("head_since")?,
+                    concurrent: false,
+                })
+            })
+            .transpose()?;
         out.entry(entity).or_default().push(WorkplaceView {
             placement_opens_on: r.try_get("placement_opens_on")?,
             read: point.stamp(),
@@ -220,18 +232,12 @@ pub(crate) async fn views_at(
             default_branch_id: r.try_get("default_branch_id")?,
             kind_code: r.try_get("kind_code")?,
             code: r.try_get("code")?,
-            head: r
-                .try_get::<Option<Uuid>, _>("head_employee_id")?
-                .map(|employee_id| {
-                    Ok::<_, sqlx::Error>(console_entity_application::OrgUnitHeadRef {
-                        employee_id,
-                        name: r.try_get("head_name")?,
-                        since: r.try_get("head_since")?,
-                        concurrent: false,
-                    })
-                })
-                .transpose()?,
-            heads: heads.remove(&id).unwrap_or_default(),
+            head: if recorded.contains(&id) {
+                crate::head_appointments::primary_head(&appointed)
+            } else {
+                legacy_head
+            },
+            heads: appointed,
             is_primary: r.try_get::<Option<Uuid>, _>("primary_workplace_id")? == Some(id),
             is_head_office: head == Some(id),
             needs_confirmation: r.try_get("needs_confirmation")?,

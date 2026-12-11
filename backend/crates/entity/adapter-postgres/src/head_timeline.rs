@@ -83,6 +83,19 @@ pub(crate) async fn place_primary(
     Ok(())
 }
 
+/// End a department's heads when it is dissolved on `on`: in office until the day before,
+/// and a head scheduled to start later never does.
+///
+/// # Errors
+/// Database faults.
+pub async fn end_unit_heads_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    unit: Uuid,
+    on: Date,
+) -> Result<(), PgEntityError> {
+    end_from(tx, HeadTargetKind::OrgUnit, unit, on, true, true).await
+}
+
 /// End the target's heads from `on`: each row reaching `on` ends the day before. A row that
 /// starts on or after `on` never takes effect. `later` also ends rows scheduled to start
 /// after `on` (a closure); without it only the rows in effect on `on` end (a legacy clear,

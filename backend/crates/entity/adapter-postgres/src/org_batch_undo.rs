@@ -189,7 +189,18 @@ impl PgEntityStore {
                     {
                         run.today = day;
                     }
+                    // The chart reads heads from their appointments: the revert's head goes there too.
+                    let named = |a: &serde_json::Value| a["head_employee_id"].as_str().and_then(|h| Uuid::parse_str(h).ok());
+                    let (was, restored) = (named(&head.attributes), named(&attributes));
+                    let dissolved = attributes["status"] == "dissolved";
+                    // A dissolution ended its heads: the unit it brings back has to name them again.
+                    let revived = head.attributes["status"] == "dissolved";
                     run.write(tx, i, None, Some((id, head)), attributes, "org_unit.setup_revert").await?;
+                    if dissolved {
+                        crate::head_timeline::end_unit_heads_in_tx(tx, id, run.today).await?;
+                    } else if restored != was || revived {
+                        crate::org_details::record_head(tx, &run, id, restored).await?;
+                    }
                 }
                 let undo = run.batch;
                 let out = run.record(tx, "UNDO", Some(batch)).await?;

@@ -174,6 +174,7 @@ pub(crate) async fn apply(
                     "org_unit.setup_dissolve",
                 )
                 .await?;
+                crate::head_timeline::end_unit_heads_in_tx(tx, unit, run.today).await?;
             }
         }
         OrgSetupOp::SetDetails {

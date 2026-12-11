@@ -5,9 +5,9 @@
 //! are updated in place when an appointment ends or is replaced; readers therefore do not claim
 //! bitemporal `known_at` semantics on this table.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use console_entity_application::{Actor, OrgUnitHeadAppointmentRef};
+use console_entity_application::{Actor, OrgUnitHeadAppointmentRef, OrgUnitHeadRef};
 use console_entity_domain::Refusal;
 use console_entity_domain::head_appointments::{HeadRole, HeadTargetKind};
 use console_kernel_core::OrgId;
@@ -130,6 +130,38 @@ pub(crate) async fn active_heads_for_targets_in_tx(
             });
     }
     Ok(out)
+}
+
+/// The targets with any head appointment on record. Their head on a date is the PRIMARY
+/// in effect then: the legacy head columns move only when a head is set for today, so they
+/// miss a scheduled start or end once its day comes.
+pub(crate) async fn targets_with_appointments_in_tx(
+    tx: &mut Tx<'_>,
+    target_kind: HeadTargetKind,
+    target_ids: &[Uuid],
+) -> Result<HashSet<Uuid>, PgEntityError> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT target_id FROM org_unit_head_appointments \
+         WHERE target_kind = $1 AND target_id = ANY($2)",
+    )
+    .bind(target_kind.as_str())
+    .bind(target_ids)
+    .fetch_all(tx.as_mut())
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+/// The PRIMARY among a target's appointments in effect, as its head.
+pub(crate) fn primary_head(heads: &[OrgUnitHeadAppointmentRef]) -> Option<OrgUnitHeadRef> {
+    heads
+        .iter()
+        .find(|h| h.head_role == HeadRole::Primary)
+        .map(|h| OrgUnitHeadRef {
+            employee_id: h.employee_id,
+            name: h.employee_name.clone(),
+            since: Some(h.valid_from),
+            concurrent: h.concurrent,
+        })
 }
 
 pub(crate) async fn verify_writable_target(

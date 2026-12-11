@@ -14,7 +14,8 @@ use time::Date;
 use uuid::Uuid;
 
 pub(crate) use crate::head_appointments_sync::{
-    active_heads_for_targets_in_tx, sync_primary_appointment_in_tx,
+    active_heads_for_targets_in_tx, primary_head, sync_primary_appointment_in_tx,
+    targets_with_appointments_in_tx,
 };
 use crate::head_appointments_sync::{
     clear_legacy_if_matching, sync_legacy_primary, verify_writable_target,

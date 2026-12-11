@@ -114,6 +114,22 @@ pub(crate) async fn load(tx: &mut Tx<'_>, point: ReadPoint) -> Result<Tree, PgEn
             },
         );
     }
+    // Head appointments are valid-time only; omit them from bitemporal known_at reads.
+    if point.known_at.is_none() {
+        let (kind, ids): (_, Vec<Uuid>) =
+            (HeadTargetKind::OrgUnit, units.keys().copied().collect());
+        let mut appointments =
+            crate::head_appointments::active_heads_for_targets_in_tx(tx, kind, &ids, point.as_of)
+                .await?;
+        let recorded =
+            crate::head_appointments::targets_with_appointments_in_tx(tx, kind, &ids).await?;
+        for (id, unit) in &mut units {
+            unit.heads = appointments.remove(id).unwrap_or_default();
+            if recorded.contains(id) {
+                unit.head = crate::head_appointments::primary_head(&unit.heads);
+            }
+        }
+    }
     // Head names, and "(concurrent)": the head belongs elsewhere or heads another unit too.
     let heads: Vec<Uuid> = units
         .values()
@@ -132,19 +148,6 @@ pub(crate) async fn load(tx: &mut Tx<'_>, point: ReadPoint) -> Result<Tree, PgEn
                 ))
             })
             .collect::<Result<_, sqlx::Error>>()?;
-    // Head appointments are valid-time only; omit them from bitemporal known_at reads.
-    let mut appointments = if point.known_at.is_none() {
-        let unit_ids: Vec<Uuid> = units.keys().copied().collect();
-        crate::head_appointments::active_heads_for_targets_in_tx(
-            tx,
-            HeadTargetKind::OrgUnit,
-            &unit_ids,
-            point.as_of,
-        )
-        .await?
-    } else {
-        HashMap::new()
-    };
     for (id, unit) in &mut units {
         if let Some(head) = unit.head.as_mut() {
             let person = people.get(&head.employee_id);
@@ -152,7 +155,6 @@ pub(crate) async fn load(tx: &mut Tx<'_>, point: ReadPoint) -> Result<Tree, PgEn
             head.concurrent = person.is_some_and(|p| p.1 != Some(*id))
                 || heads.iter().filter(|h| **h == head.employee_id).count() > 1;
         }
-        unit.heads = appointments.remove(id).unwrap_or_default();
     }
     let mut children: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
     for (id, unit) in &units {
