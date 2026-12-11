@@ -94,3 +94,64 @@ async fn schedule_poller_starts_due_run_exactly_once_under_concurrent_poll(owner
         1
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn schedule_poller_leaves_a_claimed_fire_to_its_holder(owner_pool: PgPool) {
+    let org = OrgId::from_uuid(SCHEDULE_TENANT);
+    let author = seed_org_and_author(&owner_pool, org, "org-auto-schedule-claim").await;
+    let rt_pool = runtime_role_pool(&owner_pool).await;
+    let definition_id = seed_graph_definition(&rt_pool, org, "automation.claimed").await;
+    let now = OffsetDateTime::now_utc();
+    let due_fire = OffsetDateTime::from_unix_timestamp(now.unix_timestamp() - 60).unwrap();
+    let schedule_id = seed_schedule(&rt_pool, org, definition_id, author, due_fire).await;
+    let store = PgWorkflowRuntimeStore::new(rt_pool.clone());
+
+    // Another poller holds this fire: this one starts nothing and leaves the
+    // schedule as it found it, for the holder to start and advance.
+    let held = store
+        .claim_schedule_fire(schedule_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        store
+            .claim_schedule_fire(schedule_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(poll_org(&store, org, now).await.unwrap(), 0);
+    assert_eq!(
+        count(&rt_pool, org, "SELECT count(*) FROM workflow_runs").await,
+        0
+    );
+    assert_eq!(
+        schedule_state(&rt_pool, org, schedule_id).await,
+        (Some(due_fire), None)
+    );
+
+    // Once the holder lets go, the fire is started once and stamped STARTED.
+    held.release().await;
+    assert_eq!(poll_org(&store, org, now).await.unwrap(), 1);
+    assert_eq!(
+        count(&rt_pool, org, "SELECT count(*) FROM workflow_runs").await,
+        1
+    );
+    let (next, status) = schedule_state(&rt_pool, org, schedule_id).await;
+    assert!(next.unwrap() > now);
+    assert_eq!(status.as_deref(), Some("STARTED"));
+}
+
+async fn schedule_state(
+    rt_pool: &PgPool,
+    org: OrgId,
+    schedule_id: Uuid,
+) -> (Option<OffsetDateTime>, Option<String>) {
+    let mut tx = rt_pool.begin().await.unwrap();
+    arm_org(&mut tx, org).await;
+    sqlx::query_as("SELECT next_run_at, last_status FROM workflow_schedules WHERE id = $1")
+        .bind(schedule_id)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap()
+}
