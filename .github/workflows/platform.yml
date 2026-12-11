@@ -254,19 +254,57 @@ jobs:
           syft "registry:${IMAGE}@${digest}" --platform linux/amd64 -o spdx-json=.tmp/sbom-amd64.json
           syft "registry:${IMAGE}@${digest}" --platform linux/arm64 -o spdx-json=.tmp/sbom-arm64.json
           node deploy/ci/sbom.mjs .tmp/sbom-amd64.json .tmp/sbom-arm64.json .tmp/sbom.json
+      # The transparency log can refuse writes for minutes: each attestation gets three tries, and the last one fails
+      # the job. The release gate reads the first try's name; a failure it continues past still reports success there.
       - name: SLSA provenance
+        id: provenance
+        continue-on-error: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        with:
+        with: &provenance
           subject-name: ${{ steps.image.outputs.name }}
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
+      - name: Wait before retrying SLSA provenance
+        if: steps.provenance.outcome == 'failure'
+        run: sleep 30
+      - name: SLSA provenance (retry)
+        id: provenance-retry
+        if: steps.provenance.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with: *provenance
+      - name: Wait before the last SLSA provenance try
+        if: steps.provenance-retry.outcome == 'failure'
+        run: sleep 90
+      - name: SLSA provenance (last retry)
+        if: steps.provenance-retry.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with: *provenance
       - name: SPDX SBOM
+        id: sbom
+        continue-on-error: true
         uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
-        with:
+        with: &sbom
           subject-name: ${{ steps.image.outputs.name }}
           subject-digest: ${{ steps.image.outputs.digest }}
           sbom-path: .tmp/sbom.json
           push-to-registry: true
+      - name: Wait before retrying SPDX SBOM
+        if: steps.sbom.outcome == 'failure'
+        run: sleep 30
+      - name: SPDX SBOM (retry)
+        id: sbom-retry
+        if: steps.sbom.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
+        with: *sbom
+      - name: Wait before the last SPDX SBOM try
+        if: steps.sbom-retry.outcome == 'failure'
+        run: sleep 90
+      - name: SPDX SBOM (last retry)
+        if: steps.sbom-retry.outcome == 'failure'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
+        with: *sbom
       - name: Signed shadow deploy artifact
         id: artifact
         env:

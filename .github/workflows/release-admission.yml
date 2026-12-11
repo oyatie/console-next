@@ -64,9 +64,29 @@ jobs:
             const record = await admission.collect(github, process.env.ADMISSION_MERGE);
             admission.write(record);
             core.setOutput('predicate-type', require('./.github/release-admission-policy.json').predicate_type);
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
-        with:
+      # The transparency log can refuse writes for minutes: three tries, and the last one fails the job.
+      - name: Attest the admission record
+        id: attest
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with: &attest
           subject-path: dev-merge
           predicate-type: ${{ steps.evidence.outputs.predicate-type }}
           predicate-path: pr-admission.json
           show-summary: false
+      - name: Wait before retrying the admission attestation
+        if: steps.attest.outcome == 'failure'
+        run: sleep 30
+      - name: Attest the admission record (retry)
+        id: attest-retry
+        if: steps.attest.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with: *attest
+      - name: Wait before the last admission attestation try
+        if: steps.attest-retry.outcome == 'failure'
+        run: sleep 90
+      - name: Attest the admission record (last retry)
+        if: steps.attest-retry.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with: *attest
