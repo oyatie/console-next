@@ -535,6 +535,9 @@ async function publishingFixture(options = {}) {
       return JSON.stringify({digest:options.badDigest ? 'sha256:invalid' : digests[kind]});
     }
     if (bin === 'cosign') {
+      // A queued failure for this subcommand, as cosign reports a Sigstore or registry error, before any other answer.
+      const fault = options.faults?.[args[0]]?.shift();
+      if (fault) throw fault;
       const ref = args.at(-1);
       if (options.unsignedCurrent && ref.endsWith(digests.current)) throw new Error('no signatures found');
       if (options.unsigned && ref.endsWith(digests.shadow)) throw new Error('no signatures found');
@@ -609,6 +612,9 @@ async function publishingFixture(options = {}) {
   const input = {proof:{...proof(), currentRevision:null}, environment, github:options.github ?? candidateEvidence().github,
     predicate:options.missingPredicate ? undefined : {...predicate(), runner:{kind:'gha', url:attemptUrl}}, runUrl:attemptUrl, root:historyRoot,
     candidateRoot:options.candidateRoot, directory, ...(options.now && {now:options.now})};
+  // Every backoff is recorded rather than waited for.
+  const slept = [];
+  input.sleep = ms => slept.push(ms);
   if (options.failedGate) input.predicate.gates[0].result = 'fail';
   let attempt = 0;
   const publish = () => {
@@ -616,7 +622,7 @@ async function publishingFixture(options = {}) {
     mkdirSync(input.directory);
     return publishEnvironment(input, execute);
   };
-  return {publish, calls, directory, deploy, digests, attested:() => attestedPredicate};
+  return {publish, calls, directory, deploy, digests, slept, attested:() => attestedPredicate};
 }
 
 test('publisher reports PROMOTE_SUITES before reading or writing artifacts when a suite is missing', async () => {
@@ -1014,6 +1020,78 @@ for (const failure of ['signFailure', 'attestFailure']) test(`publisher resumes 
       call.some(arg => arg.includes('promote.yml')) && call.at(-1) === ref));
     assert.deepEqual(retry.at(-1), ['flux', 'tag', 'artifact', `oci://${ref}`, '--tag=production']);
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+// cosign's own retries are brief and a production promotion attempt is never re-run, so the publisher tries an outage
+// again rather than losing the night to it, and takes a refusal as the answer. The command line, which names a
+// certificate identity, is not read.
+const cosignFailure = (subcommand, detail) => new Error(`Command failed: cosign ${subcommand} --certificate-identity=` +
+  `https://github.com/${repository}/.github/workflows/promote.yml@refs/heads/dev\nError: ${detail}\nerror during command execution: ${detail}\n`);
+const rekorOutage = status => `signing ghcr.io/${repository}/console-deploy@sha256:${'d'.repeat(64)}: creating bundle: ` +
+  `signing bundle: error signing bundle: Post "https://rekor.sigstore.dev/api/v1/log/entries": giving up after 2 attempt(s): ` +
+  `status ${status}: {"code":${status},"message":"unexpected result from transparency log"}`;
+const cosignCalls = (fixture, subcommand) => fixture.calls.filter(call => call[0] === 'cosign' && call[1] === subcommand);
+
+test('publisher tries a cosign call again after a Sigstore or registry outage, and publishes', async t => {
+  const log = t.mock.method(console, 'log', () => {});
+  for (const [subcommand, detail] of [
+    ['attest', rekorOutage(500)],
+    ['sign', rekorOutage(503)],
+    ['sign', 'getting signer: Fulcio returned 429: rate limited'],
+    ['verify', `GET https://ghcr.io/v2/${repository}/console-deploy/manifests/sha256-${'b'.repeat(64)}.sig: unexpected status code 502 Bad Gateway`],
+    ['verify-attestation', 'Get "https://ghcr.io/v2/": read tcp: read: connection reset by peer'],
+    ['attest', 'Post "https://rekor.sigstore.dev/api/v1/log/entries": dial tcp: connect: connection refused'],
+    ['sign', 'Post "https://fulcio.sigstore.dev/api/v2/signingCert": context deadline exceeded'],
+    ['attest', 'Post "https://rekor.sigstore.dev/api/v1/log/entries": net/http: TLS handshake timeout'],
+  ]) {
+    log.mock.resetCalls();
+    const fixture = await publishingFixture({faults:{[subcommand]:[cosignFailure(subcommand, detail)]}});
+    try {
+      assert.equal((await fixture.publish()).published, true, detail);
+      const first = fixture.calls.findIndex(call => call[0] === 'cosign' && call[1] === subcommand);
+      assert.deepEqual(fixture.calls[first + 1], fixture.calls[first], `the same call is tried again: ${detail}`);
+      assert.deepEqual(fixture.slept, [5000]);
+      assert.deepEqual(log.mock.calls.map(call => call.arguments.join(' ')),
+        [`cosign ${subcommand} attempt 1 of 5 failed, trying again in 5s: ${detail}`]);
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
+});
+
+test('an outage that outlasts five tries fails with its last error, without moving a channel', async t => {
+  t.mock.method(console, 'log', () => {});
+  const failures = [500, 502, 503, 504, 500].map(status => cosignFailure('sign', rekorOutage(status)));
+  const fixture = await publishingFixture({faults:{sign:[...failures]}});
+  try {
+    await assert.rejects(fixture.publish, actual => actual === failures.at(-1));
+    assert.equal(cosignCalls(fixture, 'sign').length, 5);
+    assert.deepEqual(fixture.slept, [5000, 15000, 30000, 60000]);
+    assert.equal(fixture.calls.some(call => ['attest', 'tag'].includes(call[1])), false);
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+test('a refusal or a client error other than throttling fails at once', async t => {
+  const log = t.mock.method(console, 'log', () => {});
+  for (const [subcommand, detail] of [
+    ['verify', 'no matching signatures: none of the expected identities matched what was in the certificate'],
+    // A refusal is the answer even when a later line of it names an outage.
+    ['verify', 'no matching signatures: none of the expected identities matched what was in the certificate\n ' +
+      'Get "https://rekor.sigstore.dev/api/v1/log/entries": status 500'],
+    ['attest', 'Post "https://rekor.sigstore.dev/api/v1/log/entries": status 400: {"code":400,"message":"invalid entry"}'],
+    ['attest', 'Post "https://rekor.sigstore.dev/api/v1/log/entries": status 408: request timeout'],
+    ['sign', 'getting signer: Fulcio returned 401: invalid identity token'],
+  ]) {
+    log.mock.resetCalls();
+    const failure = cosignFailure(subcommand, detail);
+    // Tried again, the call would succeed.
+    const fixture = await publishingFixture({faults:{[subcommand]:[failure]}});
+    try {
+      await assert.rejects(fixture.publish, actual => actual === failure, detail);
+      assert.equal(cosignCalls(fixture, subcommand).length, 1, detail);
+      assert.deepEqual(fixture.slept, []);
+      assert.equal(log.mock.callCount(), 0);
+      assert.equal(fixture.calls.some(call => call[1] === 'tag'), false);
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
 });
 
 test('publisher resolves only the proven SHA shadow even after the mutable tag moves', async () => {
