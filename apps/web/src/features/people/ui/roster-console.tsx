@@ -65,9 +65,9 @@ const getPhoneSnapshot = () =>
 const getPhoneServerSnapshot = () => false;
 
 export function RosterConsole({
-  manage, scoped = false, notice, actions, tabs, screen,
+  manage, notice, actions, tabs, screen,
 }: {
-  manage: boolean; scoped?: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
+  manage: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
 }) {
   const {
     contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate = today, status, review, inProbation = false, addressMissing = false, unit, ids,
@@ -163,7 +163,7 @@ export function RosterConsole({
         <>
           {contractWindow.isError ? <QueryState q={contractWindow} inline>{() => null}</QueryState> : null}
           {status === "EXITED" ? <ExitTabs view={exitView} kept={r.status.totals.EXITED} onView={setExitView} /> : null}
-          {notice || scoped ? <div className={s.notes}><bdi className="muted t-xs" role={notice ? "note" : undefined}>{notice}{notice && scoped ? " " : null}{scoped ? t("roster.scope.branches") : null}</bdi></div> : null}
+          {notice ? <div className={s.notes}><bdi className="muted t-xs" role="note">{notice}</bdi></div> : null}
           {sameName > 1 ? <RecordBannerBand tone="warn"><bdi role="note">{t("roster.sameName", { count: sameName, name: r.rows[0]!.name })}</bdi></RecordBannerBand> : null}
           {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batch && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batch.count })}</Button> : undefined} /></div> : null}
           {rescinding && batch ? <Suspense fallback={null}><BulkRescind batchId={batch.id} count={batch.count} onClose={() => setRescinding(false)} onDone={n => { setRescinding(false); setBatch(null); setRecorded(t("bulk.rescind.done", { count: n })); }} /></Suspense> : null}

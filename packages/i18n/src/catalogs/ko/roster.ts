@@ -48,7 +48,6 @@ export const koRoster: Record<keyof typeof enRoster, string> = {
   "roster.panel.unit": "소속 부서 상세",
   "roster.panel.openOrg": "조직도에서 열기",
   "roster.next.return": "복귀 예정 · {date} · {rel}",
-  "roster.scope.branches": "내 지점에 속한 직원만 보입니다. 수정할 내용은 인사카드에서 인사팀에 요청합니다.",
   "roster.export.layout": "내보낼 명부",
   "roster.export.directory": "직원 명부",
   "roster.export.layout.pick": "명부를 선택하십시오",

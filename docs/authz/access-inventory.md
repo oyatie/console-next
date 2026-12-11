@@ -253,7 +253,6 @@ Detector fixtures retain historical defects after the product fixes them.
 | web-grants | apps/web/src/features/org/ui/dept-actions.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/org/ui/org-change-record.tsx | control-guard | 1 |
 | web-grants | apps/web/src/features/org/ui/use-freeze-check.ts | control-guard | 2 |
-| web-grants | apps/web/src/features/people/People.tsx | control-guard | 5 |
 | web-grants | apps/web/src/features/people/ui/account-panel.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/people/ui/accounts-list.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/people/ui/card-page.tsx | control-guard | 3 |
