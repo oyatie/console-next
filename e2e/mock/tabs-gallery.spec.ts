@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { routeReady } from "../flows";
 import { mockNavigate } from "./navigation";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -132,6 +133,7 @@ for (const width of [1440, 390]) {
       await expect(popup).toBeHidden();
       await expect(long.locator('[aria-current="page"]')).toHaveText(lastName!);
       await page.reload();
+      await routeReady(page);
       await expect(long.locator('[aria-current="page"]')).toHaveText(lastName!);
       if (width === 390) await page.keyboard.press("Escape");
       await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
