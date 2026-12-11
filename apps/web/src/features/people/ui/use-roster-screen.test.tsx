@@ -107,7 +107,7 @@ test("typing a search filters the roster and Enter alone looks for the exact emp
 
 test("a bulk appointment recorded on another tab opens the roster on its receipt and rescindable batch", () => {
   expect(render()).toMatchObject({ recorded: undefined, batch: null });
-  bulkReceipt.hand("3명을 2026-12-11자로 전보했습니다", { id: "batch", count: 3 });
-  expect(render()).toMatchObject({ recorded: "3명을 2026-12-11자로 전보했습니다", batch: { id: "batch", count: 3 } });
+  bulkReceipt.hand("Transferred 3 people on 2026-12-11", { id: "batch", count: 3 });
+  expect(render()).toMatchObject({ recorded: "Transferred 3 people on 2026-12-11", batch: { id: "batch", count: 3 } });
   bulkReceipt.clear();
 });

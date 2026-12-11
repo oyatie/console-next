@@ -11,9 +11,9 @@ import { apiOf, bearerOf, codeOf, headcount } from "../helpers/api";
 
 // IMPORT-2 (decisions #25, #26) from an empty database, through the UI only: a workbook as an HR team keeps it (a
 // titled sheet with synonym labels and 재직/휴직 columns, a site crew sheet no catalog can read, a notes sheet and an
-// empty one), the operator's column mapping, the counted 확인 필요 queue settled item by item (the crew's missing
-// 주민등록번호 typed in place), then a second file that the company's memory and the 주민등록번호 match, and a 동명이인
-// told apart by 사번·소속·masked 생년월일.
+// empty one), the operator's column mapping, the counted 확인 필요 queue settled item by item, then a second file
+// that the company's memory and the 주민등록번호 match, and a 동명이인 told apart by 사번·소속·masked 생년월일.
+// The crew sheet carries no resident registration numbers: each is typed in place while the queue is settled.
 // identifiers.spec.ts covers what follows: 사번 변경, the masked number revealed with a reason, SETUP renumbering.
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
@@ -160,7 +160,7 @@ test("any layout from an empty company: map the sheet no catalog reads, skip the
   await expect(step(admin)).toHaveText("모의 반영", { timeout: 30_000 });
   // 품질팀 is answered from the company's memory: listed among the value links, tagged so.
   await expect(await gridRow(queue(admin), "품질팀")).toContainText("전에 선택한 값");
-  // 이서연's 주민등록번호 and name match one person on file: found, with no question.
+  // Her resident registration number and name match one person on file: found, with no question.
   await expect(await gridRow(rowsGrid(admin), "이서연")).not.toContainText(ko["import.outcome.unresolved_identity"]);
   await openItem(admin, "본사 시트 B2");
   // r3:hire-01 (regression): a person's 법인 is the registered one, never the sheet's name (this sheet is 「본사」).

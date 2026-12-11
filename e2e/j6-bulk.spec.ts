@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { todayPreset } from "./sheet";
 import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
@@ -9,6 +10,8 @@ import { openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { openPaneRecord } from "./helpers/roster";
+
+test.beforeAll(() => loadCatalog("ko"));
 
 type Clicks = ReturnType<typeof clickCounter>;
 const today = shownDate(kstDate());
@@ -178,7 +181,7 @@ test("J6 bulk transfer from a paste: lines keyed by employee number, errors firs
   // the link that opened it is gone, so the roster's heading holds focus.
   await expect(admin.locator("#people-title")).toBeFocused();
   await expect(admin.getByRole("status").filter({ hasText: `3명을 ${today}자로 전보했습니다` })).toBeVisible();
-  await expect(admin.getByRole("button", { name: "이 일괄 발령 철회 (3명)" })).toBeVisible();
+  await expect(admin.getByRole("button", { name: t("bulk.rescind.open", { count: 3 }) })).toBeVisible();
   for (const [name, unit] of [["김일번", "채용팀"], ["이이번", "채용팀"], ["정사번", "인사부"], ["박삼번", "인사부"], ["최오번", "인사부"]] as const)
     await expect(admin.getByRole("row", { name: new RegExp(name) })).toContainText(unit);
 
