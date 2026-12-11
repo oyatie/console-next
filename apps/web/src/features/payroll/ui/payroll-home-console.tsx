@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { PayrollOutlookLink } from "./payroll-outlook-link";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { QueryState } from "../../../lib/react/query-state";
@@ -15,7 +14,6 @@ import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RecordSection } from "../../../ui/record/record-section";
 import { SetupRail } from "../../../ui/setup-rail/setup-rail";
 import { payGroupsQuery, payrollRunsPages, type PayGroup } from "../api";
@@ -90,7 +88,6 @@ function GroupRunsConsole({ group }: { group: PayGroup }) {
               />
               {runs.hasNextPage ? (
                 <div className={s.headActions}>
-            <PayrollOutlookLink />
                   <Button size="sm" onClick={() => void runs.fetchNextPage()} disabled={runs.isFetchingNextPage}>
                     {t("common.more")}
                   </Button>
@@ -109,27 +106,9 @@ function GroupRunsConsole({ group }: { group: PayGroup }) {
 export function PayrollHomeConsole({
   setupAccess,
   createAccess,
-  baseline,
 }: {
   setupAccess: unknown;
   createAccess: unknown;
-  baseline: () => React.ReactNode;
-}) {
-  return (
-    <ExperienceSwitch baseline={baseline}>
-      {() => <PayrollHomeConsoleContent setupAccess={setupAccess} createAccess={createAccess} baseline={baseline} />}
-    </ExperienceSwitch>
-  );
-}
-
-function PayrollHomeConsoleContent({
-  setupAccess,
-  createAccess,
-  baseline,
-}: {
-  setupAccess: unknown;
-  createAccess: unknown;
-  baseline: () => React.ReactNode;
 }) {
   const groups = useQuery(payGroupsQuery);
   const access = useQuery(myAccessQuery);
@@ -304,7 +283,6 @@ function PayrollHomeConsoleContent({
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

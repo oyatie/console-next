@@ -26,7 +26,7 @@ test.each([1440, 390])("the chart placeholder reserves the chart canvas height a
   const page = pages[width === 1440 ? 0 : 1];
   const chartCss = readFileSync(new URL("./chart.module.css", import.meta.url), "utf8");
   try {
-    await page.setContent(`<!doctype html><html lang="ko"><head><style>${appCss}\n${chartCss}</style></head><body>${renderToStaticMarkup(<ChartSkeleton />)}<div class="chartWrap"></div></body></html>`);
+    await page.setContent(`<!doctype html><html lang="ko"><head><style>${appCss}\n${chartCss}</style></head><body><div class="page"><div class="body">${renderToStaticMarkup(<ChartSkeleton />)}</div></div><div class="page"><div class="body"><div class="chartWrap"></div></div></div></body></html>`);
     const placeholder = (await page.locator(".skeleton").boundingBox())!.height;
     const canvas = (await page.locator(".chartWrap").boundingBox())!.height;
     expect(placeholder).toBeGreaterThan(0);

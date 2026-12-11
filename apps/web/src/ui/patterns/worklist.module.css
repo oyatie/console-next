@@ -18,11 +18,11 @@
   padding: var(--space-2) var(--page-pad) 0;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .frame {
+.frame {
   flex: 1 0 auto;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .head {
+.head {
   padding: var(--toolbar-py) var(--space-4);
   border-block-end: 1px solid var(--border);
   background: var(--surface);
@@ -55,36 +55,36 @@
 }
 
 @media (min-width: 1024px) {
-  :where([data-experience]:not([data-experience="baseline"])) .frame[data-viewport-lock] {
+  .frame[data-viewport-lock] {
     height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
     min-height: 0;
     overflow: hidden;
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .frame[data-viewport-lock] > nav {
+  .frame[data-viewport-lock] > nav {
     flex-shrink: 0;
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .frame[data-viewport-lock] :global([data-pane-grid]) {
+  .frame[data-viewport-lock] :global([data-pane-grid]) {
     flex: 1 1 0%;
     min-height: 0;
     overflow: hidden;
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .frame[data-viewport-lock] :global([data-pane-grid]) > div:not([role="separator"]) {
+  .frame[data-viewport-lock] :global([data-pane-grid]) > div:not([role="separator"]) {
     height: 100%;
     min-height: 0;
     overflow: hidden;
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .frame[data-viewport-lock] :global([data-pane-grid]) > div:not([role="separator"]) > div:first-child {
+  .frame[data-viewport-lock] :global([data-pane-grid]) > div:not([role="separator"]) > div:first-child {
     flex: 1 1 0%;
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .frame[data-viewport-lock] :is([data-pane="record"], [data-pane="related"]) {
+  .frame[data-viewport-lock] :is([data-pane="record"], [data-pane="related"]) {
     --pane-footer-max-h: max(0px, min(65%, calc(100% - var(--row-h) - 120px)));
     height: 100%;
     min-height: 0;

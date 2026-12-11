@@ -83,16 +83,13 @@ const dated = (month: string) => grid().getByRole("gridcell", { name: new RegExp
 /** The note an edit gets while the rows on screen are not the read asked for. */
 const held = () => page.getByRole("status").filter({ hasText: t("attendanceRecords.grid.held") });
 const unscheduled = () => new RegExp(t("attendanceRecords.mark.NO_SCHEDULE"));
-const ready = (look: string) => browserExpect(look === "console"
-  ? page.getByRole("heading", { level: 1, name: t("attendance.title") })
-  : page.getByRole("toolbar", { name: t("attendanceRecords.toolbar.label") })).toBeVisible();
-const looks = ["console", "baseline"];
+const ready = () => browserExpect(page.getByRole("heading", { level: 1, name: t("attendance.title") })).toBeVisible();
 const more = () => page.getByRole("button", { name: t("attendanceRecords.more", { shown: 2, total: 2 }), exact: true });
 
-test.each([["console", 1280], ["baseline", 1280], ["console", 390]] as const)("in %s at %i px, a month a command changed is drawn from its re-read, never from the old read", async (look, width) => {
-  const { readsOf, release } = await open(`arrival=changed&look=${look}`, width);
-  // The page is up (Console's head, Classic's toolbar, as on a first visit) and has asked for the month again.
-  await ready(look);
+test.each([1280, 390] as const)("at %i px, a month a command changed is drawn from its re-read, never from the old read", async (width) => {
+  const { readsOf, release } = await open("arrival=changed", width);
+  // The page is up (head as on a first visit) and has asked for the month again.
+  await ready();
   await browserExpect.poll(() => readsOf("2026-12")).toBe(2);
   // The old read (Kim unscheduled, their exceptions first in the list) would be drawn now and swapped when the
   // re-read lands, moving the rows under whatever the person is pressing.
@@ -101,12 +98,12 @@ test.each([["console", 1280], ["baseline", 1280], ["console", 390]] as const)("i
   release();
   await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
   await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(unscheduled());
-  if (look === "console") await browserExpect(issues().getByRole("row").nth(1)).toContainText("Lee");
+  await browserExpect(issues().getByRole("row").nth(1)).toContainText("Lee");
   expect(readsOf("2026-12")).toBe(2);
 });
 
 test("a month no command changed draws at once, and keeps its rows while a later change re-reads", async () => {
-  const { readsOf, release } = await open("arrival=clean&look=console");
+  const { readsOf, release } = await open("arrival=clean");
   await browserExpect(issues().getByRole("row").nth(1)).toContainText("Kim");
   expect(readsOf("2026-12")).toBe(1);
   await page.evaluate(() => void (window as unknown as { changeMonth: () => unknown }).changeMonth());
@@ -119,8 +116,8 @@ test("a month no command changed draws at once, and keeps its rows while a later
   await browserExpect(issues().getByRole("row").nth(1)).toContainText("Lee");
 });
 
-test.each(looks)("in %s, stepping onto a month a command changed keeps the month on screen until its re-read lands", async (look) => {
-  const { readsOf, release } = await open(`arrival=clean&look=${look}`);
+test("stepping onto a month a command changed keeps the month on screen until its re-read lands", async () => {
+  const { readsOf, release } = await open("arrival=clean");
   await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(unscheduled());
   // A command changes every month: the one on screen re-reads, the one before is marked stale.
   await page.evaluate(() => void (window as unknown as { changeMonth: () => unknown }).changeMonth());
@@ -274,9 +271,9 @@ test.each([
 
 // A save sheet open over the clock's month goes while the month before is read, and ⌘S opens none meanwhile: answered after
 // that month lands, a save would clear its cells from drafts no longer on screen.
-test.each(looks)("in %s, no save sheet stays open or opens while a month is held", async (look) => {
+test("no save sheet stays open or opens while a month is held", async () => {
   await page.clock.setFixedTime(new Date("2026-12-01T09:00:00+09:00"));
-  const { release } = await open(`today&look=${look}`, 1280, "2026-11");
+  const { release } = await open("today", 1280, "2026-11");
   const sheet = (m: string) => page.getByText(t("attendanceRecords.save.consequence", { month: fmtMonth(m) }));
   await day("Kim", "2026-12-01").click();
   await page.keyboard.type("9-18");

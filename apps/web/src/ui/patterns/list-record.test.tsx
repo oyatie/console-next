@@ -8,14 +8,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // oxlint-disable-next-line no-restricted-imports -- Exercise the existing read boundary with a transport refusal.
 import { ApiError } from "@console/api";
 import { loadCatalog } from "@console/i18n";
-import { beforeAll, expect, test, vi } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import type { ReadState } from "../../lib/react/query-view";
 import { ListRecord } from "./list-record";
 import { listRecordOptionalRegions } from "./list-record-contract";
 import { PageMain } from "../page/page-main";
-
-const style = vi.hoisted(() => ({ id: "baseline" as "baseline" | "console" }));
-vi.mock("../../experience/dom", async original => ({ ...(await original<typeof import("../../experience/dom")>()), useActiveExperienceId: () => style.id }));
 
 beforeAll(() => loadCatalog("ko"));
 const registerLink = "Register link";
@@ -39,7 +36,7 @@ const screen = (q: ReadState = read) => <ListRecord q={q}
   foot={mark("foot")} facts={mark("facts")} overlays={mark("overlays")}
 />;
 
-test.each([false, true])("baseline places every supplied region once with one main and h1 (shell: %s)", async shell => {
+test.each([false, true])("ListRecord places every supplied region once with one main and h1 (shell: %s)", async shell => {
   expect(listRecordOptionalRegions).toEqual(["facts"]);
   const html = await markup(shell ? <PageMain>{screen()}</PageMain> : screen());
   for (const name of ["head", "asOf", "list", "tabs", "views", "find", "filters", "tools", "notes", "record", "related", "foot", "overlays"]) {
@@ -88,46 +85,25 @@ test.each(["loading", "failed"])("%s keeps commands and their overlays mounted",
   if (state === "failed") expect(html).toContain("pattern-failure");
 });
 
-const BASELINE_FALLBACK = "baseline-fallback";
-
-test("ListRecord renders baseline fallback when baseline prop is supplied in baseline experience", async () => {
-  const html = await markup(
-    <ListRecord
-      q={read}
-      head={{ title: "Roster" }}
-      list={mark("list")}
-      baseline={() => <div data-baseline-fallback="true">{BASELINE_FALLBACK}</div>}
-    />,
-  );
-  expect(html).toContain('data-baseline-fallback="true"');
-  expect(html).not.toContain('data-contract-region="list"');
-});
-
 const failure = { ...read, data: undefined, error: new ApiError(503, "service_unavailable", "", [], "pattern-failure") };
 const why = "Load the roster to register.";
 const register = "Register";
 const ownPrimary = (q: ReadState) => <ListRecord q={q} list={mark("list")} failedActions={<span id="why">{why}</span>}
   head={{ title: "Roster", primary: <button type="button" aria-disabled="true" aria-describedby="why">{register}</button> }} />;
 
-test.each(["baseline", "console"] as const)("%s: a screen's own primary takes the primary slot and its failure actions sit in the list failure's alert", async id => {
-  style.id = id;
-  try {
-    const failed = await markup(ownPrimary(failure));
-    expect(failed).toContain('<button type="button" aria-disabled="true" aria-describedby="why">Register</button>');
-    expect(failed.split("Load the roster to register.")).toHaveLength(2);
-    expect(failed.slice(failed.indexOf('role="alert"'))).toContain('<span id="why">Load the roster to register.</span>');
-    const ready = await markup(ownPrimary(read));
-    expect(ready).toContain(">Register</button>");
-    expect(ready).not.toContain("Load the roster to register.");
-  } finally { style.id = "baseline"; }
+test("console: a screen's own primary takes the primary slot and its failure actions sit in the list failure's alert", async () => {
+  const failed = await markup(ownPrimary(failure));
+  expect(failed).toContain('<button type="button" aria-disabled="true" aria-describedby="why">Register</button>');
+  expect(failed.split("Load the roster to register.")).toHaveLength(2);
+  expect(failed.slice(failed.indexOf('role="alert"'))).toContain('<span id="why">Load the roster to register.</span>');
+  const ready = await markup(ownPrimary(read));
+  expect(ready).toContain(">Register</button>");
+  expect(ready).not.toContain("Load the roster to register.");
 });
 
-test.each(["baseline", "console"] as const)("the %s head keeps the page's meta line, and a refusal removes it", async id => {
-  style.id = id;
-  try {
-    const head = { title: "Roster", titleId: "roster-title", meta: mark("meta") };
-    expect(await markup(<ListRecord q={read} head={head} list={mark("list")} />)).toContain('data-contract-region="meta"');
-    const refused = { ...read, data: undefined, error: new ApiError(403, "forbidden", "", [], "meta-ref") };
-    expect(await markup(<ListRecord q={refused} head={head} list={mark("list")} />)).not.toContain('data-contract-region="meta"');
-  } finally { style.id = "baseline"; }
+test("the head keeps the page's meta line, and a refusal removes it", async () => {
+  const head = { title: "Roster", titleId: "roster-title", meta: mark("meta") };
+  expect(await markup(<ListRecord q={read} head={head} list={mark("list")} />)).toContain('data-contract-region="meta"');
+  const refused = { ...read, data: undefined, error: new ApiError(403, "forbidden", "", [], "meta-ref") };
+  expect(await markup(<ListRecord q={refused} head={head} list={mark("list")} />)).not.toContain('data-contract-region="meta"');
 });

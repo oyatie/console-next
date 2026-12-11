@@ -3,11 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { todayKst } from "../../../lib/pure/today";
-import { QueryState } from "../../../lib/react/query-state";
 import { readGroup } from "../../../lib/react/query-view";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
-import { Card } from "../../../ui/card/card";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { RecordPattern } from "../../../ui/patterns/record";
 import { useEmployeeLink } from "../../../reference/person/ui/use-employee-link";
 import { SelfServiceUnlinked } from "../../../reference/person/ui/self-service-unlinked";
@@ -62,28 +58,6 @@ export function MeAttendancePage() {
   };
   if (me.data && !linked) return <SelfServiceUnlinked q={me} head={head} pattern="record" floorplan="P-02" queryLayout="record" />;
 
-  const baseline = () => (
-    <main className="page" data-floorplan="P-02">
-      <PageHead title={head.title} crumbs={head.crumbs} filters={filters} />
-      <PageReadGate q={primary}>
-        <QueryState q={primary} layout="record">
-          {() => (
-            <div className={s.baselineWrap}>
-              <Card title={t("me.attendance.stripLabel")}>
-                <MeAttendanceStrip week52={week52.data} schedule={schedule} exceptions={exceptions.data?.items} />
-              </Card>
-              <MeAttendanceSections
-                schedule={schedule}
-                recordsQuery={records}
-                exceptions={exceptions.data?.items ?? []}
-              />
-            </div>
-          )}
-        </QueryState>
-      </PageReadGate>
-    </main>
-  );
-
   return (
     <RecordPattern
       q={primary}
@@ -105,7 +79,6 @@ export function MeAttendancePage() {
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

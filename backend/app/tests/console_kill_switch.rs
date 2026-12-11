@@ -153,7 +153,8 @@ async fn console_kill_switch_refuses_every_tenant_principal_and_reads_the_operat
     assert_eq!(tenant_set["kill_switch_active"], false);
     assert_eq!(tenant_set["effective_route"], "new_console");
 
-    // The operator sets the dormant lever with the runbook's statement; every read forces Classic.
+    // A flag stored with no `set_by` is still reported, and the rollout read still answers Classic
+    // for released clients, though no screen acts on it.
     operator_kill_switch(&pool, true).await.unwrap();
     let workspace = get_json(
         service.clone(),
@@ -166,7 +167,7 @@ async fn console_kill_switch_refuses_every_tenant_principal_and_reads_the_operat
     assert_eq!(
         workspace["layout"],
         json!({}),
-        "emergency rollback preserves personal preferences"
+        "a reported flag leaves personal preferences as stored"
     );
     let after = get_json(
         service.clone(),

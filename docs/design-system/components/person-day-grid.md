@@ -657,7 +657,7 @@ Two descriptions say more than the code does. `groupOf` draws a rule above the f
 | --- | --- |
 | `--border` | `--rules`, `background-image`, `border`, `border-bottom`, `border-left`, `border-top` |
 | `--canvas` | `background` |
-| `--control-border` | `--rules`, `border-top` |
+| `--control-border` | `--rules` |
 | `--control-selected` | `background` |
 | `--danger-bg` | `background` |
 | `--danger-solid` | `border`, `outline` |

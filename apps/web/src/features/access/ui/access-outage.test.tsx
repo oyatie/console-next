@@ -95,9 +95,13 @@ test("RoleEditorPage renders a single load-failed card when holder grants fail o
   expect(html.match(/role="alert"/g)).toHaveLength(1);
 });
 
-test("AccessReviewPage renders a single outage alert without wrapping it in the review card", () => {
+test("AccessReviewPage renders a single outage alert in the list-record frame without the review body or card wrapper", () => {
   state.grantsError = true;
   const html = renderToStaticMarkup(<AccessReviewPage />);
   expect(html.match(/role="alert"/g)).toHaveLength(1);
-  expect(html).not.toContain(t("accessReview.title"));
+  expect(html).toContain('data-pattern="list-record"');
+  expect(html).toContain(t("accessReview.title"));
+  expect(html).not.toContain('class="card"');
+  expect(html).not.toContain(t("accessReview.empty"));
+  expect(html).not.toContain(t("accessReview.stat.all"));
 });

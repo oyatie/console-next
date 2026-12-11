@@ -31,7 +31,6 @@ export function CanvasPattern({
   keepOnLoss,
   back,
   own,
-  baseline,
   ...panes
 }: CanvasPatternProps) {
   const paneInspector = isSidePane(inspector) ? inspector : undefined;
@@ -54,7 +53,6 @@ export function CanvasPattern({
       keepOnLoss={keepOnLoss}
       back={back}
       own={own}
-      baseline={baseline}
     >
       {() => (
         <div className={s.shell} data-docked-inspector={Boolean(dockedInspector) || undefined}>

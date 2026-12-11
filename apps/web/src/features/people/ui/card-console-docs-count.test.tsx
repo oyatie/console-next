@@ -47,7 +47,7 @@ async function docsTab({ access, certs }: { access: "pending" | "ops" | "refused
   if (certs !== "pending") await client.fetchQuery({ ...certificatesQuery("emp-1"), queryFn: async () => ({ items: Array.from({ length: certs }, (_, i) => ({ id: `c${i}` })) }) } as never);
   const html = renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <CardConsole id="emp-1" detail={{ isPending: false, error: null, data: detail, refetch: () => {} }} loading={false} opened="emp-1" baseline={() => null} />
+      <CardConsole id="emp-1" detail={{ isPending: false, error: null, data: detail, refetch: () => {} }} loading={false} opened="emp-1" />
     </QueryClientProvider>,
   );
   client.clear();

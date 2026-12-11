@@ -25,7 +25,6 @@ export function RecordPattern({
   back,
   own,
   removed,
-  baseline,
 }: RecordProps) {
   const hasSpine = shown(spine);
   return (
@@ -42,7 +41,6 @@ export function RecordPattern({
       back={back}
       own={own}
       removed={removed}
-      baseline={baseline}
     >
       {() => (
         <>

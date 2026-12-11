@@ -3,7 +3,6 @@ import { mockNavigate } from "../mock/navigation";
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { expectClassic } from "../experience";
 import { screenAccess, structure } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
@@ -14,9 +13,9 @@ import { screens } from "./registry";
 test.beforeAll(() => loadCatalog("ko"));
 
 // The org screens are drawn for desk widths only: at 390 they owe the invariants (no sideways scroll, one main and one
-// h1, whole targets, nothing lost), and Classic's 390 layout (the tree, cards) is its own pin.
-for (const width of [1440, 390]) for (const empty of [false, true]) for (const classic of width === 390 && !empty ? [false, true] : [false]) {
-  test(`org: setup has one starting action without a second checklist (${empty ? "empty" : "populated"}, ${width}px)${classic ? " with the tree" : ""} @ui-state${classic ? " @baseline" : ""}`, async ({ page }) => {
+// h1, whole targets, nothing lost).
+for (const width of [1440, 390]) for (const empty of [false, true]) {
+  test(`org: setup has one starting action without a second checklist (${empty ? "empty" : "populated"}, ${width}px) @ui-state`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const fixture = await mockScreen(page, screens[2], "populated");
     const tree = structure(empty ? 0 : 3);
@@ -25,7 +24,6 @@ for (const width of [1440, 390]) for (const empty of [false, true]) for (const c
     await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: screenAccess("/org", "SETUP") });
     try {
       await page.goto("/org");
-      if (classic) await expectClassic(page);
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { name: t("structure.title"), exact: true })).toBeVisible();
       await expect(main.locator("#setup-panel-title, progress, ol[aria-label]")).toHaveCount(0);
@@ -41,7 +39,7 @@ for (const width of [1440, 390]) for (const empty of [false, true]) for (const c
         await expect(main.getByRole("heading", { name: t("structure.first.title"), exact: true })).toHaveAttribute("id", "first-run-title");
         await expect(main.locator(".state .btn--primary")).toHaveCount(1);
         await expect(main.getByRole("link", { name: t("structure.first.addEntity"), exact: true })).toHaveAttribute("href", "/org/entities/new");
-      } else if (width > 390 || classic) {
+      } else if (width > 390) {
         await expect(main.getByRole("tree")).toBeVisible();
         await expect(main.getByText(/기준 구조입니다|고용형태와 관계없이|Shift 클릭/)).toHaveCount(0);
         // The explainer is named by the text it shows, so speech input can press it by what is on it.
@@ -63,38 +61,6 @@ for (const width of [1440, 390]) for (const empty of [false, true]) for (const c
   });
 }
 
-test("org: structure list becomes readable cards at 390px @ui-state @baseline", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  const fixture = await mockScreen(page, screens[2], "populated");
-  const tree = structure(3);
-  const site = tree.entities[0]!.children[0]!;
-  site.chips = ["suspended"];
-  await mockRoute(page, "get", "/api/v1/org-structure", { status: 200, json: tree });
-  try {
-    await page.goto("/org?view=list");
-    const grid = page.getByRole("grid", { name: t("structure.list.label"), exact: true });
-    await expect(grid).toHaveAttribute("data-layout", "cards");
-    await expect(grid.getByRole("rowheader").first()).toBeVisible();
-    await expect(grid.locator("dt").filter({ hasText: t("structure.list.code") }).first()).toBeVisible();
-    await expect(grid.getByRole("term").filter({ hasText: t("structure.list.people") }).first()).toHaveText(t("structure.list.people"));
-    await expect(grid.getByRole("button", { name: t("structure.headcount.explain"), exact: true })).toHaveCount(0);
-    await expect(grid.locator("[data-row-id]").first().getByText(t("entityOps.info.none"), { exact: true })).toHaveCount(2);
-    await expect(grid.locator(`[data-row-id="${site.id}"]`).getByText(t("structure.chip.suspended"), { exact: true })).toBeVisible();
-    const region = grid.locator("xpath=ancestor::section");
-    await expect(region.getByText(t("structure.list.caption", { count: 5 }), { exact: true })).toBeVisible();
-    // The list is searched from the page toolbar: one find field, none of its own.
-    await expect(region.getByRole("searchbox")).toHaveCount(0);
-    await expect(page.getByRole("searchbox", { name: t("structure.find.label"), exact: true })).toHaveCount(1);
-    for (const theme of ["light", "dark"]) {
-      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
-      await page.screenshot({ path: test.info().outputPath(`structure-list-390-${theme}.png`), fullPage: true });
-      await fits(page, `org structure list/390/${theme}`);
-      await expectAxe(page, `org structure list/390/${theme}`);
-    }
-    expect(fixture.unexpected).toEqual([]);
-  } finally { await page.close(); fixture.release(); }
-});
-
 test("org: structure list keeps the phone invariants at 390px @ui-state", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const fixture = await mockScreen(page, screens[2], "populated");
@@ -115,7 +81,7 @@ test("org: structure list keeps the phone invariants at 390px @ui-state", async 
   } finally { await page.close(); fixture.release(); }
 });
 
-for (const classic of [false, true]) test(`org: entity list ${classic ? "becomes readable cards" : "stays readable"} at 390px @ui-state${classic ? " @baseline" : ""}`, async ({ page }) => {
+test("org: entity list stays readable at 390px @ui-state", async ({ page }) => {
   const fixture = await mockScreen(page, screens[2], "populated");
   await mockRoute(page, "get", "/api/v1/legal-entities", { status: 200, json: { items: [entityRecord("populated")] } });
   try {
@@ -123,11 +89,6 @@ for (const classic of [false, true]) test(`org: entity list ${classic ? "becomes
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/org?tab=entities");
       const grid = page.getByRole("grid", { name: t("entity.list.table"), exact: true });
-      if (width === 390 && classic) {
-        await expect(grid).toHaveAttribute("data-layout", "cards");
-        await expect(grid.locator("dt").filter({ hasText: t("entity.col.brn") })).toBeVisible();
-        await expect(grid.locator("dt").filter({ hasText: t("entity.col.people") })).toBeVisible();
-      }
       await expect(grid.getByRole("rowheader")).toBeVisible();
       for (const theme of ["light", "dark"]) {
         await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);

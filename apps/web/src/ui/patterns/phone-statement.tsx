@@ -24,7 +24,6 @@ export function PhoneStatement({
   facts: _facts,
   overlays,
   statusSegments,
-  baseline,
 }: PhoneStatementProps) {
   const hasPeriod = shown(period) || shown(periodMeta);
   return (
@@ -38,7 +37,6 @@ export function PhoneStatement({
       queryLayout="record"
       phoneHeadAware
       statusSegments={statusSegments}
-      baseline={baseline}
     >
       {() => (
         <div className={s.column}>

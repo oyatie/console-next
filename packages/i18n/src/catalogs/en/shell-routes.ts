@@ -34,6 +34,7 @@ export const enShellRoutes = {
   "shellRoutes.peopleDataHealth": "Data health",
   "shellRoutes.peopleGrid": "Bulk edit",
   "shellRoutes.peopleBulk": "Bulk appointments",
+  "shellRoutes.peopleAppointments": "Appointments",
   "shellRoutes.peopleRun": "Batch registration",
   "shellRoutes.peopleRenew": "Contract renewals",
   "shellRoutes.peopleNotices": "Appointment notices",
@@ -75,4 +76,7 @@ export const enShellRoutes = {
   "shellRoutes.approvalNew": "New approval",
   "shellRoutes.locationConsent": "Location consent",
   "shellRoutes.dispatchOffers": "Dispatch offers",
+  "shellRoutes.jump.recent": "Recent destinations",
+  "shellRoutes.jump.modules": "Modules",
+  "shellRoutes.jump.actions": "Quick actions",
 } as const;

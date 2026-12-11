@@ -22,10 +22,13 @@ function validateTimings(timings) {
     refuse("STATES_INVALID_TIMINGS", file);
 }
 
-/** Only this repository's CI pushes on dev's history may supply timings, red runs included since the capacity check fails after publishing; PRs cannot replace trusted measurements. */
+/**
+ * Only this repository's CI pushes on dev's history may supply timings, red runs included since the capacity check fails after publishing; PRs cannot replace trusted measurements.
+ * Plans take each spec's per-test median over the latest `headroomRuns` compatible runs, so one slow runner cannot refuse a plan.
+ */
 export async function restoreDevTimings(settings, { apiUrl, repository, repositoryId, token, history = false, cachedTimings, summary = process.env.GITHUB_STEP_SUMMARY }, request = fetch) {
   validateTimings(settings);
-  if (history) validateHeadroomRuns(settings);
+  validateHeadroomRuns(settings);
   class Unavailable extends Error {}
   const fallbackTimings = () => {
     if (cachedTimings?.workers === settings.workers && Object.keys(cachedTimings.specs ?? {}).length) {
@@ -46,6 +49,9 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
     return Buffer.from(await response.arrayBuffer().catch(networkError));
   };
   const json = async url => JSON.parse((await get(url)).toString());
+  const runs = [];
+  const fromMedian = () => ({ runIds: runs.map(run => run.runId), timings: { workers: settings.workers, specs: Object.fromEntries(
+    [...perTestMedians(runs)].map(([file, { tests, perTest }]) => [file, { tests, seconds: tests * perTest }])) } });
   try {
     const artifacts = [];
     for (let page = 1; page <= 5; page++) {
@@ -56,7 +62,6 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
     }
     const api = route => json(`${apiUrl}/repos/${repository}/${route}`);
     let fallback;
-    const runs = [];
     for await (const artifact of trustedArtifacts(artifacts, api, repositoryId, "ci.yml", ["push"], { anyConclusion: true })) {
       if (runs.some(run => run.runId === artifact.workflow_run.id)) continue;
       const response = await get(`${apiUrl}/repos/${repository}/actions/artifacts/${artifact.id}/zip`);
@@ -74,15 +79,12 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
       validateTimings({ ...settings, specs: measured.specs });
       if (!measured.specs || !Object.keys(measured.specs).length) refuse("STATES_INVALID_TIMINGS", "empty measurements");
       const restored = { timings: { workers: measured.workers, specs: measured.specs }, runId: artifact.workflow_run.id };
-      if (history) {
-        if (measured.workers === settings.workers) runs.push(restored);
-        if (runs.length === settings.headroomRuns) break;
-        continue;
-      }
-      if (measured.workers === settings.workers) return restored;
-      fallback ??= restored;
+      if (measured.workers === settings.workers) runs.push(restored);
+      else fallback ??= restored;
+      if (runs.length === settings.headroomRuns) break;
     }
     if (history) return { runs };
+    if (runs.length) return fromMedian();
     if (fallback) {
       console.warn(`::warning::No compatible dev timings; scaling run ${fallback.runId} from ${fallback.timings.workers} to ${settings.workers} workers`);
       return { runId: fallback.runId, timings: { workers: settings.workers, specs: Object.fromEntries(
@@ -93,8 +95,12 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
     return restored;
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    const restored = history ? { runs: [] } : fallbackTimings();
-    const message = `Dev timings unavailable: ${error.message}; ${history ? "Insufficient history; headroom not judged" : Object.keys(restored.timings.specs).length ? "using cached dev timings" : "using the configured bootstrap floor"}.`;
+    // Three or more runs already read are a sturdier estimate than the one cached run; history still needs its whole window.
+    const partial = !history && runs.length >= MIN_HEADROOM_RUNS;
+    const restored = history ? { runs: [] } : partial ? fromMedian() : fallbackTimings();
+    const message = `Dev timings unavailable: ${error.message}; ${history ? "Insufficient history; headroom not judged"
+      : partial ? `planning from the per-test median of a partial window of ${runs.length} of ${settings.headroomRuns} dev runs (${restored.runIds.join(", ")})`
+        : Object.keys(restored.timings.specs).length ? "using cached dev timings" : "using the configured bootstrap floor"}.`;
     console.warn(`::warning::${message}`);
     if (summary) appendFileSync(summary, `\n${message}\n`);
     return restored;
@@ -104,6 +110,20 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
 function validateHeadroomRuns(settings) {
   if (!Number.isInteger(settings.headroomRuns) || settings.headroomRuns < MIN_HEADROOM_RUNS)
     refuse("STATES_INVALID_TIMINGS", "headroomRuns must be an integer of at least three");
+}
+
+/** Each spec's median seconds per test over runs (newest first), its samples, and the newest run's test count. */
+function perTestMedians(runs) {
+  const specs = new Map();
+  for (const run of runs) for (const [file, entry] of Object.entries(run.timings.specs ?? {})) {
+    if (!specs.has(file)) specs.set(file, { tests: entry.tests, samples: [] });
+    specs.get(file).samples.push(entry.seconds / entry.tests);
+  }
+  for (const spec of specs.values()) {
+    const sorted = spec.samples.sort((a, b) => a - b);
+    spec.perTest = (sorted[Math.floor(sorted.length / 2)] + sorted[Math.ceil(sorted.length / 2) - 1]) / 2;
+  }
+  return specs;
 }
 
 /** Per-test medians allow suite growth; sparse specs use this push's measurement before P95. */
@@ -120,10 +140,10 @@ export function checkHeadroom(report, settings, runs, summary = process.env.GITH
   const specs = {};
   const estimated = [];
   const measuredOnPush = [];
+  const medians = perTestMedians(recent);
   for (const [file, tests] of counts) {
-    const seconds = recent.map(run => run.timings.specs?.[file]).filter(Boolean)
-      .map(entry => entry.seconds / entry.tests).sort((a, b) => a - b);
-    if (seconds.length < MIN_HEADROOM_RUNS) {
+    const measured = medians.get(file);
+    if (!measured || measured.samples.length < MIN_HEADROOM_RUNS) {
       const entry = current?.workers === settings.workers && current.specs?.[file];
       if (entry) {
         specs[file] = { tests, seconds: tests * entry.seconds / entry.tests };
@@ -131,8 +151,7 @@ export function checkHeadroom(report, settings, runs, summary = process.env.GITH
       } else estimated.push(file);
       continue;
     }
-    const middle = Math.floor(seconds.length / 2);
-    specs[file] = { tests, seconds: tests * (seconds[middle] + seconds[Math.ceil(seconds.length / 2) - 1]) / 2 };
+    specs[file] = { tests, seconds: tests * measured.perTest };
   }
   const publish = message => {
     console.log(message);
@@ -264,7 +283,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       });
       writeJson(second, command === "history" ? restored : restored.timings);
       console.log(command === "history" ? `Restored ${restored.runs.length} compatible dev timing runs`
-        : `Restored state timings from ${restored.runId ? `dev run ${restored.runId}` : "fallback estimates"}`);
+        : `Restored state timings from ${restored.runIds ? `the per-test median of dev runs ${restored.runIds.join(", ")}` : restored.runId ? `dev run ${restored.runId}` : "fallback estimates"}`);
     } else if (command === "plan") {
       const timings = readJson(second);
       const plan = planStates(readJson(first), timings, rest[0] && existsSync(rest[0]) ? readJson(rest[0]) : undefined);

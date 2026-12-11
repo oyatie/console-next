@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useContext, type ReactNode } from "react";
-import { useActiveExperienceId } from "../../experience/dom";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView } from "../../lib/react/query-view";
 import { PageReadGate } from "../../reference/authz/ui/access-gate";
@@ -40,17 +39,12 @@ export function Worklist({
   facts: _facts,
   viewportLock,
   statusSegments,
-  baseline,
   overlays,
   ...panes
 }: WorklistProps) {
-  const experience = useActiveExperienceId();
-  const useBaselineFallback = Boolean(baseline && experience === "baseline");
-  useScreenStatusBar(useBaselineFallback ? null : statusSegments);
+  useScreenStatusBar(statusSegments);
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
-
-  if (useBaselineFallback && baseline) return <>{baseline()}</>;
 
   const secondary = scope.embedded || level === 2;
   const Root = scope.landmark || secondary ? "div" : "main";

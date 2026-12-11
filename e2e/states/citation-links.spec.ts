@@ -5,7 +5,6 @@ import { i18n, loadCatalog, LOCALES, t } from "@console/i18n";
 import { expect } from "@playwright/test";
 import { test } from "../locale-fixture";
 import { expectAxe, fits } from "../a11y";
-import { seededExperience } from "../experience";
 import { filingTask, mockFilings } from "../mock/filings";
 import { failure } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
@@ -13,7 +12,7 @@ import { mockScreen } from "../mock/screen";
 import { screens } from "./registry";
 
 for (const locale of LOCALES) for (const width of [1440, 390]) {
-  test(`citation destinations are inert and unsafe URLs are refused in ${locale} at ${width}px @ui-state`, async ({ page, storageState }, info) => {
+  test(`citation destinations are inert and unsafe URLs are refused in ${locale} at ${width}px @ui-state`, async ({ page }, info) => {
     await loadCatalog(locale); i18n.set(locale);
     await page.setViewportSize({ width, height: 1000 });
     await page.addInitScript(({ locale, width }) => {
@@ -30,9 +29,8 @@ for (const locale of LOCALES) for (const width of [1440, 390]) {
     try {
       await page.goto("/statutory");
       const row = page.getByRole("row").filter({ hasText: filingTask.name });
-      const inConsole = seededExperience(storageState) === "console";
-      if (inConsole) await row.getByRole("button", { name: t("statutory.openRow", { name: filingTask.name, insurer: t("statutory.NPS"), kind: t("statutory.ACQUIRE") }), exact: true }).click();
-      const surface = inConsole ? page.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true }) : row;
+      await row.getByRole("button", { name: t("statutory.openRow", { name: filingTask.name, insurer: t("statutory.NPS"), kind: t("statutory.ACQUIRE") }), exact: true }).click();
+      const surface = page.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true });
       await surface.getByText(t("statutory.basis"), { exact: true }).click();
       await expect(surface.getByRole("link", { name: /국민연금법/ })).toHaveCount(0);
       await expect(surface.getByText(`국민연금법 · 제21조 · ${new URL(citation.source_url).href}`, { exact: true })).toBeVisible();

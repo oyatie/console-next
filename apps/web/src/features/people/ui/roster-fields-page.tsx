@@ -16,7 +16,6 @@ import { EmptyState } from "../../../ui/empty-state";
 import { Field, TextInput } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { StatRow } from "../../../ui/key-value/key-value";
-import { Page } from "../../../ui/page/page";
 import { FormSection } from "../../../ui/patterns/form-section";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { Table, type Column } from "../../../ui/table";
@@ -44,33 +43,19 @@ export function RosterFieldsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   // Who may change the list is the server's verdict on this user.
   const manage = fields.data?.can_manage === true;
-  const makeColumns = (onEdit?: (x: RosterField) => void): Column<RosterField>[] => [
-    { header: t("rosterFields.col.label"), cell: x => x.label, card: "title", width: onEdit ? undefined : "summary" },
-    { header: t("rosterFields.col.type"), cell: x => t(`rosterFields.type.${x.value_type as typeof TYPES[number]}`), card: "fact", fit: Boolean(onEdit), width: onEdit ? undefined : "status" },
-    { header: t("rosterFields.col.section"), cell: x => t(`rosterFields.section.${x.section as typeof SECTIONS[number]}`), fit: Boolean(onEdit), width: onEdit ? undefined : "status" },
-    { header: t("rosterFields.col.choices"), cell: x => x.choices.map(c => c.label).join(" · "), width: onEdit ? undefined : "summary" },
-    { header: t("rosterFields.col.state"), cell: x => t(x.active ? "rosterFields.active" : "rosterFields.retired"), fit: Boolean(onEdit), width: onEdit ? undefined : "status" },
-    ...(manage ? [{ header: t("rosterFields.col.actions"), cell: (x: RosterField) => <Actions x={x} onEdit={onEdit} />, fit: Boolean(onEdit), card: "action" as const }] : []),
+  const columns: Column<RosterField>[] = [
+    { header: t("rosterFields.col.label"), cell: x => x.label, card: "title" },
+    { header: t("rosterFields.col.type"), cell: x => t(`rosterFields.type.${x.value_type as typeof TYPES[number]}`), card: "fact", fit: true },
+    { header: t("rosterFields.col.section"), cell: x => t(`rosterFields.section.${x.section as typeof SECTIONS[number]}`), fit: true },
+    { header: t("rosterFields.col.choices"), cell: x => x.choices.map(c => c.label).join(" · ") },
+    { header: t("rosterFields.col.state"), cell: x => t(x.active ? "rosterFields.active" : "rosterFields.retired"), fit: true },
+    ...(manage ? [{ header: t("rosterFields.col.actions"), cell: (x: RosterField) => <Actions x={x} onEdit={entry => setEditingId(entry.id)} />, fit: true, card: "action" as const }] : []),
   ];
   const editingField = fields.data?.items.find(item => item.id === editingId) ?? null;
-
-  const renderBaseline = () => (
-    <Page floorplan="P-05" head={{ title: t("rosterFields.title"), tools: <Link to="/people" search={{}}>{t("people.title")}</Link> }} q={fields}>
-      {data => (
-        <>
-          {manage ? <AddField /> : <DeniedNotice />}
-          <Card title={t("rosterFields.list")}>
-            {data.items.length ? <Table mobileLayout="cards" label={t("rosterFields.list")} rows={data.items} rowId={x => x.id} columns={makeColumns()} /> : <EmptyState title={t("rosterFields.none.title")} reason={t(manage ? "rosterFields.none.manage" : "rosterFields.none.read")} />}
-          </Card>
-        </>
-      )}
-    </Page>
-  );
 
   return (
     <SettingsPattern
       q={fields}
-      baseline={renderBaseline}
       head={{
         title: t("rosterFields.title"),
         tools: <Link to="/people" search={{}} className={buttonClass("secondary", { size: "sm" })}>{t("people.title")}</Link>,
@@ -91,10 +76,10 @@ export function RosterFieldsPage() {
       panel={
         fields.data ? (
           <>
-            {manage ? <AddField consoleMode /> : <FormSection><DeniedNotice /></FormSection>}
+            {manage ? <AddField /> : <FormSection><DeniedNotice /></FormSection>}
             <Card title={t("rosterFields.list")} flush={fields.data.items.length > 0}>
               {fields.data.items.length ? (
-                <Table mobileLayout="cards" label={t("rosterFields.list")} rows={fields.data.items} rowId={x => x.id} columns={makeColumns(x => setEditingId(x.id))} />
+                <Table mobileLayout="cards" label={t("rosterFields.list")} rows={fields.data.items} rowId={x => x.id} columns={columns} />
               ) : (
                 <EmptyState title={t("rosterFields.none.title")} reason={t(manage ? "rosterFields.none.manage" : "rosterFields.none.read")} />
               )}
@@ -126,7 +111,7 @@ export function RosterFieldsPage() {
   );
 }
 
-function AddField({ consoleMode = false }: { consoleMode?: boolean }) {
+function AddField() {
   const [label, setLabel] = useState("");
   const [type, setType] = useState<RosterFieldInput["value_type"] | null>(null);
   const [section, setSection] = useState<RosterFieldInput["section"] | null>(null);
@@ -141,7 +126,7 @@ function AddField({ consoleMode = false }: { consoleMode?: boolean }) {
   const missing = !label.trim() || !type || !section || (choice && !lines(choices).length);
   return <>
     {run.isSuccess && <p role="status">{t("rosterFields.added", { label: run.data.label })}</p>}
-    <Card title={t("rosterFields.add")} titleId="roster-fields-add"><Form className={consoleMode ? `form ${sf.narrowFields}` : "form"} aria-labelledby="roster-fields-add" noValidate onSubmit={() => { setTried(true); if (!missing) run.mutate(undefined); }}>
+    <Card title={t("rosterFields.add")} titleId="roster-fields-add"><Form className={`form ${sf.narrowFields}`} aria-labelledby="roster-fields-add" noValidate onSubmit={() => { setTried(true); if (!missing) run.mutate(undefined); }}>
       <Field label={t("rosterFields.col.label")} required error={tried && !label.trim() ? t("rosterFields.label.missing") : undefined}>
         {p => <TextInput {...p} value={label} maxLength={LABEL_MAX} onChange={e => (run.reset(), setLabel(e.target.value))} />}
       </Field>
@@ -157,29 +142,27 @@ function AddField({ consoleMode = false }: { consoleMode?: boolean }) {
 }
 
 /** Rename, add options (existing ones are never removed), or retire and restore. */
-function Actions({ x, onEdit }: { x: RosterField; onEdit?: (x: RosterField) => void }) {
-  const [edit, setEdit] = useState(false);
+function Actions({ x, onEdit }: { x: RosterField; onEdit: (x: RosterField) => void }) {
   const toggle = useCommand({ run: () => updateRosterField(x.id, { active: !x.active }), invalidates: READS });
   const toggleKey = x.active ? "retire" : "restore";
   return <>
     <Button
-      id={onEdit ? `rf-edit-${x.id}` : undefined}
-      size={onEdit ? "sm" : undefined}
+      id={`rf-edit-${x.id}`}
+      size="sm"
       variant="ghost"
-      aria-label={onEdit ? t("rosterFields.edit", { label: x.label }) : undefined}
-      onClick={() => (onEdit ? onEdit(x) : setEdit(true))}
+      aria-label={t("rosterFields.edit", { label: x.label })}
+      onClick={() => onEdit(x)}
     >
-      {onEdit ? t("rosterFields.action.edit") : t("rosterFields.edit", { label: x.label })}
+      {t("rosterFields.action.edit")}
     </Button>
-    {!onEdit && edit && <Edit x={x} onClose={() => setEdit(false)} />}
     <Button
-      size={onEdit ? "sm" : undefined}
+      size="sm"
       variant="ghost"
-      aria-label={onEdit ? t(`rosterFields.${toggleKey}`, { label: x.label }) : undefined}
+      aria-label={t(`rosterFields.${toggleKey}`, { label: x.label })}
       onClick={() => toggle.mutate(undefined)}
       aria-disabled={toggle.isPending || undefined}
     >
-      {onEdit ? t(`rosterFields.action.${toggleKey}`) : t(`rosterFields.${toggleKey}`, { label: x.label })}
+      {t(`rosterFields.action.${toggleKey}`)}
     </Button>
     <CommandError error={toggle.error} />
   </>;

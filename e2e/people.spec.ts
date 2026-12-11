@@ -80,15 +80,18 @@ test("an HR admin imports a roster: preview → dry run → apply bound to it", 
     await expect(row).toBeFocused();
   });
 
-  // Phone width: the bottom bar carries the main menu, its last place discloses the rest, and no screen scrolls sideways.
+  // Phone width: the bottom bar carries the main menu in the desk's order, its last place discloses the rest, and no
+  // screen scrolls sideways. 구성원 and 조직 follow 할 일 in the bar; 설정 comes later in the menu, behind the last place.
   await admin.setViewportSize({ width: 390, height: 844 });
   await forgetResize(admin);
   const fits = (screen: string) => fitsOn(admin, screen);
   await go(admin, "/");
   const nav = admin.getByRole("navigation", { name: t("shell.nav"), exact: true });
   const people = nav.getByRole("link", { name: t("shell.link.people"), exact: true });
+  const settings = nav.getByRole("link", { name: t("shell.link.settings"), exact: true });
   await expect(nav.getByRole("link", { name: t("shell.link.todo") })).toBeVisible();
-  await expect(people).toBeHidden();
+  await expect(people).toBeVisible();
+  await expect(settings).toBeHidden();
   const menu = nav.getByRole("button", { name: t("shell.nav.more"), exact: true });
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
@@ -96,15 +99,17 @@ test("an HR admin imports a roster: preview → dry run → apply bound to it", 
   await expect(nav.getByRole("listitem").filter({ has: admin.getByRole("button", { name: t("shell.nav.more"), exact: true }) }).getByRole("link").first()).toBeFocused();
   await admin.keyboard.press("Escape");
   await expect(menu).toBeFocused();
-  await expect(people).toBeHidden();
+  await expect(settings).toBeHidden();
+  // A place it discloses is reached through it, and the menu closes behind it.
   await menu.click();
+  await settings.click();
+  await expect(admin).toHaveURL(/\/settings/);
+  await expect(settings).toBeHidden();
   await people.click();
   await expect(admin.getByRole("rowheader", { name: "김하나", exact: true })).toBeVisible();
-  await expect(people).toBeHidden();
+  await expect(people).toHaveAttribute("aria-current", "page");
   await fits("people");
   await expectAccessible(admin, "people list at 390px");
-  // 조직 sits behind the same last place: the bar's first places are the work and approval links.
-  await menu.click();
   await nav.getByRole("link", { name: t("shell.link.org"), exact: true }).click();
   await expect(admin.getByRole("heading", { name: "조직 구조", level: 1 })).toBeVisible();
   await fits("org");

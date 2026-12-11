@@ -36,6 +36,7 @@ export const koShellRoutes: Record<keyof typeof enShellRoutes, string> = {
   "shellRoutes.peopleDataHealth": "데이터 점검",
   "shellRoutes.peopleGrid": "일괄 수정",
   "shellRoutes.peopleBulk": "일괄 발령",
+  "shellRoutes.peopleAppointments": "발령 관리",
   "shellRoutes.peopleRun": "연속 등록",
   "shellRoutes.peopleRenew": "계약 갱신",
   "shellRoutes.peopleNotices": "발령 통지서",
@@ -77,4 +78,7 @@ export const koShellRoutes: Record<keyof typeof enShellRoutes, string> = {
   "shellRoutes.approvalNew": "새 결재 작성",
   "shellRoutes.locationConsent": "위치정보 동의",
   "shellRoutes.dispatchOffers": "긴급 출동 제안",
+  "shellRoutes.jump.recent": "최근 이동",
+  "shellRoutes.jump.modules": "메뉴 이동",
+  "shellRoutes.jump.actions": "빠른 작업",
 };

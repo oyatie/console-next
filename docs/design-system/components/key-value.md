@@ -76,8 +76,11 @@ An item, `StatRowItem`, has:
 | `label` | yes | `ReactNode` | The label. |
 | `value` | yes | `ReactNode` | The value. |
 | `meta` | no | `ReactNode` | Optional secondary context line below `value`. |
-| `tone` | no | `"warn" \| "danger" \| "ok" \| "primary"` | Optional Console semantic tint (`data-tone`). |
-| `active` | no | `boolean` | Marks the selected filter tile in Console (`data-active`). |
+| `tone` | no | `"warn" \| "danger" \| "ok" \| "primary" \| "muted"` | Optional semantic tint (`data-tone`). |
+| `active` | no | `boolean` | Marks the selected filter or current destination tile (`data-active`). |
+| `to` | no | `string` | Internal route path; uses `StatRow`'s `renderLink` when provided, otherwise renders a native `<a>`. |
+| `href` | no | `string` | Direct destination URL rendered as a native `<a>`. |
+| `onPress` | no | `() => void` | Interactive button handler (or plain-click override when paired with `to`/`href`). |
 
 Neither component takes `className` or passes another attribute through.
 
@@ -99,17 +102,17 @@ Neither component takes `className` or passes another attribute through.
 
 | `density` | What changes |
 |---|---|
-| `dense` | 12 px text (`--text-xs`). 4 px between rows (`--space-1`), 8 px between columns (`--space-2`). |
+| `dense` | 12 px text (`--text-xs`). 4 px between rows (`--space-1`), 8 px between columns (`--space-2`). Fixed label column `calc(var(--panel-w) / 4.5)` (~98 px), keeping the third `auto` action track when `[data-acts]` is set. |
 | `default`, or not set | Nothing. `default` writes `data-density="default"`, which no rule reads. |
 
 `StatRow` has one look and no size or density prop:
 
 | Part | Look |
 |---|---|
-| Row | One line of equal columns, one for each item. In `baseline`, a 1 px `--border` border and a 6 px radius (`--radius`); in Console (`:where([data-experience]:not([data-experience="baseline"]))`), flush edge-to-edge (`border: 0`, `border-radius: 0`). |
-| Stat | 8 px padding top and bottom (`--space-2`), 12 px at the sides (`--space-3`). The label, value, and optional meta are 4 px apart (`--space-1`). A 1 px `--border-soft` (Console `--border`) line on the left of every stat but the first. |
-| Label | 12 px (`--text-xs`), `--steel` (in Console, tinted and `--fw-semibold` when `tone` or `active` is set). |
-| Value | 16 px (`--text-lg`) in `baseline`, 22 px (`--text-2xl`) with `--lh-tight` in Console, `--fw-strong`, tabular numbers. It may break anywhere. |
+| Row | One line of equal columns, one for each item, flush edge-to-edge. |
+| Stat | 8 px padding top and bottom (`--space-2`), 12 px at the sides (`--space-3`). The label, value, and optional meta are 4 px apart (`--space-1`). A 1 px `--border` line at the inline start of every stat but the first. |
+| Label | 12 px (`--text-xs`), `--steel` (tinted and `--fw-semibold` when `tone` or `active` is set). Interactive tiles render either a stretched `<button>` (`onPress`) or stretched `<a>` (`to`/`href`) with full-tile hover, press, focus-visible, and forced-colors states. |
+| Value | 30 px (`--text-2xl`) with `--lh-tight`, `--fw-strong`, tabular numbers. It may break anywhere. |
 | Meta | 12 px (`--text-xs`), `--steel`, omitted when `meta` is `null` or `undefined`. |
 
 ## States
@@ -273,6 +276,7 @@ Neither component has a target of its own. The size of an action is that control
 | `items` | yes | `readonly StatRowItem[]` |  |  |
 | `label` | no | `string` |  |  |
 | `phoneCols` | no | `2 \| 3` |  |  |
+| `renderLink` | no | `(item: StatRowItem, props: StatRowLinkRenderProps) => ReactNode` |  | Optional custom link renderer for internal `to` items (for example TanStack Router `<Link>`). |
 
 <!-- /ds:props -->
 
@@ -285,8 +289,8 @@ The members of `KeyValueItem` are under Anatomy.
 | Token | Read by |
 | --- | --- |
 | `--active-bar` | `box-shadow` |
-| `--border` | `border`, `border-left`, `border-left-color`, `border-top` |
-| `--border-soft` | `background`, `border-left` |
+| `--border` | `border-block-start`, `border-inline-start` |
+| `--border-soft` | `background` |
 | `--danger-bg` | `background` |
 | `--danger-solid` | `color` |
 | `--danger-tx` | `color` |
@@ -300,7 +304,6 @@ The members of `KeyValueItem` are under Anatomy.
 | `--panel-w` | `grid-template-columns` |
 | `--primary` | `--active-bar`, `color`, `outline` |
 | `--primary-soft` | `background` |
-| `--radius` | `border-radius` |
 | `--radius-sm` | `border-radius` |
 | `--space-1` | `gap` |
 | `--space-1-5` | `padding` |
@@ -310,6 +313,7 @@ The members of `KeyValueItem` are under Anatomy.
 | `--steel` | `color` |
 | `--surface-2` | `background` |
 | `--surface-hover` | `background` |
+| `--surface-pressed` | `background` |
 | `--text-2xl` | `font-size` |
 | `--text-body` | `font-size` |
 | `--text-lg` | `font-size` |

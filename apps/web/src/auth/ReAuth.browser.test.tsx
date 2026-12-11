@@ -47,6 +47,9 @@ beforeAll(async () => {
           const router=createRouter({routeTree:root.addChildren([login,enroll]),history:createMemoryHistory({initialEntries:[setup?'/setup-passkey':'/login?code=true']})});
           await router.load(); view=h(RouterProvider,{router});
         }
+        // The app's font policy and boot (main.tsx) never swap a face into a drawn screen; this server keeps the upstream swap
+        // faces, so they load before the first render, or one landing later rewraps text under a measurement.
+        await Promise.allSettled([...document.fonts].map(face=>face.load()));
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client:new QueryClient({defaultOptions:{queries:{retry:false}}})},view));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {

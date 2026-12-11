@@ -10,7 +10,7 @@ import { RUN_HEADROOM } from "./states-shards.mjs";
 import { listedTests } from "./e2e-timings.mjs";
 
 const historyFile = process.env.STATES_TIMINGS_HISTORY_FILE ?? ".cache/states-history.json";
-const settings = { setupAllowanceSeconds: 120, budgetSeconds: 300, startupSeconds: 40, workers: 2, defaultTestSeconds: 10, specs: {} };
+const settings = { setupAllowanceSeconds: 120, budgetSeconds: 300, startupSeconds: 40, workers: 2, defaultTestSeconds: 10, headroomRuns: 5, specs: {} };
 const report = (counts, seconds = 4) => ({
   errors: [],
   suites: Object.entries(counts).map(([file, count]) => ({ file, specs: Array.from({ length: count }, (_, i) => ({
@@ -950,9 +950,9 @@ test("CI restores the latest compatible unexpired dev artifact across pages", as
       : JSON.stringify({ artifacts: pages[Number(new URL(url).searchParams.get("page")) - 1] }));
   };
   const restored = await restoreDevTimings(settings, config, request);
-  assert.equal(restored.runId, 3);
+  assert.deepEqual(restored.runIds, [3, 2]);
   assert.deepEqual(restored.timings, compatible);
-  assert.deepEqual(requests.filter(url => url.endsWith("/zip")).map(url => url.match(/artifacts\/(\d+)\/zip$/)[1]), ["4", "3"]);
+  assert.deepEqual(requests.filter(url => url.endsWith("/zip")).map(url => url.match(/artifacts\/(\d+)\/zip$/)[1]), ["4", "3", "2"]);
   const empty = async () => new Response(JSON.stringify({ artifacts: [] }));
   assert.deepEqual((await restoreDevTimings(settings, config, empty)).timings, { workers: settings.workers, specs: {} });
   await assert.rejects(restoreDevTimings(settings, config, async () => new Response("denied", { status: 403 })), /STATES_TIMINGS_FETCH.*403/);
@@ -1105,7 +1105,73 @@ test("a dev push that failed after publishing still supplies its measurements", 
   const measured = { workers: settings.workers, specs: { "mock/a.spec.ts": { seconds: 12, tests: 3 } } };
   const request = async url => devRun(url, { 2: { conclusion: "failure" }, 3: { conclusion: "failure", event: "pull_request" } })
     ?? new Response(url.endsWith("/zip") ? zip(measured) : JSON.stringify({ artifacts: [artifact(3), artifact(2), artifact(1)] }));
-  assert.equal((await restoreDevTimings(settings, config, request)).runId, 2);
+  assert.deepEqual((await restoreDevTimings(settings, config, request)).runIds, [2, 1]);
+});
+
+// Serves each run's measurements as a trusted dev artifact, newest id first.
+const devArtifacts = runs => async url => {
+  const id = url.match(/artifacts\/(\d+)\/zip$/)?.[1];
+  return devRun(url) ?? new Response(id ? zip(runs[id])
+    : JSON.stringify({ artifacts: Object.keys(runs).map(Number).sort((a, b) => b - a).map(id => artifact(id)) }));
+};
+
+test("restore plans from each spec's per-test median over recent dev runs, so one slow runner or a cached slow run cannot refuse the plan", async () => {
+  const { restoreDevTimings, planStates } = await load();
+  const files = ["mock/a.spec.ts", "mock/b.spec.ts", "states/c.spec.ts", "states/d.spec.ts"];
+  const run = seconds => ({ workers: settings.workers, specs: Object.fromEntries(files.map(file => [file, { seconds, tests: 5 }])) });
+  // The newest run is about 16% slower on every spec; the others vary by a second or two.
+  const runs = { 5: run(290), 4: run(250), 3: run(248), 2: run(252), 1: run(250) };
+  const suite = report(Object.fromEntries(files.map(file => [file, 5])));
+  assert.throws(() => planStates(suite, capacitySettings, runs[5]), /STATES_TIMEOUT_LIMIT/);
+  const restored = await restoreDevTimings(capacitySettings, { ...config, cachedTimings: runs[5] }, devArtifacts(runs));
+  assert.deepEqual(restored.timings, runs[4]);
+  assert.deepEqual(restored.runIds, [5, 4, 3, 2, 1]);
+  assert.deepEqual(planStates(suite, capacitySettings, restored.timings), planStates(suite, capacitySettings, runs[4]));
+});
+
+test("restore uses the compatible runs that exist and each spec's median over the runs that measured it", async () => {
+  const { restoreDevTimings } = await load();
+  const restored = await restoreDevTimings(capacitySettings, config, devArtifacts({
+    // A newer run at another worker count is neither a sample nor a scaling source while compatible runs exist.
+    4: { workers: 1, specs: { "mock/a.spec.ts": { seconds: 999, tests: 4 } } },
+    3: { workers: 2, specs: { "mock/a.spec.ts": { seconds: 48, tests: 4 }, "states/new.spec.ts": { seconds: 10, tests: 2 } } },
+    2: { workers: 2, specs: { "mock/a.spec.ts": { seconds: 30, tests: 3 }, "states/new.spec.ts": { seconds: 14, tests: 2 }, "states/gone.spec.ts": { seconds: 9, tests: 3 } } },
+    1: { workers: 2, specs: { "mock/a.spec.ts": { seconds: 33, tests: 3 }, "states/gone.spec.ts": { seconds: 10, tests: 2 } } },
+  }));
+  // Per-test medians (12, 10, 11 → 11; 5, 7 → 6; 3, 5 → 4) priced at the newest count that measured each spec.
+  assert.deepEqual(restored.timings, { workers: 2, specs: {
+    "mock/a.spec.ts": { seconds: 44, tests: 4 },
+    "states/new.spec.ts": { seconds: 12, tests: 2 },
+    "states/gone.spec.ts": { seconds: 12, tests: 3 },
+  } });
+  assert.deepEqual(restored.runIds, [3, 2, 1]);
+});
+
+// Five runs at 10, 12, 11, 11 and 11 seconds per test; downloads after the first `served` answer 503.
+const outageRuns = Object.fromEntries([[5, 20], [4, 24], [3, 22], [2, 22], [1, 22]]
+  .map(([id, seconds]) => [id, { workers: settings.workers, specs: { "mock/a.spec.ts": { seconds, tests: 2 } } }]));
+const slowCache = { workers: settings.workers, specs: { "mock/a.spec.ts": { seconds: 40, tests: 2 } } };
+const failAfter = served => {
+  const serve = devArtifacts(outageRuns);
+  let downloads = 0;
+  return async url => url.endsWith("/zip") && ++downloads > served ? new Response("unavailable", { status: 503 }) : serve(url);
+};
+
+test("an artifact API failure after three compatible runs plans from their median and names the partial window", async t => {
+  const { restoreDevTimings } = await load();
+  const warning = t.mock.method(console, "warn", () => {});
+  const restored = await restoreDevTimings(capacitySettings, { ...config, cachedTimings: slowCache, summary: null }, failAfter(3));
+  assert.deepEqual(restored.timings, outageRuns[3]);
+  assert.deepEqual(restored.runIds, [5, 4, 3]);
+  assert.match(warning.mock.calls[0].arguments[0], /HTTP 503.*partial window of 3 of 5 dev runs \(5, 4, 3\)/);
+});
+
+test("an artifact API failure after fewer than three compatible runs still falls back to the cache", async t => {
+  const { restoreDevTimings } = await load();
+  const warning = t.mock.method(console, "warn", () => {});
+  const restored = await restoreDevTimings(capacitySettings, { ...config, cachedTimings: slowCache, summary: null }, failAfter(1));
+  assert.deepEqual(restored, { timings: slowCache });
+  assert.match(warning.mock.calls[0].arguments[0], /HTTP 503.*using cached dev timings/);
 });
 
 test("restoration scales the newest trusted artifact when workers change", async () => {

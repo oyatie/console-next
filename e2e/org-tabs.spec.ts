@@ -6,7 +6,6 @@ import { failure, id, structure } from "./mock/fixtures";
 import { mockRoute } from "./mock/route";
 import { mockEntityRecord } from "./states/entity-record";
 import { routeReady } from "./flows";
-import { EXPERIENCE_KEY } from "../apps/web/src/lib/prefs";
 
 test.beforeAll(() => loadCatalog("ko"));
 const tabNav = (page: Page) => page.getByRole("navigation", { name: t("structure.tabs"), exact: true });
@@ -137,14 +136,13 @@ for (const phase of ["OPERATING", "SETUP"] as const) test(`on a phone the chart 
 });
 
 // A chosen box's toolbar is where the user aims next: Find closing (its crumbs and its status leave, room opens around
-// the toolbar) must not move it under the pointer, in either look.
-for (const look of ["console", "baseline"] as const) test(`a chosen box's toolbar holds when Find closes (${look})`, async ({ page }) => {
+// the toolbar) must not move it under the pointer.
+test("a chosen box's toolbar holds when Find closes (console)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [EXPERIENCE_KEY, look] as const);
   await fixture(page);
   await page.goto("/org");
   await routeReady(page);
-  await expect(page.locator("html")).toHaveAttribute("data-experience", look);
+  await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
   const find = page.getByRole("searchbox", { name: t("structure.find.label"), exact: true });
   await find.fill("본사");
   await find.press("Enter");
