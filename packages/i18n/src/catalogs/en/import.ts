@@ -117,7 +117,8 @@ export const enImport = {
   "import.route.rehire": "registered as a rehire",
   "import.route.correction": "fixed by a record correction",
   "import.route.value_map": "applied once the value is matched",
-  "import.refusal.duplicate_in_file": "The same employee number appears again in the file",
+  "import.refusal.duplicate_in_file": "Another row of the file is the same person",
+  "import.refusal.identity_number_required": "No resident or alien registration number",
   "import.refusal.invalid_date": "Not a date",
   "import.refusal.identity_mismatch": "Differs from the employee with this number. It is not applied; fix it with a record correction",
   "import.refusal.hire_date_required": "No hire date",
@@ -139,6 +140,10 @@ export const enImport = {
   "import.changed": "{count, number} row(s) changed after the dry run, so it was run again. Check the new result, then apply.",
 
   "import.done.title": "Roster applied",
+  "import.done.held": "Not applied: {count, plural, one {# change} other {# changes}} an import never writes",
+  "import.done.held.field": "Field",
+  "import.done.held.change": "File says",
+  "import.done.held.route": "How it is made",
   "import.done.announce": "Roster applied: {inserted, number} new, {updated, number} updated",
   "import.summary": "{inserted, number} new · {updated, number} updated · {skipped, number} skipped",
   "import.again": "Import another roster",
@@ -206,6 +211,7 @@ export const enImport = {
   "import.refusal.leave_start_required": "A person on leave needs a leave start date",
   "import.refusal.leave_type_unmapped": "The leave type could not be read",
   "import.refusal.leave_return_required": "Childcare and maternity leave need an expected return date",
+  "import.error.import_rrn_unavailable": "The registration numbers of this file could not be encrypted, so none were kept. Read the file again once encryption is available.",
   "import.error.apply_in_progress": "This import is being applied now. The result appears here when it ends; no need to press again.",
   "import.error.import_apply_busy": "Many imports are being applied. Nothing was written · you can apply again in 15 seconds.",
   "import.error.import_row_limit": "Over the current employees one apply takes. Former employees do not count · split the current rows · follows the “import rows per apply” setting.",
@@ -282,4 +288,7 @@ export const enImport = {
   "import.apply.partial": "Apply {insert, number} new · {update, number} updated (skip {skipped, number})",
   "import.downloadUnresolvedCsv": "Download unresolved rows CSV ({count, number})",
   "import.downloadSkippedCsv": "Download skipped rows CSV ({count, number})",
+  "import.form.download": "Download import form",
+  // The name the server gives the form (employee-import-form.json); a test keeps them equal.
+  "import.form.file": "employee-import-form.xlsx",
 } as const;

@@ -9,7 +9,7 @@ import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { canRecordRowIdentifier, rowOf } from "../domain/review";
 import type { Picks } from "../domain/steps";
 import { itemRemediationHintKey, rowRemediationHintKey } from "../domain/triage";
-import { idTypeLabel } from "../present";
+import { fieldLabel, idTypeLabel } from "../present";
 import { ReviewResolve } from "./review-resolve";
 import { RowDetail } from "./row-detail";
 import s from "./import-console.module.css";
@@ -39,8 +39,11 @@ export function ImportConsoleInspector({
   onDryRun?: (d: ImportDryRun) => void;
   onExpired?: () => void;
 }) {
-  const itemHintKey = currentItem ? itemRemediationHintKey(currentItem.reason) : null;
+  const currentItemRow = currentItem ? rowOf(dry, currentItem) : undefined;
+  const itemHintKey = currentItem ? itemRemediationHintKey(currentItem.reason, currentItemRow) : null;
   const rowHintKey = activeRow ? rowRemediationHintKey(activeRow) : null;
+  // A mismatch hint names the field that differs.
+  const hintField = (r?: ImportRow) => ({ field: r?.refusal_field ? fieldLabel(r.refusal_field) : "" });
   const sameItemAndRow = Boolean(
     currentItem &&
     activeRow &&
@@ -56,7 +59,6 @@ export function ImportConsoleInspector({
   const showPreHireSecondaryNote =
     activeRow?.new_person?.status === "PRE_HIRE" &&
     (idType === "NOT_ISSUED" || activeRow?.refusal_code === "not_issued_secondary_key_required");
-  const currentItemRow = currentItem ? rowOf(dry, currentItem) : undefined;
   const showRowIdentifier = Boolean(
     onDryRun &&
     activeRow &&
@@ -79,7 +81,7 @@ export function ImportConsoleInspector({
             onDryRun={onDryRun}
             onExpired={onExpired}
           />
-          {itemHintKey && <Banner tone="warn">{t(itemHintKey as "importReview.hint.invalid_date")}</Banner>}
+          {itemHintKey && <Banner tone="warn">{t(itemHintKey as "importReview.hint.invalid_date", hintField(currentItemRow))}</Banner>}
         </>
       )}
       {activeRow && (
@@ -90,7 +92,7 @@ export function ImportConsoleInspector({
               {idType && <Chip tone={idType === "NOT_ISSUED" ? "warn" : "neutral"}>{idTypeLabel(idType)}</Chip>}
               {showPreHireSecondaryNote && <Chip tone="info">{t("import.rows.preHireBadge")}</Chip>}
               {sexText && <div className={s.mutedLine}>{t(sexMapped ? "import.rows.sexRecorded" : "import.rows.sexDerived", { sex: sexText })}</div>}
-              {showRowHint && <Banner tone="warn">{t(rowHintKey as "importReview.hint.invalid_date")}</Banner>}
+              {showRowHint && <Banner tone="warn">{t(rowHintKey as "importReview.hint.invalid_date", hintField(activeRow))}</Banner>}
               {showRowIdentifier && onDryRun && (
                 <Suspense fallback={null}>
                   <RowIdentifierControl

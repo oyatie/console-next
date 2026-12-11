@@ -3,6 +3,7 @@
 
 mod contract;
 mod equipment;
+use console_hr_rest::import_form::IMPORT_FORM_ROUTE_PATHS;
 pub use contract::ConfiguredRouteSurface;
 use contract::surface;
 
@@ -138,6 +139,7 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         console_hr_rest::registration::REGISTRATION_ROUTE_PATHS,
     ),
     surface("hr-intake", console_hr_rest::intake::INTAKE_ROUTE_PATHS),
+    surface("hr-import-form", IMPORT_FORM_ROUTE_PATHS),
     surface(
         "hr-import-runs",
         console_hr_rest::import_runs::IMPORT_RUN_ROUTE_PATHS,

@@ -304,20 +304,14 @@ async fn rollback_operating_passkey_is_bound_to_the_run_and_retains_pii_until_pu
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn rollback_restores_updated_fields_and_removes_only_run_owned_side_effects(pool: PgPool) {
     let i = importer(pool).await;
-    i.load(
-        "before.xlsx",
-        &[table(
-            "명부",
-            0,
-            &[
-                &["사번", "성명", "입사일", "직위"],
-                &["OLD-01", "기존가", "2024-03-04", "사원"],
-                &["OLD-02", "기존나", "2024-03-04", "사원"],
-            ],
-        )],
-        decisions(),
-    )
-    .await;
+    // Two people registered by form before their numbers were recorded: the file records one.
+    for (number, name) in [("OLD-01", "기존가"), ("OLD-02", "기존나")] {
+        let mut body = i.f.body(number, "REGULAR");
+        body.employee_number = number.into();
+        body.name = name.into();
+        body.hire_date = Some("2024-03-04".into());
+        i.f.create(body).await.unwrap();
+    }
     let old_ids = vec![i.person("기존가").await.0, i.person("기존나").await.0];
     let before:Vec<serde_json::Value>=sqlx::query_scalar("SELECT to_jsonb(e)-'updated_at' FROM employees e WHERE org_id=$1 AND id=ANY($2) ORDER BY id")
         .bind(i.org()).bind(&old_ids).fetch_all(&i.owner).await.unwrap();
@@ -373,7 +367,7 @@ async fn rollback_restores_updated_fields_and_removes_only_run_owned_side_effect
                         "2030-01-02",
                         "사원",
                         "정규직",
-                        "",
+                        "950505-1234562",
                         "010-1234-5678",
                         "",
                         "",

@@ -35,9 +35,14 @@ const RESTRICTED_REPAIR_FIELDS = new Set(["rrn", "phone", "name"]);
 const isRestrictedRepairField = (field?: string | null): boolean =>
   Boolean(field && RESTRICTED_REPAIR_FIELDS.has(field));
 
+// Refusals whose fix is one cell of a mapped, non-restricted field: typed in place, then dry-run again.
 const REPAIRABLE_EXCLUSION_REASONS = new Set([
   "invalid_date",
   "hire_date_required",
+  "exit_date_required",
+  "leave_start_required",
+  "leave_return_required",
+  "status_conflict",
   "not_issued_secondary_key_required",
   "not_issued_with_rrn",
   "id_type_invalid",
@@ -66,6 +71,7 @@ export function repairableCellField(item: ReviewItem): string | null {
 }
 
 const IDENTIFIER_REASONS = new Set([
+  "identity_number_required",
   "rrn_invalid",
   "rrn_mod11_invalid",
   "not_issued_requires_pre_hire",

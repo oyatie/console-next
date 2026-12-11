@@ -1,0 +1,15 @@
+{
+  "baseline": {
+    "apps/web/src/features/import/ui/sheet-entry.tsx#SheetEntry": 34
+  },
+  "newScreens": {
+    "apps/web/src/features/import/ui/sheet-entry.tsx#SheetEntry": {
+      "FACT": 25,
+      "REFUSAL": 8,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 0,
+      "EXPLANATION": 0
+    }
+  }
+}

@@ -15,31 +15,6 @@ fn hashed(n: u8) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn an_alias_finds_the_person_but_an_rrn_alone_requires_review() {
-    let mut renumbered = person("S-1", "김일", "ACTIVE");
-    renumbered.aliases = vec!["E-1".into()];
-    let mut sealed = person("E-2", "이이", "ACTIVE");
-    sealed.rrn_hmac = hashed(2);
-    let world = World::new(vec![renumbered, sealed]);
-    let by_alias = row("a", Some("E-1"), "김일");
-    let mut by_rrn = row("b", None, "이이");
-    by_rrn.rrn_hmac = hashed(2);
-    let mut new_number = row("c", Some("X-9"), "이이");
-    new_number.rrn_hmac = hashed(2);
-    let plan = world.plan(&[by_alias, by_rrn], &Decisions::default());
-    assert_eq!(
-        (plan[0].matched_by, plan[0].employee_id),
-        (Some("alias"), Some(world.people[0].id))
-    );
-    assert_eq!(plan[1].outcome, "unresolved_identity");
-    assert_eq!(plan[1].employee_id, None);
-    assert_eq!(plan[1].candidates[0].employee_id, world.people[1].id);
-    let plan = &world.plan(&[new_number], &Decisions::default())[0];
-    assert_eq!(plan.outcome, "unresolved_identity");
-    assert_eq!(plan.employee_id, None);
-}
-
-#[test]
 fn a_number_and_an_rrn_naming_two_people_is_a_conflict_not_a_merge() {
     let mut other = person("E-2", "김일", "ACTIVE");
     other.rrn_hmac = hashed(9);

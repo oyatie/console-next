@@ -225,10 +225,12 @@ pub fn review_queue(
                 let text = row.leave_type.clone().unwrap_or_default();
                 b.value(plan, &LEAVE, &text);
             }
-            ("refused", Some(code @ ("identity_conflict" | "identity_mismatch"))) => {
+            // A conflict is settled by picking who the row is. A mismatch is not: picking the
+            // person it names plans the same mismatch, so it is excluded (falls to the arm below).
+            ("refused", Some("identity_conflict")) => {
                 b.row(
                     plan,
-                    code,
+                    "identity_conflict",
                     true,
                     plan.refusal_field,
                     resolution("identity", &plan.source_key, ids()),
@@ -284,10 +286,11 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
+        // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan
             .new_person
             .as_ref()
-            .is_some_and(|p| p.hire_date.is_none())
+            .is_some_and(|p| p.data_health_flags.contains(&"missing_hire_date"))
         {
             b.row(
                 plan,

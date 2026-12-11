@@ -7,6 +7,7 @@ import {
 import { useContext, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Home } from "../features/home/Home";
+import { FormDownload } from "../features/import/ui/form-download";
 import { SetupHome } from "../features/onboarding/ui/setup-home";
 import { PagePhase } from "../ui/page/page-scope";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
@@ -45,7 +46,7 @@ function HomeContent() {
   if (pending) return <ReadSkeleton layout="list" />;
   return (
     <Home
-      setup={(c) => <SetupHome c={c} />}
+      setup={(c) => <SetupHome c={c} formDownload={<FormDownload />} />}
       receipt={!during ? <SetupReceipt r={receipt} /> : undefined}
       action={inboxAction}
       inlineRowAction={consoleInlineRowAction}

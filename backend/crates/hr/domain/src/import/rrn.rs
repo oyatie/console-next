@@ -7,7 +7,7 @@ use super::rrn_value::Rrn;
 /// Every spelling the vault accepts, plus embedded RRN shapes even when the
 /// birth date is invalid. Used for cells, headers, names and stored text.
 pub fn is_rrn_value(text: &str) -> bool {
-    // Classify presentation variants without widening the vault's input contract.
+    // Spaces stay as separators so embedded numbers keep their boundaries.
     let normalized: String = half_width(text)
         .chars()
         .map(|c| match c {
@@ -16,8 +16,7 @@ pub fn is_rrn_value(text: &str) -> bool {
             _ => c,
         })
         .collect();
-    // Keep boundaries between neighboring numbers when scanning embedded values.
-    contains_rrn_shaped(&normalized) || Rrn::parse(&normalized.replace(' ', "")).is_ok()
+    contains_rrn_shaped(&normalized) || Rrn::parse(text).is_ok()
 }
 
 /// Thirteen digits, with optional spaces and a dash after the birth date,

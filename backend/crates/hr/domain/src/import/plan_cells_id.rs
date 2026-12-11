@@ -82,6 +82,11 @@ pub(super) fn apply_cell_overrides(rows: &[ImportRow], decisions: &Decisions) ->
         .collect()
 }
 
+/// The row states that no registration number is issued yet.
+pub(super) fn declares_not_issued(row: &ImportRow) -> bool {
+    row.id_type.as_deref().and_then(parse_id_type_import) == Some(IdType::NotIssued)
+}
+
 pub(super) fn row_has_rrn(row: &ImportRow) -> bool {
     row.has_rrn
         || row.rrn_hmac.is_some()
@@ -159,16 +164,15 @@ pub(super) fn is_pre_hire_not_issued_candidate(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> bool {
-    let explicit = row.id_type.as_deref().and_then(parse_id_type_import);
-    if explicit != Some(IdType::NotIssued) || row_has_rrn(row) {
+    if !declares_not_issued(row) || row_has_rrn(row) {
         return false;
     }
-    let Some(hire) = row
-        .hire_date
-        .as_deref()
-        .and_then(|raw| parse_plan_date(raw, "hire_date").ok())
-    else {
-        return false;
+    let hire = match row.hire_date.as_deref() {
+        Some(raw) => match parse_plan_date(raw, "hire_date") {
+            Ok(date) => Some(date),
+            Err(_) => return false,
+        },
+        None => None,
     };
     let exit = match row.exit_date.as_deref() {
         Some(raw) => match parse_plan_date(raw, "exit_date") {
@@ -178,7 +182,7 @@ pub(super) fn is_pre_hire_not_issued_candidate(
         None => None,
     };
     matches!(
-        super::plan_status::new_status(row, (Some(hire), exit), facts, decisions),
+        super::plan_status::new_status(row, (hire, exit), facts, decisions),
         Ok(("PRE_HIRE", _))
     )
 }

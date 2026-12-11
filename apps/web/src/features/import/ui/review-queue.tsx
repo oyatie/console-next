@@ -4,7 +4,7 @@ import { ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
 import type { ImportDryRun, ReviewItem } from "../domain/contract";
-import { filterQueue, heldAnswer, placeOf, type QueueFilter } from "../domain/review";
+import { filterQueue, heldAnswer, placeOf, rowOf, type QueueFilter } from "../domain/review";
 import { isValueItem } from "../domain/values";
 import type { Picks } from "../domain/steps";
 import { fieldLabel, reviewReasonLabel } from "../present";
@@ -38,7 +38,7 @@ export function ReviewQueue({ dry, picks, busy, sel, onSel, onResolve, onSheets,
   // In Console mode ValueTable renders value items separately, so the queue heading matches the non-value count shown below.
   const title = t("importReview.title", { count: consoleMode ? q.count : dry.review.count });
   const columns: LongColumn<ReviewItem>[] = [
-    { id: "reason", header: t("importReview.col.reason"), cell: (i) => <span className={s.cellLine}>{i.blocking && <Chip tone="danger">{t("importReview.blocking")}</Chip>} {reviewReasonLabel(i)}</span>, rowHeader: true, width: "3fr" },
+    { id: "reason", header: t("importReview.col.reason"), cell: (i) => <span className={s.cellLine}>{i.blocking && <Chip tone="danger">{t("importReview.blocking")}</Chip>} {reviewReasonLabel(i, rowOf(dry, i))}</span>, rowHeader: true, width: "3fr" },
     { id: "place", header: t("importReview.col.place"), cell: (i) => <span className="num">{t("importReview.place", placeOf(i))}</span>, width: 140 },
     { id: "value", header: t("importReview.col.value"), cell: (i) => i.value ?? (i.field ? fieldLabel(i.field) : "—"), width: "2fr" },
     { id: "rows", header: t("importReview.col.rows"), cell: (i) => <span className="num">{i.rows}</span>, width: 64 },

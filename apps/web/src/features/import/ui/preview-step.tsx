@@ -34,7 +34,7 @@ export type PreviewConsoleParts = {
  * How the server read the workbook: each sheet's header row and columns (set them where it could not tell), what
  * each column becomes, and sample rows; then the dry run. A sheet still to map keeps the dry run closed, with why.
  */
-export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onDryRun, onExpired, onRestart, consoleShell }: {
+export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   preview: ImportPreview;
   picks: Picks;
   mapping: Mapping;
@@ -44,6 +44,8 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   onDryRun: (d: ImportDryRun) => void;
   onExpired: () => void;
   onRestart: () => void;
+  /** What going back to the start says: another file, or the sheet the rows were typed into. */
+  restartLabel?: string;
   consoleShell?: (parts: PreviewConsoleParts) => ReactNode;
 }) {
   const dry = useCommand({
@@ -118,7 +120,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   ) : null;
   const actionButtons = (
     <>
-      <Button onClick={onRestart}>{t("import.otherFile")}</Button>
+      <Button onClick={() => onRestart()}>{restartLabel}</Button>
       {reason ? (
         <DisabledReason control={(p) => <Button {...p} variant="primary">{t("import.dryRun")}</Button>} reason={reason} />
       ) : (

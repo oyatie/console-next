@@ -54,7 +54,8 @@ async fn regression_labels_dates_and_phones_land_on_the_profile(pool: PgPool) {
         .iter()
         .map(|a| (a.value.as_str(), a.code, a.rows))
         .collect();
-    assert_eq!(mapped, [("계약", "CONTRACT", 1), ("정규직", "REGULAR", 1)]);
+    // The import form's own word for REGULAR is exact and not listed; another label is.
+    assert_eq!(mapped, [("계약", "CONTRACT", 1)]);
     assert_eq!(plan.employment_type_empty_rows, 0);
     assert_eq!(plan.phone_unstored_rows, 0);
     i.apply(run, &plan.dry_run_digest).await.unwrap();

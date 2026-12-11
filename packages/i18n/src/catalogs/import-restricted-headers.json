@@ -19,6 +19,16 @@
     "phone_number",
     "mobile"
   ],
+  "formLabels": {
+    "rrn": [
+      "주민등록번호",
+      "Resident registration no."
+    ],
+    "phone": [
+      "휴대전화",
+      "Mobile phone"
+    ]
+  },
   "canonicalDobAliases": [
     "생년월일",
     "birth_date",

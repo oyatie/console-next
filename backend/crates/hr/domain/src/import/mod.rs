@@ -21,10 +21,13 @@ pub mod workbook;
 // --- lane: IMPORT-2 ---
 pub mod detect;
 mod detect_candidates;
+pub mod detect_values;
+pub mod form;
 pub mod grid;
 pub mod normalize;
 pub mod numbering;
 mod plan_identity;
+mod plan_numbers;
 mod plan_status;
 pub mod review;
 mod review_values;

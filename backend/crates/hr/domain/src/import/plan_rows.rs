@@ -13,7 +13,8 @@
 //! 4. A row without an employee number that resembles people on file waits
 //!    for the operator's pick (`unresolved_identity`); never an automatic name
 //!    match.
-//! 5. A new person needs a valid hire date; a future one is pending hire
+//! 5. A new person's hire date is optional (flagged `missing_hire_date` when
+//!    absent, never refused); a future one is pending hire
 //!    (PRE_HIRE); an exit date loads a former employee as EXITED only while no
 //!    payroll period is approved. A current one is bound to the unit its name
 //!    resolves to (or the operator's mapping), else comes in unplaced with the
@@ -28,14 +29,15 @@
 
 use std::collections::BTreeMap;
 
-use super::numbering::Numbering;
 use super::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
-    apply_cell_overrides, is_pre_hire_not_issued_candidate, not_issued_key_counts, parse_plan_date,
-    resolve_new_person_id_type, validate_row_id_precheck,
+    apply_cell_overrides, declares_not_issued, is_pre_hire_not_issued_candidate,
+    not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, row_has_rrn,
+    validate_row_id_precheck,
 };
 use super::plan_group;
-use super::plan_identity::{Identity, identify};
+use super::plan_identity::{Identity, candidate, identify};
+use super::plan_numbers;
 use super::plan_people::existing;
 use super::plan_place;
 use super::plan_status;
@@ -56,11 +58,16 @@ pub fn plan_rows(
 ) -> Vec<PlannedRow> {
     let rows = apply_cell_overrides(rows, decisions);
     let mut numbers: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut identity_numbers: BTreeMap<&[u8], usize> = BTreeMap::new();
     for row in &rows {
-        if !decisions.exclusions.contains_key(&row.source_key)
-            && let Some(number) = row.employee_number.as_deref()
-        {
+        if decisions.exclusions.contains_key(&row.source_key) {
+            continue;
+        }
+        if let Some(number) = row.employee_number.as_deref() {
             *numbers.entry(number).or_default() += 1;
+        }
+        if let Some(hash) = identity_hash(row) {
+            *identity_numbers.entry(hash).or_default() += 1;
         }
     }
     let active_rows: Vec<ImportRow> = rows
@@ -76,6 +83,9 @@ pub fn plan_rows(
                 .employee_number
                 .as_deref()
                 .is_some_and(|number| numbers.get(number).copied().unwrap_or(0) > 1);
+            let rrn_twice = identity_hash(row)
+                .and_then(|hash| identity_numbers.get(hash))
+                .is_some_and(|n| *n > 1);
             let dup_pre_hire = is_pre_hire_not_issued_candidate(row, facts, decisions)
                 && row
                     .birth_date
@@ -88,7 +98,7 @@ pub fn plan_rows(
                             .unwrap_or(0)
                             > 1
                     });
-            plan_row(row, twice, dup_pre_hire, facts, decisions)
+            plan_row(row, (twice, rrn_twice, dup_pre_hire), facts, decisions)
         })
         .collect();
     // Two rows that resolve to one person (an employee number and a pick, or two picks).
@@ -106,15 +116,20 @@ pub fn plan_rows(
             *row = refused(row.clone(), "duplicate_in_file", "employee_number");
         }
     }
-    assign_numbers(&mut planned, decisions, facts.numbering);
+    plan_numbers::assign(&mut planned, decisions, facts.numbering);
     plan_group::apply(&mut planned, decisions);
     planned
 }
 
+/// The key two rows of one file share when they carry one registration number
+/// (one run seals every row with the same key version).
+fn identity_hash(row: &ImportRow) -> Option<&[u8]> {
+    row.rrn_hmac_v2.as_deref().or(row.rrn_hmac.as_deref())
+}
+
 fn plan_row(
     row: &ImportRow,
-    twice: bool,
-    dup_pre_hire: bool,
+    (twice, rrn_twice, dup_pre_hire): (bool, bool, bool),
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> PlannedRow {
@@ -147,6 +162,9 @@ fn plan_row(
     }
     if twice {
         return refused(base, "duplicate_in_file", "employee_number");
+    }
+    if rrn_twice {
+        return refused(base, "duplicate_in_file", "rrn");
     }
     if dup_pre_hire {
         return refused(base, "duplicate_in_file", "birth_date");
@@ -183,10 +201,22 @@ fn plan_row(
             if let Err((code, field)) = validate_row_id_precheck(row, Some(&person.status)) {
                 return refused(base, code, field);
             }
+            let planned = existing(base, row, person, hire, birth, decisions, facts);
             PlannedRow {
                 matched_by: Some(how),
-                ..existing(base, row, person, hire, birth, decisions, facts)
+                // The person the registration number found, for the operator to compare.
+                candidates: if how == "rrn" && planned.outcome == "refused" {
+                    vec![candidate(person, "rrn")]
+                } else {
+                    planned.candidates
+                },
+                ..planned
             }
+        }
+        // A new person is a name and a registration number; a declared pending hire
+        // without one (`NOT_ISSUED`) is the one exception and is checked on its own.
+        Identity::New if !row_has_rrn(row) && !declares_not_issued(row) => {
+            refused(base, "identity_number_required", "rrn")
         }
         Identity::New => new_person(base, row, (hire, exit, birth), facts, decisions),
         Identity::Settled(planned) => *planned,
@@ -277,8 +307,6 @@ fn new_person(
             leave,
             unplaced_reason: if left {
                 Some("unit_left_unplaced")
-            } else if status != "EXITED" && hire.is_none() && workplace.is_some() {
-                Some("missing_hire_date")
             } else {
                 (status != "EXITED")
                     .then(|| {
@@ -296,48 +324,6 @@ fn new_person(
         workplace_name,
         deferred: unmapped.into_iter().collect(),
         ..base
-    }
-}
-
-/// IMPORT-2: the employee number of every new person, previewed: the file's own
-/// (refused if someone holds or held it), the operator's, else the tenant rule's
-/// next number — or none ("no employee number assigned") when the tenant keeps
-/// them for review.
-fn assign_numbers(planned: &mut [PlannedRow], decisions: &Decisions, numbering: &Numbering) {
-    let mut numbering = numbering.clone();
-    for row in planned.iter_mut().filter(|row| row.outcome == "insert") {
-        if let Some(number) = row
-            .new_person
-            .as_ref()
-            .and_then(|p| p.employee_number.clone())
-            && !numbering.taken.insert(number)
-        {
-            *row = refused(row.clone(), "employee_number_taken", "employee_number");
-        }
-    }
-    for row in planned.iter_mut().filter(|row| row.outcome == "insert") {
-        let manual = decisions.employee_numbers.get(&row.source_key).cloned();
-        let Some(person) = row.new_person.as_mut() else {
-            continue;
-        };
-        if person.employee_number.is_some() {
-            continue;
-        }
-        let (number, source) = match manual {
-            Some(number) if numbering.taken.insert(number.clone()) => (number, "manual"),
-            Some(_) => {
-                *row = refused(row.clone(), "employee_number_taken", "employee_number");
-                continue;
-            }
-            None if numbering.assign => {
-                let rule = numbering.rule_for(person.workplace_id);
-                (numbering.next(&rule), "rule")
-            }
-            None => continue,
-        };
-        person.employee_number = Some(number.clone());
-        person.employee_number_source = Some(source);
-        row.employee_number = Some(number);
     }
 }
 

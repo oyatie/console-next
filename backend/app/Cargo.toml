@@ -306,6 +306,7 @@ tracing-opentelemetry = { workspace = true }
 # asks `DispatchTarget::ALL` what the roster holds.
 console-ontology-canonical-domain = { path = "../crates/ontology/canonical-domain" }
 tracing-subscriber = { workspace = true, features = ["env-filter", "fmt", "json"] }
+unicode-normalization = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 

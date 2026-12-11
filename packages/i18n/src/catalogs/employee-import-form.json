@@ -1,0 +1,371 @@
+{
+  "_license": "LicenseRef-Proprietary",
+  "id": "console.employee_import_form",
+  "version": 1,
+  "sheets": {
+    "roster": {
+      "en": "Employees",
+      "ko": "직원 명부"
+    },
+    "instructions": {
+      "en": "Instructions",
+      "ko": "작성 안내"
+    }
+  },
+  "filename": {
+    "en": "employee-import-form.xlsx",
+    "ko": "직원_가져오기_양식.xlsx"
+  },
+  "date_prompt": {
+    "en": "YYYY-MM-DD, for example 2026-03-02",
+    "ko": "YYYY-MM-DD 형식(예: 2026-03-02)"
+  },
+  "columns": [
+    {
+      "key": "name",
+      "required": true,
+      "label": {
+        "en": "Name",
+        "ko": "성명"
+      }
+    },
+    {
+      "key": "rrn",
+      "required": true,
+      "label": {
+        "en": "Resident registration no.",
+        "ko": "주민등록번호"
+      },
+      "prompt": {
+        "en": "A resident registration number, or an alien registration number for a foreign employee.",
+        "ko": "주민등록번호, 외국인은 외국인등록번호를 적습니다."
+      }
+    },
+    {
+      "key": "id_type",
+      "label": {
+        "en": "Identity type",
+        "ko": "신분증 유형"
+      },
+      "options": {
+        "enum": "idType",
+        "values": [
+          {
+            "code": "RRN",
+            "label": {
+              "en": "Resident registration number",
+              "ko": "주민등록번호"
+            }
+          },
+          {
+            "code": "ARC",
+            "label": {
+              "en": "Alien registration number",
+              "ko": "외국인등록번호"
+            }
+          },
+          {
+            "code": "DOMESTIC_RESIDENCE",
+            "label": {
+              "en": "Domestic residence report number",
+              "ko": "국내거소신고번호"
+            }
+          },
+          {
+            "code": "NOT_ISSUED",
+            "label": {
+              "en": "Not issued yet",
+              "ko": "아직 발급되지 않음"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "employee_number",
+      "label": {
+        "en": "Employee number",
+        "ko": "사번"
+      }
+    },
+    {
+      "key": "hire_date",
+      "label": {
+        "en": "Hire date",
+        "ko": "입사일"
+      }
+    },
+    {
+      "key": "employment_status",
+      "label": {
+        "en": "Employment status",
+        "ko": "재직 상태"
+      },
+      "options": {
+        "enum": "employeeStatus",
+        "values": [
+          {
+            "code": "ACTIVE",
+            "ko": "재직",
+            "label": {
+              "en": "Employed",
+              "ko": "재직"
+            }
+          },
+          {
+            "code": "ON_LEAVE",
+            "ko": "휴직",
+            "label": {
+              "en": "On leave",
+              "ko": "휴직"
+            }
+          },
+          {
+            "code": "EXITED",
+            "ko": "퇴직",
+            "label": {
+              "en": "Left",
+              "ko": "퇴직"
+            }
+          },
+          {
+            "code": "PRE_HIRE",
+            "ko": "입사예정",
+            "label": {
+              "en": "Starting soon",
+              "ko": "입사 예정"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "employment_type",
+      "label": {
+        "en": "Employment type",
+        "ko": "고용 형태"
+      },
+      "options": {
+        "enum": "employmentType",
+        "values": [
+          {
+            "code": "REGULAR",
+            "label": {
+              "en": "Regular",
+              "ko": "정규직"
+            }
+          },
+          {
+            "code": "CONTRACT",
+            "label": {
+              "en": "Contract",
+              "ko": "계약직"
+            }
+          },
+          {
+            "code": "PART_TIME",
+            "label": {
+              "en": "Part-time",
+              "ko": "파트타임"
+            }
+          },
+          {
+            "code": "INTERN",
+            "label": {
+              "en": "Intern",
+              "ko": "인턴"
+            }
+          },
+          {
+            "code": "DAILY",
+            "label": {
+              "en": "Daily",
+              "ko": "일용직"
+            }
+          },
+          {
+            "code": "EXECUTIVE",
+            "label": {
+              "en": "Executive",
+              "ko": "임원"
+            }
+          },
+          {
+            "code": "DISPATCHED_IN",
+            "label": {
+              "en": "Dispatched (received)",
+              "ko": "파견(받음)"
+            }
+          },
+          {
+            "code": "OUTSOURCED_ON_SITE",
+            "label": {
+              "en": "Outsourced on site",
+              "ko": "사내하도급"
+            }
+          },
+          {
+            "code": "FREELANCE",
+            "label": {
+              "en": "Freelance",
+              "ko": "프리랜서"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "org_unit",
+      "label": {
+        "en": "Department",
+        "ko": "부서"
+      }
+    },
+    {
+      "key": "workplace",
+      "label": {
+        "en": "Statutory workplace",
+        "ko": "사업장"
+      }
+    },
+    {
+      "key": "job",
+      "label": {
+        "en": "Job",
+        "ko": "직무"
+      }
+    },
+    {
+      "key": "position",
+      "label": {
+        "en": "Position",
+        "ko": "직위"
+      }
+    },
+    {
+      "key": "phone",
+      "label": {
+        "en": "Mobile phone",
+        "ko": "휴대전화"
+      }
+    },
+    {
+      "key": "exit_date",
+      "label": {
+        "en": "Exit date",
+        "ko": "퇴직일"
+      }
+    },
+    {
+      "key": "contract_end_date",
+      "label": {
+        "en": "Contract end date",
+        "ko": "계약종료일"
+      }
+    },
+    {
+      "key": "probation_end_date",
+      "label": {
+        "en": "Probation end date",
+        "ko": "수습종료일"
+      }
+    },
+    {
+      "key": "leave_start_date",
+      "label": {
+        "en": "Leave start",
+        "ko": "휴직 시작일"
+      }
+    },
+    {
+      "key": "leave_type",
+      "label": {
+        "en": "Leave type",
+        "ko": "휴직 유형"
+      },
+      "options": {
+        "enum": "leaveType",
+        "values": [
+          {
+            "code": "CHILDCARE",
+            "ko": "육아휴직",
+            "label": {
+              "en": "Childcare",
+              "ko": "육아휴직"
+            }
+          },
+          {
+            "code": "MATERNITY",
+            "ko": "출산전후휴가",
+            "label": {
+              "en": "Maternity",
+              "ko": "출산전후휴가"
+            }
+          },
+          {
+            "code": "WORK_INJURY",
+            "label": {
+              "en": "Work-injury care",
+              "ko": "산재 요양"
+            }
+          },
+          {
+            "code": "ILLNESS",
+            "ko": "질병휴직",
+            "label": {
+              "en": "Illness",
+              "ko": "질병휴직"
+            }
+          },
+          {
+            "code": "PERSONAL",
+            "ko": "개인휴직",
+            "label": {
+              "en": "Personal",
+              "ko": "개인 사유"
+            }
+          },
+          {
+            "code": "OTHER",
+            "ko": "기타",
+            "label": {
+              "en": "Other",
+              "ko": "기타"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "leave_return_date",
+      "label": {
+        "en": "Expected return",
+        "ko": "복직 예정일"
+      }
+    }
+  ],
+  "instructions": {
+    "en": [
+      "How to fill in this form",
+      "Only two columns are required: Name and Resident registration no. (marked *). Every other column can stay empty and be filled in later.",
+      "One row per person. Do not rename, move or delete the header row: the import then reads every column exactly. A changed header is still read, but you confirm each column.",
+      "Registration numbers: 13 digits, with or without the hyphen (YYMMDD-NNNNNNN). Alien registration numbers go in the same column.",
+      "Dates: YYYY-MM-DD, for example 2026-03-02. A missing hire date is allowed; the person is listed on Data health until it is filled in.",
+      "Mobile phone: 010-1234-5678 or 01012345678.",
+      "Columns with a list (identity type, status, employment type, leave type, department, workplace): pick a value from the list.",
+      "Departments and workplaces in the lists are the ones set up in the console when this form was downloaded.",
+      "Upload the filled-in file on the import screen. Nothing is saved until you review the dry run and apply it."
+    ],
+    "ko": [
+      "작성 방법",
+      "필수 열은 성명과 주민등록번호 두 개뿐입니다(* 표시). 나머지 열은 비워 두었다가 나중에 채워도 됩니다.",
+      "한 행에 한 사람을 적습니다. 머리글 행의 이름·순서를 바꾸거나 지우지 마십시오. 그대로 두면 모든 열을 정확히 읽습니다. 머리글을 바꿔도 읽지만, 열마다 확인해야 합니다.",
+      "등록번호: 13자리, 하이픈은 있어도 없어도 됩니다(YYMMDD-NNNNNNN). 외국인등록번호도 같은 열에 적습니다.",
+      "날짜: YYYY-MM-DD 형식(예: 2026-03-02). 입사일이 없어도 가져올 수 있으며, 입력할 때까지 데이터 점검에 표시됩니다.",
+      "휴대전화: 010-1234-5678 또는 01012345678.",
+      "목록이 있는 열(신분증 유형, 재직 상태, 고용 형태, 휴직 유형, 부서, 사업장)은 목록에서 고르십시오.",
+      "목록의 부서와 사업장은 이 양식을 내려받을 때 콘솔에 등록된 것입니다.",
+      "작성한 파일을 가져오기 화면에 올리십시오. 모의 실행을 확인하고 반영하기 전에는 아무것도 저장되지 않습니다."
+    ]
+  }
+}

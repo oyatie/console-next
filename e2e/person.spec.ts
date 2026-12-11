@@ -6,7 +6,7 @@ import { hrAct, openCard, openHistory } from "./record";
 import { registerBranch, staffedTenant } from "./setup-flows";
 import { koDay } from "./dates";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
-import { workbook } from "./helpers/import-layouts";
+import { workbook, withRrn } from "./helpers/import-layouts";
 import { reasonChip } from "./helpers/lifecycle";
 import { reasonBox, said, sheet, todayPreset, fillDate } from "./sheet";
 
@@ -118,10 +118,10 @@ test("employee page: effective-date history, change a reservation, statutory pla
   await expect(place).toContainText("본사");
   await expect(admin.getByRole("region", { name: "재직·배치" })).toContainText("본사");
   await go(admin, "/people/import");
-  await chooseWorkbook(admin, "미배치.xlsx", await workbook([{ name: "주식회사 기록주식회사", lines: [
+  await chooseWorkbook(admin, "미배치.xlsx", await workbook([{ name: "주식회사 기록주식회사", lines: withRrn([
     ["사번", "성명", "부서", "직위", "입사일", "고용형태"],
     ["PG-0002", "정미배치", "", "사원", "2025-03-03", "정규직"],
-  ] }]));
+  ]) }]));
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
   await confirmImportColumns(admin);
   await admin.getByRole("button", { name: "모의 반영 실행" }).click();

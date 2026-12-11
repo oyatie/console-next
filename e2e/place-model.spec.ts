@@ -6,7 +6,7 @@ import { go } from "./flows";
 import { clearShifts, forgetResize } from "./stability";
 import { apiOf, bearerOf } from "./helpers/api";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
-import { workbook } from "./helpers/import-layouts";
+import { workbook, withRrn } from "./helpers/import-layouts";
 import { settled } from "./helpers/import-queue";
 import { registerBranch, REGISTRATION_FIXTURES, tenantInSetup } from "./setup-flows";
 
@@ -16,7 +16,7 @@ const HEAD = ["사번", "성명", "입사일", "고용형태", "사업장"];
 async function preview(page: Page, name: string, rows: string[][]) {
   await page.evaluate(clearShifts);
   await go(page, "/people/import");
-  await chooseWorkbook(page, name, await workbook([{ name: "명부", lines: [HEAD, ...rows] }]));
+  await chooseWorkbook(page, name, await workbook([{ name: "명부", lines: withRrn([HEAD, ...rows]) }]));
   const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/import/preview"));
   await page.getByRole("button", { name: "명부 미리보기" }).click();
   const read = await response;

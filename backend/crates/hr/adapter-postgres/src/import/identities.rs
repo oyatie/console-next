@@ -37,35 +37,39 @@ pub async fn stage(
     run: Uuid,
     rows: &[StagedIdentity],
 ) -> Result<(), HrError> {
-    for row in rows {
-        let s = &row.sealed;
-        sqlx::query(
-            "INSERT INTO data_import_row_identities (org_id, run_id, source_key, rrn_hmac, \
-               hmac_key_version, rrn_hmac_v2, blind_index_version, ciphertext, nonce, \
-               dek_wrapped, dek_nonce, key_version, masked, alg_id, kek_id, msg_id, commitment_tag, id_type, source) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, 'PREVIEW')",
-        )
-        .bind(org)
-        .bind(run)
-        .bind(&row.source_key)
-        .bind(&s.hmac)
-        .bind(s.hmac_key_version)
-        .bind(s.hmac_v2.as_deref())
-        .bind(s.blind_index_version)
-        .bind(&s.ciphertext)
-        .bind(&s.nonce)
-        .bind(&s.dek_wrapped)
-        .bind(&s.dek_nonce)
-        .bind(s.key_version)
-        .bind(&s.masked)
-        .bind(s.alg_id.as_deref())
-        .bind(s.kek_id.as_deref())
-        .bind(s.msg_id.as_deref())
-        .bind(s.commitment_tag.as_deref())
-        .bind(row.id_type.as_deref())
-        .execute(tx.as_mut())
-        .await?;
-    }
+    // One statement for the whole run: a 2,000-row roster is one round trip, not 2,000.
+    let each = |f: fn(&StagedIdentity) -> Vec<u8>| rows.iter().map(f).collect::<Vec<_>>();
+    let maybe = |f: fn(&StagedIdentity) -> Option<Vec<u8>>| rows.iter().map(f).collect::<Vec<_>>();
+    let text = |f: fn(&StagedIdentity) -> Option<String>| rows.iter().map(f).collect::<Vec<_>>();
+    let small = |f: fn(&StagedIdentity) -> Option<i16>| rows.iter().map(f).collect::<Vec<_>>();
+    sqlx::query(
+        "INSERT INTO data_import_row_identities (org_id, run_id, source_key, rrn_hmac, \
+           hmac_key_version, rrn_hmac_v2, blind_index_version, ciphertext, nonce, \
+           dek_wrapped, dek_nonce, key_version, masked, alg_id, kek_id, msg_id, commitment_tag, id_type, source) \
+         SELECT $1, $2, t.*, 'PREVIEW' FROM unnest($3::TEXT[], $4::BYTEA[], $5::SMALLINT[], $6::BYTEA[], \
+           $7::SMALLINT[], $8::BYTEA[], $9::BYTEA[], $10::BYTEA[], $11::BYTEA[], $12::SMALLINT[], $13::TEXT[], \
+           $14::TEXT[], $15::TEXT[], $16::BYTEA[], $17::BYTEA[], $18::TEXT[]) AS t",
+    )
+    .bind(org)
+    .bind(run)
+    .bind(text(|r| Some(r.source_key.clone())))
+    .bind(each(|r| r.sealed.hmac.clone()))
+    .bind(small(|r| Some(r.sealed.hmac_key_version)))
+    .bind(maybe(|r| r.sealed.hmac_v2.clone()))
+    .bind(small(|r| r.sealed.blind_index_version))
+    .bind(each(|r| r.sealed.ciphertext.clone()))
+    .bind(each(|r| r.sealed.nonce.clone()))
+    .bind(each(|r| r.sealed.dek_wrapped.clone()))
+    .bind(each(|r| r.sealed.dek_nonce.clone()))
+    .bind(small(|r| Some(r.sealed.key_version)))
+    .bind(text(|r| Some(r.sealed.masked.clone())))
+    .bind(text(|r| r.sealed.alg_id.clone()))
+    .bind(text(|r| r.sealed.kek_id.clone()))
+    .bind(maybe(|r| r.sealed.msg_id.clone()))
+    .bind(maybe(|r| r.sealed.commitment_tag.clone()))
+    .bind(text(|r| r.id_type.clone()))
+    .execute(tx.as_mut())
+    .await?;
     Ok(())
 }
 
@@ -98,6 +102,41 @@ pub async fn require_fresh_run(
             code: "import_run_expired",
             message: "the run is older than import.staged_identity.ttl_days; upload the file again"
                 .to_owned(),
+            refusals: None,
+        });
+    }
+    Ok(())
+}
+
+/// A run whose registration number column could not be sealed at upload kept
+/// none of those numbers: planning it would match and create people without
+/// them, so it is refused until the file is read again with the vault up.
+///
+/// # Errors
+/// 503 `import_rrn_unavailable`; a database fault.
+pub async fn refuse_unsealed_identities(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    run_id: Uuid,
+) -> Result<(), HrError> {
+    let dropped: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM data_import_runs r \
+           CROSS JOIN LATERAL jsonb_array_elements(COALESCE(r.mapping_profile->'notes', '[]')) n \
+         WHERE r.org_id = $1 AND r.id = $2 AND n->>'reason' = 'rrn_unavailable')",
+    )
+    .bind(org_uuid)
+    .bind(run_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if dropped {
+        return Err(HrError {
+            errors: None,
+            status: http::StatusCode::SERVICE_UNAVAILABLE,
+            code: "import_rrn_unavailable",
+            message:
+                "the registration numbers of this file could not be encrypted, so none were kept; \
+                      read the file again once encryption is available"
+                    .to_owned(),
             refusals: None,
         });
     }

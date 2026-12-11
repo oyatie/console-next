@@ -6,6 +6,7 @@ import { expectAccessible } from "../a11y";
 import { firstSignIn, go } from "../flows";
 import { openTenant } from "../helpers/tenant";
 import { confirmImportColumns, chooseWorkbook } from "../helpers/import";
+import { rowRrn } from "../helpers/import-layouts";
 import { apiOf, bearerOf } from "../helpers/api";
 import { registerEntity } from "../setup-flows";
 import { firstWorkplace } from "../helpers/entity";
@@ -16,9 +17,9 @@ async function source() {
   const ws = wb.addWorksheet("인사 명부");
   ws.addRow(["회사와 등록증 자료", "", "", "", "직원 자료"]);
   ws.mergeCells("A1:D1");
-  ws.addRow(["회사", "법인", "상호", "대표자", "성명", "사번", "입사일", "고용형태"]);
-  ws.addRow(["GANATECH", "주식회사 가나테크", "주식회사 가나테크", "김예시,박예시", "김직원", "CN-001", "2026-01-01", "정규직"]);
-  ws.addRow(["김예시,박예시", "", "", "김예시,박예시", "이직원", "CN-002", "2026-01-01", "정규직"]);
+  ws.addRow(["회사", "법인", "상호", "대표자", "성명", "사번", "입사일", "고용형태", "주민등록번호"]);
+  ws.addRow(["GANATECH", "주식회사 가나테크", "주식회사 가나테크", "김예시,박예시", "김직원", "CN-001", "2026-01-01", "정규직", rowRrn({ number: "CN-001", name: "김직원" })]);
+  ws.addRow(["김예시,박예시", "", "", "김예시,박예시", "이직원", "CN-002", "2026-01-01", "정규직", rowRrn({ number: "CN-002", name: "이직원" })]);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

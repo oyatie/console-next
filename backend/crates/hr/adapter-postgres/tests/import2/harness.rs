@@ -15,7 +15,6 @@ use console_hr_adapter_postgres::import::workbook::parse_workbook;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
 use console_hr_domain::import::plan::Decisions;
-use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};
 use console_inbox_adapter_postgres::PgInboxStore;
 use console_leave_adapter_postgres::PgLeaveStore;
 use sqlx::PgPool;
@@ -27,48 +26,12 @@ use crate::fixture::{Fixture, fixture};
 
 #[path = "../support/confirmed_mapping.rs"]
 mod confirmation;
+#[path = "../support/synthetic_identity.rs"]
+pub mod synthetic_identity;
 
-/// Test-only vault: the "ciphertext" is the digits reversed. Not cryptography;
-/// the shell's vault (app `hr::rrn_vault`) is the real one.
-pub struct MirrorVault;
-
-impl RrnVault for MirrorVault {
-    fn seal(&self, org: Uuid, rrn: &Rrn) -> Result<SealedRrn, VaultError> {
-        Ok(SealedRrn {
-            hmac: self.blind_index_v1(rrn),
-            hmac_key_version: 1,
-            hmac_v2: Some(self.blind_index(org, rrn)),
-            blind_index_version: Some(2),
-            ciphertext: rrn.digits().bytes().rev().chain([b'#'; 8]).collect(),
-            nonce: vec![0; 24],
-            dek_wrapped: vec![0; 16],
-            dek_nonce: vec![0; 24],
-            key_version: 1,
-            masked: rrn.masked(),
-            alg_id: None,
-            kek_id: None,
-            msg_id: None,
-            commitment_tag: None,
-        })
-    }
-
-    fn blind_index(&self, org: Uuid, rrn: &Rrn) -> Vec<u8> {
-        use sha2::{Digest, Sha256};
-        let mut hasher = Sha256::new();
-        hasher.update(org.as_bytes());
-        hasher.update(rrn.digits().as_bytes());
-        hasher.finalize().to_vec()
-    }
-
-    fn blind_index_v1(&self, rrn: &Rrn) -> Vec<u8> {
-        rrn.digits().bytes().cycle().take(32).collect()
-    }
-
-    fn open(&self, _org: Uuid, sealed: &SealedRrn) -> Result<Rrn, VaultError> {
-        let digits: Vec<u8> = sealed.ciphertext.iter().take(13).rev().copied().collect();
-        Rrn::parse(std::str::from_utf8(&digits).map_err(|_| VaultError)?).map_err(|_| VaultError)
-    }
-}
+#[path = "../support/mirror_vault.rs"]
+mod mirror_vault;
+pub use mirror_vault::MirrorVault;
 
 /// A sheet from `(row, column, text)` cells, 0-based; a text of digits only
 /// becomes a number cell, as Excel stores it.
@@ -114,6 +77,9 @@ pub struct Importer {
     pub f: Fixture,
     pub store: PgLeaveStore,
     pub owner: PgPool,
+    /// Give named rows of a sheet that says nothing about identity a made-up registration
+    /// number ([`synthetic_identity`]); `false` uploads the sheets exactly as written.
+    pub add_identity: bool,
 }
 
 pub async fn importer(pool: PgPool) -> Importer {
@@ -139,6 +105,7 @@ pub async fn importer(pool: PgPool) -> Importer {
         f,
         store,
         owner: pool,
+        add_identity: true,
     }
 }
 
@@ -171,6 +138,7 @@ impl Importer {
             .hr
             .import_column_memory(self.f.principal.org_id)
             .await?;
+        let sheets = &self.identified(sheets);
         let mapping = confirmation::confirmed_mapping(sheets, &memory, mapping);
         self.preview_unconfirmed_for(file, sheets, &mapping, period)
             .await
@@ -185,7 +153,7 @@ impl Importer {
     ) -> Result<EmployeeImportPreviewResponse, HrError> {
         self.preview_unconfirmed_for(
             file,
-            sheets,
+            &self.identified(sheets),
             mapping,
             Some((date!(2026 - 10 - 01), date!(2026 - 10 - 31))),
         )
@@ -221,6 +189,14 @@ impl Importer {
             .hr
             .preview_import(self.f.principal.clone(), upload, "b".repeat(64), parsed)
             .await
+    }
+
+    pub fn identified(&self, sheets: &[GridSheet]) -> Vec<GridSheet> {
+        if self.add_identity {
+            synthetic_identity::all(sheets)
+        } else {
+            sheets.to_vec()
+        }
     }
 
     pub async fn dry_run(&self, run: Uuid, decisions: Decisions) -> EmployeeImportDryRunSummary {
@@ -319,6 +295,14 @@ impl Importer {
             .await
             .unwrap()
     }
+}
+
+/// The mapping a person confirms for `sheets` as detected.
+pub fn confirmed(
+    sheets: &[GridSheet],
+    memory: &BTreeMap<String, Option<String>>,
+) -> WorkbookMappingRequest {
+    confirmation::confirmed_mapping(sheets, memory, &WorkbookMappingRequest::default())
 }
 
 pub fn decisions() -> Decisions {
