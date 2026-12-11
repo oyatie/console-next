@@ -1857,7 +1857,7 @@ export interface paths {
         get?: never;
         /**
          * Save a new active approval policy version for a document class
-         * @description Deactivates the prior policy version and inserts version + 1 with ordered route steps. Returns 403 feature_not_released until approval policies are released on this deployment.
+         * @description Deactivates the prior policy version and inserts version + 1 with ordered route steps. With expected_version, refuses 409 stale_revision when another version became active after the editor opened that one. Returns 403 feature_not_released until approval policies are released on this deployment.
          */
         put: operations["saveApprovalPolicy"];
         post?: never;
@@ -11948,7 +11948,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** End an active org-unit or workplace head appointment */
+        /**
+         * End an active org-unit or workplace head appointment
+         * @description Ends the appointment on valid_to (today when omitted). An appointment that has not started, ended with no valid_to, is withdrawn instead - it never takes effect, and the head it was to cut short keeps its place.
+         */
         post: operations["endOrgHeadAppointment"];
         delete?: never;
         options?: never;
@@ -17882,10 +17885,14 @@ export interface components {
             effective_date?: string;
             /** Format: date-time */
             requested_at: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the current step is due. In the approvals list it is omitted until the returns release is on.
+             */
             due_at?: string | null;
             revision?: number;
             step_up_required?: boolean;
+            /** @description The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on. */
             delegated_from?: {
                 /** Format: uuid */
                 id: string;
@@ -32290,6 +32297,8 @@ export interface components {
             allow_return: boolean;
             allow_delegation: boolean;
             steps: components["schemas"]["ApprovalPolicyStepInput"][];
+            /** @description The version the editor opened (0 when none was saved). When given and another version is active by now, the save is refused with 409 stale_revision and nothing is written. */
+            expected_version?: number;
         };
         SaveEvaluationReviewRequest: {
             grade?: components["schemas"]["EvaluationGrade"] | null;
@@ -39163,6 +39172,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             /** @description Validation refusal */
             422: {
                 headers: {
