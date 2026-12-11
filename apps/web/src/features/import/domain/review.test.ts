@@ -62,3 +62,9 @@ test("canRecordRowIdentifier matches RRN refusals and PRE_HIRE NOT_ISSUED rows",
   const mod11Item = { id: "m11", reason: "rrn_mod11_invalid", blocking: true, sheet: "S1", rows: 1 } as ReviewItem;
   expect(canRecordRowIdentifier(mod11Item, activeRrn)).toBe(true);
 });
+
+test("a former employee refused for a missing hire date has that cell repaired in place", () => {
+  const item: ReviewItem = { id: "f", reason: "hire_date_required", blocking: true, sheet: "S1", row: 3, field: "hire_date", rows: 1,
+    resolution: { decision: "exclusions", key: "S1:3", choices: [] } };
+  expect(repairableCellField(item)).toBe("hire_date");
+});
