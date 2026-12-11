@@ -86,7 +86,9 @@ pub fn router(
 }
 
 async fn list(
-    State(Approvals { pool, .. }): State<Approvals>,
+    State(Approvals {
+        pool, org_changes, ..
+    }): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, InboxError> {
@@ -105,7 +107,24 @@ async fn list(
                 let org_page = org_change::page(tx, &principal, &q, after, visible)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                Ok(sources::merge_bounded_pages(vec![org_page], &q))
+                let mut merged = sources::merge_bounded_pages(vec![org_page], &q);
+                // Due dates and delegate marks show with the returns release; their board is
+                // not approved before it.
+                if !org_changes.releases().returns {
+                    let strip = |document: &mut Value| {
+                        if let Some(fields) = document.as_object_mut() {
+                            fields.remove("due_at");
+                            fields.remove("delegated_from");
+                        }
+                    };
+                    merged["items"]
+                        .as_array_mut()
+                        .into_iter()
+                        .flatten()
+                        .for_each(strip);
+                    strip(&mut merged["focused"]);
+                }
+                Ok(merged)
             })
         },
     )

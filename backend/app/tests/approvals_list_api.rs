@@ -251,3 +251,23 @@ async fn same_person_alias_is_hidden_while_unbound_approver_sees_verification_ne
         }
     }
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn due_dates_wait_for_the_returns_release(pool: PgPool) {
+    let (org, maker, checker) = setup(&pool).await;
+    document(&pool, org, maker, "OC-2026-0100").await;
+    sqlx::query(
+        "UPDATE org_change_approval_steps SET due_at = now() + interval '2 days' WHERE org_id = $1",
+    )
+    .bind(org)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let off = fixtures::ctx(&pool, org, checker, &["EXECUTIVE"], None).await;
+    let listed = get(&off, "box=pending").await;
+    assert!(listed["items"][0].get("due_at").is_none(), "{listed}");
+    let releases = "approvals,approvals-return-bulk-print";
+    let on = fixtures::released(&pool, org, checker, &["EXECUTIVE"], None, releases).await;
+    let listed = get(&on, "box=pending").await;
+    assert!(listed["items"][0]["due_at"].is_string(), "{listed}");
+}

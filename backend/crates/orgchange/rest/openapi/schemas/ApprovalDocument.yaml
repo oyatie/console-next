@@ -27,12 +27,13 @@ properties:
       name: {type: string}
   effective_date: {type: string, format: date}
   requested_at: {type: string, format: date-time}
-  due_at: {type: string, format: date-time, nullable: true}
+  due_at: {type: string, format: date-time, nullable: true, description: "When the current step is due. In the approvals list it is omitted until the returns release is on."}
   revision: {type: integer}
   step_up_required: {type: boolean}
   delegated_from:
     type: object
     nullable: true
+    description: The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on.
     required: [id, name]
     properties:
       id: {type: string, format: uuid}

@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { ActionBar } from "../../../ui/action-bar/action-bar";
 import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -52,6 +53,8 @@ export function ConsoleApprovalsTable({
   onClearSelection?: () => void;
   bulkPending?: boolean;
 }) {
+  // The due column and the delegate marks ship with the return, bulk and print release, whose board is still proposed.
+  const proposed = useReleaseToggle("approvals-return-bulk-print");
   if (items.length === 0) {
     return <EmptyState title={emptyTitle} reason={t("approvals.empty.reason")} />;
   }
@@ -96,7 +99,7 @@ export function ConsoleApprovalsTable({
       cell: item => (
         <div className={s.statusCell}>
           <Chip tone={item.status.tone}>{item.status.label}</Chip>
-          {item.delegated_from ? (
+          {proposed && item.delegated_from ? (
             <bdi title={t("approvals.delegate.for", { name: item.delegated_from.name })}>
               <Chip tone="info">{t("approvals.delegate.badge")}</Chip>
             </bdi>
@@ -151,7 +154,7 @@ export function ConsoleApprovalsTable({
             `${t(`uiChainStepper.state.${step.state}`)} ${[
               step.label,
               step.assignee,
-              step.acted_as_delegate_for?.name ? t("approvals.delegate.for", { name: step.acted_as_delegate_for.name }) : null,
+              proposed && step.acted_as_delegate_for?.name ? t("approvals.delegate.for", { name: step.acted_as_delegate_for.name }) : null,
             ]
               .filter(Boolean)
               .join(" · ")}`.trim(),
@@ -179,13 +182,17 @@ export function ConsoleApprovalsTable({
         );
       },
     },
-    {
-      header: t("approvals.col.dueAt"),
-      card: "omit",
-      fit: true,
-      wide: true,
-      cell: item => <DueCell days={dueDaysRemaining(item.due_at)} />,
-    },
+    ...(proposed
+      ? [
+          {
+            header: t("approvals.col.dueAt"),
+            card: "omit" as const,
+            fit: true,
+            wide: true,
+            cell: (item: ApprovalItem) => <DueCell days={dueDaysRemaining(item.due_at)} />,
+          },
+        ]
+      : []),
     {
       header: t("approvals.col.requester"),
       card: "omit",

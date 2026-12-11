@@ -11,12 +11,20 @@ import { MAX_BULK_APPROVALS } from "../present";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
 import { BulkOutcome } from "./bulk-outcome";
 
+const released = vi.hoisted(() => ({ names: new Set<string>() }));
+
+vi.mock("../../../lib/release-toggles", async (original) => ({
+  ...(await original<typeof import("../../../lib/release-toggles")>()),
+  useReleaseToggle: (name: string) => released.names.has(name),
+}));
+
 beforeAll(async () => {
   await loadCatalog("ko");
   await loadCatalog("en");
 });
 
 afterEach(() => {
+  released.names.clear();
   i18n.set("ko");
   vi.useRealTimers();
 });
@@ -76,6 +84,7 @@ const stepUpItem: ApprovalItem = {
 };
 
 test("ConsoleApprovalsTable renders due dates, delegate badge, bulk bar when selectable, and no blind quick approve", async () => {
+  released.names.add("approvals-return-bulk-print");
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-09T03:00:00Z"));
   i18n.set("en");
@@ -122,6 +131,20 @@ test("ConsoleApprovalsTable renders due dates, delegate badge, bulk bar when sel
   expect(gatedOffHtml).not.toContain(t("approvals.select.all"));
   expect(gatedOffHtml).not.toContain(t("approvals.select.row", { title: eligibleItem.title }));
   expect(gatedOffHtml).not.toContain(t("approvals.bulk.approve"));
+});
+
+test("with the return, bulk and print release off, the list has no due column and no delegate badge", async () => {
+  i18n.set("en");
+  const actedFor = { ...eligibleItem, route: [{ ...eligibleItem.route[0]!, acted_as_delegate_for: { id: "u-hr", name: "Han Manager" } }] };
+  const html = await renderInRouter(
+    <ConsoleApprovalsTable items={[actedFor]} sel={eligibleItem.id} onSelect={() => {}} emptyTitle="Empty" />,
+  );
+  const headers = [...html.matchAll(/<th\b[^>]*>(.*?)<\/th>/g)].map(m => m[1]!.replace(/<[^>]+>/g, ""));
+  expect(headers).toContain(t("approvals.col.status"));
+  expect(headers).not.toContain(t("approvals.col.dueAt"));
+  expect(html).not.toContain(`>${t("approvals.delegate.badge")}<`);
+  expect(html).not.toContain(t("approvals.delegate.for", { name: "Choi Director" }));
+  expect(html).not.toContain(t("approvals.delegate.for", { name: "Han Manager" }));
 });
 
 test("ConsoleApprovalSideView renders delegate chip, acted_as_delegate_for step, and org-change viewer link", async () => {
