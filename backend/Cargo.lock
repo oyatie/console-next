@@ -993,7 +993,7 @@ dependencies = [
  "http",
  "ipnet",
  "jsonwebtoken",
- "metrics",
+ "metrics 0.25.1",
  "metrics-exporter-prometheus",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -1033,7 +1033,7 @@ dependencies = [
  "console-platform-request-context",
  "console-platform-test-support",
  "hex",
- "metrics",
+ "metrics 0.25.1",
  "serde_json",
  "sha2 0.11.1",
  "sqlx 0.9.0",
@@ -1083,7 +1083,7 @@ dependencies = [
  "console-platform-auth",
  "console-platform-authz",
  "console-platform-request-context",
- "metrics",
+ "metrics 0.25.1",
  "serde",
  "serde_json",
  "time",
@@ -1568,7 +1568,7 @@ dependencies = [
  "console-entity-domain",
  "console-platform-key-notice",
  "hex",
- "metrics",
+ "metrics 0.25.1",
  "reqwest",
  "serde_json",
  "sha2 0.11.1",
@@ -1594,7 +1594,7 @@ dependencies = [
  "console-platform-db",
  "console-platform-test-support",
  "console-settings-domain",
- "metrics",
+ "metrics 0.25.1",
  "serde",
  "serde_json",
  "sqlx 0.9.0",
@@ -2092,7 +2092,7 @@ dependencies = [
  "futures",
  "hex",
  "http",
- "metrics",
+ "metrics 0.25.1",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -2149,7 +2149,7 @@ dependencies = [
  "console-settings-adapter-postgres",
  "console-settings-domain",
  "futures",
- "metrics",
+ "metrics 0.25.1",
  "p256",
  "serde",
  "serde_json",
@@ -2226,7 +2226,7 @@ dependencies = [
  "console-platform-test-support",
  "futures",
  "http",
- "metrics",
+ "metrics 0.25.1",
  "p256",
  "serde",
  "serde_json",
@@ -2970,7 +2970,7 @@ version = "0.1.0"
 dependencies = [
  "console-ops-application",
  "hex",
- "metrics",
+ "metrics 0.25.1",
  "metrics-exporter-prometheus",
  "serde_json",
  "sha2 0.11.1",
@@ -3031,7 +3031,7 @@ dependencies = [
  "hex",
  "http",
  "jsonwebtoken",
- "metrics",
+ "metrics 0.25.1",
  "p256",
  "reqwest",
  "serde",
@@ -3245,7 +3245,7 @@ dependencies = [
  "console-platform-db",
  "console-settings-domain",
  "jsonwebtoken",
- "metrics",
+ "metrics 0.25.1",
  "openssl",
  "p256",
  "secrecy",
@@ -3564,7 +3564,7 @@ dependencies = [
  "console-platform-test-support",
  "http",
  "ipnet",
- "metrics",
+ "metrics 0.25.1",
  "serde",
  "serde_json",
  "sqlx 0.9.0",
@@ -3591,7 +3591,7 @@ dependencies = [
  "console-platform-test-support",
  "console-settings-domain",
  "http",
- "metrics",
+ "metrics 0.25.1",
  "p256",
  "serde",
  "serde_json",
@@ -3832,7 +3832,7 @@ dependencies = [
  "console-registry-application",
  "console-registry-domain",
  "http",
- "metrics",
+ "metrics 0.25.1",
  "p256",
  "serde",
  "serde_json",
@@ -4758,7 +4758,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6176,6 +6176,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "metrics"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb1b882a87a42420c952fbb7173ff4fa5d380b51eb26c95bf77435811201db7a"
+dependencies = [
+ "portable-atomic",
+ "rapidhash",
+]
+
+[[package]]
 name = "metrics-exporter-prometheus"
 version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6184,7 +6194,7 @@ dependencies = [
  "base64 0.22.1",
  "evmap",
  "indexmap 2.14.0",
- "metrics",
+ "metrics 0.24.6",
  "metrics-util",
  "quanta",
  "thiserror 2.0.21",
@@ -6199,7 +6209,7 @@ dependencies = [
  "crossbeam-epoch",
  "crossbeam-utils",
  "hashbrown 0.16.1",
- "metrics",
+ "metrics 0.24.6",
  "quanta",
  "rand 0.9.4",
  "rand_xoshiro",
@@ -7154,7 +7164,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7510,7 +7520,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7569,7 +7579,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8577,10 +8587,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.2",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9549,7 +9559,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
