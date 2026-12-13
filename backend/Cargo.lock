@@ -536,9 +536,9 @@ checksum = "c8efb64bd706a16a1bdde310ae86b351e4d21550d98d056f22f8a7f7a2183fec"
 
 [[package]]
 name = "byteorder"
-version = "1.5.0"
+version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "bytes"
@@ -1003,7 +1003,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -1035,7 +1035,7 @@ dependencies = [
  "hex",
  "metrics",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -1199,7 +1199,7 @@ dependencies = [
  "console-platform-test-support",
  "secrecy",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -1234,7 +1234,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",
  "uuid",
@@ -1380,7 +1380,7 @@ dependencies = [
  "p256",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -1487,7 +1487,7 @@ dependencies = [
  "console-platform-request-context",
  "hex",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -1536,7 +1536,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -1571,7 +1571,7 @@ dependencies = [
  "metrics",
  "reqwest",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "time",
  "tokio",
  "tracing",
@@ -1665,7 +1665,7 @@ dependencies = [
  "console-platform-request-context",
  "hex",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -1784,7 +1784,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "uuid",
@@ -2095,7 +2095,7 @@ dependencies = [
  "metrics",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -2124,7 +2124,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "time",
  "uuid",
 ]
@@ -2409,7 +2409,7 @@ dependencies = [
  "console-platform-test-support",
  "hex",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -2486,7 +2486,7 @@ dependencies = [
  "console-platform-test-support",
  "hex",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -2553,7 +2553,7 @@ dependencies = [
  "console-platform-request-context",
  "hex",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -2827,7 +2827,7 @@ version = "0.1.0"
 dependencies = [
  "console-kernel-core",
  "serde",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -2867,7 +2867,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -2899,7 +2899,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -2955,7 +2955,7 @@ dependencies = [
  "p256",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -2973,7 +2973,7 @@ dependencies = [
  "metrics",
  "metrics-exporter-prometheus",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tracing",
 ]
 
@@ -3061,7 +3061,7 @@ dependencies = [
  "console-settings-adapter-postgres",
  "console-settings-domain",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -3115,7 +3115,7 @@ dependencies = [
  "console-workflow-domain",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -3184,7 +3184,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -3226,7 +3226,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -3307,7 +3307,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "stacker",
  "thiserror 2.0.21",
@@ -3331,7 +3331,7 @@ dependencies = [
  "p256",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -3372,7 +3372,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -3515,7 +3515,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "time",
  "uuid",
@@ -3595,7 +3595,7 @@ dependencies = [
  "p256",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -3621,7 +3621,7 @@ dependencies = [
  "quick-xml",
  "reqwest",
  "serde",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -3674,7 +3674,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "time",
  "uuid",
 ]
@@ -3705,7 +3705,7 @@ dependencies = [
  "p256",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "subtle",
  "time",
@@ -3979,7 +3979,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -4048,7 +4048,7 @@ dependencies = [
  "console-support-domain",
  "hex",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -4276,7 +4276,7 @@ dependencies = [
  "p256",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx 0.9.0",
  "time",
  "tower",
@@ -4758,7 +4758,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5371,9 +5371,9 @@ dependencies = [
 
 [[package]]
 name = "http"
-version = "1.5.0"
+version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "918d3568bebf352712bc2ef3d46a8bcf1a75b373be6539de198e9105cbbf9ce0"
+checksum = "a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05"
 dependencies = [
  "bytes",
  "itoa",
@@ -6161,9 +6161,9 @@ dependencies = [
 
 [[package]]
 name = "memchr"
-version = "2.8.3"
+version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "metrics"
@@ -6620,7 +6620,7 @@ dependencies = [
  "elliptic-curve",
  "primefield",
  "primeorder",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -7154,7 +7154,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7510,14 +7510,14 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "aws-lc-rs",
  "log",
@@ -7569,7 +7569,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7879,9 +7879,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.1"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.0",
@@ -8301,7 +8301,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "sha1 0.11.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx-core 0.9.0",
  "thiserror 2.0.21",
  "time",
@@ -8373,7 +8373,7 @@ dependencies = [
  "rand 0.10.1",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "smallvec",
  "sqlx-core 0.9.0",
  "stringprep",
@@ -8580,7 +8580,7 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
