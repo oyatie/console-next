@@ -174,3 +174,66 @@ async fn a_change_whose_assigned_approver_left_is_withdrawn_by_its_drafter(pool:
         .unwrap();
     assert_eq!(decided.summary.status, OrgChangeStatus::Approved);
 }
+
+/// A named approver who leaves after submit drops out, and the step falls to every approver;
+/// with no approver left nobody can decide it, and its drafter withdraws it, or, once the
+/// drafter has left too, whoever administers org changes does.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_whose_named_approver_left_is_withdrawn_by_its_drafter_or_an_administrator(
+    pool: PgPool,
+) {
+    let w = world(&pool, "named-left", RELEASED).await;
+    without_admin(&w).await;
+    let (drafter, _) = person(&w, "drafter", DRAFTS).await;
+    let (named, _) = person(&w, "named", APPROVES).await;
+    let (ops, _) = person(&w, "ops", DRAFTS).await;
+    let unit = unit(&w, None, None).await;
+    policy(&w, &[("NAMED_USER", None, Some(*named.as_uuid()))]).await;
+    let submit = async || {
+        set_active(&pool, named, true).await;
+        let id = draft(&w, drafter, Some(unit)).await;
+        let submitted = scope_org(w.org, w.store.submit(drafter, id)).await.unwrap();
+        assert_eq!(
+            submitted.approval_steps[0].assigned_user_id,
+            Some(*named.as_uuid())
+        );
+        set_active(&pool, named, false).await;
+        let step = submitted.approval_steps[0].id;
+        let stalled = scope_org(w.org, w.store.decide_step(named, id, step, true, None)).await;
+        assert!(
+            stalled.is_err(),
+            "a named approver who left decided: {stalled:?}"
+        );
+        (id, step)
+    };
+
+    let (id, _) = submit().await;
+    let withdrawn = scope_org(
+        w.org,
+        w.store
+            .cancel(drafter, id, "The named approver left".into()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(withdrawn.summary.status, OrgChangeStatus::Cancelled);
+
+    let (id, _) = submit().await;
+    set_active(&pool, drafter, false).await;
+    let withdrawn = scope_org(
+        w.org,
+        w.store
+            .cancel(ops, id, "Approver and drafter have left".into()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(withdrawn.summary.status, OrgChangeStatus::Cancelled);
+    assert_eq!(withdrawn.events.last().unwrap().actor, *ops.as_uuid());
+    set_active(&pool, drafter, true).await;
+
+    let (approver, _) = person(&w, "approver", APPROVES).await;
+    let (id, step) = submit().await;
+    let decided = scope_org(w.org, w.store.decide_step(approver, id, step, true, None))
+        .await
+        .unwrap();
+    assert_eq!(decided.summary.status, OrgChangeStatus::Approved);
+}
