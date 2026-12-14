@@ -141,7 +141,7 @@ impl PgAttendanceStore {
                         let mut judged = if built.is_empty() {
                             Vec::new()
                         } else {
-                            judge(tx, &caller, cell_inputs, Judging::Preview).await?
+                            judge(tx, &caller, cell_inputs, Judging::Preview, false).await?
                         };
                         let (judged_errors, long_spans) =
                             resolve::collect_judged_outcomes(&mut judged, &built);
@@ -235,7 +235,7 @@ impl PgAttendanceStore {
                         ));
                     }
                     let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
-                    let mut judged = judge(tx, &caller, cell_inputs, Judging::Save).await?;
+                    let mut judged = judge(tx, &caller, cell_inputs, Judging::Save, false).await?;
                     let (judged_errors, long_spans) =
                         resolve::collect_judged_outcomes(&mut judged, &built);
                     errors.extend(judged_errors);

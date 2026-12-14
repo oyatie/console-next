@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use console_attendance_application::records_read::EntryRead;
-use console_attendance_domain::records::EntryKind;
+use console_attendance_domain::records::{Declared, EntryKind};
 use console_attendance_domain::schedule::Window;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::schedule::ScheduleStoreError;
 
-const COLUMNS: &str = "e.id, e.batch_id, e.employee_id, e.work_date, e.kind, e.segments, e.reason, e.supersedes_id, \
+const COLUMNS: &str = "e.id, e.batch_id, e.employee_id, e.work_date, e.kind, e.segments, e.declared, e.reason, e.supersedes_id, \
      e.created_at, b.source, b.evidence_kind, b.undone_at IS NOT NULL AS undone, COALESCE(u.display_name, '') AS created_by_name \
      FROM attendance_entries e JOIN attendance_batches b ON b.id = e.batch_id AND b.org_id = e.org_id \
      LEFT JOIN person_accounts_current u ON u.id = e.created_by AND u.org_id = e.org_id";
@@ -24,14 +24,24 @@ pub(crate) fn entry_from(
     let segments: serde_json::Value = row.try_get("segments")?;
     let segments: Vec<Window> =
         serde_json::from_value(segments).map_err(|_| ScheduleStoreError::Corrupt("segments"))?;
+    let declared: Option<Declared> = row
+        .try_get::<Option<serde_json::Value>, _>("declared")?
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|_| ScheduleStoreError::Corrupt("declared"))?;
+    let kind = EntryKind::parse(&kind).ok_or(ScheduleStoreError::Corrupt("entry kind"))?;
+    if (kind == EntryKind::Declared) != declared.is_some_and(Declared::is_valid) {
+        return Err(ScheduleStoreError::Corrupt("declared"));
+    }
     Ok((
         row.try_get("employee_id")?,
         row.try_get("work_date")?,
         EntryRead {
             id: row.try_get("id")?,
             batch_id: row.try_get("batch_id")?,
-            kind: EntryKind::parse(&kind).ok_or(ScheduleStoreError::Corrupt("entry kind"))?,
+            kind,
             segments,
+            declared,
             source: row.try_get("source")?,
             evidence_kind: row.try_get("evidence_kind")?,
             reason: row.try_get("reason")?,

@@ -323,6 +323,7 @@ mod tests {
                                 start: 540,
                                 end: 1080,
                             }],
+                            None,
                         )
                     },
                     preview: CellPreview {

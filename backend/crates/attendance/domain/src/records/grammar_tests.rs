@@ -49,7 +49,7 @@ fn every_plan_and_typed_word_resolves_as_the_shared_draft_table_says() {
         for case in &table.cases {
             let expected = case.by_plan.get(&kind).unwrap_or(&case.expect);
             for raw in &case.raw {
-                let result = resolve_value(raw, &plan, false, 960, false);
+                let result = resolve_value(raw, &plan, false, 960, false, true);
                 assert_eq!(
                     result.map_or_else(|r| r.code(), |_| "ok"),
                     expected,
@@ -107,6 +107,19 @@ fn show(case: &Case) -> String {
         Ok(Entry::DayOff) => "DAY_OFF".into(),
         Ok(Entry::Shift(code)) => format!("SHIFT {code}"),
         Ok(Entry::Leave(word)) => format!("LEAVE {word}"),
+        Ok(Entry::Hours(h)) => {
+            let mut out = format!("DECLARED {}", h.work.map_or_else(|| "=".to_owned(), hhmm));
+            if h.overtime > 0 {
+                out += &format!("+{}", hhmm(h.overtime));
+            }
+            if h.holiday {
+                out += " holiday";
+            }
+            if h.night > 0 {
+                out += &format!(" night {}", hhmm(h.night));
+            }
+            out
+        }
     }
 }
 
@@ -166,6 +179,9 @@ fn every_refusal_has_a_stable_code() {
         (ParseRefusal::SpansOverlap, "spans_overlap"),
         (ParseRefusal::StatusIsDerived, "status_is_derived"),
         (ParseRefusal::HoursWithoutTimes, "hours_without_times"),
+        (ParseRefusal::ClockWithoutEnd, "clock_without_end"),
+        (ParseRefusal::HoursOverDay, "hours_over_day"),
+        (ParseRefusal::NightExceedsHours, "night_exceeds_hours"),
         (ParseRefusal::ExcelFraction, "excel_fraction"),
         (ParseRefusal::CodeAmbiguous, "code_ambiguous"),
         (ParseRefusal::ActivityNotStored, "activity_not_stored"),
@@ -214,4 +230,35 @@ fn normalising_folds_full_width_dashes_spaces_and_jamo() {
     assert_eq!(normalise("\u{3000} 9 \u{2013}  18\u{feff}"), "9 - 18");
     assert_eq!(normalise("\u{1112}\u{1172}\u{1106}\u{116e}"), "휴무");
     assert_eq!(normalise("\u{110b}\u{1167}\u{11ab}"), "연");
+}
+
+#[test]
+fn before_hours_are_released_every_hours_reading_refuses_as_it_did() {
+    for (raw, code) in [
+        ("8", "hours_without_times"),
+        ("8:00", "hours_without_times"),
+        ("8 휴일", "hours_without_times"),
+        ("9시", "hours_without_times"),
+        ("0900", "hours_without_times"),
+        ("25", "hours_without_times"),
+        ("야간 2h", "hours_without_times"),
+        ("+2", "overtime_typed"),
+        ("18+2", "overtime_typed"),
+        ("연장 2", "overtime_typed"),
+        ("연장", "overtime_typed"),
+        ("9-18+2", "overtime_typed"),
+        ("0.375", "excel_fraction"),
+        ("999", "entry_unreadable"),
+    ] {
+        let read = without_hours(raw, parse(raw, 960, false));
+        assert_eq!(
+            read.map(|_| "ok").unwrap_or_else(|r| r.code()),
+            code,
+            "{raw}"
+        );
+    }
+    assert!(matches!(
+        without_hours("9-18", parse("9-18", 960, false)),
+        Ok(Entry::Times(_))
+    ));
 }

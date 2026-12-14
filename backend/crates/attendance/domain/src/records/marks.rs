@@ -15,7 +15,8 @@ pub enum Mark {
     NoRecord,
     /// ▲ clock-in without clock-out (missing clock-out).
     MissingOut,
-    /// ▲ no resolved work schedule, whether or not time has been recorded.
+    /// ▲ no resolved work schedule, whether or not time has been recorded; ● for
+    /// reference on a day recorded as hours, which classify themselves.
     NoSchedule,
     /// ◆ any early or late worked time outside the schedule, with no approval.
     UnapprovedExcess,
@@ -46,6 +47,16 @@ impl Mark {
             Self::Late | Self::EarlyOut | Self::Away | Self::Absent => Tone::Info,
         }
     }
+
+    /// The tone on a day recorded as hours (`declared`) or not: hours classify themselves,
+    /// so a missing schedule does not block them.
+    #[must_use]
+    pub const fn tone_on(self, declared: bool) -> Tone {
+        match self {
+            Self::NoSchedule if declared => Tone::Info,
+            _ => self.tone(),
+        }
+    }
 }
 
 /// What was recorded for the day, as the marks need it.
@@ -57,6 +68,11 @@ pub enum Recorded {
     Absent,
     /// Field work · business trip: worked elsewhere, recognised as scheduled.
     Away,
+    /// Hours with no clock times; `holiday` when the plan or the typed word makes them
+    /// holiday work.
+    Declared {
+        holiday: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -89,6 +105,12 @@ pub fn marks(
         Recorded::Nothing if past && work_day => out.push(Mark::NoRecord),
         Recorded::ClockInOnly => out.push(Mark::MissingOut),
         Recorded::Absent if work_day => out.push(Mark::Absent),
+        // Hours have no clock times to be late, early or missing.
+        Recorded::Declared { holiday } if rec.excess_open > 0 => out.push(if holiday {
+            Mark::WorkOnRestDay
+        } else {
+            Mark::UnapprovedExcess
+        }),
         Recorded::Times if day == DayKind::NoSchedule => {}
         // Paid rest-day work still requires a recorded disposition.
         Recorded::Times if day != DayKind::Work && rec.excess_open > 0 => {
@@ -235,5 +257,41 @@ mod tests {
         );
         assert_eq!(Mark::NoRecord.tone(), Tone::Blocking);
         assert_eq!(Mark::WorkOnRestDay.tone(), Tone::Decision);
+    }
+
+    #[test]
+    fn declared_hours_are_never_late_early_or_missing_and_no_schedule_only_informs() {
+        let declared = |holiday| Recorded::Declared { holiday };
+        let short = rec(|r| {
+            r.recorded = 360;
+            r.away = 120;
+            r.late_in = 30;
+            r.early_out = 30;
+        });
+        assert!(marks(DayKind::Work, false, declared(false), &short, true, T).is_empty());
+        let over = rec(|r| r.excess_open = 120);
+        assert_eq!(
+            marks(DayKind::Work, false, declared(false), &over, true, T),
+            vec![Mark::UnapprovedExcess]
+        );
+        assert_eq!(
+            marks(DayKind::RestDay, false, declared(true), &over, true, T),
+            vec![Mark::WorkOnRestDay]
+        );
+        let unscheduled = marks(DayKind::NoSchedule, false, declared(true), &over, true, T);
+        assert_eq!(unscheduled, vec![Mark::NoSchedule, Mark::WorkOnRestDay]);
+        assert_eq!(Mark::NoSchedule.tone_on(true), Tone::Info);
+        assert_eq!(Mark::NoSchedule.tone_on(false), Tone::Blocking);
+        assert_eq!(Mark::UnapprovedExcess.tone_on(true), Tone::Decision);
+        assert!(
+            marks(
+                DayKind::NoSchedule,
+                false,
+                declared(false),
+                &Recognition::default(),
+                true,
+                T
+            ) == vec![Mark::NoSchedule]
+        );
     }
 }

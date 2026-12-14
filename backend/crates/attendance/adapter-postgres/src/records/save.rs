@@ -62,7 +62,7 @@ pub(crate) async fn write_batch(
     let writes: Vec<_> = judged
         .iter()
         .filter_map(|j| match &j.outcome {
-            Outcome::Write(kind, segments) => Some((j, *kind, segments)),
+            Outcome::Write(kind, segments, declared) => Some((j, *kind, segments, *declared)),
             _ => None,
         })
         .collect();
@@ -86,12 +86,16 @@ pub(crate) async fn write_batch(
     .bind(print)
     .execute(tx.as_mut())
     .await?;
-    for (j, kind, segments) in &writes {
+    for (j, kind, segments, declared) in &writes {
         let segments =
             serde_json::to_value(segments).map_err(|_| ScheduleStoreError::Corrupt("segments"))?;
+        let declared = declared
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|_| ScheduleStoreError::Corrupt("declared"))?;
         sqlx::query(
-            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by, declared) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(caller.org_id)
         .bind(batch)
@@ -102,6 +106,7 @@ pub(crate) async fn write_batch(
         .bind(supersede.map(|s| s.0).or(j.cell.base_entry_id))
         .bind(supersede.map(|s| s.1))
         .bind(caller.user_id)
+        .bind(declared)
         .execute(tx.as_mut())
         .await?;
     }
@@ -118,8 +123,8 @@ pub(crate) async fn write_batch(
     let id = supersede.map_or(batch, |s| s.0);
     let confirmed_long_spans: Vec<_> = writes
         .iter()
-        .filter(|(j, _, segments)| is_confirmed_long_span(j, segments))
-        .map(|(j, _, _)| {
+        .filter(|(j, _, segments, _)| is_confirmed_long_span(j, segments))
+        .map(|(j, _, _, _)| {
             json!({
                 "employee_id": j.cell.employee_id,
                 "work_date": j.cell.work_date.to_string(),
@@ -159,12 +164,13 @@ impl PgAttendanceStore {
     ) -> Result<SavePreview, ScheduleStoreError> {
         sized(&input.cells)?;
         let caller = caller.clone();
+        let hours = self.declared_hours;
         with_org_snapshot::<_, _, ScheduleStoreError>(
             &self.pool,
             OrgId::from_uuid(caller.org_id),
             move |tx| {
                 Box::pin(async move {
-                    let judged = judge(tx, &caller, input.cells, Judging::Preview).await?;
+                    let judged = judge(tx, &caller, input.cells, Judging::Preview, hours).await?;
                     let (ok, unchanged) = tally(&judged);
                     let (closes, opens) = deltas(&judged);
                     let refused = judged
@@ -200,6 +206,7 @@ impl PgAttendanceStore {
         check_evidence(&input.evidence)?;
         let print = fingerprint(&json!([input.cells, input.source, input.evidence]));
         let (caller, key) = (caller.clone(), key.to_owned());
+        let hours = self.declared_hours;
         with_audits::<_, _, ScheduleStoreError>(&self.pool, OrgId::from_uuid(caller.org_id), move |tx| {
             Box::pin(async move {
                 let key = claim_key(tx, &caller, &key).await?;
@@ -218,7 +225,7 @@ impl PgAttendanceStore {
                 // check and the insert see the same state; per person-month
                 // advisory locks if two HR workers ever queue behind each other.
                 sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
-                let judged = judge(tx, &caller, input.cells, Judging::Save).await?;
+                let judged = judge(tx, &caller, input.cells, Judging::Save, hours).await?;
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);
                 }

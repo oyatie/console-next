@@ -6,6 +6,7 @@ mod closed_month_db_guard;
 mod closed_month_order;
 mod conflict;
 mod decision_reads;
+mod declared;
 mod detail;
 mod edits;
 mod evidence;

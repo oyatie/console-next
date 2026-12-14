@@ -8,9 +8,10 @@ use console_attendance_application::records_read::{
 };
 use console_attendance_domain::records::{
     EntryKind, IntervalCategory, Mark, PlannedVsActual, RecognitionInterval, Thresholds, Tone,
-    compute_planned_vs_actual, evaluate_with_decisions, marks,
+    compute_planned_vs_actual, declared_planned_vs_actual, evaluate_declared,
+    evaluate_with_decisions, marks,
 };
-use console_attendance_domain::schedule::DayPlan;
+use console_attendance_domain::schedule::{DayPlan, Window};
 use time::Date;
 
 use crate::schedule::org::Person;
@@ -23,6 +24,8 @@ pub(crate) struct Evaluated {
     pub intervals: Vec<RecognitionInterval>,
     pub marks: Vec<Mark>,
     pub planned_vs_actual: PlannedVsActual,
+    /// Recorded as hours without clock times.
+    pub declared: bool,
 }
 
 pub(crate) fn evaluate_day(
@@ -42,23 +45,43 @@ pub(crate) fn evaluate_day(
     };
     let empty = Default::default();
     let decisions = records.decisions.get(&(p.id, date)).unwrap_or(&empty);
-    let (recorded, mut rec) = evaluate_with_decisions(
-        &plan,
-        kind,
-        segments,
-        &decisions.prior,
-        &decisions.post,
-        &decisions.not_work,
-    );
-    rec.over_cap = decisions.over_cap.iter().any(|w| {
-        rec.intervals.iter().any(|i| {
-            matches!(
-                i.category,
-                IntervalCategory::Overtime | IntervalCategory::Holiday
-            ) && i.start < w.end
-                && w.start < i.end
+    let declared = entry
+        .filter(|e| e.kind == EntryKind::Declared)
+        .and_then(|e| e.declared);
+    let (recorded, mut rec) = match declared {
+        // Hours have no clock times to place a window on: approvals count in minutes.
+        Some(d) => {
+            let minutes =
+                |ws: &[Window]| ws.iter().map(|w| u32::from(w.end - w.start)).sum::<u32>();
+            evaluate_declared(
+                &plan,
+                d,
+                minutes(&decisions.prior),
+                minutes(&decisions.post) + decisions.post_minutes,
+            )
+        }
+        None => evaluate_with_decisions(
+            &plan,
+            kind,
+            segments,
+            &decisions.prior,
+            &decisions.post,
+            &decisions.not_work,
+        ),
+    };
+    rec.over_cap = if declared.is_some() {
+        !decisions.over_cap.is_empty() && rec.approved > 0
+    } else {
+        decisions.over_cap.iter().any(|w| {
+            rec.intervals.iter().any(|i| {
+                matches!(
+                    i.category,
+                    IntervalCategory::Overtime | IntervalCategory::Holiday
+                ) && i.start < w.end
+                    && w.start < i.end
+            })
         })
-    });
+    };
     // A shortfall is judged only after the KST work date has ended.
     if date >= today {
         rec.late_in = 0;
@@ -74,13 +97,17 @@ pub(crate) fn evaluate_day(
         thresholds,
     );
     let intervals = std::mem::take(&mut rec.intervals);
-    let planned_vs_actual = compute_planned_vs_actual(&plan, &rec, &intervals);
+    let planned_vs_actual = match declared {
+        Some(d) => declared_planned_vs_actual(&plan, d),
+        None => compute_planned_vs_actual(&plan, &rec, &intervals),
+    };
     Evaluated {
         plan,
         recognition: rec.into(),
         intervals,
         marks,
         planned_vs_actual,
+        declared: declared.is_some(),
     }
 }
 
@@ -131,6 +158,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         entry_id: entry.map(|x| x.id),
         entry_kind: live.map(|x| x.kind),
         segments: live.map(|x| x.segments.clone()).unwrap_or_default(),
+        declared: live.and_then(|x| x.declared),
         source: live.map(|x| x.source.clone()),
         recognised: r.recognised,
         unrecognised: r.excess_open,
@@ -139,9 +167,10 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
     }
 }
 
-pub(crate) fn count(counts: &mut MarkCounts, marks: &[Mark]) {
+/// `declared`: the day is recorded as hours, where a missing schedule only informs.
+pub(crate) fn count(counts: &mut MarkCounts, marks: &[Mark], declared: bool) {
     for m in marks {
-        match m.tone() {
+        match m.tone_on(declared) {
             Tone::Blocking => counts.blocking += 1,
             Tone::Decision => counts.decision += 1,
             Tone::Info => counts.info += 1,
@@ -163,7 +192,7 @@ pub(crate) fn add(t: &mut GridTotals, e: &Evaluated) {
     t.holiday_minutes += pva.holiday_minutes;
     t.variance_minutes = t.variance_minutes.saturating_add(pva.variance_minutes);
     for m in &e.marks {
-        match m.tone() {
+        match m.tone_on(e.declared) {
             Tone::Blocking => t.blocking += 1,
             Tone::Decision => t.decision += 1,
             Tone::Info => {}

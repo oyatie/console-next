@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::CellInput;
 use console_attendance_application::records_read::{CellPreview, Conflict, EntryRead, MarkCounts};
-use console_attendance_domain::records::{EntryKind, resolve_value};
+use console_attendance_domain::records::{Declared, EntryKind, resolve_value};
 use console_attendance_domain::schedule::Window;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -22,7 +22,7 @@ use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes, lock_months};
 
 pub(crate) enum Outcome {
-    Write(EntryKind, Vec<Window>),
+    Write(EntryKind, Vec<Window>, Option<Declared>),
     Unchanged,
     Refused(&'static str),
     Conflict(Option<EntryRead>),
@@ -49,6 +49,7 @@ pub(crate) async fn judge(
     caller: &CallerScope,
     cells: Vec<CellInput>,
     mode: Judging,
+    hours: bool,
 ) -> Result<Vec<Judged>, ScheduleStoreError> {
     let void = mode == Judging::Void;
     let today = today_kst();
@@ -108,7 +109,7 @@ pub(crate) async fn judge(
                 let refs = u.layers_for(p);
                 let (_, plan) = u.day(p, &refs, date);
                 let resolved = if void {
-                    Ok((EntryKind::Void, Vec::new()))
+                    Ok((EntryKind::Void, Vec::new(), None))
                 } else {
                     resolve_value(
                         &cell.value,
@@ -116,21 +117,25 @@ pub(crate) async fn judge(
                         date > today,
                         threshold,
                         cell.long_span_confirmed,
+                        hours,
                     )
                 };
                 match resolved {
                     Err(r) => refused(r.code()),
-                    Ok((kind, segments))
-                        if now.is_some_and(|e| e.kind == kind && e.segments == segments) =>
+                    Ok((kind, segments, declared))
+                        if now.is_some_and(|e| {
+                            e.kind == kind && e.segments == segments && e.declared == declared
+                        }) =>
                     {
                         (Outcome::Unchanged, None)
                     }
-                    Ok((kind, segments)) => {
+                    Ok((kind, segments, declared)) => {
                         let draft = EntryRead {
                             id: Uuid::nil(),
                             batch_id: Uuid::nil(),
                             kind,
                             segments: segments.clone(),
+                            declared,
                             source: String::new(),
                             evidence_kind: String::new(),
                             reason: None,
@@ -148,7 +153,7 @@ pub(crate) async fn judge(
                             today,
                             settings.for_entity(p.legal_entity_id)?,
                         );
-                        (Outcome::Write(kind, segments), Some((e, draft)))
+                        (Outcome::Write(kind, segments, declared), Some((e, draft)))
                     }
                 }
             }
@@ -168,6 +173,7 @@ pub(crate) async fn judge(
                     settings.for_entity(p.legal_entity_id)?,
                 )
                 .marks,
+                now.is_some_and(|e| e.kind == EntryKind::Declared),
             );
         }
         let (status, code) = match &outcome {
@@ -177,7 +183,7 @@ pub(crate) async fn judge(
             Outcome::Conflict(_) => ("CONFLICT", Some(codes::ENTRY_CONFLICT)),
         };
         let after = after.map(|(e, draft)| {
-            count(&mut after_counts, &e.marks);
+            count(&mut after_counts, &e.marks, e.declared);
             day_read(date, e, Some(draft))
         });
         if !matches!(outcome, Outcome::Write(..)) {

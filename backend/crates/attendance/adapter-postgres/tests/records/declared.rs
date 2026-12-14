@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Hours without clock times: written only once released, stored as typed, classified by
+//! the day's plan on every read, never with invented clock times.
+
+use console_attendance_application::records::PreviewInput;
+use console_attendance_domain::records::{Declared, EntryKind, Mark};
+use serde_json::json;
+use sqlx::PgPool;
+use time::macros::date;
+
+use super::save::{cell, save, scheduled};
+use super::support::{TestReads, key};
+
+const TUE: time::Date = date!(2026 - 10 - 06);
+const SAT: time::Date = date!(2026 - 10 - 10);
+
+fn hours(work: u16, overtime: u16, holiday: u16, night: u16) -> Declared {
+    Declared {
+        work,
+        overtime,
+        holiday,
+        night,
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn hours_are_refused_as_before_until_released(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let preview = w
+        .store
+        .preview_entries(
+            &w.hr(),
+            PreviewInput {
+                cells: vec![cell(&w, 0, TUE, "8h+2"), cell(&w, 1, TUE, "8")],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(preview.cells[0].code, Some("overtime_typed"));
+    assert_eq!(preview.cells[1].code, Some("hours_without_times"));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn hours_are_stored_as_typed_and_the_plan_classifies_them(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let store = w.store.clone().with_declared_hours(true);
+    let preview = store
+        .preview_entries(
+            &w.hr(),
+            PreviewInput {
+                cells: vec![cell(&w, 0, TUE, "8 휴일"), cell(&w, 0, SAT, "+2")],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.cells.iter().map(|c| c.code).collect::<Vec<_>>(),
+        vec![Some("declared_contradicts_plan"), Some("no_shift_to_copy")]
+    );
+    // Person 2 works at Seoul, which has no work schedule.
+    let (receipt, _) = store
+        .save_entries(
+            &w.hr(),
+            &key(),
+            save(vec![
+                cell(&w, 0, TUE, "8h + 2h 연장 야간 1h"),
+                cell(&w, 1, TUE, "+30m"),
+                cell(&w, 2, TUE, "10h"),
+                cell(&w, 0, SAT, "5 휴일근무"),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(receipt.saved, 4);
+    let stored: Vec<(String, serde_json::Value, Option<serde_json::Value>)> = sqlx::query_as(
+        "SELECT kind, segments, declared FROM attendance_entries WHERE employee_id = $1 ORDER BY work_date",
+    )
+    .bind(w.people[0])
+    .fetch_all(&w.owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored,
+        vec![
+            (
+                "DECLARED".into(),
+                json!([]),
+                Some(json!({"work": 480, "overtime": 120, "holiday": 0, "night": 60}))
+            ),
+            (
+                "DECLARED".into(),
+                json!([]),
+                Some(json!({"work": 0, "overtime": 0, "holiday": 300, "night": 0}))
+            ),
+        ]
+    );
+
+    let month = store
+        .person_month(&w.hr(), w.people[0], "2026-10".into())
+        .await
+        .unwrap();
+    let day = month.days.iter().find(|d| d.date == TUE).unwrap();
+    let entry = day.entry.as_ref().unwrap();
+    assert_eq!(
+        (entry.kind, entry.declared, entry.segments.len()),
+        (EntryKind::Declared, Some(hours(480, 120, 0, 60)), 0)
+    );
+    let r = day.recognition;
+    assert_eq!(
+        (r.recorded, r.regular, r.outside_scheduled, r.excess_open),
+        (600, 480, 120, 120)
+    );
+    assert!(day.intervals.is_empty(), "no clock times are invented");
+    assert_eq!(day.marks, vec![Mark::UnapprovedExcess]);
+    let pva = day.planned_vs_actual.as_ref().unwrap();
+    assert_eq!(
+        (pva.overtime_minutes, pva.night_minutes, pva.holiday_minutes),
+        (120, 60, 0)
+    );
+    let sat = month.days.iter().find(|d| d.date == SAT).unwrap();
+    assert_eq!(sat.marks, vec![Mark::WorkOnRestDay]);
+    assert_eq!(sat.planned_vs_actual.as_ref().unwrap().holiday_minutes, 300);
+
+    // `+30m` alone is the planned 8 hours and half an hour more.
+    let other = store
+        .person_month(&w.hr(), w.people[1], "2026-10".into())
+        .await
+        .unwrap();
+    let day = other.days.iter().find(|d| d.date == TUE).unwrap();
+    assert_eq!(
+        day.entry.as_ref().unwrap().declared,
+        Some(hours(480, 30, 0, 0))
+    );
+
+    // No schedule: 8 hours are regular, the rest is overtime, and the missing schedule
+    // only informs.
+    let grid = store
+        .month_grid(
+            &w.hr(),
+            console_attendance_adapter_postgres::GridQuery {
+                month: "2026-10".into(),
+                limit: 100,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let seoul = grid
+        .rows
+        .iter()
+        .find(|r| r.employee_id == w.people[2])
+        .unwrap();
+    let tue = seoul.cells.iter().find(|c| c.date == TUE).unwrap();
+    assert_eq!(tue.declared, Some(hours(600, 0, 0, 0)));
+    assert_eq!(tue.marks, vec![Mark::NoSchedule, Mark::UnapprovedExcess]);
+    assert_eq!((tue.recognised, tue.unrecognised), (600, 120));
+    let unrecorded = seoul
+        .cells
+        .iter()
+        .filter(|c| c.date != TUE && c.marks.contains(&Mark::NoSchedule))
+        .count();
+    assert_eq!(
+        seoul.totals.blocking,
+        i64::try_from(unrecorded).unwrap(),
+        "the declared day's missing schedule is not blocking"
+    );
+
+    // The same value again changes nothing.
+    let mut again = cell(&w, 2, TUE, "10h");
+    again.base_entry_id = tue.entry_id;
+    let preview = store
+        .preview_entries(&w.hr(), PreviewInput { cells: vec![again] })
+        .await
+        .unwrap();
+    assert_eq!(preview.unchanged, 1);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_database_keeps_declared_hours_to_their_shape(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let store = w.store.clone().with_declared_hours(true);
+    store
+        .save_entries(&w.hr(), &key(), save(vec![cell(&w, 0, TUE, "8")]))
+        .await
+        .unwrap();
+    for (kind, segments, declared) in [
+        ("DECLARED", json!([]), None),
+        (
+            "TIMES",
+            json!([{"start": 540, "end": 1080}]),
+            Some(json!({"work": 1, "overtime": 0, "holiday": 0, "night": 0})),
+        ),
+        (
+            "DECLARED",
+            json!([]),
+            Some(json!({"work": 240, "overtime": 0, "holiday": 240, "night": 0})),
+        ),
+        (
+            "DECLARED",
+            json!([]),
+            Some(json!({"work": 1440, "overtime": 1, "holiday": 0, "night": 0})),
+        ),
+        (
+            "DECLARED",
+            json!([]),
+            Some(json!({"work": 60, "overtime": 0, "holiday": 0, "night": 61})),
+        ),
+        (
+            "DECLARED",
+            json!([]),
+            Some(json!({"work": 0, "overtime": 0, "holiday": 0, "night": 0})),
+        ),
+        (
+            "DECLARED",
+            json!([]),
+            Some(json!({"work": 60.5, "overtime": 0, "holiday": 0, "night": 0})),
+        ),
+        (
+            "DECLARED",
+            json!([]),
+            Some(json!({"work": 60, "overtime": 0, "holiday": 0})),
+        ),
+        (
+            "DECLARED",
+            json!([]),
+            Some(json!({"work": 60, "overtime": 0, "holiday": 0, "night": 0, "extra": 1})),
+        ),
+    ] {
+        let err = sqlx::query(
+            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, declared, created_by) \
+             SELECT org_id, batch_id, employee_id, work_date + 30, $1, $2, $3, created_by FROM attendance_entries LIMIT 1",
+        )
+        .bind(kind)
+        .bind(&segments)
+        .bind(&declared)
+        .execute(&w.owner)
+        .await
+        .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("attendance_entries_declared_check"),
+            "{kind} {declared:?}: {err}"
+        );
+    }
+}

@@ -22,6 +22,8 @@ pub(crate) struct DayDecisions {
     pub not_work_sources: Vec<(OvertimeEvidenceKind, Uuid, Window)>,
     pub over_cap: Vec<Window>,
     pub approved_sources: Vec<(OvertimeEvidenceKind, Uuid, Window, bool)>,
+    /// After-the-fact approvals in minutes, of the current declared entry.
+    pub post_minutes: u32,
 }
 
 pub(crate) struct DayRecords {

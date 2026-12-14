@@ -188,7 +188,7 @@ impl PgAttendanceStore {
                             today,
                             settings.for_entity(p.legal_entity_id)?,
                         );
-                        count(&mut marks, &e.marks);
+                        count(&mut marks, &e.marks, e.declared);
                         for mark in &e.marks {
                             issues
                                 .entry(*mark)
@@ -229,7 +229,14 @@ impl PgAttendanceStore {
                             });
                         g.people += 1;
                         g.no_schedule += i64::from(row.day.plan.kind == DayKind::NoSchedule);
-                        count(&mut g.marks, &row.day.marks);
+                        count(
+                            &mut g.marks,
+                            &row.day.marks,
+                            row.day
+                                .entry
+                                .as_ref()
+                                .is_some_and(|e| e.kind == EntryKind::Declared),
+                        );
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
                         if row.day.marks.is_empty() {
                             g.normal += 1;

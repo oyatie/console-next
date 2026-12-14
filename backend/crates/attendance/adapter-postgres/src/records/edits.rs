@@ -69,6 +69,7 @@ impl PgAttendanceStore {
         }
         let print = fingerprint(&intent);
         let (caller, key) = (caller.clone(), key.to_owned());
+        let hours = self.declared_hours;
         with_audits::<_, _, ScheduleStoreError>(&self.pool, OrgId::from_uuid(caller.org_id), move |tx| {
             Box::pin(async move {
                 let key = claim_key(tx, &caller, &key).await?;
@@ -86,7 +87,7 @@ impl PgAttendanceStore {
                 sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
                 let (employee, date) = current_entry(tx, id).await?;
                 let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id) };
-                let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }).await?;
+                let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }, hours).await?;
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);
                 }

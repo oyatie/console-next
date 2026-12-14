@@ -2,7 +2,9 @@
 //! one person's month (A7), the save preview and receipt.
 
 use console_attendance_domain::close::MonthState;
-use console_attendance_domain::records::{EntryKind, Mark, Recognition, RecognitionInterval};
+use console_attendance_domain::records::{
+    Declared, EntryKind, Mark, Recognition, RecognitionInterval,
+};
 use console_attendance_domain::schedule::{DayKind, Window};
 use serde::Serialize;
 use time::{Date, OffsetDateTime};
@@ -28,6 +30,9 @@ pub struct EntryRead {
     pub batch_id: Uuid,
     pub kind: EntryKind,
     pub segments: Vec<Window>,
+    /// Hours recorded without clock times, as typed (`kind` DECLARED only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declared: Option<Declared>,
     pub source: String,
     pub evidence_kind: String,
     pub reason: Option<String>,
@@ -192,6 +197,8 @@ pub struct GridCell {
     pub entry_kind: Option<EntryKind>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub segments: Vec<Window>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declared: Option<Declared>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub recognised: u32,

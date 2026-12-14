@@ -142,6 +142,7 @@
     "AttendanceDayBoard",
     "AttendanceDayKind",
     "AttendanceDaySpec",
+    "AttendanceDeclaredHours",
     "AttendanceEntry",
     "AttendanceEntryConflictBody",
     "AttendanceEntryKind",

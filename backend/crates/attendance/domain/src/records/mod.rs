@@ -1,13 +1,18 @@
 //! Attendance records (ATT S2): the entry grammar, the recognition rule and the marks
 //! of a person-day. Pure: callers pass the plan, the entry and `today`.
 
+mod declared;
 mod grammar;
 mod marks;
 mod planned_vs_actual;
 mod recognise;
 mod recognition_interval;
 
-pub use grammar::{Entry, ParseRefusal, parse};
+pub use declared::{
+    DAY_MINUTES, Declared, Split, UNSCHEDULED_REGULAR_MINUTES, declared_planned_vs_actual,
+    evaluate_declared, split,
+};
+pub use grammar::{Entry, Hours, ParseRefusal, parse, without_hours};
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
 pub use recognise::{
@@ -28,6 +33,8 @@ pub enum EntryKind {
     Absent,
     OutsideWork,
     BusinessTrip,
+    /// Hours with no clock times (`8h`, `8h+2`).
+    Declared,
     Void,
 }
 
@@ -40,6 +47,7 @@ impl EntryKind {
             Self::Absent => "ABSENT",
             Self::OutsideWork => "OUTSIDE_WORK",
             Self::BusinessTrip => "BUSINESS_TRIP",
+            Self::Declared => "DECLARED",
             Self::Void => "VOID",
         }
     }
@@ -51,6 +59,7 @@ impl EntryKind {
             Self::Absent,
             Self::OutsideWork,
             Self::BusinessTrip,
+            Self::Declared,
             Self::Void,
         ]
         .into_iter()
@@ -78,6 +87,9 @@ pub enum CellRefusal {
     /// is not an attendance record and the leave
     /// domain is not in this build.
     LeaveNotStored,
+    /// The Korean holiday word ("hyuil") on a day the plan has as a work day: the plan
+    /// decides holiday work.
+    DeclaredContradictsPlan,
 }
 
 impl CellRefusal {
@@ -91,13 +103,19 @@ impl CellRefusal {
             Self::AlreadyDayOff => "already_day_off",
             Self::ClockOutOnlyNotStored => "clock_out_only_not_stored",
             Self::LeaveNotStored => "leave_not_stored",
+            Self::DeclaredContradictsPlan => "declared_contradicts_plan",
         }
     }
 }
 
-/// The entry a typed value stores: its kind and segments (minutes). The plan
-/// decides what the grammar cannot: `22-07` on a shift that crosses midnight,
-/// a shift code against the planned slot, the day-off mark ("hyu") against a planned workday.
+/// What a typed value stores: its kind, segments (minutes) and declared hours.
+pub type Resolved = (EntryKind, Vec<Window>, Option<Declared>);
+
+/// The entry a typed value stores. The plan decides what the grammar cannot: `22-07` on
+/// a shift that crosses midnight, a shift code against the planned slot, the day-off mark
+/// ("hyu") against a planned workday, `+2` on top of the planned shift, the holiday word
+/// against a planned work day. `hours`: hours entry is released; without it hours are
+/// refused as before.
 ///
 /// # Errors
 /// The grammar's refusal, `=` with nothing to copy, a future record, a value
@@ -108,7 +126,8 @@ pub fn resolve_value(
     future: bool,
     long_span_minutes: u32,
     confirmed: bool,
-) -> Result<(EntryKind, Vec<Window>), CellRefusal> {
+    hours: bool,
+) -> Result<Resolved, CellRefusal> {
     let shift = plan
         .shift
         .as_ref()
@@ -118,7 +137,7 @@ pub fn resolve_value(
         if future {
             Err(CellRefusal::FutureDate)
         } else {
-            Ok((kind, segments))
+            Ok((kind, segments, None))
         }
     };
     let as_scheduled = || match shift {
@@ -129,6 +148,7 @@ pub fn resolve_value(
                 start: s.start,
                 end: s.end,
             }],
+            None,
         )),
         None => Err(CellRefusal::NoShiftToCopy),
     };
@@ -137,6 +157,11 @@ pub fn resolve_value(
     }
     let value = grammar::normalise(raw);
     let parsed = grammar::parse_with_overnight(raw, long_span_minutes, confirmed, overnight);
+    let parsed = if hours {
+        parsed
+    } else {
+        grammar::without_hours(raw, parsed)
+    };
     // Attendance words keep their meaning even when a tenant uses one as a slot code.
     if matches!(parsed, Ok(Entry::Shift(_)) | Err(ParseRefusal::Unreadable))
         && plan
@@ -179,8 +204,27 @@ pub fn resolve_value(
         Entry::ClockOutOnly(_) => Err(CellRefusal::ClockOutOnlyNotStored),
         Entry::Leave(_) => Err(CellRefusal::LeaveNotStored),
         Entry::Absent => record(EntryKind::Absent, vec![]),
-        Entry::OutsideWork => Ok((EntryKind::OutsideWork, vec![])),
-        Entry::BusinessTrip => Ok((EntryKind::BusinessTrip, vec![])),
+        Entry::OutsideWork => Ok((EntryKind::OutsideWork, vec![], None)),
+        Entry::BusinessTrip => Ok((EntryKind::BusinessTrip, vec![], None)),
+        Entry::Hours(_) if future => Err(CellRefusal::FutureDate),
+        Entry::Hours(h) if h.holiday && plan.kind == DayKind::Work => {
+            Err(CellRefusal::DeclaredContradictsPlan)
+        }
+        Entry::Hours(h) => {
+            let work = match (h.work, shift) {
+                (Some(work), _) => work,
+                (None, Some(s)) => s.minutes(),
+                (None, None) => return Err(CellRefusal::NoShiftToCopy),
+            };
+            let declared = Declared::of(h, work);
+            if declared.total() > DAY_MINUTES {
+                return Err(CellRefusal::Parse(ParseRefusal::HoursOverDay));
+            }
+            if !declared.is_valid() {
+                return Err(CellRefusal::Parse(ParseRefusal::NightExceedsHours));
+            }
+            Ok((EntryKind::Declared, vec![], Some(declared)))
+        }
     }
 }
 
@@ -199,6 +243,8 @@ pub fn evaluate(
 }
 
 /// Evaluate only the portions of a decision covered by the current recorded entry.
+/// Declared hours carry no segments: `evaluate_declared` reads them, here they record
+/// nothing.
 #[must_use]
 pub fn evaluate_with_decisions(
     plan: &DayPlan,
@@ -214,7 +260,7 @@ pub fn evaluate_with_decisions(
         .as_ref()
         .filter(|_| regular_day || plan.holiday_work);
     match kind {
-        None | Some(EntryKind::Void) => (
+        None | Some(EntryKind::Void | EntryKind::Declared) => (
             Recorded::Nothing,
             recognise(&[], shift, plan.kind, prior, post, not_work),
         ),
@@ -285,64 +331,72 @@ mod value_tests {
     #[test]
     fn confirmation_never_bypasses_future_date_or_missing_schedule_guards() {
         assert_eq!(
-            resolve_value("5-23", &plan(), true, 960, true),
+            resolve_value("5-23", &plan(), true, 960, true, true),
             Err(CellRefusal::FutureDate)
         );
         assert_eq!(CellRefusal::FutureDate.code(), "future_date");
         assert_eq!(
-            resolve_value("5-23", &plan(), false, 960, false)
+            resolve_value("5-23", &plan(), false, 960, false, true)
                 .unwrap_err()
                 .code(),
             "span_too_long"
         );
         assert_eq!(
-            resolve_value("5-23", &plan(), false, 960, true).unwrap().0,
+            resolve_value("5-23", &plan(), false, 960, true, true)
+                .unwrap()
+                .0,
             EntryKind::Times
         );
         assert_eq!(
-            resolve_value("o", &plan(), true, 960, false).unwrap().0,
+            resolve_value("o", &plan(), true, 960, false, true)
+                .unwrap()
+                .0,
             EntryKind::OutsideWork
         );
         assert_eq!(
-            resolve_value("출장", &plan(), true, 960, false).unwrap().0,
+            resolve_value("출장", &plan(), true, 960, false, true)
+                .unwrap()
+                .0,
             EntryKind::BusinessTrip
         );
         assert_eq!(
-            resolve_value("x", &plan(), false, 960, false).unwrap(),
-            (EntryKind::Absent, vec![])
+            resolve_value("x", &plan(), false, 960, false, true).unwrap(),
+            (EntryKind::Absent, vec![], None)
         );
         assert_eq!(
-            resolve_value("7:52-", &plan(), false, 960, false).unwrap(),
+            resolve_value("7:52-", &plan(), false, 960, false, true).unwrap(),
             (
                 EntryKind::ClockInOnly,
                 vec![Window {
                     start: 472,
                     end: 473
-                }]
+                }],
+                None
             )
         );
         assert_eq!(
-            resolve_value("=", &plan(), false, 960, false).unwrap(),
+            resolve_value("=", &plan(), false, 960, false, true).unwrap(),
             (
                 EntryKind::Times,
                 vec![Window {
                     start: 540,
                     end: 1080
-                }]
+                }],
+                None
             )
         );
         let mut rest = plan();
         rest.kind = DayKind::RestDay;
         assert_eq!(
-            resolve_value("=", &rest, false, 960, true),
+            resolve_value("=", &rest, false, 960, true, true),
             Err(CellRefusal::NoShiftToCopy)
         );
         assert_eq!(CellRefusal::NoShiftToCopy.code(), "no_shift_to_copy");
         rest.holiday_work = true;
-        assert!(resolve_value("=", &rest, false, 960, true).is_ok());
+        assert!(resolve_value("=", &rest, false, 960, true, true).is_ok());
         rest.shift = None;
         assert_eq!(
-            resolve_value("=", &rest, false, 960, true),
+            resolve_value("=", &rest, false, 960, true, true),
             Err(CellRefusal::NoShiftToCopy)
         );
     }
@@ -362,8 +416,8 @@ mod value_tests {
     }
 
     fn refusal(raw: &str, plan: &DayPlan, future: bool) -> &'static str {
-        resolve_value(raw, plan, future, 960, false)
-            .map_or_else(|r| r.code(), |(kind, _)| kind.as_str())
+        resolve_value(raw, plan, future, 960, false, true)
+            .map_or_else(|r| r.code(), |(kind, _, _)| kind.as_str())
     }
 
     #[test]
@@ -371,13 +425,14 @@ mod value_tests {
         for (code, raw) in [("A", " a "), ("G1", "Ｇ１"), ("오전", "오전"), ("Ä", "ä")] {
             let work = slot(code, DayKind::Work, Some((540, 1080)));
             assert_eq!(
-                resolve_value(raw, &work, false, 960, false),
+                resolve_value(raw, &work, false, 960, false, true),
                 Ok((
                     EntryKind::Times,
                     vec![Window {
                         start: 540,
                         end: 1080
-                    }]
+                    }],
+                    None
                 ))
             );
             assert_eq!(refusal(raw, &work, true), "future_date");
@@ -429,13 +484,13 @@ mod value_tests {
         let off = slot("비", DayKind::RestDay, None);
         let window = |start, end| vec![Window { start, end }];
         assert_eq!(
-            resolve_value("22-07", &night, false, 960, false),
-            Ok((EntryKind::Times, window(1320, 1860)))
+            resolve_value("22-07", &night, false, 960, false, true),
+            Ok((EntryKind::Times, window(1320, 1860), None))
         );
         assert_eq!(refusal("22-07", &day, false), "overnight_without_marker");
         assert_eq!(
-            resolve_value("n", &night, false, 960, false),
-            Ok((EntryKind::Times, window(1320, 1860)))
+            resolve_value("n", &night, false, 960, false, true),
+            Ok((EntryKind::Times, window(1320, 1860), None))
         );
         assert_eq!(refusal("N", &night, true), "future_date");
         assert_eq!(refusal("D", &night, false), "schedule_change_needed");
@@ -460,6 +515,88 @@ mod value_tests {
         assert_eq!(refusal("재택", &day, false), "activity_not_stored");
         assert_eq!(refusal("지각", &day, false), "status_is_derived");
     }
+
+    #[test]
+    fn hours_resolve_against_the_plan_without_inventing_clock_times() {
+        let day = plan();
+        let declared =
+            |raw: &str, plan: &DayPlan| resolve_value(raw, plan, false, 960, false, true);
+        let hours = |work, overtime, holiday, night| Declared {
+            work,
+            overtime,
+            holiday,
+            night,
+        };
+        assert_eq!(
+            declared("8h+2", &day),
+            Ok((EntryKind::Declared, vec![], Some(hours(480, 120, 0, 0))))
+        );
+        // `+2` alone is the planned shift's work minutes plus the overtime.
+        assert_eq!(declared("+2", &day).unwrap().2, Some(hours(540, 120, 0, 0)));
+        let mut lunch = plan();
+        lunch.shift.as_mut().unwrap().breaks = vec![Window {
+            start: 720,
+            end: 780,
+        }];
+        assert_eq!(
+            declared("+2", &lunch).unwrap().2,
+            Some(hours(480, 120, 0, 0))
+        );
+        assert_eq!(
+            refusal("+2", &DayPlan::unscheduled(None), false),
+            "no_shift_to_copy"
+        );
+        let off = slot("비", DayKind::RestDay, None);
+        assert_eq!(refusal("+2", &off, false), "no_shift_to_copy");
+        assert_eq!(
+            declared("8 휴일", &off).unwrap().2,
+            Some(hours(0, 0, 480, 0))
+        );
+        assert_eq!(declared("8", &off).unwrap().2, Some(hours(480, 0, 0, 0)));
+        assert_eq!(refusal("8 휴일", &day, false), "declared_contradicts_plan");
+        assert_eq!(
+            CellRefusal::DeclaredContradictsPlan.code(),
+            "declared_contradicts_plan"
+        );
+        assert_eq!(refusal("8h", &day, true), "future_date");
+        let none = DayPlan::unscheduled(None);
+        assert_eq!(
+            declared("10h 야간 2h", &none).unwrap().2,
+            Some(hours(600, 0, 0, 120))
+        );
+        let mut long = plan();
+        long.shift = Some(Shift {
+            start: 0,
+            end: 1380,
+            breaks: vec![],
+        });
+        assert_eq!(refusal("+2", &long, false), "hours_over_day");
+        let night = slot("N", DayKind::Work, Some((1320, 1860)));
+        assert_eq!(
+            declared("+1 야간 9", &night).unwrap().2,
+            Some(hours(540, 60, 0, 540))
+        );
+        assert_eq!(refusal("+1 야간 11", &night, false), "night_exceeds_hours");
+    }
+
+    #[test]
+    fn before_hours_are_released_the_cell_refuses_them_as_it_did() {
+        let day = plan();
+        for (raw, code) in [
+            ("8", "hours_without_times"),
+            ("+2", "overtime_typed"),
+            ("8 휴일", "hours_without_times"),
+        ] {
+            assert_eq!(
+                resolve_value(raw, &day, false, 960, false, false)
+                    .unwrap_err()
+                    .code(),
+                code,
+                "{raw}"
+            );
+        }
+        assert!(resolve_value("9-18", &day, false, 960, false, false).is_ok());
+    }
 }
 
 #[cfg(test)]
@@ -474,6 +611,7 @@ mod kind_tests {
             (EntryKind::Absent, "ABSENT"),
             (EntryKind::OutsideWork, "OUTSIDE_WORK"),
             (EntryKind::BusinessTrip, "BUSINESS_TRIP"),
+            (EntryKind::Declared, "DECLARED"),
             (EntryKind::Void, "VOID"),
         ] {
             assert_eq!(kind.as_str(), code);
@@ -507,6 +645,7 @@ mod kind_tests {
         for kind in [
             None,
             Some(EntryKind::Void),
+            Some(EntryKind::Declared),
             Some(EntryKind::Absent),
             Some(EntryKind::ClockInOnly),
         ] {

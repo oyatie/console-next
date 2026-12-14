@@ -16,11 +16,16 @@
 //!     syllables ("ju", "ya", "bi", "dang") or S1 (shift codes) · the Korean words for
 //!     annual leave, half-day and sick leave ("yeoncha", "ban", "byeongga") … (leave):
 //!   read here, resolved against the day's plan by `resolve_value`.
-//! Refused: +2, 18+2 or the Korean overtime word with 2 ("yeonjang") (record overtime
-//! using clock times), the Korean late-arrival and early-leave words ("jigak", "jotoe")
-//! (derived), 8 or 8:00 alone (hours, not times), 0.375 (an Excel fraction), the Korean
-//! syllable "chul" (clock-in or business trip?), unconfirmed policy-long spans, 22-6
-//! without + off a night plan.
+//!   Hours with no clock times: 8 · 8.5 · 8:30 (no dash) · 8h · 8h30m · 8 with the Korean
+//!     hours and minutes words ("sigan", "bun"); overtime 8+2 · 8h+2h · 8h then the Korean
+//!     overtime word ("yeonjang") and 2h · +2 alone (the schedule plus 2h); the Korean
+//!     holiday words ("hyuil", "hyuil geunmu"); the Korean night word ("yagan") and 2h, a
+//!     share of the hours already typed.
+//! Refused: 9-18+2 (overtime on clock times: record the times), the Korean late-arrival
+//! and early-leave words ("jigak", "jotoe") (derived), 9 with the Korean hour suffix or
+//! 0900 alone (a clock time with no end), more than 24 hours, a night share above the
+//! hours, 0.375 (an Excel fraction), the Korean syllable "chul" (clock-in or business
+//! trip?), unconfirmed policy-long spans, 22-6 without + off a night plan.
 
 use crate::schedule::Window;
 use unicode_normalization::UnicodeNormalization;
@@ -44,11 +49,23 @@ pub enum Entry {
     /// The Korean words for annual leave, half-day and sick leave ("yeoncha", "ban",
     /// "byeongga") …: a leave word as typed; the tenant's leave types resolve it.
     Leave(String),
+    /// `8h` · `8+2` · `+2` · `8h` with the Korean holiday word: hours worked, no clock times.
+    Hours(Hours),
+}
+
+/// Hours typed without clock times, in minutes. Night is a share of the hours, not more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hours {
+    /// `None`: as scheduled (`+2` alone), which only the day's plan can fill in.
+    pub work: Option<u16>,
+    pub overtime: u16,
+    pub holiday: bool,
+    pub night: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseRefusal {
-    /// `+2`: record overtime with clock-in and clock-out times.
+    /// `9-18+2`: overtime on clock times; record the clock times instead.
     OvertimeTyped,
     /// Not a time or a code; the console boxes the wrong character.
     Unreadable,
@@ -61,8 +78,15 @@ pub enum ParseRefusal {
     /// The Korean words for late arrival and early leave ("jigak", "jotoe"): derived from
     /// the times and the schedule, never typed.
     StatusIsDerived,
-    /// `8` · `8:00` alone: hours worked or a clock time.
+    /// Hours where clock times are required: what a value typed as hours answers while
+    /// hours entry is not released.
     HoursWithoutTimes,
+    /// `0900` · 9 with the Korean hour suffix ("si") alone: a clock time with no end.
+    ClockWithoutEnd,
+    /// More than 24 hours in one day.
+    HoursOverDay,
+    /// A night share larger than the hours it belongs to, or with no hours.
+    NightExceedsHours,
     /// `0.375`: an Excel time fraction from a General-format cell.
     ExcelFraction,
     /// The Korean syllable "chul": clock-in or business trip.
@@ -83,6 +107,9 @@ impl ParseRefusal {
             Self::SpansOverlap => "spans_overlap",
             Self::StatusIsDerived => "status_is_derived",
             Self::HoursWithoutTimes => "hours_without_times",
+            Self::ClockWithoutEnd => "clock_without_end",
+            Self::HoursOverDay => "hours_over_day",
+            Self::NightExceedsHours => "night_exceeds_hours",
             Self::ExcelFraction => "excel_fraction",
             Self::CodeAmbiguous => "code_ambiguous",
             Self::ActivityNotStored => "activity_not_stored",
@@ -138,7 +165,6 @@ fn code(v: &str) -> Option<Result<Entry, ParseRefusal>> {
         }
         "출" => return Some(Err(ParseRefusal::CodeAmbiguous)),
         "지" | "지각" | "조" | "조퇴" => return Some(Err(ParseRefusal::StatusIsDerived)),
-        _ if v.starts_with("연장") => return Some(Err(ParseRefusal::OvertimeTyped)),
         _ => return None,
     }))
 }
@@ -216,15 +242,142 @@ fn break_suffix(body: &str) -> Result<(String, Option<u16>), ParseRefusal> {
     ))
 }
 
-/// A value with no range: a fraction of a day or a count of hours.
+/// A value with no range that is not hours: a fraction of a day or a lone clock time.
 fn alone(v: &str) -> Option<ParseRefusal> {
     let any = |s: &str| digits(s, 1..=usize::MAX);
     match v.split_once('.') {
         Some((h, f)) if (h.is_empty() || h == "0") && any(f) => Some(ParseRefusal::ExcelFraction),
-        Some((h, f)) if digits(h, 1..=2) && any(f) => Some(ParseRefusal::HoursWithoutTimes),
-        _ if clock(v, false).is_some() => Some(ParseRefusal::HoursWithoutTimes),
+        Some((h, f)) if digits(h, 1..=2) && any(f) => Some(ParseRefusal::Unreadable),
+        _ if clock(v, false).is_some() => Some(ParseRefusal::ClockWithoutEnd),
         _ => None,
     }
+}
+
+const HOUR_UNITS: [&str; 3] = ["시간", "h", "H"];
+
+/// `8` · `8.5` · `8:30` · `8h` · `8.5h` · `8h30m` · `90m`, or with the Korean hours and
+/// minutes words ("sigan", "bun") → minutes. A unit-less fraction below one hour (`0.5`)
+/// is an Excel time, not hours. A fraction must make whole minutes, counted in integers.
+fn amount(raw: &str) -> Option<u32> {
+    let s = raw.trim_matches(' ');
+    let whole = |h: &str, m: u32| {
+        let h = h.trim_end_matches(' ');
+        (digits(h, 1..=2) && m < 60)
+            .then(|| h.parse::<u32>().ok().map(|h| h * 60 + m))
+            .flatten()
+    };
+    let decimal = |n: &str| -> Option<u32> {
+        let (h, f) = n.split_once('.')?;
+        let scale = match f.len() {
+            1 => 10,
+            2 => 100,
+            _ => return None,
+        };
+        let share = f.parse::<u32>().ok().filter(|_| digits(f, 1..=2))? * 60;
+        (share % scale == 0)
+            .then(|| whole(h, 0).map(|m| m + share / scale))
+            .flatten()
+    };
+    if let Some(n) = ["m", "M", "분"].iter().find_map(|u| s.strip_suffix(u)) {
+        let n = n.trim_end_matches(' ');
+        return match HOUR_UNITS.iter().find_map(|u| n.split_once(u)) {
+            None if digits(n, 1..=3) => n.parse().ok(),
+            Some((h, m)) => {
+                let m = m.trim_start_matches(' ');
+                whole(h, m.parse().ok().filter(|_| digits(m, 1..=2))?)
+            }
+            None => None,
+        };
+    }
+    if let Some(h) = HOUR_UNITS.iter().find_map(|u| s.strip_suffix(u)) {
+        let h = h.trim_end_matches(' ');
+        return if h.contains('.') {
+            decimal(h)
+        } else {
+            whole(h, 0)
+        };
+    }
+    match s.split_once([':', '.']) {
+        Some((h, m)) if s.contains(':') => whole(h, m.parse().ok().filter(|_| digits(m, 2..=2))?),
+        // A unit-less fraction of an hour below one (`0.375`) is an Excel time.
+        Some((h, _)) if h.is_empty() || h == "0" => None,
+        Some(_) => decimal(s),
+        None => whole(s, 0),
+    }
+}
+
+/// Hours with no clock times (`8h`, `8+2`, `8h` then the Korean overtime word and `2h`,
+/// the Korean holiday and night words), or `None` when the value is not hours at all.
+fn hours(v: &str) -> Option<Result<Hours, ParseRefusal>> {
+    if v.contains(['-', ',', '/']) {
+        return None;
+    }
+    let holiday = ["휴일근무", "휴일"]
+        .iter()
+        .find_map(|w| v.find(w).map(|i| (i, w.len())));
+    let v = holiday.map_or_else(
+        || v.to_owned(),
+        |(i, n)| format!("{} {}", &v[..i], &v[i + n..]),
+    );
+    let (body, night) = v
+        .rsplit_once("야간")
+        .map_or((v.as_str(), None), |(h, n)| (h, Some(n)));
+    let blank = |s: &str| s.trim_matches(' ').is_empty();
+    let (work, overtime) = if let Some((w, o)) = body.split_once('+') {
+        let o = o.trim_matches(' ');
+        let o = o
+            .strip_suffix("연장")
+            .or_else(|| o.strip_prefix("연장"))
+            .unwrap_or(o);
+        (w, Some(o))
+    } else if let Some((w, o)) = body.split_once("연장") {
+        if blank(o) {
+            ("", Some(w))
+        } else {
+            (w, Some(o))
+        }
+    } else {
+        (body, None)
+    };
+    if holiday.is_none()
+        && night.is_none()
+        && overtime.is_none()
+        && (blank(work) || amount(work).is_none())
+    {
+        return None;
+    }
+    let positive = |s: &str| amount(s).filter(|m| *m > 0).ok_or(ParseRefusal::Unreadable);
+    let read = || {
+        let work = if blank(work) {
+            None
+        } else {
+            Some(positive(work)?)
+        };
+        let overtime = overtime.map(positive).transpose()?.unwrap_or(0);
+        let night = night.map(positive).transpose()?.unwrap_or(0);
+        if work.is_none() && overtime == 0 {
+            return Err(if night > 0 {
+                ParseRefusal::NightExceedsHours
+            } else {
+                ParseRefusal::Unreadable
+            });
+        }
+        let total = work.unwrap_or(0) + overtime;
+        if total > 1440 {
+            return Err(ParseRefusal::HoursOverDay);
+        }
+        if work.is_some() && night > total {
+            return Err(ParseRefusal::NightExceedsHours);
+        }
+        let narrow = |m: u32| u16::try_from(m).map_err(|_| ParseRefusal::HoursOverDay);
+        Ok(Hours {
+            work: work.map(narrow).transpose()?,
+            overtime: narrow(overtime)?,
+            holiday: holiday.is_some(),
+            night: narrow(night)?,
+        })
+    };
+    Some(read())
 }
 
 fn spans(body: &str, next_day: bool, overnight: bool) -> Result<Vec<Window>, ParseRefusal> {
@@ -286,6 +439,9 @@ pub(super) fn parse_with_overnight(
     if ["재택", "교육"].iter().any(|w| v.starts_with(w)) {
         return Err(ParseRefusal::ActivityNotStored);
     }
+    if let Some(read) = hours(&v) {
+        return read.map(Entry::Hours);
+    }
     let (body, break_minutes) = break_suffix(&v)?;
     let (body, next_day) = body
         .strip_suffix('+')
@@ -341,6 +497,27 @@ pub(super) fn parse_with_overnight(
         }
         (Some(_), _) => Err(ParseRefusal::Unreadable),
         (None, _) => Ok(Entry::Times(spans)),
+    }
+}
+
+/// What a value answered before hours entry was released: hours, a lone clock time and a
+/// typed overtime are refused because clock times are required.
+///
+/// # Errors
+/// The refusal the value had before hours entry, or the reading's own.
+pub fn without_hours(raw: &str, read: Result<Entry, ParseRefusal>) -> Result<Entry, ParseRefusal> {
+    match read {
+        Ok(Entry::Hours(h)) if h.overtime > 0 => Err(ParseRefusal::OvertimeTyped),
+        Ok(Entry::Hours(_))
+        | Err(
+            ParseRefusal::ClockWithoutEnd
+            | ParseRefusal::HoursOverDay
+            | ParseRefusal::NightExceedsHours,
+        ) => Err(ParseRefusal::HoursWithoutTimes),
+        Err(ParseRefusal::Unreadable) if normalise(raw).starts_with("연장") => {
+            Err(ParseRefusal::OvertimeTyped)
+        }
+        other => other,
     }
 }
 

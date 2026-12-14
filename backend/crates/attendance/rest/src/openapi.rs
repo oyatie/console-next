@@ -463,6 +463,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/AttendanceDaySpec.yaml"),
     },
     NamedYaml {
+        name: "AttendanceDeclaredHours",
+        body: include_str!("../openapi/schemas/AttendanceDeclaredHours.yaml"),
+    },
+    NamedYaml {
         name: "AttendanceEntry",
         body: include_str!("../openapi/schemas/AttendanceEntry.yaml"),
     },

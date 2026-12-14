@@ -80,11 +80,22 @@ use error::eligibility_guard_conflict;
 #[derive(Debug, Clone)]
 pub struct PgAttendanceStore {
     pool: PgPool,
+    /// Hours without clock times are written (`attendance-declared-hours` release toggle).
+    declared_hours: bool,
 }
 impl PgAttendanceStore {
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            declared_hours: false,
+        }
+    }
+    /// Takes hours without clock times (`8h`, `8h+2`) on writes; reads always show them.
+    #[must_use]
+    pub fn with_declared_hours(mut self, on: bool) -> Self {
+        self.declared_hours = on;
+        self
     }
     #[must_use]
     pub fn pool(&self) -> &PgPool {

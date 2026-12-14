@@ -1038,6 +1038,10 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceDaySpec.yaml"),
     },
     NamedYaml {
+        name: "AttendanceDeclaredHours",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceDeclaredHours.yaml"),
+    },
+    NamedYaml {
         name: "AttendanceEntry",
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceEntry.yaml"),
     },
