@@ -16,7 +16,7 @@ beforeAll(async () => {
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{ name: "contract-form-test", resolveId: id => id === "/contract-form-test.js" ? "\0contract-form-test" : undefined,
       load: id => id === "\0contract-form-test" ? `
-        import {createElement} from 'react'; import {createRoot} from 'react-dom/client';
+        import {createElement} from 'react'; import {flushSync} from 'react-dom'; import {createRoot} from 'react-dom/client';
         import {loadCatalog, t} from '@console/i18n';
         import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
         import {configure} from '@console/api';
@@ -26,9 +26,10 @@ beforeAll(async () => {
         const root=createRoot(document.getElementById('root'));
         const base={id:'c-1',kind:'OPEN_ENDED',start_date:'2026-01-02',end_date:null,wage_won:3000000,pay_unit:'MONTHLY',
           weekly_minutes:1920,supersedes_id:null,superseded_by:null,in_force:true,created_at:'2026-01-02T00:00:00Z'};
+        // Each test gets a fresh form, committed before it reads one: the previous test's form must not answer.
         window.correct=(schedule)=>{
-          root.render(createElement(QueryClientProvider,{client:new QueryClient()},createElement(ContractForm,{
-            key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, onClose:()=>{}, onCorrect:()=>{}})));
+          flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient()},createElement(ContractForm,{
+            key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, onClose:()=>{}, onCorrect:()=>{}}))));
           return {daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
             save:t('facts.contract.saveCorrection'),whole:t('facts.contract.error.scheduleWhole')};
         };
