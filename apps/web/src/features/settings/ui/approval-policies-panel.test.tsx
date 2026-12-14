@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { loadCatalog, t } from "@console/i18n";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import {
   ApiError,
   buildDelegationRequest,
@@ -176,6 +176,19 @@ test("a viewer who cannot manage policies reads each value as text, with no sele
     t("settingsHub.approvalPolicy.resolver.ORG_UNIT_HEAD"), t("settingsHub.approvalPolicy.resolver.GRANT_HOLDER"), t("settingsHub.approvalPolicy.coHead.ALL"),
   ]) expect(html).toContain(text);
   expect(html).toContain(t("settingsHub.approvalPolicy.dueModeLabel"));
+});
+
+test("a permission refusal asks for a pick from the list, never a typed key", async () => {
+  await loadCatalog("ko");
+  for (const locale of ["en", "ko"] as const) {
+    i18n.set(locale);
+    for (const code of ["approval_policy_grant_required", "approval_policy_grant_unknown"]) {
+      const text = t(`settingsHub.error.${code}`);
+      expect(text).not.toContain("::");
+      expect(text).toMatch(locale === "en" ? /\bPick\b/ : /\uC120\uD0DD\uD558\uC2ED\uC2DC\uC624\.$/u);
+    }
+  }
+  i18n.set("en");
 });
 
 test("Add step stops at the server's route limit and says so", () => {
