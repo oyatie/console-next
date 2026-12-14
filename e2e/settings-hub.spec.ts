@@ -20,12 +20,19 @@ test("a first-run tenant operator reaches the served settings pages from one hub
     ["/people/roster-fields", "rosterFields.title", "rosterFields.title"],
     ["/people/period-locks", "periodLocks.title", "periodLocks.title"],
   ] as const;
+  // Access and audit are hosted under settings: each is a link in the hub's view list and a card in its panel.
+  const hosted = [["/access", "shell.link.access"], ["/audit", "shell.link.audit"]] as const;
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await go(page, "/settings");
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { name: t("shell.link.settings"), exact: true })).toBeVisible();
-    await expect(main.getByRole("link")).toHaveCount(rows.length);
+    await expect(main.getByRole("link")).toHaveCount(rows.length + 2 * hosted.length);
+    for (const [path, label] of hosted) {
+      const links = main.getByRole("link", { name: t(label), exact: true });
+      await expect(links).toHaveCount(2);
+      for (const link of await links.all()) await expect(link).toHaveAttribute("href", path);
+    }
     // The default sign-in domain is the tenant's slug; the hub reads identity once, so no response is waited on.
     await expect(main.getByRole("region", { name: t("shell.settings.domain"), exact: true })).toContainText(unique(SLUG));
     await expect(main.getByRole("region", { name: t("identifiers.numbering.title"), exact: true })).toContainText(t("settingsHub.numbering.empty"));
