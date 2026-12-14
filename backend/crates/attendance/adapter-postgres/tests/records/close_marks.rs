@@ -96,9 +96,14 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_leave_of_absence_owes_no_schedule_on_the_grid_the_board_or_the_close(owner: PgPool) {
     let w = world(owner).await;
-    let (away, back) = (date!(2026 - 09 - 11), date!(2026 - 09 - 21));
+    let (away, worked, back) = (
+        date!(2026 - 09 - 11),
+        date!(2026 - 09 - 14),
+        date!(2026 - 09 - 21),
+    );
     let (org, admin, kim) = (w.org, w.admin, w.people[0]);
-    // Nobody has a schedule in September; the first person is on a leave of absence for ten of its days.
+    // Nobody has a schedule in September; the first person is on a leave of absence for ten of its days and records
+    // time on one of them.
     seed(
         &w.owner,
         format!(
@@ -108,6 +113,10 @@ async fn a_leave_of_absence_owes_no_schedule_on_the_grid_the_board_or_the_close(
         ),
     )
     .await;
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![cell(&w, 0, worked, "9-18")]))
+        .await
+        .unwrap();
     let grid = w
         .store
         .month_grid(
@@ -122,38 +131,72 @@ async fn a_leave_of_absence_owes_no_schedule_on_the_grid_the_board_or_the_close(
         .unwrap();
     for row in &grid.rows {
         for c in &row.cells {
-            let on_leave = row.employee_id == kim && away <= c.date && c.date < back;
+            // Time recorded without a schedule is still held until one judges it.
+            let excused =
+                row.employee_id == kim && away <= c.date && c.date < back && c.date != worked;
             assert_eq!(
                 c.marks.contains(&Mark::NoSchedule),
-                !on_leave,
+                !excused,
                 "the grid on {}",
                 c.date
             );
         }
     }
-    let board = w
-        .store
-        .day_board(
-            &w.hr(),
+    let hr = w.hr();
+    let board = |date, no_schedule_only| {
+        w.store.day_board(
+            &hr,
             BoardQuery {
-                date: Some(date!(2026 - 09 - 15)),
+                date: Some(date),
+                no_schedule_only,
                 ..Default::default()
             },
         )
-        .await
-        .unwrap();
+    };
+    let quiet = board(date!(2026 - 09 - 15), false).await.unwrap();
     assert_eq!(
         (
-            board.ledger.people,
-            board.ledger.no_schedule,
-            board.ledger.on_leave
+            quiet.ledger.people,
+            quiet.ledger.no_schedule,
+            quiet.ledger.on_leave
         ),
         (2, 2, 1)
     );
     assert_eq!(
-        board.groups.iter().map(|g| g.on_leave).sum::<i64>(),
+        quiet.groups.iter().map(|g| g.on_leave).sum::<i64>(),
         1,
         "the groups set the person apart too"
+    );
+    let recorded = board(worked, false).await.unwrap();
+    assert_eq!(
+        (
+            recorded.ledger.people,
+            recorded.ledger.no_schedule,
+            recorded.ledger.normal,
+            recorded.ledger.on_leave
+        ),
+        (3, 3, 0, 0),
+        "a record made without a schedule is short of one"
+    );
+    let groups = |f: fn(&console_attendance_application::records_read::BoardGroup) -> i64| {
+        recorded.groups.iter().map(f).sum::<i64>()
+    };
+    assert_eq!(
+        (
+            groups(|g| g.people),
+            groups(|g| g.no_schedule),
+            groups(|g| g.normal)
+        ),
+        (3, 3, 0)
+    );
+    let filtered = board(worked, true).await.unwrap();
+    assert!(
+        filtered
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .any(|r| r.employee_id == kim),
+        "the no-schedule filter lists the person who recorded time"
     );
     let close = CloseMonth {
         month: "2026-09".into(),
@@ -163,8 +206,8 @@ async fn a_leave_of_absence_owes_no_schedule_on_the_grid_the_board_or_the_close(
     let preflight = w.store.close_checks(&w.hr(), &close).await.unwrap();
     assert_eq!(
         marks(&preflight.checks),
-        [(Some(Mark::NoSchedule), false, Some("80".into()))],
-        "the ten days of the leave of absence do not hold the close"
+        [(Some(Mark::NoSchedule), false, Some("81".into()))],
+        "nine days of the leave of absence do not hold the close; the day with recorded time does"
     );
 }
 
@@ -277,6 +320,33 @@ async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_boa
             "the groups on {day}"
         );
     }
+    // A plain weekend day is a day off for everyone, counted in each group's days off.
+    let sunday = w
+        .store
+        .day_board(
+            &w.hr(),
+            BoardQuery {
+                date: Some(date!(2026 - 10 - 18)),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            sunday.ledger.rest,
+            sunday.ledger.people,
+            sunday.ledger.on_leave
+        ),
+        (2, 2, 1)
+    );
+    assert_eq!(
+        (
+            sunday.groups.iter().map(|g| g.rest).sum::<i64>(),
+            sunday.groups.iter().map(|g| g.normal).sum::<i64>()
+        ),
+        (2, 0)
+    );
     let close = CloseMonth {
         month: "2026-10".into(),
         branch_scope: Some(branch),

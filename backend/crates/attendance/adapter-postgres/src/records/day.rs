@@ -11,8 +11,12 @@ use console_attendance_domain::records::{
     Tone, compute_planned_vs_actual, evaluate_with_decisions, marks,
 };
 use console_attendance_domain::schedule::DayPlan;
+use sqlx::{Postgres, Transaction};
+use std::collections::HashSet;
 use time::Date;
+use uuid::Uuid;
 
+use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::Person;
 use crate::schedule::read::shift_read;
 use crate::schedule::universe::Universe;
@@ -24,6 +28,31 @@ pub(crate) struct Evaluated {
     pub marks: Vec<Mark>,
     pub planned_vs_actual: PlannedVsActual,
     pub off_work: Option<OffWork>,
+}
+
+/// Whether a day owes a schedule: a person on a leave of absence with nothing recorded owes none. Time recorded then
+/// still needs a schedule to judge it, so it is held like any other unscheduled time.
+pub(crate) fn owes_schedule(off_work: Option<OffWork>, entry: Option<&EntryRead>) -> bool {
+    off_work != Some(OffWork::LeaveOfAbsence) || entry.is_some_and(|e| e.kind != EntryKind::Void)
+}
+
+/// The people of `people` who owe no schedule on `date`, by [`owes_schedule`].
+pub(crate) async fn owing_no_schedule(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    date: Date,
+    people: &[Uuid],
+) -> Result<HashSet<Uuid>, ScheduleStoreError> {
+    let away = super::off_work::off_work(tx, org, date, date, people).await?;
+    if away.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let entries = super::entries::current(tx, date, date, Some(people)).await?;
+    Ok(away
+        .into_iter()
+        .filter(|(day, why)| !owes_schedule(Some(*why), entries.get(day)))
+        .map(|((person, _), _)| person)
+        .collect())
 }
 
 pub(crate) fn evaluate_day(
@@ -77,8 +106,7 @@ pub(crate) fn evaluate_day(
         owed,
         thresholds,
     );
-    // A person on a leave of absence owes no schedule either.
-    if off_work == Some(OffWork::LeaveOfAbsence) {
+    if !owes_schedule(off_work, entry) {
         marks.retain(|m| *m != Mark::NoSchedule);
     }
     let intervals = std::mem::take(&mut rec.intervals);

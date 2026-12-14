@@ -81,11 +81,6 @@ enum Counted {
     Subject,
 }
 
-/// A day the person has no schedule for and owes one: a person on a leave of absence owes none, as the marks say.
-fn short_of_a_schedule(d: &DayRead) -> bool {
-    d.plan.kind == DayKind::NoSchedule && d.off_work != Some(OffWork::LeaveOfAbsence)
-}
-
 /// Puts the person-day in its part of the ledger.
 fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
     let work = d.plan.kind == DayKind::Work || d.plan.holiday_work;
@@ -100,7 +95,7 @@ fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
             l.on_leave += 1;
             return Counted::OnLeave;
         }
-        _ if short_of_a_schedule(d) => &mut l.no_schedule,
+        (DayKind::NoSchedule, _) => &mut l.no_schedule,
         // A day of annual leave owes nothing, so it is counted with the days off.
         (_, None) if !work || d.off_work.is_some() => {
             l.rest += 1;
@@ -261,7 +256,7 @@ impl PgAttendanceStore {
                             continue;
                         }
                         g.people += 1;
-                        g.no_schedule += i64::from(short_of_a_schedule(&row.day));
+                        g.no_schedule += i64::from(row.day.plan.kind == DayKind::NoSchedule);
                         count(&mut g.marks, &row.day.marks);
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
                         if counted == Counted::DayOff {
@@ -281,7 +276,7 @@ impl PgAttendanceStore {
                     }
                     for g in &mut groups {
                         if q.no_schedule_only {
-                            g.rows.retain(|r| short_of_a_schedule(&r.day));
+                            g.rows.retain(|r| r.day.plan.kind == DayKind::NoSchedule);
                             g.hidden = 0;
                         }
                         g.rows.sort_by_key(|r| {
@@ -411,11 +406,17 @@ mod tests {
             assert_eq!(counted, Counted::Subject);
             assert_eq!((l.normal, l.rest, l.on_leave), (1, 0, 0), "{why:?}");
         }
-        // A person on a leave of absence owes no schedule, so a record without one is counted by the record alone.
+    }
+
+    #[test]
+    fn time_recorded_during_a_leave_of_absence_without_a_schedule_is_short_of_one() {
+        // Its time is held until a schedule judges it, so it is not normal.
         let mut unscheduled = day(Some(EntryKind::Times), Some(OffWork::LeaveOfAbsence));
         unscheduled.plan.kind = DayKind::NoSchedule;
-        let (l, _) = ledger(true, &unscheduled);
-        assert_eq!((l.normal, l.no_schedule, l.people), (1, 0, 1));
-        assert!(!short_of_a_schedule(&unscheduled));
+        let (l, counted) = ledger(true, &unscheduled);
+        assert_eq!(
+            (l.normal, l.no_schedule, l.people, counted),
+            (0, 1, 1, Counted::Subject)
+        );
     }
 }
