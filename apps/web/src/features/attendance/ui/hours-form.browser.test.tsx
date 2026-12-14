@@ -124,3 +124,25 @@ test("someone who may not approve for the person is not told of an approval the 
   await expect(page.getByText(t("attendance.hours.split"))).toBeVisible();
   await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toHaveCount(0);
 });
+
+test("while a newer preview is on its way the totals are marked pending and keep the split row they had", async () => {
+  await serve();
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  let asks = 0;
+  await page.route("**/api/v1/attendance/entries/preview", async (route) => {
+    if (++asks > 1) await held;
+    await route.fallback();
+  });
+  await openBrowserTestPage(page, url, amount());
+  await amount().fill("10h");
+  const split = page.getByText(t("attendance.hours.split"));
+  await expect(split).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  // Marked overtime, the line no longer differs from the old answer's overtime: the old answer must not decide the row.
+  await page.getByRole("list", { name: t("attendance.hours.line.chips", { n: 1 }) }).getByRole("button", { name: t("attendance.hours.flag.overtime") }).click();
+  await expect.poll(() => asks).toBe(2);
+  await expect(page.locator('[aria-busy="true"]').getByText(t("attendance.hours.split"))).toBeVisible();
+  release();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+});

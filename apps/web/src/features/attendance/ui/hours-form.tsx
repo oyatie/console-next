@@ -16,7 +16,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { correctEntry, previewEntries, saveEntries, type DayWithPlannedVsActual, type Entry } from "../api";
-import { draftOf, hoursBody, unreadable } from "../domain/buckets";
+import { draftOf, hoursBody, totals, unreadable, type Buckets } from "../domain/buckets";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { duration } from "../domain/minutes";
 import { adjustedText, dateText, entryText, refusalText } from "../present";
@@ -49,7 +49,12 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const preview = usePreview(cellInput ? [cellInput] : null, previewEntries);
   const cell = preview.data?.cells[0] ?? preview.stale?.cells[0];
   const after = cell?.after as DayWithPlannedVsActual | undefined;
-  const classified = after?.planned_vs_actual?.buckets;
+  // Each answer keeps the split it gave the lines it was asked about, so a pending preview never pairs its totals with newer lines.
+  const [answered, setAnswered] = useState<{ to: unknown; classified?: { buckets: Buckets; split: number } }>({ to: undefined });
+  if (preview.data && answered.to !== preview.data) {
+    const buckets = (preview.data.cells[0]?.after as DayWithPlannedVsActual | undefined)?.planned_vs_actual?.buckets;
+    setAnswered({ to: preview.data, classified: buckets && hours ? { buckets, split: totals(buckets).overtime - totals(hours).overtime } : undefined });
+  }
   // The server approves an approver's typed overtime as saved (as DeclaredOvertimeApproval would): say so before the commit.
   const access = useQuery(myAccessQuery);
   const approves = access.data !== undefined && accessRefusal(access.data, { domain: "attendance", level: "approve" }) === null;
@@ -88,7 +93,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const body = (
     <>
       {correcting && <KeyValue items={[{ key: "before", label: t("attendance.hours.before"), value: entryText(entry.kind, entry.segments, entry.declared, entry.break_minutes) }]} />}
-      <HoursEditor draft={draft} onChange={setDraft} classified={hours ? classified : undefined} disabled={run.isPending} />
+      <HoursEditor draft={draft} onChange={setDraft} classified={hours ? answered.classified : undefined} pending={preview.pending} disabled={run.isPending} />
       {correcting && (
         <Field label={t("attendanceRecords.correct.reason")} required>
           {(p) => <TextArea {...p} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />}

@@ -15,18 +15,19 @@ const FLAGS = ["overtime", "night", "holiday"] as const;
  * Hours without clock times as work lines: each line an amount (a duration, or the times, which bring their own night
  * minutes) with its overtime, night and holiday chips; lines with the same chips add up in what is sent. Below, the totals per kind, from
  * the server's classification once its preview answers (`classified`), with what it moves past the day's limit into
- * overtime; then the minutes not worked.
+ * overtime, marked pending while a newer answer is on its way; then the minutes not worked.
  */
-export function HoursEditor({ draft, onChange, classified, disabled }: {
+export function HoursEditor({ draft, onChange, classified, pending, disabled }: {
   draft: HoursDraft;
   onChange: (draft: HoursDraft) => void;
-  classified?: Buckets;
+  classified?: { buckets: Buckets; split: number };
+  pending?: boolean;
   disabled?: boolean;
 }) {
   const setLines = (lines: Line[]) => onChange({ ...draft, lines });
   const entered = bucketsOf(draft.lines);
-  const sum = totals(classified ?? entered ?? {});
-  const split = classified && entered ? totals(classified).overtime - totals(entered).overtime : 0;
+  const sum = totals(classified?.buckets ?? entered ?? {});
+  const split = classified?.split ?? 0;
   const add = () => setLines([...draft.lines, { id: Math.max(...draft.lines.map((l) => l.id)) + 1, amount: "", overtime: false, night: false, holiday: false }]);
   return (
     <>
@@ -62,16 +63,18 @@ export function HoursEditor({ draft, onChange, classified, disabled }: {
         })}
       </RecordPaneSection>
       <RecordPaneSection title={t("attendance.hours.totals")}>
-        <KeyValue
-          label={t("attendance.hours.totals")}
-          density="dense"
-          columns={2}
-          items={[
-            { key: "worked", label: t("attendance.hours.total.worked"), value: duration(sum.worked) },
-            ...FLAGS.map((f) => ({ key: f, label: t(`attendance.hours.flag.${f}`), value: duration(sum[f]) })),
-            ...(split > 0 ? [{ key: "split", label: t("attendance.hours.split"), value: duration(split) }] : []),
-          ]}
-        />
+        <div aria-busy={pending || undefined} className={pending ? "muted" : undefined}>
+          <KeyValue
+            label={t("attendance.hours.totals")}
+            density="dense"
+            columns={2}
+            items={[
+              { key: "worked", label: t("attendance.hours.total.worked"), value: duration(sum.worked) },
+              ...FLAGS.map((f) => ({ key: f, label: t(`attendance.hours.flag.${f}`), value: duration(sum[f]) })),
+              ...(split > 0 ? [{ key: "split", label: t("attendance.hours.split"), value: duration(split) }] : []),
+            ]}
+          />
+        </div>
       </RecordPaneSection>
       <RecordPaneSection title={t("attendance.hours.extra.title")}>
         <div className="row">
