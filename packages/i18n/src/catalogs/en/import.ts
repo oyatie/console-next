@@ -220,7 +220,7 @@ export const enImport = {
   "import.error.import_apply_forbidden": "Your access no longer allows this import to be applied. Ask an administrator to check your access.",
   "import.apply.emptyType": "{count, number} without an employment type",
   "import.apply.unplaced": "{count, number} unplaced",
-  "import.apply.phoneUnstored": "{count, number} phones not stored: no employment type (listed for review)",
+  "import.apply.phoneUnstored": "{count, number} phones not changed: already on file (listed for review)",
   "import.unplaced.unit_unknown": "Unit not found",
   "import.unplaced.unit_ambiguous": "Several units of this name",
   "import.unplaced.unit_left_unplaced": "Left unplaced",
