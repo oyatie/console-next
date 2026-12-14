@@ -157,14 +157,15 @@ fn view(all: &[Stored], stored: &Stored, today: Date) -> ContractView {
     }
 }
 
-async fn require_employee(
+pub(crate) async fn require_employee(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_id: Uuid,
     employee_id: Uuid,
     lock: bool,
 ) -> Result<(), HrError> {
     // A record locks the head: concurrent records for one person serialize
-    // here, so the overlap check sees every committed row (ME-13).
+    // here, so the overlap check sees every committed row (ME-13). Settlement
+    // figures take the same lock, so no contract lands while they are computed or filed.
     let sql = if lock {
         "SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR UPDATE"
     } else {

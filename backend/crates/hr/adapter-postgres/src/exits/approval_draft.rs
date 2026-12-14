@@ -71,6 +71,9 @@ impl HrService {
                     "exit approval draft requires HQ confirmation first",
                 )));
             }
+            // The contract writer's lock: no contract lands between the check of what the figures were
+            // computed from and the commit.
+            crate::contract::require_employee(tx, org_uuid, context.employee_id, true).await?;
 
             // A filed settlement means the employee has left: submit waits for
             // the exit to take effect (a SCHEDULED exit stays withdrawable by

@@ -17,7 +17,7 @@ async fn correction(
         .bind(w.org).bind(w.in_a).bind(w.hr_one).bind(paid_minutes).bind(supersedes).fetch_one(pool).await.unwrap()
 }
 
-async fn draft(w: &World, id: Uuid) -> Result<Value, HrError> {
+pub(super) async fn draft(w: &World, id: Uuid) -> Result<Value, HrError> {
     w.hr.draft_exit_approval(
         w.hr(w.hr_one),
         id,
