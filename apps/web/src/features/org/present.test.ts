@@ -72,6 +72,8 @@ test("the rail has no precheck step and counts approvals (D6), and fails where t
   expect(withdrawn).toMatchObject({ current: "approval", failed: true });
   expect(withdrawn.steps.map((s) => s.label).slice(0, 2)).toEqual([t("orgChange.rail.draft"), t("orgChange.rail.withdrawn", { n: 1, total: 4 })]);
   expect(changeRail(change({ status: "CANCELLED", events: [cancel("DRAFT")] }))).toMatchObject({ current: "draft", failed: true, steps: [{ label: t("orgChange.rail.cancelled") }, expect.anything(), expect.anything()] });
+  // Without its approval steps a withdrawn change still says it was cancelled, on a step the rail draws.
+  expect(changeRail(change({ status: "CANCELLED", events: [cancel("IN_APPROVAL")] }))).toMatchObject({ current: "draft", failed: true, steps: [{ label: t("orgChange.rail.cancelled") }, expect.anything(), expect.anything()] });
 });
 
 test("without approval (decisions #26) the rail never says 결재 or 승인, and a 폐지 has no tick list (regression: org-03, org-05)", () => {

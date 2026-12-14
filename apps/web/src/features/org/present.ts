@@ -111,7 +111,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
   const scheduled = d.status === "APPROVED" || d.effectiveDate > todayKst(new Date(submitted));
   const applies = d.applies_at ? fmtDateTime(d.applies_at) : date;
   // A change withdrawn from approval stopped at its approval, not at its draft.
-  const withdrawn = d.status === "CANCELLED" && [...d.events].reverse().find((e) => e.action === "cancel")?.fromStatus === "IN_APPROVAL";
+  const withdrawn = routed && d.status === "CANCELLED" && [...d.events].reverse().find((e) => e.action === "cancel")?.fromStatus === "IN_APPROVAL";
   const steps = [
     { key: "draft", label: t(d.status === "CANCELLED" && !withdrawn ? "orgChange.rail.cancelled" : routed ? "orgChange.rail.draft" : "orgChange.rail.recorded") },
     ...(routed
