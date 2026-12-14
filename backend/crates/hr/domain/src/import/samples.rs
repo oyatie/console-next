@@ -4,8 +4,8 @@
 //! shaped like a registration, phone, account or passport number, or holding an
 //! at sign, is masked in any column, and so is every phone, restricted,
 //! birth-date, address, email or account column, by its target or by what its
-//! header implies; a value its mapped target reads as its own format, and other
-//! text, is shown as typed, cut short.
+//! header implies. A value its mapped target reads as its own format passes the
+//! shape checks; shown text is as typed, cut short.
 
 use std::sync::LazyLock;
 
@@ -87,7 +87,7 @@ fn passport_shaped(text: &str) -> bool {
 
 /// A value its mapped target reads as its own: an employee number that is no registration
 /// or phone number, a business registration number written 3-2-5, a date (with a time) of a dated
-/// field other than the birth date.
+/// field.
 fn own_format(target: Option<&str>, text: &str) -> bool {
     match target {
         Some("employee_number") => {
@@ -107,7 +107,7 @@ fn own_format(target: Option<&str>, text: &str) -> bool {
                     .iter()
                     .all(|part| part.bytes().all(|b| b.is_ascii_digit()))
         }
-        Some("birth_date") | None => false,
+        None => false,
         Some(target) => {
             employee_import_field_for_target(target)
                 .is_some_and(|field| field.value_type == ValueType::Date)
@@ -135,10 +135,10 @@ pub fn sample_text(label: &str, target: Option<&str>, text: &str) -> Option<Stri
     let is = |field: &str| target == Some(field) || implied == Some(field);
     let lower = label.to_lowercase();
     let header_says = |words: &[String]| words.iter().any(|word| lower.contains(word.as_str()));
+    let personal_shape =
+        longest_run(text) >= NUMBER_DIGITS || passport_shaped(text) || text.contains('@');
     Some(if is("rrn") || is_rrn_value(text) {
         mask::rrn()
-    } else if own_format(target, text) {
-        shown(typed)
     } else if is("birth_date") || header_says(&HEADERS.sample_birth_fragments) {
         mask::birth().to_owned()
     } else if is("phone")
@@ -147,9 +147,8 @@ pub fn sample_text(label: &str, target: Option<&str>, text: &str) -> Option<Stri
         || is_restricted_employee_import_header(label)
         || is_location_header(label)
         || header_says(&HEADERS.sample_hidden_fragments)
-        || longest_run(text) >= NUMBER_DIGITS
-        || passport_shaped(text)
-        || text.contains('@')
+        // The value's own format answers its shape; the header's word still masks it.
+        || (personal_shape && !own_format(target, text))
     {
         HIDDEN.to_owned()
     } else {
@@ -274,6 +273,15 @@ mod tests {
         assert_ne!(
             sample_text("Column", Some("employee_number"), "101013456789").as_deref(),
             Some("101013456789")
+        );
+        // A header that masks its column still does, whatever the column is mapped to.
+        assert_eq!(
+            sample_text("Salary", Some("employee_number"), "3500000").as_deref(),
+            Some("••••")
+        );
+        assert_eq!(
+            sample_text("Date of Birth", Some("hire_date"), "1990-01-01").as_deref(),
+            Some("••••-••-••")
         );
         // Not in the target's format: the shape check still applies.
         assert_eq!(
