@@ -23,6 +23,7 @@ import {
   type AttendancePunchLongSpanKey,
 } from "../api";
 import s from "./attendance-console.module.css";
+import { PunchImportKept } from "./punch-import-kept";
 
 const ACCEPT: readonly Accept[] = [
   { mime: "text/csv", ext: ".csv" },
@@ -127,7 +128,6 @@ export function PunchImportSheet({
   const pending = previewCmd.isPending || commitCmd.isPending;
   const error = commitCmd.error ?? previewCmd.error;
   const previewLongSpans = preview?.long_spans ?? [];
-  const declaredKept = active?.declared_kept ?? [];
   const unconfirmedLongSpans = previewLongSpans.filter((item) => !confirmedLongSpans.has(longSpanKey(item)));
   const onlyLongSpanErrors =
     Boolean(preview && preview.error_count > 0) &&
@@ -281,26 +281,10 @@ export function PunchImportSheet({
               { key: "matched", label: t("attendance.punchImport.matchedCells"), value: active.imported_cells + active.unchanged_cells, tone: "ok" },
               { key: "saved", label: t("attendance.punchImport.savedCells"), value: active.imported_cells, tone: active.imported_cells > 0 ? "ok" : undefined },
               { key: "skipped", label: t("attendance.punchImport.skippedRows"), value: active.error_count, tone: active.error_count > 0 ? "warn" : undefined },
-              // Punches never replace hours someone typed: those days keep them.
-              ...(declaredKept.length > 0 ? [{ key: "kept", label: t("attendance.punchImport.declaredKept"), value: declaredKept.length }] : []),
             ]}
           />
         )}
-        {declaredKept.length > 0 && (
-          <RecordPaneSection title={t("attendance.punchImport.declaredKept")}>
-            <Table<(typeof declaredKept)[number]>
-              label={t("attendance.punchImport.declaredKept")}
-              rows={declaredKept}
-              rowId={(row) => `${row.employee_id}-${row.work_date}`}
-              columns={[
-                { header: t("attendance.col.person"), card: "title", rowHeader: true, cell: (row) => row.employee_number ?? row.employee_id.slice(0, 8) },
-                { header: t("attendance.col.date"), card: "fact", cell: (row) => row.work_date },
-                { header: t("attendance.punchImport.keptPunches"), card: "fact", cell: (row) => row.value },
-                { header: t("attendance.punchImport.errorRow"), card: "fact", cell: (row) => row.source_rows.join(", ") },
-              ]}
-            />
-          </RecordPaneSection>
-        )}
+        <PunchImportKept rows={active?.declared_kept ?? []} />
         {errorRows.length > 0 && (
           <RecordPaneSection title={t("attendance.punchImport.errorsTitle")}>
             <Table<ErrorTableRow>
