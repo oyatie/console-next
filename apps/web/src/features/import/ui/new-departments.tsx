@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { Link } from "@tanstack/react-router";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The review of a sheet that labels its legal entity and workplace once
 //! above its header. The entity is one answer for the whole file, never one
 //! per row; the file is held (an item without a row keeps apply closed) while

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A new person's mobile phone without an employment type: kept as the
 //! person's phone fact (no employment profile needed), read back once a later
 //! file gives the type, and gone with the person when the run is rolled back.

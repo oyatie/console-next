@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The legal entity and workplace a roster names once, above its header: a
 //! cell whose text the catalogue reads as the company or the workplace
 //! header, and the value further right on the same row. Every row of the

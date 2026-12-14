@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A labelled roster whose label block names no workplace, or one the
 //! confirmed entity does not have, is held with the cell to fix; one or two
 //! bad rows are held while the rest of the file applies.

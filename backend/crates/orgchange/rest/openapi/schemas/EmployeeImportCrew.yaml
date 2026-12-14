@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 required: [workplace_id, workplace_name, name, created, joined, unchanged, held]
 properties:

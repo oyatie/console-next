@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Only a file that names a crew asks for the crew grant: an importer
 //! without it reads an empty answer for a file with no crew, and is refused,
 //! with nothing written, for one that names a crew. A crew grant on other

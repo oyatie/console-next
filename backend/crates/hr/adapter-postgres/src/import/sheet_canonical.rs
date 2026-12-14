@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A staged row's canonical fields, each read from the column its target is
 //! mapped to (a registration-number-shaped cell is never read as text).
 

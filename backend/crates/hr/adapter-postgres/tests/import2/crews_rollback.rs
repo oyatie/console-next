@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Rolling back an import leaves the crews it assigned: the people it made
 //! are voided, and crew work is never undone by the HR rollback.
 

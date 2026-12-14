@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A roster that names its entity and workplace once above the header: each
 //! department is matched within that workplace only, a blank department is
 //! the workplace itself on first placement, and a department named elsewhere

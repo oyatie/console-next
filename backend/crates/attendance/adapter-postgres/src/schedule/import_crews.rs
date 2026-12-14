@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Crews an employee import names: each person joins the crew of that name at
 //! the workplace they are placed at today, made there when the workplace has
 //! none. Nothing is moved: a person already in that crew is left as is, and

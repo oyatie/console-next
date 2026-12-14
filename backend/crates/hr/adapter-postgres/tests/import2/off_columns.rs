@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A column the import does not map (a free-text remark, a column of values
 //! under no header) is read to show the person what the file holds and is
 //! never kept: not in the run's rows, its plan, its review, the people it

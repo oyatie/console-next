@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The legal entity and workplace a sheet labels once above its header,
 //! given to every row whose own column does not say (a mapped company or
 //! workplace column wins). A label with nothing beside it holds the file: the

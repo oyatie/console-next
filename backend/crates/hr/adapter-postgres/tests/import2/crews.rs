@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The crews an applied roster names: previewed, then made and joined as one
 //! command. A person already in the crew is left as is, one in another crew
 //! is held, a replay answers what the first call did, and a crew at a

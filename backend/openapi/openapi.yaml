@@ -10373,6 +10373,7 @@ paths:
           $ref: '#/components/responses/ValidationError'
   /api/v1/employees/import/{run_id}/crews:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - employees
       operationId: previewEmployeeImportCrews
@@ -10410,6 +10411,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - employees
       operationId: assignEmployeeImportCrews
@@ -48852,6 +48854,7 @@ components:
           type: integer
           minimum: 0
     EmployeeImportCrew:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [workplace_id, workplace_name, name, created, joined, unchanged, held]
       properties:
@@ -48881,6 +48884,7 @@ components:
           items:
             $ref: '#/components/schemas/EmployeeImportCrewPerson'
     EmployeeImportCrewPerson:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [employee_id, name, reason]
       properties:
@@ -48893,6 +48897,7 @@ components:
           description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
             characters) or crew_unplaced (not placed at a workplace today).
     EmployeeImportCrews:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [run_id, applied, crews, held]
       properties:

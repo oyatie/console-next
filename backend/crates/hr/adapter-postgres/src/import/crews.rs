@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The crews an applied import names (its crew column), as a command of its
 //! own after the people are placed: read first (what would be made, joined
 //! and held), then confirmed. Each person joins the crew of that name at the

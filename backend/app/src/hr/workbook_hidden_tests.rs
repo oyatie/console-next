@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The columns a workbook hides, read per sheet. Values here are synthetic.
 #![allow(clippy::unwrap_used)]
 

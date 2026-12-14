@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A roster that names its entity and workplace once, above the header (a
 //! label and, further right, its value). The whole file is held until that
 //! entity and workplace are set up and the entity confirmed once; the same
