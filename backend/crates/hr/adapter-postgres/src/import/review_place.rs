@@ -2,7 +2,7 @@
 //! above its header. The entity is one answer for the whole file, never one
 //! per row; the file is held (an item without a row keeps apply closed) while
 //! the entity or the workplace is not set up, and the same run continues once
-//! they are. A department the workplace does not have is listed to create
+//! they are, or once the importer picks the entity a label means. A department the workplace does not have is listed to create
 //! there, with the workplace it would go in.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,11 +61,15 @@ pub(super) fn place_review(
                         .find(|c| c.workplace_id == answer)
                         .map(|c| c.workplaces.clone());
                 }
-                None if candidates.is_empty() => {
-                    queue
-                        .items
-                        .push(held("file_company_unknown", "company", &first.company));
-                }
+                // No entity near the label: it is set up, or the importer picks the one it means.
+                None if candidates.is_empty() => queue.items.push(ReviewItem {
+                    resolution: Some(Resolution {
+                        decision: "company_map",
+                        key,
+                        choices: Vec::new(),
+                    }),
+                    ..held("file_company_unknown", "company", &first.company)
+                }),
                 None => queue.items.push(ReviewItem {
                     resolution: Some(Resolution {
                         decision: "company_map",

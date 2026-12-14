@@ -78,6 +78,51 @@ async fn a_blank_or_unknown_workplace_holds_the_file_with_its_cell(pool: PgPool)
     );
 }
 
+/// An entity label that resembles no entity still lets the importer pick, in
+/// this run, the entity it means; the file is then placed at its workplace.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_unknown_entity_label_is_answered_with_the_entity_it_means(pool: PgPool) {
+    let i = importer(pool).await;
+    let (site, _) = set_up(&i, SITE).await;
+    let run = i
+        .preview(
+            "labelled.xlsx",
+            &[roster("Synthetic Unrelated Holdings", SITE)],
+            &WorkbookMappingRequest::default(),
+        )
+        .await
+        .unwrap()
+        .run_id;
+    let held = i.dry_run(run, Decisions::default()).await;
+    let unknown = held
+        .review
+        .items
+        .iter()
+        .find(|i| i.reason == "file_company_unknown")
+        .unwrap_or_else(|| panic!("{:?}", held.review.items));
+    assert!(unknown.candidates.is_empty());
+    let resolution = unknown
+        .resolution
+        .as_ref()
+        .expect("the entity is picked in this run");
+    assert_eq!(resolution.decision, "company_map");
+    let mut decisions = Decisions::default();
+    decisions
+        .company_map
+        .insert(resolution.key.clone(), Some(site));
+    let placed = i.dry_run(run, decisions).await;
+    assert_eq!(placed.review.blocking, 0, "{:?}", placed.review.items);
+    let blair = placed
+        .rows
+        .iter()
+        .find(|r| r.name == "Blair Hart")
+        .unwrap()
+        .new_person
+        .as_ref()
+        .unwrap();
+    assert_eq!(blair.workplace_id, Some(site));
+}
+
 /// One or two bad rows are held for remediation and the rest of the file applies.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn bad_rows_are_held_and_the_rest_apply(pool: PgPool) {
