@@ -122,7 +122,8 @@ impl HrService {
                 r#"
                 SELECT severance_pay_won, missing_source_fields,
                        monthly_ordinary_wage_won, ordinary_daily_wage_won,
-                       statutory_daily_wage_milliwon
+                       statutory_daily_wage_milliwon,
+                       statutory_basis -> 'ordinary_daily_wage' AS daily_wage
                 FROM employee_exit_settlement_packages
                 WHERE org_id = $1 AND id = $2
                 "#,
@@ -148,6 +149,9 @@ impl HrService {
                 package_ready.try_get("monthly_ordinary_wage_won")?,
                 package_ready.try_get("ordinary_daily_wage_won")?,
                 package_ready.try_get("statutory_daily_wage_milliwon")?,
+                package_ready
+                    .try_get::<Option<serde_json::Value>, _>("daily_wage")?
+                    .as_ref(),
             );
             let package_status = if body.submit {
                 "SUBMITTED"

@@ -37,10 +37,15 @@ async fn a_recorded_four_day_schedule_sets_the_daily_wage_and_says_where_it_came
     assert_eq!(p["ordinary_daily_wage_won"], 137_931);
     assert_eq!(p["statutory_daily_wage_milliwon"], 137_931_000);
     assert_eq!(p["daily_wage_basis"], "CONTRACT");
-    assert_eq!(
-        p["statutory_basis"]["ordinary_daily_wage"],
-        json!({"basis":"CONTRACT","daily_minutes":480,"monthly_standard_hours":174})
-    );
+    let day = json!({"basis":"CONTRACT","daily_minutes":480,"monthly_standard_hours":174});
+    assert_eq!(p["statutory_basis"]["ordinary_daily_wage"], day);
+    // The filed documents say which working day the daily wage came from, too.
+    for document in ["insurance_loss_payload", "approval_payload"] {
+        assert_eq!(
+            p[document]["ordinary_wage_basis"]["daily_wage"], day,
+            "{document}"
+        );
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

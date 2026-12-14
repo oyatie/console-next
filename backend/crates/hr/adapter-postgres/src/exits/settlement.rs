@@ -201,12 +201,15 @@ pub fn with_certification_status_marker(mut payload: Value, certification_status
 /// which ordinary-wage input was compared against the average wage (0093 review
 /// HIGH #2 — the money trail must be auditable in the document, not just on the
 /// row). No-op unless the payload is a JSON object AND all three basis figures
-/// are present (i.e. the package reached READY_FOR_APPROVAL).
+/// are present (i.e. the package reached READY_FOR_APPROVAL). `daily_wage`, the
+/// working day the daily wage came from, rides along so the document never
+/// presents an assumed standard week as the contract's own.
 pub fn with_ordinary_wage_basis(
     mut payload: Value,
     monthly_ordinary_wage_won: Option<i64>,
     ordinary_daily_wage_won: Option<i64>,
     statutory_daily_wage_milliwon: Option<i64>,
+    daily_wage: Option<&Value>,
 ) -> Value {
     if let (Value::Object(map), Some(monthly), Some(daily), Some(statutory_daily)) = (
         &mut payload,
@@ -214,14 +217,15 @@ pub fn with_ordinary_wage_basis(
         ordinary_daily_wage_won,
         statutory_daily_wage_milliwon,
     ) {
-        map.insert(
-            "ordinary_wage_basis".to_owned(),
-            json!({
-                "monthly_ordinary_wage_won": monthly,
-                "ordinary_daily_wage_won": daily,
-                "statutory_daily_wage_milliwon": statutory_daily,
-            }),
-        );
+        let mut basis = json!({
+            "monthly_ordinary_wage_won": monthly,
+            "ordinary_daily_wage_won": daily,
+            "statutory_daily_wage_milliwon": statutory_daily,
+        });
+        if let Some(day) = daily_wage {
+            basis["daily_wage"] = day.clone();
+        }
+        map.insert("ordinary_wage_basis".to_owned(), basis);
     }
     payload
 }

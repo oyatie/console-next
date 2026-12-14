@@ -104,6 +104,7 @@ pub async fn upsert_exit_settlement_package(
         monthly_ordinary_wage_won,
         ordinary_daily_wage_won,
         statutory_daily_wage_milliwon,
+        statutory_basis.get("ordinary_daily_wage"),
     );
 
     let package_id: Uuid = sqlx::query_scalar(
