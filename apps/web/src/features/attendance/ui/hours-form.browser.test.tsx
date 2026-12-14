@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { afterAll, beforeAll, test } from "vitest";
+import { expect, type Route } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
+import { chromium, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { pickerTestServer } from "../../../ui/server-picker/browser-test";
+import { dateText } from "../present";
+
+const PERSON = "00000000-0000-4000-8000-000000000001";
+const ENTRY = "00000000-0000-4000-8000-0000000000e1";
+let server: Awaited<ReturnType<typeof pickerTestServer>>;
+let browser: Browser;
+let page: Page;
+let url: string;
+beforeAll(async () => {
+  await loadCatalog("ko");
+  // `?correct`: the day already holds 8h typed as hours; otherwise the day is empty.
+  server = await pickerTestServer("attendance-hours-form", `
+    import { createElement as h } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+    import { loadCatalog } from '@console/i18n';
+    import { HoursForm } from '/apps/web/src/features/attendance/ui/hours-form.tsx';
+    import '/apps/web/src/app.css';
+    await loadCatalog('ko');
+    const entry = location.search.includes('correct')
+      ? { id: '${ENTRY}', batch_id: 'b', kind: 'DECLARED', segments: [], declared: { plain: 480 }, source: 'MANUAL', evidence_kind: 'PAPER_SHEET', undone: false, created_at: '2026-10-06T12:00:00Z', created_by_name: 'Clerk' }
+      : null;
+    const done = (m) => { document.getElementById('done').textContent = m; };
+    createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() },
+      h(HoursForm, { entry, employeeId: '${PERSON}', name: 'Kim', date: '2026-10-06', onClose: () => {}, onDone: done }), h('output', { id: 'done' })));
+  `);
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  url = `http://localhost:${(server.httpServer!.address() as { port: number }).port}/attendance-hours-form`;
+}, 60_000);
+afterAll(async () => { await browser?.close(); await server?.close(); });
+
+// The server classifies 10h on a 8h day as 8h regular and 2h overtime, and its receipt says so.
+const buckets = { plain: 480, night: 0, overtime: 120, overtime_night: 0, holiday: 0, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 0 };
+const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 }, adjusted: [{ employee_id: PERSON, work_date: "2026-10-06", split_minutes: 120, break_added_minutes: 60 }] };
+async function serve() {
+  const sent: { path: string; body: unknown }[] = [];
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
+  await page.route("**/api/v1/attendance/entries/preview", (route: Route) => route.fulfill({ json: {
+    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: "OK", after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets } } }],
+    ok: 1, unchanged: 0, refused: 0, conflicts: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 },
+  } }));
+  await page.route(/\/api\/v1\/attendance\/entries(\/[^/]+\/correct)?$/, (route: Route) => {
+    sent.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+    return route.fulfill({ json: receipt });
+  });
+  return sent;
+}
+
+const commit = (mode: "record" | "correct") => page.getByRole("button", { name: `${t("attendance.hours.noun")} ${t(`composer.verb.${mode}`)}`, exact: true });
+async function fillEvidence() {
+  await page.getByRole("radio", { name: t("attendanceRecords.evidence.WORK_OUTPUT"), exact: true }).locator("xpath=ancestor::label[1]").click();
+}
+
+const amount = () => page.getByRole("textbox", { name: new RegExp(`^${t("attendance.hours.line.label", { n: 1 })}`) });
+
+test("an empty day saves its hours as a manual record, shows the server's split and names what it adjusted", async () => {
+  const sent = await serve();
+  await openBrowserTestPage(page, url, amount());
+  await amount().fill("10h");
+  // The preview moves 2h past the day's limit into overtime: the totals say so before the commit.
+  await expect(page.getByText(t("attendance.hours.split"))).toBeVisible();
+  await expect(commit("record")).toHaveAttribute("aria-disabled", "true");
+  await fillEvidence();
+  await commit("record").click();
+  const date = dateText("2026-10-06");
+  const adjusted = [t("attendance.hours.adjusted.split", { date, minutes: "2:00" }), t("attendance.hours.adjusted.break", { date, minutes: "1:00" })];
+  await expect(page.locator("#done")).toHaveText([t("attendance.hours.done", { name: "Kim", date }), ...adjusted].join(" · "));
+  expect(sent).toEqual([{ path: "/api/v1/attendance/entries", body: {
+    cells: [{ employee_id: PERSON, work_date: "2026-10-06", value: "", hours: { plain: 600 } }], source: "MANUAL", evidence: { kind: "WORK_OUTPUT" },
+  } }]);
+}, 60_000);
+
+test("a day's entry is corrected with its hours, a reason and the evidence", async () => {
+  const sent = await serve();
+  await openBrowserTestPage(page, `${url}?correct`, amount());
+  await expect(amount()).toHaveValue("8h");
+  await amount().fill("10h");
+  await fillEvidence();
+  await expect(commit("correct")).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.reason")}`) }).fill("Paper sheet read again");
+  await commit("correct").click();
+  await expect(page.locator("#done")).not.toBeEmpty();
+  expect(sent).toEqual([{ path: `/api/v1/attendance/entries/${ENTRY}/correct`, body: {
+    value: "", hours: { plain: 600 }, reason: "Paper sheet read again", evidence: { kind: "WORK_OUTPUT" },
+  } }]);
+});

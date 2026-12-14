@@ -58,13 +58,14 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   const history = (month.data?.history ?? []).filter((h) => h.date === date);
   const entry = day?.entry ?? null;
   const sources = entry && !entry.undone && entry.kind !== "VOID" ? [entry] : [];
-  if (mode === "hours") {
-    return <HoursForm entry={entry} employeeId={employeeId} name={month.data?.name ?? ""} date={date} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
+  const locked = own ? t("attendanceRecords.grid.ownRow") : closed(month.data?.month_state) ? t("attendanceRecords.grid.closedRow") : null;
+  if (mode === "hours" && month.data && !locked) {
+    // Keyed per person-day and entry: a draft never carries over to another day or a newer entry.
+    return <HoursForm key={`${employeeId}:${date}:${entry?.id ?? ""}`} entry={entry} employeeId={employeeId} name={month.data.name} date={date} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
   }
-  if (mode !== "view" && entry) {
+  if (mode !== "view" && mode !== "hours" && entry) {
     return <EntryForm employeeId={employeeId} mode={mode} entry={entry} name={month.data?.name ?? ""} date={date} planKind={day?.plan.kind} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
   }
-  const locked = own ? t("attendanceRecords.grid.ownRow") : closed(month.data?.month_state) ? t("attendanceRecords.grid.closedRow") : null;
   const verb = (label: string, go: () => void) =>
     locked ? <DisabledReason reason={locked} control={(p) => <Button {...p}>{label}</Button>} /> : <Button onClick={go}>{label}</Button>;
   const actions = (
