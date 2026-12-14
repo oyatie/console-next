@@ -112,7 +112,8 @@ export async function soleHolderJourney(browser: Browser) {
       await expectAxe(admin, "sole-holder consent");
     });
     const decided = admin.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(`/approval-steps/${step}/decision`));
-    if (index > 0) await acknowledge(offer.notice_count);
+    // A refreshed offer, the first one after the stale refusal included, is confirmed again.
+    await acknowledge(offer.notice_count);
     await commit.click();
     const response = await decided;
     expect(response.status(), await response.text()).toBe(200);
