@@ -6,6 +6,7 @@ mod board;
 mod board_issues;
 mod board_page;
 mod cells;
+pub(crate) mod close_marks;
 pub(crate) mod day;
 pub(crate) mod decisions;
 mod edits;

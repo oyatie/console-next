@@ -4596,14 +4596,14 @@ paths:
     post:
       tags: [attendance]
       operationId: closeAttendanceMonth
-      summary: Commit a server-validated monthly close
+      summary: Commit a server-validated monthly close; open exceptions, a blocking mark in the grid or a prior close refuse it (409 close_blocked)
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseRequest' } } } }
       responses:
         '201': { description: Committed close, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonthClose' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { description: 'close_blocked (error.details.checks names each failing check, one row per blocking mark) or a conflicting close', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseBlockedBody' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/v1/attendance/closes/preflight:
@@ -41222,6 +41222,10 @@ components:
       additionalProperties: false
       required: [reason, detail]
       properties: { reason: { type: string }, detail: { type: string }, ref: { type: string, nullable: true } }
+    AttendanceCloseBlockedBody:
+      type: object
+      required: [error]
+      properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, details: { type: object, description: 'close_blocked carries `checks`: each failing check, one row per blocking mark', properties: { checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } } } } } } }
     AttendanceCloseBoard:
       type: object
       required: [month, items]
@@ -41229,7 +41233,7 @@ components:
     AttendanceCloseCheck:
       type: object
       required: [key, ok]
-      properties: { key: { type: string }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true } }
+      properties: { key: { type: string, description: 'open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0' }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true }, mark: { $ref: '#/components/schemas/AttendanceMark' } }
     AttendanceClosePreflight:
       type: object
       required: [month, branch_scope, checks, can_close]

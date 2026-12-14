@@ -27,7 +27,8 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
   const admin = await firstSignIn(browser, await takeCode(operator));
   const bearer = bearerOf(admin);
   await registerEmployee(operator, { name: "윤하준", number: "C-0001", unit: "본사", hired: kstDate(-60) });
-  await officeSchedule(operator);
+  // The schedule covers the whole month closed below: a day without one would hold the close.
+  await officeSchedule(operator, "direct", `${lastMonth}-01`);
   await grantAccess(operator, "김마감", "full");
   await go(admin, "/", true);
   await reloadAndWait(admin);
@@ -44,6 +45,16 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
     const body = (await res.json()) as { error?: { details?: { refused?: { code?: string }[] } } };
     return [res.status(), await codeOf(res), body.error?.details?.refused?.[0]?.code];
   };
+
+  // A month closes only once every work day is recorded; yoon's chosen day differs from the value typed into it later.
+  for (const person of people.items) {
+    const month = (await (await api(`/attendance/people/${person.id}/month?month=${lastMonth}`)).json()) as { days: { date: string; plan: { kind: string } }[] };
+    const cells = month.days.filter((d) => d.plan.kind === "WORK").map((d) => ({ employee_id: person.id, work_date: d.date, value: person.id === yoon && d.date === date ? "10-18" : "=" }));
+    const filled = await api("/attendance/entries", "POST", { cells, source: "MANUAL", evidence: { kind: "PAPER_SHEET" } }, { "Idempotency-Key": `closed-month-fill-${person.id}` });
+    expect(filled.status(), await filled.text()).toBe(201);
+  }
+  const recorded = (await history()).history.length;
+  expect(recorded).toBeGreaterThan(0);
 
   // The close board reads saved facts; the close itself is committed at the API.
   const close = await api("/attendance/closes", "POST", { month: lastMonth, attest: true });
@@ -77,7 +88,7 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
   await expect(admin.getByRole("status").filter({ hasText: "마감된 달은 저장할 수 없습니다" })).toBeVisible();
   await expectDrafts(admin, 0);
   expect(await refusedCode("9-18")).toEqual([422, "cells_refused", "entry_month_closed"]);
-  expect((await history()).history).toHaveLength(0);
+  expect((await history()).history).toHaveLength(recorded);
   await expectAccessible(admin, "closed month");
   // Typing in a closed row, then leaving the month (back-navigation): nothing is kept, and the note says why.
   await admin.getByRole("button", { name: "다음 달" }).click();
@@ -118,7 +129,7 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
   await sheet.getByRole("button", { name: "1칸 저장" }).click();
   expect((await saved).status()).toBe(201);
   await expect(admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" })).toBeVisible();
-  expect((await history()).history).toHaveLength(1);
+  expect((await history()).history).toHaveLength(recorded + 1);
 
   // Re-locked early (one click on 기간 잠금): closed again, at the screen and at the server.
   await go(admin, LOCKS);
@@ -129,5 +140,5 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
   await openMonth(admin, lastMonth);
   await expect(closed).toBeVisible();
   expect(await refusedCode("8-17")).toEqual([422, "cells_refused", "entry_month_closed"]);
-  expect((await history()).history).toHaveLength(1);
+  expect((await history()).history).toHaveLength(recorded + 1);
 });

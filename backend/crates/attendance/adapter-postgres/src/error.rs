@@ -20,8 +20,9 @@ pub enum AttendanceStoreError {
     WeeklyPolicyUnavailable,
     #[error("close check source unavailable")]
     CloseSourceUnavailable(#[source] sqlx::Error),
+    /// The failing checks, each blocking mark on its own row.
     #[error("close is blocked")]
-    CloseBlocked,
+    CloseBlocked(Vec<app::CloseCheckRead>),
     #[error("invalid close month")]
     InvalidCloseMonth,
 }

@@ -5,6 +5,9 @@
 use console_attendance_domain::{
     AttendanceDateRange, AttendanceDomainError, ExceptionKind, ResolutionAction, SubstitutionWindow,
 };
+use std::collections::BTreeMap;
+
+use console_attendance_domain::records::Mark;
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -198,11 +201,55 @@ pub struct CloseChecks {
     pub open_exceptions: i64,
     pub pending_leave: i64,
     pub already_closed: bool,
+    /// The grid's blocking marks in the close's scope, counted by mark. `None` for a close
+    /// recorded before they were checked; such a snapshot never makes a month ready.
+    pub blocking_marks: Option<BTreeMap<Mark, i64>>,
 }
 impl CloseChecks {
     #[must_use]
-    pub const fn ready(&self) -> bool {
-        self.open_exceptions == 0 && !self.already_closed
+    pub fn ready(&self) -> bool {
+        self.open_exceptions == 0
+            && !self.already_closed
+            && self.blocking_marks.as_ref().is_some_and(BTreeMap::is_empty)
+    }
+
+    /// The checks as the preflight and a close record show them: each blocking mark on a row
+    /// of its own, so a refusal names what holds the month.
+    #[must_use]
+    pub fn read(&self) -> Vec<CloseCheckRead> {
+        let row = |key: &str, ok: bool, warn: Option<bool>, note: Option<String>| CloseCheckRead {
+            key: key.into(),
+            ok,
+            warn,
+            note,
+            mark: None,
+        };
+        let mut checks = vec![
+            row(
+                "open_exceptions",
+                self.open_exceptions == 0,
+                None,
+                Some(self.open_exceptions.to_string()),
+            ),
+            row(
+                "pending_leave",
+                true,
+                Some(self.pending_leave > 0),
+                Some(self.pending_leave.to_string()),
+            ),
+            row("not_already_closed", !self.already_closed, None, None),
+        ];
+        match &self.blocking_marks {
+            Some(marks) if marks.is_empty() => {
+                checks.push(row("blocking_marks", true, None, Some("0".into())));
+            }
+            Some(marks) => checks.extend(marks.iter().map(|(mark, count)| CloseCheckRead {
+                mark: Some(*mark),
+                ..row("blocking_marks", false, None, Some(count.to_string()))
+            })),
+            None => {}
+        }
+        checks
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -219,6 +266,9 @@ pub struct CloseCheckRead {
     pub ok: bool,
     pub warn: Option<bool>,
     pub note: Option<String>,
+    /// The blocking mark a `blocking_marks` row counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<Mark>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloseAmendmentRead {
@@ -410,7 +460,8 @@ mod tests {
             !CloseChecks {
                 open_exceptions: 1,
                 pending_leave: 0,
-                already_closed: false
+                already_closed: false,
+                blocking_marks: Some(std::collections::BTreeMap::new()),
             }
             .ready()
         );
@@ -418,10 +469,56 @@ mod tests {
             CloseChecks {
                 open_exceptions: 0,
                 pending_leave: 2,
-                already_closed: false
+                already_closed: false,
+                blocking_marks: Some(std::collections::BTreeMap::new()),
             }
             .ready()
         );
+    }
+    #[test]
+    fn close_requires_a_grid_without_blocking_marks_and_names_them() {
+        use console_attendance_domain::records::Mark;
+        let checks = CloseChecks {
+            open_exceptions: 0,
+            pending_leave: 0,
+            already_closed: false,
+            blocking_marks: Some([(Mark::NoSchedule, 22), (Mark::NoRecord, 3)].into()),
+        };
+        assert!(!checks.ready());
+        let read = checks.read();
+        let marks: Vec<_> = read
+            .iter()
+            .filter(|c| c.key == "blocking_marks")
+            .map(|c| (c.mark, c.ok, c.note.as_deref()))
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                (Some(Mark::NoRecord), false, Some("3")),
+                (Some(Mark::NoSchedule), false, Some("22")),
+            ]
+        );
+        let clear = CloseChecks {
+            blocking_marks: Some(std::collections::BTreeMap::new()),
+            ..checks.clone()
+        };
+        assert!(clear.ready());
+        let row = clear
+            .read()
+            .into_iter()
+            .find(|c| c.key == "blocking_marks")
+            .unwrap();
+        assert_eq!(
+            (row.ok, row.mark, row.note.as_deref()),
+            (true, None, Some("0"))
+        );
+        // A close taken before marks were checked shows no blocking-mark row, and an unchecked month never closes.
+        let unchecked = CloseChecks {
+            blocking_marks: None,
+            ..checks
+        };
+        assert!(!unchecked.read().iter().any(|c| c.key == "blocking_marks"));
+        assert!(!unchecked.ready());
     }
     #[test]
     fn week52_start_must_be_an_iso_monday() {
