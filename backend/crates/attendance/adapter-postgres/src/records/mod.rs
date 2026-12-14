@@ -5,6 +5,7 @@
 mod board;
 mod board_issues;
 mod board_page;
+mod break_prefill;
 mod cells;
 pub(crate) mod day;
 pub(crate) mod decisions;
@@ -13,6 +14,7 @@ pub(crate) mod entries;
 mod grid;
 mod grid_summary;
 pub(crate) mod overtime;
+mod overtime_declared;
 mod overtime_holds;
 mod overtime_register;
 pub use overtime_holds::{

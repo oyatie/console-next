@@ -33,6 +33,7 @@ mod schedule;
 use keys::{event, fingerprint, idempotency_lock};
 mod records;
 mod resolve_exception;
+mod store;
 pub use records::{BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, RECORDS_PAGE_LIMIT};
 pub use records::{
     PayrollHolds, payroll_holds_for_employees, payroll_overtime_holds,
@@ -84,19 +85,6 @@ pub struct PgAttendanceStore {
     declared_hours: bool,
 }
 impl PgAttendanceStore {
-    #[must_use]
-    pub fn new(pool: PgPool) -> Self {
-        Self {
-            pool,
-            declared_hours: false,
-        }
-    }
-    /// Takes hours without clock times (`8h`, `8h+2`) on writes; reads always show them.
-    #[must_use]
-    pub fn with_declared_hours(mut self, on: bool) -> Self {
-        self.declared_hours = on;
-        self
-    }
     #[must_use]
     pub fn pool(&self) -> &PgPool {
         &self.pool

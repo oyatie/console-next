@@ -7,6 +7,8 @@ mod closed_month_order;
 mod conflict;
 mod decision_reads;
 mod declared;
+mod declared_approvals;
+mod declared_holds;
 mod detail;
 mod edits;
 mod evidence;
@@ -25,6 +27,7 @@ mod security_support;
 #[path = "../schedule/support.rs"]
 mod support;
 mod thresholds;
+mod typed_buckets;
 mod unscheduled;
 
 mod week52;
