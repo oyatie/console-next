@@ -124,6 +124,30 @@ async function serve(now: () => object, answer: (body: { submit: boolean; settle
   return sent;
 }
 
+test("a submit refused because the inputs changed clears once the figures are calculated again, then submits", async () => {
+  let current = exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 731, statutory_basis: {}, severance_pay_won: 4_567_890, ...wages });
+  let refused = false;
+  const sent = await serve(() => current, (body) => {
+    if (body.submit && !refused) { refused = true; return { status: 409, json: { error: { code: "settlement_inputs_changed", message: "server words" } } }; }
+    if (body.submit) current = { ...current, status: "SUBMITTED" };
+    return { json: current };
+  });
+  const labels = await showSettlement();
+  const submit = page.getByRole("button", { name: labels.submit, exact: true });
+  await page.getByText("4,567,890").first().waitFor();
+  await submit.click();
+  await page.getByText(labels.changed).waitFor();
+  expect(await page.getByText("4,567,890").count()).toBe(0);
+  await page.getByRole("button", { name: labels.calculate, exact: true }).click();
+  // Calculated again: the refusal is gone and submit is open, before anything is sent again.
+  await page.getByText(labels.changed).waitFor({ state: "detached" });
+  await page.getByText("4,567,890").first().waitFor();
+  expect(await submit.getAttribute("aria-disabled")).toBeNull();
+  await submit.click();
+  await page.waitForFunction(() => (window as unknown as { done?: string }).done !== undefined);
+  expect(sent).toEqual([{ submit: true }, { submit: false, settlement_input: wages }, { submit: true }]);
+});
+
 test("a not-eligible settlement whose person became eligible asks for the wage figures once saved", async () => {
   const rules = { calculation_references: { rules: [{ code: "SEVERANCE_MIN_SERVICE_YEARS", effective_from: "2026-01-01", citation: { instrument_ko: "검증 법령", article_ko: "검증 조항" } }] } };
   let current = exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 1, severance_pay_won: 0,
