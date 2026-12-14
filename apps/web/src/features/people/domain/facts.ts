@@ -67,10 +67,10 @@ export const PAY_UNITS: readonly PayUnit[] = ["MONTHLY", "HOURLY", "DAILY", "ANN
 
 /**
  * A contract as typed: dates `YYYY-MM-DD` or "", wage digits, weekly and daily hours as typed (e.g. "40", "37.5"),
- * working days a week, and the paid weekly holiday in hours.
+ * working days a week, and the paid hours off a week.
  */
 export type ContractDraft = { kind: ContractKind | null; start: string; end: string; wage: string; unit: PayUnit | null; hours: string; daily: string; days: string; paid: string };
-export type ContractIssue = "required" | "endBeforeStart" | "wagePositive" | "hoursRange" | "scheduleWhole" | "dailyRange" | "daysRange" | "paidRange" | "weekFit" | "paidAboveDaily" | "scheduleKept";
+export type ContractIssue = "required" | "endBeforeStart" | "wagePositive" | "hoursRange" | "scheduleWhole" | "dailyRange" | "daysRange" | "paidRange" | "weekFit" | "paidAboveWeek" | "scheduleKept";
 
 /** Hours as typed to whole minutes, or null when blank or outside (0, max], or [0, max] when none is a value. */
 const minutesOf = (hours: string, max: number, zero = false): number | null => {
@@ -80,8 +80,8 @@ const minutesOf = (hours: string, max: number, zero = false): number | null => {
 /** Weekly hours as minutes, or null when not a number of hours in a week (0 < h ≤ 168). */
 export const weeklyMinutes = (hours: string) => minutesOf(hours, 168);
 export const dailyMinutes = (hours: string) => minutesOf(hours, 24);
-/** The paid weekly holiday: 0 when the contract has none. */
-export const paidMinutes = (hours: string) => minutesOf(hours, 24, true);
+/** Paid hours off a week (the weekly holiday, a paid day off besides): 0 when the contract has none. */
+export const paidMinutes = (hours: string) => minutesOf(hours, 168, true);
 export const workDays = (days: string) => (/^[1-7]$/.test(days.trim()) ? Number(days) : null);
 
 /**
@@ -110,7 +110,7 @@ export function contractIssues(d: ContractDraft, recorded = false): Partial<Reco
     if (d.hours.trim() === "") out.hours = "required";
     const [week, daily, days, paid] = [weeklyMinutes(d.hours), dailyMinutes(d.daily), workDays(d.days), paidMinutes(d.paid)];
     if (week !== null && daily !== null && days !== null && !(daily <= week && week <= daily * days)) out.hours = "weekFit";
-    if (daily !== null && paid !== null && paid > daily) out.paid = "paidAboveDaily";
+    if (week !== null && paid !== null && paid > week) out.paid = "paidAboveWeek";
   } else if (recorded) for (const k of keys) out[k] = "scheduleKept";
   return out;
 }

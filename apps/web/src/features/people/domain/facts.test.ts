@@ -54,10 +54,12 @@ test("a working day is recorded whole or not at all, and fits its week", () => {
   expect(contractIssues({ ...four, days: "", paid: "" })).toEqual({ days: "scheduleWhole", paid: "scheduleWhole" });
   expect(contractIssues({ ...four, daily: "25", days: "8", paid: "-1" })).toEqual({ daily: "dailyRange", days: "daysRange", paid: "paidRange" });
   expect(contractIssues({ ...four, days: "3" })).toEqual({ hours: "weekFit" });
-  expect(contractIssues({ ...four, hours: "6" })).toEqual({ hours: "weekFit" });
-  // The paid weekly holiday is one working day at most; a total paid week typed into it is out of range.
-  expect(contractIssues({ ...four, paid: "9" })).toEqual({ paid: "paidAboveDaily" });
-  expect(contractIssues({ ...four, paid: "40" })).toEqual({ paid: "paidRange" });
+  expect(contractIssues({ ...four, hours: "6" })).toEqual({ hours: "weekFit", paid: "paidAboveWeek" });
+  // Paid hours off (the weekly holiday, a paid day off besides) are at most the working week; a whole paid week
+  // typed in is refused.
+  expect(contractIssues({ ...four, paid: "14.4" })).toEqual({});
+  expect(contractIssues({ ...four, paid: "40" })).toEqual({ paid: "paidAboveWeek" });
+  expect(contractIssues({ ...four, paid: "200" })).toEqual({ paid: "paidRange" });
   expect(contractIssues({ ...four, kind: "FREELANCE_SERVICE", hours: "" })).toEqual({ hours: "required" });
   // The server keeps a recorded working day when a correction states none, so the form does not offer to clear it.
   const cleared = { ...four, daily: "", days: "", paid: "" };
