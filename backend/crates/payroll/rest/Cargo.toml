@@ -11,6 +11,8 @@ publish.workspace = true
 console-attendance-application = { workspace = true }
 console-attendance-adapter-postgres = { workspace = true }
 console-contracts = { path = "../../contracts" }
+# The payslip draft reads the contract in force through HR's in-transaction API (HR owns the table).
+console-hr-adapter-postgres = { workspace = true }
 axum = { workspace = true }
 console-inbox-adapter-postgres = { workspace = true }
 console-inbox-application = { workspace = true }

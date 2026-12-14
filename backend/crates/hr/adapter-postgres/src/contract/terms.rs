@@ -2,9 +2,12 @@
 use super::RecordContractRequest;
 use crate::HrError;
 use console_hr_application::contract::ContractRowsPort;
-use console_hr_domain::contract::{ContractRow, ContractTerms, validate_terms};
+use console_hr_domain::contract::{
+    ContractRow, ContractTerms, ordinary_day, terms_on, validate_terms,
+};
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use sqlx::{Postgres, Transaction};
+use time::Date;
 use uuid::Uuid;
 
 pub struct ContractRows;
@@ -77,4 +80,25 @@ pub(super) fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms,
     };
     validate_terms(&terms)?;
     Ok(terms)
+}
+
+/// The monthly standard hours (whole, rounded half up) the contract in force on `day` derives from
+/// its recorded working day. `None` when it records none, and when its history does not name one
+/// contract on that day or records the day only in part: the caller then keeps its own figure.
+/// # Errors
+/// Only a failed read.
+pub async fn contract_standard_hours_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    day: Date,
+) -> Result<Option<i64>, HrError> {
+    let rows = super::load_rows(tx, org, employee).await?;
+    let Ok(Some(row)) = terms_on(&rows, day) else {
+        return Ok(None);
+    };
+    Ok(ordinary_day(&row.terms)
+        .ok()
+        .flatten()
+        .map(|day| day.monthly_standard_hours))
 }

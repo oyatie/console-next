@@ -25,7 +25,7 @@ use crate::profile::date_text;
 use crate::{HrError, HrService};
 mod refusal;
 mod terms;
-pub use terms::ContractRows;
+pub use terms::{ContractRows, contract_standard_hours_in_tx};
 
 const MANAGE: Feature = Feature::EmployeeDirectoryManage;
 

@@ -102,7 +102,17 @@ properties:
     properties:
       hourly_floor_won: { type: integer, format: int64 }
       monthly_209h_floor_won: { type: integer, format: int64 }
-      monthly_standard_hours: { type: [integer, 'null'] }
+      monthly_standard_hours:
+        type: [integer, 'null']
+        description: The monthly standard hours the check divides the wage by.
+      monthly_standard_hours_source:
+        type: string
+        enum: [CONTRACT_WORKING_DAY, CONTRACT_WAGE]
+        description: >-
+          Where monthly_standard_hours comes from. CONTRACT_WORKING_DAY when the employment contract in
+          force on the period end records its working day (weekly, daily, days a week and paid hours off,
+          rounded half up to whole hours); otherwise CONTRACT_WAGE, the contract wage's stored hours, which
+          the response's contract still carries as recorded.
       effective_hourly_won: { type: [integer, 'null'], format: int64 }
       passes:
         type: [boolean, 'null']

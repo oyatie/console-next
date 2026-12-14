@@ -3145,6 +3145,7 @@ dependencies = [
  "console-attendance-application",
  "console-attendance-domain",
  "console-contracts",
+ "console-hr-adapter-postgres",
  "console-inbox-adapter-postgres",
  "console-inbox-application",
  "console-inbox-domain",
