@@ -3,11 +3,11 @@
 //! the day's plan on every read, never with invented clock times.
 
 use console_attendance_adapter_postgres::{
-    BoardReadAccess, PayrollHolds, ScheduleStoreError, payroll_holds_for_employees,
+    BoardReadAccess, BoardReadTarget, PayrollHolds, ScheduleStoreError, payroll_holds_for_employees,
 };
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
 use console_attendance_application::punch_import::ParsedPunchRow;
-use console_attendance_application::records::PreviewInput;
+use console_attendance_application::records::{CorrectInput, PreviewInput};
 use console_attendance_domain::records::{Declared, EntryKind, Mark};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -15,7 +15,7 @@ use time::macros::date;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::save::{cell, save, scheduled};
+use super::save::{cell, paper, save, scheduled};
 use super::support::{TestAccessFuture, TestReads, World, key};
 
 const TUE: time::Date = date!(2026 - 10 - 06);
@@ -31,6 +31,21 @@ fn deny<'a>(_: &'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> {
 }
 fn no_grant<'a>(_: &'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> {
     Box::pin(async { Err(ScheduleStoreError::Forbidden) })
+}
+/// May decide overtime for the people of one workplace only.
+fn only(
+    workplace: Uuid,
+) -> impl for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> + Send + 'static
+{
+    move |_| {
+        Box::pin(async move {
+            Ok(Box::new(move |target| {
+                Ok(
+                    matches!(target, BoardReadTarget::Person { workplace: Some(w) } if w == workplace),
+                )
+            }) as BoardReadAccess)
+        })
+    }
 }
 
 /// The day's open and approved typed overtime, its marks and current entry.
@@ -615,5 +630,79 @@ async fn payroll_holds_typed_overtime_open_at_the_cutoff_and_nothing_else(owner:
             .await
             .1
             .is_empty()
+    );
+}
+
+/// The approvals a typed batch or correction recorded for a person, in minutes, by day.
+async fn approved(w: &World, person: usize) -> Vec<(time::Date, i32)> {
+    sqlx::query_as(
+        "SELECT work_date, minutes FROM attendance_declared_overtime_approvals
+         WHERE org_id = $1 AND employee_id = $2 AND cancels_id IS NULL ORDER BY work_date, minutes",
+    )
+    .bind(w.org)
+    .bind(w.people[person])
+    .fetch_all(&w.owner)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_and_corrections(
+    owner: PgPool,
+) {
+    let mut w = scheduled(owner).await;
+    w.store = w.store.clone().with_declared_hours(true);
+    // rls-arming: ok owner links the HR account to the second person's employee record.
+    sqlx::query("UPDATE users SET employee_id=$1 WHERE org_id=$2 AND id=$3")
+        .bind(w.people[1])
+        .bind(w.org)
+        .bind(w.admin)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    // One batch, two days of a Pyeongtaek person and a day of the Seoul person, typed by an
+    // approver for Pyeongtaek only: each Pyeongtaek day is approved as typed, Seoul stays open.
+    let batch = vec![
+        cell(&w, 0, TUE, "8h+2"),
+        cell(&w, 0, WED, "8h+1"),
+        cell(&w, 2, TUE, "8h+2"),
+    ];
+    w.store
+        .save_entries_approving(&w.hr(), &key(), save(batch), only(w.workplaces[0]))
+        .await
+        .unwrap();
+    assert_eq!(approved(&w, 0).await, vec![(TUE, 120), (WED, 60)]);
+    assert!(approved(&w, 2).await.is_empty());
+    let seoul = w
+        .store
+        .person_month(&w.hr(), w.people[2], "2026-10".into())
+        .await
+        .unwrap();
+    let seoul_tue = seoul.days.iter().find(|d| d.date == TUE).unwrap();
+    assert!(seoul_tue.recognition.excess_open > 0);
+
+    // A correction by an approver approves what the new entry leaves open; one by an editor
+    // who may not approve leaves it open, and the earlier approval stays with its entry.
+    let fix = |value: &str| CorrectInput {
+        value: value.into(),
+        long_span_confirmed: false,
+        reason: "Checked against the paper sheet".into(),
+        evidence: paper(),
+    };
+    let tue = day(&w, 0, TUE).await.3;
+    w.store
+        .correct_entry_approving(&w.hr(), &key(), tue, fix("8h+3"), allow)
+        .await
+        .unwrap();
+    let (open, approved_now, _, corrected) = day(&w, 0, TUE).await;
+    assert_eq!((open, approved_now), (0, 180));
+    w.store
+        .correct_entry_approving(&w.hr(), &key(), corrected, fix("8h+4"), deny)
+        .await
+        .unwrap();
+    assert_eq!(day(&w, 0, TUE).await.0, 240);
+    assert_eq!(
+        approved(&w, 0).await,
+        vec![(TUE, 120), (TUE, 180), (WED, 60)]
     );
 }
