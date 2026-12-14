@@ -68,6 +68,11 @@ mod tests {
             sample_text("Contact", Some("phone"), "1").as_deref(),
             Some("••••")
         );
+        // A registration number typed as a number loses its leading zero: still masked, in any column.
+        assert_eq!(
+            sample_text("Note", None, "101013456789").as_deref(),
+            Some("••••••-•••••••")
+        );
         assert_eq!(
             sample_text("Note", None, &"x".repeat(41)),
             Some(format!("{}…", "x".repeat(40)))
