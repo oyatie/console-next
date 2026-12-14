@@ -2,7 +2,6 @@
 //! Hours with no clock times: amounts, overtime, the holiday and night words.
 
 use super::super::words::words;
-use super::clock::clock;
 use super::{Hours, ParseRefusal, digits};
 
 /// The hour units, the Korean words (longest first) before `h`.
@@ -83,8 +82,13 @@ pub(super) fn hours(v: &str) -> Option<Result<Hours, ParseRefusal>> {
     if v.contains(['-', ',', '/']) {
         return None;
     }
-    // A zero-padded hour with minutes (09:30, 09.30) is a clock time, never hours.
-    if v.len() == 5 && v.starts_with('0') && v.contains([':', '.']) && clock(v, false).is_some() {
+    // A zero-padded hour with minutes (09:30, 09.30, 09.60) is a clock time, never hours.
+    let b = v.as_bytes();
+    if b.len() == 5
+        && b[0] == b'0'
+        && matches!(b[2], b':' | b'.')
+        && [b[1], b[3], b[4]].iter().all(u8::is_ascii_digit)
+    {
         return Some(Err(ParseRefusal::ClockWithoutEnd));
     }
     let words = words();

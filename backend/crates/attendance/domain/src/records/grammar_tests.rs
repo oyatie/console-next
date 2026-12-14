@@ -71,6 +71,8 @@ struct Case {
     overnight: bool,
     #[serde(default)]
     as_is: bool,
+    /// The reading before hours entry is released, where it differs.
+    off: Option<String>,
 }
 
 fn fixture() -> Fixture {
@@ -82,11 +84,16 @@ fn hhmm(m: u16) -> String {
 }
 
 fn show(case: &Case) -> String {
+    show_with(case, true)
+}
+
+fn show_with(case: &Case, hours: bool) -> String {
     let read = parse_with_overnight(
         &case.raw,
         case.long.unwrap_or(960),
         case.confirmed,
         case.overnight,
+        hours,
     );
     match read {
         Err(r) => format!("refused {}", r.code()),
@@ -233,38 +240,25 @@ fn normalising_folds_full_width_dashes_spaces_and_jamo() {
 }
 
 #[test]
-fn before_hours_are_released_every_hours_reading_refuses_as_it_did() {
-    // The Korean words come from the grammar's word list.
-    let w = crate::records::words::words();
-    let (holiday, hour, night, overtime) =
-        (&w.holiday[1], &w.hour_mark[0], &w.night[0], &w.overtime[0]);
+fn before_hours_are_released_every_case_reads_as_it_did() {
+    // `off` is what the grammar answered before hours entry; the rest read the same.
+    let table = fixture();
+    let wrong: Vec<_> = table
+        .cases
+        .iter()
+        .map(|c| {
+            let want = c.off.as_deref().unwrap_or(&c.expect);
+            (c.raw.as_str(), show_with(c, false), want)
+        })
+        .filter(|(_, got, want)| got != want)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
     for (raw, code) in [
-        ("8".to_owned(), "hours_without_times"),
-        ("8:00".to_owned(), "hours_without_times"),
-        (format!("8 {holiday}"), "hours_without_times"),
-        (format!("9{hour}"), "hours_without_times"),
-        ("0900".to_owned(), "hours_without_times"),
-        ("09.30".to_owned(), "hours_without_times"),
-        ("25".to_owned(), "hours_without_times"),
-        (format!("{night} 2h"), "hours_without_times"),
-        ("+2".to_owned(), "overtime_typed"),
-        ("18+2".to_owned(), "overtime_typed"),
-        (format!("{overtime} 2"), "overtime_typed"),
-        (overtime.clone(), "overtime_typed"),
-        ("9-18+2".to_owned(), "overtime_typed"),
-        ("0.375".to_owned(), "excel_fraction"),
-        ("999".to_owned(), "entry_unreadable"),
+        ("9-18+2", "overtime_typed"),
+        ("0.375", "excel_fraction"),
+        ("999", "entry_unreadable"),
     ] {
-        let raw = raw.as_str();
-        let read = without_hours(raw, parse(raw, 960, false));
-        assert_eq!(
-            read.map(|_| "ok").unwrap_or_else(|r| r.code()),
-            code,
-            "{raw}"
-        );
+        let read = parse_with_overnight(raw, 960, false, false, false);
+        assert_eq!(read.map_or_else(|r| r.code(), |_| "ok"), code, "{raw}");
     }
-    assert!(matches!(
-        without_hours("9-18", parse("9-18", 960, false)),
-        Ok(Entry::Times(_))
-    ));
 }

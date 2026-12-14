@@ -249,8 +249,11 @@ export function parseEntry(raw: string, longSpanMinutes?: number, confirmed = fa
   const coded = codeOf(v);
   if (coded !== undefined) return typeof coded === "string" ? refuse(coded) : { ok: true, entry: coded };
   const unreadable = () => refuse("entry_unreadable", badAt(raw.trim()));
+  // Until hours entry is released a value reads exactly as it did before hours were taken.
+  const released = plan?.hours === true;
+  if (!released && WORDS.overtime.some((w) => v.startsWith(w))) return refuse("overtime_typed");
   if (WORDS.activity_prefix.some((w) => v.startsWith(w))) return refuse("activity_not_stored");
-  const typed = hours(v);
+  const typed = released ? hours(v) : null;
   if (typed) return typed.ok ? { ok: true, entry: { kind: "DECLARED", ...typed.hours } } : refuse(typed.code);
   const split = breakSuffix(v);
   if (!split) return unreadable();
@@ -258,8 +261,8 @@ export function parseEntry(raw: string, longSpanMinutes?: number, confirmed = fa
   const body = nextDay ? split.body.slice(0, -1).trimEnd() : split.body;
   if (body.includes("+")) return refuse("overtime_typed");
   if (/^0?\.\d+$/.test(body)) return refuse("excel_fraction");
-  if (/^\d{1,2}\.\d+$/.test(body)) return unreadable();
-  if (clock(body) !== null) return refuse("clock_without_end");
+  if (/^\d{1,2}\.\d+$/.test(body)) return released ? unreadable() : refuse("hours_without_times");
+  if (clock(body) !== null) return refuse(released ? "clock_without_end" : "hours_without_times");
   if (body.startsWith("-")) {
     const end = nextDay || split.away !== null ? null : clock(body.slice(1));
     return end !== null && end > 0 ? { ok: true, entry: { kind: "CLOCK_OUT_ONLY", end } } : unreadable();
@@ -313,17 +316,9 @@ export function parseEntry(raw: string, longSpanMinutes?: number, confirmed = fa
   return { ok: true, entry: { kind: "TIMES", spans } };
 }
 
-/** What a value answered before hours entry was released: hours, a lone clock time and a typed overtime are refused. */
-function withoutHours(raw: string, parsed: Parsed): Parsed {
-  if (parsed.ok) return parsed.entry.kind === "DECLARED" ? refuse(parsed.entry.overtime > 0 ? "overtime_typed" : "hours_without_times") : parsed;
-  if (parsed.code === "clock_without_end" || parsed.code === "hours_over_day" || parsed.code === "night_exceeds_hours") return refuse("hours_without_times");
-  return parsed.code === "entry_unreadable" && WORDS.overtime.some((w) => normalise(raw).startsWith(w)) ? refuse("overtime_typed") : parsed;
-}
-
 /** The shared reading with the storage refusals used by the grid, entry form and save preview. */
 export function parseDraft(...args: Parameters<typeof parseEntry>): Parsed | { ok: false; code: DraftCode; at?: number } {
-  const read = parseEntry(...args);
-  const parsed = args[3]?.hours ? read : withoutHours(args[0], read);
+  const parsed = parseEntry(...args);
   if (!parsed.ok) return parsed;
   const kind = args[3]?.kind;
   switch (parsed.entry.kind) {

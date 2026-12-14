@@ -32,7 +32,7 @@
 use super::words::{is, words};
 use crate::schedule::Window;
 use clock::{break_suffix, clock, spans};
-use hours::hours;
+use hours::hours as typed_hours;
 use unicode_normalization::UnicodeNormalization;
 
 #[path = "grammar_clock.rs"]
@@ -183,12 +183,15 @@ fn code(v: &str) -> Option<Result<Entry, ParseRefusal>> {
 }
 
 /// A value with no range that is not hours: a fraction of a day or a lone clock time.
-fn alone(v: &str) -> Option<ParseRefusal> {
+/// Before hours entry is released, a count of hours or a lone clock asks for clock times.
+fn alone(v: &str, hours: bool) -> Option<ParseRefusal> {
     let any = |s: &str| digits(s, 1..=usize::MAX);
     match v.split_once('.') {
         Some((h, f)) if (h.is_empty() || h == "0") && any(f) => Some(ParseRefusal::ExcelFraction),
-        Some((h, f)) if digits(h, 1..=2) && any(f) => Some(ParseRefusal::Unreadable),
-        _ if clock(v, false).is_some() => Some(ParseRefusal::ClockWithoutEnd),
+        Some((h, f)) if digits(h, 1..=2) && any(f) && hours => Some(ParseRefusal::Unreadable),
+        Some((h, f)) if digits(h, 1..=2) && any(f) => Some(ParseRefusal::HoursWithoutTimes),
+        _ if clock(v, false).is_some() && hours => Some(ParseRefusal::ClockWithoutEnd),
+        _ if clock(v, false).is_some() => Some(ParseRefusal::HoursWithoutTimes),
         _ => None,
     }
 }
@@ -198,16 +201,18 @@ fn alone(v: &str) -> Option<ParseRefusal> {
 /// # Errors
 /// Why the value cannot be read, with a stable code.
 pub fn parse(raw: &str, long_span_minutes: u32, confirmed: bool) -> Result<Entry, ParseRefusal> {
-    parse_with_overnight(raw, long_span_minutes, confirmed, false)
+    parse_with_overnight(raw, long_span_minutes, confirmed, false, true)
 }
 
 /// `overnight`: the day's planned shift crosses midnight, so a single span
-/// may end the next day without the `+`.
+/// may end the next day without the `+`. `hours`: hours entry is released; without it the
+/// value reads exactly as it did before hours were taken.
 pub(super) fn parse_with_overnight(
     raw: &str,
     long_span_minutes: u32,
     confirmed: bool,
     overnight: bool,
+    hours: bool,
 ) -> Result<Entry, ParseRefusal> {
     if raw.chars().take(41).count() > 40 {
         return Err(ParseRefusal::Unreadable);
@@ -216,6 +221,9 @@ pub(super) fn parse_with_overnight(
     if let Some(read) = code(&v) {
         return read;
     }
+    if !hours && words().overtime.iter().any(|w| v.starts_with(w.as_str())) {
+        return Err(ParseRefusal::OvertimeTyped);
+    }
     if words()
         .activity_prefix
         .iter()
@@ -223,7 +231,7 @@ pub(super) fn parse_with_overnight(
     {
         return Err(ParseRefusal::ActivityNotStored);
     }
-    if let Some(read) = hours(&v) {
+    if let Some(read) = hours.then(|| typed_hours(&v)).flatten() {
         return read.map(Entry::Hours);
     }
     let (body, break_minutes) = break_suffix(&v)?;
@@ -233,7 +241,7 @@ pub(super) fn parse_with_overnight(
     if body.contains('+') {
         return Err(ParseRefusal::OvertimeTyped);
     }
-    if let Some(refusal) = alone(body) {
+    if let Some(refusal) = alone(body, hours) {
         return Err(refusal);
     }
     if let Some(end) = body.strip_prefix('-') {
@@ -281,32 +289,6 @@ pub(super) fn parse_with_overnight(
         }
         (Some(_), _) => Err(ParseRefusal::Unreadable),
         (None, _) => Ok(Entry::Times(spans)),
-    }
-}
-
-/// What a value answered before hours entry was released: hours, a lone clock time and a
-/// typed overtime are refused because clock times are required.
-///
-/// # Errors
-/// The refusal the value had before hours entry, or the reading's own.
-pub fn without_hours(raw: &str, read: Result<Entry, ParseRefusal>) -> Result<Entry, ParseRefusal> {
-    match read {
-        Ok(Entry::Hours(h)) if h.overtime > 0 => Err(ParseRefusal::OvertimeTyped),
-        Ok(Entry::Hours(_))
-        | Err(
-            ParseRefusal::ClockWithoutEnd
-            | ParseRefusal::HoursOverDay
-            | ParseRefusal::NightExceedsHours,
-        ) => Err(ParseRefusal::HoursWithoutTimes),
-        Err(ParseRefusal::Unreadable)
-            if words()
-                .overtime
-                .iter()
-                .any(|w| normalise(raw).starts_with(w.as_str())) =>
-        {
-            Err(ParseRefusal::OvertimeTyped)
-        }
-        other => other,
     }
 }
 

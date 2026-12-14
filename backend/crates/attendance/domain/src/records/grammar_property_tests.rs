@@ -46,7 +46,7 @@ fn arbitrary_unicode_never_panics_or_produces_unbounded_or_overlapping_spans() {
                 })
                 .collect();
             for overnight in [false, true] {
-                match parse_with_overnight(&raw, 960, true, overnight) {
+                match parse_with_overnight(&raw, 960, true, overnight, true) {
                     Ok(Entry::Times(spans)) => {
                         assert!(!spans.is_empty());
                         assert!(spans[0].start < 1440);

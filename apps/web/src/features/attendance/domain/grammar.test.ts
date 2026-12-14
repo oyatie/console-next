@@ -4,7 +4,7 @@ import entryWords from "../../../../../../backend/crates/attendance/domain/data/
 import { parseDraft, parseEntry, recordedMinutes, suggestFix } from "./grammar";
 
 // The one table both parsers run (backend records/grammar_tests.rs reads the same file): a draft and the save must agree.
-type Case = { raw: string; expect: string; long?: number; confirmed?: boolean; overnight?: boolean; as_is?: boolean };
+type Case = { raw: string; expect: string; long?: number; confirmed?: boolean; overnight?: boolean; as_is?: boolean; off?: string };
 const fixture = JSON.parse(readFileSync(new URL("../../../../../../scripts/fixtures/attendance-grammar-cases.json", import.meta.url), "utf8")) as {
   as_is_tokens: number;
   as_is_refused: number;
@@ -12,8 +12,8 @@ const fixture = JSON.parse(readFileSync(new URL("../../../../../../scripts/fixtu
 };
 
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-const show = (c: Case) => {
-  const p = parseEntry(c.raw, c.long ?? 960, c.confirmed ?? false, { overnight: c.overnight ?? false });
+const show = (c: Case, hours = true) => {
+  const p = parseEntry(c.raw, c.long ?? 960, c.confirmed ?? false, { overnight: c.overnight ?? false, hours });
   if (!p.ok) return `refused ${p.code}`;
   const e = p.entry;
   switch (e.kind) {
@@ -41,13 +41,12 @@ test("both grammars read the one word list", () => {
   expect(JSON.parse(readFileSync(`backend/crates/attendance/domain/${path}`, "utf8"))).toEqual(entryWords);
 });
 
-test("before hours entry is released a draft refuses hours as it did", () => {
+test("before hours entry is released every case reads as it did", () => {
+  // `off` is what the grammar answered before hours entry; the rest read the same.
+  const wrong = fixture.cases.map((c) => [c.raw, show(c, false), c.off ?? c.expect]).filter(([, got, want]) => got !== want);
+  expect(wrong).toEqual([]);
   const code = (raw: string) => { const p = parseDraft(raw, 960, false, { kind: "WORK" }); return p.ok ? "ok" : p.code; };
-  const { holiday, hour_mark: hour, overtime } = entryWords.words;
-  expect(["8", "8:00", `8 ${holiday[1]}`, `9${hour[0]}`, "0900", "09.30", "25"].map(code)).toEqual(Array(7).fill("hours_without_times"));
-  expect(["+2", "18+2", `${overtime[0]} 2`, overtime[0]!, "9-18+2"].map(code)).toEqual(Array(5).fill("overtime_typed"));
-  expect(code("9-18")).toBe("ok");
-  expect(code("0.375")).toBe("excel_fraction");
+  expect(["9-18+2", "0.375", "999", "9-18"].map(code)).toEqual(["overtime_typed", "excel_fraction", "entry_unreadable", "ok"]);
 });
 
 test("the as-is token set refuses only the designed residue", () => {
@@ -70,7 +69,7 @@ test("the wrong character is located and a fix is offered", () => {
 test("recorded minutes of a draft", () => {
   const p = parseEntry("9-12,13-18");
   expect(p.ok && recordedMinutes(p.entry)).toBe(480);
-  const hours = parseEntry("8h+1.5");
+  const hours = parseEntry("8h+1.5", undefined, false, { hours: true });
   expect(hours.ok && recordedMinutes(hours.entry)).toBe(570);
   const out = parseEntry("-18");
   expect(out.ok && recordedMinutes(out.entry)).toBe(0);

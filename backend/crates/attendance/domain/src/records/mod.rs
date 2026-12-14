@@ -14,7 +14,7 @@ pub use declared::{
     UNSCHEDULED_REGULAR_MINUTES, classify, declared_planned_vs_actual, evaluate_declared,
     holiday_kind, sum_flag,
 };
-pub use grammar::{Entry, Hours, ParseRefusal, parse, without_hours};
+pub use grammar::{Entry, Hours, ParseRefusal, parse};
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
 pub use recognise::{
@@ -158,14 +158,14 @@ pub fn resolve_value(
         return Err(CellRefusal::Parse(ParseRefusal::Unreadable));
     }
     let value = grammar::normalise(raw);
-    let parsed = grammar::parse_with_overnight(raw, long_span_minutes, confirmed, overnight);
-    let parsed = if hours {
-        parsed
-    } else {
-        grammar::without_hours(raw, parsed)
-    };
-    // Attendance words keep their meaning even when a tenant uses one as a slot code.
-    if matches!(parsed, Ok(Entry::Shift(_)) | Err(ParseRefusal::Unreadable))
+    let read =
+        |hours| grammar::parse_with_overnight(raw, long_span_minutes, confirmed, overnight, hours);
+    let parsed = read(hours);
+    // Attendance words keep their meaning even when a tenant uses one as a slot code, and
+    // the code is read before hours are: a tenant's 8H is its shift, as it always was.
+    let before = read(false);
+    if (matches!(before, Ok(Entry::Shift(_)) | Err(ParseRefusal::Unreadable))
+        || (hours && before == Err(ParseRefusal::HoursWithoutTimes)))
         && plan
             .slot_code
             .as_deref()
@@ -505,6 +505,46 @@ mod value_tests {
     }
 
     #[test]
+    fn a_slot_code_shaped_like_hours_is_the_tenant_shift_with_hours_entry_on_or_off() {
+        let nine_to_six = Ok((
+            EntryKind::Times,
+            vec![Window {
+                start: 540,
+                end: 1080,
+            }],
+            None,
+        ));
+        for code in ["8H", "12H", "8h", "4h"] {
+            let work = slot(code, DayKind::Work, Some((540, 1080)));
+            for hours in [false, true] {
+                assert_eq!(
+                    resolve_value(code, &work, false, 960, false, hours),
+                    nine_to_six,
+                    "{code} hours {hours}"
+                );
+            }
+            // A day with no shift still says the day is off, as before.
+            let off = slot(code, DayKind::RestDay, None);
+            assert_eq!(refusal(code, &off, false), "already_day_off");
+        }
+        // A digits-only code was refused as hours without times before release, and still is.
+        let twelve = slot("12", DayKind::Work, Some((540, 1080)));
+        let before = resolve_value("12", &twelve, false, 960, false, false);
+        assert_eq!(before.map_err(|r| r.code()), Err("hours_without_times"));
+        assert_eq!(
+            resolve_value("12", &twelve, false, 960, false, true),
+            nine_to_six,
+            "released, the tenant's code wins over twelve hours"
+        );
+        // Hours that are not the planned code are still hours.
+        let eight = slot("8H", DayKind::Work, Some((540, 1080)));
+        assert!(matches!(
+            resolve_value("9h", &eight, false, 960, false, true),
+            Ok((EntryKind::Declared, _, Some(_)))
+        ));
+    }
+
+    #[test]
     fn reserved_attendance_words_win_over_colliding_tenant_slots() {
         for (code, raw, expected) in [
             ("X", "ｘ", "ABSENT"),
@@ -657,7 +697,8 @@ mod value_tests {
         for (raw, code) in [
             ("8", "hours_without_times"),
             ("+2", "overtime_typed"),
-            ("8h", "hours_without_times"),
+            // The grammar did not know the hour mark before release.
+            ("8h", "entry_unreadable"),
         ] {
             assert_eq!(
                 resolve_value(raw, &day, false, 960, false, false)
