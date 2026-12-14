@@ -111,6 +111,7 @@ fn crew_error(e: ScheduleStoreError) -> HrError {
 
 impl HrService {
     /// The crews of an applied run: a preview with no `key`, else the command.
+    /// The crew grant is asked for only when the file names a crew.
     pub async fn import_crews(
         &self,
         principal: Principal,
@@ -118,7 +119,7 @@ impl HrService {
         key: Option<String>,
     ) -> Result<ImportCrews, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
-        let scope = crew_scope(&principal)?;
+        let caller = principal.clone();
         let org = *principal.org_id.as_uuid();
         let (actor, principal_org) = (principal.user_id, principal.org_id);
         with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
@@ -154,9 +155,13 @@ impl HrService {
                 .collect::<Result<Vec<_>, sqlx::Error>>()?;
                 let members: Vec<(Uuid, String)> = named.iter().map(|(id, _, crew)| (*id, crew.clone())).collect();
                 let seed = format!("{run_id}:{}", key.as_deref().unwrap_or_default());
-                let (plan, mut events) = join_import_crews(tx, &scope, &seed, &members, write)
-                    .await
-                    .map_err(crew_error)?;
+                let (plan, mut events) = if members.is_empty() {
+                    (ImportCrewPlan::default(), Vec::new())
+                } else {
+                    join_import_crews(tx, &crew_scope(&caller)?, &seed, &members, write)
+                        .await
+                        .map_err(crew_error)?
+                };
                 let done = answer(run_id, write, &plan, &named);
                 if let Some(key) = &key {
                     let joined: usize = done.crews.iter().map(|c| c.joined).sum();
