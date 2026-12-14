@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Typed days against punches and payroll holds.
 
-use console_attendance_adapter_postgres::{PayrollHolds, payroll_holds_for_employees};
+use console_attendance_adapter_postgres::{
+    PayrollHolds, ScheduleStoreError, payroll_holds_for_employees,
+};
 use console_attendance_application::punch_import::ParsedPunchRow;
 use sqlx::PgPool;
 use time::macros::date;
@@ -63,6 +65,26 @@ async fn punches_never_replace_hours_someone_typed(owner: PgPool) {
         typed,
         "the typed hours stay the day's entry"
     );
+    // Another branch's typed day is refused as any of its rows is, and never listed.
+    for dry_run in [true, false] {
+        let refused = w
+            .store
+            .import_punch_batch(
+                &w.seoul_hr(),
+                &key(),
+                "device.csv".into(),
+                None,
+                dry_run,
+                vec![punch(2, TUE)],
+                Vec::new(),
+                Vec::new(),
+            )
+            .await;
+        assert!(
+            matches!(refused, Err(ScheduleStoreError::Forbidden)),
+            "dry run {dry_run}: {refused:?}"
+        );
+    }
 }
 
 /// What payroll holds for the first two people in October, as the runtime role reads it.

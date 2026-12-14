@@ -130,7 +130,7 @@ impl PgAttendanceStore {
                         let current =
                             resolve::load_current_for_rows(tx, &rows, &by_number, &known_ids)
                                 .await?;
-                        let (built, resolve_errors, declared_kept) = resolve::build_cells(
+                        let (built, resolve_errors) = resolve::build_cells(
                             &rows,
                             &by_number,
                             &known_ids,
@@ -144,6 +144,7 @@ impl PgAttendanceStore {
                         } else {
                             judge(tx, &caller, cell_inputs, Judging::Preview, false).await?
                         };
+                        let declared_kept = resolve::keep_declared(&mut judged, &built, &current);
                         let (judged_errors, long_spans) =
                             resolve::collect_judged_outcomes(&mut judged, &built);
                         parse_errors.extend(judged_errors);
@@ -220,7 +221,7 @@ impl PgAttendanceStore {
                         resolve::resolve_employee_numbers(tx, &rows).await?;
                     let current =
                         resolve::load_current_for_rows(tx, &rows, &by_number, &known_ids).await?;
-                    let (built, mut errors, declared_kept) = resolve::build_cells(
+                    let (built, mut errors) = resolve::build_cells(
                         &rows,
                         &by_number,
                         &known_ids,
@@ -228,13 +229,13 @@ impl PgAttendanceStore {
                         &confirmed_set,
                     );
                     if !errors.is_empty() || built.is_empty() {
-                        let mut receipt =
+                        let receipt =
                             empty_receipt(false, filename, parsed_rows, errors, Vec::new());
-                        receipt.declared_kept = declared_kept;
                         return Ok(((receipt, false), Vec::new()));
                     }
                     let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
                     let mut judged = judge(tx, &caller, cell_inputs, Judging::Save, false).await?;
+                    let declared_kept = resolve::keep_declared(&mut judged, &built, &current);
                     let (judged_errors, long_spans) =
                         resolve::collect_judged_outcomes(&mut judged, &built);
                     errors.extend(judged_errors);

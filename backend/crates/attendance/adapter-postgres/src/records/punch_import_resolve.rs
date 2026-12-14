@@ -140,19 +140,14 @@ fn resolve_row(
     }
 }
 
-/// The cells the punches make, the row errors, and the declared days the punches leave alone.
+/// The cells the punches make and the row errors.
 pub(super) fn build_cells(
     rows: &[ParsedPunchRow],
     by_number: &HashMap<String, Option<Uuid>>,
     known_ids: &HashMap<Uuid, Option<String>>,
     current: &HashMap<(Uuid, Date), EntryRead>,
     confirmed_long_spans: &HashSet<(Uuid, Date)>,
-) -> (
-    Vec<BuiltCell>,
-    Vec<PunchImportRowError>,
-    Vec<PunchImportDeclaredKept>,
-) {
-    let mut kept = Vec::new();
+) -> (Vec<BuiltCell>, Vec<PunchImportRowError>) {
     let mut errors = Vec::new();
     let mut grouped: BTreeMap<(Uuid, Date), PunchGroup> = BTreeMap::new();
     for row in rows {
@@ -185,20 +180,6 @@ pub(super) fn build_cells(
         source_rows.sort_unstable();
         source_rows.dedup();
         match build_cell_value(work_date, &group.punches) {
-            // A punch never replaces hours someone typed for the day.
-            Ok((value, _))
-                if current
-                    .get(&(employee_id, work_date))
-                    .is_some_and(|e| e.kind == EntryKind::Declared) =>
-            {
-                kept.push(PunchImportDeclaredKept {
-                    employee_id,
-                    employee_number: group.employee_number,
-                    work_date,
-                    value,
-                    source_rows,
-                });
-            }
             Ok((value, span_minutes)) => built.push(BuiltCell {
                 cell: CellInput {
                     employee_id,
@@ -215,7 +196,41 @@ pub(super) fn build_cells(
             Err(errs) => errors.extend(errs),
         }
     }
-    (built, errors, kept)
+    (built, errors)
+}
+
+/// Takes out of the write the days that hold typed hours: a punch never replaces hours
+/// someone typed. Runs after `judge`, so a day outside the caller's scope has already been
+/// refused as any other row is and is never listed here.
+pub(super) fn keep_declared(
+    judged: &mut Vec<Judged>,
+    built: &[BuiltCell],
+    current: &HashMap<(Uuid, Date), EntryRead>,
+) -> Vec<PunchImportDeclaredKept> {
+    let mut kept = Vec::new();
+    judged.retain(|j| {
+        let key = (j.cell.employee_id, j.cell.work_date);
+        let typed = current
+            .get(&key)
+            .is_some_and(|e| e.kind == EntryKind::Declared);
+        if !typed || !matches!(j.outcome, Outcome::Write(_)) {
+            return true;
+        }
+        if let Some(b) = built
+            .iter()
+            .find(|b| (b.cell.employee_id, b.cell.work_date) == key)
+        {
+            kept.push(PunchImportDeclaredKept {
+                employee_id: key.0,
+                employee_number: b.employee_number.clone(),
+                work_date: key.1,
+                value: b.cell.value.clone(),
+                source_rows: b.source_rows.clone(),
+            });
+        }
+        false
+    });
+    kept
 }
 
 pub(super) fn collect_judged_outcomes(
@@ -327,7 +342,7 @@ mod tests {
             (emp_long, Some("E-2".into())),
         ]);
         let confirmed = HashSet::from([(emp_normal, DAY)]);
-        let (built, errs, _) =
+        let (built, errs) =
             build_cells(&rows, &HashMap::new(), &known, &HashMap::new(), &confirmed);
         assert!(errs.is_empty());
 
