@@ -30,6 +30,9 @@ export function CancelDialog({ d, title, scheduled, open, onClose, refetch, onNo
   const [reason, setReason] = useState("");
   const withdraw = d.status === "IN_APPROVAL";
   const words = scheduled ? "orgChange.scheduled.cancel" : withdraw ? "orgChange.withdraw" : "orgChange.cancel";
+  const consequence = scheduled ? "orgChange.scheduled.cancel.consequence"
+    : !withdraw ? "orgChange.cancel.consequence"
+    : d.draftedBy === me() ? "orgChange.withdraw.consequence" : "orgChange.withdraw.consequence.other";
   const cancel = useCommand({
     run: () => probed(() => changeCommands(d.id).cancel(reason.trim()), refetch, (x) => x.status === "CANCELLED", (x) => movedElsewhere(x, ["CANCELLED"])),
     invalidates: ORG_READS,
@@ -42,7 +45,7 @@ export function CancelDialog({ d, title, scheduled, open, onClose, refetch, onNo
     <Composer open={open} title={t(words)}
       onClose={onClose} pending={cancel.isPending} tone="danger"
       action={{ kind: "orgChange", mode: withdraw ? "withdraw" : "cancel" }}
-      consequence={t(withdraw && d.draftedBy !== me() ? "orgChange.withdraw.consequence.other" : `${words}.consequence` as const, { title })}
+      consequence={t(consequence, { title })}
       error={cancel.error} notice={<CommandError error={cancel.error} />}
       blocked={!reason.trim() ? { reason: t(withdraw ? "orgChange.withdraw.needReason" : "orgChange.cancel.needReason") } : undefined}
       onSubmit={() => { if (reason.trim()) cancel.mutate(undefined); }}
