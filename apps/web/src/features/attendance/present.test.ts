@@ -6,7 +6,7 @@ import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/k
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
 import { ApiError } from "./api";
-import { closeCheckLabel, closeRefusal, dateText, dayPaneHead, refusalText } from "./present";
+import { closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, refusalText } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
@@ -56,7 +56,7 @@ const noSchedule: Check = { key: "blocking_marks", ok: false, note: "90", mark: 
 const noRecord: Check = { key: "blocking_marks", ok: false, note: "3", mark: "NO_RECORD" };
 
 test("a blocking mark is named with its count in the timesheet", () => {
-  expect(closeCheckLabel(noSchedule)).toBe(t("attendance.close.check.mark", { mark: t("attendanceRecords.mark.NO_SCHEDULE"), count: 90 }));
+  expect(closeCheckLabel(noSchedule)).toBe(t("attendanceClose.check.mark", { mark: t("attendanceRecords.mark.NO_SCHEDULE"), count: 90 }));
 });
 
 test("a blocking mark counts person-days and names the grid as the grid names itself", async () => {
@@ -74,11 +74,11 @@ test("a blocking mark counts person-days and names the grid as the grid names it
 });
 
 test.each([
-  [{ key: "open_exceptions", ok: true, note: "0" }, "attendance.close.check.open_exceptions"],
-  [{ key: "pending_leave", ok: true, warn: true, note: "2" }, "attendance.close.check.pending_leave"],
-  [{ key: "not_already_closed", ok: true }, "attendance.close.check.not_already_closed"],
-  [{ key: "not_already_closed", ok: false }, "attendance.close.check.already_closed"],
-  [{ key: "blocking_marks", ok: true, note: "0" }, "attendance.close.check.blocking_marks"],
+  [{ key: "open_exceptions", ok: true, note: "0" }, "attendanceClose.check.open_exceptions"],
+  [{ key: "pending_leave", ok: true, warn: true, note: "2" }, "attendanceClose.check.pending_leave"],
+  [{ key: "not_already_closed", ok: true }, "attendanceClose.check.not_already_closed"],
+  [{ key: "not_already_closed", ok: false }, "attendanceClose.check.already_closed"],
+  [{ key: "blocking_marks", ok: true, note: "0" }, "attendanceClose.check.blocking_marks"],
 ] satisfies [Check, Parameters<typeof t>[0]][])("each check reads as what it checks, never its key or bare count (%o)", (check: Check, id) => {
   expect(closeCheckLabel(check)).toBe(t(id, { count: Number(check.note ?? 0) }));
   expect(closeCheckLabel(check)).not.toBe(check.note ?? check.key);
@@ -92,8 +92,27 @@ test("an unknown check falls back to what the server sent", () => {
 test("a refused close names every check that held it", () => {
   const error = new ApiError(409, "close_blocked", "", [], undefined, true, [], { details: { checks: [noRecord, noSchedule] } });
   const text = closeRefusal(error)("close_blocked");
-  expect(text).toBe(t("attendance.close.refused", { checks: [closeCheckLabel(noRecord), closeCheckLabel(noSchedule)].join(", ") }));
+  expect(text).toBe(t("attendanceClose.refused", { checks: [closeCheckLabel(noRecord), closeCheckLabel(noSchedule)].join(", ") }));
   expect(text).toContain(t("attendanceRecords.mark.NO_RECORD"));
   expect(closeRefusal(error)("conflict")).toBeUndefined();
   expect(closeRefusal(new ApiError(409, "close_blocked", ""))("close_blocked")).toBeUndefined();
+});
+
+test.each([
+  [{ key: "open_exceptions", ok: true, note: "0" }, "attendanceClose.detail.open_exceptions"],
+  [{ key: "open_exceptions", ok: false, note: "2" }, "attendanceClose.detail.open_exceptions"],
+  [{ key: "pending_leave", ok: true, warn: true, note: "2" }, "attendanceClose.detail.pending_leave"],
+  [{ key: "not_already_closed", ok: true }, "attendanceClose.detail.not_already_closed"],
+  [{ key: "not_already_closed", ok: false }, "attendanceClose.detail.already_closed"],
+  [{ key: "blocking_marks", ok: true, note: "0" }, "attendanceClose.detail.blocking_marks"],
+  [noSchedule, "attendanceClose.detail.mark.NO_SCHEDULE"],
+  [noRecord, "attendanceClose.detail.mark.NO_RECORD"],
+  [{ key: "blocking_marks", ok: false, note: "1", mark: "MISSING_OUT" }, "attendanceClose.detail.mark.MISSING_OUT"],
+] satisfies [Check, Parameters<typeof t>[0]][])("each check says under its label what it means and what to do (%o)", (check: Check, id) => {
+  expect(closeCheckDetail(check)).toBe(t(id, { count: Number(check.note ?? 0) }));
+  expect(closeCheckDetail(check)).not.toBe(closeCheckLabel(check));
+});
+
+test("a check this screen does not know has no line under its label", () => {
+  expect(closeCheckDetail({ key: "future_check", ok: false, note: "later" })).toBeUndefined();
 });
