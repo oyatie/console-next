@@ -207,6 +207,7 @@ pub fn classify(plan: &DayPlan, d: Declared) -> Classified {
             shift_minutes(&mut b, i, to, m);
         }
     }
+    // shortcut: typed days keep bucket totals only, so ranges use holiday-first, not time order; store line order if a cross-midnight holiday case needs it.
     let limit = match (plan.kind, &plan.shift) {
         (DayKind::Work, shift) => shift.as_ref().map_or(0, |s| u32::from(s.minutes())),
         _ => UNSCHEDULED_REGULAR_MINUTES,
