@@ -24,7 +24,7 @@ pub type SettlementCalculation = (
     Option<i64>,
     Option<i64>,
     Vec<String>,
-    // Ordinary-wage statutory basis (0093 review HIGH #2), all `None`
+    // Ordinary-wage statutory basis, all `None`
     // until the wage source arrives: monthly ordinary wage, derived ordinary
     // daily wage with the working day it came from, and the daily wage that
     // actually governed severance.
@@ -198,9 +198,8 @@ pub fn with_certification_status_marker(mut payload: Value, certification_status
 
 /// Embeds the ordinary-wage statutory basis into a generated payload
 /// (insurance-loss or approval) so the filed MOEL/NHIS document itself records
-/// which ordinary-wage input was compared against the average wage (0093 review
-/// HIGH #2 — the money trail must be auditable in the document, not just on the
-/// row). No-op unless the payload is a JSON object AND all three basis figures
+/// which ordinary-wage input was compared against the average wage: the money
+/// trail must be auditable in the document, not just on the row. No-op unless the payload is a JSON object AND all three basis figures
 /// are present (i.e. the package reached READY_FOR_APPROVAL). `daily_wage`, the
 /// working day the daily wage came from, rides along so the document never
 /// presents an assumed standard week as the contract's own.

@@ -217,7 +217,7 @@ pub struct EmployeeExitSettlementPackageResponse {
     pub average_daily_wage_milliwon: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub severance_pay_won: Option<i64>,
-    /// Ordinary-wage statutory basis (0093 review HIGH #2): the monthly
+    /// Ordinary-wage statutory basis: the monthly
     /// ordinary wage a reviewer signs, the ordinary daily wage derived from it
     /// with the contract's working day, and the daily wage that actually governed
     /// severance = max(average, ordinary). Persisted, digest-covered, and

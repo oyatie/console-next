@@ -49,7 +49,9 @@ async fn a_recorded_four_day_schedule_sets_the_daily_wage_and_says_where_it_came
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_partly_recorded_schedule_refuses_the_settlement_without_writes(pool: PgPool) {
+async fn a_partial_schedule_or_an_ambiguous_history_refuses_the_settlement_without_writes(
+    pool: PgPool,
+) {
     let (w, c) = prepared(&pool, "2024-10-13", "2026-10-13").await;
     let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
     contract(&pool, &w, None).await;
@@ -61,8 +63,12 @@ async fn a_partly_recorded_schedule_refuses_the_settlement_without_writes(pool: 
         .fetch_one(&pool)
     };
     let before = package().await.unwrap();
-    let error = draft(&w, id).await.unwrap_err();
-    assert_eq!(error.code, "contract_schedule_incomplete");
-    assert_eq!(error.status, http::StatusCode::CONFLICT);
-    assert_eq!(package().await.unwrap(), before);
+    for code in ["contract_schedule_incomplete", "contract_terms_ambiguous"] {
+        let error = draft(&w, id).await.unwrap_err();
+        assert_eq!(error.code, code);
+        assert_eq!(error.status, http::StatusCode::CONFLICT);
+        assert_eq!(package().await.unwrap(), before, "{code}");
+        // A second contract over the same dates makes the history ambiguous.
+        contract(&pool, &w, Some(480)).await;
+    }
 }

@@ -28766,7 +28766,7 @@ export interface components {
             legal_entity_id: string;
             /** Format: uuid */
             workplace_id: string;
-            /** @description YYYY-MM. A year the employer premium schedule does not cover yet is refused with employer_insurance_year_unsupported. */
+            /** @description YYYY-MM. It must be the run's own month; a year the employer premium schedule does not cover yet is refused with employer_insurance_year_unsupported. */
             assessment_month: string;
             evidence_ref: string;
             employment_stabilization?: {
