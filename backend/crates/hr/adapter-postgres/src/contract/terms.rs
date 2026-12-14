@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use super::RecordContractRequest;
 use crate::HrError;
 use console_hr_application::contract::ContractRowsPort;
-use console_hr_domain::contract::{ContractRow, ContractTerms};
+use console_hr_domain::contract::{ContractRow, ContractTerms, validate_terms};
+use console_hr_domain::text::parse_yyyy_mm_dd;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -53,4 +55,26 @@ pub(crate) async fn insert_row(
     .bind(terms.terms_effective_from)
     .fetch_one(tx.as_mut())
     .await?)
+}
+
+/// The terms a record or correction request states, validated at the boundary.
+pub(super) fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms, HrError> {
+    let terms = ContractTerms {
+        kind: request.kind,
+        start_date: parse_yyyy_mm_dd(&request.start_date)?,
+        end_date: request
+            .end_date
+            .as_deref()
+            .map(parse_yyyy_mm_dd)
+            .transpose()?,
+        wage_won: request.wage_won,
+        pay_unit: request.pay_unit,
+        weekly_minutes: request.weekly_minutes,
+        daily_minutes: request.daily_minutes,
+        scheduled_days_per_week: request.scheduled_days_per_week,
+        weekly_paid_minutes: request.weekly_paid_minutes,
+        terms_effective_from: None,
+    };
+    validate_terms(&terms)?;
+    Ok(terms)
 }

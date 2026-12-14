@@ -5,10 +5,8 @@
 
 use console_hr_domain::contract::{
     ContractKind, ContractRow, ContractTerms, correction_terms, in_force, overlapping,
-    validate_terms,
 };
 use console_hr_domain::profile::enums::PayUnit;
-use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
@@ -186,27 +184,7 @@ async fn require_employee(
 }
 
 pub(crate) use terms::insert_row;
-
-fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms, HrError> {
-    let terms = ContractTerms {
-        kind: request.kind,
-        start_date: parse_yyyy_mm_dd(&request.start_date)?,
-        end_date: request
-            .end_date
-            .as_deref()
-            .map(parse_yyyy_mm_dd)
-            .transpose()?,
-        wage_won: request.wage_won,
-        pay_unit: request.pay_unit,
-        weekly_minutes: request.weekly_minutes,
-        daily_minutes: request.daily_minutes,
-        scheduled_days_per_week: request.scheduled_days_per_week,
-        weekly_paid_minutes: request.weekly_paid_minutes,
-        terms_effective_from: None,
-    };
-    validate_terms(&terms)?;
-    Ok(terms)
-}
+use terms::terms_of;
 
 impl HrService {
     /// Wages are compensation: the manager tier, as in the employee detail,
