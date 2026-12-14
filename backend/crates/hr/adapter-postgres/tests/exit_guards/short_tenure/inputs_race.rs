@@ -85,3 +85,33 @@ async fn figures_wait_for_a_contract_being_recorded_and_are_computed_from_it(poo
         (true, json!("CONTRACT"))
     );
 }
+
+/// HQ confirmation with the wage figures waits for a contract being recorded, and computes from it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn hq_confirmation_with_wage_figures_waits_for_a_contract_being_recorded(pool: PgPool) {
+    let w = live(&pool).await;
+    sqlx::query("UPDATE employees SET hire_on=$2::text::date, hire_date=$2 WHERE id=$1")
+        .bind(w.in_a)
+        .bind("2024-10-13")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let c = report(&w, w.in_a, Some("PERSONAL"), "2026-10-13")
+        .await
+        .unwrap();
+    let c = confirm(&w, &c, json!({})).await.unwrap();
+    let writer = recording(&pool, &w).await;
+    let hq = confirm(
+        &w,
+        &c,
+        json!({"hq_confirmation":true,"settlement_input":wage_input()}),
+    );
+    let (confirmed, waited) = tokio::join!(hq, commit_once_waited(&pool, writer));
+    assert_eq!(
+        (
+            waited,
+            confirmed.unwrap()["settlement_package"]["daily_wage_basis"].clone()
+        ),
+        (true, json!("CONTRACT"))
+    );
+}
