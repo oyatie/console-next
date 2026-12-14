@@ -34,6 +34,7 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "total_deductions_won": line.total_deductions_won,
         "net_won": line.net_won,
         "tax_table_version": line.tax_table_version,
+        "provisional_rate_codes": line.provisional_rate_codes,
         "calculation_version": line.version,
     })
 }

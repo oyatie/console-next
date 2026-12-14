@@ -75,5 +75,6 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.error.exceptions_open": "미확인 급여 예외를 모두 처리한 뒤 상신하십시오.",
   "payrollRun.error.nothing_calculated": "계산된 급여가 없어 상신할 수 없습니다.",
   "payrollRun.error.preflight_blocked": "사전 점검의 마감 불가 항목을 해소한 뒤 근태 마감을 진행하십시오.",
+  "payrollRun.error.assessment_year_split": "이 급여의 기준기간(기본급 산정 기간)이 귀속월과 다른 해에 끝나 근로자·사업주 보험료에 두 해의 요율이 섞입니다. 급여 그룹의 기본급 산정 기간을 “당월 1일부터 한 달” 또는 “전월 2일~28일 중 하루부터 한 달”로 변경하면 귀속월 안에서 끝납니다. 변경은 이후 등록하는 급여에만 적용되며, 이 급여는 기존 기간을 유지합니다.",
   "payrollRun.error.payroll.refuse.identity_unbound": "급여 정산 처리를 위해 계정에 직원 정보가 연결되어 있어야 합니다.",
 };

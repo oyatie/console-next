@@ -45,6 +45,18 @@ impl RestError {
             E::Validation(message) => {
                 Self::new(StatusCode::UNPROCESSABLE_ENTITY, "validation", message)
             }
+            E::AssessmentYearSplit {
+                period_end,
+                ref attribution_month,
+            } => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "assessment_year_split",
+                err.to_string(),
+            )
+            .with_details(Some(json!({
+                "period_end": period_end.to_string(),
+                "attribution_month": attribution_month,
+            }))),
             E::Db(err) => {
                 tracing::error!(error = %err, "payroll lifecycle db error");
                 Self::new(
