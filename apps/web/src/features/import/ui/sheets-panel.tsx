@@ -8,6 +8,7 @@ import { Toolbar } from "../../../ui/toolbar/toolbar";
 import type { ImportPreview, ImportSheet } from "../domain/contract";
 import { confirmingSaved, savedMappingSheets, sheetMapping, sheetsToMap, type Draft, type Mapping } from "../domain/mapping";
 import { fieldLabel, importError, sourceLabel } from "../present";
+import { ColumnLabel } from "./column-label";
 import { IMPORT_SHEET_STATUS, labeled } from "../../../lib/labels";
 import { EnumValue } from "../../../ui/enum-value";
 import { SheetEditor } from "./sheet-editor";
@@ -81,7 +82,7 @@ function SheetRow({ s: sh, open, busy, targets, onOpen, onSave, onUnskip }: {
           rowId={(c) => c.column}
           columns={[
             { header: t("importSheet.col.column"), cell: (c) => <span className="code">{c.column}</span>, fit: true },
-            { header: t("importSheet.col.label"), cell: (c) => c.label },
+            { header: t("importSheet.col.label"), cell: (c) => <ColumnLabel label={c.label} hidden={c.hidden} /> },
             { header: t("importSheet.col.target"), cell: (c) => fieldLabel(c.target!) },
             { header: t("importSheet.col.source"), cell: (c) => <Chip tone={c.source === "catalog" ? "neutral" : "info"}>{sourceLabel(c.source)}</Chip>, fit: true },
           ]}

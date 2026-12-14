@@ -6,7 +6,7 @@ import { isAllowedTargetForHeader } from "./restricted";
 export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean };
 export type Mapping = Record<string, SheetMapping>;
 /** A column of the header row the operator maps: its letter, the label in the cell, and the target chosen (null: not imported). */
-export type DraftColumn = { column: string; label: string; target: string | null };
+export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean };
 export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean };
 
 /** The `mapping` form part, or nothing when every sheet is as the server read it. */
@@ -20,6 +20,7 @@ export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
       column: c.column,
       label: c.label,
       target: c.target && isAllowedTargetForHeader(c.label, c.target) ? c.target : null,
+      hidden: c.hidden,
     }));
   }
   const cand = s.header_candidates?.find((c) => c.row === row);

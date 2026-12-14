@@ -22446,7 +22446,12 @@ export interface components {
         };
         EmployeeImportColumn: {
             source_header: string;
+            /** @description Unique within the run (a repeated or unlabelled header carries its column letter); the key of sample_rows values. */
             normalized_header: string;
+            /** @description The column's letter in the first sheet that read it. Absent on runs read before columns carried one. */
+            column?: string;
+            /** @description The workbook hides the column. Absent when it does not. */
+            hidden?: boolean;
             target?: string | null;
             /**
              * @description `restricted` columns are dropped at import: their values are never stored and never appear in preview `values`. A column no field takes is always `restricted`; `retained` (raw text kept without a field) is no longer produced and appears only on runs made before that rule.
@@ -23027,7 +23032,10 @@ export interface components {
             columns?: {
                 /** @description Column letter. */
                 column: string;
+                /** @description Empty for a column that holds values under no header; it is listed under its letter. */
                 label: string;
+                /** @description The workbook hides the column. Absent when it does not. */
+                hidden?: boolean;
                 target?: string | null;
                 /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
                 source: string;

@@ -15,6 +15,7 @@ import { sheetsToMap, type Mapping } from "../domain/mapping";
 import { type Picks } from "../domain/steps";
 import { classLabel, fieldLabel, importError, sourceLabel } from "../present";
 import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
+import { ColumnLabel } from "./column-label";
 import { SheetsPanel } from "./sheets-panel";
 import { useExpiry } from "./use-expiry";
 import s from "./import.module.css";
@@ -61,8 +62,8 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
     : preview.candidate_rows === 0 ? t("import.block.empty")
     : null;
   useExpiry(dry.error, onExpired);
-  // Each column's letter and how it was matched, from the sheet that read it (the first sheet that has it).
-  const read = (c: ImportColumn) => preview.sheets.flatMap((x) => x.columns ?? []).find((x) => x.label === c.source_header);
+  // How each column was matched, from the sheet that read it: by its letter, since a header can repeat.
+  const read = (c: ImportColumn) => preview.sheets.flatMap((x) => x.columns ?? []).find((x) => x.column === c.column && x.label.trim() === c.source_header);
   const summaryStats = toMap === 0 && (
     <section className="card">
       <div className="stats">
@@ -84,7 +85,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
               rowId={(r) => `${r.source_sheet}:${r.source_row}`}
               columns={[
                 { header: t("import.col.sheetRow"), cell: (r) => <span className="num">{r.source_sheet} · {r.source_row}</span>, fit: true },
-                ...shown.map((c) => ({ header: [read(c)?.column, c.source_header].filter(Boolean).join(" "), cell: (r: Sample) => cell(r.values[c.source_header]) })),
+                ...shown.map((c) => ({ header: [c.column, c.source_header].filter(Boolean).join(" "), cell: (r: Sample) => cell(r.values[c.normalized_header]) })),
               ]}
             />
           </div>
@@ -104,10 +105,10 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
         label={t("import.columns")}
         mobileLayout={consoleShell ? "compact" : "cards"}
         rows={preview.columns}
-        rowId={(c) => c.source_header}
+        rowId={(c) => c.normalized_header}
         columns={[
-          { header: t("import.col.letter"), cell: (c) => <span className="code">{read(c)?.column ?? ""}</span>, fit: true },
-          { header: t("import.col.source"), cell: (c) => c.source_header },
+          { header: t("import.col.letter"), cell: (c) => <span className="code">{c.column ?? ""}</span>, fit: true },
+          { header: t("import.col.source"), cell: (c) => <ColumnLabel label={c.source_header} hidden={c.hidden} /> },
           { header: t("import.col.target"), cell: (c) => c.target ? <b>{fieldLabel(c.target)}</b> : t("import.col.notImported") },
           { header: t("import.col.how"), cell: (c) => (read(c)?.source ? <Chip tone="neutral">{sourceLabel(read(c)!.source)}</Chip> : null), fit: true },
           { header: t("import.col.classification"), cell: (c) => <Chip tone={labeled(IMPORT_CLASSIFICATION, c.classification).tone}>{c.classification === "restricted" && c.target ? t("import.class.restrictedKept") : classLabel(c.classification)}</Chip>, fit: true },

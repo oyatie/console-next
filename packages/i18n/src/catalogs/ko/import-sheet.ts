@@ -15,6 +15,8 @@ export const koImportSheet: Record<keyof typeof enImportSheet, string> = {
   "importSheet.empty": "빈 시트입니다. 가져올 행이 없습니다.",
   "importSheet.col.column": "열",
   "importSheet.col.label": "머리글",
+  "importSheet.col.noHeader": "머리글 없음",
+  "importSheet.col.hidden": "숨김",
   "importSheet.col.target": "직원 항목",
   "importSheet.col.source": "근거",
   "importSheet.status.mapped": "읽음",

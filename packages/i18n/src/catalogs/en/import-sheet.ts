@@ -12,6 +12,8 @@ export const enImportSheet = {
   "importSheet.empty": "An empty sheet: nothing to import.",
   "importSheet.col.column": "Column",
   "importSheet.col.label": "Header",
+  "importSheet.col.noHeader": "No header",
+  "importSheet.col.hidden": "Hidden",
   "importSheet.col.target": "Employee field",
   "importSheet.col.source": "Basis",
   "importSheet.status.mapped": "Read",

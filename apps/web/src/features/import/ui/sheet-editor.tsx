@@ -10,6 +10,7 @@ import type { ImportSheet } from "../domain/contract";
 import { draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn } from "../domain/mapping";
 import { allowedTargetsForHeader, restrictedKind } from "../domain/restricted";
 import { fieldLabel } from "../present";
+import { ColumnLabel } from "./column-label";
 
 /** The select's value for "not imported" (a column the operator leaves out), sent as null. */
 const SKIP_COLUMN = "";
@@ -57,7 +58,7 @@ export function SheetEditor({ sheet, targets, busy, onSave }: { sheet: ImportShe
               rowId={(c) => c.column}
               columns={[
                 { header: t("importSheet.col.column"), cell: (c) => <span className="code">{c.column}</span>, fit: true },
-                { header: t("importSheet.col.label"), cell: (c) => c.label },
+                { header: t("importSheet.col.label"), cell: (c) => <ColumnLabel label={c.label} hidden={c.hidden} /> },
                 { header: t("importSheet.col.target"), card: "action", cell: (c) => <Target c={c} sheet={sheet.name} targets={targets} onChange={(v) => setD(withTarget(d, c.column, v))} /> },
                 ...(d.columns.some((c) => restrictedKind(c.label) != null)
                   ? [{
