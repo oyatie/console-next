@@ -97,13 +97,4 @@ mod tests {
         }
         assert!(w.holiday.windows(2).all(|p| p[0].len() >= p[1].len()));
     }
-
-    #[test]
-    fn the_draft_grammar_imports_this_same_word_list() {
-        let web =
-            include_str!("../../../../../../apps/web/src/features/attendance/domain/grammar.ts");
-        assert!(web.contains(
-            r#"from "../../../../../../backend/crates/attendance/domain/data/entry-words.json";"#
-        ));
-    }
 }

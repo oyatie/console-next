@@ -23,6 +23,7 @@ for (const [name, files, expected] of [
   ["unknown", ["new-area/source.txt", ".cargo/config.toml", "tsconfig.json", "deploy/backend/x.rs"], both],
   ["import catalogue labels", ["packages/i18n/src/catalogs/ko/import.ts", "packages/i18n/src/catalogs/en/import.ts"], both],
   ["import catalogue data", ["backend/crates/hr/domain/data/employee.json"], backend],
+  ["attendance entry words", ["backend/crates/attendance/domain/data/entry-words.json"], both],
   ["shared backend contracts", ["backend/openapi/openapi.yaml", "backend/openapi/ops.yaml", "backend/openapi/schemas/Example.yaml"], both],
 ]) {
   test(`classifies each ${name} path`, async () => {
