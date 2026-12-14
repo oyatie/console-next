@@ -1,7 +1,7 @@
 //! Only a file that names a crew asks for the crew grant: an importer
 //! without it reads an empty answer for a file with no crew, and is refused,
 //! with nothing written, for one that names a crew. A crew grant on other
-//! branches is refused the same way.
+//! branches is refused the same way, for the preview as for the command.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::plan::Decisions;
@@ -96,6 +96,13 @@ async fn an_importer_without_the_crew_grant_is_asked_for_it_only_when_the_file_n
         BranchScope::All,
     )
     .with_effective_feature_grants(elsewhere.collect());
+    // Neither the preview nor the command shows or touches crews outside the grant.
+    let refused =
+        i.f.hr
+            .import_crews(other_branch.clone(), named, None)
+            .await
+            .unwrap_err();
+    assert_eq!(refused.status, http::StatusCode::FORBIDDEN, "{refused:?}");
     let refused =
         i.f.hr
             .import_crews(other_branch, named, Some("import-crews-key-0005".into()))
