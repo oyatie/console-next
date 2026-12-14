@@ -17,6 +17,8 @@ const crews = {
 };
 let server: ViteDevServer;
 let browser: Browser;
+/** One page per server answer to a department create, and one for the sheet's mapping. */
+const pages = {} as Record<"created" | "after go-live" | "sheet", Page>;
 beforeAll(async () => {
   await loadCatalog("en");
   server = await createServer({
@@ -26,18 +28,21 @@ beforeAll(async () => {
   });
   await server.listen();
   browser = await chromium.launch();
+  for (const setup of ["created", "after go-live", "sheet"] as const) {
+    const page = pages[setup] = await browser.newPage();
+    await page.route("**/import-controls-test*", (route) => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
+    await page.route("**/api/v1/employees/import/*/crews", (route) => route.fulfill({ json: route.request().method() === "GET" ? crews : { ...crews, applied: true } }));
+    await page.route("**/api/v1/org-structure/batches", (route) => route.fulfill(setup === "after go-live"
+      ? { status: 409, json: { error: { code: "phase_not_setup", message: "the organization is live" } } }
+      : { json: { changes: [] } }));
+  }
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-/** The screen with the server answering a department create as `setup` says. */
-async function open(setup: "created" | "after go-live"): Promise<Page> {
-  const page = await browser.newPage();
-  await page.route("**/import-controls-test*", (route) => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
-  await page.route("**/api/v1/employees/import/*/crews", (route) => route.fulfill({ json: route.request().method() === "GET" ? crews : { ...crews, applied: true } }));
-  await page.route("**/api/v1/org-structure/batches", (route) => route.fulfill(setup === "created"
-    ? { json: { changes: [] } }
-    : { status: 409, json: { error: { code: "phase_not_setup", message: "the organization is live" } } }));
-  await page.goto(`${server.resolvedUrls!.local[0]}import-controls-test`);
+/** The screen, freshly loaded, with the server answering a department create as `setup` says. */
+async function open(setup: "created" | "after go-live" | "sheet"): Promise<Page> {
+  const page = pages[setup];
+  await page.goto(`${server.resolvedUrls!.local[0]}import-controls-test${setup === "sheet" ? "?sheet" : ""}`);
   return page;
 }
 
@@ -50,7 +55,6 @@ test("after go-live the pressed Create gives way to the org chart link, and the 
   await page.keyboard.press("Enter");
   await browserExpect(page.getByRole("link", { name: t("importReview.newUnits.openOrg") })).toBeVisible();
   await expect.poll(() => focused(page)).toBe(t("importReview.newUnits.openOrg"));
-  await page.close();
 });
 
 test("created departments leave the focus on the check's heading, not on the body", async () => {
@@ -58,7 +62,6 @@ test("created departments leave the focus on the check's heading, not on the bod
   await page.getByRole("button", { name: t("importReview.newUnits.create", { count: 1 }) }).focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => focused(page)).toBe("import-dry");
-  await page.close();
 });
 
 test("an assignment that removes the Assign button leaves the focus on the crews card", async () => {
@@ -68,13 +71,10 @@ test("an assignment that removes the Assign button leaves the focus on the crews
   await page.keyboard.press("Enter");
   await browserExpect(assign).toHaveCount(0);
   await expect.poll(() => focused(page)).toBe("import-crews");
-  await page.close();
 });
 
 test("a day after today for two-digit years is refused on the field, the approval stays ticked and Save stays off", async () => {
-  const page = await browser.newPage();
-  await page.route("**/import-controls-test*", (route) => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
-  await page.goto(`${server.resolvedUrls!.local[0]}import-controls-test?sheet`);
+  const page = await open("sheet");
   const approval = page.getByRole("checkbox", { name: t("importSheet.map.twoDigitYears") });
   await approval.check();
   const day = page.getByRole("textbox", { name: t("importSheet.map.twoDigitYearBase") });
@@ -84,5 +84,4 @@ test("a day after today for two-digit years is refused on the field, the approva
   await browserExpect(approval).toBeChecked();
   await browserExpect(page.getByText(t("importSheet.map.problem.yearBase"))).toBeVisible();
   await browserExpect(page.getByRole("button", { name: t("importSheet.map.save", { name: "Roster" }) })).toHaveAttribute("aria-disabled", "true");
-  await page.close();
 });
