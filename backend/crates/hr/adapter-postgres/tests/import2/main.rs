@@ -10,6 +10,7 @@ mod atomic_apply;
 mod catalogue;
 mod company_names;
 mod field_reveal;
+mod file_place;
 #[path = "../emp_create/fixture.rs"]
 mod fixture;
 mod flow;

@@ -185,6 +185,7 @@ pub async fn review_of(
                     resolution: None,
                     candidates: vec![],
                     expected_format: None,
+                    workplace_id: None,
                 });
         }
     }
