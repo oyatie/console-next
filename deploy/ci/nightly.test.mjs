@@ -56,7 +56,8 @@ test('the nightly run tests its own commit: the suites take no commit input and 
       assert.equal(called.container, undefined, `${suite} ${id}: job container`);
       for (const [name, service] of Object.entries(called.services ?? {})) {
         assert.equal(service.volumes, undefined, `${suite} ${id}: service ${name} volumes`);
-        assert.match(service.options ?? '', /^(--health-[a-z-]+ ("[^"]*"|[^\s"-][^\s"]*)( |$))*$/, `${suite} ${id}: service ${name} options`);
+        // Anonymous bounded tmpfs on the database service cannot reach the workspace tree; all other options stay health checks only.
+        assert.match(service.options ?? '', /^((?:--health-[a-z-]+ ("[^"]*"|[^\s"-][^\s"]*)|--tmpfs \/var\/lib\/postgresql:rw,size=[0-9]+g)( |$))*$/, `${suite} ${id}: service ${name} options`);
       }
       for (const step of called.steps ?? assert.fail(`${suite} ${id}: nested workflow`)) {
         assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);

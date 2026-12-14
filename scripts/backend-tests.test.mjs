@@ -537,6 +537,27 @@ process.exit(Number(process.env.DOCKER_STATUS ?? 0));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("ephemeral database service runs on bounded tmpfs with non-durable WAL tuning and autovacuum enabled", () => {
+  const workflow = yaml.load(readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8"));
+  const job = workflow.jobs["db-tests"];
+  const pg = job.services.postgres;
+  assert.equal(pg.env.POSTGRES_INITDB_ARGS, "--nosync");
+  assert.match(pg.options, /--tmpfs\s+\/var\/lib\/postgresql:rw,size=4g\b/);
+  const init = job.steps.find(step => step.name === "Provision PostgreSQL test roles");
+  for (const setting of [
+    "ALTER SYSTEM SET fsync = 'off';",
+    "ALTER SYSTEM SET synchronous_commit = 'off';",
+    "ALTER SYSTEM SET full_page_writes = 'off';",
+    "ALTER SYSTEM SET max_wal_size = '1GB';",
+    "ALTER SYSTEM SET checkpoint_timeout = '1h';",
+    "SELECT pg_reload_conf();",
+  ]) assert.ok(init.run.includes(setting), `missing Postgres tuning: ${setting}`);
+  assert.doesNotMatch(init.run, /autovacuum\s*=\s*'?(?:off|false|0)'?/i, "autovacuum must stay enabled so query planner statistics remain live");
+  const report = job.steps.find(step => step.name === "Report disk after database tests");
+  assert.equal(report.env?.POSTGRES_CONTAINER, "${{ job.services.postgres.id }}");
+  assert.match(report.run, /df -h \/var\/lib\/postgresql/);
+});
+
 test("timing artifacts come only from this workflow's own dev push and nightly runs, whatever their outcome", () => {
   const workflow = yaml.load(readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8"));
   const job = workflow.jobs["db-test-timing-source"];

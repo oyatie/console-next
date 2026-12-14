@@ -72,8 +72,10 @@ jobs:
           POSTGRES_DB: console_ci_contract
           POSTGRES_USER: console_buck_admin
           POSTGRES_PASSWORD: ${{ github.run_id }}
+          POSTGRES_INITDB_ARGS: --nosync
         ports: ['5432:5432']
         options: >-
+          --tmpfs /var/lib/postgresql:rw,size=4g
           --health-cmd "pg_isready -U console_buck_admin -d console_ci_contract"
           --health-interval 30s
           --health-timeout 2s
@@ -147,7 +149,15 @@ jobs:
           exec([...Object.keys(credentials).flatMap(key => ['--env', key]), process.env.POSTGRES_CONTAINER, 'bash'],
             readFileSync('deploy/dev/postgres-init.sh', 'utf8'));
           exec([process.env.POSTGRES_CONTAINER, 'psql', '-v', 'ON_ERROR_STOP=1', '--username', url.username, '--dbname', url.pathname.slice(1)],
-            `ALTER ROLE ${url.username} PASSWORD '${credentials.POSTGRES_PASSWORD}';`);
+            [
+              `ALTER ROLE ${url.username} PASSWORD '${credentials.POSTGRES_PASSWORD}';`,
+              `ALTER SYSTEM SET fsync = 'off';`,
+              `ALTER SYSTEM SET synchronous_commit = 'off';`,
+              `ALTER SYSTEM SET full_page_writes = 'off';`,
+              `ALTER SYSTEM SET max_wal_size = '1GB';`,
+              `ALTER SYSTEM SET checkpoint_timeout = '1h';`,
+              `SELECT pg_reload_conf();`,
+            ].join('\n'));
           url.password = credentials.POSTGRES_PASSWORD;
           const owner = new URL(url), runtime = new URL(url);
           owner.username = 'console_app'; owner.password = credentials.CONSOLE_APP_POSTGRES_PASSWORD; owner.search = '';
@@ -171,9 +181,15 @@ jobs:
         run: bash ../scripts/with-test-seaweedfs.sh cargo nextest run --locked -p console-platform-storage --features test-seaweedfs --test seaweedfs_worm --no-tests fail
       - name: Report disk after database tests
         if: ${{ !cancelled() }}
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           echo 'Disk after database build and tests:'
           df -h "$GITHUB_WORKSPACE"
+          if [ -n "${POSTGRES_CONTAINER:-}" ]; then
+            echo 'PostgreSQL tmpfs after database tests:'
+            docker exec "$POSTGRES_CONTAINER" df -h /var/lib/postgresql || true
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
         if: ${{ !cancelled() }}
         with:

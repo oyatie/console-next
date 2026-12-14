@@ -650,15 +650,13 @@ async fn absolute_deadline_and_access_expiry_are_strict(owner: PgPool) {
             .fetch_one(&f.owner)
             .await
             .unwrap();
-    let result = console_platform_auth::RefreshTokenStore
-        .rotate(
-            &f.runtime,
-            issued.token.as_str(),
-            created + Duration::minutes(5),
-            Duration::hours(1),
-            Duration::minutes(5),
-        )
-        .await;
+    let result = fixture::rotate(
+        &f.runtime,
+        issued.token.as_str(),
+        created + Duration::minutes(5),
+        Duration::minutes(5),
+    )
+    .await;
     assert!(matches!(
         result,
         Err(console_platform_auth::RefreshTokenUseError::FamilyRevoked)
@@ -703,17 +701,9 @@ async fn refresh_waiting_for_family_lock_cannot_cross_absolute_deadline(owner: P
         .unwrap();
     let runtime = f.runtime.clone();
     let token = issued.token.as_str().to_owned();
-    let rotate = tokio::spawn(async move {
-        console_platform_auth::RefreshTokenStore
-            .rotate(
-                &runtime,
-                &token,
-                now,
-                Duration::hours(1),
-                Duration::seconds(2),
-            )
-            .await
-    });
+    let deadline = Duration::seconds(2);
+    let rotate =
+        tokio::spawn(async move { fixture::rotate(&runtime, &token, now, deadline).await });
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             let blocked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE usename='console_rt' AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE OF t, f%')")

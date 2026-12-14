@@ -535,6 +535,9 @@ async function publishingFixture(options = {}) {
       return JSON.stringify({digest:options.badDigest ? 'sha256:invalid' : digests[kind]});
     }
     if (bin === 'cosign') {
+      // A queued failure for this subcommand, as cosign reports a Sigstore or registry error, before any other answer.
+      const fault = options.faults?.[args[0]]?.shift();
+      if (fault) throw fault;
       const ref = args.at(-1);
       if (options.unsignedCurrent && ref.endsWith(digests.current)) throw new Error('no signatures found');
       if (options.unsigned && ref.endsWith(digests.shadow)) throw new Error('no signatures found');
@@ -609,6 +612,9 @@ async function publishingFixture(options = {}) {
   const input = {proof:{...proof(), currentRevision:null}, environment, github:options.github ?? candidateEvidence().github,
     predicate:options.missingPredicate ? undefined : {...predicate(), runner:{kind:'gha', url:attemptUrl}}, runUrl:attemptUrl, root:historyRoot,
     candidateRoot:options.candidateRoot, directory, ...(options.now && {now:options.now})};
+  // Every backoff is recorded rather than waited for.
+  const slept = [];
+  input.sleep = ms => slept.push(ms);
   if (options.failedGate) input.predicate.gates[0].result = 'fail';
   let attempt = 0;
   const publish = () => {
@@ -616,7 +622,7 @@ async function publishingFixture(options = {}) {
     mkdirSync(input.directory);
     return publishEnvironment(input, execute);
   };
-  return {publish, calls, directory, deploy, digests, attested:() => attestedPredicate};
+  return {publish, calls, directory, deploy, digests, slept, attested:() => attestedPredicate};
 }
 
 test('publisher reports PROMOTE_SUITES before reading or writing artifacts when a suite is missing', async () => {
@@ -1016,6 +1022,20 @@ for (const failure of ['signFailure', 'attestFailure']) test(`publisher resumes 
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
+// The outage rule itself is tested with deploy/ci/cosign-retry.mjs; here, the publisher runs every cosign call under it.
+test('publisher tries the attest again after a transparency-log outage, and publishes', async t => {
+  t.mock.method(console, 'log', () => {});
+  const detail = 'Post "https://rekor.sigstore.dev/api/v1/log/entries": giving up after 2 attempt(s): status 500';
+  const fixture = await publishingFixture({faults:{attest:[new Error(`Command failed: cosign attest\nerror during command execution: ${detail}\n`)]}});
+  try {
+    assert.equal((await fixture.publish()).published, true);
+    const first = fixture.calls.findIndex(call => call[0] === 'cosign' && call[1] === 'attest');
+    assert.deepEqual(fixture.calls[first + 1], fixture.calls[first], 'the same call is tried again');
+    assert.deepEqual(fixture.slept, [5000]);
+    assert.equal(fixture.calls.filter(call => call[0] === 'flux' && call[1] === 'push').length, 1);
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
 test('publisher resolves only the proven SHA shadow even after the mutable tag moves', async () => {
   const fixture = await publishingFixture({shadowMoved:true});
   try {
@@ -1193,7 +1213,7 @@ test('platform publishes a SHA shadow and signs its digest before moving the mut
   const {jobs} = load(readFileSync(join(root, '.github/workflows/platform.yml'), 'utf8'));
   const script = jobs.publish.steps.find(step => step.id === 'artifact').run;
   assert.match(script, /flux push artifact "oci:\/\/\$\{DEPLOY\}:shadow-\$\{GITHUB_SHA\}"/);
-  const sign = script.indexOf('cosign sign --yes "${DEPLOY}@${digest}"');
+  const sign = script.indexOf('node deploy/ci/cosign-retry.mjs cosign sign --yes "${DEPLOY}@${digest}"');
   const tag = script.indexOf('flux tag artifact "oci://${DEPLOY}@${digest}" --tag=shadow');
   assert.ok(sign >= 0 && tag > sign, 'publish and sign the fixed digest before advancing shadow');
 });

@@ -12,6 +12,7 @@ pub use token::{OTP_ALPHABET, OTP_GROUP_LEN, OTP_LEN, OtpHmacKey, bootstrap_otp_
 
 use crate::ProvisioningError;
 use console_kernel_core::OrgId;
+use console_platform_auth::RefreshSuccessorKey;
 use secrecy::{ExposeSecret, SecretString};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -85,6 +86,13 @@ impl BootstrapCredentialStore {
                 "CONSOLE_OTP_HMAC_KEY is required in non-development builds".to_owned(),
             ))
         }
+    }
+
+    /// The key refresh successors derive under: the OTP pepper is the server-held
+    /// secret every api host already requires. Its active key only, never `_PREV`.
+    pub fn refresh_successor_key(&self) -> Result<RefreshSuccessorKey, ProvisioningError> {
+        let key = self.resolve_hmac_key()?;
+        Ok(RefreshSuccessorKey::derive(key.active_secret_bytes()))
     }
 
     #[cfg(any(test, debug_assertions))]

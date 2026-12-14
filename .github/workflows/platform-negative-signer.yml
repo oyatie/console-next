@@ -66,16 +66,53 @@ jobs:
             "${repository}@${digest}"
           echo "artifact=oci://${repository}@${digest}" >> "${GITHUB_OUTPUT}"
       # Supply both required attestations so a missing predicate cannot mask the identity control.
+      # The transparency log can refuse writes for minutes: each gets three tries, and the last one fails the job.
       - name: Negative image provenance
+        id: provenance
+        continue-on-error: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        with:
+        with: &provenance
           subject-name: ${{ steps.sign.outputs.image }}
           subject-digest: ${{ steps.sign.outputs.image-digest }}
           push-to-registry: true
+      - name: Wait before retrying negative image provenance
+        if: steps.provenance.outcome == 'failure'
+        run: sleep 30
+      - name: Negative image provenance (retry)
+        id: provenance-retry
+        if: steps.provenance.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with: *provenance
+      - name: Wait before the last negative image provenance try
+        if: steps.provenance-retry.outcome == 'failure'
+        run: sleep 90
+      - name: Negative image provenance (last retry)
+        if: steps.provenance-retry.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with: *provenance
       - name: Negative image SBOM
+        id: sbom
+        continue-on-error: true
         uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
-        with:
+        with: &sbom
           subject-name: ${{ steps.sign.outputs.image }}
           subject-digest: ${{ steps.sign.outputs.image-digest }}
           sbom-path: .tmp/negative/image-sbom.json
           push-to-registry: true
+      - name: Wait before retrying negative image SBOM
+        if: steps.sbom.outcome == 'failure'
+        run: sleep 30
+      - name: Negative image SBOM (retry)
+        id: sbom-retry
+        if: steps.sbom.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
+        with: *sbom
+      - name: Wait before the last negative image SBOM try
+        if: steps.sbom-retry.outcome == 'failure'
+        run: sleep 90
+      - name: Negative image SBOM (last retry)
+        if: steps.sbom-retry.outcome == 'failure'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
+        with: *sbom
