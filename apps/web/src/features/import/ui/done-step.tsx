@@ -11,6 +11,7 @@ import { SectionHead } from "../../../ui/card/section-head";
 import { runQuery } from "../api";
 import { IMPORT_RUN_STATUS } from "../../../lib/labels";
 import type { ImportReport, ImportRow } from "../domain/contract";
+import { ImportCrews } from "./import-crews";
 import { ReconcilePanel } from "./reconcile-panel";
 import { RegisterGaps } from "./register-gaps";
 import { JobStep } from "./job-step";
@@ -75,6 +76,7 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
       </div>}
     </section>
     {r.status === "APPLIED" && <HeldChanges rows={planned} />}
+    {r.status === "APPLIED" && <ImportCrews runId={runId} />}
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}
     {["APPLIED", "ROLLBACK_REQUESTED", "ROLLBACK_RUNNING", "ROLLED_BACK"].includes(r.status) && (
       <RollbackPanel run={r} onChanged={completed}>

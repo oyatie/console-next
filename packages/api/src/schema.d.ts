@@ -4934,6 +4934,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/import/{run_id}/crews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What confirming an applied import's crews would make, join and hold
+         * @description Reads the crew column of the run's applied rows. Each person would join the crew of that name at the workplace they are placed at today, made there when it has none; one already in it is left as is, one in another crew today or later is held. Nothing is written. Requires employee_directory_manage org-wide and the attendance crew grant over every workplace named.
+         */
+        get: operations["previewEmployeeImportCrews"];
+        put?: never;
+        /**
+         * Make and join the crews an applied import names
+         * @description The confirmed preview, as one transaction: crews the workplace lacks are made, people join from today, people already in the crew are left as they are, and people in another crew (today or later) are held. No schedule or pattern is made and no membership is ended. Every crew's workplace must be in the caller's attendance crew scope, else 403 and nothing is written. Audited data_import.crews with the attendance crew events. A replay of the same Idempotency-Key answers what the first call did; a key used for another run is 409.
+         */
+        post: operations["assignEmployeeImportCrews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/import/{run_id}/dry-run": {
         parameters: {
             query?: never;
@@ -22479,6 +22503,35 @@ export interface components {
             inserted: number;
             updated: number;
             skipped: number;
+        };
+        EmployeeImportCrew: {
+            workplace_id: components["schemas"]["Uuid"];
+            workplace_name: string;
+            /** @description The crew's name as the file writes it (matched in the workplace ignoring case and outer spaces). */
+            name: string;
+            /** @description Absent in a preview of a crew still to make. */
+            crew_id?: components["schemas"]["Uuid"] | null;
+            /** @description Made by the command (in a preview, to be made). */
+            created: boolean;
+            /** @description People who joined (in a preview, who would join) from today. */
+            joined: number;
+            /** @description People already in this crew today, left as they are. */
+            unchanged: number;
+            held: components["schemas"]["EmployeeImportCrewPerson"][];
+        };
+        EmployeeImportCrewPerson: {
+            employee_id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters) or crew_unplaced (not placed at a workplace today). */
+            reason: string;
+        };
+        EmployeeImportCrews: {
+            run_id: components["schemas"]["Uuid"];
+            /** @description False for the preview (nothing written). */
+            applied: boolean;
+            crews: components["schemas"]["EmployeeImportCrew"][];
+            /** @description People with a crew in the file who are not placed at a workplace today. */
+            held: components["schemas"]["EmployeeImportCrewPerson"][];
         };
         EmployeeImportDecisions: {
             /** @description Source company alias candidate to a certificate-confirmed primary workplace; null keeps it unresolved. */
@@ -44535,6 +44588,77 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    previewEmployeeImportCrews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeImportCrews"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description import_not_applied or apply_in_progress. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    assignEmployeeImportCrews: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                run_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was made, joined and held (a replay answers the first call's result). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeImportCrews"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description import_not_applied, apply_in_progress, or the Idempotency-Key was used for another run. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
         };
     };
