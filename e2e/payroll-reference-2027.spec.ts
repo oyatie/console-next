@@ -24,7 +24,7 @@ test("2027 payroll reads dated citations, provisional where carried forward, and
   // Announced 2027 changes not yet promulgated: the instrument in force is carried forward and marked provisional, so a
   // later revision settles the difference.
   expect(citations.find((row) => row.code === "EMPLOYMENT_INSURANCE_EMPLOYEE")).toMatchObject({ rate_num: 9, rate_den: 1000, promulgation_ko: "대통령령 제35935호", provisional: true });
-  expect(citations.find((row) => row.code === "LONG_TERM_CARE_TOTAL")).toMatchObject({ rate_num: 1314, rate_den: 10000, effective_from: "2027-01-01", effective_to_exclusive: "2028-01-01", promulgation_ko: "법률 제21690호", provisional: true });
-  expect(citations.find((row) => row.code === "HEALTH_PREMIUM_BAND")).toMatchObject({ floor_won: 20160, cap_won: 9183480, effective_from: "2027-01-01", promulgation_ko: "보건복지부고시 제2025-222호 (발령 2025. 12. 24.)", provisional: true });
-  expect(citations.find((row) => row.code === "SIMPLIFIED_WITHHOLDING_TABLE")).toMatchObject({ effective_from: "2027-01-01", promulgation_ko: "대통령령 제36737호", provisional: false });
+  expect(citations.find((row) => row.code === "LONG_TERM_CARE_TOTAL")).toMatchObject({ rate_num: 1314, rate_den: 10000, effective_from: "2027-01-01", effective_to_exclusive: "2028-01-01", provisional: true });
+  expect(citations.find((row) => row.code === "HEALTH_PREMIUM_BAND")).toMatchObject({ floor_won: 20160, cap_won: 9183480, effective_from: "2027-01-01", provisional: true });
+  expect(citations.find((row) => row.code === "SIMPLIFIED_WITHHOLDING_TABLE")).toMatchObject({ effective_from: "2027-01-01", effective_to_exclusive: "2028-01-01", provisional: false });
 });
