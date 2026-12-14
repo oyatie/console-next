@@ -1,12 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, expect, test } from "vitest";
+import { prerender } from "react-dom/static";
+import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ImportDryRun, ReviewItem } from "../domain/contract";
 import { initialPicks } from "../domain/steps";
 import { ReviewResolve } from "./review-resolve";
 
+vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: unknown }) => <span data-to={to}>{children as string}</span> }));
+vi.mock("./resolve-controls", () => ({ ValuePick: ({ kind, text }: { kind: string; text: string }) => <div data-pick={kind} data-key={text} /> }));
 beforeAll(() => loadCatalog("ko"));
+
+test("an entity label that names no entity offers the entity to pick in this run beside setting it up", async () => {
+  const item: ReviewItem = {
+    id: "sheet:Roster#file_company_unknown", reason: "file_company_unknown", blocking: true, sheet: "Roster", cell: "D1",
+    field: "company", value: "Synthetic Label", rows: 3, candidates: [], resolution: { decision: "company_map", key: "synthetic-key", choices: [] },
+  };
+  const { prelude } = await prerender(<ReviewResolve item={item} dry={{ rows: [] } as unknown as ImportDryRun} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
+  const html = await new Response(prelude).text();
+  expect(html).toContain('data-pick="company" data-key="synthetic-key"');
+  expect(html).toContain('data-to="/org/entities/new"');
+  expect(html).toContain(t("importReview.checkAgain"));
+});
 
 test("an early hire explains the opening-date placement and preserved hire date", () => {
   const item: ReviewItem = {
