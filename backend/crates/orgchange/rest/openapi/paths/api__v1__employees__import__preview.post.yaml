@@ -54,8 +54,13 @@ requestBody:
           mapping:
             type: string
             description: 'IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns":
-              {"<column letter>": "<target>" | null}, "skip": bool | null}}}. skip true is remembered for the
-              sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip.
+              {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null}}}.
+              skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns),
+              imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the
+              base date the operator approves for the sheet''s YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates:
+              each reads as the one day in the hundred years up to it, unless the same two digits could also be a
+              day in the ten years after it; without it, or for such a value, the dry run asks for four digits
+              (two_digit_year).
               Columns need header_row; the sheet needs
               a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target,
               mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range,

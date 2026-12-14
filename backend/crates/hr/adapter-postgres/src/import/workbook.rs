@@ -87,6 +87,23 @@ pub fn parse_workbook(
         // explicit choice, or an import that lifts a remembered skip, is
         // remembered.
         let operator = mapping.sheets.get(&sheet.name);
+        let two_digit_year_base = operator
+            .and_then(|m| m.two_digit_year_base.as_deref())
+            .map(|text| {
+                console_hr_domain::text::parse_yyyy_mm_dd(text)
+                    .ok()
+                    .filter(|base| *base <= crate::clock::today_kst())
+                    .ok_or_else(|| {
+                        unprocessable(
+                            "mapping_invalid",
+                            format!(
+                                "sheet {}: the two-digit-year base date is a YYYY-MM-DD day no later than today",
+                                sheet.name
+                            ),
+                        )
+                    })
+            })
+            .transpose()?;
         let memo = sheet_memory_key(&sheet.name);
         let was_skipped = memory.get(&memo).and_then(Option::as_deref) == Some("skip");
         let mapped = operator.is_some_and(|m| m.header_row.is_some() || !m.columns.is_empty());
@@ -146,7 +163,8 @@ pub fn parse_workbook(
                     } else {
                         "catalog"
                     };
-                    let out = sheet_rows(ctx, sheet, *header_row, plans, source);
+                    let out =
+                        sheet_rows(ctx, sheet, *header_row, plans, source, two_digit_year_base);
                     rows = out.rows.len();
                     for column in out.columns {
                         columns

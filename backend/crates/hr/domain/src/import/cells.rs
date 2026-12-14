@@ -71,6 +71,70 @@ pub fn parse_import_date_checked(raw: &str) -> Result<Date, DateParseError> {
     }
 }
 
+/// How far past the approved base date a two-digit year must not reach: a
+/// value that could also be a day this many years ahead asks for four digits.
+const TWO_DIGIT_YEAR_AHEAD_YEARS: i32 = 10;
+
+/// A `YY.MM.DD`, `YY-MM-DD` or `YY/MM/DD` cell read against the base date a
+/// person approved for the sheet: the one day in (base − 100 years, base].
+/// `None`, so the two-digit-year question stays, for any other spelling, a day
+/// that window does not have (a missing leap day), or two digits that would also
+/// name a day within ten years after the base: a coming date needs four digits.
+#[must_use]
+pub fn read_two_digit_year(raw: &str, base: Date) -> Option<Date> {
+    if parse_import_date_checked(raw) != Err(DateParseError::TwoDigitYear) {
+        return None;
+    }
+    let text = half_width(raw.trim());
+    let parts: Vec<&str> = text
+        .split(['-', '.', '/'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    let [yy, m, d] = parts.as_slice() else {
+        return None;
+    };
+    if yy.len() != 2 || !parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    let yy: i32 = yy.parse().ok()?;
+    let day_in = |year: i32| ymd(&year.to_string(), m, d);
+    // The latest year ending in these two digits that is not after the base's year.
+    let newest = base.year() - (base.year() - yy).rem_euclid(100);
+    let ahead = years_from(base, TWO_DIGIT_YEAR_AHEAD_YEARS);
+    if [newest, newest + 100]
+        .into_iter()
+        .filter_map(day_in)
+        .any(|day| day > base && day <= ahead)
+    {
+        return None;
+    }
+    let floor = years_from(base, -100);
+    let found: Vec<Date> = [newest, newest - 100]
+        .into_iter()
+        .filter_map(day_in)
+        .filter(|day| *day > floor && *day <= base)
+        .collect();
+    match found.as_slice() {
+        [day] => Some(*day),
+        _ => None,
+    }
+}
+
+/// The same day `years` on (or back), the month's last day where that year lacks it.
+fn years_from(day: Date, years: i32) -> Date {
+    let year = day.year() + years;
+    Date::from_calendar_date(year, day.month(), day.day())
+        .or_else(|_| {
+            Date::from_calendar_date(
+                year,
+                day.month(),
+                time::util::days_in_month(day.month(), year),
+            )
+        })
+        .unwrap_or(day)
+}
+
 /// A date cell as Korean HR workbooks write it. `None` for anything invalid (including a
 /// two-digit year); never a guess.
 #[must_use]

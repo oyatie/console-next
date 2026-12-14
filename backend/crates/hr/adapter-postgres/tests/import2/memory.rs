@@ -29,6 +29,7 @@ async fn mapped_labels_and_values_are_remembered_per_tenant(pool: PgPool) {
         sheets: map(&[(
             "인원",
             SheetMappingRequest {
+                two_digit_year_base: None,
                 header_row: Some(1),
                 columns: map(&[("A", Some("name".to_owned()))]),
                 skip: Some(false),

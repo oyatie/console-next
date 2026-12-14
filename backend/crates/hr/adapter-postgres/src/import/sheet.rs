@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use console_hr_domain::import::cells::read_two_digit_year;
 use console_hr_domain::import::classification::{
     employee_import_column_classification, is_dropped_employee_import_header,
     normalize_header_label,
@@ -129,10 +130,23 @@ const DECIMAL_TARGETS: [&str; 8] = [
     "holiday_hours",
 ];
 
-fn canonical(row: &GridRow, t: &Targets<'_>, id: ExtractedIdentity) -> EmployeeCanonicalFields {
+fn canonical(
+    row: &GridRow,
+    t: &Targets<'_>,
+    id: ExtractedIdentity,
+    two_digit_year_base: Option<time::Date>,
+) -> EmployeeCanonicalFields {
     let text = |target: &str| t.text(row, target);
     let decimal = |target: &str| text(target).and_then(|v| normalized_decimal_text(&v));
-    let exit_date = text("exit_date");
+    // A two-digit year reads only against the base date the operator approved; else it stays a question.
+    let date = |target: &str| {
+        text(target).map(|v| {
+            two_digit_year_base
+                .and_then(|base| read_two_digit_year(&v, base))
+                .map_or(v, |day| day.to_string())
+        })
+    };
+    let exit_date = date("exit_date");
     EmployeeCanonicalFields {
         place_targets_split: true,
         company_brn: text("company_brn"),
@@ -143,7 +157,7 @@ fn canonical(row: &GridRow, t: &Targets<'_>, id: ExtractedIdentity) -> EmployeeC
         workplace: text("workplace"),
         worksite_name: text("worksite_name"),
         worksite_address: text("worksite_address"),
-        hire_date: text("hire_date"),
+        hire_date: date("hire_date"),
         employment_status: if exit_date.is_some() {
             "EXITED"
         } else {
@@ -186,6 +200,7 @@ pub fn sheet_rows(
     header_row: u32,
     plans: &[ColumnPlan],
     source: &str,
+    two_digit_year_base: Option<time::Date>,
 ) -> SheetRows {
     let plans: Vec<ColumnPlan> = plans
         .iter()
@@ -300,7 +315,9 @@ pub fn sheet_rows(
         };
         out.rows.push(ParsedEmployeeImportRow {
             company: mapped_company.unwrap_or_default(),
-            canonical: name.as_ref().map(|_| canonical(row, &targets, extracted)),
+            canonical: name
+                .as_ref()
+                .map(|_| canonical(row, &targets, extracted, two_digit_year_base)),
             row_status: if name.is_some() { ImportRowStatus::Candidate } else { ImportRowStatus::Preserved },
             name,
             source_filename: ctx.filename.to_owned(),

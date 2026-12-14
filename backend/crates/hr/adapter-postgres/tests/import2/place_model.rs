@@ -42,6 +42,7 @@ fn reading(target: &str) -> WorkbookMappingRequest {
         sheets: map(&[(
             "명부",
             SheetMappingRequest {
+                two_digit_year_base: None,
                 header_row: Some(1),
                 columns: map(&[("E", Some(target.into()))]),
                 skip: Some(false),

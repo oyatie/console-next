@@ -158,6 +158,7 @@ fn accept(report: &serde_json::Value, form: &EmployeeImportForm) -> WorkbookMapp
         sheets: BTreeMap::from([(
             report["name"].as_str().unwrap().to_owned(),
             SheetMappingRequest {
+                two_digit_year_base: None,
                 header_row: Some(1),
                 columns: columns
                     .map(|(at, c)| {

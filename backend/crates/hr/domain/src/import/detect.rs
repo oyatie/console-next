@@ -36,6 +36,11 @@ pub struct SheetMappingRequest {
     /// overriding a remembered skip, W12); `None`: as remembered, else imported.
     #[serde(default)]
     pub skip: Option<bool>,
+    /// `YYYY-MM-DD`, no later than today: the base date the operator approved
+    /// for reading this sheet's two-digit-year hire and exit dates (each reads
+    /// in the hundred years up to it); `None`: they stay a question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_digit_year_base: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
