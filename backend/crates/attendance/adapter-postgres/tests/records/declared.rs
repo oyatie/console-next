@@ -2,17 +2,45 @@
 //! Hours without clock times: written only once released, stored as typed, classified by
 //! the day's plan on every read, never with invented clock times.
 
+use console_attendance_adapter_postgres::{BoardReadAccess, ScheduleStoreError};
+use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
+use console_attendance_application::punch_import::ParsedPunchRow;
 use console_attendance_application::records::PreviewInput;
 use console_attendance_domain::records::{Declared, EntryKind, Mark};
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use time::macros::date;
+use uuid::Uuid;
 
 use super::save::{cell, save, scheduled};
-use super::support::{TestReads, key};
+use super::support::{TestAccessFuture, TestReads, World, key};
 
 const TUE: time::Date = date!(2026 - 10 - 06);
+const WED: time::Date = date!(2026 - 10 - 07);
+const THU: time::Date = date!(2026 - 10 - 08);
 const SAT: time::Date = date!(2026 - 10 - 10);
+
+fn allow<'a>(_: &'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> {
+    Box::pin(async { Ok(Box::new(|_| Ok(true)) as BoardReadAccess) })
+}
+fn deny<'a>(_: &'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> {
+    Box::pin(async { Ok(Box::new(|_| Ok(false)) as BoardReadAccess) })
+}
+fn no_grant<'a>(_: &'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> {
+    Box::pin(async { Err(ScheduleStoreError::Forbidden) })
+}
+
+/// The day's open and approved typed overtime, its marks and current entry.
+async fn day(w: &World, person: usize, date: time::Date) -> (u32, u32, Vec<Mark>, Uuid) {
+    let month = w
+        .store
+        .person_month(&w.hr(), w.people[person], "2026-10".into())
+        .await
+        .unwrap();
+    let d = month.days.into_iter().find(|d| d.date == date).unwrap();
+    let r = d.recognition;
+    (r.excess_open, r.post_approved, d.marks, d.entry.unwrap().id)
+}
 
 /// A Korean word of the entry grammar, from the word list both grammars read.
 fn word(reading: &str, i: usize) -> String {
@@ -257,4 +285,216 @@ async fn the_database_keeps_declared_hours_to_their_shape(owner: PgPool) {
             "{kind} {declared:?}: {err}"
         );
     }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it(owner: PgPool) {
+    let mut w = scheduled(owner).await;
+    w.store = w.store.clone().with_declared_hours(true);
+    let typed = |date| save(vec![cell(&w, 0, date, "8h+2")]);
+
+    // A typist who is no employee cannot approve, whatever their grants.
+    w.store
+        .save_entries_approving(&w.hr(), &key(), typed(THU), allow)
+        .await
+        .unwrap();
+    assert_eq!(day(&w, 0, THU).await.0, 120);
+
+    // rls-arming: ok owner links the HR account to the second person's employee record.
+    sqlx::query("UPDATE users SET employee_id=$1 WHERE org_id=$2 AND id=$3")
+        .bind(w.people[1])
+        .bind(w.org)
+        .bind(w.admin)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+
+    // An approver of the person: approved as typed, in the typist's name, audited.
+    w.store
+        .save_entries_approving(&w.hr(), &key(), typed(TUE), allow)
+        .await
+        .unwrap();
+    let (open, approved, marks, entry) = day(&w, 0, TUE).await;
+    assert_eq!((open, approved), (0, 120));
+    assert!(!marks.contains(&Mark::UnapprovedExcess));
+    let (id, approver, minutes, reason, by): (Uuid, Uuid, i32, String, Uuid) = sqlx::query_as(
+        "SELECT id, approver_employee_id, minutes, reason, recorded_by
+         FROM attendance_declared_overtime_approvals WHERE entry_id = $1",
+    )
+    .bind(entry)
+    .fetch_one(&w.owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        (approver, minutes, reason.as_str(), by),
+        (w.people[1], 120, "entered by approver", w.admin)
+    );
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE org_id=$1 AND action='attendance.overtime.decide' AND target_id=$2",
+    )
+    .bind(w.org)
+    .bind(id)
+    .fetch_one(&w.owner)
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
+
+    // The person's own typing, an editor without approve over the person, and one with no
+    // approve grant at all leave the overtime open for a decision; the save still succeeds.
+    let own = save(vec![cell(&w, 1, TUE, "8h+2")]);
+    w.store
+        .save_entries_approving(&w.hr(), &key(), own, allow)
+        .await
+        .unwrap();
+    assert_eq!(day(&w, 1, TUE).await.0, 120);
+    w.store
+        .save_entries_approving(&w.hr(), &key(), typed(WED), deny)
+        .await
+        .unwrap();
+    assert_eq!(day(&w, 0, WED).await.0, 120);
+    let fri = date!(2026 - 10 - 09);
+    w.store
+        .save_entries_approving(&w.hr(), &key(), typed(fri), no_grant)
+        .await
+        .unwrap();
+    assert_eq!(day(&w, 0, fri).await.0, 120);
+
+    // The open overtime is then decided in minutes, once per intent, and can be cancelled.
+    let (_, _, marks, entry) = day(&w, 0, WED).await;
+    assert!(marks.contains(&Mark::UnapprovedExcess));
+    let decide = |entry_id, cancels_id| DeclaredOvertimeDecisionInput {
+        work_date: WED,
+        entry_id,
+        reason: "Supervisor confirmed the sheet".to_owned(),
+        cancels_id,
+    };
+    assert!(matches!(
+        w.store
+            .decide_declared_overtime(&w.hr(), w.people[0], &key(), decide(entry, None), deny)
+            .await,
+        Err(ScheduleStoreError::Forbidden)
+    ));
+    assert!(matches!(
+        w.store
+            .decide_declared_overtime(
+                &w.hr(),
+                w.people[1],
+                &key(),
+                decide(day(&w, 1, TUE).await.3, None),
+                allow
+            )
+            .await,
+        Err(ScheduleStoreError::Forbidden)
+    ));
+    let once = key();
+    let (approval, fresh) = w
+        .store
+        .decide_declared_overtime(&w.hr(), w.people[0], &once, decide(entry, None), allow)
+        .await
+        .unwrap();
+    assert!(fresh);
+    assert_eq!(
+        w.store
+            .decide_declared_overtime(&w.hr(), w.people[0], &once, decide(entry, None), allow)
+            .await
+            .unwrap(),
+        (approval, false)
+    );
+    let (open, approved, marks, _) = day(&w, 0, WED).await;
+    assert_eq!((open, approved), (0, 120));
+    assert!(!marks.contains(&Mark::UnapprovedExcess));
+    assert!(matches!(
+        w.store
+            .decide_declared_overtime(&w.hr(), w.people[0], &key(), decide(entry, None), allow)
+            .await,
+        Err(ScheduleStoreError::Conflict(
+            "overtime_window_not_open_work"
+        ))
+    ));
+    w.store
+        .decide_declared_overtime(
+            &w.hr(),
+            w.people[0],
+            &key(),
+            decide(entry, Some(approval)),
+            allow,
+        )
+        .await
+        .unwrap();
+    assert_eq!(day(&w, 0, WED).await.0, 120);
+    assert!(matches!(
+        w.store
+            .decide_declared_overtime(
+                &w.hr(),
+                w.people[0],
+                &key(),
+                decide(entry, Some(approval)),
+                allow
+            )
+            .await,
+        Err(ScheduleStoreError::Conflict("overtime_decision_not_active"))
+    ));
+
+    // A later entry for the day leaves the earlier approval unused.
+    let mut again = cell(&w, 0, TUE, "8h+3");
+    again.base_entry_id = Some(day(&w, 0, TUE).await.3);
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![again]))
+        .await
+        .unwrap();
+    assert_eq!(day(&w, 0, TUE).await.0, 180);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn punches_never_replace_hours_someone_typed(owner: PgPool) {
+    let mut w = scheduled(owner).await;
+    w.store = w.store.clone().with_declared_hours(true);
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![cell(&w, 0, TUE, "8h+2")]))
+        .await
+        .unwrap();
+    let typed = day(&w, 0, TUE).await.3;
+    let punch = |row_number, work_date| ParsedPunchRow {
+        row_number,
+        employee_id: Some(w.people[0]),
+        employee_number: None,
+        work_date,
+        clock_in_minutes: 540,
+        clock_out_minutes: Some(1080),
+    };
+    for dry_run in [true, false] {
+        let (receipt, _) = w
+            .store
+            .import_punch_batch(
+                &w.hr(),
+                &key(),
+                "device.csv".into(),
+                None,
+                dry_run,
+                vec![punch(2, TUE), punch(3, WED)],
+                Vec::new(),
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(receipt.imported_cells, 1, "dry run {dry_run}");
+        assert_eq!(
+            receipt
+                .declared_kept
+                .iter()
+                .map(|k| (
+                    k.employee_id,
+                    k.work_date,
+                    k.value.as_str(),
+                    k.source_rows.clone()
+                ))
+                .collect::<Vec<_>>(),
+            vec![(w.people[0], TUE, "09:00-18:00", vec![2])]
+        );
+    }
+    assert_eq!(
+        day(&w, 0, TUE).await.3,
+        typed,
+        "the typed hours stay the day's entry"
+    );
 }

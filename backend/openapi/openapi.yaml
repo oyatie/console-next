@@ -4991,6 +4991,26 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/attendance/people/{employee_id}/declared-overtime-decisions:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      tags: [attendance]
+      security: [{ bearerAuth: [] }]
+      operationId: decideAttendanceDeclaredOvertime
+      summary: Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval
+      parameters:
+        - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceDeclaredOvertimeDecisionInput' } } } }
+      responses:
+        '200': { description: Idempotent replay of the same intent, content: { application/json: { schema: { $ref: '#/components/schemas/Uuid' } } } }
+        '201': { description: Permanent decision identifier, content: { application/json: { schema: { $ref: '#/components/schemas/Uuid' } } } }
+        '409': { description: The entry is no longer the day's, nothing is open to approve, or the approval is no longer active, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/people/{employee_id}/month:
     get:
       x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "entity", "engine": "cedar"}
@@ -41314,6 +41334,18 @@ components:
         overtime: { type: integer, minimum: 0, maximum: 1440 }
         holiday: { type: integer, minimum: 0, maximum: 1440 }
         night: { type: integer, minimum: 0, maximum: 1440 }
+    AttendanceDeclaredOvertimeDecisionInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: After-work approval of the overtime still open on a declared entry (hours without clock times), in the
+        minutes the server counts, or the cancellation of one such approval named in cancels_id.
+      additionalProperties: false
+      required: [work_date, entry_id, reason]
+      properties:
+        work_date: { type: string, format: date }
+        entry_id: { type: string, format: uuid, description: The declared entry the approval is for; it must be the day's current entry. }
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+        cancels_id: { type: [string, "null"], format: uuid }
     AttendanceEntry:
       type: object
       required: [id, batch_id, kind, segments, source, evidence_kind, undone, created_at, created_by_name]
@@ -41918,6 +41950,21 @@ components:
                 type: array
                 items: { type: integer, minimum: 1 }
               confirmed: { type: boolean }
+        declared_kept:
+          description: Days recorded as hours without clock times that the import leaves as they are; punches never
+            replace typed hours. Absent when there are none.
+          type: array
+          items:
+            type: object
+            required: [employee_id, work_date, value, source_rows]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              employee_number: { type: string, nullable: true }
+              work_date: { type: string, format: date }
+              value: { type: string }
+              source_rows:
+                type: array
+                items: { type: integer, minimum: 1 }
         closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
         opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }
     AttendancePunchBatchImportRequest:

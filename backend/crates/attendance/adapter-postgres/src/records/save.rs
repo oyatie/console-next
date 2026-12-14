@@ -6,6 +6,7 @@ use console_attendance_application::records::{
     CellInput, Evidence, MAX_CELLS, PreviewInput, SaveInput,
 };
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
+use console_attendance_domain::records::EntryKind;
 use console_attendance_domain::schedule::Window;
 use console_kernel_core::{AuditEvent, OrgId};
 use console_platform_db::{with_audits, with_org_snapshot};
@@ -13,6 +14,7 @@ use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use super::BoardAccessFuture;
 use super::cells::{Judged, Judging, Outcome, deltas, judge, refusal_of};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
@@ -33,6 +35,15 @@ pub(crate) fn check_evidence(e: &Evidence) -> Result<(), ScheduleStoreError> {
         ));
     }
     Ok(())
+}
+
+/// The person-days a batch writes as declared hours.
+pub(crate) fn declared_days(judged: &[Judged]) -> Vec<(Uuid, time::Date)> {
+    judged
+        .iter()
+        .filter(|j| matches!(j.outcome, Outcome::Write(EntryKind::Declared, ..)))
+        .map(|j| (j.cell.employee_id, j.cell.work_date))
+        .collect()
 }
 
 pub(crate) fn tally(judged: &[Judged]) -> (i64, i64) {
@@ -202,6 +213,26 @@ impl PgAttendanceStore {
         key: &str,
         input: SaveInput,
     ) -> Result<(SaveReceipt, bool), ScheduleStoreError> {
+        self.save_entries_approving(caller, key, input, |_| {
+            Box::pin(async { Err(ScheduleStoreError::Forbidden) })
+        })
+        .await
+    }
+
+    /// A save whose typed overtime is approved when the typist may approve for the person:
+    /// `approve` loads who that is.
+    pub async fn save_entries_approving<F>(
+        &self,
+        caller: &CallerScope,
+        key: &str,
+        input: SaveInput,
+        approve: F,
+    ) -> Result<(SaveReceipt, bool), ScheduleStoreError>
+    where
+        F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a>
+            + Send
+            + 'static,
+    {
         sized(&input.cells)?;
         check_evidence(&input.evidence)?;
         let print = fingerprint(&json!([input.cells, input.source, input.evidence]));
@@ -231,7 +262,8 @@ impl PgAttendanceStore {
                 }
                 let (saved, unchanged) = tally(&judged);
                 let (closes, opens) = deltas(&judged);
-                let (batch, events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (input.source.as_str(), &input.evidence), &judged, None).await?;
+                let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (input.source.as_str(), &input.evidence), &judged, None).await?;
+                events.extend(super::overtime::approve_typed(tx, &caller, &declared_days(&judged), approve).await?);
                 Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens }, true), events))
             })
         })

@@ -120,6 +120,34 @@ impl DayRecords {
                 _ => return Err(ScheduleStoreError::Corrupt("overtime decision")),
             }
         }
+        // Minutes approvals count only for the declared entry they approved.
+        let minutes = sqlx::query_as::<_, (Uuid, Date, Uuid, i32)>(
+            "SELECT a.employee_id, a.work_date, a.entry_id, a.minutes
+             FROM attendance_declared_overtime_approvals a
+             WHERE a.org_id = $1 AND a.work_date BETWEEN $2 AND $3 AND a.employee_id = ANY($4)
+               AND ($5::timestamptz IS NULL OR a.recorded_at < $5)
+               AND a.cancels_id IS NULL AND NOT EXISTS (
+                 SELECT 1 FROM attendance_declared_overtime_approvals c
+                 WHERE c.org_id = a.org_id AND c.cancels_id = a.id AND ($5 IS NULL OR c.recorded_at < $5))",
+        )
+        .bind(org)
+        .bind(first)
+        .bind(last)
+        .bind(people)
+        .bind(as_of)
+        .fetch_all(tx.as_mut())
+        .await?;
+        for (employee, date, entry, approved) in minutes {
+            if entries
+                .get(&(employee, date))
+                .is_some_and(|row| row.id == entry)
+            {
+                let approved = u32::try_from(approved)
+                    .map_err(|_| ScheduleStoreError::Corrupt("approved minutes"))?;
+                let day = decisions.entry((employee, date)).or_default();
+                day.post_minutes = day.post_minutes.saturating_add(approved);
+            }
+        }
         Ok(Self { entries, decisions })
     }
 }

@@ -5,10 +5,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use console_attendance_application::punch_import::{
-    GroupedPunch, ParsedPunchRow, PunchImportLongSpan, PunchImportRowError, build_cell_value,
+    GroupedPunch, ParsedPunchRow, PunchImportDeclaredKept, PunchImportLongSpan,
+    PunchImportRowError, build_cell_value,
 };
 use console_attendance_application::records::CellInput;
 use console_attendance_application::records_read::EntryRead;
+use console_attendance_domain::records::EntryKind;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
@@ -138,13 +140,19 @@ fn resolve_row(
     }
 }
 
+/// The cells the punches make, the row errors, and the declared days the punches leave alone.
 pub(super) fn build_cells(
     rows: &[ParsedPunchRow],
     by_number: &HashMap<String, Option<Uuid>>,
     known_ids: &HashMap<Uuid, Option<String>>,
     current: &HashMap<(Uuid, Date), EntryRead>,
     confirmed_long_spans: &HashSet<(Uuid, Date)>,
-) -> (Vec<BuiltCell>, Vec<PunchImportRowError>) {
+) -> (
+    Vec<BuiltCell>,
+    Vec<PunchImportRowError>,
+    Vec<PunchImportDeclaredKept>,
+) {
+    let mut kept = Vec::new();
     let mut errors = Vec::new();
     let mut grouped: BTreeMap<(Uuid, Date), PunchGroup> = BTreeMap::new();
     for row in rows {
@@ -177,6 +185,20 @@ pub(super) fn build_cells(
         source_rows.sort_unstable();
         source_rows.dedup();
         match build_cell_value(work_date, &group.punches) {
+            // A punch never replaces hours someone typed for the day.
+            Ok((value, _))
+                if current
+                    .get(&(employee_id, work_date))
+                    .is_some_and(|e| e.kind == EntryKind::Declared) =>
+            {
+                kept.push(PunchImportDeclaredKept {
+                    employee_id,
+                    employee_number: group.employee_number,
+                    work_date,
+                    value,
+                    source_rows,
+                });
+            }
             Ok((value, span_minutes)) => built.push(BuiltCell {
                 cell: CellInput {
                     employee_id,
@@ -192,7 +214,7 @@ pub(super) fn build_cells(
             Err(errs) => errors.extend(errs),
         }
     }
-    (built, errors)
+    (built, errors, kept)
 }
 
 pub(super) fn collect_judged_outcomes(
@@ -304,7 +326,7 @@ mod tests {
             (emp_long, Some("E-2".into())),
         ]);
         let confirmed = HashSet::from([(emp_normal, DAY)]);
-        let (built, errs) =
+        let (built, errs, _) =
             build_cells(&rows, &HashMap::new(), &known, &HashMap::new(), &confirmed);
         assert!(errs.is_empty());
 

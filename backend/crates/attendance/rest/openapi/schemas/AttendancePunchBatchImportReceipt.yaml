@@ -29,5 +29,20 @@ properties:
           type: array
           items: { type: integer, minimum: 1 }
         confirmed: { type: boolean }
+  declared_kept:
+    description: Days recorded as hours without clock times that the import leaves as they are; punches never
+      replace typed hours. Absent when there are none.
+    type: array
+    items:
+      type: object
+      required: [employee_id, work_date, value, source_rows]
+      properties:
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        employee_number: { type: string, nullable: true }
+        work_date: { type: string, format: date }
+        value: { type: string }
+        source_rows:
+          type: array
+          items: { type: integer, minimum: 1 }
   closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
   opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }

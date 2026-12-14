@@ -22,7 +22,7 @@ use console_attendance_application::records::{
 use console_attendance_application::records_read::{
     DayBoard, MonthGrid, PersonMonth, SavePreview, SaveReceipt,
 };
-use console_platform_authz::Principal;
+use console_platform_authz::{Feature, Principal};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -240,10 +240,24 @@ async fn save(
     h: HeaderMap,
     Body(b): Body<SaveInput>,
 ) -> Written {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let p = principal(&s, &h).await?;
+    let c = caller(&p, WRITE)?;
     let key = idempotency(&h)?;
     Ok(written(
-        s.store.save_entries(&c, &key, b).await.map_err(refused)?,
+        s.store
+            .save_entries_approving(
+                &c,
+                &key,
+                b,
+                // Typed overtime is approved as typed when the typist may approve for the person.
+                access::load!(
+                    p.org_id,
+                    *p.user_id.as_uuid(),
+                    Feature::AttendanceOvertimeDecide
+                ),
+            )
+            .await
+            .map_err(refused)?,
     ))
 }
 
@@ -268,11 +282,22 @@ async fn correct(
     Path(id): Path<Uuid>,
     Body(b): Body<CorrectInput>,
 ) -> Written {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let p = principal(&s, &h).await?;
+    let c = caller(&p, WRITE)?;
     let key = idempotency(&h)?;
     Ok(written(
         s.store
-            .correct_entry(&c, &key, id, b)
+            .correct_entry_approving(
+                &c,
+                &key,
+                id,
+                b,
+                access::load!(
+                    p.org_id,
+                    *p.user_id.as_uuid(),
+                    Feature::AttendanceOvertimeDecide
+                ),
+            )
             .await
             .map_err(refused)?,
     ))

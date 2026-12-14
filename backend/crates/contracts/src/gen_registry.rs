@@ -814,6 +814,15 @@ const ATTENDANCE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../attendance/rest/openapi/paths/api__v1__attendance__people__employee_id__declared-overtime-decisions.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/people/{employee_id}/overtime-decisions",
         operations: &[
             Operation {
@@ -1169,6 +1178,12 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         name: "AttendanceOvertimeDecisionInput",
         body: include_str!(
             "../../attendance/rest/openapi/schemas/AttendanceOvertimeDecisionInput.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "AttendanceDeclaredOvertimeDecisionInput",
+        body: include_str!(
+            "../../attendance/rest/openapi/schemas/AttendanceDeclaredOvertimeDecisionInput.yaml"
         ),
     },
     NamedYaml {

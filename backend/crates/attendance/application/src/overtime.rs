@@ -26,6 +26,19 @@ impl OvertimeAction {
     }
 }
 
+/// An after-work approval of the overtime still open on a declared entry, in minutes the
+/// server counts, or the cancellation of one such approval.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeclaredOvertimeDecisionInput {
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub entry_id: Uuid,
+    pub reason: String,
+    #[serde(default)]
+    pub cancels_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NonWorkEvidence {

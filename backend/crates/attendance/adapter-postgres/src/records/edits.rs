@@ -12,6 +12,7 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+use super::BoardAccessFuture;
 use super::cells::{Judging, deltas, judge, refusal_of};
 use super::entries::{current, one};
 use super::roster::load_members;
@@ -49,7 +50,8 @@ async fn current_entry(
 
 impl PgAttendanceStore {
     /// Correction (`value = Some`) or record void (`None`) of one current entry.
-    async fn amend(
+    #[allow(clippy::too_many_arguments)]
+    async fn amend<F>(
         &self,
         caller: &CallerScope,
         key: &str,
@@ -57,7 +59,13 @@ impl PgAttendanceStore {
         value: Option<(String, bool)>,
         reason: String,
         evidence: Evidence,
-    ) -> Result<(SaveReceipt, bool), ScheduleStoreError> {
+        approve: F,
+    ) -> Result<(SaveReceipt, bool), ScheduleStoreError>
+    where
+        F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a>
+            + Send
+            + 'static,
+    {
         check_evidence(&evidence)?;
         let reason = reason_of(&reason)?;
         let mut intent = json!([id, value.as_ref().map(|v| &v.0), reason, evidence]);
@@ -94,7 +102,8 @@ impl PgAttendanceStore {
                 let (saved, unchanged) = tally(&judged);
                 let (closes, opens) = deltas(&judged);
                 let source = if value.is_some() { "CORRECTION" } else { "VOID" };
-                let (batch, events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (source, &evidence), &judged, Some((id, reason.as_str()))).await?;
+                let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (source, &evidence), &judged, Some((id, reason.as_str()))).await?;
+                events.extend(super::overtime::approve_typed(tx, &caller, &super::save::declared_days(&judged), approve).await?);
                 Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens }, true), events))
             })
         })
@@ -108,6 +117,27 @@ impl PgAttendanceStore {
         id: Uuid,
         input: CorrectInput,
     ) -> Result<(SaveReceipt, bool), ScheduleStoreError> {
+        self.correct_entry_approving(caller, key, id, input, |_| {
+            Box::pin(async { Err(ScheduleStoreError::Forbidden) })
+        })
+        .await
+    }
+
+    /// A correction whose typed overtime is approved when the typist may approve for the
+    /// person: `approve` loads who that is.
+    pub async fn correct_entry_approving<F>(
+        &self,
+        caller: &CallerScope,
+        key: &str,
+        id: Uuid,
+        input: CorrectInput,
+        approve: F,
+    ) -> Result<(SaveReceipt, bool), ScheduleStoreError>
+    where
+        F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a>
+            + Send
+            + 'static,
+    {
         self.amend(
             caller,
             key,
@@ -115,6 +145,7 @@ impl PgAttendanceStore {
             Some((input.value, input.long_span_confirmed)),
             input.reason,
             input.evidence,
+            approve,
         )
         .await
     }
@@ -126,8 +157,10 @@ impl PgAttendanceStore {
         id: Uuid,
         input: VoidInput,
     ) -> Result<(SaveReceipt, bool), ScheduleStoreError> {
-        self.amend(caller, key, id, None, input.reason, input.evidence)
-            .await
+        self.amend(caller, key, id, None, input.reason, input.evidence, |_| {
+            Box::pin(async { Err(ScheduleStoreError::Forbidden) })
+        })
+        .await
     }
 
     /// Bulk undo: the whole batch stops counting until its month closes.
