@@ -184,6 +184,13 @@ export function RunLifecyclePane({
                         {hold.prior_rejection_id && <div>{t("payrollRun.exceptions.rejection", { id: hold.prior_rejection_id })}</div>}
                       </details>
                     </div>)}
+                    {exc.detail.declared_holds?.map(hold => <div key={hold.entry_id}>
+                      <time dateTime={hold.work_date}>{fmtDate(hold.work_date)}</time>{" · "}
+                      {t("payrollRun.exceptions.typed", { hours: `${Math.floor(hold.minutes / 60)}:${String(hold.minutes % 60).padStart(2, "0")}` })}
+                      <details><summary>{t("payrollRun.exceptions.workEvidence")}</summary>
+                        <div>{t("payrollRun.exceptions.entry", { id: hold.entry_id })}</div>
+                      </details>
+                    </div>)}
                     {exc.amount_delta_won != null && (
                       <div className="muted">{t("payroll.employee.won", { amount: fmtNumber(exc.amount_delta_won) })}</div>
                     )}
@@ -202,7 +209,7 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="primary"
                             className={s.nowrap}
-                            disabled={resolveCmd.isPending || Boolean(exc.detail.attendance_holds?.length && !exc.carried_from_run_id)}
+                            disabled={resolveCmd.isPending || Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id)}
                             onClick={() => confirmException(exc)}
                           >
                             {t("payrollRun.exceptions.confirm")}

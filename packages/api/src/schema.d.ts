@@ -28897,6 +28897,17 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
+                /** @description Overtime typed as hours that was still open at the attendance cutoff. It has no window, because none was typed; an approval of its minutes covers it. */
+                declared_holds?: ({
+                    /** Format: date */
+                    work_date: string;
+                    minutes: number;
+                    /** Format: uuid */
+                    entry_id: string;
+                    settlement_state: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
             } & {
                 [key: string]: unknown;
             };

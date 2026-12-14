@@ -61,6 +61,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.exceptions.entry": "근태 기록 {id}",
   "payrollRun.exceptions.rejection": "신청 결정 {id}",
   "payrollRun.exceptions.interval": "{start}–{end} 정산 보류",
+  "payrollRun.exceptions.typed": "입력한 연장근로 {hours} 승인 보류",
   "payrollRun.exceptions.confirm": "확인",
   "payrollRun.exceptions.hold": "다음 급여로 보류",
   "payrollRun.exceptions.holdReason": "보류 사유",
