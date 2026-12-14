@@ -121,6 +121,18 @@ async fn an_unknown_entity_label_is_answered_with_the_entity_it_means(pool: PgPo
         .as_ref()
         .unwrap();
     assert_eq!(blair.workplace_id, Some(site));
+    i.apply(run, &placed.dry_run_digest).await.unwrap();
+    assert_eq!(
+        i.count("SELECT count(*) FROM employees WHERE org_id = $1")
+            .await,
+        3
+    );
+    // The pick holds for this run only: no value answer is remembered for the label.
+    assert_eq!(
+        i.count("SELECT count(*) FROM import_value_memory WHERE org_id = $1")
+            .await,
+        0
+    );
 }
 
 /// One or two bad rows are held for remediation and the rest of the file applies.
