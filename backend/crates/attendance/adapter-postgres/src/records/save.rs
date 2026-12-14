@@ -208,11 +208,18 @@ impl PgAttendanceStore {
                     if let Some((_, days)) =
                         super::overtime_declared::approvable(tx, &caller, &days, approve).await?
                     {
-                        // A day the batch carries twice is approved once, after its last cell.
+                        // A day the batch writes twice is approved once, as its last write
+                        // leaves it: only when that write is typed hours.
                         let mut seen = std::collections::HashSet::new();
                         for j in judged.iter_mut().rev() {
+                            let Outcome::Write(w) = &j.outcome else {
+                                continue;
+                            };
                             let key = (j.cell.employee_id, j.cell.work_date);
-                            if days.iter().any(|(e, d, _)| (*e, *d) == key) && seen.insert(key) {
+                            if seen.insert(key)
+                                && w.kind == EntryKind::Declared
+                                && days.iter().any(|(e, d, _)| (*e, *d) == key)
+                            {
                                 j.preview.approves_minutes = j
                                     .preview
                                     .after
