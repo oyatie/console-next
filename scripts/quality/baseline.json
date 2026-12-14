@@ -80,7 +80,6 @@
   "unused-export:apps/web/src/features/import/domain/job.ts:Kept": 1,
   "unused-export:apps/web/src/features/import/domain/mapping.ts:columnsAt": 1,
   "unused-export:apps/web/src/features/import/domain/mapping.ts:DraftProblem": 1,
-  "unused-export:apps/web/src/features/import/domain/mapping.ts:SheetMapping": 1,
   "unused-export:apps/web/src/features/import/domain/review.ts:ResolveKind": 1,
   "unused-export:apps/web/src/features/import/domain/steps.ts:Exclusion": 1,
   "unused-export:apps/web/src/features/import/domain/steps.ts:needsAnswer": 1,
