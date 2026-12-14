@@ -31,6 +31,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.info.rrn_invalid": "주민등록번호 형식이 아니라 쓰지 않았습니다. 직원은 사번과 이름으로 맞춥니다.",
   "importReview.info.file_company_missing": "시트 머리글 위에 법인 이름 칸이 있지만 옆 칸이 비어 있어, 이 시트의 직원에게 법인이 없습니다. 파일에 법인 이름을 적어 다시 올리십시오.",
   "importReview.info.file_workplace_missing": "시트 머리글 위에 사업장 이름 칸이 있지만 옆 칸이 비어 있어, 이 시트의 직원에게 사업장이 없습니다. 파일에 사업장 이름을 적어 다시 올리십시오.",
+  "importReview.info.phone_unstored": "변경하지 않습니다. 이미 등록된 사람이라 인사카드의 전화번호가 그대로 유지됩니다.",
   "importReview.info.other": "적힌 대로 반영합니다.",
   "importReview.reason.sheet_needs_mapping": "열 연결을 확인해야 하는 시트",
   "importReview.reason.unresolved_identity": "누구인지 확인(동명이인)",

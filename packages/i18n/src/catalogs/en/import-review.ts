@@ -27,6 +27,7 @@ export const enImportReview = {
   "importReview.info.rrn_invalid": "Not a resident registration number, so it was not used. People are matched by employee number and name.",
   "importReview.info.file_company_missing": "The sheet labels its company above the header, but the cell beside the label is empty, so its people have no company. Write the company name in the file and upload it again.",
   "importReview.info.file_workplace_missing": "The sheet labels its workplace above the header, but the cell beside the label is empty, so its people have no workplace. Write the workplace name in the file and upload it again.",
+  "importReview.info.phone_unstored": "Not changed: this person is already on file, so the phone on their record stays.",
   "importReview.info.other": "Applied as stated.",
   "importReview.reason.sheet_needs_mapping": "Sheet column bindings need confirmation",
   "importReview.reason.unresolved_identity": "Who is this? (same name)",
