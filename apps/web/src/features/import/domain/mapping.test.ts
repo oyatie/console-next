@@ -143,3 +143,15 @@ test("a two-digit-year base date goes with the sheet only when a hire or exit da
   expect(sheetMapping(withTarget(d, "M", "hire_date"))).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" }, two_digit_year_base: "2026-12-14" });
   expect(sheetMapping({ ...withTarget(d, "M", "hire_date"), two_digit_year_base: null })).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" } });
 });
+
+test("a held base date survives reopening the sheet and confirming saved mappings", () => {
+  const sheet = { name: "Roster", status: "mapped", rows: 2, header_row: 5, needs_confirmation: true, source: "remembered", columns: [
+    { column: "G", label: "Name", target: "name", source: "remembered" },
+    { column: "M", label: "Hired", target: "hire_date", source: "remembered" },
+    { column: "BD", label: "", target: null, source: "catalog" },
+  ] } as unknown as ImportSheet;
+  const held = { header_row: 5, columns: { G: "name", M: "hire_date", BD: null }, two_digit_year_base: "2026-12-14" };
+  expect(draftOf(sheet, held).two_digit_year_base).toBe("2026-12-14");
+  expect(savedMappingSheets([sheet]).map((s) => s.name)).toEqual(["Roster"]);
+  expect(confirmingSaved({ Roster: held }, [sheet]).Roster).toEqual(held);
+});

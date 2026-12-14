@@ -62,8 +62,9 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
     : preview.candidate_rows === 0 ? t("import.block.empty")
     : null;
   useExpiry(dry.error, onExpired);
-  // How each column was matched, from the sheet that read it: by its letter, since a header can repeat.
-  const read = (c: ImportColumn) => preview.sheets.flatMap((x) => x.columns ?? []).find((x) => x.column === c.column && x.label.trim() === c.source_header);
+  // How each column was matched, from the sheet that read it: by its letter, since a header can repeat (a run read
+  // before columns carried a letter: by its header).
+  const read = (c: ImportColumn) => preview.sheets.flatMap((x) => x.columns ?? []).find((x) => (c.column == null || x.column === c.column) && x.label.trim() === c.source_header);
   const summaryStats = toMap === 0 && (
     <section className="card">
       <div className="stats">
@@ -85,7 +86,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
               rowId={(r) => `${r.source_sheet}:${r.source_row}`}
               columns={[
                 { header: t("import.col.sheetRow"), cell: (r) => <span className="num">{r.source_sheet} · {r.source_row}</span>, fit: true },
-                ...shown.map((c) => ({ header: [c.column, c.source_header].filter(Boolean).join(" "), cell: (r: Sample) => cell(r.values[c.normalized_header]) })),
+                ...shown.map((c) => ({ header: [c.column ?? read(c)?.column, c.source_header].filter(Boolean).join(" "), cell: (r: Sample) => cell(r.values[c.normalized_header]) })),
               ]}
             />
           </div>
@@ -107,7 +108,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
         rows={preview.columns}
         rowId={(c) => c.normalized_header}
         columns={[
-          { header: t("import.col.letter"), cell: (c) => <span className="code">{c.column ?? ""}</span>, fit: true },
+          { header: t("import.col.letter"), cell: (c) => <span className="code">{c.column ?? read(c)?.column ?? ""}</span>, fit: true },
           { header: t("import.col.source"), cell: (c) => <ColumnLabel label={c.source_header} hidden={c.hidden} /> },
           { header: t("import.col.target"), cell: (c) => c.target ? <b>{fieldLabel(c.target)}</b> : t("import.col.notImported") },
           { header: t("import.col.how"), cell: (c) => (read(c)?.source ? <Chip tone="neutral">{sourceLabel(read(c)!.source)}</Chip> : null), fit: true },

@@ -28,10 +28,13 @@ export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
   return (cand?.cells ?? []).map((c) => ({ column: c.column, label: c.label, target: null }));
 }
 
-/** The editor's starting point: the sheet as the server read it (or its likeliest header row when it read none). */
-export function draftOf(s: ImportSheet): Draft {
+/**
+ * The editor's starting point: the sheet as the server read it (or its likeliest header row when it read none), keeping
+ * the base date for two-digit years the operator already approved for it.
+ */
+export function draftOf(s: ImportSheet, held?: SheetMapping): Draft {
   const row = s.header_row ?? s.header_candidates?.[0]?.row ?? null;
-  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: null };
+  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: held?.two_digit_year_base ?? null };
 }
 
 /** Moving the header row starts its columns over (another row's labels). */
@@ -81,11 +84,12 @@ const SAVED_SOURCES = new Set(["remembered", "form"]);
  */
 export const savedMappingSheets = (sheets: readonly ImportSheet[]) =>
   sheets.filter((s) => s.needs_confirmation && s.header_row != null && (s.columns?.length ?? 0) > 0
-    && s.columns!.every((c) => SAVED_SOURCES.has(c.source)) && draftProblem(draftOf(s)) === null);
+    // A column that holds values under no header is never remembered: it is listed, mapped to nothing.
+    && s.columns!.every((c) => SAVED_SOURCES.has(c.source) || (c.label === "" && c.target == null)) && draftProblem(draftOf(s)) === null);
 
 /** The mapping that confirms those sheets exactly as they were read. */
 export const confirmingSaved = (mapping: Mapping, sheets: readonly ImportSheet[]): Mapping =>
-  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, sheetMapping(draftOf(s))])) });
+  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, sheetMapping(draftOf(s, mapping[s.name]))])) });
 
 /** Sheets that keep the dry run closed until the operator confirms their bindings. */
 export const sheetsToMap = (sheets: readonly ImportSheet[]) => sheets.filter((s) => s.status === "needs_mapping");

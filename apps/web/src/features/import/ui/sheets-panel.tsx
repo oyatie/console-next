@@ -6,7 +6,7 @@ import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
 import type { ImportPreview, ImportSheet } from "../domain/contract";
-import { confirmingSaved, savedMappingSheets, sheetMapping, sheetsToMap, type Draft, type Mapping } from "../domain/mapping";
+import { confirmingSaved, savedMappingSheets, sheetMapping, sheetsToMap, type Draft, type Mapping, type SheetMapping } from "../domain/mapping";
 import { fieldLabel, importError, sourceLabel } from "../present";
 import { ColumnLabel } from "./column-label";
 import { IMPORT_SHEET_STATUS, labeled } from "../../../lib/labels";
@@ -47,14 +47,15 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap }: { p
       )}
       <CommandError error={remapError} own={importError} />
       {preview.sheets.map((s) => (
-        <SheetRow key={s.name} s={s} open={open === s.name} busy={busy} targets={preview.available_targets} onOpen={() => setOpen(open === s.name ? null : s.name)} onSave={(d) => save(s.name, d)} onUnskip={() => unskip(s.name)} />
+        <SheetRow key={s.name} s={s} held={mapping[s.name]} open={open === s.name} busy={busy} targets={preview.available_targets} onOpen={() => setOpen(open === s.name ? null : s.name)} onSave={(d) => save(s.name, d)} onUnskip={() => unskip(s.name)} />
       ))}
     </section>
   );
 }
 
-function SheetRow({ s: sh, open, busy, targets, onOpen, onSave, onUnskip }: {
+function SheetRow({ s: sh, held, open, busy, targets, onOpen, onSave, onUnskip }: {
   s: ImportSheet;
+  held?: SheetMapping;
   open: boolean;
   busy: boolean;
   targets: readonly string[];
@@ -89,7 +90,7 @@ function SheetRow({ s: sh, open, busy, targets, onOpen, onSave, onUnskip }: {
         />
       )}
       {!open && sh.status === "empty" && <p className={`muted ${css.inset}`}>{t("importSheet.empty")}</p>}
-      {open && <div className={css.edge}><SheetEditor sheet={sh} targets={targets} busy={busy} onSave={onSave} /></div>}
+      {open && <div className={css.edge}><SheetEditor sheet={sh} held={held} targets={targets} busy={busy} onSave={onSave} /></div>}
     </section>
   );
 }

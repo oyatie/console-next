@@ -7,7 +7,7 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Table } from "../../../ui/table";
 import type { ImportSheet } from "../domain/contract";
-import { DATED, draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn } from "../domain/mapping";
+import { DATED, draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn, type SheetMapping } from "../domain/mapping";
 import { allowedTargetsForHeader, restrictedKind } from "../domain/restricted";
 import { fieldLabel } from "../present";
 import { DateField } from "../../../ui/date/date-field";
@@ -23,8 +23,8 @@ const PREVIEW_LABELS = 4;
  * One sheet's header row and columns, set by the operator: the row that holds the headers (the server offers its
  * likeliest rows), then what each column is, or the whole sheet left out. Nothing is guessed from a near-match label.
  */
-export function SheetEditor({ sheet, targets, busy, onSave }: { sheet: ImportSheet; targets: readonly string[]; busy: boolean; onSave: (d: Draft) => void }) {
-  const [d, setD] = useState<Draft>(() => draftOf(sheet));
+export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: ImportSheet; held?: SheetMapping; targets: readonly string[]; busy: boolean; onSave: (d: Draft) => void }) {
+  const [d, setD] = useState<Draft>(() => draftOf(sheet, held));
   const rows = [...new Set([...(sheet.header_row != null ? [sheet.header_row] : []), ...(sheet.header_candidates ?? []).map((c) => c.row)])];
   const labelsAt = (row: number) => {
     const cells = row === sheet.header_row ? (sheet.columns ?? []) : (sheet.header_candidates?.find((c) => c.row === row)?.cells ?? []);
