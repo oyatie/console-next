@@ -114,3 +114,24 @@ fn person_on_file() -> crate::import::plan::OnFile {
         ..person("E-1", "Avery Stone", "ACTIVE")
     }
 }
+
+#[test]
+fn the_workplace_is_matched_among_the_confirmed_entitys_workplaces() {
+    let mut s = sites();
+    let elsewhere = Uuid::new_v4();
+    s.world
+        .workplaces
+        .insert(SITE.into(), vec![elsewhere, s.here]);
+    let mut input = at_file_place("r1", Some(TEAM));
+    input.company = "Synthetic Entity".into();
+    let key = crate::import::company_review::company_key(&input);
+    s.world.company_workplaces.insert(key.clone(), vec![s.here]);
+    let mut decisions = Decisions::default();
+    decisions.company_map.insert(key, Some(s.here));
+    let planned = s.world.plan(&[input], &decisions);
+    let person = planned[0].new_person.as_ref().unwrap();
+    assert_eq!(
+        (person.workplace_id, person.org_unit_id),
+        (Some(s.here), Some(s.team_here))
+    );
+}
