@@ -5,8 +5,10 @@ import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
+import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Table } from "../../../ui/table";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { ApiError, assignCrews, crewsQuery } from "../api";
@@ -26,7 +28,8 @@ export function ImportCrews({ runId }: { runId: string }) {
     run: (_: undefined, key: string) => assignCrews(runId, key),
     invalidates: ["/api/v1/attendance/crews", "/api/v1/employees/import"],
     announce: (r: Crews) => t("importReview.crews.done", { count: r.crews.reduce((n, c) => n + c.joined, 0) }),
-    onSuccess: (r: Crews) => setDone(r),
+    // The pressed button goes with the assignment: focus stays on the card, by its heading.
+    onSuccess: (r: Crews) => { setDone(r); document.getElementById("import-crews")?.focus(); },
   });
   // The file names crews this importer may not assign: said, not hidden.
   if (preview.error instanceof ApiError && preview.error.status === 403) {
@@ -37,7 +40,8 @@ export function ImportCrews({ runId }: { runId: string }) {
     );
   }
   const shown = done ?? preview.data;
-  if (!shown || (shown.crews.length === 0 && shown.held.length === 0)) return null;
+  if (!shown) return <QueryState q={preview} compact failedTitle={t("importReview.crews.readFailed")}>{() => null}</QueryState>;
+  if (shown.crews.length === 0 && shown.held.length === 0) return null;
   const joining = shown.crews.reduce((n, c) => n + c.joined, 0);
   const held: Person[] = [...shown.crews.flatMap((c) => c.held), ...shown.held];
   return (
@@ -67,9 +71,9 @@ export function ImportCrews({ runId }: { runId: string }) {
       )}
       {!shown.applied && (
         <Toolbar>
-          <Button variant="primary" disabled={joining === 0 || assign.isPending} onClick={() => assign.mutate(undefined)}>
-            {t("importReview.crews.assign", { count: joining })}
-          </Button>
+          {joining === 0
+            ? <DisabledReason control={(p) => <Button {...p} variant="primary">{t("importReview.crews.assign", { count: 0 })}</Button>} reason={t("importReview.crews.noneJoining")} />
+            : <Button variant="primary" disabled={assign.isPending} onClick={() => assign.mutate(undefined)}>{t("importReview.crews.assign", { count: joining })}</Button>}
         </Toolbar>
       )}
       <CommandError error={assign.error} />

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { chromium, expect as browserExpect, type Browser, type Page } from "@playwright/test";
+import { createServer, type ViteDevServer } from "vite";
+import { loadCatalog, t } from "@console/i18n";
+import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+
+const [fixture] = Object.values(import.meta.glob<string>("./import-focus.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
+const SITE = "00000000-0000-4000-8000-000000000001";
+const crews = {
+  run_id: "00000000-0000-4000-8000-000000000003",
+  applied: false,
+  crews: [{ workplace_id: SITE, workplace_name: "Synthetic Site", name: "Day Crew", crew_id: null, created: true, joined: 2, unchanged: 0, held: [] }],
+  held: [],
+};
+let server: ViteDevServer;
+let browser: Browser;
+beforeAll(async () => {
+  await loadCatalog("en");
+  server = await createServer({
+    configFile: false, cacheDir: ".cache/vite-import-focus-test",
+    optimizeDeps: browserTestOptimizeDeps,
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
+  });
+  await server.listen();
+  browser = await chromium.launch();
+}, 60_000);
+afterAll(async () => { await browser?.close(); await server?.close(); });
+
+/** The screen with the server answering a department create as `setup` says. */
+async function open(setup: "created" | "after go-live"): Promise<Page> {
+  const page = await browser.newPage();
+  await page.route("**/import-focus-test", (route) => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
+  await page.route("**/api/v1/employees/import/*/crews", (route) => route.fulfill({ json: route.request().method() === "GET" ? crews : { ...crews, applied: true } }));
+  await page.route("**/api/v1/org-structure/batches", (route) => route.fulfill(setup === "created"
+    ? { json: { changes: [] } }
+    : { status: 409, json: { error: { code: "phase_not_setup", message: "the organization is live" } } }));
+  await page.goto(`${server.resolvedUrls!.local[0]}import-focus-test`);
+  return page;
+}
+
+const focused = (page: Page) => page.evaluate(() => document.activeElement?.id || document.activeElement?.textContent || document.activeElement?.tagName);
+
+test("after go-live the pressed Create gives way to the org chart link, and the focus goes with it", async () => {
+  const page = await open("after go-live");
+  const create = page.getByRole("button", { name: t("importReview.newUnits.create", { count: 1 }) });
+  await create.focus();
+  await page.keyboard.press("Enter");
+  await browserExpect(page.getByRole("link", { name: t("importReview.newUnits.openOrg") })).toBeVisible();
+  await expect.poll(() => focused(page)).toBe(t("importReview.newUnits.openOrg"));
+  await page.close();
+});
+
+test("created departments leave the focus on the check's heading, not on the body", async () => {
+  const page = await open("created");
+  await page.getByRole("button", { name: t("importReview.newUnits.create", { count: 1 }) }).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => focused(page)).toBe("import-dry");
+  await page.close();
+});
+
+test("an assignment that removes the Assign button leaves the focus on the crews card", async () => {
+  const page = await open("created");
+  const assign = page.getByRole("button", { name: t("importReview.crews.assign", { count: 2 }) });
+  await assign.focus();
+  await page.keyboard.press("Enter");
+  await browserExpect(assign).toHaveCount(0);
+  await expect.poll(() => focused(page)).toBe("import-crews");
+  await page.close();
+});

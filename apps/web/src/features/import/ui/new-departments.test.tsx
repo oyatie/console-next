@@ -36,7 +36,11 @@ test("the departments are created at the file's workplace in one batch, then the
   expect(html).toContain(t("importReview.newUnits.create", { count: 2 }));
   command.options.run!(undefined, "key-1");
   expect(batches.calls).toEqual([["key-1", [{ op: "CREATE", name: "Synthetic Team", workplace_id: SITE }, { op: "CREATE", name: "Synthetic Crew Team", workplace_id: SITE }]]]);
+  const heading = { focus: vi.fn() };
+  vi.stubGlobal("document", { getElementById: (id: string) => (id === "import-dry" ? heading : null) });
   command.options.onSuccess!();
+  vi.unstubAllGlobals();
+  expect(heading.focus).toHaveBeenCalled();
   expect(answered).toEqual([initialPicks()]);
 });
 
