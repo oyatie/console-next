@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { beforeAll, expect, test } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadCatalog, t } from "@console/i18n";
+import type { ImportSheet } from "../domain/contract";
+import { SheetEditor } from "./sheet-editor";
+
+beforeAll(() => loadCatalog("ko"));
+
+const sheet: ImportSheet = {
+  name: "Synthetic", status: "needs_mapping", needs_confirmation: true, rows: 3, header_row: 1,
+  columns: [
+    { column: "A", label: "Synthetic name", target: "name", source: "catalog", filled: 3 },
+    { column: "B", label: "Synthetic id", target: "rrn", source: "values", filled: 3 },
+    { column: "C", label: "Synthetic locker", target: null, source: "catalog", filled: 2 },
+    { column: "D", label: "Synthetic spare", target: null, source: "catalog", filled: 0 },
+  ],
+};
+const row = (html: string, letter: string) => html.split("<tr").find((r) => r.includes(`<span class="code">${letter}</span>`)) ?? "";
+
+test("each column says what the import does with it, and a column left out says how many values it drops", () => {
+  const html = renderToStaticMarkup(<SheetEditor sheet={sheet} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
+  expect(html).toContain(`>${t("importSheet.col.how")}</th>`);
+  expect(row(html, "A")).toContain(t("import.class.canonical"));
+  expect(row(html, "B")).toContain(t("import.class.restrictedKept"));
+  expect(row(html, "C")).toContain(t("importSheet.map.dropped", { how: t("import.class.restricted"), count: 2 }));
+  expect(row(html, "D")).toContain(t("importSheet.map.dropped", { how: t("import.class.restricted"), count: 0 }));
+  expect(t("importSheet.map.dropped", { how: t("import.class.restricted"), count: 2 })).not.toBe(t("importSheet.map.dropped", { how: t("import.class.restricted"), count: 0 }));
+  expect(html).toContain(t("importSheet.map.tally", { total: 4, mapped: 2, dropped: 2 }));
+});
+
+test("a run read before columns carried a count says only that the column is not stored", () => {
+  const old = { ...sheet, columns: sheet.columns!.map((c) => ({ ...c, filled: undefined })) };
+  const html = renderToStaticMarkup(<SheetEditor sheet={old} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
+  expect(row(html, "C")).toContain(`>${t("import.class.restricted")}</span>`);
+});

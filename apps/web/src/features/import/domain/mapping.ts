@@ -6,7 +6,8 @@ import { isAllowedTargetForHeader } from "./restricted";
 export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string };
 export type Mapping = Record<string, SheetMapping>;
 /** A column of the header row the operator maps: its letter, the label in the cell, and the target chosen (null: not imported). */
-export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean };
+/** `filled`: how many cells under the header hold a value, when the server counted them. */
+export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean; filled?: number };
 /** `two_digit_year_base`: the base date the operator approved for reading the sheet's two-digit-year dates, or null. */
 export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean; two_digit_year_base?: string | null };
 
@@ -22,6 +23,7 @@ export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
       label: c.label,
       target: c.target && isAllowedTargetForHeader(c.label, c.target) ? c.target : null,
       hidden: c.hidden,
+      filled: c.filled,
     }));
   }
   const cand = s.header_candidates?.find((c) => c.row === row);

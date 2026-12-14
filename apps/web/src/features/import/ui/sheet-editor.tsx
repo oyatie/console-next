@@ -6,10 +6,11 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Table } from "../../../ui/table";
-import type { ImportSheet } from "../domain/contract";
+import type { Classification, ImportSheet } from "../domain/contract";
 import { DATED, draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn, type SheetMapping } from "../domain/mapping";
 import { allowedTargetsForHeader, restrictedKind } from "../domain/restricted";
-import { fieldLabel } from "../present";
+import { classLabel, fieldLabel } from "../present";
+import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
 import { DateInput } from "../../../ui/date/date-input";
 import { Field } from "../../../ui/field/field";
 import { todayKst } from "../../../lib/pure/today";
@@ -19,6 +20,8 @@ import { ColumnLabel } from "./column-label";
 const SKIP_COLUMN = "";
 /** How many of a header row's labels its choice shows before "…". */
 const PREVIEW_LABELS = 4;
+/** Fields whose values are sealed apart and kept out of the stored rows (`employee.json` classes them restricted). */
+const SEALED = new Set(["rrn", "phone"]);
 
 /**
  * One sheet's header row and columns, set by the operator: the row that holds the headers (the server offers its
@@ -63,18 +66,11 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
                 { header: t("importSheet.col.column"), cell: (c) => <span className="code">{c.column}</span>, fit: true },
                 { header: t("importSheet.col.label"), cell: (c) => <ColumnLabel label={c.label} hidden={c.hidden} /> },
                 { header: t("importSheet.col.target"), card: "action", cell: (c) => <Target c={c} sheet={sheet.name} targets={targets} onChange={(v) => setD(withTarget(d, c.column, v))} /> },
-                ...(d.columns.some((c) => restrictedKind(c.label) != null)
-                  ? [{
-                      header: t("importSheet.col.restricted"),
-                      fit: true,
-                      cell: (c: DraftColumn) => {
-                        const kind = restrictedKind(c.label);
-                        if (!kind) return null;
-                        return <Chip tone={kind === "unmapped" ? "warn" : "info"}>{t(kind === "unmapped" ? "importSheet.restricted.none" : "importSheet.restricted.sealed")}</Chip>;
-                      },
-                    }]
-                  : []),
+                { header: t("importSheet.col.how"), fit: true, cell: (c) => <How c={c} /> },
               ]}
+              footerRow={{ cells: [{ key: "tally", span: 4, card: "value", content: t("importSheet.map.tally", {
+                total: d.columns.length, mapped: d.columns.filter((c) => c.target).length, dropped: d.columns.filter((c) => !c.target).length,
+              }) }] }}
             />
           )}
         </>
@@ -101,6 +97,14 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
       </div>
     </div>
   );
+}
+
+/** What the import does with the column under its chosen field, as the server classes it; a column left out says how many values it drops. */
+function How({ c }: { c: DraftColumn }) {
+  const kind: Classification = !c.target || SEALED.has(c.target) ? "restricted" : c.target === "worksite_address" ? "location" : "canonical";
+  const label = kind === "restricted" && c.target ? t("import.class.restrictedKept")
+    : !c.target && restrictedKind(c.label) === "unmapped" ? t("importSheet.restricted.none") : classLabel(kind);
+  return <Chip tone={labeled(IMPORT_CLASSIFICATION, kind).tone}>{!c.target && c.filled != null ? t("importSheet.map.dropped", { how: label, count: c.filled }) : label}</Chip>;
 }
 
 function Target({ c, sheet, targets, onChange }: { c: DraftColumn; sheet: string; targets: readonly string[]; onChange: (v: string | null) => void }) {

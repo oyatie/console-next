@@ -23097,6 +23097,8 @@ export interface components {
                 label: string;
                 /** @description The workbook hides the column. Absent when it does not. */
                 hidden?: boolean;
+                /** @description How many cells under the header hold a value (a count, never the values). Absent on runs read before columns carried it. */
+                filled?: number;
                 target?: string | null;
                 /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
                 source: string;
