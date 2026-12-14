@@ -212,11 +212,11 @@ async fn finding_insert_failure_never_blocks_attendance_month_close(pool: PgPool
         assert!(close_exists);
         assert_eq!(count_findings(&pool, org_uuid, closed.id).await, 0);
 
-        // Forced detection-read failure (revoked SELECT on attendance_exception_resolutions)
-        // must also roll back only the savepoint and let the month close commit.
+        // Forced detection-read failure (revoked SELECT on attendance_substitutions, which only
+        // the detection reads) must also roll back only the savepoint and let the month close commit.
         sqlx::raw_sql(
             "DROP TRIGGER trg_fail_finding_insert ON governance_findings; \
-             REVOKE SELECT ON attendance_exception_resolutions FROM console_rt;",
+             REVOKE SELECT ON attendance_substitutions FROM console_rt;",
         )
         .execute(&pool)
         .await
