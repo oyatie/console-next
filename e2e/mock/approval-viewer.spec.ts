@@ -30,6 +30,7 @@ const document: ApprovalDocument = {
   },
 };
 const reasonCodes: Record<string, string[]> = { approval_return: ["NEEDS_SUPPLEMENT", "OTHER"], org_change_reject: ["POLICY_VIOLATION", "OTHER"] };
+const approveLabel = "승인";
 const receipts = { APPROVE: "승인했습니다. 결재가 완료되었습니다.", REJECT: "반려했습니다. 결재가 끝났습니다.", RETURN: "보완을 요청했습니다. 기안자에게 돌아갔습니다." } as const;
 
 async function mockViewer(page: Page, options: { actions?: boolean; route?: boolean; return?: boolean; stale?: boolean; holdSuccessRead?: boolean; released?: boolean } = {}) {
@@ -97,7 +98,7 @@ for (const { width, theme } of [{ width: 1440, theme: "light" }, { width: 1440, 
     await expect(page.getByRole("button", { name: "보완 요청", exact: true })).toBeEnabled();
     await expectAxe(page, `approval reason form ${width}px ${theme}`);
     await page.getByRole("button", { name: "돌아가기", exact: true }).click();
-    await page.getByRole("button", { name: "승인", exact: true }).click();
+    await page.getByRole("button", { name: approveLabel, exact: true }).click();
     await expect(page.locator("p[role=status]", { hasText: receipts.APPROVE })).toHaveText(receipts.APPROVE);
     await expect.poll(reads).toBe(2);
     // Console's status bar repeats the document's status; the document's own is in the page.
@@ -170,13 +171,13 @@ test("a changed approval is re-read before retrying with its latest fingerprint"
   await mockScreen(page, screens[0], "empty");
   const { decisions, reads } = await mockViewer(page, { stale: true });
   await page.goto("/approvals/approval-1");
-  await page.getByRole("button", { name: "승인", exact: true }).click();
+  await page.getByRole("button", { name: approveLabel, exact: true }).click();
   await expect.poll(reads).toBe(2);
   await expect(page.getByRole("region", { name: "문서 내용", exact: true })).toContainText("수정된 조직 개편안");
   // Console sets the revision in the route step's line, so the words are matched inside a longer run.
   await expect(page.getByText(t("approvals.viewer.revision", { revision: 2 }))).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("문서가 변경되었습니다");
-  await page.getByRole("button", { name: "승인", exact: true }).click();
+  await page.getByRole("button", { name: approveLabel, exact: true }).click();
   await expect(page.locator("p[role=status]", { hasText: receipts.APPROVE })).toBeVisible();
   expect(decisions.map(d => d.body)).toEqual([
     { decision: "APPROVE", seen_fingerprint: document.fingerprint, opinion: "" },
@@ -189,21 +190,23 @@ test("request changes is absent without the server action", async ({ page }) => 
   await mockScreen(page, screens[0], "empty");
   await mockViewer(page, { return: false });
   await page.goto("/approvals/approval-1");
-  await expect(page.getByRole("button", { name: "승인", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: approveLabel, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "보완 요청", exact: true })).toHaveCount(0);
 });
 
-for (const action of [{ label: "승인", decision: "APPROVE" }, { label: "반려", decision: "REJECT", reason: "규정 위반" }] as const) {
+for (const action of [{ decision: "APPROVE" }, { decision: "REJECT", reason: "규정 위반" }] as const) {
   test(`before returns are released the viewer offers no return and still sends ${action.decision}`, async ({ page }) => {
+    // Read once the catalog is loaded, not as the file loads.
+    const label = action.decision === "APPROVE" ? approveLabel : t("uiApprovalCard.reject");
     const mock = await mockScreen(page, screens[0], "empty");
     const { decisions } = await mockViewer(page, { released: false });
     await page.goto("/approvals/approval-1");
-    await expect(page.getByRole("button", { name: "반려", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "보완 요청", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: action.label, exact: true }).click();
+    await expect(page.getByRole("button", { name: t("uiApprovalCard.reject"), exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("uiApprovalCard.return"), exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: label, exact: true }).click();
     if (action.decision === "REJECT") {
       await page.getByRole("radio", { name: action.reason, exact: true }).press("Space");
-      await page.getByRole("button", { name: action.label, exact: true }).click();
+      await page.getByRole("button", { name: label, exact: true }).click();
     }
     await expect(page.locator("p[role=status]", { hasText: receipts[action.decision] })).toBeVisible();
     expect(decisions.map(d => (d.body as { decision: string }).decision)).toEqual([action.decision]);
@@ -254,7 +257,7 @@ test("the receipt waits for the updated document", async ({ page }) => {
   await mockScreen(page, screens[0], "empty");
   const { reads, resumeRead } = await mockViewer(page, { holdSuccessRead: true });
   await page.goto("/approvals/approval-1");
-  const approve = page.getByRole("button", { name: "승인", exact: true });
+  const approve = page.getByRole("button", { name: approveLabel, exact: true });
   await approve.click();
   await expect.poll(reads).toBe(2);
   await expect(approve).toBeDisabled();

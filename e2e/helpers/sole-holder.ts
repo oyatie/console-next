@@ -15,12 +15,13 @@ export async function soleHolderJourney(browser: Browser) {
   const admin = await openTenant(browser, "soloroute", "단독결재회사");
   const token = bearerOf(admin);
   await setupCompany(admin, "단독결재회사", "본점");
-  await registerEmployee(admin, { name: "운영 담당자", unit: SETUP_DEPARTMENT });
+  const operator = "운영 담당자";
+  await registerEmployee(admin, { name: operator, unit: SETUP_DEPARTMENT });
   const employee = new URL(admin.url()).pathname.split("/").pop()!;
   await expect.poll(token).not.toBe("");
   // The sole operator links their own account through the governed self-binding, before go-live closes it.
   await go(admin, `/people/${employee}?tab=access`);
-  await admin.getByRole("textbox", { name: t("people.account.confirmName", { name: "운영 담당자" }) }).fill("운영 담당자");
+  await admin.getByRole("textbox", { name: t("people.account.confirmName", { name: operator }) }).fill(operator);
   const linked = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/users/me/employee-link");
   await admin.getByRole("button", { name: t("uiOverrideSheet.stepUp", { action: t("people.account.ownLink") }), exact: true }).click();
   expect((await linked).status()).toBe(201);
