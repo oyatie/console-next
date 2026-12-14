@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Link } from "@tanstack/react-router";
-import { Check, CircleAlert, TriangleAlert } from "lucide-react";
 import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button-base";
@@ -8,10 +7,10 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { HandoffState } from "../../../ui/handoff/handoff";
-import { ItemList } from "../../../ui/item-list/item-list";
+import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import type { AttendanceMonthCloseItem, ClosePreflight } from "../api";
-import { closeCheckDetail, closeCheckLabel } from "../present";
+import { closeCheckLabel } from "../present";
 import s from "./attendance-console.module.css";
 
 export function CloseConsoleActions({
@@ -57,24 +56,19 @@ export function CloseConsoleActions({
         <RecordPaneSection title={t("attendance.close.preflightTitle")}>
           <CommandError error={preflightError} />
           {activePreflight && (
-            <ItemList
+            <KeyValue
+              density="dense"
               label={t("attendance.close.preflightTitle")}
-              items={activePreflight.checks.map((c, i) => {
-                // A warning passes yet is shown as one: pending leave with a count reads "warning", not "pass".
-                const tone = c.warn ? "warn" : c.ok ? "ok" : "danger";
-                const detail = closeCheckDetail(c);
-                return {
-                  key: `${c.key}-${c.mark ?? i}`,
-                  tone,
-                  mark: tone === "ok" ? <Check size={14} aria-hidden /> : tone === "warn" ? <TriangleAlert size={14} aria-hidden /> : <CircleAlert size={14} aria-hidden />,
-                  text: <><strong>{closeCheckLabel(c)}</strong>{detail && <><br /><span className="muted">{detail}</span></>}</>,
-                  end: (
-                    <Chip tone={tone}>
-                      {t(tone === "warn" ? "attendance.close.warningChip" : tone === "ok" ? "attendance.close.readyChip" : "attendance.close.blockerChip")}
-                    </Chip>
-                  ),
-                };
-              })}
+              items={activePreflight.checks.map((c, i) => ({
+                key: `${c.key}-${i}`,
+                label: closeCheckLabel(c),
+                value: (
+                  // A warning passes yet is shown as one: pending leave with a count reads "warning", not "pass".
+                  <Chip tone={c.warn ? "warn" : c.ok ? "ok" : "danger"}>
+                    {t(c.warn ? "attendance.close.warningChip" : c.ok ? "attendance.close.readyChip" : "attendance.close.blockerChip")}
+                  </Chip>
+                ),
+              }))}
             />
           )}
           <div className={s.paneActions}>

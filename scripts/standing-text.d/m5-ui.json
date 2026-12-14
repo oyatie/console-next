@@ -10,7 +10,7 @@
     "apps/web/src/features/account/ui/privacy-objection-composer.tsx#PrivacyObjectionComposer": 17,
     "apps/web/src/features/account/ui/privacy-off-app-composer.tsx#PrivacyOffAppComposer": 21,
     "apps/web/src/features/attendance/ui/attendance-page.tsx#ImportPage": 42,
-    "apps/web/src/features/attendance/ui/close-console-actions.tsx#CloseConsoleActions": 24,
+    "apps/web/src/features/attendance/ui/close-console-actions.tsx#CloseConsoleActions": 20,
     "apps/web/src/features/attendance/ui/close-console-sheets.tsx#CloseConfirmSheet": 19,
     "apps/web/src/features/attendance/ui/issues-console-sheets.tsx#RaiseExceptionSheet": 15,
     "apps/web/src/features/attendance/ui/overtime-ack-bar.tsx#OvertimeAckBar": 11,
@@ -107,8 +107,8 @@
       "EXPLANATION": 0
     },
     "apps/web/src/features/attendance/ui/close-console-actions.tsx#CloseConsoleActions": {
-      "FACT": 10,
-      "REFUSAL": 16,
+      "FACT": 8,
+      "REFUSAL": 14,
       "EMPTY": 0,
       "LEGAL": 0,
       "RECEIPT": 0,

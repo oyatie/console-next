@@ -53,7 +53,6 @@ import { koAttendancePatterns } from "./ko/attendance-patterns";
 import { koAttendanceHolidays } from "./ko/attendance-holidays";
 import { koAttendanceCrews } from "./ko/attendance-crews";
 import { koAttendanceOverview } from "./ko/attendance-overview";
-import { koAttendanceClose } from "./ko/attendance-close";
 import { koAttendanceRecords } from "./ko/attendance-records";
 import { koCollaboration } from "./collaboration/ko";
 import { koEvaluation } from "./ko/evaluation";
@@ -190,7 +189,6 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koAttendanceCrews,
   ...koAttendanceRecords,
   ...koAttendanceOverview,
-  ...koAttendanceClose,
   ...koImport,
   ...koImportRollback,
   ...koImportSheet,
