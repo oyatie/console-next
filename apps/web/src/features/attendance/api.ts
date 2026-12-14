@@ -29,6 +29,8 @@ const idem = (key: string) => ({ header: { "Idempotency-Key": key } });
 // `attendance_schedule` does the same for another person's writes).
 export const patternsQuery = (includeRetired = false) => get("/api/v1/attendance/patterns", { params: { query: { include_retired: includeRetired || undefined } } });
 export const treeQuery = (date?: string) => get("/api/v1/attendance/schedule/tree", { params: { query: { date } } });
+/** The active patterns read afresh, for a write that must reuse one it already added. */
+export const listPatterns = () => unwrap(api.GET("/api/v1/attendance/patterns"));
 export const calendarQuery = (scope_kind: ScopeKind, scope_id: string, month: string) =>
   get("/api/v1/attendance/schedule/calendar", { params: { query: { scope_kind, scope_id, month } } });
 export const layersQuery = (scope_kind: ScopeKind, scope_id: string) => get("/api/v1/attendance/schedule/layers", { params: { query: { scope_kind, scope_id } } });

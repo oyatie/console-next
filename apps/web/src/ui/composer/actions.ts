@@ -75,6 +75,7 @@ const ACTION_KINDS = {
   attendanceOvertimeDecision: ["attendance.overtime.decision.title", "units"],
   attendanceException: ["attendance.issues.noun", "units"],
   attendanceSubstitution: ["attendance.sub.noun", "units"],
+  attendanceStandardWeek: ["attendance.firstRun.standard.noun", "units"],
   payrollRun: ["payrollRun.noun", "units"],
   accessReview: ["accessReview.title", "units"],
   accessLogReview: ["accessLog.review.noun", "units"],

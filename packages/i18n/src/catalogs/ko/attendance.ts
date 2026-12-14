@@ -74,6 +74,12 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   // A12-first-run
   "attendance.firstRun.title": "아직 근태 기록이 없습니다",
   "attendance.firstRun.reason": "근무 시작·종료 시각은 근무 일정을 따르고 연장은 승인을 기록한 시간만 인정합니다 · 근무 일정이 없는 {people, number}명은 기록을 판정할 수 없습니다",
+  "attendance.firstRun.month.title": "아직 근무 일정이 있는 사람이 없습니다",
+  "attendance.firstRun.month.reason": "기록한 근로시간은 인정하지만 소정·초과는 근무 일정이 있어야 구분합니다. 근무 일정 탭에서 지정하십시오.",
+  "attendance.firstRun.month.standard": "기록한 근로시간은 인정하지만 소정·초과는 근무 일정이 있어야 구분합니다. 표준 근무는 월~금 09:00–18:00, 휴게 12:00–13:00이고 토요일은 휴무일, 일요일은 주휴일입니다.",
+  "attendance.firstRun.standard.noun": "표준 근무",
+  "attendance.firstRun.standard.name": "표준 09:00–18:00",
+  "attendance.firstRun.standard.done": "{month}부터 모든 법인이 표준 근무를 따릅니다",
   "attendance.firstRun.schedule.action": "근무 일정 지정",
   "attendance.firstRun.pattern.action": "근무 유형 추가",
   // Levels, nearest first

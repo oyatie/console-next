@@ -61,7 +61,6 @@ type Props = {
   act: (a: GridAct) => void;
   notes: ReactNode;
   emptyBlock: ReactNode;
-  noScheduleBanner: ReactNode;
   moreButton: ReactNode;
   selectedDayKey?: string;
   record: SidePaneSpec | null;
@@ -99,7 +98,6 @@ export function MonthConsoleView({
   act,
   notes,
   emptyBlock,
-  noScheduleBanner,
   moreButton,
   selectedDayKey,
   record,
@@ -286,7 +284,6 @@ export function MonthConsoleView({
               tailGroupHeader={t("attendance.monthConsole.grid.tailGroup")}
               footerRows={footerRows}
             />
-            {noScheduleBanner}
             {moreButton}
           </>
         )
