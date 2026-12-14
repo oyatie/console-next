@@ -1,4 +1,5 @@
 import { t } from "@console/i18n";
+import { fmtNumber } from "@console/i18n/format";
 import { Link } from "@tanstack/react-router";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -7,6 +8,7 @@ import { ApiError } from "../api";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
+import { Table } from "../../../ui/table";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
 import type { ImportDryRun } from "../domain/contract";
 import { withValue, type Picks } from "../domain/steps";
@@ -29,9 +31,15 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
   const withoutDepartment = () => onResolve(items.reduce((c, i) => withValue(c, "unit_map", i.resolution?.key ?? i.value!, null), picks));
   return (
     <Card titleId="import-new-departments" title={t("importReview.newUnits.title", { count: items.length })}>
-      <ul aria-label={t("importReview.newUnits.list")}>
-        {items.map((i) => <li key={i.id}>{t("importReview.newUnits.item", { name: i.value!, count: i.rows })}</li>)}
-      </ul>
+      <Table
+        label={t("importReview.newUnits.list")}
+        rows={items}
+        rowId={(i) => i.id}
+        columns={[
+          { header: t("importReview.newUnits.col.name"), cell: (i) => i.value },
+          { header: t("importReview.newUnits.col.people"), type: "num", cell: (i) => fmtNumber(i.rows ?? 0) },
+        ]}
+      />
       <Toolbar>
         {!afterGoLive && (
           <Button variant="primary" disabled={busy || create.isPending} onClick={() => create.mutate(undefined)}>

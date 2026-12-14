@@ -29,7 +29,10 @@ test("the departments are created at the file's workplace in one batch, then the
   const answered: unknown[] = [];
   const html = renderToStaticMarkup(<NewDepartments dry={dry} picks={initialPicks()} busy={false} onResolve={(c) => answered.push(c)} />);
   expect(html).toContain(t("importReview.newUnits.title", { count: 2 }));
-  expect(html).toContain(t("importReview.newUnits.item", { name: "Synthetic Team", count: 2 }));
+  expect(html).toContain(`<caption class="sr-only">${t("importReview.newUnits.list")}</caption>`);
+  expect(html).toMatch(new RegExp(`<th[^>]*>${t("importReview.newUnits.col.name")}</th>.*<th[^>]*>${t("importReview.newUnits.col.people")}</th>`));
+  expect(html).toMatch(/<td[^>]*>Synthetic Team<\/td><td[^>]*>2<\/td>/);
+  expect(html).not.toContain("<li");
   expect(html).toContain(t("importReview.newUnits.create", { count: 2 }));
   command.options.run!(undefined, "key-1");
   expect(batches.calls).toEqual([["key-1", [{ op: "CREATE", name: "Synthetic Team", workplace_id: SITE }, { op: "CREATE", name: "Synthetic Crew Team", workplace_id: SITE }]]]);

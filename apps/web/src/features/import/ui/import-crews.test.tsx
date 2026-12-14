@@ -30,9 +30,11 @@ const preview: Crews = {
 test("the preview lists each crew, the crew to make and who is held, and the confirmation sends the run's command", () => {
   state.preview = preview;
   const html = renderToStaticMarkup(<ImportCrews runId={preview.run_id} />);
-  expect(html).toContain(t("importReview.crews.crew", { name: "Day Crew", workplace: "Synthetic Site", joined: 2, unchanged: 0 }));
-  expect(html).toContain(t("importReview.crews.toMake"));
-  expect(html).toContain(`Casey Moore · ${t("importReview.crews.reason.crew_membership_overlap")}`);
+  for (const k of ["crew", "workplace", "joining", "unchanged", "action"] as const) expect(html).toContain(t(`importReview.crews.col.${k}`));
+  expect(html).toMatch(new RegExp(`<td[^>]*>Day Crew</td><td[^>]*>Synthetic Site</td><td[^>]*>2</td><td[^>]*>0</td><td[^>]*>${t("importReview.crews.toMake")}</td>`));
+  expect(html).toContain(`<caption class="sr-only">${t("importReview.crews.heldList")}</caption>`);
+  expect(html).toMatch(new RegExp(`<td[^>]*>Casey Moore</td><td[^>]*>${t("importReview.crews.reason.crew_membership_overlap")}</td>`));
+  expect(html).not.toContain("<li");
   expect(html).toContain(t("importReview.crews.assign", { count: 2 }));
   state.options.run!(undefined, "key-1");
   expect(state.calls).toEqual([[preview.run_id, "key-1"]]);

@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
+import { Table } from "../../../ui/table";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { assignCrews, crewsQuery } from "../api";
 import type { ImportCrews as Crews } from "../domain/contract";
@@ -31,18 +33,28 @@ export function ImportCrews({ runId }: { runId: string }) {
   const held: Person[] = [...shown.crews.flatMap((c) => c.held), ...shown.held];
   return (
     <Card titleId="import-crews" title={t(shown.applied ? "importReview.crews.assigned" : "importReview.crews.title", { count: shown.crews.length })}>
-      <ul aria-label={t("importReview.crews.list")}>
-        {shown.crews.map((c) => (
-          <li key={`${c.workplace_id}:${c.name}`}>
-            {t("importReview.crews.crew", { name: c.name, workplace: c.workplace_name, joined: c.joined, unchanged: c.unchanged })}
-            {c.created && <> · {t(shown.applied ? "importReview.crews.made" : "importReview.crews.toMake")}</>}
-          </li>
-        ))}
-      </ul>
+      <Table
+        label={t("importReview.crews.list")}
+        rows={shown.crews}
+        rowId={(c) => `${c.workplace_id}:${c.name}`}
+        columns={[
+          { header: t("importReview.crews.col.crew"), cell: (c) => c.name },
+          { header: t("importReview.crews.col.workplace"), cell: (c) => c.workplace_name },
+          { header: t("importReview.crews.col.joining"), type: "num", cell: (c) => fmtNumber(c.joined) },
+          { header: t("importReview.crews.col.unchanged"), type: "num", cell: (c) => fmtNumber(c.unchanged) },
+          { header: t("importReview.crews.col.action"), cell: (c) => (c.created ? t(shown.applied ? "importReview.crews.made" : "importReview.crews.toMake") : "—") },
+        ]}
+      />
       {held.length > 0 && (
-        <ul aria-label={t("importReview.crews.heldList")}>
-          {held.map((p) => <li key={`${p.employee_id}:${p.reason}`}>{p.name} · {t(`importReview.crews.reason.${p.reason as "crew_unplaced"}`)}</li>)}
-        </ul>
+        <Table
+          label={t("importReview.crews.heldList")}
+          rows={held}
+          rowId={(p) => `${p.employee_id}:${p.reason}`}
+          columns={[
+            { header: t("importReview.crews.col.name"), cell: (p) => p.name },
+            { header: t("importReview.crews.col.reason"), cell: (p) => t(`importReview.crews.reason.${p.reason as "crew_unplaced"}`) },
+          ]}
+        />
       )}
       {!shown.applied && (
         <Toolbar>
