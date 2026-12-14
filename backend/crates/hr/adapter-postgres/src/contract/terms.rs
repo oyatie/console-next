@@ -3,7 +3,7 @@ use super::RecordContractRequest;
 use crate::HrError;
 use console_hr_application::contract::ContractRowsPort;
 use console_hr_domain::contract::{
-    ContractRow, ContractTerms, ordinary_day, terms_on, validate_terms,
+    ContractRow, ContractTerms, in_force, ordinary_day, validate_terms,
 };
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use sqlx::{Postgres, Transaction};
@@ -94,7 +94,7 @@ pub async fn contract_standard_hours_in_tx(
     day: Date,
 ) -> Result<Option<i64>, HrError> {
     let rows = super::load_rows(tx, org, employee).await?;
-    let Ok(Some(row)) = terms_on(&rows, day) else {
+    let Some(row) = in_force(&rows, day) else {
         return Ok(None);
     };
     Ok(ordinary_day(&row.terms)

@@ -36,17 +36,36 @@ async fn the_minimum_wage_check_takes_the_contracts_working_day_over_the_stored_
     assert_eq!(check["monthly_standard_hours"], 209, "{body}");
     assert_eq!(check["monthly_standard_hours_source"], "CONTRACT_WAGE");
 
-    // Four 8-hour days and an 8-hour paid weekly holiday: 2400 × 365 / 5040 = 173.8, so 174 hours.
-    sqlx::query(
-        "INSERT INTO employee_contracts(org_id,employee_id,created_by,command_id,kind,start_date,wage_won,pay_unit,weekly_minutes,daily_minutes,scheduled_days_per_week,weekly_paid_minutes) \
-         VALUES($1,$2,$3,gen_random_uuid(),'OPEN_ENDED','2025-03-02',3000000,'MONTHLY',1920,480,4,480)",
+    // A contract that ended before the period end records its working day: it is not in force.
+    let (org_id, by) = (*org.as_uuid(), *actor.as_uuid());
+    contract(
+        &owner_pool,
+        (org_id, employee, by),
+        "FIXED_TERM",
+        "2025-03-02",
+        Some("2026-06-30"),
     )
-    .bind(*org.as_uuid())
-    .bind(employee)
-    .bind(*actor.as_uuid())
-    .execute(&owner_pool)
-    .await
-    .unwrap();
+    .await;
+    let body = draft().await.json;
+    assert_eq!(
+        body["minimum_wage_check"]["monthly_standard_hours"], 209,
+        "{body}"
+    );
+    assert_eq!(
+        body["minimum_wage_check"]["monthly_standard_hours_source"],
+        "CONTRACT_WAGE"
+    );
+
+    // Its renewal from 2026-07-01 is the one contract in force. Four 8-hour days and an 8-hour paid
+    // weekly holiday: 2400 × 365 / 5040 = 173.8, so 174 hours.
+    contract(
+        &owner_pool,
+        (org_id, employee, by),
+        "OPEN_ENDED",
+        "2026-07-01",
+        None,
+    )
+    .await;
     let body = draft().await.json;
     let check = &body["minimum_wage_check"];
     assert_eq!(check["monthly_standard_hours"], 174, "{body}");
@@ -57,4 +76,26 @@ async fn the_minimum_wage_check_takes_the_contracts_working_day_over_the_stored_
     assert_eq!(check["effective_hourly_won"], 3_000_000 / 174);
     // The stored contract wage is the record as kept; the client compares the two.
     assert_eq!(body["contract"]["monthly_standard_hours"], 209);
+}
+
+async fn contract(
+    pool: &PgPool,
+    (org, employee, by): (Uuid, Uuid, Uuid),
+    kind: &str,
+    start: &str,
+    end: Option<&str>,
+) {
+    sqlx::query(
+        "INSERT INTO employee_contracts(org_id,employee_id,created_by,command_id,kind,start_date,end_date,wage_won,pay_unit,weekly_minutes,daily_minutes,scheduled_days_per_week,weekly_paid_minutes) \
+         VALUES($1,$2,$3,gen_random_uuid(),$4,$5::date,$6::date,3000000,'MONTHLY',1920,480,4,480)",
+    )
+    .bind(org)
+    .bind(employee)
+    .bind(by)
+    .bind(kind)
+    .bind(start)
+    .bind(end)
+    .execute(pool)
+    .await
+    .unwrap();
 }
