@@ -109,7 +109,7 @@ const showSettlement = async () => {
 const settled = { insurance_loss_payload: {}, approval_payload: {}, generated_at: "2026-10-14T00:00:00Z", certification_status: "UNCERTIFIED_DRAFT" };
 const wages = { average_wage_period_start: "2026-07-13", average_wage_period_end: "2026-10-12", average_wage_calendar_days: 92, average_wage_total_won: 9_200_000, monthly_ordinary_wage_won: 3_000_000 };
 const exitCase = (status: string, settlement_package: object) => ({
-  id: "settle-case", employee_id: "settle-person", employee_name: "합성 직원", effective_exit_date: "2026-10-13", exit_event_state: "APPLIED", status, settlement_package,
+  id: "settle-case", employee_id: "settle-person", employee_name: "Synthetic Person", effective_exit_date: "2026-10-13", exit_event_state: "APPLIED", status, settlement_package,
 });
 /** Serves the case read from `now()` and answers each draft or submit with `answer`, recording what was sent. */
 async function serve(now: () => object, answer: (body: { submit: boolean; settlement_input?: object }) => { status?: number; json: object }) {
@@ -149,7 +149,7 @@ test("a submit refused because the inputs changed clears once the figures are ca
 });
 
 test("a not-eligible settlement whose person became eligible asks for the wage figures once saved", async () => {
-  const rules = { calculation_references: { rules: [{ code: "SEVERANCE_MIN_SERVICE_YEARS", effective_from: "2026-01-01", citation: { instrument_ko: "검증 법령", article_ko: "검증 조항" } }] } };
+  const rules = { calculation_references: { rules: [{ code: "SEVERANCE_MIN_SERVICE_YEARS", effective_from: "2026-01-01", citation: { instrument_ko: "Test statute", article_ko: "Test article" } }] } };
   let current = exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 1, severance_pay_won: 0,
     statutory_basis: { ...rules, severance_eligibility: { outcome: "NOT_ELIGIBLE", reason: "UNDER_SERVICE_YEARS", threshold: { num: 1, den: 1 } } } });
   // What the server answers once the service start moved back: the package kept, needing the wage figures.
