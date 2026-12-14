@@ -8,7 +8,9 @@
 //!   22-6+ or 22-30 (ends the next day; 22-7 alone when the plan crosses midnight)
 //!   9-18/90 or 9-18 then the Korean break word ("hyu") with 1 · 60 · 1:30 (time away
 //!     in the middle)
-//!   9-12,13:30-18 (stepping out between spans) · 7:52- (clock-in only) · -18 (clock-out only)
+//!   7-9pm · PM7-9 (an hour without AM/PM takes the other end's when the range stays in order)
+//!   9-12,13:30-18 or 9-12 13:30-18 (stepping out between spans) · 7:52- (clock-in only) · -18
+//!   (clock-out only)
 //!   = or the Korean word for contractual hours ("sojeong") (the work schedule's shift) · x
 //!     or the Korean words for absence ("gyeolgeun", "gyeol") · o or the Korean words for
 //!     field work ("oegeun", "oe") · the Korean word for business trip ("chuljang")
