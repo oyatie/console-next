@@ -37,7 +37,8 @@ pub struct EntryRead {
     /// Hours recorded without clock times, as typed (`kind` DECLARED only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declared: Option<Declared>,
-    /// A break entered or added on save for clock times, in place of the schedule's.
+    /// The break a save added to clock times on a day with no work schedule, in place of the
+    /// schedule's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_minutes: Option<u16>,
     pub source: String,
