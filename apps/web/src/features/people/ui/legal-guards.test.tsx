@@ -196,6 +196,14 @@ test.each(["dismissal_notice_short", "employee_exited_read_only", "fixed_term_ba
   expect(html).toContain('data-support-reference="synthetic-legal-reference"');
 });
 
+test("notice pay from a daily wage that assumed a standard week says so beside its amount", () => {
+  const owed = { ...pay, amount_won: 3_445_800, unavailable_reason: null };
+  const note = t("exit.settlement.standardWeekAssumed");
+  expect(renderToStaticMarkup(<NoticePayFact pay={owed} dailyWageBasis="STANDARD_WEEK_ASSUMED" />)).toContain(note);
+  expect(renderToStaticMarkup(<NoticePayFact pay={owed} dailyWageBasis="CONTRACT" />)).not.toContain(note);
+  expect(renderToStaticMarkup(<NoticePayFact pay={pay} dailyWageBasis="STANDARD_WEEK_ASSUMED" />)).not.toContain(note);
+});
+
 test("a saved statutory proviso is shown as its disposition rather than an unconditional payment", () => {
   const html = renderToStaticMarkup(<NoticePayFact pay={pay} disposition={{ kind: "REGISTER_EXCEPTION", ground_code: "UNAVOIDABLE_CLOSURE", evidence_ref: "synthetic-proviso-evidence" }} />);
   expect(html).toContain(t("exit.noticePay.exceptionApplied"));

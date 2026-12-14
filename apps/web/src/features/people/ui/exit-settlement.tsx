@@ -162,7 +162,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
         </div>
       </fieldset>}
       {p && same && <SettlementFigures pkg={p} />}
-      {c.notice_pay && <NoticePayFact pay={c.notice_pay} disposition={c.notice_disposition} />}
+      {c.notice_pay && <NoticePayFact pay={c.notice_pay} disposition={c.notice_disposition} dailyWageBasis={c.settlement_package?.daily_wage_basis} />}
       <CommandError error={save.error} />
     </StepFrame>
   );

@@ -47,7 +47,7 @@ export function CaseFacts({ c, full = false }: { c: Case; full?: boolean }) {
         <dt>{t(c.exit_reason_code ? "exit.field.circumstances" : "exit.field.note")}</dt><dd><p className={s.quote}>{c.site_manager_note}</p></dd>
         {c.hr_confirmed_at && <><dt>{t("exit.field.hrConfirmer")}</dt><dd>{actor(c.hr_confirmed_by_name)}</dd></>}
       </dl>
-      {!full && c.notice_pay && <NoticePayFact disposition={c.notice_disposition} pay={c.notice_pay} />}
+      {!full && c.notice_pay && <NoticePayFact disposition={c.notice_disposition} pay={c.notice_pay} dailyWageBasis={c.settlement_package?.daily_wage_basis} />}
     </>
   );
 }
