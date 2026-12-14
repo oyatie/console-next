@@ -56,7 +56,12 @@ impl Caller {
         let request = builder
             .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
             .unwrap();
-        let response = self.service.clone().oneshot(request).await.unwrap();
+        // Each request runs as its own task, off the test's stack: polled under the sqlx test
+        // harness, the router's debug-build frames could overflow a test thread's stack.
+        let response = tokio::spawn(self.service.clone().oneshot(request))
+            .await
+            .unwrap()
+            .unwrap();
         let status = response.status();
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         (
