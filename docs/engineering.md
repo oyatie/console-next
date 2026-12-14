@@ -55,7 +55,8 @@ test or a journey spec, run it locally before pushing (see the table), or its fi
 merge.
 
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
-only go down. When `dev` lowers one, a branch cut earlier fails that check until it merges `dev`.
+only go down; the one exception is a standing-text pin under an approved board, described below. When `dev`
+lowers one, a branch cut earlier fails that check until it merges `dev`.
 
 ## Proving a change
 
@@ -194,7 +195,8 @@ Also required for a screen:
   (`FACT`, `REFUSAL`, `EMPTY`, `LEGAL`, `RECEIPT`, `EXPLANATION`) to
   `scripts/standing-text-new-screens.json`; one file under `scripts/standing-text.d/` may carry both
   instead. The counts must sum to the pin, and `EXPLANATION` must be 0: a new screen ships no explanatory
-  text.
+  text. An existing screen's pin may rise only when that file also cites, under `boards`, a board that
+  `docs/ui-target/release-audit/coverage.csv` marks "Approved board", and classifies the new total the same way.
 - **Bundle budget.** A new route declares its page type in `scripts/bundle-budget.json`.
 - **Both widths, both themes, both browsers.** 1440 and 390 pixels, light and dark, Chromium and Firefox.
   The state suite runs in Chromium unless `E2E_XBROWSER=1` selects Firefox; CI runs it in Chromium on pull
