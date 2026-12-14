@@ -42,7 +42,7 @@ pub struct SaveReceipt {
     pub unchanged: i64,
     pub closes: MarkCounts,
     pub opens: MarkCounts,
-    /// The saved days the server changed: a split past the limit or a break added.
+    /// What the server changed or read differently in the saved days, one entry each.
     pub adjusted: Vec<SaveAdjustment>,
 }
 
@@ -51,8 +51,21 @@ pub struct SaveAdjustment {
     pub employee_id: Uuid,
     #[serde(with = "iso_date")]
     pub work_date: Date,
-    pub split_minutes: u32,
-    pub break_added_minutes: u32,
+    pub kind: AdjustmentKind,
+    pub minutes: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AdjustmentKind {
+    /// Minutes past the day's limit counted as overtime.
+    Split,
+    /// A break taken from the legal minimum, as clock times on a day with no work schedule
+    /// came with none.
+    BreakAdded,
+    /// Minutes typed as holiday work on a rest day, kept as typed and counted as work: a
+    /// rest day is not a holiday.
+    RestDayNotHoliday,
 }
 
 #[derive(Debug, Clone, Serialize)]

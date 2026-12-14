@@ -16,7 +16,7 @@ use crate::schedule::ShiftRead;
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
 mod save;
-pub use save::{CellPreview, Conflict, SaveAdjustment, SavePreview, SaveReceipt};
+pub use save::{AdjustmentKind, CellPreview, Conflict, SaveAdjustment, SavePreview, SaveReceipt};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PlanRead {

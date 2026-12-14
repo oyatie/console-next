@@ -168,6 +168,9 @@ pub struct Classified {
     /// Contractual minutes of a planned work day the hours do not reach.
     pub shortfall: u32,
     pub split: u32,
+    /// Minutes entered as holiday work on a planned day that is not a holiday (a rest
+    /// day), kept as entered and counted as other work.
+    pub not_holiday: u32,
 }
 
 /// The plan decides holiday work: a planned weekly, public or contractual holiday makes
@@ -180,6 +183,7 @@ pub struct Classified {
 pub fn classify(plan: &DayPlan, d: Declared) -> Classified {
     let mut b = d.work.map(u32::from);
     let entered_overtime = sum_flag(&b, OVERTIME);
+    let entered_holiday = sum_flag(&b, HOLIDAY);
     let holiday_flag = match plan.kind {
         DayKind::NoSchedule => None,
         kind => Some(holiday_kind(kind)),
@@ -243,6 +247,11 @@ pub fn classify(plan: &DayPlan, d: Declared) -> Classified {
             0
         },
         split: sum_flag(&b, OVERTIME).saturating_sub(entered_overtime),
+        not_holiday: if holiday_flag == Some(false) {
+            entered_holiday
+        } else {
+            0
+        },
     }
 }
 

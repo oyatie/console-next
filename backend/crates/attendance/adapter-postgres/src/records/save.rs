@@ -265,7 +265,7 @@ impl PgAttendanceStore {
                 let (closes, opens) = deltas(&judged);
                 let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (input.source.as_str(), &input.evidence), &judged, None).await?;
                 events.extend(super::overtime_declared::approve_typed(tx, &caller, &declared_days(&judged), approve).await?);
-                let adjusted = judged.iter().filter_map(|j| j.adjusted).collect();
+                let adjusted = judged.iter().flat_map(|j| j.adjusted.iter().copied()).collect();
                 Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens, adjusted }, true), events))
             })
         })

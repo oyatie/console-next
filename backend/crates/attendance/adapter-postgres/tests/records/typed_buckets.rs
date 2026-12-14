@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use console_attendance_application::records::{CellInput, CorrectInput};
-use console_attendance_application::records_read::{DayRead, SaveAdjustment};
+use console_attendance_application::records_read::{AdjustmentKind, DayRead, SaveAdjustment};
 use console_attendance_domain::records::{BUCKET_KEYS, Declared, HOLIDAY, NIGHT, OVERTIME};
 use console_attendance_domain::schedule::{DayKind, Window};
 use sqlx::PgPool;
@@ -15,6 +15,7 @@ use time::macros::date;
 use super::closed_month::cells_refused;
 use super::save::{cell, paper, save, scheduled};
 use super::support::{TestReads, World, key};
+use AdjustmentKind::{BreakAdded, RestDayNotHoliday, Split};
 
 const SAT: time::Date = date!(2026 - 10 - 10);
 const SUN: time::Date = date!(2026 - 10 - 11);
@@ -62,12 +63,18 @@ pub(super) fn buckets(d: &DayRead) -> BTreeMap<&'static str, u32> {
         .collect()
 }
 
-fn adjusted(w: &World, who: usize, date: time::Date, split: u32, added: u32) -> SaveAdjustment {
+fn adjusted(
+    w: &World,
+    who: usize,
+    date: time::Date,
+    kind: AdjustmentKind,
+    minutes: u32,
+) -> SaveAdjustment {
     SaveAdjustment {
         employee_id: w.people[who],
         work_date: date,
-        split_minutes: split,
-        break_added_minutes: added,
+        kind,
+        minutes,
     }
 }
 
@@ -105,6 +112,7 @@ async fn hours_by_field_are_classified_by_the_plan_and_the_receipt_names_the_spl
                 by_field(&w, 2, TUE, holiday_night),
                 by_field(&w, 0, SAT, entered(&[(0, 600)])),
                 by_field(&w, 0, SUN, entered(&[(0, 600)])),
+                by_field(&w, 1, SAT, entered(&[(HOLIDAY, 600)])),
                 by_field(&w, 1, TUE, entered(&[(0, 480), (OVERTIME, 60)])),
             ]),
         )
@@ -113,11 +121,13 @@ async fn hours_by_field_are_classified_by_the_plan_and_the_receipt_names_the_spl
     assert_eq!(
         receipt.adjusted,
         vec![
-            adjusted(&w, 2, TUE, 120, 0),
-            adjusted(&w, 0, SAT, 120, 0),
-            adjusted(&w, 0, SUN, 120, 0),
+            adjusted(&w, 2, TUE, Split, 120),
+            adjusted(&w, 0, SAT, Split, 120),
+            adjusted(&w, 0, SUN, Split, 120),
+            adjusted(&w, 1, SAT, Split, 120),
+            adjusted(&w, 1, SAT, RestDayNotHoliday, 600),
         ],
-        "overtime entered is no split"
+        "overtime entered is no split; holiday work typed on a rest day is named"
     );
     // A ten-hour holiday whose last two hours are at night: 8h holiday, 2h holiday
     // overtime at night; holiday 10h, overtime 2h, night 2h in all.
@@ -140,6 +150,13 @@ async fn hours_by_field_are_classified_by_the_plan_and_the_receipt_names_the_spl
         BTreeMap::from([("plain", 480), ("overtime", 120)])
     );
     assert_eq!(sat.recognition.excess_open, 600);
+    // Hours typed as holiday work on a rest day are kept as typed and read as work.
+    let typed_holiday = read(&w, 1, SAT).await;
+    assert_eq!(
+        typed_holiday.entry.as_ref().unwrap().declared,
+        Some(entered(&[(HOLIDAY, 600)]))
+    );
+    assert_eq!(buckets(&typed_holiday), buckets(&sat));
     let sun = read(&w, 0, SUN).await;
     assert_eq!(sun.plan.kind, DayKind::WeeklyHoliday);
     assert_eq!(
@@ -180,7 +197,7 @@ async fn clock_times_with_no_schedule_and_no_break_take_the_least_legal_break(ow
         )
         .await
         .unwrap();
-    assert_eq!(receipt.adjusted, vec![adjusted(&w, 2, TUE, 0, 60)]);
+    assert_eq!(receipt.adjusted, vec![adjusted(&w, 2, TUE, BreakAdded, 60)]);
     let tue = read(&w, 2, TUE).await;
     let entry = tue.entry.as_ref().unwrap();
     assert_eq!(entry.break_minutes, Some(60));
@@ -247,7 +264,7 @@ async fn a_correction_by_hours_is_classified_and_its_receipt_names_the_split(own
         .correct_entry(&w.hr(), &key(), id, fix(entered(&[(0, 540), (NIGHT, 60)])))
         .await
         .unwrap();
-    assert_eq!(receipt.adjusted, vec![adjusted(&w, 0, TUE, 120, 0)]);
+    assert_eq!(receipt.adjusted, vec![adjusted(&w, 0, TUE, Split, 120)]);
     let tue = read(&w, 0, TUE).await;
     let entry = tue.entry.as_ref().unwrap();
     assert_eq!(

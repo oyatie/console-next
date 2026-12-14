@@ -115,6 +115,11 @@ fn a_rest_day_is_not_holiday_work_but_still_needs_an_approval() {
     let c = classify(&rest, entered(&[(H, 600)]));
     assert_eq!(buckets(c.buckets), [(0, 480), (O, 120)]);
     assert_eq!((c.outside, c.holiday), (600, true));
+    // The minutes entered as holiday work are kept and named, never silently read as plain.
+    assert_eq!((c.not_holiday, c.split), (600, 120));
+    assert_eq!(classify(&rest, entered(&[(0, 480)])).not_holiday, 0);
+    let sunday = plan(DayKind::WeeklyHoliday, None);
+    assert_eq!(classify(&sunday, entered(&[(H, 480)])).not_holiday, 0);
     // Holiday work entered on a day later planned as work counts as plain hours.
     let c = classify(&work(), entered(&[(H, 480)]));
     assert_eq!(buckets(c.buckets), [(0, 480)]);

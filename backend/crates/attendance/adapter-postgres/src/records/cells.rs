@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::CellInput;
 use console_attendance_application::records_read::{
-    CellPreview, Conflict, EntryRead, MarkCounts, SaveAdjustment,
+    AdjustmentKind, CellPreview, Conflict, EntryRead, MarkCounts, SaveAdjustment,
 };
 use console_attendance_domain::records::{
     CellRefusal, Declared, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
@@ -48,7 +48,7 @@ pub(crate) struct Judged {
     pub before: MarkCounts,
     pub after: MarkCounts,
     /// What the server changed in a written day, if anything.
-    pub adjusted: Option<SaveAdjustment>,
+    pub adjusted: Vec<SaveAdjustment>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,7 +108,7 @@ pub(crate) async fn judge(
         let refused = |code| (Outcome::Refused(code), None);
         let person = members.get(&id).and_then(|m| m.on(date));
         let mut long_span_minutes = None;
-        let mut adjusted = None;
+        let mut adjusted = Vec::new();
         let (outcome, after) = match &person {
             None => refused(codes::NOT_ON_ROSTER),
             Some(p) if !visible(caller, &u, p) => return Err(ScheduleStoreError::Forbidden),
@@ -163,14 +163,27 @@ pub(crate) async fn judge(
                         (Outcome::Unchanged, None)
                     }
                     Ok((kind, segments, declared, break_minutes)) => {
-                        let split = declared.map_or(0, |d| classify(&plan, d).split);
-                        let added = u32::from(break_minutes.unwrap_or(0));
-                        adjusted = (split > 0 || added > 0).then_some(SaveAdjustment {
+                        let c = declared.map(|d| classify(&plan, d));
+                        adjusted = [
+                            (AdjustmentKind::Split, c.map_or(0, |c| c.split)),
+                            (
+                                AdjustmentKind::BreakAdded,
+                                u32::from(break_minutes.unwrap_or(0)),
+                            ),
+                            (
+                                AdjustmentKind::RestDayNotHoliday,
+                                c.map_or(0, |c| c.not_holiday),
+                            ),
+                        ]
+                        .into_iter()
+                        .filter(|(_, minutes)| *minutes > 0)
+                        .map(|(kind, minutes)| SaveAdjustment {
                             employee_id: id,
                             work_date: date,
-                            split_minutes: split,
-                            break_added_minutes: added,
-                        });
+                            kind,
+                            minutes,
+                        })
+                        .collect();
                         let draft = EntryRead {
                             id: Uuid::nil(),
                             batch_id: Uuid::nil(),

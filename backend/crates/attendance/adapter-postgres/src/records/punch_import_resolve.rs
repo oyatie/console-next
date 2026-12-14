@@ -360,7 +360,7 @@ mod tests {
                     },
                     before: MarkCounts::default(),
                     after: MarkCounts::default(),
-                    adjusted: None,
+                    adjusted: Vec::new(),
                 }
             })
             .collect();
