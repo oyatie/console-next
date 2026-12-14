@@ -166,3 +166,57 @@ async fn figures_computed_while_the_exit_was_scheduled_are_filed_once_it_applies
         .unwrap();
     assert_eq!(submitted.status, "SUBMITTED");
 }
+
+/// Drops the stored fingerprint, as on a package computed before fingerprints were kept.
+async fn without_fingerprint(pool: &PgPool, id: Uuid) {
+    sqlx::query("UPDATE employee_exit_settlement_packages SET statutory_basis = statutory_basis - 'inputs_fingerprint' WHERE exit_case_id=$1")
+        .bind(id).execute(pool).await.unwrap();
+}
+
+/// A not-eligible package keeps no wage figures, so its own save (which sends none) computes it again:
+/// one computed before fingerprints were kept is refused on submit once, never for good.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_not_eligible_package_without_a_fingerprint_is_computed_again_by_its_save(pool: PgPool) {
+    let today = (time::OffsetDateTime::now_utc() + Duration::hours(9)).date();
+    let (w, c) = prepared(&pool, &today.to_string(), &today.to_string()).await;
+    let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
+    w.hr.apply_due(today.next_day().unwrap()).await.unwrap();
+    let request = |body: Value| {
+        w.hr.draft_exit_approval(w.hr(w.hr_one), id, serde_json::from_value(body).unwrap())
+    };
+    without_fingerprint(&pool, id).await;
+    let error = request(json!({"submit":true})).await.unwrap_err();
+    assert_eq!(error.code, "settlement_inputs_changed");
+    request(json!({"submit":false})).await.unwrap();
+    assert_eq!(
+        request(json!({"submit":true})).await.unwrap().status,
+        "SUBMITTED"
+    );
+}
+
+/// An eligible package keeps wage figures that a save without them would lose, so a request without them
+/// is refused, and saving the figures again computes it anew.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_eligible_package_without_a_fingerprint_is_computed_again_from_its_wage_figures(
+    pool: PgPool,
+) {
+    let (w, c) = prepared(&pool, "2024-10-13", "2026-10-13").await;
+    let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
+    w.hr.apply_due((time::OffsetDateTime::now_utc() + Duration::hours(9)).date())
+        .await
+        .unwrap();
+    let request = |body: Value| {
+        w.hr.draft_exit_approval(w.hr(w.hr_one), id, serde_json::from_value(body).unwrap())
+    };
+    draft(&w, id).await.unwrap();
+    without_fingerprint(&pool, id).await;
+    for body in [json!({"submit":true}), json!({"submit":false})] {
+        let error = request(body.clone()).await.unwrap_err();
+        assert_eq!(error.code, "settlement_inputs_changed", "{body}");
+    }
+    draft(&w, id).await.unwrap();
+    assert_eq!(
+        request(json!({"submit":true})).await.unwrap().status,
+        "SUBMITTED"
+    );
+}

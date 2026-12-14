@@ -112,11 +112,17 @@ impl HrService {
             } else {
                 None
             };
-            let package_id = if let Some(package_id) = existing_ready_package_id {
-                // Figures computed before their contract, service dates or wage figures changed are
-                // computed again before they are filed, never filed as they stand.
-                let computed_from: Option<String> = sqlx::query_scalar(
-                    "SELECT statutory_basis ->> 'inputs_fingerprint' \
+            // Figures computed before their contract, service dates or wage figures changed are never
+            // filed as they stand. A package without wage figures (severance not payable) loses nothing
+            // when computed again, so a draft computes it; otherwise the request is refused, and sending
+            // the wage figures again computes the package anew.
+            let mut current_package_id = None;
+            if let Some(package_id) = existing_ready_package_id {
+                let (computed_from, keeps_wage_figures): (Option<String>, bool) = sqlx::query_as(
+                    "SELECT statutory_basis ->> 'inputs_fingerprint', \
+                            num_nonnulls(average_wage_period_start, average_wage_period_end, \
+                                         average_wage_calendar_days, average_wage_total_won, \
+                                         monthly_ordinary_wage_won) > 0 \
                      FROM employee_exit_settlement_packages WHERE org_id = $1 AND id = $2",
                 )
                 .bind(org_uuid)
@@ -124,7 +130,9 @@ impl HrService {
                 .fetch_one(tx.as_mut())
                 .await?;
                 let now = inputs_fingerprint(tx, org_uuid, &context, package_id).await?;
-                if computed_from.as_deref() != Some(now.as_str()) {
+                if computed_from.as_deref() == Some(now.as_str()) {
+                    current_package_id = Some(package_id);
+                } else if body.submit || keeps_wage_figures {
                     return Err(HrError::from_kernel(
                         KernelError::conflict(
                             "the contract or wage figures changed after the settlement was computed; compute it again, then submit",
@@ -132,10 +140,18 @@ impl HrService {
                         .with_code("settlement_inputs_changed"),
                     ));
                 }
-                package_id
-            } else {
-                upsert_exit_settlement_package(tx, org_uuid, case_id, body.settlement_input.clone())
+            }
+            let package_id = match current_package_id {
+                Some(package_id) => package_id,
+                None => {
+                    upsert_exit_settlement_package(
+                        tx,
+                        org_uuid,
+                        case_id,
+                        body.settlement_input.clone(),
+                    )
                     .await?
+                }
             };
             let package_ready = sqlx::query(
                 r#"
