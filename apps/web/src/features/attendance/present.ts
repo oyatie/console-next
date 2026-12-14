@@ -88,12 +88,24 @@ export function entryText(kind: Entry["kind"], segments: readonly { start: numbe
 
 const ADJUSTED = { SPLIT: "attendance.hours.adjusted.split", BREAK_ADDED: "attendance.hours.adjusted.break", REST_DAY_NOT_HOLIDAY: "attendance.hours.adjusted.restDay" } as const;
 
-/** What the server changed or read differently in saved days, a sentence each; a kind this console does not know is left out. */
-export function adjustedText(adjusted: readonly { work_date: string; kind: string; minutes: number }[] | undefined): string[] {
-  return (adjusted ?? []).flatMap((a) => {
+const ADJUSTED_SHOWN = 5;
+/**
+ * What the server changed or read differently in saved days, a sentence each naming the person (`nameOf`; unnamed when
+ * the screen does not know them) and the day; past five sentences the rest are counted. A kind this console does not know
+ * is left out.
+ */
+export function adjustedText(
+  adjusted: readonly { employee_id: string; work_date: string; kind: string; minutes: number }[] | undefined,
+  nameOf: (employeeId: string) => string | undefined,
+): string[] {
+  const all = (adjusted ?? []).flatMap((a) => {
     const id = ADJUSTED[a.kind as keyof typeof ADJUSTED];
-    return id ? [t(id, { date: dateText(a.work_date), minutes: duration(a.minutes) })] : [];
+    if (!id) return [];
+    const name = nameOf(a.employee_id);
+    const date = dateText(a.work_date);
+    return [t(id, { date: name ? t("attendance.hours.adjusted.whose", { name, date }) : date, minutes: duration(a.minutes) })];
   });
+  return all.length > ADJUSTED_SHOWN ? [...all.slice(0, ADJUSTED_SHOWN), t("attendance.hours.adjusted.more", { n: all.length - ADJUSTED_SHOWN })] : all;
 }
 
 /** A day's classified minutes, the buckets above zero: "Regular 8:00 · Holiday · overtime · night 2:00"; "" when none. */

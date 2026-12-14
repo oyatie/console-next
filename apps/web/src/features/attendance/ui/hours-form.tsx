@@ -62,7 +62,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
         : saveEntries({ cells: [cellInput!], source: "MANUAL", evidence: ev! }, key),
     invalidates: ["/api/v1/attendance"],
     settle: true,
-    onSuccess: (r) => onDone([t("attendance.hours.done", { name, date: dateText(date) }), ...adjustedText(r.adjusted)].join(" · ")),
+    onSuccess: (r) => onDone([t("attendance.hours.done", { name, date: dateText(date) }), ...adjustedText(r.adjusted, (id) => (id === employeeId ? name : undefined))].join(" · ")),
   });
   const why =
     !hours ? t(unreadable(draft) ? "attendance.hours.unreadable" : "attendance.hours.needsHours")

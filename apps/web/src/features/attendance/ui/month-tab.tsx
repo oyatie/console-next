@@ -164,7 +164,7 @@ export function MonthTab() {
       {receipt && (
         <Receipt
           state="recorded"
-          message={[t("attendanceRecords.receipt.saved", { saved: receipt.saved, opens: receipt.opens.blocking + receipt.opens.decision }), ...adjustedText(receipt.adjusted)].join(" · ")}
+          message={[t("attendanceRecords.receipt.saved", { saved: receipt.saved, opens: receipt.opens.blocking + receipt.opens.decision }), ...adjustedText(receipt.adjusted, (id) => rows.find((r) => r.employee_id === id)?.name)].join(" · ")}
           actions={<Button size="sm" variant="ghost" onClick={() => setUndo(true)}>{t("attendanceRecords.receipt.undo")}</Button>}
         />
       )}

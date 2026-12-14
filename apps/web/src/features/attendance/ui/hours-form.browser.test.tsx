@@ -74,7 +74,8 @@ test("an empty day saves its hours as a manual record, shows the server's split 
   await fillEvidence();
   await commit("record").click();
   const date = dateText("2026-10-06");
-  const adjusted = [t("attendance.hours.adjusted.split", { date, minutes: "2:00" }), t("attendance.hours.adjusted.break", { date, minutes: "1:00" })];
+  const on = t("attendance.hours.adjusted.whose", { name: "Kim", date });
+  const adjusted = [t("attendance.hours.adjusted.split", { date: on, minutes: "2:00" }), t("attendance.hours.adjusted.break", { date: on, minutes: "1:00" })];
   await expect(page.locator("#done")).toHaveText([t("attendance.hours.done", { name: "Kim", date }), ...adjusted].join(" · "));
   expect(sent).toEqual([{ path: "/api/v1/attendance/entries", body: {
     cells: [{ employee_id: PERSON, work_date: "2026-10-06", value: "", hours: { plain: 600 } }], source: "MANUAL", evidence: { kind: "WORK_OUTPUT" },
