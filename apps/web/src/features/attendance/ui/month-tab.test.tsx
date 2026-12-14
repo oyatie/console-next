@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
   blocking: 0,
   unscheduled: false,
   tree: undefined as undefined | { people_total: number; people_unscheduled: number; nodes: { id: string; kind: string; layer?: object }[] },
+  treeDates: [] as (string | undefined)[],
+  orgWide: true,
 }));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
@@ -34,11 +36,16 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(),
   // The head's phase line reads the access answer the page waits for; the other reads (the user's own among them) stay pending.
-  useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me"
-    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [] } }
-    : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
-      ? { isPending: false, error: null, data: state.tree }
-      : { isPending: true, error: null, data: undefined },
+  useQuery: (q: Parameters<typeof queryPath>[0]) => {
+    if (queryPath(q) === "/api/v1/attendance/schedule/tree") state.treeDates.push((q.queryKey[1] as { query?: { date?: string } } | null)?.query?.date);
+    return queryPath(q) === "/api/v1/access/me"
+      ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [] } }
+      : queryPath(q) === "/api/v1/me/authz"
+        ? { isPending: false, isError: false, error: null, data: { capabilities: [{ feature: "attendance_exception_manage", permission: "allow", org_wide: state.orgWide, scoped: true }] } }
+        : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
+          ? { isPending: false, error: null, data: state.tree }
+          : { isPending: true, error: null, data: undefined };
+  },
   useInfiniteQuery: () => ({
   isPending: state.load === "loading", isSuccess: state.load === "ready", isError: state.load === "error" || state.load === "refused",
   error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "ref-month") : null,
@@ -75,6 +82,8 @@ beforeEach(() => {
   state.blocking = 0;
   state.unscheduled = false;
   state.tree = undefined;
+  state.treeDates = [];
+  state.orgWide = true;
 });
 const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><MonthTab /></QueryClientProvider>);
 
@@ -124,6 +133,23 @@ test("a month where no one has a schedule says so and offers the standard week o
   html = render();
   expect(html).toContain(standardWeek());
   expect(html).toContain(t("attendance.firstRun.month.standard"));
+});
+
+test("the standard week asks about the month being viewed, not today", () => {
+  state.unscheduled = true;
+  state.tree = { people_total: 3, people_unscheduled: 3, nodes: [entity] };
+  render();
+  expect(state.treeDates).toContain("2026-10-31");
+});
+
+test("a caller who cannot assign at legal-entity level is sent to the schedule tab", () => {
+  state.unscheduled = true;
+  state.orgWide = false;
+  state.tree = { people_total: 3, people_unscheduled: 3, nodes: [entity] };
+  const html = render();
+  expect(html).toContain(t("attendance.firstRun.month.reason"));
+  expect(html).toContain(t("attendanceRecords.empty.toSchedule"));
+  expect(html).not.toContain(standardWeek());
 });
 
 test.each([

@@ -7,18 +7,21 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { commitLabel } from "../../../ui/composer/actions";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { listPatterns, treeQuery } from "../api";
+import { monthDates } from "../domain/month";
 import { monthText } from "../present";
 import { applyStandardSchedule } from "../api/standard-week";
 
 /**
- * The month's first run, when no one shown has a schedule. The standard week is offered in one press only while no one
- * in the caller's scope has a schedule and no layer exists, because it is given to every legal entity; a filtered or
- * partly scheduled tenant is sent to the schedule tab instead.
+ * The month's first run, when no one shown has a schedule. The standard week is given to every legal entity, so it is
+ * offered in one press only to a tenant-wide schedule editor, and only while no one in scope has a schedule and no layer
+ * applies by the month's last day; anyone else, and a partly scheduled tenant, is sent to the schedule tab instead.
  */
 export function FirstSchedule({ month, onDone }: { month: string; onDone: (message: string) => void }) {
-  const tr = useQuery(treeQuery()).data;
-  const entities = tr && tr.people_total > 0 && tr.people_unscheduled === tr.people_total && !tr.nodes.some(n => n.layer)
+  const tenantWide = useCan()("attendance_exception_manage", "tenant");
+  const tr = useQuery(treeQuery(monthDates(month).at(-1))).data;
+  const entities = tenantWide && tr && tr.people_total > 0 && tr.people_unscheduled === tr.people_total && !tr.nodes.some(n => n.layer)
     ? tr.nodes.filter(n => n.kind === "LEGAL_ENTITY").map(n => n.id)
     : [];
   const cmd = useCommand({
