@@ -37,7 +37,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
         rowId={(i) => i.id}
         columns={[
           { header: t("importReview.newUnits.col.name"), cell: (i) => i.value },
-          { header: t("importReview.newUnits.col.people"), type: "num", cell: (i) => fmtNumber(i.rows ?? 0) },
+          { header: t("importReview.newUnits.col.people"), type: "num", cell: (i) => fmtNumber(i.rows) },
         ]}
       />
       <Toolbar>
