@@ -5,6 +5,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
 import { ApiError } from "../api";
 import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
 import type { ImportDryRun } from "../domain/contract";
@@ -37,7 +38,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
             {t("importReview.newUnits.create", { count: items.length })}
           </Button>
         )}
-        {afterGoLive && <Link to="/org" target="_blank" rel="noopener noreferrer" className="btn btn--primary">{t("importReview.newUnits.openOrg")}</Link>}
+        {afterGoLive && <Link to="/org" target="_blank" rel="noopener noreferrer" className={buttonClass("primary")}>{t("importReview.newUnits.openOrg")}</Link>}
         {afterGoLive && <Button disabled={busy} onClick={() => onResolve(picks)}>{t("importReview.checkAgain")}</Button>}
         <Button disabled={busy} onClick={withoutDepartment}>{t("importReview.newUnits.without")}</Button>
       </Toolbar>

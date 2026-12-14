@@ -7,6 +7,8 @@ import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { Link } from "@tanstack/react-router";
 import { Button, ToggleButton } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf } from "../domain/review";
@@ -94,12 +96,12 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       {kind === "info" && <p>{info(item, row)}</p>}
       {/* Set up in another tab: this run stays open here and is checked again without a new upload. */}
       {(item.reason === "file_company_unknown" || item.reason === "file_workplace_unknown") && (
-        <div className="toolbar">
-          <Link to={item.reason === "file_company_unknown" ? "/org/entities/new" : "/org/entities"} target="_blank" rel="noopener noreferrer" className="btn">
+        <Toolbar>
+          <Link to={item.reason === "file_company_unknown" ? "/org/entities/new" : "/org/entities"} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
             {t(item.reason === "file_company_unknown" ? "importReview.setup.company" : "importReview.setup.workplace")}
           </Link>
           <Button variant="primary" disabled={busy} onClick={() => onResolve(picks)}>{t("importReview.checkAgain")}</Button>
-        </div>
+        </Toolbar>
       )}
     </section>
   );
