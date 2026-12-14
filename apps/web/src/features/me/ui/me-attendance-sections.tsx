@@ -7,6 +7,7 @@ import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { Button } from "../../../ui/button/button";
@@ -117,10 +118,12 @@ export function MeAttendanceSections({
 }) {
   const access = useQuery(myAccessQuery);
   const [receipt, setReceipt] = useState<string | null>(null);
-  const canClock = access.data?.is_ops || access.data?.entries.some(entry =>
+  // Web clock-in waits for mobile check-in; its records and API stay as they are.
+  const selfClock = useReleaseToggle("attendance-self-clock");
+  const canClock = selfClock && (access.data?.is_ops || access.data?.entries.some(entry =>
     entry.domain === "attendance" && entry.enforcement === "ENFORCED" &&
     (entry.level === "edit" || entry.level === "approve"),
-  );
+  ));
   const nextKind = nextPunchKind(recordsQuery.data?.items ?? []);
   const canPunch = canClock && recordsQuery.data && !recordsQuery.error &&
     (nextKind !== "CLOCK_OUT" || recordsQuery.data.console_clock_out === true);
