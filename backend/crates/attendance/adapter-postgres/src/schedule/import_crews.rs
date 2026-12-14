@@ -120,18 +120,26 @@ pub async fn join_import_crews(
                     "import-crew:{}",
                     fingerprint(&json!([seed, workplace, compared]))
                 );
-                sqlx::query("INSERT INTO attendance_crews (id, org_id, workplace_id, name, created_by, idempotency_key, request_fingerprint) VALUES ($1, $2, $3, $4, $5, $6, $7)")
+                let made: Option<Uuid> = sqlx::query_scalar("INSERT INTO attendance_crews (id, org_id, workplace_id, name, created_by, idempotency_key, request_fingerprint) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (org_id, workplace_id, lower(btrim(name))) WHERE status = 'ACTIVE' DO NOTHING RETURNING id")
                     .bind(id).bind(caller.org_id).bind(workplace).bind(&name).bind(caller.user_id).bind(&key)
                     .bind(fingerprint(&json!([workplace, name])))
-                    .execute(tx.as_mut()).await?;
-                events.push(audit(
-                    caller,
-                    "attendance.crew.create",
-                    "attendance_crew",
-                    id,
-                    json!({"name": name, "source": "employee_import"}),
-                )?);
-                crew.crew_id = Some(id);
+                    .fetch_optional(tx.as_mut()).await?;
+                if made.is_some() {
+                    events.push(audit(
+                        caller,
+                        "attendance.crew.create",
+                        "attendance_crew",
+                        id,
+                        json!({"name": name, "source": "employee_import"}),
+                    )?);
+                    crew.crew_id = Some(id);
+                } else {
+                    // Another command made this crew since the read above: its people join that one.
+                    let (id, made_name): (Uuid, String) = sqlx::query_as("SELECT id, name FROM attendance_crews WHERE org_id = $1 AND workplace_id = $2 AND status = 'ACTIVE' AND lower(btrim(name)) = lower(btrim($3))")
+                        .bind(caller.org_id).bind(workplace).bind(&name)
+                        .fetch_one(tx.as_mut()).await?;
+                    (crew.crew_id, crew.name, crew.created) = (Some(id), made_name, false);
+                }
             }
         }
         for person in people {
