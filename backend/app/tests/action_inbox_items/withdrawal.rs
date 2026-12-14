@@ -90,15 +90,46 @@ async fn the_drafter_or_an_org_change_administrator_withdraws_and_nobody_else(po
     // Whoever administers org changes withdraws another's change, with a reason.
     let ctx = http::ctx(&pool, org, ops, &["SUPER_ADMIN"], None).await;
     let path = format!("/api/v1/org-changes/{id}/cancel");
-    let (status, body) = ctx.call("POST", &path, Some(json!({"reason":" "}))).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert_eq!(body["error"]["code"], "org_change.refuse.reason_required");
+    for missing in [json!({"reason":" "}), json!({})] {
+        let (status, body) = ctx.call("POST", &path, Some(missing)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["error"]["code"], "org_change.refuse.reason_required");
+    }
     assert_eq!(org_change::snapshot(&pool, id).await, before);
     let (status, body) = ctx
         .call("POST", &path, Some(json!({"reason":"조직 개편으로 회수"})))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["status"], "CANCELLED");
+    // The drafter reads why, with a link to the change.
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
+         VALUES ($1, 'notifications', true, 'test-notifications') ON CONFLICT DO NOTHING",
+    )
+    .bind(org)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let drafter = http::ctx(&pool, org, maker, &["MEMBER"], None).await;
+    let (status, listed) = drafter.call("GET", "/api/v1/me/notifications", None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let notices: Vec<_> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["category"] == "org_change.withdrawn")
+        .collect();
+    assert_eq!(notices.len(), 1, "{listed}");
+    assert!(
+        notices[0]["text"]
+            .as_str()
+            .is_some_and(|t| t.contains("조직 개편으로 회수")),
+        "{listed}"
+    );
+    assert_eq!(
+        notices[0]["link"],
+        json!({"type": "object", "kind": "org_change", "id": id.to_string()})
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

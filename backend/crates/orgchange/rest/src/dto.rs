@@ -115,6 +115,8 @@ pub(crate) struct CompleteSettlementItemRequest {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct CancelOrgChangeRequest {
+    /// Absent reads as blank, so it gets the same specific refusal.
+    #[serde(default)]
     pub(crate) reason: String,
 }
 
