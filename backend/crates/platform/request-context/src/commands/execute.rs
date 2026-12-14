@@ -120,6 +120,31 @@ pub(super) async fn run(
     with_operation(response, id)
 }
 
+/// The employee import preview's column samples are served once: the kept answer, and so a
+/// replay, holds none.
+fn without_samples(preview: &mut Value) {
+    let Some(preview) = preview.as_object_mut() else {
+        return;
+    };
+    preview.insert("sample_rows".into(), Value::Array(Vec::new()));
+    let sheets = preview.get_mut("sheets").and_then(Value::as_array_mut);
+    for sheet in sheets
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        sheet.remove("sample_rows");
+        let columns = sheet.get_mut("columns").and_then(Value::as_array_mut);
+        for column in columns
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object_mut)
+        {
+            column.remove("samples");
+        }
+    }
+}
+
 async fn capture(response: Response, path: &str) -> (Response, Option<Value>, Option<i16>) {
     let status = response.status();
     if !status.is_success() {
@@ -145,7 +170,12 @@ async fn capture(response: Response, path: &str) -> (Response, Option<Value>, Op
     let (parts, body) = response.into_parts();
     match to_bytes(body, 64 * 1024 * 1024).await {
         Ok(bytes) => {
-            let result = serde_json::from_slice(&bytes).ok();
+            let mut result = serde_json::from_slice(&bytes).ok();
+            if path == "/api/v1/employees/import/preview"
+                && let Some(preview) = result.as_mut()
+            {
+                without_samples(preview);
+            }
             (
                 Response::from_parts(parts, Body::from(bytes)),
                 result,

@@ -153,3 +153,122 @@ async fn preview_masks_column_samples_and_never_stores_them(pool: PgPool) {
     assert!(!stored.contains("samples") && !stored.contains("sample_rows"));
     assert!(!stored.contains("Night") && !stored.contains("see file"));
 }
+
+fn workbook(headers: &[&str], rows: &[&[&str]]) -> Vec<u8> {
+    let mut book = umya_spreadsheet::new_file();
+    let sheet = book.sheet_by_name_mut("Sheet1").unwrap();
+    for (col, val) in headers.iter().enumerate() {
+        sheet.cell_mut((col as u32 + 1, 1)).set_value(*val);
+    }
+    for (r, row) in rows.iter().enumerate() {
+        for (col, val) in row.iter().enumerate().filter(|(_, v)| !v.is_empty()) {
+            sheet
+                .cell_mut((col as u32 + 1, r as u32 + 2))
+                .set_value(*val);
+        }
+    }
+    let mut bytes = Vec::new();
+    umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes).unwrap();
+    bytes
+}
+
+/// A tenant with a super admin: its router, bearer token and id.
+async fn tenant(pool: &PgPool, slug: &str) -> (axum::Router, String, Uuid) {
+    let org = Uuid::new_v4();
+    sqlx::query("INSERT INTO organizations (id, slug, name) VALUES ($1, $2, 'Import Samples')")
+        .bind(org)
+        .bind(format!("{slug}-{}", &org.simple().to_string()[..12]))
+        .execute(pool)
+        .await
+        .unwrap();
+    let keys = harness::keys();
+    let actor = harness::user(pool, org, "SUPER_ADMIN").await;
+    let token = harness::token(pool, &keys, org, actor, "SUPER_ADMIN").await;
+    (harness::router(pool, &keys).await, token, org)
+}
+
+async fn preview(app: &axum::Router, token: &str, key: &str, bytes: &[u8]) -> (StatusCode, String) {
+    let boundary = "m4samplesboundary";
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/employees/import/preview")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .header("Idempotency-Key", key)
+                .body(Body::from(multipart_preview_body(boundary, "{}", bytes)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, String::from_utf8(body.to_vec()).unwrap())
+}
+
+/// The samples are served once. The stored command outcome keeps none, no table the request
+/// wrote holds an unmapped column's text, and a replay with the same key serves none.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn column_samples_are_never_kept_or_replayed(pool: PgPool) {
+    use console_hr_domain::import::classification::employee_import_field_for_target;
+    let remark = "Synthetic remark kept nowhere";
+    let name = employee_import_field_for_target("name").unwrap().aliases[0];
+    let bytes = workbook(
+        &[name, "Remarks"],
+        &[&["Kim Kept", remark], &["Lee Kept", ""]],
+    );
+    let (app, token, org) = tenant(&pool, "kept").await;
+    let key = Uuid::new_v4().to_string();
+    let (status, first) = preview(&app, &token, &key, &bytes).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert!(first.contains(remark), "the operator sees the sample");
+
+    let result: Value = sqlx::query_scalar(
+        "SELECT result FROM command_outcomes WHERE org_id = $1 AND command LIKE 'POST /api/v1/employees/import/preview%'",
+    )
+    .bind(org)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(result["sample_rows"], json!([]));
+    assert!(result["sheets"].as_array().unwrap().iter().all(|sheet| {
+        sheet.get("sample_rows").is_none()
+            && sheet["columns"]
+                .as_array()
+                .is_none_or(|columns| columns.iter().all(|c| c.get("samples").is_none()))
+    }));
+    let tables: Vec<(String, String)> = sqlx::query_as(
+        "SELECT table_schema, table_name FROM information_schema.tables \
+         WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for (schema, table) in tables {
+        let sql = format!(
+            "SELECT count(*) FROM \"{schema}\".\"{table}\" t WHERE t::text LIKE '%' || $1 || '%'"
+        );
+        let kept: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(remark)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 0, "{schema}.{table} keeps an unmapped column's text");
+    }
+
+    // The kept answer holds no samples, so a replay, served or refused as applied, shows none.
+    let (status, replay) = preview(&app, &token, &key, &bytes).await;
+    assert!(
+        matches!(status, StatusCode::OK | StatusCode::CONFLICT),
+        "{status} {replay}"
+    );
+    assert!(
+        !replay.contains(remark) && !replay.contains("\"samples\""),
+        "a replay serves samples"
+    );
+}
