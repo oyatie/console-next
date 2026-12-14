@@ -57,6 +57,9 @@ pub struct ImportRow {
     pub has_rrn: bool,
     /// Parse or Mod-11 validation failure detected when scanning the RRN cell.
     pub rrn_validation_error: Option<String>,
+    /// The entity and workplace come from the sheet's label above its header (one
+    /// place for the whole sheet): departments are matched in that workplace only.
+    pub file_place: bool,
 }
 
 impl std::fmt::Debug for ImportRow {
@@ -90,6 +93,7 @@ impl std::fmt::Debug for ImportRow {
                 ),
             )
             .field("has_phone", &self.has_phone)
+            .field("file_place", &self.file_place)
             .finish_non_exhaustive()
     }
 }

@@ -80,6 +80,7 @@ pub fn import_row(
         },
         has_rrn: staged.is_some(),
         rrn_validation_error: text(&fields.rrn_validation_error),
+        file_place: stored.source_metadata["place_source"] == "file",
     }
 }
 
