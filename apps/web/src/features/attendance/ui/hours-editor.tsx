@@ -2,7 +2,7 @@
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
-import { StatRow } from "../../../ui/key-value/key-value";
+import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { TagGroup } from "../../../ui/tag-group/tag-group";
 import { EXTRAS, amountOf, bucketsOf, durationOf, merged, totals, type Buckets, type HoursDraft, type Line } from "../domain/buckets";
@@ -52,22 +52,26 @@ export function HoursEditor({ draft, onChange, classified, disabled }: {
                 }
               />
               {draft.lines.length > 1 && (
-                <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setLines(draft.lines.filter((l) => l.id !== line.id))}>
-                  {t("attendance.hours.line.remove", { n: i + 1 })}
+                <Button size="sm" variant="ghost" aria-label={t("attendance.hours.line.remove", { n: i + 1 })} disabled={disabled} onClick={() => setLines(draft.lines.filter((l) => l.id !== line.id))}>
+                  {t("attendance.hours.line.drop")}
                 </Button>
               )}
             </div>
           );
         })}
       </RecordPaneSection>
-      <StatRow
-        label={t("attendance.hours.totals")}
-        items={[
-          { key: "worked", label: t("attendance.hours.total.worked"), value: duration(sum.worked) },
-          ...FLAGS.map((f) => ({ key: f, label: t(`attendance.hours.flag.${f}`), value: duration(sum[f]) })),
-          ...(split > 0 ? [{ key: "split", label: t("attendance.hours.split"), value: duration(split) }] : []),
-        ]}
-      />
+      <RecordPaneSection title={t("attendance.hours.totals")}>
+        <KeyValue
+          label={t("attendance.hours.totals")}
+          density="dense"
+          columns={2}
+          items={[
+            { key: "worked", label: t("attendance.hours.total.worked"), value: duration(sum.worked) },
+            ...FLAGS.map((f) => ({ key: f, label: t(`attendance.hours.flag.${f}`), value: duration(sum[f]) })),
+            ...(split > 0 ? [{ key: "split", label: t("attendance.hours.split"), value: duration(split) }] : []),
+          ]}
+        />
+      </RecordPaneSection>
       <RecordPaneSection title={t("attendance.hours.extra.title")}>
         <div className="row">
           {EXTRAS.map((k) => (

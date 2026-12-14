@@ -11,6 +11,7 @@ export const koAttendanceHours: Record<keyof typeof enAttendanceHours, string> =
   "attendance.hours.line.chips": "{n}번째 줄 구분",
   "attendance.hours.line.add": "줄 추가",
   "attendance.hours.line.remove": "{n}번째 줄 삭제",
+  "attendance.hours.line.drop": "삭제",
   "attendance.hours.flag.overtime": "연장",
   "attendance.hours.flag.night": "야간",
   "attendance.hours.flag.holiday": "휴일",

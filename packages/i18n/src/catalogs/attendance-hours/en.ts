@@ -9,6 +9,7 @@ export const enAttendanceHours = {
   "attendance.hours.line.chips": "Kind of line {n}",
   "attendance.hours.line.add": "Add line",
   "attendance.hours.line.remove": "Remove line {n}",
+  "attendance.hours.line.drop": "Remove",
   "attendance.hours.flag.overtime": "Overtime",
   "attendance.hours.flag.night": "Night",
   "attendance.hours.flag.holiday": "Holiday",
