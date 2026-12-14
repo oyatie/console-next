@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryP
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
   data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: { state: state.closed ? "CLOSED" : "OPEN" } } : undefined,
 } }));
-vi.mock("./hours-form", () => ({ HoursForm: ({ entry }: { entry: { id: string } | null }) => <output>{`hours-form:${entry?.id ?? "new"}`}</output> }));
+vi.mock("./hours-form", () => ({ HoursForm: ({ entry }: { entry: { id: string } | null }) => <output data-hours-form={entry?.id ?? "new"} /> }));
 vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: (name: string) => name === "attendance-declared-hours" && state.hours }));
 vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
@@ -159,12 +159,12 @@ test("hours as work lines are offered only while hours entry is released, and th
   // A locked day keeps the verb with its reason and never opens the form, even with the mode already set.
   const hoursMode = (own: boolean) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} mode="hours" onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
   expect(render(true)).toContain(t("attendanceRecords.grid.ownRow"));
-  expect(hoursMode(true)).not.toContain("hours-form");
+  expect(hoursMode(true)).not.toContain("data-hours-form");
   state.closed = true;
   expect(render()).toContain(t("attendanceRecords.grid.closedRow"));
-  expect(hoursMode(false)).not.toContain("hours-form");
+  expect(hoursMode(false)).not.toContain("data-hours-form");
   state.closed = false;
-  expect(hoursMode(false)).toContain("hours-form:new");
+  expect(hoursMode(false)).toContain('data-hours-form="new"');
   const pva = { scheduled_minutes: 0, actual_worked_minutes: 600, overtime_minutes: 120, night_minutes: 120, holiday_minutes: 600, variance_minutes: 600, source_provenance: "MANUAL:PAPER_SHEET",
     buckets: { plain: 0, night: 0, overtime: 0, overtime_night: 0, holiday: 480, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 120 } };
   Object.assign(day, { planned_vs_actual: pva });
