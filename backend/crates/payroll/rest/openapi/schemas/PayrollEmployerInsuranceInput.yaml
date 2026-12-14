@@ -9,7 +9,7 @@ properties:
   assessment_month:
     type: string
     pattern: '^\d{4}-(0[1-9]|1[0-2])$'
-    description: YYYY-MM. A year the employer premium schedule does not cover yet is refused with employer_insurance_year_unsupported.
+    description: YYYY-MM. It must be the run's own month; a year the employer premium schedule does not cover yet is refused with employer_insurance_year_unsupported.
   evidence_ref: {type: string, minLength: 1, maxLength: 200}
   employment_stabilization:
     oneOf:
