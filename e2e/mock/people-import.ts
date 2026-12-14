@@ -41,6 +41,8 @@ export async function mockPeopleImport(page: Page, state: PeopleImportState) {
   await mockRoute(page, "get", "/api/v1/reason-codes", state === "reasons-failed" ? { status: 503, json: failure("service_unavailable") } : { status: 200, json: { domain: "import_exclude", items: [] } });
   await mockRoute(page, "get", "/api/v1/employee-import-runs", { status: 200, json: { items: state === "populated" ? [run] : [], next_cursor: null } });
   await mockRoute(page, "get", "/api/v1/employee-import-runs/{run_id}", { status: 200, json: run });
+  // The applied run's file names no crew.
+  await mockRoute(page, "get", "/api/v1/employees/import/{run_id}/crews", { status: 200, json: { run_id: run.id, applied: false, crews: [], held: [] } });
   await mockRoute(page, "get", "/api/v1/employees/import/{run_id}/reconcile", { status: 503, json: failure("service_unavailable") });
   return { ...shell, refreshes: () => refreshes, release: () => { release(); shell.release(); } };
 }
