@@ -99,7 +99,21 @@ impl HrService {
                 .execute(tx.as_mut())
                 .await?;
 
+                // A column mapped to nothing is shown in the preview and never kept.
+                let mapped: std::collections::BTreeSet<&str> = columns
+                    .iter()
+                    .filter(|c| c.target.is_some())
+                    .map(|c| c.normalized_header.as_str())
+                    .collect();
                 for row in &rows {
+                    let raw_row: serde_json::Map<String, Value> = row
+                        .raw_row
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .filter(|(header, _)| mapped.contains(header.as_str()))
+                        .map(|(header, value)| (header.clone(), value.clone()))
+                        .collect();
                     sqlx::query(
                         r#"
                         INSERT INTO data_import_rows (
@@ -115,7 +129,7 @@ impl HrService {
                     .bind(row.source_row)
                     .bind(&row.source_key)
                     .bind(row.row_status.as_str())
-                    .bind(&row.raw_row)
+                    .bind(Value::Object(raw_row))
                     .bind(import_canonical_row_json(row))
                     .bind(import_validation_json(row))
                     .execute(tx.as_mut())
