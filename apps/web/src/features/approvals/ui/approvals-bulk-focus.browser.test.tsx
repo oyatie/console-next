@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { realpathSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { chromium, expect, type Browser, type Page } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
+import { createServer, type ViteDevServer } from "vite";
+import { afterAll, beforeAll, test } from "vitest";
+import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import type { ApprovalItem } from "../api";
+
+const item = (n: number): ApprovalItem => ({
+  id: `approval-${n}`, box: "pending", title: `Change ${n}`, summary: "", document_no: `AP-${n}`, revision: 1,
+  source: { key: "org_change", label: "Org change" }, status: { key: "waiting", label: "Waiting", tone: "warn" },
+  requester: null, requested_at: "2026-11-03T01:00:00Z", due_at: null, facts: [], route: [], viewer: { kind: "org_change", id: `change-${n}` },
+} as unknown as ApprovalItem);
+
+let server: ViteDevServer, browser: Browser, page: Page;
+beforeAll(async () => {
+  await loadCatalog("en");
+  server = await createServer({
+    configFile: false, cacheDir: ".cache/approvals-bulk-focus-test", logLevel: "error", optimizeDeps: browserTestOptimizeDeps,
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), dirname(realpathSync("node_modules/pretendard"))] } },
+    plugins: [{ name: "approvals-bulk-focus-test",
+      resolveId: id => id === "/approvals-bulk-focus-test.js" ? "\0approvals-bulk-focus-test" : undefined,
+      load: id => id === "\0approvals-bulk-focus-test" ? `
+        import { createElement as h, useState } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+        import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+        import { i18n, loadCatalog } from '@console/i18n';
+        import { ConsoleApprovalsTable } from '/apps/web/src/features/approvals/ui/approvals-console.tsx';
+        import '/apps/web/src/app.css';
+        await loadCatalog('en'); i18n.set('en');
+        const items = ${JSON.stringify([item(1), item(2)])};
+        function Demo() {
+          const [checked, setChecked] = useState([]);
+          const [pending, setPending] = useState(false);
+          // A bulk approval answers after a moment and clears the selection, as the inbox does.
+          const approve = () => { setPending(true); setTimeout(() => { setPending(false); setChecked([]); }, 200); };
+          return h(ConsoleApprovalsTable, { items, onSelect: () => {}, emptyTitle: 'None', selectable: true, checkedIds: checked,
+            onToggleCheck: (id, on) => setChecked(c => on ? [...c, id] : c.filter(x => x !== id)),
+            onToggleAll: on => setChecked(on ? items.map(i => i.id) : []),
+            onBulkApprove: approve, onClearSelection: () => setChecked([]), bulkPending: pending });
+        }
+        const root = createRootRoute();
+        const list = createRoute({ getParentRoute: () => root, path: '/', component: Demo });
+        const detail = createRoute({ getParentRoute: () => root, path: '/approvals/$approvalId', component: () => null });
+        const router = createRouter({ routeTree: root.addChildren([list, detail]), history: createMemoryHistory({ initialEntries: ['/'] }) });
+        await router.load();
+        createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterProvider, { router })));
+      ` : undefined,
+      configureServer: vite => { vite.middlewares.use((req, res, next) => {
+        if (req.url !== "/approvals-bulk-focus-test") return next();
+        res.setHeader("Content-Type", "text/html");
+        res.end('<html lang="en"><title>Approvals</title><main class="main"><div class="page" id="root"></div></main><script type="module" src="/approvals-bulk-focus-test.js"></script></html>');
+      }); },
+    }],
+  });
+  await server.listen();
+  browser = await chromium.launch();
+  page = await browser.newPage();
+  await page.setViewportSize({ width: 1440, height: 900 });
+}, 60_000);
+afterAll(async () => { await browser?.close(); await server?.close(); });
+
+test("when the bulk bar goes away under the keyboard, focus lands on select all", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test`);
+  const all = page.getByRole("checkbox", { name: t("approvals.select.all"), exact: true });
+  const first = page.getByRole("checkbox", { name: t("approvals.select.row", { title: "Change 1" }), exact: true });
+  const clear = page.getByRole("button", { name: t("approvals.bulk.clear"), exact: true });
+  const approve = page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true });
+  // Clearing the selection.
+  await first.focus();
+  await page.keyboard.press("Space");
+  await clear.focus();
+  await page.keyboard.press("Enter");
+  await expect(clear).toHaveCount(0);
+  await expect(all).toBeFocused();
+  // An approval that answers and clears the selection.
+  await first.focus();
+  await page.keyboard.press("Space");
+  await approve.focus();
+  await page.keyboard.press("Enter");
+  await expect(approve).toHaveCount(0);
+  await expect(all).toBeFocused();
+  // Unchecking the last row keeps focus where it is.
+  await first.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Space");
+  await expect(clear).toHaveCount(0);
+  await expect(first).toBeFocused();
+});

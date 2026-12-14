@@ -59,3 +59,6 @@
   .consoleTable:not([data-selectable="true"]) :is(th, td):is(:nth-child(2), :nth-child(5)) { display: none; }
   .consoleTable[data-selectable="true"] :is(th, td):is(:nth-child(3), :nth-child(6)) { display: none; }
 }
+
+/* Holds the bulk bar's buttons for focus without a box of its own. */
+.bulkActions { display: contents; }
