@@ -19990,7 +19990,8 @@ export interface components {
             reason: string;
         };
         CancelOrgChangeRequest: {
-            reason: string;
+            /** @description Required to cancel or withdraw; missing or blank refuses 422 org_change.refuse.reason_required. */
+            reason?: string;
         };
         Certificate: {
             /** Format: uuid */
