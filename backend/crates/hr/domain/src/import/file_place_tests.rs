@@ -63,3 +63,22 @@ fn a_label_with_nothing_beside_it_is_read_as_blank_and_no_label_as_no_place() {
     let none = file_place(&sheet(&[(0, 0, "Staff list"), (1, 0, "Name")]), 1);
     assert!(none.company.is_none() && none.workplace.is_none());
 }
+
+#[test]
+fn a_blank_label_value_stops_at_the_next_label_on_its_row() {
+    let place = file_place(
+        &sheet(&[
+            (0, 0, "회사명"),
+            (0, 2, "사업장"),
+            (0, 3, "Synthetic Site"),
+            (1, 0, "Employee Name"),
+        ]),
+        1,
+    );
+    let company = place.company.unwrap();
+    assert_eq!((company.label_cell.as_str(), company.value), ("A1", None));
+    assert_eq!(
+        place.workplace.unwrap().value,
+        Some(("Synthetic Site".to_owned(), "D1".to_owned()))
+    );
+}

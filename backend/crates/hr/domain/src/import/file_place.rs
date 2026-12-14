@@ -25,21 +25,23 @@ pub struct FilePlace {
 /// each kind wins.
 #[must_use]
 pub fn file_place(sheet: &GridSheet, header_row: u32) -> FilePlace {
+    let target = |text: &str| employee_import_target_for_header(&normalize_header_label(text));
     let mut place = FilePlace::default();
     for row in sheet.rows.iter().filter(|r| r.index < header_row) {
         for (at, (column, cell)) in row.cells.iter().enumerate() {
-            let slot =
-                match employee_import_target_for_header(&normalize_header_label(&cell.text())) {
-                    Some("company") => &mut place.company,
-                    Some("workplace") => &mut place.workplace,
-                    _ => continue,
-                };
+            let slot = match target(&cell.text()) {
+                Some("company") => &mut place.company,
+                Some("workplace") => &mut place.workplace,
+                _ => continue,
+            };
             if slot.is_some() {
                 continue;
             }
+            // A blank value ends at the next label: that label is not this one's value.
             let value = row.cells[at + 1..]
                 .iter()
                 .map(|(c, cell)| (cell.text(), *c))
+                .take_while(|(text, _)| !matches!(target(text), Some("company" | "workplace")))
                 .find(|(text, _)| !text.is_empty())
                 .map(|(text, c)| (text, cell_ref(c, row.index)));
             *slot = Some(Labelled {
