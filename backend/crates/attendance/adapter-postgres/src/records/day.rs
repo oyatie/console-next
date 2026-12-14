@@ -9,9 +9,9 @@ use console_attendance_application::records_read::{
 use console_attendance_domain::records::{
     BUCKET_KEYS, EntryKind, IntervalCategory, Mark, PlannedVsActual, RecognitionInterval,
     Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual, evaluate_declared,
-    evaluate_with_decisions, marks,
+    evaluate_with_decisions, marks, with_break,
 };
-use console_attendance_domain::schedule::{DayPlan, Window};
+use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
 use time::Date;
 
 use crate::schedule::org::Person;
@@ -43,6 +43,9 @@ pub(crate) fn evaluate_day(
         Some(e) if e.kind != EntryKind::Void => (Some(e.kind), e.segments.as_slice()),
         _ => (None, &[][..]),
     };
+    let filled = filled_break(&plan, entry);
+    let carved = filled.map(|b| with_break(segments, b));
+    let segments = carved.as_deref().unwrap_or(segments);
     let empty = Default::default();
     let decisions = records.decisions.get(&(p.id, date)).unwrap_or(&empty);
     let declared = entry
@@ -65,7 +68,6 @@ pub(crate) fn evaluate_day(
             kind,
             segments,
             (&decisions.prior, &decisions.post, &decisions.not_work),
-            entry.is_some_and(|e| e.break_minutes.is_some()),
         ),
     };
     rec.over_cap = if declared.is_some() {
@@ -110,6 +112,14 @@ pub(crate) fn evaluate_day(
     }
 }
 
+/// The break a save filled in, while the day still has no schedule: once one is assigned
+/// to the day, its breaks apply and the filled break is dropped.
+fn filled_break(plan: &DayPlan, entry: Option<&EntryRead>) -> Option<u16> {
+    entry
+        .and_then(|e| e.break_minutes)
+        .filter(|_| plan.kind == DayKind::NoSchedule)
+}
+
 pub(crate) fn plan_read(plan: &DayPlan) -> PlanRead {
     PlanRead {
         kind: plan.kind,
@@ -128,6 +138,10 @@ fn source_provenance(entry: Option<&EntryRead>) -> String {
 }
 
 pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> DayRead {
+    let entry = entry.map(|x| EntryRead {
+        break_minutes: filled_break(&e.plan, Some(&x)),
+        ..x
+    });
     let pva = PlannedVsActualRead {
         scheduled_minutes: e.planned_vs_actual.scheduled_minutes,
         actual_worked_minutes: e.planned_vs_actual.actual_worked_minutes,
@@ -162,7 +176,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         entry_kind: live.map(|x| x.kind),
         segments: live.map(|x| x.segments.clone()).unwrap_or_default(),
         declared: live.and_then(|x| x.declared),
-        break_minutes: live.and_then(|x| x.break_minutes),
+        break_minutes: filled_break(&e.plan, live),
         source: live.map(|x| x.source.clone()),
         recognised: r.recognised,
         unrecognised: r.excess_open,

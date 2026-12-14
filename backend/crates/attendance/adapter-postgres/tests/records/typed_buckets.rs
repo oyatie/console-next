@@ -201,7 +201,8 @@ async fn clock_times_with_no_schedule_and_no_break_take_the_least_legal_break(ow
     let tue = read(&w, 2, TUE).await;
     let entry = tue.entry.as_ref().unwrap();
     assert_eq!(entry.break_minutes, Some(60));
-    assert_eq!(entry.segments, vec![w2(540, 780), w2(840, 1080)]);
+    // The times stay as entered; the break comes out of them on read.
+    assert_eq!(entry.segments, vec![w2(540, 1080)]);
     assert_eq!(tue.recognition.recognised, 480);
     assert_eq!(buckets(&tue), BTreeMap::from([("plain", 480)]));
     // An hour stepped out between the spans already meets the floor.

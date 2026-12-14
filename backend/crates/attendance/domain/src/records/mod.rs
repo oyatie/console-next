@@ -19,7 +19,7 @@ pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
 pub use recognise::{
     IntervalCategory, IntervalReason, Minutes, RECOGNITION_RULE_VERSION, Recognition,
-    RecognitionInterval, recognise, recognise_with_break, scheduled,
+    RecognitionInterval, recognise, scheduled,
 };
 
 use serde::{Deserialize, Serialize};
@@ -293,7 +293,7 @@ pub fn evaluate(
     segments: &[Window],
     approved: &[Window],
 ) -> (Recorded, Recognition) {
-    evaluate_with_decisions(plan, kind, segments, (approved, &[], &[]), false)
+    evaluate_with_decisions(plan, kind, segments, (approved, &[], &[]))
 }
 
 /// Evaluate only the portions of a decision covered by the current recorded entry.
@@ -305,7 +305,6 @@ pub fn evaluate_with_decisions(
     kind: Option<EntryKind>,
     segments: &[Window],
     (prior, post, not_work): (&[Window], &[Window], &[Window]),
-    typed_break: bool,
 ) -> (Recorded, Recognition) {
     let regular_day = plan.kind == DayKind::Work;
     let shift = plan
@@ -338,13 +337,7 @@ pub fn evaluate_with_decisions(
         }
         Some(EntryKind::Times) => (
             Recorded::Times,
-            recognise_with_break(
-                segments,
-                shift,
-                plan.kind,
-                (prior, post, not_work),
-                typed_break,
-            ),
+            recognise(segments, shift, plan.kind, prior, post, not_work),
         ),
     }
 }
