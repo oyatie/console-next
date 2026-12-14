@@ -55,7 +55,7 @@ beforeAll(() => loadCatalog("ko"));
 const noSchedule: Check = { key: "blocking_marks", ok: false, note: "90", mark: "NO_SCHEDULE" };
 const noRecord: Check = { key: "blocking_marks", ok: false, note: "3", mark: "NO_RECORD" };
 
-test("a blocking mark is named with its count in the timesheet", () => {
+test("a blocking mark is named with its count in the month timesheet", () => {
   expect(closeCheckLabel(noSchedule)).toBe(t("attendanceClose.check.mark", { mark: t("attendanceRecords.mark.NO_SCHEDULE"), count: 90 }));
 });
 
