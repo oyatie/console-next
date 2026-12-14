@@ -61678,6 +61678,19 @@ components:
                   prior_rejection_id: { type: [string, 'null'], format: uuid }
                   prior_rejection_reason: { type: [string, 'null'] }
                   settlement_state: { type: string }
+            declared_holds:
+              type: array
+              description: Overtime typed as hours that was still open at the attendance cutoff. It has no
+                window, because none was typed; an approval of its minutes covers it.
+              items:
+                type: object
+                additionalProperties: true
+                required: [work_date, minutes, entry_id, settlement_state]
+                properties:
+                  work_date: { type: string, format: date }
+                  minutes: { type: integer, minimum: 1 }
+                  entry_id: { type: string, format: uuid }
+                  settlement_state: { type: string }
 
         linked_refs:
           type: array

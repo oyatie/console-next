@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use std::collections::HashMap;
 
-use console_attendance_application::overtime::OvertimeSourceRow;
+use console_attendance_application::overtime::{DeclaredHoldRow, OvertimeSourceRow};
+use console_attendance_domain::records::{EntryKind, Thresholds};
 use console_kernel_core::OrgId;
 use console_platform_db::settings_read::overtime_approval_after_in_tx;
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{decisions::DayRecords, overtime_register, roster::load_members};
+use super::{day::evaluate_day, decisions::DayRecords, overtime_register, roster::load_members};
+use crate::schedule::universe::today_kst;
 use crate::schedule::{ScheduleStoreError, lock_months, org::load_org, universe::Universe};
+
+/// Unresolved work at a payroll cutoff: windows of recorded time, and minutes of typed hours.
+pub type PayrollHolds = (Vec<OvertimeSourceRow>, Vec<DeclaredHoldRow>);
 
 /// Find unresolved actual work in an already authorized payroll roster. A cutoff
 /// is an exclusive instant (midnight KST after the final included local day).
@@ -22,11 +27,28 @@ pub async fn payroll_overtime_holds_for_employees(
     last: Date,
     cutoff: Option<OffsetDateTime>,
 ) -> Result<Vec<OvertimeSourceRow>, ScheduleStoreError> {
+    Ok(
+        payroll_holds_for_employees(tx, org, employees, first, last, cutoff)
+            .await?
+            .0,
+    )
+}
+
+/// As [`payroll_overtime_holds_for_employees`], with typed hours: a declared day's open
+/// minutes are held under the same rule as open recorded time, and never for being declared.
+pub async fn payroll_holds_for_employees(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employees: &[Uuid],
+    first: Date,
+    last: Date,
+    cutoff: Option<OffsetDateTime>,
+) -> Result<PayrollHolds, ScheduleStoreError> {
     if first > last {
         return Err(ScheduleStoreError::Invalid("invalid_payroll_period"));
     }
     if employees.is_empty() {
-        return Ok(vec![]);
+        return Ok((vec![], vec![]));
     }
     let mut months = vec![first];
     let mut month = first
@@ -57,7 +79,7 @@ pub async fn payroll_overtime_holds_for_employees(
         })
         .collect();
     if relevant.is_empty() {
-        return Ok(vec![]);
+        return Ok((vec![], vec![]));
     }
     relevant.sort_by_key(|(key, _)| **key);
     let members: HashMap<_, _> = load_members(tx, first, last, Some(employees))
@@ -69,10 +91,42 @@ pub async fn payroll_overtime_holds_for_employees(
     let u = Universe::load(tx, model, (first.year(), last.year())).await?;
     let mut policies = HashMap::<Uuid, Option<Date>>::new();
     let mut held = Vec::new();
+    let mut declared = Vec::new();
     for (&(employee, date), entry) in relevant {
         let Some(p) = members.get(&employee).and_then(|m| m.on(date)) else {
             continue;
         };
+        if entry.kind == EntryKind::Declared {
+            // No window was typed and no application can name one, so only the cutoff rule applies.
+            let Some(at) = passed else {
+                continue;
+            };
+            let open = evaluate_day(
+                &u,
+                &p,
+                date,
+                Some(entry),
+                &records,
+                today_kst(),
+                Thresholds::default(),
+            )
+            .recognition
+            .excess_open;
+            if open > 0
+                && approval_basis(tx, org, employee, at, &mut policies)
+                    .await?
+                    .is_some_and(|c| date > c)
+            {
+                declared.push(DeclaredHoldRow {
+                    employee_id: employee,
+                    work_date: date,
+                    entry_id: entry.id,
+                    minutes: open,
+                    settlement_state: "HELD",
+                });
+            }
+            continue;
+        }
         for mut row in overtime_register::rows(&u, &records, &p, date, entry) {
             if row.settlement_state == "DISPUTED" {
                 held.push(row);
@@ -84,27 +138,33 @@ pub async fn payroll_overtime_holds_for_employees(
             let Some(at) = passed else {
                 continue;
             };
-            let confirmed = if let Some(policy) = policies.get(&employee) {
-                *policy
-            } else {
-                let policy = overtime_approval_after_in_tx(
-                    tx.as_mut(),
-                    OrgId::from_uuid(org),
-                    Some(employee),
-                    at,
-                )
-                .await
-                .map_err(|_| ScheduleStoreError::Corrupt("overtime approval basis"))?;
-                policies.insert(employee, policy);
-                policy
-            };
+            let confirmed = approval_basis(tx, org, employee, at, &mut policies).await?;
             if confirmed.is_some_and(|confirmation| date > confirmation) {
                 row.settlement_state = "HELD";
                 held.push(row);
             }
         }
     }
-    Ok(held)
+    Ok((held, declared))
+}
+
+/// The date after which the employee's overtime needed approval, as known at the cutoff.
+async fn approval_basis(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    at: OffsetDateTime,
+    policies: &mut HashMap<Uuid, Option<Date>>,
+) -> Result<Option<Date>, ScheduleStoreError> {
+    if let Some(policy) = policies.get(&employee) {
+        return Ok(*policy);
+    }
+    let policy =
+        overtime_approval_after_in_tx(tx.as_mut(), OrgId::from_uuid(org), Some(employee), at)
+            .await
+            .map_err(|_| ScheduleStoreError::Corrupt("overtime approval basis"))?;
+    policies.insert(employee, policy);
+    Ok(policy)
 }
 
 pub async fn payroll_overtime_holds(

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 mod coverage;
 use super::LifecycleError;
-use console_attendance_application::overtime::OvertimeSourceRow;
+use console_attendance_application::overtime::{DeclaredHoldRow, OvertimeSourceRow};
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use std::collections::BTreeMap;
@@ -36,24 +36,29 @@ pub async fn attendance_period(
     })
 }
 
+/// Holds of recorded time carry their windows in `attendance_holds`; holds of typed hours carry
+/// minutes in `declared_holds`. An exception with either key is a hold.
 pub async fn sync_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
     rows: &[OvertimeSourceRow],
+    declared: &[DeclaredHoldRow],
 ) -> Result<bool, LifecycleError> {
-    let mut employees = BTreeMap::new();
+    let mut employees: BTreeMap<Uuid, (Vec<&OvertimeSourceRow>, Vec<&DeclaredHoldRow>)> =
+        BTreeMap::new();
     for row in rows {
-        employees
-            .entry(row.employee_id)
-            .or_insert_with(Vec::new)
-            .push(row);
+        employees.entry(row.employee_id).or_default().0.push(row);
+    }
+    for row in declared {
+        employees.entry(row.employee_id).or_default().1.push(row);
     }
     let active: Vec<Uuid> = employees.keys().copied().collect();
     // Retain the exception and its audit history when the dispute is resolved.
     // A fresh review checks the corrected wage source before it can be approved.
-    let mut changed = sqlx::query("UPDATE payroll_run_exceptions SET detail=detail-'attendance_holds',status='OPEN',
-        resolved_at=NULL,resolved_by=NULL,resolved_reason=NULL,updated_at=now()
-        WHERE run_id=$1 AND line_id IS NOT NULL AND detail ? 'attendance_holds' AND NOT(employee_id=ANY($2))")
+    let mut changed = sqlx::query("UPDATE payroll_run_exceptions SET detail=detail-'attendance_holds'-'declared_holds',
+        status='OPEN',resolved_at=NULL,resolved_by=NULL,resolved_reason=NULL,updated_at=now()
+        WHERE run_id=$1 AND line_id IS NOT NULL AND detail ?| array['attendance_holds','declared_holds']
+          AND NOT(employee_id=ANY($2))")
         .bind(run).bind(active).execute(tx.as_mut()).await?.rows_affected();
     if !rows.is_empty() {
         let included: bool = sqlx::query_scalar(
@@ -71,21 +76,29 @@ pub async fn sync_in_tx(
             ));
         }
     }
-    for (employee, holds) in employees {
-        let detail = json!({"attendance_holds":holds});
+    for (employee, (holds, typed)) in employees {
+        let mut detail = serde_json::Map::new();
+        if !holds.is_empty() {
+            detail.insert("attendance_holds".into(), json!(holds));
+        }
+        if !typed.is_empty() {
+            detail.insert("declared_holds".into(), json!(typed));
+        }
         changed += sqlx::query("INSERT INTO payroll_run_exceptions AS e
         (org_id,run_id,line_id,employee_id,employee_display_name,kind,severity,summary_ko,detail,linked_refs)
         SELECT org_id,run_id,id,employee_id,employee_display_name,'OVERTIME_ALLOWANCE','warn',$3,$4,
           jsonb_build_array(jsonb_build_object('kind','employee','id',employee_id,'code',employee_display_name))
         FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=$2 AND calculation_status<>'VOID'
         ON CONFLICT(org_id,run_id,line_id,kind) WHERE line_id IS NOT NULL DO UPDATE SET
-        detail=e.detail || excluded.detail, status='OPEN',resolved_at=NULL,resolved_by=NULL,resolved_reason=NULL,
-        updated_at=now() WHERE e.detail->'attendance_holds' IS DISTINCT FROM excluded.detail->'attendance_holds'")
-          .bind(run).bind(employee).bind(REVIEW_SUMMARY_KO).bind(detail).execute(tx.as_mut()).await?.rows_affected();
+        detail=(e.detail-'attendance_holds'-'declared_holds') || excluded.detail, status='OPEN',resolved_at=NULL,
+        resolved_by=NULL,resolved_reason=NULL,updated_at=now()
+        WHERE e.detail->'attendance_holds' IS DISTINCT FROM excluded.detail->'attendance_holds'
+           OR e.detail->'declared_holds' IS DISTINCT FROM excluded.detail->'declared_holds'")
+          .bind(run).bind(employee).bind(REVIEW_SUMMARY_KO).bind(Value::Object(detail)).execute(tx.as_mut()).await?.rows_affected();
     }
     let previous: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM payroll_run_exceptions WHERE run_id=$1 AND status='CONFIRMED'
-         AND carried_from_run_id IS NOT NULL AND detail ? 'attendance_holds' ORDER BY id",
+         AND carried_from_run_id IS NOT NULL AND detail ?| array['attendance_holds','declared_holds'] ORDER BY id",
     )
     .bind(run)
     .fetch_all(tx.as_mut())
@@ -120,8 +133,9 @@ pub(super) async fn verify_resolution(
     };
     let native = source.as_ref();
     let itemized = native.and_then(|s| s.get("reconciliation")).is_some();
-    let has_holds = detail.get("attendance_holds").and_then(Value::as_array);
-    if let Some(holds) = has_holds {
+    let windows = detail.get("attendance_holds").and_then(Value::as_array);
+    let typed = detail.get("declared_holds").and_then(Value::as_array);
+    if windows.is_some() || typed.is_some() {
         if action == "CONFIRM" && !carried {
             return Err(LifecycleError::InvalidState(
                 "resolve the disputed attendance interval or hold it and pay the undisputed wage"
@@ -134,10 +148,17 @@ pub(super) async fn verify_resolution(
             ));
         }
         if action == "CONFIRM" {
-            for hold in holds {
+            for hold in windows.into_iter().flatten() {
                 if !coverage::covered(tx, run, exception, hold).await? {
                     return Err(LifecycleError::InvalidState(
                         "a carried overtime interval needs a verified settlement or a confirmed non-work disposition".into(),
+                    ));
+                }
+            }
+            for hold in typed.into_iter().flatten() {
+                if !coverage::declared_covered(tx, run, exception, hold).await? {
+                    return Err(LifecycleError::InvalidState(
+                        "carried typed overtime needs an approval of its minutes".into(),
                     ));
                 }
             }

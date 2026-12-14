@@ -15,7 +15,10 @@ mod grid_summary;
 pub(crate) mod overtime;
 mod overtime_holds;
 mod overtime_register;
-pub use overtime_holds::{payroll_overtime_holds, payroll_overtime_holds_for_employees};
+pub use overtime_holds::{
+    PayrollHolds, payroll_holds_for_employees, payroll_overtime_holds,
+    payroll_overtime_holds_for_employees,
+};
 mod overtime_source;
 pub use overtime_source::{verify_overtime_component, verify_overtime_source};
 mod punch_import;

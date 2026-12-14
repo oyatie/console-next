@@ -35,8 +35,8 @@ mod records;
 mod resolve_exception;
 pub use records::{BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, RECORDS_PAGE_LIMIT};
 pub use records::{
-    payroll_overtime_holds, payroll_overtime_holds_for_employees, verify_overtime_component,
-    verify_overtime_source,
+    PayrollHolds, payroll_holds_for_employees, payroll_overtime_holds,
+    payroll_overtime_holds_for_employees, verify_overtime_component, verify_overtime_source,
 };
 pub use schedule::{DayKind, EmployeeScheduleSpan, ScheduleDaySummary, ScheduleStoreError};
 

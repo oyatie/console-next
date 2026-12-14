@@ -110,6 +110,18 @@ pub struct OvertimeRegister {
     pub sources: Vec<OvertimeSourceRow>,
 }
 
+/// Overtime typed as hours that payroll holds: the minutes still open on the day's declared
+/// entry at the cutoff. It has no window, because none was typed.
+#[derive(Debug, Serialize)]
+pub struct DeclaredHoldRow {
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub entry_id: Uuid,
+    pub minutes: u32,
+    pub settlement_state: &'static str,
+}
+
 #[derive(Debug, Serialize)]
 pub struct OvertimeSourceRow {
     pub employee_id: Uuid,

@@ -2,7 +2,9 @@
 //! Hours without clock times: written only once released, stored as typed, classified by
 //! the day's plan on every read, never with invented clock times.
 
-use console_attendance_adapter_postgres::{BoardReadAccess, ScheduleStoreError};
+use console_attendance_adapter_postgres::{
+    BoardReadAccess, PayrollHolds, ScheduleStoreError, payroll_holds_for_employees,
+};
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
 use console_attendance_application::punch_import::ParsedPunchRow;
 use console_attendance_application::records::PreviewInput;
@@ -10,6 +12,7 @@ use console_attendance_domain::records::{Declared, EntryKind, Mark};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use time::macros::date;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::save::{cell, save, scheduled};
@@ -513,5 +516,104 @@ async fn punches_never_replace_hours_someone_typed(owner: PgPool) {
         day(&w, 0, TUE).await.3,
         typed,
         "the typed hours stay the day's entry"
+    );
+}
+
+/// What payroll holds for the first two people in October, as the runtime role reads it.
+async fn payroll_holds(w: &World, cutoff: Option<OffsetDateTime>) -> PayrollHolds {
+    let mut tx = w.owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL ROLE console_rt")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query("SELECT set_config('app.current_org',$1,true)")
+        .bind(w.org.to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    payroll_holds_for_employees(
+        &mut tx,
+        w.org,
+        &[w.people[0], w.people[1]],
+        date!(2026 - 10 - 01),
+        date!(2026 - 10 - 31),
+        cutoff,
+    )
+    .await
+    .unwrap()
+}
+
+/// Typed overtime still open at a payroll cutoff is held in minutes, under the rule that holds
+/// recorded time; a typed day itself, or typed overtime approved before the cutoff, never is.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn payroll_holds_typed_overtime_open_at_the_cutoff_and_nothing_else(owner: PgPool) {
+    let mut w = scheduled(owner).await;
+    w.store = w.store.clone().with_declared_hours(true);
+    let typed = vec![
+        cell(&w, 0, TUE, "8h+2"),
+        cell(&w, 0, WED, "8"),
+        cell(&w, 0, THU, "8h+2"),
+        cell(&w, 1, TUE, "8h+2"),
+    ];
+    w.store
+        .save_entries(&w.hr(), &key(), save(typed))
+        .await
+        .unwrap();
+    let now = OffsetDateTime::now_utc();
+    let cutoff = now - Duration::hours(2);
+    // rls-arming: ok owner seeds an approval of Thursday's typed minutes recorded before the cutoff.
+    sqlx::query(
+        "INSERT INTO attendance_declared_overtime_approvals
+          (org_id,employee_id,work_date,entry_id,minutes,approver_employee_id,reason,recorded_by,
+           recorded_at,idempotency_key,request_fingerprint)
+         VALUES ($1,$2,$3,$4,120,$5,'Supervisor confirmed the sheet',$6,$7,
+           'approved-before-the-cutoff',repeat('a',64))",
+    )
+    .bind(w.org)
+    .bind(w.people[0])
+    .bind(THU)
+    .bind(day(&w, 0, THU).await.3)
+    .bind(w.people[1])
+    .bind(w.admin)
+    .bind(cutoff - Duration::hours(1))
+    .execute(&w.owner)
+    .await
+    .unwrap();
+    // Without a dated employer rule nothing open is held, typed or recorded.
+    assert!(payroll_holds(&w, Some(cutoff)).await.1.is_empty());
+    // rls-arming: ok owner adds a dated employer rule known before the cutoff.
+    sqlx::query(
+        "INSERT INTO overtime_rule_attestations
+          (org_id,confirmed_on,rule_reference,worker_notice_method,recorded_by,created_at)
+        VALUES ($1,'2026-10-05','Rules A','Written',$2,$3)",
+    )
+    .bind(w.org)
+    .bind(w.admin)
+    .bind(cutoff - Duration::days(1))
+    .execute(&w.owner)
+    .await
+    .unwrap();
+    let (windows, typed) = payroll_holds(&w, Some(cutoff)).await;
+    assert!(windows.is_empty());
+    let mut rows: Vec<_> = typed
+        .iter()
+        .map(|r| (r.employee_id, r.work_date, r.minutes, r.settlement_state))
+        .collect();
+    rows.sort_unstable();
+    let mut held = vec![
+        (w.people[0], TUE, 120, "HELD"),
+        (w.people[1], TUE, 120, "HELD"),
+    ];
+    held.sort_unstable();
+    assert_eq!(rows, held);
+    let tue = typed.iter().find(|r| r.employee_id == w.people[0]).unwrap();
+    assert_eq!(tue.entry_id, day(&w, 0, TUE).await.3);
+    // A cutoff not yet passed holds nothing open.
+    assert!(payroll_holds(&w, None).await.1.is_empty());
+    assert!(
+        payroll_holds(&w, Some(now + Duration::days(1)))
+            .await
+            .1
+            .is_empty()
     );
 }
