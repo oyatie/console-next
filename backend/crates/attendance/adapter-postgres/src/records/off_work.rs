@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Person-days a person is off work by approved full-day annual leave or a leave of absence: nothing is owed to the
-//! attendance record on them, so a missing record there is no gap. The grid and the day read say why, the day board
-//! counts the day with the days off, and the month close does not wait for a record.
+//! attendance record on them, so a missing record there is no gap. The grid and the day read say why, and the month
+//! close does not wait for a record. The day board counts a day of annual leave with the days off and leaves a person
+//! on a leave of absence out of its head count.
 
 use std::collections::HashMap;
 
