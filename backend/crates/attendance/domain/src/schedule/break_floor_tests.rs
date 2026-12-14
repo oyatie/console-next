@@ -155,6 +155,10 @@ fn clock_times_with_no_break_get_the_least_break_the_bands_ask_for() {
     // 09-12,13-18 already steps out an hour between its spans.
     assert_eq!(break_to_add(480, 60, &floors, on), Some(0));
     assert_eq!(break_to_add(510, 30, &floors, on), Some(30));
-    // No band in force: nothing is guessed.
+    // No band in force: nothing is guessed, also before the bands take effect.
     assert_eq!(break_to_add(540, 0, &[], on), None);
+    assert_eq!(break_to_add(540, 0, &floors, date!(2026 - 10 - 07)), None);
+    // A waiver needs the worker's ask, so a waiver row in force alone asks for nothing.
+    let waiver: Vec<_> = floors.iter().filter(|r| r.waiver).cloned().collect();
+    assert_eq!(break_to_add(540, 0, &waiver, date!(2026 - 12 - 11)), None);
 }
