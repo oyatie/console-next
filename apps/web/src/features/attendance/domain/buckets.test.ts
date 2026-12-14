@@ -21,7 +21,9 @@ test("an amount is a duration or the times, and only the times bring night minut
 
 test("a minutes-not-worked field reads a bare number as minutes, and a unit as written", () => {
   expect(["10", "90", " 45 ", "1h", "1h30m", "30m", "1:30"].map(durationOf)).toEqual([10, 90, 45, 60, 90, 30, 90]);
-  expect(["1.5", "10-11", "abc"].map(durationOf)).toEqual([null, null, null]);
+  // Nothing not worked is left blank, never 0; and no day holds more than its 1440 minutes.
+  expect(["1.5", "10-11", "abc", "0", "1441", "99999999999999999999"].map(durationOf)).toEqual([null, null, null, null, null, null]);
+  expect(durationOf("1440")).toBe(1440);
   const lines = [line(0, "8h")];
   expect(hoursBody({ lines, extras: { break: "10", late: "1h", early: "", away: "5" } })).toEqual({ plain: 480, break: 10, late: 60, away: 5 });
 });

@@ -67,7 +67,11 @@ export const lineRefusal = (raw: string) => {
 
 /** Minutes not worked (break, late, early, away): a bare number is minutes, else a duration; null when unreadable or a clock range. */
 export const durationOf = (raw: string) => {
-  if (/^\d+$/.test(raw.trim())) return Number(raw.trim());
+  if (/^\d+$/.test(raw.trim())) {
+    // Nothing not worked is left blank, and no day holds more than its minutes.
+    const m = Number(raw.trim());
+    return m > 0 && m <= 1440 ? m : null;
+  }
   // A bare decimal would be hours beside whole numbers that are minutes: refused rather than guessed.
   if (/^\d*\.\d+$/.test(raw.trim())) return null;
   const a = amountOf(raw);
