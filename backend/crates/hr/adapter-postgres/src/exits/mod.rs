@@ -12,6 +12,7 @@ pub mod confirm;
 pub mod counts;
 mod deadlines;
 pub use deadlines::settlement_deadlines;
+pub mod daily_wage;
 pub mod group_transfer_case;
 pub mod payloads;
 pub mod payment_plan;
