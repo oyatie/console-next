@@ -70,7 +70,7 @@ export const PAY_UNITS: readonly PayUnit[] = ["MONTHLY", "HOURLY", "DAILY", "ANN
  * working days a week, and the paid weekly holiday in hours.
  */
 export type ContractDraft = { kind: ContractKind | null; start: string; end: string; wage: string; unit: PayUnit | null; hours: string; daily: string; days: string; paid: string };
-export type ContractIssue = "required" | "endBeforeStart" | "wagePositive" | "hoursRange" | "scheduleWhole" | "dailyRange" | "daysRange" | "paidRange" | "weekFit" | "paidAboveDaily";
+export type ContractIssue = "required" | "endBeforeStart" | "wagePositive" | "hoursRange" | "scheduleWhole" | "dailyRange" | "daysRange" | "paidRange" | "weekFit" | "paidAboveDaily" | "scheduleKept";
 
 /** Hours as typed to whole minutes, or null when blank or outside (0, max], or [0, max] when none is a value. */
 const minutesOf = (hours: string, max: number, zero = false): number | null => {
@@ -84,8 +84,11 @@ export const dailyMinutes = (hours: string) => minutesOf(hours, 24);
 export const paidMinutes = (hours: string) => minutesOf(hours, 24, true);
 export const workDays = (days: string) => (/^[1-7]$/.test(days.trim()) ? Number(days) : null);
 
-/** What stops a contract from being recorded, per field; an empty object records. */
-export function contractIssues(d: ContractDraft): Partial<Record<keyof ContractDraft, ContractIssue>> {
+/**
+ * What stops a contract from being recorded, per field; an empty object records. `recorded`: the corrected row has a
+ * working day, which a correction can change but not clear (the server keeps it when none is stated).
+ */
+export function contractIssues(d: ContractDraft, recorded = false): Partial<Record<keyof ContractDraft, ContractIssue>> {
   const out: Partial<Record<keyof ContractDraft, ContractIssue>> = {};
   const labour = d.kind !== null && LABOUR.includes(d.kind);
   if (!d.kind) out.kind = "required";
@@ -108,7 +111,7 @@ export function contractIssues(d: ContractDraft): Partial<Record<keyof ContractD
     const [week, daily, days, paid] = [weeklyMinutes(d.hours), dailyMinutes(d.daily), workDays(d.days), paidMinutes(d.paid)];
     if (week !== null && daily !== null && days !== null && !(daily <= week && week <= daily * days)) out.hours = "weekFit";
     if (daily !== null && paid !== null && paid > daily) out.paid = "paidAboveDaily";
-  }
+  } else if (recorded) for (const k of keys) out[k] = "scheduleKept";
   return out;
 }
 

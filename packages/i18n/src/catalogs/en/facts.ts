@@ -71,6 +71,7 @@ export const enFacts = {
   "facts.contract.error.paidRange": "Enter hours from 0 to 24; 0 when there is no paid weekly holiday",
   "facts.contract.error.weekFit": "Weekly hours must be at least the daily hours and at most the daily hours times the working days",
   "facts.contract.error.paidAboveDaily": "The paid weekly holiday is at most one working day's hours",
+  "facts.contract.error.scheduleKept": "A recorded working day can be corrected but not removed",
   "facts.contract.save": "Record the contract",
   "facts.contract.saveCorrection": "Record the correction",
   "facts.contract.consequence": "Recording adds it to the history at once; a correction is a new correction row.",

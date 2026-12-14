@@ -59,6 +59,10 @@ test("a working day is recorded whole or not at all, and fits its week", () => {
   expect(contractIssues({ ...four, paid: "9" })).toEqual({ paid: "paidAboveDaily" });
   expect(contractIssues({ ...four, paid: "40" })).toEqual({ paid: "paidRange" });
   expect(contractIssues({ ...four, kind: "FREELANCE_SERVICE", hours: "" })).toEqual({ hours: "required" });
+  // The server keeps a recorded working day when a correction states none, so the form does not offer to clear it.
+  const cleared = { ...four, daily: "", days: "", paid: "" };
+  expect(contractIssues(cleared)).toEqual({});
+  expect(contractIssues(cleared, true)).toEqual({ daily: "scheduleKept", days: "scheduleKept", paid: "scheduleKept" });
 });
 
 test("weekly hours become minutes", () => {

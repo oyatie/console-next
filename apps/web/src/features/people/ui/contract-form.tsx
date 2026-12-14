@@ -26,7 +26,7 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
   const [d, setD] = useState<ContractDraft>(() => (of ? draftOf(of) : EMPTY));
   const [tried, setTried] = useState(false);
   const set = <K extends keyof ContractDraft>(k: K) => (v: ContractDraft[K]) => setD((x) => ({ ...x, [k]: v }));
-  const issues = contractIssues(d);
+  const issues = contractIssues(d, of?.daily_minutes != null);
   const error = (k: keyof ContractDraft) => (tried && issues[k] ? t(`facts.contract.error.${issues[k]}`) : undefined);
   const labour = d.kind !== null && LABOUR.includes(d.kind);
   const record = useCommand({

@@ -73,6 +73,7 @@ export const koFacts: Record<keyof typeof enFacts, string> = {
   "facts.contract.error.paidRange": "0시간부터 24시간까지 입력하십시오. 주휴가 없으면 0을 입력합니다",
   "facts.contract.error.weekFit": "주 소정근로시간은 1일 소정근로시간 이상, 1일 소정근로시간에 주 소정근로일수를 곱한 시간 이하여야 합니다",
   "facts.contract.error.paidAboveDaily": "주휴시간은 하루 소정근로시간을 넘을 수 없습니다",
+  "facts.contract.error.scheduleKept": "기록된 근무 일정은 정정할 수 있지만 비울 수는 없습니다",
   "facts.contract.save": "계약 기록",
   "facts.contract.saveCorrection": "정정 기록",
   "facts.contract.consequence": "기록하면 바로 계약 이력에 남으며 정정할 때는 정정 기록을 새로 남깁니다.",
