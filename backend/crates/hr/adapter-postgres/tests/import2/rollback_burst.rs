@@ -110,11 +110,13 @@ async fn two_thousand_people_rollback_atomically_with_bounded_dependency_reads_b
     let queued = i.f.hr.import_run(i.f.principal.clone(), run).await.unwrap();
     assert_eq!(queued.status, "ROLLBACK_RUNNING");
     let started = Instant::now();
-    i.f.hr
-        .drive_import_rollback(i.f.principal.org_id, run)
-        .with_subscriber(queries.clone())
-        .await
-        .unwrap();
+    crate::harness::with_driver_slot(
+        i.f.hr
+            .drive_import_rollback(i.f.principal.org_id, run)
+            .with_subscriber(queries.clone()),
+    )
+    .await
+    .unwrap();
     let elapsed = started.elapsed();
     eprintln!("2,000-person job rollback: {:.3}s", elapsed.as_secs_f64());
     assert_eq!(

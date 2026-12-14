@@ -47,8 +47,18 @@ async fn accepted_job_is_recovered_and_replay_never_reverses_twice(pool: PgPool)
     .await;
     // A new service instance represents a process that lost its in-memory driver.
     let recovered = console_hr_adapter_postgres::HrService::new(i.f.rt.clone());
-    assert_eq!(recovered.resume_import_rollbacks().await.unwrap(), 1);
-    assert_eq!(recovered.resume_import_rollbacks().await.unwrap(), 0);
+    assert_eq!(
+        crate::harness::with_driver_slot(recovered.resume_import_rollbacks())
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        crate::harness::with_driver_slot(recovered.resume_import_rollbacks())
+            .await
+            .unwrap(),
+        0
+    );
     let current = recovered
         .import_run(i.f.principal.clone(), run)
         .await
@@ -99,8 +109,7 @@ async fn job_dependency_recheck_stores_a_refusal_without_reversing_any_person(po
     .unwrap();
     let mut before = unchanged_snapshot(&i).await;
     let err =
-        i.f.hr
-            .drive_import_rollback(i.f.principal.org_id, run)
+        crate::harness::with_driver_slot(i.f.hr.drive_import_rollback(i.f.principal.org_id, run))
             .await
             .unwrap_err();
     assert_eq!(err.code, "import_rollback_blocked");
@@ -139,8 +148,7 @@ async fn setup_job_cannot_bypass_operating_governance_after_a_phase_change(pool:
         .unwrap();
     operating(&i, false).await;
     let err =
-        i.f.hr
-            .drive_import_rollback(i.f.principal.org_id, run)
+        crate::harness::with_driver_slot(i.f.hr.drive_import_rollback(i.f.principal.org_id, run))
             .await
             .unwrap_err();
     assert_eq!(err.code, "rows_changed_since_preview");

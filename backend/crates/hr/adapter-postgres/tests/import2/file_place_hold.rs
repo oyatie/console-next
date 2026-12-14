@@ -175,19 +175,17 @@ async fn bad_rows_are_held_and_the_rest_apply(pool: PgPool) {
             ("Drew Lane", "refused", Some("hire_date")),
         ]
     );
-    let report =
-        i.f.hr
-            .apply_import(
-                i.f.principal.clone(),
-                i.store.clone(),
-                run,
-                EmployeeImportApplyRequest {
-                    dry_run_digest: plan.dry_run_digest.clone(),
-                    skip_unresolved: true,
-                },
-            )
-            .await
-            .unwrap();
+    let report = crate::harness::with_driver_slot(i.f.hr.apply_import(
+        i.f.principal.clone(),
+        i.store.clone(),
+        run,
+        EmployeeImportApplyRequest {
+            dry_run_digest: plan.dry_run_digest.clone(),
+            skip_unresolved: true,
+        },
+    ))
+    .await
+    .unwrap();
     assert_eq!(report.inserted, 2);
     assert_eq!(
         i.count("SELECT count(*) FROM employees WHERE org_id = $1")
