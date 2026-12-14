@@ -1,0 +1,15 @@
+{
+  "baseline": {
+    "apps/web/src/features/org/ui/cancel-dialog.tsx#CancelDialog": 16
+  },
+  "newScreens": {
+    "apps/web/src/features/org/ui/cancel-dialog.tsx#CancelDialog": {
+      "FACT": 9,
+      "REFUSAL": 7,
+      "EMPTY": 0,
+      "LEGAL": 0,
+      "RECEIPT": 0,
+      "EXPLANATION": 0
+    }
+  }
+}
