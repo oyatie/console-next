@@ -18145,6 +18145,8 @@ export interface components {
             intervals?: components["schemas"]["AttendanceInterval"][];
             marks: components["schemas"]["AttendanceMark"][];
             planned_vs_actual?: components["schemas"]["AttendancePlannedVsActual"];
+            /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
+            off_work?: string;
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -18268,6 +18270,8 @@ export interface components {
             unrecognised: number;
             not_worked: number;
             marks?: components["schemas"]["AttendanceMark"][];
+            /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
+            off_work?: string;
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];

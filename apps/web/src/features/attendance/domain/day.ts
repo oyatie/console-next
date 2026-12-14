@@ -35,10 +35,10 @@ export const hours = (min: number) => (min % 60 === 0 ? String(min / 60) : durat
 /** The words a grid cell shows for a saved entry (the catalog renders the one-letter codes). */
 type CellShape =
   | { kind: "hours"; text: string }
-  | { kind: "code"; code: "ABSENT" | "OUTSIDE_WORK" | "BUSINESS_TRIP" | "CLOCK_IN_ONLY" | "REST" }
+  | { kind: "code"; code: "ABSENT" | "OUTSIDE_WORK" | "BUSINESS_TRIP" | "CLOCK_IN_ONLY" | "REST" | "ANNUAL_LEAVE" }
   | { kind: "empty" };
 
-export function cellShape(c: { plan_kind: string; entry_kind?: string; recognised: number; segments?: readonly Window[] }): CellShape {
+export function cellShape(c: { plan_kind: string; entry_kind?: string; recognised: number; segments?: readonly Window[]; off_work?: string }): CellShape {
   switch (c.entry_kind) {
     case "TIMES":
       return { kind: "hours", text: hours(c.recognised) };
@@ -48,6 +48,7 @@ export function cellShape(c: { plan_kind: string; entry_kind?: string; recognise
     case "CLOCK_IN_ONLY":
       return { kind: "code", code: c.entry_kind };
     default:
-      return c.plan_kind !== "WORK" && c.plan_kind !== "NO_SCHEDULE" ? { kind: "code", code: "REST" } : { kind: "empty" };
+      if (c.plan_kind !== "WORK" && c.plan_kind !== "NO_SCHEDULE") return { kind: "code", code: "REST" };
+      return c.off_work === "ANNUAL_LEAVE" ? { kind: "code", code: "ANNUAL_LEAVE" } : { kind: "empty" };
   }
 }

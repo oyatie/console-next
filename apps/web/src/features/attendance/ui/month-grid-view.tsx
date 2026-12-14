@@ -15,6 +15,7 @@ import { MarkGlyph } from "./mark-chip";
 import { consoleCellContent } from "./month-console-cells";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 import type { useDrafts } from "./use-drafts";
+import { codeText } from "../../../lib/code-text";
 
 const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
 const REST = new Set(["WEEKLY_HOLIDAY", "REST_DAY"]);
@@ -65,7 +66,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   const facts = (r: number, c: number): CellFacts => {
     const row = rows[r]!;
     const cell = row.cells[c];
-    return { key: keyAt(r, c), planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed(row.month_state) };
+    return { key: keyAt(r, c), planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed(row.month_state), offWork: Boolean(cell?.off_work) };
   };
   const selected = () => {
     const out: CellFacts[] = [];
@@ -305,7 +306,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
         const cell = r.cells[c];
         const marks = (cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`)).join(", ");
         const counts = toneCounts(cell?.marks ?? []);
-        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : cell?.recognised ? duration(cell.recognised) : "", marks, blocking: counts.blocking });
+        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : "", marks, blocking: counts.blocking });
       }}
       range={range}
       onRange={onRange}

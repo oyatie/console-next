@@ -125,6 +125,7 @@ export function MonthConsoleBottom({
       legendItems={[
         { key: "work", glyph: "·", text: t("attendance.dayKind.WORK") },
         { key: "rest", glyph: "—", text: t("attendance.dayKind.WEEKLY_HOLIDAY") },
+        { key: "annual", glyph: t("attendanceRecords.cell.ANNUAL_LEAVE"), text: t("attendanceRecords.offWork.ANNUAL_LEAVE") },
         { key: "blocking", glyph: GLYPH.danger, text: t("attendance.monthConsole.legend.blocking") },
         { key: "decision", glyph: GLYPH.warn, text: t("attendance.monthConsole.legend.decision") },
         { key: "info", glyph: GLYPH.info, text: t("attendance.monthConsole.legend.info") },

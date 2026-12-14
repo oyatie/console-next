@@ -171,6 +171,7 @@ export function DayConsoleRail({
                       entryId: r.day.entry?.id ?? null,
                       own: r.own,
                       closed: closed(r.month_state),
+                      offWork: Boolean(r.day.off_work),
                     })),
                     drafts,
                   );
