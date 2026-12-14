@@ -13,6 +13,12 @@ vi.mock("./use-preview", async importOriginal => {
   return { ...actual, usePreview: vi.fn(actual.usePreview) };
 });
 
+// Hours entry is released, so typed hours are sendable drafts.
+vi.mock("../../../lib/release-toggles", async importOriginal => ({
+  ...await importOriginal<typeof import("../../../lib/release-toggles")>(),
+  useReleaseToggle: (name: string) => name === "attendance-declared-hours",
+}));
+
 beforeAll(() => loadCatalog("ko"));
 
 function render(drafts: Drafts) {
@@ -63,13 +69,14 @@ function previewed(approves: number[]) {
 test("the dock says the save approves the typed overtime the server's preview counts for the saver", () => {
   previewed([120, 60]);
   const html = render({ "person|2026-10-06": { value: "8h+2", base: null }, "person|2026-10-07": { value: "8h+1", base: null } });
+  expect(html).toContain(t("attendanceRecords.save.commit", { count: 2 }));
   expect(html).toContain(t("attendance.hours.approves", { open: "3:00" }));
 });
 
 test("no approval line shows when the preview gives none, as for a person outside the saver's scope", () => {
   previewed([0]);
   const html = render({ "person|2026-10-06": { value: "8h+2", base: null } });
-  expect(html).toContain(t("attendanceRecords.evidence.label"));
+  expect(html).toContain(t("attendanceRecords.save.commit", { count: 1 }));
   expect(html).not.toContain(t("attendance.hours.approves", { open: "2:00" }).split("2:00")[0]);
 });
 
