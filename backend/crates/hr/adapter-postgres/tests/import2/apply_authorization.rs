@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::harness::{Importer, decisions, importer, table};
 use crate::mig_job::body;
 
-async fn directory_holder(i: &mut Importer) -> Uuid {
+pub(crate) async fn directory_holder(i: &mut Importer) -> Uuid {
     let role = Uuid::new_v4();
     let actor = *i.f.principal.user_id.as_uuid();
     let grantor = console_platform_test_support::seed_active_user(
