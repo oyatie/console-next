@@ -161,7 +161,7 @@ export function ApprovalViewerPage() {
         {d.route.length > 0 && <DocRailSection label={t("approvals.preview.route")}>
           <PaneHead title={t("approvals.preview.route")} />
           <DocRailBody>
-            <ChainStepper label={t("approvals.preview.route")} steps={approvalRouteSteps(d)} />
+            <ChainStepper label={t("approvals.preview.route")} steps={approvalRouteSteps(d, allowReturnBulkPrint)} />
           </DocRailBody>
         </DocRailSection>}
       </>}
@@ -213,9 +213,10 @@ export function ApprovalViewerPage() {
 }
 
 export function ApprovalDocumentView({ document: d }: { document: ApprovalDocument }) {
+  const delegates = useReleaseToggle("approvals-return-bulk-print");
   return <div className="form">
     {d.route.length > 0 && <Card title={t("approvals.preview.route")}>
-      <ChainStepper label={t("approvals.preview.route")} steps={approvalRouteSteps(d)} />
+      <ChainStepper label={t("approvals.preview.route")} steps={approvalRouteSteps(d, delegates)} />
     </Card>}
     <Card title={t("approvals.preview.facts")}>
       <ApprovalFactsContent document={d} />

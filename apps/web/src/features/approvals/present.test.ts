@@ -211,8 +211,10 @@ test("decisionRefusalText, approvalRouteSteps, and relatedApprovalLinks cover bu
     my_actions: { kind: "none" },
     viewer: { kind: "org_change", id: "oc-99" },
   };
-  const steps = approvalRouteSteps(doc);
+  const steps = approvalRouteSteps(doc, true);
   expect(steps[0]?.who).toContain(t("approvals.delegate.for", { name: "Choi" }));
+  // Delegate marks ship with the returns release: until then the route names the decider alone.
+  expect(approvalRouteSteps(doc, false)[0]?.who).toBe("Executive · Lee");
   expect(steps[0]?.meta).toBe(t("approvals.status.returned"));
 
   const links = relatedApprovalLinks(doc);

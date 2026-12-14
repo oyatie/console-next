@@ -103,9 +103,10 @@ export function proposalDiffs(d: Pick<ApprovalDocument, "title" | "proposal" | "
   });
 }
 
-export function approvalRouteSteps(d: ApprovalDocument) {
+/** `delegates`: whether to mark a step decided by a delegate, which ships with the returns release. */
+export function approvalRouteSteps(d: ApprovalDocument, delegates = false) {
   return d.route.map((step, index) => {
-    const delegateNote = step.acted_as_delegate_for?.name
+    const delegateNote = delegates && step.acted_as_delegate_for?.name
       ? t("approvals.delegate.for", { name: step.acted_as_delegate_for.name })
       : undefined;
     const who = [step.label, step.assignee, delegateNote].filter(Boolean).join(" · ");
