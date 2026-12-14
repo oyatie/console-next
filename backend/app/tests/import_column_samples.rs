@@ -137,7 +137,7 @@ async fn preview_masks_column_samples_and_never_stores_them(pool: PgPool) {
         samples,
         vec![
             json!(["Kim HTTP", "Lee HTTP"]),
-            json!(["010-••••-7777", null]),
+            json!(["••••", null]),
             json!(["••••", null]),
             json!(["••••••-•••••••", "see file"]),
             json!(["Night", "Day"]),
@@ -242,24 +242,7 @@ async fn column_samples_are_never_kept_or_replayed(pool: PgPool) {
                 .as_array()
                 .is_none_or(|columns| columns.iter().all(|c| c.get("samples").is_none()))
     }));
-    let tables: Vec<(String, String)> = sqlx::query_as(
-        "SELECT table_schema, table_name FROM information_schema.tables \
-         WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    for (schema, table) in tables {
-        let sql = format!(
-            "SELECT count(*) FROM \"{schema}\".\"{table}\" t WHERE t::text LIKE '%' || $1 || '%'"
-        );
-        let kept: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-            .bind(remark)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert_eq!(kept, 0, "{schema}.{table} keeps an unmapped column's text");
-    }
+    assert_kept_nowhere(&pool, remark).await;
 
     // The kept answer holds no samples, so a replay, served or refused as applied, shows none.
     let (status, replay) = preview(&app, &token, &key, &bytes).await;
@@ -270,5 +253,74 @@ async fn column_samples_are_never_kept_or_replayed(pool: PgPool) {
     assert!(
         !replay.contains(remark) && !replay.contains("\"samples\""),
         "a replay serves samples"
+    );
+}
+
+/// No base table holds `text` anywhere in a row.
+async fn assert_kept_nowhere(pool: &PgPool, text: &str) {
+    let tables: Vec<(String, String)> = sqlx::query_as(
+        "SELECT table_schema, table_name FROM information_schema.tables \
+         WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    for (schema, table) in tables {
+        let sql = format!(
+            "SELECT count(*) FROM \"{schema}\".\"{table}\" t WHERE t::text LIKE '%' || $1 || '%'"
+        );
+        let kept: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(text)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 0, "{schema}.{table} keeps the preview's cell text");
+    }
+}
+
+/// A sheet without a header it recognises offers its likely header rows, cells and all, in the
+/// response only: the stored command outcome, every table and a replay hold none of them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn header_candidates_are_never_kept_or_replayed(pool: PgPool) {
+    let cell = "Park Candidate";
+    let bytes = workbook(&[cell, "Night"], &[&["Choi Candidate", "Day"]]);
+    let (app, token, org) = tenant(&pool, "candidates").await;
+    let key = Uuid::new_v4().to_string();
+    let (status, first) = preview(&app, &token, &key, &bytes).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let shown: Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(shown["sheets"][0]["status"], "needs_mapping", "{first}");
+    assert!(
+        shown["sheets"][0]["header_candidates"]
+            .to_string()
+            .contains(cell),
+        "the operator sees the candidate rows: {first}"
+    );
+
+    let result: Value = sqlx::query_scalar(
+        "SELECT result FROM command_outcomes WHERE org_id = $1 AND command LIKE 'POST /api/v1/employees/import/preview%'",
+    )
+    .bind(org)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        result["sheets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|sheet| sheet.get("header_candidates").is_none()),
+        "{result}"
+    );
+    assert_kept_nowhere(&pool, cell).await;
+
+    let (status, replay) = preview(&app, &token, &key, &bytes).await;
+    assert!(
+        matches!(status, StatusCode::OK | StatusCode::CONFLICT),
+        "{status} {replay}"
+    );
+    assert!(
+        !replay.contains(cell) && !replay.contains("\"header_candidates\""),
+        "a replay serves header candidates"
     );
 }

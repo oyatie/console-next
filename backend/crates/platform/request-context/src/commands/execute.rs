@@ -120,8 +120,8 @@ pub(super) async fn run(
     with_operation(response, id)
 }
 
-/// The employee import preview's column samples are served once: the kept answer, and so a
-/// replay, holds none.
+/// The employee import preview's column samples and header candidates are served once: the
+/// kept answer, and so a replay, holds none.
 fn without_samples(preview: &mut Value) {
     let Some(preview) = preview.as_object_mut() else {
         return;
@@ -134,6 +134,7 @@ fn without_samples(preview: &mut Value) {
         .filter_map(Value::as_object_mut)
     {
         sheet.remove("sample_rows");
+        sheet.remove("header_candidates");
         let columns = sheet.get_mut("columns").and_then(Value::as_array_mut);
         for column in columns
             .into_iter()
