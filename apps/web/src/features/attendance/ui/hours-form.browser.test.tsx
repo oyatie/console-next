@@ -39,17 +39,13 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 // The server classifies 10h on a 8h day as 8h regular and 2h overtime, and its receipt says so.
 const buckets = { plain: 480, night: 0, overtime: 120, overtime_night: 0, holiday: 0, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 0 };
 const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 }, adjusted: [{ employee_id: PERSON, work_date: "2026-10-06", kind: "SPLIT", minutes: 120 }, { employee_id: PERSON, work_date: "2026-10-06", kind: "BREAK_ADDED", minutes: 60 }] };
-// An approver of the person holds attendance approval; anyone else's access loads without it.
-const access = (approves: boolean) => ({ is_ops: false, entries: approves ? [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] : [] });
-async function serve(refusal?: string, { approves = false, open = 0, employee = "approver" as string | null } = {}) {
+// The server's preview says what the save would approve in the saver's name: none when the saver may not approve for the person.
+async function serve(refusal?: string, { approves = 0, open = 0 } = {}) {
   const sent: { path: string; body: unknown }[] = [];
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
-  await page.route("**/api/v1/access/me", (route) => route.fulfill({ json: access(approves) }));
-  // The server approves in the saver's name only when the account is an employee other than the person.
-  await page.route("**/api/v1/users/me", (route) => route.fulfill({ json: { employee_id: employee } }));
   await page.route("**/api/v1/attendance/entries/preview", (route: Route) => route.fulfill({ json: {
-    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: refusal ? "REFUSED" : "OK", code: refusal, after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets }, recognition: { excess_open: open } } }],
+    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: refusal ? "REFUSED" : "OK", code: refusal, after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets }, recognition: { excess_open: open } }, ...(approves ? { approves_minutes: approves } : {}) }],
     ok: 1, unchanged: 0, refused: 0, conflicts: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 },
   } }));
   await page.route(/\/api\/v1\/attendance\/entries(\/[^/]+\/correct)?$/, (route: Route) => {
@@ -115,36 +111,22 @@ test("the server's refusal of the lines is the commit's reason", async () => {
 });
 
 test("an approver is told before saving that the save approves the overtime still open", async () => {
-  await serve(undefined, { approves: true, open: 120 });
+  await serve(undefined, { approves: 120, open: 120 });
   await openBrowserTestPage(page, url, amount());
   await amount().fill("10h");
   await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toBeVisible();
 });
 
-for (const [who, employee] of [["an account with no employee record", null], ["the person themselves", PERSON]] as const) {
-  test(`an approval grant held by ${who} is not told of an approval the save does not make`, async () => {
-    await serve(undefined, { approves: true, open: 120, employee });
-    const meRead = page.waitForResponse("**/api/v1/users/me");
-    await openBrowserTestPage(page, url, amount());
-    await meRead;
-    await amount().fill("10h");
-    await expect(page.getByText(t("attendance.hours.split"))).toBeVisible();
-    await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toHaveCount(0);
-  });
-}
-
-test("someone who may not approve for the person is not told of an approval the save does not make", async () => {
-  await serve(undefined, { approves: false, open: 120 });
-  const accessRead = page.waitForResponse("**/api/v1/access/me");
+test("someone the preview gives no approval for, such as a person outside their scope, is not told of one", async () => {
+  await serve(undefined, { approves: 0, open: 120 });
   await openBrowserTestPage(page, url, amount());
-  await accessRead;
   await amount().fill("10h");
   await expect(page.getByText(t("attendance.hours.split"))).toBeVisible();
   await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toHaveCount(0);
 });
 
 test("while a newer preview is on its way the totals and the approval line are marked pending and keep what they had", async () => {
-  await serve(undefined, { approves: true, open: 120 });
+  await serve(undefined, { approves: 120, open: 120 });
   let release!: () => void;
   const held = new Promise<void>((done) => { release = done; });
   let asks = 0;

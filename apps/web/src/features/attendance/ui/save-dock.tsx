@@ -17,6 +17,7 @@ import { conflictsOf, previewEntries, refusedOf, saveEntries, type CellInput, ty
 import { confirmationKey } from "../domain/confirmation";
 import { parseDraft } from "../domain/grammar";
 import { draftState, splitKey, type Drafts } from "../domain/grid";
+import { duration } from "../domain/minutes";
 import { dateText, entryText, monthText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { EvidenceField } from "./evidence-field";
@@ -109,7 +110,12 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   };
 
   const notice = <CommandError error={preview.error ?? (conflictsOf(run.error).length ? null : run.error)} own={refusalText} />;
-  const consequence = t("attendanceRecords.save.consequence", { month: monthText(month) });
+  // The save approves typed overtime in the saver's name where the server allows it: its preview says how much.
+  const approves = (p?.cells ?? []).reduce((n, c) => n + (c.approves_minutes ?? 0), 0);
+  const consequence = <>
+    <div>{t("attendanceRecords.save.consequence", { month: monthText(month) })}</div>
+    {approves > 0 && <div aria-busy={preview.pending || undefined} className={preview.pending ? "muted" : undefined}>{t("attendance.hours.approves", { open: duration(approves) })}</div>}
+  </>;
   const actions = !loading && (
     <>
       <Button onClick={onClose} disabled={run.isPending}>{t("attendance.close")}</Button>

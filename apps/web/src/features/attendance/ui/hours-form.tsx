@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { get } from "../../../lib/query";
-import { myAccessQuery } from "../../../reference/authz/api";
-import { accessRefusal } from "../../../reference/authz/domain/access";
 import { useLiveHold } from "../../../lib/live/hold";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -49,19 +45,14 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const cellInput = hours ? { employee_id: employeeId, work_date: date, value: "", hours, base_entry_id: entry?.id } : null;
   const preview = usePreview(cellInput ? [cellInput] : null, previewEntries);
   const cell = preview.data?.cells[0] ?? preview.stale?.cells[0];
-  const after = cell?.after as DayWithPlannedVsActual | undefined;
   // Each answer keeps the split it gave the lines it was asked about, so a pending preview never pairs its totals with newer lines.
   const [answered, setAnswered] = useState<{ to: unknown; classified?: { buckets: Buckets; split: number } }>({ to: undefined });
   if (preview.data && answered.to !== preview.data) {
     const buckets = (preview.data.cells[0]?.after as DayWithPlannedVsActual | undefined)?.planned_vs_actual?.buckets;
     setAnswered({ to: preview.data, classified: buckets && hours ? { buckets, split: totals(buckets).overtime - totals(hours).overtime } : undefined });
   }
-  // The server approves an approver's typed overtime as saved (as DeclaredOvertimeApproval would): say so before the commit.
-  // It approves in the saver's name, so only for an account that is an employee other than the person.
-  const access = useQuery(myAccessQuery);
-  const saver = useQuery(get("/api/v1/users/me")).data?.employee_id;
-  const approves = access.data !== undefined && accessRefusal(access.data, { domain: "attendance", level: "approve" }) === null && !!saver && saver !== employeeId;
-  const open = approves ? (after?.recognition.excess_open ?? 0) : 0;
+  // The save approves typed overtime in the saver's name where the server allows it: its preview says how much.
+  const open = cell?.approves_minutes ?? 0;
   const ev = evidenceOf(evidence);
   const run = useCommand({
     run: (_: void, key: string) =>
