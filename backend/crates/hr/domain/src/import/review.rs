@@ -292,17 +292,10 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
-        // A phone is stored with the employment profile, which needs an employment type;
-        // a person on file keeps theirs (changed on their card). Said per person, never blocking.
-        let unstored = match (row.has_phone, plan.outcome, &plan.new_person) {
-            (true, "insert", Some(p)) if p.employment_type.is_none() => Some("employment_type"),
-            (true, "update" | "unchanged", _) => Some("phone"),
-            _ => None,
-        };
-        if let Some(field) = unstored {
-            let fix =
-                resolution("cells", &plan.source_key, Vec::new()).filter(|_| field != "phone");
-            b.row(plan, "phone_unstored", false, Some(field), fix);
+        // A new person's phone is kept, typed or not; a person on file keeps theirs
+        // (changed on their card). Said per person, never blocking.
+        if row.has_phone && matches!(plan.outcome, "update" | "unchanged") {
+            b.row(plan, "phone_unstored", false, Some("phone"), None);
         }
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan

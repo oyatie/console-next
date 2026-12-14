@@ -49133,8 +49133,8 @@ components:
         phone_unstored_rows:
           type: integer
           minimum: 0
-          description: 'W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the
-            employment profile), or a person on file (their phone is changed on the personnel card).'
+          description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
+            card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'
     EmployeeImportForm:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -49701,7 +49701,7 @@ components:
             (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
-            phone_unstored (non-blocking) names a person whose phone is not stored for want of an employment type.
+            phone_unstored (non-blocking) names a person on file whose phone the import does not change.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
             certified legal entity of that name is set up; resolution company_map picks the one the label means),

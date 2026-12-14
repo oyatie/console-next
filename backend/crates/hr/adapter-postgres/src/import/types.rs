@@ -210,9 +210,8 @@ pub struct EmployeeImportDryRunSummary {
     pub employment_type_empty_rows: usize,
     /// W03: new people who come in unplaced, by reason (the apply button names it).
     pub unplaced: Unplaced,
-    /// W12: rows whose mobile phone is not stored (a new person with no
-    /// employment type; a person on file, whose phone is changed on the
-    /// personnel card).
+    /// W12: rows whose mobile phone is not stored: a person on file, whose
+    /// phone is changed on the personnel card (a new person's phone is kept).
     pub phone_unstored_rows: usize,
 }
 

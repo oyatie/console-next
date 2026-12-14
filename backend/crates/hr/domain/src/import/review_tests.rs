@@ -198,7 +198,7 @@ fn missing_hire_date_produces_non_blocking_review_finding() {
 }
 
 #[test]
-fn a_phone_that_cannot_be_stored_is_sent_back_for_that_person_in_words() {
+fn only_a_phone_on_file_is_sent_back_for_that_person_in_words() {
     let mut untyped = plan("new", "insert", None, None);
     untyped.new_person = Some(new_person(Some("E-1")));
     let mut typed = plan("typed", "insert", None, None);
@@ -236,16 +236,10 @@ fn a_phone_that_cannot_be_stored_is_sent_back_for_that_person_in_words() {
             )
         })
         .collect();
+    // A new person's phone is stored with or without an employment type; only a
+    // person on file keeps theirs.
     assert_eq!(
         sent,
-        [
-            (
-                "new#phone_unstored:employment_type",
-                false,
-                Some("employment_type"),
-                Some("cells")
-            ),
-            ("on_file#phone_unstored:phone", false, Some("phone"), None),
-        ]
+        [("on_file#phone_unstored:phone", false, Some("phone"), None)]
     );
 }

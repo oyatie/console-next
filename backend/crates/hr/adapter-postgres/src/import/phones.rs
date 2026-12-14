@@ -1,7 +1,8 @@
 //! W12: the mobile phone of import rows. Phone headers are restricted (never
 //! in a raw row), so the E.164 number is staged apart
-//! (`data_import_row_phones`) at the preview, moved to the employment profile
-//! by the settle and deleted with it; a run never applied loses them with its
+//! (`data_import_row_phones`) at the preview, moved by the settle to the
+//! employment profile (or, for a new person with no employment type, to their
+//! phone fact) and deleted with it; a run never applied loses them with its
 //! staged identities.
 
 use std::collections::{BTreeMap, BTreeSet};
