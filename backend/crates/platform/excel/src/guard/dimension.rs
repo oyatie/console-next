@@ -93,7 +93,9 @@ pub(super) fn check(xml: &[u8]) -> Result<(), &'static str> {
 pub(super) fn check_hidden_columns(xml: &[u8]) -> Result<Vec<u32>, &'static str> {
     #[cfg(test)]
     CHECKS.update(|count| count + 1);
-    let mut hidden = std::collections::BTreeSet::new();
+    // Ranges, merged once at the end: a column is never added once per `<col>` that covers it.
+    let mut ranges = Vec::new();
+    let mut cols = 0_u32;
     tags(xml, |name, attrs| {
         if name == b"sheetData" {
             return Ok(false);
@@ -104,6 +106,13 @@ pub(super) fn check_hidden_columns(xml: &[u8]) -> Result<Vec<u32>, &'static str>
                 .is_some_and(valid_dimension)
         {
             return Err(codes::CORRUPT);
+        }
+        if name == b"col" {
+            // A sheet has no more distinct column ranges than columns.
+            cols += 1;
+            if cols > MAX_COLUMNS {
+                return Err(codes::GRID_TOO_LARGE);
+            }
         }
         if name == b"col"
             && let Some(values) = attributes(attrs)
@@ -120,12 +129,18 @@ pub(super) fn check_hidden_columns(xml: &[u8]) -> Result<Vec<u32>, &'static str>
                 && (1..=MAX_COLUMNS).contains(&min)
                 && max >= min
             {
-                hidden.extend(min - 1..max.min(MAX_COLUMNS));
+                ranges.push((min - 1, max.min(MAX_COLUMNS)));
             }
         }
         Ok(true)
     })?;
-    Ok(hidden.into_iter().collect())
+    ranges.sort_unstable();
+    let (mut hidden, mut next) = (Vec::new(), 0);
+    for (start, end) in ranges {
+        hidden.extend(start.max(next)..end);
+        next = next.max(end);
+    }
+    Ok(hidden)
 }
 
 pub(super) fn tags(
