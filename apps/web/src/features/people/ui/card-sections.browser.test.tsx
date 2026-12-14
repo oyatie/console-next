@@ -19,7 +19,7 @@ let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 // What the server answers for this reader: read at each request, so a test sets it and opens the card.
-const reader = { manage: true, restricted: false, placed: false, exit: false };
+const reader = { manage: true, restricted: false, placed: false, exit: false, untyped: false };
 beforeAll(async () => {
   await loadCatalog("en");
   i18n.set("en");
@@ -38,7 +38,9 @@ beforeAll(async () => {
   await mockRoute(page, "get", "/api/v1/me/authz", () => ({ status: 200, json: { ...authz, capabilities: [...authz.capabilities, grant("documents"), ...(reader.manage ? [grant("employee_directory_manage")] : []), ...(reader.exit ? [grant("exit_case_report")] : [])] } }));
   await mockRoute(page, "get", "/api/v1/employees/{id}/records", () => ({ status: 200, json: { sections: reader.restricted ? [{ section: "DISABILITY" as const, enabled: true }] : [], items: [] } }));
   // A placed person is second of three in a unit, so the card can walk to the one before and after.
-  await mockRoute(page, "get", "/api/v1/employees/{id}", () => ({ status: 200, json: reader.placed ? { ...moveDetail, employee: { ...moveDetail.employee, org_unit_id: id(4013) } } : moveDetail }));
+  // An untyped person (a roster without employment types) has no profile: the phone kept on the person is served on its own.
+  await mockRoute(page, "get", "/api/v1/employees/{id}", () => ({ status: 200, json: reader.placed ? { ...moveDetail, employee: { ...moveDetail.employee, org_unit_id: id(4013) } }
+    : reader.untyped ? { ...moveDetail, employment: null, phone_e164: "010-••••-5678" } : moveDetail }));
   await mockRoute(page, "get", "/api/v1/employees/{id}/unit-position", { status: 200, json: { org_unit_id: id(4013), index: 2, total: 3, prev_id: id(4001), next_id: id(4002), pre_hire_count: 0 } });
 }, 120_000);
 afterAll(async () => { i18n.set("ko"); await browser?.close(); await server?.close(); });
@@ -48,7 +50,7 @@ const tab = (name: "card" | "ledger") => page.getByRole("navigation", { name: t(
 // A jump lands two frames after its key; a key that must do nothing is given that long, and more, to do it.
 const settle = () => page.evaluate(() => new Promise<void>(done => { let n = 6; const tick = () => (--n ? requestAnimationFrame(tick) : done()); tick(); }));
 async function open(as: Partial<typeof reader> = {}, look = "baseline") {
-  Object.assign(reader, { manage: true, restricted: false, placed: false, exit: false }, as);
+  Object.assign(reader, { manage: true, restricted: false, placed: false, exit: false, untyped: false }, as);
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}card-sections-test?person=${moveDetail.employee.id}&look=${look}`, page.getByRole("heading", { level: 1, name: moveDetail.employee.name }));
   await element(tab("card")).toHaveAttribute("aria-current", "page");
 }
@@ -336,3 +338,19 @@ test("console: the exit report's receipt waits for the card's re-reads, and noth
     await page.unroute(api, flow);
   }
 }, 90_000);
+
+test("a phone kept without an employment profile shows on the card and its quick edit sends the correction", async () => {
+  const sent: unknown[] = [];
+  await mockRoute(page, "patch", "/api/v1/employees/{id}", request => {
+    sent.push(request.postDataJSON());
+    return { status: 200, json: { employee_id: moveDetail.employee.id, updated_at: moveDetail.employee.updated_at, applied: ["phone"], review_required: false } };
+  });
+  await open({ untyped: true });
+  const field = t("empCard.f.phone");
+  await element(page.getByText("010-••••-5678", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("uiRecord.markOf", { field, mark: t("uiRecord.edit") }), exact: true }).click();
+  const box = page.getByRole("textbox", { name: field, exact: true });
+  await box.fill("010-1234-0002");
+  await box.press("Enter");
+  await element.poll(() => sent).toMatchObject([{ changes: { phone: "010-1234-0002" } }]);
+});

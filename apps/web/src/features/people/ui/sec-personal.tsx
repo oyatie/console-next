@@ -36,7 +36,8 @@ export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix:
   const sending = (k: string) => (quick.pending?.changes && k in quick.pending.changes ? String(quick.pending.changes[k as keyof typeof quick.pending.changes] ?? "") : undefined);
   const none = <Muted>{t("empCard.none")}</Muted>;
   const nameEn = p?.name_en;
-  const phone = (d.employment ?? d.pending_employment)?.phone_e164;
+  // No profile: the phone kept on the person (an import without an employment type).
+  const phone = (d.employment ?? d.pending_employment)?.phone_e164 ?? d.phone_e164;
   return (
     <RecordSection
       id="s1"
