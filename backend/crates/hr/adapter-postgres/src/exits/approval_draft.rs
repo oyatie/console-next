@@ -14,7 +14,7 @@ use crate::authz::authorize_hr_case;
 use crate::exits::payloads::build_exit_approval_payload;
 use crate::exits::queries::load_exit_case_by_id;
 use crate::exits::settlement::with_ordinary_wage_basis;
-use crate::exits::settlement_store::upsert_exit_settlement_package;
+use crate::exits::settlement_store::{inputs_fingerprint, upsert_exit_settlement_package};
 use crate::exits::store::load_exit_case_context;
 use crate::exits::types::{DraftEmployeeExitApprovalRequest, EmployeeExitCaseResponse};
 use crate::lifecycle::rules::lifecycle_refusal;
@@ -113,6 +113,25 @@ impl HrService {
                 None
             };
             let package_id = if let Some(package_id) = existing_ready_package_id {
+                // Figures computed before their contract, service dates or wage figures changed are
+                // computed again before they are filed, never filed as they stand.
+                let computed_from: Option<String> = sqlx::query_scalar(
+                    "SELECT statutory_basis ->> 'inputs_fingerprint' \
+                     FROM employee_exit_settlement_packages WHERE org_id = $1 AND id = $2",
+                )
+                .bind(org_uuid)
+                .bind(package_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+                let now = inputs_fingerprint(tx, org_uuid, &context, package_id).await?;
+                if computed_from.as_deref() != Some(now.as_str()) {
+                    return Err(HrError::from_kernel(
+                        KernelError::conflict(
+                            "the contract or wage figures changed after the settlement was computed; compute it again, then submit",
+                        )
+                        .with_code("settlement_inputs_changed"),
+                    ));
+                }
                 package_id
             } else {
                 upsert_exit_settlement_package(tx, org_uuid, case_id, body.settlement_input.clone())

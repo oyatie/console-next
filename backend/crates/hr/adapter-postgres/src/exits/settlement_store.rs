@@ -1,6 +1,7 @@
 //! The settlement package upsert (moved from `app/src/hr.rs`, R2-exits).
 
 use console_hr_application::contract::employee_terms_on;
+use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_payroll_domain::severance_window::completes_service_years;
@@ -11,8 +12,11 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::contract::ContractRows;
+use crate::digest::sha256_hex;
 use crate::exits::payloads::{build_insurance_loss_payload, exit_statutory_basis};
-use crate::exits::settlement::{build_settlement_calculation, with_ordinary_wage_basis};
+use crate::exits::settlement::{
+    build_settlement_calculation, canonical_json, with_ordinary_wage_basis,
+};
 use crate::exits::store::load_exit_case_context;
 use crate::exits::types::ExitSettlementInput;
 
@@ -177,6 +181,18 @@ pub async fn upsert_exit_settlement_package(
     .bind(statutory_daily_wage_milliwon)
     .fetch_one(tx.as_mut())
     .await?;
+    // Read back from the stored package, as submit reads it.
+    let fingerprint = inputs_fingerprint(tx, org_uuid, &context, package_id).await?;
+    sqlx::query(
+        "UPDATE employee_exit_settlement_packages \
+         SET statutory_basis = jsonb_set(statutory_basis, '{inputs_fingerprint}', to_jsonb($3::TEXT)) \
+         WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org_uuid)
+    .bind(package_id)
+    .bind(fingerprint)
+    .execute(tx.as_mut())
+    .await?;
 
     if package_status == "READY_FOR_APPROVAL" {
         sqlx::query(
@@ -197,4 +213,45 @@ pub async fn upsert_exit_settlement_package(
     }
 
     Ok(package_id)
+}
+
+/// What a package's figures were computed from, besides the statutory register: the service dates, the
+/// wage figures the package keeps, and the contract in force on the exit date when those figures make a
+/// daily wage from it. Read alike when the figures are computed and when they are filed, so a change to any
+/// of them in between is seen. Contract rows are append-only, so the row in force names its terms.
+/// # Errors
+/// A failed read, or a contract history that names no single contract on the exit date.
+pub async fn inputs_fingerprint(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    context: &ExitCaseContext,
+    package_id: Uuid,
+) -> Result<String, HrError> {
+    let wages: serde_json::Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object('start', average_wage_period_start, 'end', average_wage_period_end, \
+         'days', average_wage_calendar_days, 'total', average_wage_total_won, \
+         'ordinary', monthly_ordinary_wage_won) \
+         FROM employee_exit_settlement_packages WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org_uuid)
+    .bind(package_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    // Only an ordinary wage makes a daily wage from the contract's working day.
+    let contract = if wages["ordinary"].is_null() {
+        None
+    } else {
+        let exit = parse_yyyy_mm_dd(&context.effective_exit_date)?;
+        employee_terms_on(&ContractRows, tx, org_uuid, context.employee_id, exit)
+            .await?
+            .map(|row| row.id)
+    };
+    let inputs = json!({
+        "hire_date": context.hire_date,
+        "service_start_date": context.service_start_date,
+        "exit_date": context.effective_exit_date,
+        "contract_id": contract,
+        "wages": wages,
+    });
+    Ok(sha256_hex(canonical_json(&inputs).to_string().as_bytes()))
 }

@@ -2,9 +2,19 @@
 //! The ordinary daily wage behind the severance floor and notice pay comes from the contract's own schedule.
 use super::*;
 
-async fn contract(pool: &PgPool, w: &World, paid_minutes: Option<i32>) {
-    sqlx::query("INSERT INTO employee_contracts(org_id,employee_id,created_by,command_id,kind,start_date,wage_won,pay_unit,weekly_minutes,daily_minutes,scheduled_days_per_week,weekly_paid_minutes) VALUES($1,$2,$3,gen_random_uuid(),'OPEN_ENDED','2024-10-13',3000000,'MONTHLY',1920,480,4,$4)")
-        .bind(w.org).bind(w.in_a).bind(w.hr_one).bind(paid_minutes).execute(pool).await.unwrap();
+async fn contract(pool: &PgPool, w: &World, paid_minutes: Option<i32>) -> Uuid {
+    correction(pool, w, paid_minutes, None).await
+}
+
+/// A contract row, or a correction of one when it supersedes another.
+async fn correction(
+    pool: &PgPool,
+    w: &World,
+    paid_minutes: Option<i32>,
+    supersedes: Option<Uuid>,
+) -> Uuid {
+    sqlx::query_scalar("INSERT INTO employee_contracts(org_id,employee_id,created_by,command_id,kind,start_date,wage_won,pay_unit,weekly_minutes,daily_minutes,scheduled_days_per_week,weekly_paid_minutes,supersedes_id) VALUES($1,$2,$3,gen_random_uuid(),'OPEN_ENDED','2024-10-13',3000000,'MONTHLY',1920,480,4,$4,$5) RETURNING id")
+        .bind(w.org).bind(w.in_a).bind(w.hr_one).bind(paid_minutes).bind(supersedes).fetch_one(pool).await.unwrap()
 }
 
 async fn draft(w: &World, id: Uuid) -> Result<Value, HrError> {
@@ -73,4 +83,86 @@ async fn a_partial_schedule_or_an_ambiguous_history_refuses_the_settlement_witho
         // A second contract over the same dates makes the history ambiguous.
         contract(&pool, &w, Some(480)).await;
     }
+}
+
+/// Figures computed before the contract changed are not filed: submitting them is refused by name, with
+/// nothing written, until they are computed again from the contract now in force.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_contract_change_between_the_computed_figures_and_submit_refuses_the_submit(
+    pool: PgPool,
+) {
+    let (w, c) = prepared(&pool, "2024-10-13", "2026-10-13").await;
+    let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
+    w.hr.apply_due((time::OffsetDateTime::now_utc() + Duration::hours(9)).date())
+        .await
+        .unwrap();
+    let package = || {
+        sqlx::query_scalar::<_, Value>(
+            "SELECT to_jsonb(p) FROM employee_exit_settlement_packages p WHERE exit_case_id=$1",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+    };
+    let submit = || {
+        w.hr.draft_exit_approval(
+            w.hr(w.hr_one),
+            id,
+            serde_json::from_value(json!({"submit":true})).unwrap(),
+        )
+    };
+    let refused = async |what: &str| {
+        let before = package().await.unwrap();
+        let error = submit().await.unwrap_err();
+        assert_eq!(error.code, "settlement_inputs_changed", "{what}");
+        assert_eq!(error.status, http::StatusCode::CONFLICT, "{what}");
+        assert_eq!(package().await.unwrap(), before, "{what}");
+    };
+    // Computed on the assumed standard week, then the working day the note asks for is recorded.
+    assert_eq!(
+        draft(&w, id).await.unwrap()["daily_wage_basis"],
+        "STANDARD_WEEK_ASSUMED"
+    );
+    let first = contract(&pool, &w, Some(480)).await;
+    refused("a first working day").await;
+    // Computed again: 3,000,000 × 8 / 174.
+    assert_eq!(
+        draft(&w, id).await.unwrap()["ordinary_daily_wage_won"],
+        137_931
+    );
+    // A correction without the paid weekly hours: 1920 × 365 / 5040 = 139 hours.
+    correction(&pool, &w, Some(0), Some(first)).await;
+    refused("a correction").await;
+    assert_eq!(
+        draft(&w, id).await.unwrap()["ordinary_daily_wage_won"],
+        172_661
+    );
+    // Nothing changed since: the figures on screen are the ones filed.
+    let submitted = submit().await.unwrap();
+    assert_eq!(submitted.status, "SUBMITTED");
+    let filed = &submitted.settlement_package.unwrap().approval_payload;
+    assert_eq!(
+        filed["ordinary_wage_basis"]["ordinary_daily_wage_won"],
+        172_661
+    );
+}
+
+/// Figures computed while the exit was scheduled are filed once it applies: applying it changes none of
+/// what they were computed from.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn figures_computed_while_the_exit_was_scheduled_are_filed_once_it_applies(pool: PgPool) {
+    let exit = (time::OffsetDateTime::now_utc() + Duration::days(30)).date();
+    let (w, c) = prepared(&pool, "2024-10-13", &exit.to_string()).await;
+    let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
+    contract(&pool, &w, Some(480)).await;
+    assert_eq!(draft(&w, id).await.unwrap()["daily_wage_basis"], "CONTRACT");
+    w.hr.apply_due(exit.next_day().unwrap()).await.unwrap();
+    let submitted =
+        w.hr.draft_exit_approval(
+            w.hr(w.hr_one),
+            id,
+            serde_json::from_value(json!({"submit":true})).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(submitted.status, "SUBMITTED");
 }
