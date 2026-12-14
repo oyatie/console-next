@@ -32,8 +32,8 @@ use std::collections::BTreeMap;
 use super::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
     apply_cell_overrides, declares_not_issued, is_pre_hire_not_issued_candidate,
-    not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, row_has_rrn,
-    validate_row_id_precheck,
+    not_issued_key_counts, parse_employment_plan_date, parse_plan_date, resolve_new_person_id_type,
+    row_has_rrn, validate_row_id_precheck,
 };
 use super::plan_group;
 use super::plan_identity::{Identity, candidate, identify};
@@ -133,7 +133,7 @@ fn plan_row(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> PlannedRow {
-    let base = PlannedRow {
+    let mut base = PlannedRow {
         source_key: row.source_key.clone(),
         sheet: row.sheet.clone(),
         row: row.row,
@@ -152,6 +152,7 @@ fn plan_row(
         candidates: Vec::new(),
         exclusion_code: None,
         matched_by: None,
+        century_read: Vec::new(),
     };
     if let Some(excluded) = decisions.exclusions.get(&row.source_key) {
         return PlannedRow {
@@ -179,8 +180,18 @@ fn plan_row(
         ("birth_date", &row.birth_date),
     ]) {
         if let Some(raw) = raw {
-            match parse_plan_date(raw, field) {
-                Ok(date) => *slot = Some(date),
+            let read = if field == "birth_date" {
+                parse_plan_date(raw, field).map(|date| (date, false))
+            } else {
+                parse_employment_plan_date(raw, field, facts.today)
+            };
+            match read {
+                Ok((date, century_read)) => {
+                    *slot = Some(date);
+                    if century_read {
+                        base.century_read.push(field);
+                    }
+                }
                 Err((code, f)) => return refused(base, code, f),
             }
         }

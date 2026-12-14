@@ -228,6 +228,11 @@ pub struct PlannedRow {
     /// `alias`, `rrn`, `pick`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matched_by: Option<&'static str>,
+    /// The date fields whose two-digit year was read in the nearest past
+    /// century; the review asks the operator to check each (the date read is
+    /// on `new_person`).
+    #[serde(skip)]
+    pub century_read: Vec<&'static str>,
 }
 
 impl PlannedRow {
