@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json";
-import { parseDraft, parseEntry, recordedMinutes, suggestFix } from "./grammar";
+import { lowersShown, parseDraft, parseEntry, recordedMinutes, suggestFix } from "./grammar";
 
 // The one table both parsers run (backend records/grammar_tests.rs reads the same file): a draft and the save must agree.
 type Case = { raw: string; expect: string; long?: number; confirmed?: boolean; overnight?: boolean; as_is?: boolean; off?: string };
@@ -73,6 +73,18 @@ test("recorded minutes of a draft", () => {
   expect(hours.ok && recordedMinutes(hours.entry)).toBe(570);
   const out = parseEntry("-18");
   expect(out.ok && recordedMinutes(out.entry)).toBe(0);
+});
+
+test("a correction lowers the day only against what the day shows, the filled break counted on both sides", () => {
+  const nineToSix = [{ start: 540, end: 1080 }];
+  const value = (raw: string) => { const p = parseEntry(raw); if (!p.ok) throw new Error(raw); return p.entry; };
+  // 9-18 with a filled hour shows 8h: 9-17 with no break filled is the same day, with an hour filled it is less.
+  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-17"))).toBe(false);
+  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-17"), 60)).toBe(true);
+  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-18"), 60)).toBe(false);
+  // Once the day has a schedule the day read carries no filled break, and the clock times count whole.
+  expect(lowersShown({ kind: "TIMES", segments: nineToSix }, value("9-17"))).toBe(true);
+  expect(lowersShown({ kind: "DECLARED", segments: [] }, value("9-10"))).toBe(false);
 });
 
 test("every minute round-trips and acknowledgement changes only the threshold guard", () => {

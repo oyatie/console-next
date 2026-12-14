@@ -11,7 +11,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { correctEntry, previewEntries, voidEntry, type Entry } from "../api";
-import { parseDraft, recordedMinutes } from "../domain/grammar";
+import { lowersShown, parseDraft } from "../domain/grammar";
 import { dateText, entryText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { usePreview } from "./use-preview";
@@ -46,9 +46,9 @@ export function EntryForm({ mode, entry, employeeId, name, date, planKind, varia
   const parsed = value.trim() ? parseDraft(value, cell?.long_span_minutes, confirmed, { kind: planKind, hours: declaredHours }) : null;
   const unconfirmed = cell?.long_span_minutes === undefined ? null : parseDraft(value, cell.long_span_minutes, false, { kind: planKind, hours: declaredHours });
   const needsConfirmation = unconfirmed && !unconfirmed.ok && unconfirmed.code === "span_too_long";
-  const before = entryText(entry.kind, entry.segments, entry.declared);
+  const before = entryText(entry.kind, entry.segments, entry.declared, entry.break_minutes);
   const ev = evidenceOf(evidence);
-  const lowers = parsed?.ok && entry.kind === "TIMES" && recordedMinutes(parsed.entry) < entry.segments.reduce((n, w) => n + w.end - w.start, 0);
+  const lowers = parsed?.ok && lowersShown(entry, parsed.entry, cell?.after?.entry?.break_minutes);
   const run = useCommand({
     run: (_: void, key: string) =>
       mode === "correct" ? correctEntry(entry.id, { value: value.trim(), long_span_confirmed: confirmed || undefined, reason: reason.trim(), evidence: ev! }, key) : voidEntry(entry.id, { reason: reason.trim(), evidence: ev! }, key),

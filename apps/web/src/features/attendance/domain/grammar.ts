@@ -341,6 +341,13 @@ export const recordedMinutes = (e: Entry) =>
   e.kind === "TIMES" ? e.spans.reduce((n, w) => n + w.end - w.start, 0) : e.kind === "DECLARED" ? (e.work ?? 0) + e.overtime : 0;
 
 /**
+ * Whether a corrected value records less than a saved clock-time entry shows on its day. Both sides count less the break a
+ * save fills in: the day read carries the saved one only while the day has no schedule, the preview the one the save adds.
+ */
+export const lowersShown = (before: { kind: string; segments: readonly Window[]; break_minutes?: number }, after: Entry, afterBreak = 0) =>
+  before.kind === "TIMES" && recordedMinutes(after) - afterBreak < before.segments.reduce((n, w) => n + w.end - w.start, 0) - (before.break_minutes ?? 0);
+
+/**
  * A likely intended value for a refused one, offered as one fix chip (7:48-5:10 → 7:48-17:10, 22-07 → 22-07+): an afternoon
  * end typed in 12-hour form, a letter O typed for a zero, or a missing next-day +. Null when nothing plausible exists.
  */
