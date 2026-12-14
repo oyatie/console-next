@@ -20,6 +20,16 @@ test("two lane files cannot silently overwrite the same pin", () => {
   expect(() => mergeRegistry({}, {}, [["one", { baseline: { a: "1" } }]])).toThrow(/invalid baseline/);
 });
 
+test("a lane cites the approved board behind a raised pin under the same ownership and shape checks", () => {
+  expect(mergeRegistry({}, {}, []).boards).toEqual({});
+  const { boards } = mergeRegistry({}, {}, [["one", { boards: { a: "d-t-attendance-close" } }], ["two", { baseline: { a: 1 }, boards: { b: "d-home" } }]]);
+  expect(boards).toEqual({ a: "d-t-attendance-close", b: "d-home" });
+  expect(() => mergeRegistry({}, {}, [["one", { boards: { a: "d-x" } }], ["two", { boards: { a: "d-y" } }]])).toThrow(/overlapping registry entry boards:a/);
+  for (const value of [[], "d-x", 1]) expect(() => mergeRegistry({}, {}, [["one", { boards: value }]])).toThrow(/invalid boards/);
+  for (const value of ["", 1, null, ["d-x"], {}]) expect(() => mergeRegistry({}, {}, [["one", { boards: { a: value } }]])).toThrow(/invalid board a/);
+  expect(() => mergeRegistry({}, {}, [["one", { board: { a: "d-x" } }]])).toThrow(/invalid registry/);
+});
+
 test("attendance paste preview owns its refusal budget without raising either parent pin", () => {
   const { baseline, newScreens } = readRegistry();
   const sheet = "apps/web/src/features/attendance/ui/paste-preview.tsx#PastePreviewSheet";
