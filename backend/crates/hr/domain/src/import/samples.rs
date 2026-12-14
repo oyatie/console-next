@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A column's first values as the column editor shows them, in the preview
-//! response only (never stored). A value shaped like a registration number, a
-//! mobile number, an email or a long run of digits is masked in any column, and
-//! so is every restricted, birth-date, address, email or account column, by its
-//! target or by what its header implies; other text is shown as typed, cut short.
+//! response only (never stored). Each cell is read in its NFKC form. A value
+//! shaped like a registration, phone, account or passport number, or holding an
+//! at sign, is masked in any column, and so is every phone, restricted,
+//! birth-date, address, email or account column, by its target or by what its
+//! header implies; a value its mapped target reads as its own format, and other
+//! text, is shown as typed, cut short.
 
 use std::sync::LazyLock;
 
+use unicode_normalization::UnicodeNormalization;
+
+use super::cells::parse_import_date;
 use super::classification::{
-    employee_import_field_for_header, is_dropped_employee_import_header, is_location_header,
-    is_restricted_employee_import_header,
+    employee_import_field_for_header, employee_import_field_for_target,
+    is_dropped_employee_import_header, is_location_header, is_restricted_employee_import_header,
 };
+use super::fields::ValueType;
 use super::roster_cells::import_phone;
 use super::rrn::is_rrn_value;
-use crate::profile::mask::{self, RevealField};
+use crate::profile::mask;
 
 /// Data rows below the header a column's samples are read from.
 pub const SAMPLE_ROWS: usize = 3;
@@ -37,37 +43,93 @@ static HEADERS: LazyLock<SampleHeaders> = LazyLock::new(|| {
     ))
     .expect("embedded import header rules must hold the sample header words")
 });
-/// Digits in one run of digits and phone separators that make it a phone, account or card
-/// number (the shortest landline has 9; a date has 8).
+/// Digits in one run of digits and separators that make it a phone, account, card or
+/// registration number (the shortest landline has 9; a date has 8).
 const NUMBER_DIGITS: usize = 9;
+/// Digits of a registration number, its masked digits counted.
+const RRN_DIGITS: usize = 13;
 
-/// An email address, or a run of [`NUMBER_DIGITS`] or more digits written with only phone
-/// separators between them, anywhere in the text.
-fn personal_shape(text: &str) -> bool {
-    let email = text.split_whitespace().any(|word| {
-        word.split_once('@')
-            .is_some_and(|(user, host)| !user.is_empty() && host.contains('.'))
-    });
-    let mut run = 0;
-    email
-        || text.chars().any(|c| {
-            if c.is_ascii_digit() {
-                run += 1;
-            } else if !" -.()+".contains(c) {
-                run = 0;
-            }
-            run >= NUMBER_DIGITS
-        })
+/// The most digits in one run of the text: digits and mask characters, with only separators
+/// between them.
+fn longest_run(text: &str) -> usize {
+    let (mut run, mut longest) = (0, 0);
+    for c in text.chars() {
+        if c.is_ascii_digit() || "*\u{2022}\u{25cf}".contains(c) {
+            run += 1;
+            longest = longest.max(run);
+        } else if !" -.()+/_~".contains(c) {
+            run = 0;
+        }
+    }
+    longest
+}
+
+/// One or two letters then seven to nine digits, as a word of its own (a passport number).
+fn passport_shaped(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    (0..chars.len()).any(|at| {
+        let letters = chars[at..]
+            .iter()
+            .take_while(|c| c.is_ascii_alphabetic())
+            .count();
+        let digits = chars[at + letters..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+        (at == 0 || !chars[at - 1].is_alphanumeric())
+            && (1..=2).contains(&letters)
+            && (7..=9).contains(&digits)
+            && chars
+                .get(at + letters + digits)
+                .is_none_or(|c| !c.is_alphanumeric())
+    })
+}
+
+/// A value its mapped target reads as its own: an employee number that is no registration
+/// or phone number, a business registration number written 3-2-5, a date (with a time) of a dated
+/// field other than the birth date.
+fn own_format(target: Option<&str>, text: &str) -> bool {
+    match target {
+        Some("employee_number") => {
+            !is_rrn_value(text)
+                && longest_run(text) < RRN_DIGITS
+                // A bare number reads as a landline that lost its 0; only a mobile or a number
+                // written as a phone counts as one here.
+                && !import_phone(text).is_some_and(|e164| {
+                    e164.starts_with("+8210") || text.starts_with(['0', '+'])
+                })
+                && !text.contains('@')
+        }
+        Some("company_brn") => {
+            let parts: Vec<&str> = text.split('-').collect();
+            parts.iter().map(|part| part.len()).eq([3, 2, 5])
+                && parts
+                    .iter()
+                    .all(|part| part.bytes().all(|b| b.is_ascii_digit()))
+        }
+        Some("birth_date") | None => false,
+        Some(target) => {
+            employee_import_field_for_target(target)
+                .is_some_and(|field| field.value_type == ValueType::Date)
+                && {
+                    let (date, time) = text.split_once([' ', 'T']).unwrap_or((text, ""));
+                    parse_import_date(date).is_some()
+                        && time.trim().chars().all(|c| c.is_ascii_digit() || c == ':')
+                }
+        }
+    }
 }
 
 /// One cell as a sample, `None` when it is empty.
 #[must_use]
 pub fn sample_text(label: &str, target: Option<&str>, text: &str) -> Option<String> {
-    let text = text.trim();
-    if text.is_empty() {
+    let typed = text.trim();
+    if typed.is_empty() {
         return None;
     }
-    let mobile = import_phone(text).filter(|e164| e164.starts_with("+8210"));
+    // Checked in its NFKC form, so full-width digits, separators and at signs fold.
+    let folded: String = typed.nfkc().collect();
+    let text = folded.as_str();
     // A column mapped to nothing, or to another field, keeps the masking its header implies.
     let implied = employee_import_field_for_header(label).map(|field| field.target);
     let is = |field: &str| target == Some(field) || implied == Some(field);
@@ -75,24 +137,32 @@ pub fn sample_text(label: &str, target: Option<&str>, text: &str) -> Option<Stri
     let header_says = |words: &[String]| words.iter().any(|word| lower.contains(word.as_str()));
     Some(if is("rrn") || is_rrn_value(text) {
         mask::rrn()
-    } else if is("phone") || mobile.is_some() {
-        RevealField::Phone.masked(mobile.as_deref().unwrap_or(text))
+    } else if own_format(target, text) {
+        shown(typed)
     } else if is("birth_date") || header_says(&HEADERS.sample_birth_fragments) {
         mask::birth().to_owned()
-    } else if is("worksite_address")
+    } else if is("phone")
+        || is("worksite_address")
         || is_dropped_employee_import_header(label)
         || is_restricted_employee_import_header(label)
         || is_location_header(label)
         || header_says(&HEADERS.sample_hidden_fragments)
-        || personal_shape(text)
+        || longest_run(text) >= NUMBER_DIGITS
+        || passport_shaped(text)
+        || text.contains('@')
     {
         HIDDEN.to_owned()
     } else {
-        match text.char_indices().nth(SAMPLE_CHARS) {
-            Some((at, _)) => format!("{}…", &text[..at]),
-            None => text.to_owned(),
-        }
+        shown(typed)
     })
+}
+
+/// The text as typed, cut at [`SAMPLE_CHARS`].
+fn shown(text: &str) -> String {
+    match text.char_indices().nth(SAMPLE_CHARS) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -124,8 +194,95 @@ mod tests {
             Some("••••••-•••••••")
         );
         assert_eq!(
-            sample_text("Note", None, &"x".repeat(41)),
-            Some(format!("{}…", "x".repeat(40)))
+            sample_text("Note", None, &"y".repeat(41)),
+            Some(format!("{}…", "y".repeat(40)))
+        );
+    }
+
+    #[test]
+    fn folded_split_masked_passport_and_email_shapes_are_hidden_in_any_column() {
+        let hidden = Some("••••");
+        for text in [
+            // Full-width digits, separators and at sign fold to their plain forms first.
+            "\u{ff10}\u{ff12}\u{ff0d}\u{ff10}\u{ff10}\u{ff10}\u{ff0d}\u{ff10}\u{ff10}\u{ff10}\u{ff10}",
+            "kim\u{ff20}example.test",
+            // A registration number split by a slash, an underscore or a tilde, or part-masked.
+            "000000/0000000",
+            "000000_0000000",
+            "000000~0000000",
+            "000000-0******",
+            // A passport number: one or two letters, then seven to nine digits.
+            "M00000000",
+            "AB0000000",
+            "Passport M00000000 on file",
+            // Any at sign: spaces around it, or a host without a dot.
+            "kim @ example.test",
+            "kim@localhost",
+            // A phone, mapped or not, is hidden whole.
+            "010-1234-5678",
+        ] {
+            assert_eq!(sample_text("Note", None, text).as_deref(), hidden, "{text}");
+        }
+        assert_eq!(
+            sample_text("Contact", Some("phone"), "010-1234-5678").as_deref(),
+            hidden
+        );
+        for label in ["Addr", "Residence"] {
+            assert_eq!(
+                sample_text(label, None, "Synthetic text").as_deref(),
+                hidden,
+                "{label}"
+            );
+        }
+        for label in HEADERS.sample_birth_fragments.iter().map(String::as_str) {
+            assert_eq!(
+                sample_text(label, None, "1990-01-01").as_deref(),
+                Some("••••-••-••"),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_in_its_mapped_targets_own_format_is_shown() {
+        for (target, text) in [
+            ("employee_number", "2024000123"),
+            ("employee_number", "M00000000"),
+            ("company_brn", "000-00-00000"),
+            ("hire_date", "2024-03-04 09:30"),
+            ("hire_date", "2024-03-04 09:30:00"),
+        ] {
+            assert_eq!(
+                sample_text("Column", Some(target), text).as_deref(),
+                Some(text),
+                "{target} {text}"
+            );
+        }
+        // A registration or phone number in the employee number column stays masked.
+        assert_eq!(
+            sample_text("Column", Some("employee_number"), "010-1234-5678").as_deref(),
+            Some("••••")
+        );
+        assert_eq!(
+            sample_text("Column", Some("employee_number"), "1012345678").as_deref(),
+            Some("••••")
+        );
+        assert_eq!(
+            sample_text("Column", Some("employee_number"), "000000-0******").as_deref(),
+            Some("••••")
+        );
+        assert_ne!(
+            sample_text("Column", Some("employee_number"), "101013456789").as_deref(),
+            Some("101013456789")
+        );
+        // Not in the target's format: the shape check still applies.
+        assert_eq!(
+            sample_text("Column", Some("company_brn"), "000-000000-00000").as_deref(),
+            Some("••••")
+        );
+        assert_eq!(
+            sample_text("Column", Some("birth_date"), "1990-01-01 09:30").as_deref(),
+            Some("••••-••-••")
         );
     }
 
@@ -179,6 +336,7 @@ mod tests {
             "1,000,000",
             "E-0001",
             "Night shift",
+            "Max 2024-03-04",
         ] {
             assert_eq!(
                 sample_text("Joined", None, text).as_deref(),

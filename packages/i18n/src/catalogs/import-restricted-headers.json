@@ -97,15 +97,20 @@
     "site"
   ],
   "sampleHiddenFragments": [
-    "address",
+    "addr",
+    "residence",
     "email",
     "e-mail",
     "account",
     "bank",
-    "메일"
+    "메일",
+    "거주지",
+    "본적"
   ],
   "sampleBirthFragments": [
     "birth",
-    "dob"
+    "dob",
+    "생일",
+    "출생일"
   ]
 }
