@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Screen-only copy loads with the locale catalog, after sign-in.
 export const enCommon = {
-  "common.failed.code.contract_schedule_incomplete": "The contract in force on the exit date records its working schedule only in part. Record its daily hours, working days per week and paid weekly hours, then calculate again.",
+  "common.failed.code.contract_schedule_incomplete": "The contract records only part of its working day. Record its daily hours, working days a week and paid weekly holiday hours together, then try again.",
   "common.failed.code.contract_terms_ambiguous": "More than one contract covers the exit date. Correct the contract history, then calculate again.",
   "common.failed.code.contract_terms_date_lost": "A replacement contract in the history moves its effective date earlier than the contract it replaces. Correct the contract history, then calculate again.",
-  "common.failed.code.contract_schedule_invalid": "The contract's working schedule does not fit in a week. Correct its daily hours, working days per week and paid weekly hours, then try again.",
+  "common.failed.code.contract_schedule_invalid": "The contract's working day does not fit its week, or its paid weekly holiday is more than one day. Correct its daily hours, working days a week and paid weekly holiday hours, then try again.",
   "common.failed.code.membership_changed": "The pay group changed. Select the employee again to confirm the new assignment.",
   "common.failed.code.pay_group_membership_frozen": "This change overlaps a frozen payroll period or a closed run. Select another effective date.",
   "common.failed.code.pay_group_roster_ambiguous": "This legal entity has more than one pay group, so who belongs to each group is not known yet.",

@@ -65,15 +65,24 @@ export const LABOUR: readonly ContractKind[] = ["OPEN_ENDED", "FIXED_TERM", "PAR
 export const CONTRACT_KINDS: readonly ContractKind[] = [...LABOUR, "DISPATCH_OUTSOURCING", "EXECUTIVE_MANDATE", "FREELANCE_SERVICE"];
 export const PAY_UNITS: readonly PayUnit[] = ["MONTHLY", "HOURLY", "DAILY", "ANNUAL"];
 
-/** A contract as typed: dates `YYYY-MM-DD` or "", wage digits, weekly hours as typed (e.g. "40", "37.5"). */
-export type ContractDraft = { kind: ContractKind | null; start: string; end: string; wage: string; unit: PayUnit | null; hours: string };
-export type ContractIssue = "required" | "endBeforeStart" | "wagePositive" | "hoursRange";
+/**
+ * A contract as typed: dates `YYYY-MM-DD` or "", wage digits, weekly and daily hours as typed (e.g. "40", "37.5"),
+ * working days a week, and the paid weekly holiday in hours.
+ */
+export type ContractDraft = { kind: ContractKind | null; start: string; end: string; wage: string; unit: PayUnit | null; hours: string; daily: string; days: string; paid: string };
+export type ContractIssue = "required" | "endBeforeStart" | "wagePositive" | "hoursRange" | "scheduleWhole" | "dailyRange" | "daysRange" | "paidRange" | "weekFit" | "paidAboveDaily";
 
-/** Weekly hours as minutes, or null when not a number of hours in a week (0 < h ≤ 168). */
-export const weeklyMinutes = (hours: string): number | null => {
+/** Hours as typed to whole minutes, or null when blank or outside (0, max], or [0, max] when none is a value. */
+const minutesOf = (hours: string, max: number, zero = false): number | null => {
   const h = Number(hours);
-  return hours.trim() !== "" && Number.isFinite(h) && h > 0 && h <= 168 ? Math.round(h * 60) : null;
+  return hours.trim() !== "" && Number.isFinite(h) && (zero ? h >= 0 : h > 0) && h <= max ? Math.round(h * 60) : null;
 };
+/** Weekly hours as minutes, or null when not a number of hours in a week (0 < h ≤ 168). */
+export const weeklyMinutes = (hours: string) => minutesOf(hours, 168);
+export const dailyMinutes = (hours: string) => minutesOf(hours, 24);
+/** The paid weekly holiday: 0 when the contract has none. */
+export const paidMinutes = (hours: string) => minutesOf(hours, 24, true);
+export const workDays = (days: string) => (/^[1-7]$/.test(days.trim()) ? Number(days) : null);
 
 /** What stops a contract from being recorded, per field; an empty object records. */
 export function contractIssues(d: ContractDraft): Partial<Record<keyof ContractDraft, ContractIssue>> {
@@ -88,6 +97,18 @@ export function contractIssues(d: ContractDraft): Partial<Record<keyof ContractD
   if (!d.unit) out.unit = "required";
   if (labour && d.hours.trim() === "") out.hours = "required";
   else if (d.hours.trim() !== "" && weeklyMinutes(d.hours) === null) out.hours = "hoursRange";
+  // The working day is recorded whole or not at all, with the weekly hours, and must fit its week (the server's rule).
+  const day = { daily: dailyMinutes, days: workDays, paid: paidMinutes } as const;
+  const range = { daily: "dailyRange", days: "daysRange", paid: "paidRange" } as const;
+  const keys = ["daily", "days", "paid"] as const;
+  if (keys.some((k) => d[k].trim() !== "")) {
+    for (const k of keys) if (d[k].trim() === "") out[k] = "scheduleWhole";
+    else if (day[k](d[k]) === null) out[k] = range[k];
+    if (d.hours.trim() === "") out.hours = "required";
+    const [week, daily, days, paid] = [weeklyMinutes(d.hours), dailyMinutes(d.daily), workDays(d.days), paidMinutes(d.paid)];
+    if (week !== null && daily !== null && days !== null && !(daily <= week && week <= daily * days)) out.hours = "weekFit";
+    if (daily !== null && paid !== null && paid > daily) out.paid = "paidAboveDaily";
+  }
   return out;
 }
 
@@ -102,4 +123,7 @@ export const draftOf = (c: Contract): ContractDraft => ({
   wage: String(c.wage_won),
   unit: c.pay_unit,
   hours: c.weekly_minutes == null ? "" : String(c.weekly_minutes / 60),
+  daily: c.daily_minutes == null ? "" : String(c.daily_minutes / 60),
+  days: c.scheduled_days_per_week == null ? "" : String(c.scheduled_days_per_week),
+  paid: c.weekly_paid_minutes == null ? "" : String(c.weekly_paid_minutes / 60),
 });

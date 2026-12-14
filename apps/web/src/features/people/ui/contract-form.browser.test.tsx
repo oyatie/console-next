@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { createServer, type ViteDevServer } from "vite";
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+type Labels = Record<"daily" | "days" | "paid" | "save" | "whole", string>;
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+beforeAll(async () => {
+  server = await createServer({ configFile: false, cacheDir: ".cache/contract-form-test", logLevel: "error",
+    optimizeDeps: browserTestOptimizeDeps,
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
+    plugins: [{ name: "contract-form-test", resolveId: id => id === "/contract-form-test.js" ? "\0contract-form-test" : undefined,
+      load: id => id === "\0contract-form-test" ? `
+        import {createElement} from 'react'; import {createRoot} from 'react-dom/client';
+        import {loadCatalog, t} from '@console/i18n';
+        import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+        import {configure} from '@console/api';
+        import {ContractForm} from '/apps/web/src/features/people/ui/contract-form.tsx';
+        import '/apps/web/src/app.css';
+        await loadCatalog('ko'); configure({baseUrl:location.origin});
+        const root=createRoot(document.getElementById('root'));
+        const base={id:'c-1',kind:'OPEN_ENDED',start_date:'2026-01-02',end_date:null,wage_won:3000000,pay_unit:'MONTHLY',
+          weekly_minutes:1920,supersedes_id:null,superseded_by:null,in_force:true,created_at:'2026-01-02T00:00:00Z'};
+        window.correct=(schedule)=>{
+          root.render(createElement(QueryClientProvider,{client:new QueryClient()},createElement(ContractForm,{
+            key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, onClose:()=>{}, onCorrect:()=>{}})));
+          return {daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
+            save:t('facts.contract.saveCorrection'),whole:t('facts.contract.error.scheduleWhole')};
+        };
+      ` : undefined,
+      configureServer: vite => { vite.middlewares.use((req, res, next) => {
+        if (req.url !== "/contract-form-test") return next();
+        res.setHeader("Content-Type", "text/html"); res.end('<div id="root"></div><script type="module" src="/contract-form-test.js"></script>');
+      }); },
+    }],
+  });
+  await server.listen(); browser = await chromium.launch(); page = await browser.newPage();
+  await page.goto(`${server.resolvedUrls!.local[0]}contract-form-test`);
+  await page.waitForFunction(() => "correct" in window);
+}, 60_000);
+afterAll(async () => { await browser?.close(); await server?.close(); });
+
+const correct = (schedule: object) =>
+  page.evaluate((s) => (window as unknown as { correct: (s: object) => Labels }).correct(s), schedule);
+
+test("a correction records the contract's working day in minutes, and a part of one is held at the field", async () => {
+  const l = await correct({});
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/employees/e-1/contracts", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: {} }); });
+  await page.getByLabel(l.daily, { exact: false }).fill("8");
+  await page.getByRole("button", { name: l.save }).click();
+  expect(await page.getByText(l.whole, { exact: true }).count()).toBe(2);
+  expect(sent).toEqual([]);
+  await page.getByLabel(l.days, { exact: false }).fill("4");
+  await page.getByLabel(l.paid, { exact: false }).fill("6.4");
+  const request = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/contracts"));
+  await page.getByRole("button", { name: l.save }).click();
+  expect((await request).postDataJSON()).toMatchObject({ weekly_minutes: 1920, daily_minutes: 480, scheduled_days_per_week: 4, weekly_paid_minutes: 384, supersedes_id: "c-1" });
+});
+
+test("a correction starts from the recorded working day", async () => {
+  const l = await correct({ daily_minutes: 360, scheduled_days_per_week: 5, weekly_paid_minutes: 0, weekly_minutes: 1800 });
+  expect(await page.getByLabel(l.daily, { exact: false }).inputValue()).toBe("6");
+  expect(await page.getByLabel(l.days, { exact: false }).inputValue()).toBe("5");
+  expect(await page.getByLabel(l.paid, { exact: false }).inputValue()).toBe("0");
+});

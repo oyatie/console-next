@@ -45338,6 +45338,9 @@ export interface operations {
                             /** @enum {string} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                             weekly_minutes: number | null;
+                            daily_minutes?: number | null;
+                            scheduled_days_per_week?: number | null;
+                            weekly_paid_minutes?: number | null;
                             /** Format: uuid */
                             supersedes_id: string | null;
                             /** Format: uuid */
@@ -45379,6 +45382,12 @@ export interface operations {
                     /** @enum {string} */
                     pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                     weekly_minutes?: number | null;
+                    /** @description Contractual working minutes in a day. The working day (daily_minutes, scheduled_days_per_week, weekly_paid_minutes) is recorded all together, with weekly_minutes, or not at all (422 contract_schedule_incomplete). It must fit its week, daily_minutes at most weekly_minutes at most daily_minutes times scheduled_days_per_week, and weekly_paid_minutes at most daily_minutes (422 contract_schedule_invalid). A correction that omits all three keeps the corrected row's working day. The settlement derives the ordinary daily wage from it. */
+                    daily_minutes?: number | null;
+                    /** @description Contractual working days in a week. */
+                    scheduled_days_per_week?: number | null;
+                    /** @description Paid weekly holiday minutes (the paid day off a week), 0 when none. */
+                    weekly_paid_minutes?: number | null;
                     supersedes_id?: components["schemas"]["Uuid"] | null;
                 };
             };
@@ -45403,6 +45412,9 @@ export interface operations {
                         /** @enum {string} */
                         pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                         weekly_minutes: number | null;
+                        daily_minutes?: number | null;
+                        scheduled_days_per_week?: number | null;
+                        weekly_paid_minutes?: number | null;
                         /** Format: uuid */
                         supersedes_id: string | null;
                         /** Format: uuid */
@@ -45432,6 +45444,9 @@ export interface operations {
                         /** @enum {string} */
                         pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                         weekly_minutes: number | null;
+                        daily_minutes?: number | null;
+                        scheduled_days_per_week?: number | null;
+                        weekly_paid_minutes?: number | null;
                         /** Format: uuid */
                         supersedes_id: string | null;
                         /** Format: uuid */

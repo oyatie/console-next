@@ -11,10 +11,10 @@ import { Button, Form } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
-import { CONTRACT_KINDS, LABOUR, PAY_UNITS, contractIssues, draftOf, hasEnd, weeklyMinutes, type Contract, type ContractDraft, type ContractKind, type PayUnit } from "../domain/facts";
+import { CONTRACT_KINDS, LABOUR, PAY_UNITS, contractIssues, dailyMinutes, draftOf, hasEnd, paidMinutes, weeklyMinutes, workDays, type Contract, type ContractDraft, type ContractKind, type PayUnit } from "../domain/facts";
 import { recordContract } from "../api";
 
-const EMPTY: ContractDraft = { kind: null, start: "", end: "", wage: "", unit: null, hours: "" };
+const EMPTY: ContractDraft = { kind: null, start: "", end: "", wage: "", unit: null, hours: "", daily: "", days: "", paid: "" };
 
 /**
  * Records a contract (G1), or a correction of `of`: rows are never edited, a correction is a new row that names the
@@ -40,6 +40,9 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
           wage_won: Number(d.wage),
           pay_unit: d.unit!,
           weekly_minutes: weeklyMinutes(d.hours),
+          daily_minutes: dailyMinutes(d.daily),
+          scheduled_days_per_week: workDays(d.days),
+          weekly_paid_minutes: paidMinutes(d.paid),
           supersedes_id: of?.id ?? null,
         },
         key,
@@ -89,6 +92,15 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
         <ChoiceField label={t("facts.contract.unit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={d.unit} onChange={(u) => set("unit")(u as PayUnit)} error={error("unit")} />
         <Field label={t("facts.contract.hours")} required={labour} unit={t("facts.contract.hours.unit")}  error={error("hours")}>
           {(p) => <TextInput {...p} inputMode="decimal" className="num" value={d.hours} onChange={(e) => set("hours")(e.target.value.replace(/[^\d.]/g, ""))} />}
+        </Field>
+        <Field label={t("facts.contract.daily")} required={false} unit={t("facts.contract.hours.unit")} error={error("daily")}>
+          {(p) => <TextInput {...p} inputMode="decimal" className="num" value={d.daily} onChange={(e) => set("daily")(e.target.value.replace(/[^\d.]/g, ""))} />}
+        </Field>
+        <Field label={t("facts.contract.days")} required={false} unit={t("facts.contract.days.unit")} error={error("days")}>
+          {(p) => <TextInput {...p} inputMode="numeric" className="num" value={d.days} onChange={(e) => set("days")(e.target.value.replace(/[^\d]/g, ""))} />}
+        </Field>
+        <Field label={t("facts.contract.paid")} required={false} unit={t("facts.contract.hours.unit")} error={error("paid")}>
+          {(p) => <TextInput {...p} inputMode="decimal" className="num" value={d.paid} onChange={(e) => set("paid")(e.target.value.replace(/[^\d.]/g, ""))} />}
         </Field>
         {armed && <p className="muted" role="status">{t("facts.escConfirm")}</p>}
         <p id="contract-consequence" className="muted">{t("facts.contract.consequence")}</p>
