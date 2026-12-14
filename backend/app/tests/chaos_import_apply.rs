@@ -61,6 +61,7 @@ fn roster() -> (Vec<u8>, Vec<console_hr_domain::import::grid::GridSheet>) {
     (
         out,
         vec![GridSheet {
+            hidden_columns: Vec::new(),
             name: "Sheet1".into(),
             rows,
         }],

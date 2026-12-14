@@ -32,6 +32,8 @@ pub fn employee_import_column(
     EmployeeImportColumn {
         source_header: source_header.trim().to_owned(),
         normalized_header: normalized_header.to_owned(),
+        column: None,
+        hidden: false,
         target,
         preview_allowed: classification == "canonical" || classification == "retained",
         classification: classification.to_owned(),

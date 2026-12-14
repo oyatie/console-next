@@ -178,7 +178,8 @@ fn plan_row(
                 Some(target) => (*target, MappingSource::Operator),
                 None => target_of(&normalize_header_label(&label), memory),
             };
-            if label.is_empty() && target.is_none() {
+            // An unlabelled column the operator named (as nothing) stays listed.
+            if label.is_empty() && target.is_none() && !operator.contains_key(&column) {
                 return None;
             }
             // A second column of one target keeps its cells, mapped to nothing.

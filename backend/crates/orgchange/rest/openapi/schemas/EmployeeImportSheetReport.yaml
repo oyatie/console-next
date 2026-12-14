@@ -32,6 +32,10 @@ properties:
           description: Column letter.
         label:
           type: string
+          description: Empty for a column that holds values under no header; it is listed under its letter.
+        hidden:
+          type: boolean
+          description: The workbook hides the column. Absent when it does not.
         target:
           type: [string, 'null']
         source:

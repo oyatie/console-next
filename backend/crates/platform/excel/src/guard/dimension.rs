@@ -79,9 +79,21 @@ std::thread_local! {
 /// # Errors
 /// Returns [`codes::CORRUPT`] for invalid UTF-8, NUL bytes, `<!DOCTYPE>`,
 /// non-UTF-8 XML declarations, or invalid `<dimension ref="...">` tokens.
+#[cfg(test)]
 pub(super) fn check(xml: &[u8]) -> Result<(), &'static str> {
+    check_hidden_columns(xml).map(|_| ())
+}
+
+/// [`check`], and the 0-based columns the sheet's `<cols>` hides (sorted). A
+/// `<col>` whose range is not a column range hides nothing: it is a display
+/// hint, never a reason to refuse the file.
+///
+/// # Errors
+/// As [`check`].
+pub(super) fn check_hidden_columns(xml: &[u8]) -> Result<Vec<u32>, &'static str> {
     #[cfg(test)]
     CHECKS.update(|count| count + 1);
+    let mut hidden = std::collections::BTreeSet::new();
     tags(xml, |name, attrs| {
         if name == b"sheetData" {
             return Ok(false);
@@ -93,8 +105,27 @@ pub(super) fn check(xml: &[u8]) -> Result<(), &'static str> {
         {
             return Err(codes::CORRUPT);
         }
+        if name == b"col"
+            && let Some(values) = attributes(attrs)
+            && values
+                .get(b"hidden".as_slice())
+                .is_some_and(|v| matches!(*v, b"1" | b"true"))
+        {
+            let number = |key: &[u8]| {
+                values
+                    .get(key)
+                    .and_then(|v| std::str::from_utf8(v).ok()?.parse::<u32>().ok())
+            };
+            if let (Some(min), Some(max)) = (number(b"min"), number(b"max"))
+                && (1..=MAX_COLUMNS).contains(&min)
+                && max >= min
+            {
+                hidden.extend(min - 1..max.min(MAX_COLUMNS));
+            }
+        }
         Ok(true)
-    })
+    })?;
+    Ok(hidden.into_iter().collect())
 }
 
 pub(super) fn tags(

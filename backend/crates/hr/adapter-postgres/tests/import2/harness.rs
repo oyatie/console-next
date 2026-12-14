@@ -52,6 +52,7 @@ pub fn grid(name: &str, cells: &[(u32, u32, &str)]) -> GridSheet {
     }
     rows.sort_by_key(|r| r.index);
     GridSheet {
+        hidden_columns: Vec::new(),
         name: name.into(),
         rows,
     }

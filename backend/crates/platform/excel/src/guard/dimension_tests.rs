@@ -3,7 +3,7 @@
 
 use super::dimension::check;
 use super::tests::{CAPS, zip};
-use super::zip::{check_dimensions, scan_zip};
+use super::zip::{check_dimensions, check_dimensions_hidden_columns, scan_zip};
 use super::{WorkbookCaps, codes};
 
 #[test]
@@ -284,3 +284,27 @@ fn sheet_declarations_share_the_configured_entry_budget() {
 
 #[path = "xml_tests.rs"]
 mod xml_tests;
+
+#[test]
+fn hidden_columns_are_read_per_sheet_from_the_markup_before_the_cells() {
+    let xml = "<worksheet><dimension ref='A1'/><cols>\
+        <col min='2' max='3' width='0' hidden='1'/><col min='5' max='5' width='9'/>\
+        <col min='7' max='7' hidden='true'/><col min='0' max='4' hidden='1'/>\
+        <col min='8' max='6' hidden='1'/><col min='16384' max='99999' hidden='1'/>\
+        </cols><sheetData><row r='1'><c r='A1'/></row></sheetData>\
+        <cols><col min='9' max='9' hidden='1'/></cols></worksheet>";
+    let book = worksheet_zip("worksheets/sheet1.xml", "xl/worksheets/sheet1.xml", xml);
+    assert_eq!(
+        check_dimensions_hidden_columns(&book, &CAPS),
+        Ok(vec![vec![1, 2, 6, 16_383]])
+    );
+    let plain = worksheet_zip(
+        "worksheets/sheet1.xml",
+        "xl/worksheets/sheet1.xml",
+        "<worksheet><dimension ref='A1'/><sheetData/></worksheet>",
+    );
+    assert_eq!(
+        check_dimensions_hidden_columns(&plain, &CAPS),
+        Ok(vec![vec![]])
+    );
+}

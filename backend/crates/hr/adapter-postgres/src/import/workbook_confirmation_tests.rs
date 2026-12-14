@@ -22,6 +22,7 @@ impl RrnVault for UnusedVault {
 #[test]
 fn unconfirmed_suggestions_never_read_cells_or_call_the_vault() {
     let sheet = GridSheet {
+        hidden_columns: Vec::new(),
         name: "Synthetic".into(),
         rows: [
             ["name", "rrn", "phone", "position"],
@@ -51,6 +52,7 @@ fn unconfirmed_suggestions_never_read_cells_or_call_the_vault() {
     };
     let memory = BTreeMap::from([("position".into(), Some("position".into()))]);
     let ordinary = GridSheet {
+        hidden_columns: Vec::new(),
         name: sheet.name.clone(),
         rows: sheet
             .rows
@@ -97,6 +99,7 @@ fn unconfirmed_suggestions_never_read_cells_or_call_the_vault() {
 #[test]
 fn confirmation_counts_only_nonblank_data_rows_without_staging_them() {
     let sheet = GridSheet {
+        hidden_columns: Vec::new(),
         name: "Synthetic".into(),
         rows: vec![
             GridRow {
@@ -151,4 +154,96 @@ fn property_cells_become_json_without_panicking() {
         let value = crate::import::sheet::cell_json(Some(&cell));
         assert!(serde_json::to_string(&value).is_ok());
     }
+}
+
+#[test]
+fn every_column_is_reported_by_its_own_letter_with_hidden_ones_marked() {
+    let rows = [
+        ["name", "Allowance", "Allowance", ""],
+        ["Synthetic person", "1", "2", "#REF!"],
+    ];
+    let sheet = GridSheet {
+        hidden_columns: vec![2, 3],
+        name: "Synthetic".into(),
+        rows: rows
+            .iter()
+            .enumerate()
+            .map(|(r, cells)| GridRow {
+                index: r as u32,
+                cells: cells
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, text)| !text.is_empty())
+                    .map(|(c, text)| (c as u32, Cell::Text((*text).into())))
+                    .collect(),
+            })
+            .collect(),
+    };
+    let ctx = SheetContext {
+        filename: "synthetic.xlsx",
+        org: Uuid::nil(),
+        vault: None,
+    };
+    for mapping in [
+        WorkbookMappingRequest::default(),
+        serde_json::from_value(json!({"sheets": {"Synthetic": {
+            "header_row": 1, "columns": {"A": "name", "B": null, "C": null, "D": null}
+        }}}))
+        .unwrap(),
+    ] {
+        let parsed = parse_workbook(
+            &ctx,
+            std::slice::from_ref(&sheet),
+            &BTreeMap::new(),
+            &mapping,
+        )
+        .unwrap();
+        let shown: Vec<(String, bool)> = parsed.shown[0]["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                (
+                    c["column"].as_str().unwrap().to_owned(),
+                    c["hidden"].as_bool().unwrap_or(false),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("A".into(), false),
+                ("B".into(), false),
+                ("C".into(), true),
+                ("D".into(), true),
+            ]
+        );
+    }
+    let confirmed: WorkbookMappingRequest =
+        serde_json::from_value(json!({"sheets": {"Synthetic": {
+            "header_row": 1, "columns": {"A": "name", "B": null, "C": null, "D": null}
+        }}}))
+        .unwrap();
+    let parsed = parse_workbook(
+        &ctx,
+        std::slice::from_ref(&sheet),
+        &BTreeMap::new(),
+        &confirmed,
+    )
+    .unwrap();
+    let mut columns: Vec<(String, String, bool)> = parsed
+        .columns
+        .iter()
+        .map(|c| (c.column.clone().unwrap(), c.source_header.clone(), c.hidden))
+        .collect();
+    columns.sort();
+    assert_eq!(
+        columns,
+        [
+            ("A".into(), "name".into(), false),
+            ("B".into(), "Allowance".into(), false),
+            ("C".into(), "Allowance".into(), true),
+            ("D".into(), String::new(), true),
+        ]
+    );
 }

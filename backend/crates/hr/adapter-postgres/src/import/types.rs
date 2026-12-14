@@ -76,6 +76,13 @@ pub struct CompanyImportSummary {
 pub struct EmployeeImportColumn {
     pub source_header: String,
     pub normalized_header: String,
+    /// The column's letter in the first sheet that read it; `None` on runs
+    /// read before columns carried one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub column: Option<String>,
+    /// The workbook hides the column.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     pub classification: String,

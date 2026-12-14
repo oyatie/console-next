@@ -226,12 +226,18 @@ pub fn sheet_report(
             report["columns"] = json!(
                 columns
                     .iter()
-                    .map(|c| json!({
-                        "column": column_letter(c.column),
-                        "label": c.label,
-                        "target": c.target,
-                        "source": c.source,
-                    }))
+                    .map(|c| {
+                        let mut report = json!({
+                            "column": column_letter(c.column),
+                            "label": c.label,
+                            "target": c.target,
+                            "source": c.source,
+                        });
+                        if sheet.hidden_columns.binary_search(&c.column).is_ok() {
+                            report["hidden"] = true.into();
+                        }
+                        report
+                    })
                     .collect::<Vec<_>>()
             );
         }

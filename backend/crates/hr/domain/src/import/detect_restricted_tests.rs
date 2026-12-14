@@ -8,6 +8,7 @@ use crate::import::grid::{Cell, GridRow, GridSheet, column_letter};
 
 fn sheet(name: &str, rows: &[&[&str]]) -> GridSheet {
     GridSheet {
+        hidden_columns: Vec::new(),
         name: name.into(),
         rows: rows
             .iter()

@@ -36,6 +36,7 @@ async fn company_evidence_and_confirmation_refuse_other_tenants_and_lower_grants
         ("주민등록번호", "900101-1000012"),
     ];
     let grid = GridSheet {
+        hidden_columns: Vec::new(),
         name: "roster".into(),
         rows: vec![
             GridRow {

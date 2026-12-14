@@ -24,6 +24,7 @@ fn row(index: u32, cells: &[String]) -> GridRow {
 
 fn sheet(name: &str, rows: &[Vec<String>]) -> GridSheet {
     GridSheet {
+        hidden_columns: Vec::new(),
         name: name.into(),
         rows: rows
             .iter()

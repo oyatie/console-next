@@ -48666,6 +48666,14 @@ components:
           type: string
         normalized_header:
           type: string
+          description: Unique within the run (a repeated or unlabelled header carries its column letter); the key of
+            sample_rows values.
+        column:
+          type: string
+          description: The column's letter in the first sheet that read it. Absent on runs read before columns carried one.
+        hidden:
+          type: boolean
+          description: The workbook hides the column. Absent when it does not.
         target:
           type: string
           nullable: true
@@ -49961,6 +49969,10 @@ components:
                 description: Column letter.
               label:
                 type: string
+                description: Empty for a column that holds values under no header; it is listed under its letter.
+              hidden:
+                type: boolean
+                description: The workbook hides the column. Absent when it does not.
               target:
                 type: [string, 'null']
               source:

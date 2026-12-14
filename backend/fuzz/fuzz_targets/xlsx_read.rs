@@ -84,6 +84,7 @@ fn read_sheet(
         row.cells.sort_by_key(|(col, _)| *col);
     }
     Ok(GridSheet {
+        hidden_columns: Vec::new(),
         name: name.to_owned(),
         rows,
     })

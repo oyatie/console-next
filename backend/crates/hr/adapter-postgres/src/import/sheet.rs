@@ -87,11 +87,13 @@ fn keys(columns: &[ColumnPlan]) -> Vec<String> {
         .collect()
 }
 
-fn column(plan: &ColumnPlan, key: &str) -> EmployeeImportColumn {
+fn column(plan: &ColumnPlan, key: &str, sheet: &GridSheet) -> EmployeeImportColumn {
     let classification = employee_import_column_classification(key, plan.target);
     EmployeeImportColumn {
         source_header: plan.label.trim().to_owned(),
         normalized_header: key.to_owned(),
+        column: Some(column_letter(plan.column)),
+        hidden: sheet.hidden_columns.binary_search(&plan.column).is_ok(),
         target: plan.target.map(ToOwned::to_owned),
         preview_allowed: classification == "canonical" || classification == "retained",
         classification: classification.to_owned(),
@@ -195,8 +197,11 @@ pub fn sheet_rows(
         })
         .collect();
     let keys = keys(&plans);
-    let columns: Vec<EmployeeImportColumn> =
-        plans.iter().zip(&keys).map(|(p, k)| column(p, k)).collect();
+    let columns: Vec<EmployeeImportColumn> = plans
+        .iter()
+        .zip(&keys)
+        .map(|(p, k)| column(p, k, sheet))
+        .collect();
     let restricted: BTreeSet<&str> = columns
         .iter()
         .filter(|c| {
