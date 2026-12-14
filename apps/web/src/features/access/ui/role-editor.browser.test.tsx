@@ -21,7 +21,7 @@ beforeAll(async () => {
       import { configure } from '@console/api';
       import { loadCatalog } from '@console/i18n';
       import '/apps/web/src/app.css';
-      const reads = window.__reads = [];
+      const reads = window.readLog = [];
       const answers = {
         '/api/v1/access/catalog': { domains: [{ domain: 'hr_basic', grantable: true, levels: ['view'], operations: [] }], levels: ['view'], scope_kinds: [], reason_domain: 'role_change' },
         '/api/v1/access/me': { phase: 'SETUP', is_ops: true, entries: [] },
@@ -61,7 +61,7 @@ test("the access tabs' reads go out once across the new-role page's pending and 
   const { page } = mounted;
   await page.getByRole("textbox", { name: new RegExp(`^${t("access.role.name")}`) }).waitFor();
   await page.waitForTimeout(1_000);
-  const reads = await page.evaluate(() => (window as unknown as { __reads: { path: string; aborted: boolean }[] }).__reads);
+  const reads = await page.evaluate(() => (window as unknown as { readLog: { path: string; aborted: boolean }[] }).readLog);
   for (const path of ["/api/v1/access/grants", "/api/v1/access/ops"]) {
     expect(reads.filter(read => read.path === path), path).toEqual([{ path, aborted: false }]);
   }
