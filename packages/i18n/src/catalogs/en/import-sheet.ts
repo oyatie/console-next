@@ -44,6 +44,7 @@ export const enImportSheet = {
   "importSheet.map.problem.name": "Choose one name column",
   "importSheet.map.problem.duplicate": "The same employee field is chosen for two columns; keep one",
   "importSheet.map.problem.restricted": "Restricted columns cannot be mapped to ordinary employee fields",
+  "importSheet.map.problem.yearBase": "Enter the day two-digit years are read up to, or untick reading them",
   "importSheet.col.how": "Handling",
   "importSheet.map.dropped": "{count, plural, =0 {{how} · empty column} one {{how} · # value} other {{how} · # values}}",
   "importSheet.map.tally": "{total, plural, one {# column} other {# columns}} · {mapped, number} to employee fields · {dropped, number} not imported",

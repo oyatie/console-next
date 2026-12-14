@@ -59,3 +59,10 @@ test("each column shows its first values as served (masks included) and why it w
   expect(row(html, "C")).toContain(t("importSheet.source.remembered"));
   expect(html).toContain('colSpan="6"');
 });
+
+test("a ticked two-digit-year approval without its day keeps Save off and says why", () => {
+  const dated = { ...sheet, columns: [...(sheet.columns ?? []), { column: "E", label: "Synthetic hired", target: "hire_date", source: "catalog", filled: 3 }] } as ImportSheet;
+  const html = renderToStaticMarkup(<SheetEditor sheet={dated} held={{ two_digit_year_base: "" }} targets={["name", "rrn", "hire_date"]} busy={false} onSave={() => undefined} />);
+  expect(html).toContain(t("importSheet.map.problem.yearBase"));
+  expect(html).toMatch(/<button[^>]*aria-disabled="true"/);
+});
