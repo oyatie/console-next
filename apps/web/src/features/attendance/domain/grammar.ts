@@ -97,15 +97,19 @@ const DASH = /[~\u{2010}-\u{2015}\u{2053}\u{2212}\u{223c}\u{301c}\u{3030}\u{fe58
 const normalise = (raw: string) => raw.normalize("NFKC").replace(DASH, "-").replace(/\s+/g, " ").trim();
 
 const MERIDIEM = new RegExp(`^(${[...WORDS.am, ...WORDS.pm, "am", "pm"].join("|")})\\s*`, "iu");
+const MERIDIEM_AFTER = /\s*(am|pm)$/i;
+/** The AM/PM word before a clock, or am/pm after it (9pm): whether it is the afternoon, and the clock without it. */
+function meridiem(raw: string): { pm: boolean | null; rest: string } {
+  const before = MERIDIEM.exec(raw), after = before ? null : MERIDIEM_AFTER.exec(raw), word = (before ?? after)?.[1];
+  return { pm: word === undefined ? null : WORDS.pm.includes(word) || word.toLowerCase() === "pm", rest: before ? raw.slice(before[0].length) : after ? raw.slice(0, after.index) : raw };
+}
 /**
  * `9`, `09`, `9:30`, `09.30`, `0930`, `9` + hour mark, with an optional AM/PM word → minutes; 24:00 only as 1440. A `late` end
- * (no AM/PM word) may run to 47:59, the next day in shift-sheet notation.
+ * (no AM/PM word) may run to 47:59, the next day in shift-sheet notation. `carry` is the half-day an hour without AM/PM reads in.
  */
-function clock(raw: string, late = false): number | null {
-  let s = raw.trim();
-  const half = MERIDIEM.exec(s);
-  if (half) s = s.slice(half[0].length);
-  const pm = half ? WORDS.pm.includes(half[1]!) || half[1]!.toLowerCase() === "pm" : null;
+function clock(raw: string, late = false, carry: boolean | null = null): number | null {
+  let { pm, rest: s } = meridiem(raw.trim());
+  pm ??= carry;
   const mark = WORDS.hour_mark.find((w) => s.endsWith(w));
   const whole = mark !== undefined;
   if (mark) s = s.slice(0, -mark.length).trimEnd();
@@ -268,16 +272,21 @@ export function parseEntry(raw: string, longSpanMinutes?: number, confirmed = fa
   if (extra !== undefined || (awayRaw !== undefined && split.away !== null)) return unreadable();
   const away = awayRaw === undefined ? split.away : /^\d+$/.test(awayRaw.trim()) ? Number(awayRaw) : NaN;
   if (Number.isNaN(away)) return unreadable();
-  const parts = spansRaw!.split(",");
+  // 9-12 13-18: a space separates spans only when every piece is a whole range.
+  const parts = !spansRaw!.includes(",") && spansRaw!.includes(" ") && spansRaw!.split(" ").every((p) => /^[^-]+-[^-]+$/.test(p)) ? spansRaw!.split(" ") : spansRaw!.split(",");
   const wrap = nextDay || (plan?.overnight === true && parts.length === 1);
   const spans: Window[] = [];
   let shift = 0;
   for (const part of parts) {
     const [a, b, more] = part.split("-");
     if (b === undefined || more !== undefined) return unreadable();
-    const s0 = clock(a!);
-    const e0 = clock(b, !nextDay);
+    let [s0, e0] = [clock(a!), clock(b, !nextDay)];
     if (s0 === null || e0 === null) return unreadable();
+    // An hour without AM/PM takes the one written on the other end when that keeps the range in order: PM7-9 and 7-9pm read
+    // 19:00-21:00, 9-5pm stays 09:00-17:00. A range marked for the next day (+) is read as written.
+    const [ha, hb] = [meridiem(a!.trim()).pm, meridiem(b.trim()).pm];
+    const carried = nextDay || (ha === null) === (hb === null) ? null : ha === null ? clock(a!, false, hb) : clock(b, false, ha);
+    if (carried !== null && (ha === null ? carried < e0 : carried > s0)) [s0, e0] = ha === null ? [carried, e0] : [s0, carried];
     let start = s0 + shift;
     let end = e0 + shift;
     const prev = spans.at(-1)?.end;

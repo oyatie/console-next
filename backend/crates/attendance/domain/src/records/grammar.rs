@@ -173,8 +173,8 @@ fn code(v: &str) -> Option<Result<Entry, ParseRefusal>> {
     }))
 }
 
-/// The Korean AM/PM words ("ojeon", "ohu") · `AM` · `PM` before a clock: whether it is
-/// the afternoon.
+/// The Korean AM/PM words ("ojeon", "ohu") · `AM` · `PM` before a clock, or `am` · `pm`
+/// after it (9pm): whether it is the afternoon.
 fn meridiem(raw: &str) -> (Option<bool>, &str) {
     let w = words();
     for (pm, list) in [(false, &w.am), (true, &w.pm)] {
@@ -182,10 +182,22 @@ fn meridiem(raw: &str) -> (Option<bool>, &str) {
             return (Some(pm), rest.trim_start_matches(' '));
         }
     }
-    match raw.get(..2) {
-        Some(w) if w.eq_ignore_ascii_case("am") => (Some(false), raw[2..].trim_start_matches(' ')),
-        Some(w) if w.eq_ignore_ascii_case("pm") => (Some(true), raw[2..].trim_start_matches(' ')),
-        _ => (None, raw),
+    let ascii = |w: &str| {
+        if w.eq_ignore_ascii_case("am") {
+            Some(false)
+        } else if w.eq_ignore_ascii_case("pm") {
+            Some(true)
+        } else {
+            None
+        }
+    };
+    if let Some(pm) = raw.get(..2).and_then(ascii) {
+        return (Some(pm), raw[2..].trim_start_matches(' '));
+    }
+    let cut = raw.len().saturating_sub(2);
+    match raw.get(cut..).and_then(ascii) {
+        Some(pm) => (Some(pm), raw[..cut].trim_end_matches(' ')),
+        None => (None, raw),
     }
 }
 
@@ -194,7 +206,13 @@ fn meridiem(raw: &str) -> (Option<bool>, &str) {
 /// end (no Korean AM/PM word) may run to 47:59,
 /// the next day in shift-sheet notation.
 fn clock(raw: &str, late: bool) -> Option<u16> {
+    clock_as(raw, late, None)
+}
+
+/// `clock`, reading an hour written without AM/PM in the half-day `carry` names.
+fn clock_as(raw: &str, late: bool, carry: Option<bool>) -> Option<u16> {
     let (half, raw) = meridiem(raw.trim_matches(' '));
+    let half = half.or(carry);
     let (raw, whole) = words()
         .hour_mark
         .iter()
@@ -417,7 +435,14 @@ fn hours(v: &str) -> Option<Result<Hours, ParseRefusal>> {
 }
 
 fn spans(body: &str, next_day: bool, overnight: bool) -> Result<Vec<Window>, ParseRefusal> {
-    let parts: Vec<&str> = body.split(',').collect();
+    // 9-12 13-18: a space separates spans only when every piece is a whole range.
+    let whole = |p: &str| p.split('-').count() == 2 && p.split('-').all(|s| !s.is_empty());
+    let parts: Vec<&str> =
+        if !body.contains(',') && body.contains(' ') && body.split(' ').all(whole) {
+            body.split(' ').collect()
+        } else {
+            body.split(',').collect()
+        };
     let wrap = next_day || (overnight && parts.len() == 1);
     let mut spans = Vec::new();
     let mut shift = 0u16;
@@ -425,6 +450,25 @@ fn spans(body: &str, next_day: bool, overnight: bool) -> Result<Vec<Window>, Par
         let (a, b) = part.split_once('-').ok_or(ParseRefusal::Unreadable)?;
         let start = clock(a, false).ok_or(ParseRefusal::Unreadable)?;
         let end = clock(b, !next_day).ok_or(ParseRefusal::Unreadable)?;
+        // An hour without AM/PM takes the one written on the other end when that keeps the
+        // range in order: PM7-9 and 7-9pm read 19:00-21:00, 9-5pm stays 09:00-17:00. A range
+        // marked for the next day (+) is read as written.
+        let half = |s: &str| meridiem(s.trim_matches(' ')).0;
+        let (start, end) = match (half(a), half(b)) {
+            (None, Some(pm)) if !next_day => (
+                clock_as(a, false, Some(pm))
+                    .filter(|s| *s < end)
+                    .unwrap_or(start),
+                end,
+            ),
+            (Some(pm), None) if !next_day => (
+                start,
+                clock_as(b, false, Some(pm))
+                    .filter(|e| *e > start)
+                    .unwrap_or(end),
+            ),
+            _ => (start, end),
+        };
         let (mut start, mut end) = (start + shift, end + shift);
         let prev = spans.last().map(|w: &Window| w.end);
         if prev.is_some_and(|p| start < p) && next_day && shift == 0 {
