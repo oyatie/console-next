@@ -12,7 +12,7 @@
 // 0900), more than 24 hours, a night share above the hours, 0.375 (an Excel fraction), an ambiguous code, unconfirmed
 // policy-long spans, 22-6 without the + off a night plan. Until hours entry is released the hours are refused as before.
 // A draft is checked here so the typist sees the refusal at once; the server's answer is the one that counts.
-import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json";
+import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json" with { type: "json" };
 import type { Window } from "./minutes";
 
 type Entry =
