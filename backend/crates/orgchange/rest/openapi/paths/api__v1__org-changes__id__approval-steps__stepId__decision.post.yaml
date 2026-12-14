@@ -12,7 +12,12 @@ description: >-
   CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version;
   a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version.
   Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks.
-  through_step always returns 409 lifecycle.refuse.merge_not_allowed. Refusals write no business state.
+  through_step always returns 409 lifecycle.refuse.merge_not_allowed.
+  RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when
+  the tenant policy forbids returns, and 422 reason_code_required without a reason code.
+  With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns
+  428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey.
+  Refusals write no business state.
 security:
 - bearerAuth: []
 parameters:
@@ -53,5 +58,11 @@ responses:
           $ref: '#/components/schemas/ErrorBody'
   '422':
     $ref: '#/components/responses/ValidationError'
+  '428':
+    description: The tenant requires a fresh passkey step-up for this approval (passkey_step_up_required).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
   '503':
     $ref: '#/components/responses/ServiceUnavailable'

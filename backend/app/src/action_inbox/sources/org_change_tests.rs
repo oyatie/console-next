@@ -48,6 +48,8 @@ async fn org_change_inbox_preserves_every_home_lane_and_refuses_self_approval(po
         ("IN_APPROVAL", other, 0),
         ("DRAFT", other, 0),
         ("CANCELLED", me, 0),
+        // A returned request goes back to its drafter's revise lane.
+        ("RETURNED", me, 0),
     ]
     .into_iter()
     .enumerate()
@@ -86,7 +88,9 @@ async fn org_change_inbox_preserves_every_home_lane_and_refuses_self_approval(po
     )
     .await
     .unwrap();
-    assert_eq!(actual.total, 8);
+    assert_eq!(actual.total, 9);
+    let drafts = actual.items.iter().filter(|i| i.kind == "org_change_draft");
+    assert_eq!(drafts.count(), 3);
     for kind in [
         "org_change_draft",
         "org_change_rejected",
@@ -135,8 +139,8 @@ async fn org_change_inbox_preserves_every_home_lane_and_refuses_self_approval(po
     )
     .await
     .unwrap();
-    assert_eq!(without_grant.total, 7);
-    assert_eq!(without_grant.items.len(), 7);
+    assert_eq!(without_grant.total, 8);
+    assert_eq!(without_grant.items.len(), 8);
     assert!(without_grant.total_is_exact);
     assert!(
         without_grant

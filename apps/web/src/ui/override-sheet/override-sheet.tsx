@@ -37,6 +37,8 @@ export function OverrideSheet(p: {
   route: OverrideRoute;
   reason: ReactNode;
   reasonComplete: boolean;
+  /** What is still missing while the reason is incomplete, where it is not a reason to select. */
+  reasonMissing?: string;
   /** Verb + object, without the passkey prefix (request a backdate from a named manager; confirm as an exception). */
   commitLabel: string;
   onCommit: () => void;
@@ -84,7 +86,7 @@ export function OverrideSheet(p: {
       )}
       <div className="form__actions">
         <Button disabled={p.pending} onClick={p.onClose}>{t("uiOverrideSheet.back")}</Button>
-        {!p.reasonComplete && <span className={css.why}>{t("uiOverrideSheet.reasonMissing")}</span>}
+        {!p.reasonComplete && <span className={css.why}>{p.reasonMissing ?? t("uiOverrideSheet.reasonMissing")}</span>}
         <Button variant="primary" disabled={!p.reasonComplete || p.pending || refused} aria-busy={p.pending || undefined} onClick={p.onCommit}>
           {owesPasskey && <KeyRound aria-hidden="true" />}
           {label}

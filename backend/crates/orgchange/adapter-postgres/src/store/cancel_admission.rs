@@ -15,6 +15,8 @@ pub(super) async fn admit(
     let holds =
         |feature| super::draft_admission::allows(access, org, actor, feature, &request.target);
     let holds_permission = holds(Feature::OrgChangeDraft)?;
+    // The grant the org-change administration routes check (archive, scheduled cancel).
+    let administers = holds(Feature::OrgChangeApply)?;
     let in_approval = request.status == OrgChangeStatus::InApproval;
     let actor_is_drafter = request.drafted_by == *actor.as_uuid();
     org_change_cancel::enforce(
@@ -25,8 +27,9 @@ pub(super) async fn admit(
             holds_permission,
             actor_is_drafter,
             in_approval,
+            administers,
         },
     )?;
-    may_touch_scheduled(tx, org, request, holds(Feature::OrgChangeApply)?).await?;
+    may_touch_scheduled(tx, org, request, administers).await?;
     Ok(())
 }

@@ -74,6 +74,9 @@ pub(crate) async fn apply(
                     "org_unit.setup_create",
                 )
                 .await?;
+            if head_employee_id.is_some() {
+                org_details::record_head(tx, run, id, *head_employee_id).await?;
+            }
             // org-13: a create named by a ref is part of an outline (a paste, an import) and keeps its typed place;
             // a single add stays in name order until an order is given.
             if client_ref.is_some() {
@@ -171,6 +174,7 @@ pub(crate) async fn apply(
                     "org_unit.setup_dissolve",
                 )
                 .await?;
+                crate::head_timeline::end_unit_heads_in_tx(tx, unit, run.today).await?;
             }
         }
         OrgSetupOp::SetDetails {
@@ -203,6 +207,7 @@ pub(crate) async fn apply(
                 )
                 .await?;
             }
+            org_details::record_head(tx, run, id, *head_employee_id).await?;
         }
     }
     Ok(())

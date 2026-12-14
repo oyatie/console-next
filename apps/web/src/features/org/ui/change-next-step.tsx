@@ -47,19 +47,24 @@ export function ChangeNextStep(p: {
   const lapsed = d.status === "IN_APPROVAL" && d.effectiveDate < p.today;
   const memo = "step" in s ? s.step?.memo : undefined;
   // The decision is its own card (the shared approval card), not a card inside this one.
+  const withdraw = (s.kind === "awaitDecision" || s.kind === "decide") && s.withdraw
+    ? <Withdraw d={d} title={title} refetch={p.refetch} onNote={p.onNote} /> : null;
   if (d.status === "IN_APPROVAL" && d.sole_holder_decision && !p.hold)
-    return <SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />;
-  if (s.kind === "decide" && !p.hold) return <ChangeDecision key={s.step.id} d={d} s={s} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />;
+    return <><SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />{withdraw}</>;
+  if (s.kind === "decide" && !p.hold) return <><ChangeDecision key={s.step.id} d={d} s={s} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw}</>;
   const content = (
     <div className={css.next}>
       {d.sole_holder_exception && <SoleHolderReview exception={d.sole_holder_exception} />}
       {s.kind === "submit" && <Submit d={d} title={title} report={p.report} refetch={p.refetch} onNote={p.onNote} onEdit={p.onEdit} onPreflight={p.onPreflight} />}
       {s.kind === "submit" && p.editor}
-      {s.kind === "draftReadOnly" && <p>{t("orgChange.next.draft.readOnly")}</p>}
+      {(s.kind === "draftReadOnly" || s.kind === "returnedReadOnly") && (
+        <p>{t(s.kind === "returnedReadOnly" ? "orgChange.next.returned.readOnly" : "orgChange.next.draft.readOnly")}</p>
+      )}
       {(s.kind === "awaitDecision" || s.kind === "decide") && (
         <>
           <p>{t("orgChange.turn", { role: label(APPROVAL_ROLE, s.step.roleKey) })}</p>
           <p className="muted">{s.kind === "awaitDecision" && s.drafter ? t("orgChange.turn.drafter") : t("orgChange.turn.who")}</p>
+          {withdraw}
         </>
       )}
       {lapsed && <p className={css.caution}>{t("orgChange.lapsed", { date: fmtDate(d.effectiveDate) })}</p>}
@@ -101,11 +106,24 @@ function Redraft({ d, title, memo }: { d: Detail; title: string; memo?: string }
   );
 }
 
+/** Withdrawing a change in approval: its drafter, or whoever administers org changes. */
+function Withdraw({ d, title, refetch, onNote }: { d: Detail; title: string; refetch: Refetch; onNote: (n: Note) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className={css.bar}>
+        <Button variant="ghost-danger" onClick={() => setOpen(true)}>{t("orgChange.withdraw")}</Button>
+      </div>
+      <CancelDialog d={d} title={title} scheduled={false} open={open} onClose={() => setOpen(false)} refetch={refetch} onNote={onNote} />
+    </>
+  );
+}
+
 function Cancelled({ d }: { d: Detail }) {
   const e = [...d.events].reverse().find((x) => x.action === "cancel");
   return (
     <>
-      <p>{t("orgChange.cancelledBy", { name: actor(e?.actorName) })}</p>
+      <p>{t(e?.fromStatus === "IN_APPROVAL" ? "orgChange.withdrawnBy" : "orgChange.cancelledBy", { name: actor(e?.actorName) })}</p>
       {e?.reason && <blockquote className={css.quote}>{e.reason}</blockquote>}
     </>
   );

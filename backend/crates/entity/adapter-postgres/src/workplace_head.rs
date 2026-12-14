@@ -91,6 +91,16 @@ impl PgEntityStore {
                 .bind(head_since)
                 .execute(tx.as_mut())
                 .await?;
+                crate::head_appointments::sync_primary_appointment_in_tx(
+                    tx,
+                    actor.org,
+                    console_entity_domain::head_appointments::HeadTargetKind::Workplace,
+                    id,
+                    cmd.head_employee_id,
+                    head_since.unwrap_or(today),
+                    Some(*actor.user.as_uuid()),
+                )
+                .await?;
                 let event = audit(
                     &actor,
                     "workplace.head",

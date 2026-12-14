@@ -5,6 +5,7 @@ import type { LegalEntity } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { labeled, RECORD_STATUS, TAX_TYPE, label, VERIFICATION } from "../../../lib/labels";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Muted } from "../../../ui/muted/muted";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
@@ -18,6 +19,7 @@ import { WorkplacePanel } from "./workplace-panel";
  * one with a serial), the NTS status and its people. Selecting one opens its detail beside the list.
  */
 export function WorkplacesTab({ e, selected, flat }: { e: LegalEntity; selected?: string; flat?: boolean }) {
+  const orgChrome = useReleaseToggle("org-chrome");
   const [sel, setSel] = useState(selected);
   const [linked, setLinked] = useState(selected);
   if (linked !== selected) { setLinked(selected); setSel(selected); }
@@ -64,7 +66,7 @@ export function WorkplacesTab({ e, selected, flat }: { e: LegalEntity; selected?
           ]}
         />
       </section>
-      {current && <WorkplacePanel e={e} w={current} />}
+      {current && <WorkplacePanel e={e} w={current} flat={flat && orgChrome} />}
     </div>
   );
 }

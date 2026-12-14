@@ -70,7 +70,7 @@ export const readChange = (id: string) => api.GET("/api/v1/org-changes/{id}", { 
  */
 export async function submitDraft(id: string): Promise<"sent" | "unsent"> {
   try {
-    await landed(() => submitChange(id), () => readChange(id), (d) => d.status !== "DRAFT" && d.status !== "PRECHECKED");
+    await landed(() => submitChange(id), () => readChange(id), (d) => d.status !== "DRAFT" && d.status !== "PRECHECKED" && d.status !== "RETURNED");
     return "sent";
   } catch (e) {
     if (e instanceof ApiError && e.code === "preflight_blocked") return "unsent";

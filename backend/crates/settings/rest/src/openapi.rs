@@ -20,6 +20,42 @@ const EXTERNAL_SCHEMAS: &[&str] = &["ActorKind", "Timestamp", "Uuid"];
 
 const PATHS: &[PathItem] = &[
     PathItem {
+        path: "/api/v1/approval-delegations",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__v1__approval-delegations.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__v1__approval-delegations.post.yaml"),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v1/approval-delegations/{id}/revoke",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__approval-delegations__id__revoke.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/approval-policies",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__approval-policies.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/approval-policies/{doc_class}",
+        operations: &[Operation {
+            method: "put",
+            body: include_str!("../openapi/paths/api__v1__approval-policies__doc_class.put.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/reason-codes",
         operations: &[
             Operation {
@@ -88,6 +124,46 @@ const PATHS: &[PathItem] = &[
 
 const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
+        name: "ApprovalDelegation",
+        body: include_str!("../openapi/schemas/ApprovalDelegation.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalDocClass",
+        body: include_str!("../openapi/schemas/ApprovalDocClass.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalDueMode",
+        body: include_str!("../openapi/schemas/ApprovalDueMode.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalPolicy",
+        body: include_str!("../openapi/schemas/ApprovalPolicy.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalPolicyStep",
+        body: include_str!("../openapi/schemas/ApprovalPolicyStep.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalPolicyStepInput",
+        body: include_str!("../openapi/schemas/ApprovalPolicyStepInput.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalResolverKind",
+        body: include_str!("../openapi/schemas/ApprovalResolverKind.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalStepKind",
+        body: include_str!("../openapi/schemas/ApprovalStepKind.yaml"),
+    },
+    NamedYaml {
+        name: "CoHeadRule",
+        body: include_str!("../openapi/schemas/CoHeadRule.yaml"),
+    },
+    NamedYaml {
+        name: "CreateApprovalDelegationRequest",
+        body: include_str!("../openapi/schemas/CreateApprovalDelegationRequest.yaml"),
+    },
+    NamedYaml {
         name: "CreateOvertimeAttestationRequest",
         body: include_str!("../openapi/schemas/CreateOvertimeAttestationRequest.yaml"),
     },
@@ -114,6 +190,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ReasonCodeUpdateRequest",
         body: include_str!("../openapi/schemas/ReasonCodeUpdateRequest.yaml"),
+    },
+    NamedYaml {
+        name: "SaveApprovalPolicyRequest",
+        body: include_str!("../openapi/schemas/SaveApprovalPolicyRequest.yaml"),
     },
     NamedYaml {
         name: "SettingChange",

@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+  - id
+  - step_order
+  - step_kind
+  - resolver_kind
+  - role_key
+  - user_id
+  - business_days_override
+  - allow_acting_head
+  - co_head_rule
+properties:
+  id:
+    $ref: '#/components/schemas/Uuid'
+  step_order:
+    type: integer
+    minimum: 1
+  step_kind:
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - APPROVE
+    - AGREE
+    - REFERENCE
+  resolver_kind:
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - ORG_UNIT_HEAD
+    - PARENT_UNIT_HEAD
+    - WORKPLACE_HEAD
+    - GRANT_HOLDER
+    - NAMED_USER
+  role_key:
+    type: string
+    nullable: true
+  user_id:
+    allOf: [{$ref: '#/components/schemas/Uuid'}]
+    nullable: true
+  business_days_override:
+    type: integer
+    minimum: 1
+    maximum: 30
+    nullable: true
+  allow_acting_head:
+    type: boolean
+  co_head_rule:
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - ANY
+    - ALL

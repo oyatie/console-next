@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEventHandler, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEventHandler, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, Cell, Checkbox, Collection, Column, Input, Label, ResizableTableContainer, Row, SearchField, Table, TableBody, TableHeader, TableLoadMoreItem, Virtualizer, type CellProps, type ColumnProps, type SortDescriptor } from "react-aria-components";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -20,6 +20,7 @@ import { SelectInput } from "../field/select-input";
 import { columnWidths, minimumColumnWidth, type ColumnType } from "./column-types";
 import types from "./column-types.module.css";
 import { elementVisible } from "../../lib/element-visible";
+import { PagePhase } from "../page/page-scope";
 
 // Native design-system controls participate in the table's focus management.
 export { Focusable as TableControl } from "react-aria-components";
@@ -157,6 +158,10 @@ export function LongTable<R>(p: {
     return () => (el.removeEventListener("focusin", focus), keys?.());
   }, [hasFind, hasRowKeys]);
   const density = p.density ?? "regular";
+  // React Aria measures no row it cannot see, so rows drawn in a page the shell still holds keep their estimate. Reading
+  // the page's phase draws them again as it is shown, which measures them before a first press can move one from under
+  // the pointer.
+  useContext(PagePhase);
   // React Aria retains the last explicit height on a layout instance. Cards and editors must start unmeasured.
   const tableLayout = useMemo(() => new FocusableTableLayout(cardLayout || p.editable ? {} : { rowHeight: LAYOUT[density].estimatedRowHeight }), [cardLayout, p.editable, density]);
   const rowEstimate = rowHeight || LAYOUT[density].estimatedRowHeight;

@@ -21,10 +21,11 @@ export const TENANT_STATUS = toned("tenantStatus", { ACTIVE: "ok", SUSPENDED: "w
 export const EMPLOYMENT_TYPE = values<NonNullable<S["EmployeeEmploymentDetail"]["employment_type"]>>("employmentType", ["REGULAR", "CONTRACT", "PART_TIME", "INTERN"]);
 export const ORG_CHANGE_KIND = values<S["OrgChangeKind"]>("orgChangeKind", ["NEW", "REORG", "DISSOLVE"]);
 export const ORG_HISTORY_ACTION = { ...values("orgHistoryAction", ["org_unit.setup_create", "org_unit.setup_rename", "org_unit.setup_move", "org_unit.setup_dissolve", "org_unit.setup_details", "org_unit.setup_revert", "org_unit.dissolve", "org_unit.details", "CREATE_ENTITY", "REVISE_ENTITY", "CREATE_WORKPLACE", "REVISE_WORKPLACE"]), extensible: true };
-export const ORG_CHANGE_STATUS = toned<S["OrgChangeStatus"]>("orgChangeStatus", {
+export const ORG_CHANGE_STATUS = toned("orgChangeStatus", {
   DRAFT: "neutral",
   PRECHECKED: "info",
   IN_APPROVAL: "info",
+  RETURNED: "warn",
   APPROVED: "ok",
   APPLIED: "ok",
   SETTLING: "warn",
@@ -33,8 +34,8 @@ export const ORG_CHANGE_STATUS = toned<S["OrgChangeStatus"]>("orgChangeStatus", 
   CANCELLED: "neutral",
 });
 export const ORG_CHANGE_TARGET = values<S["OrgChangeTargetKind"]>("orgChangeTarget", ["ENTITY", "REGION", "BRANCH", "SITE", "ORG_UNIT"]);
-export const APPROVAL_ROLE = values<S["OrgChangeApprovalRoleKey"]>("approvalRole", ["hr", "finance", "legal", "executive"]);
-export const STEP_DECISION = toned<S["OrgChangeStepDecision"]>("stepDecision", { PENDING: "neutral", APPROVED: "ok", REJECTED: "danger" });
+export const APPROVAL_ROLE = values("approvalRole", ["hr", "finance", "legal", "executive", "org_unit_head", "parent_unit_head", "workplace_head", "named_user"]);
+export const STEP_DECISION = toned("stepDecision", { PENDING: "neutral", APPROVED: "ok", REJECTED: "danger", RETURNED: "warn" });
 export const SETTLEMENT = values<S["OrgChangeSettlementKey"]>("settlement", [
   "TRANSFER_EMPLOYEES",
   "POSITIONS",

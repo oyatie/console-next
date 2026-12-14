@@ -27,6 +27,17 @@ properties:
       name: {type: string}
   effective_date: {type: string, format: date}
   requested_at: {type: string, format: date-time}
+  due_at: {type: string, format: date-time, nullable: true, description: "When the current step is due. In the approvals list it is omitted until the returns release is on."}
+  revision: {type: integer}
+  step_up_required: {type: boolean}
+  delegated_from:
+    type: object
+    nullable: true
+    description: The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on.
+    required: [id, name]
+    properties:
+      id: {type: string, format: uuid}
+      name: {type: string}
   facts:
     type: array
     items:
@@ -44,11 +55,22 @@ properties:
       properties:
         id: {type: string, format: uuid}
         role_key: {$ref: '#/components/schemas/OrgChangeApprovalRoleKey'}
+        step_kind: {type: string, x-extensible-enum: [APPROVE, AGREE, REFERENCE]}
         assignee: {type: string}
         state: {type: string, enum: [done, current, waiting, failed]}
+        decision: {$ref: '#/components/schemas/OrgChangeStepDecision'}
+        due_at: {type: string, format: date-time, nullable: true}
+        decided_at: {type: string, format: date-time, nullable: true}
+        acted_as_delegate_for:
+          type: object
+          nullable: true
+          required: [id, name]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
   viewer:
     type: object
     required: [kind, id]
     properties:
-      kind: {type: string, enum: [org_change]}
+      kind: {type: string, x-extensible-enum: [org_change]}
       id: {type: string, format: uuid}

@@ -20,10 +20,15 @@ pub mod authz;
 pub use authz::authorize_change;
 pub use console_settings_application::SettingChangePlan;
 
+pub mod approval_policy;
 pub mod attestations;
 mod error;
 pub mod reason_codes;
 
+pub use approval_policy::{
+    APPROVAL_DELEGATION_REVOKE_PATH, APPROVAL_DELEGATIONS_PATH, APPROVAL_POLICIES_PATH,
+    APPROVAL_POLICY_PATH, APPROVAL_POLICY_ROUTE_PATHS,
+};
 pub use attestations::OVERTIME_ATTESTATIONS_PATH;
 pub use reason_codes::REASON_CODES_ROUTE_PATHS;
 
@@ -54,12 +59,17 @@ pub const SETTINGS_ROUTE_PATHS: &[&str] = &[
     SETTING_PATH,
     SETTING_HISTORY_PATH,
     OVERTIME_ATTESTATIONS_PATH,
+    APPROVAL_POLICIES_PATH,
+    APPROVAL_POLICY_PATH,
+    APPROVAL_DELEGATIONS_PATH,
+    APPROVAL_DELEGATION_REVOKE_PATH,
 ];
 
 #[derive(Clone)]
 pub struct SettingsRestState {
     store: PgSettingsStore,
     jwt_verifier: Option<JwtVerifier>,
+    approval_policies_released: bool,
 }
 
 impl SettingsRestState {
@@ -68,7 +78,16 @@ impl SettingsRestState {
         Self {
             store,
             jwt_verifier,
+            approval_policies_released: false,
         }
+    }
+
+    /// Accept approval policy and delegation writes. Off until no previous release,
+    /// which cannot read a policy-planned route, still serves this database.
+    #[must_use]
+    pub const fn with_approval_policies_released(mut self, released: bool) -> Self {
+        self.approval_policies_released = released;
+        self
     }
 }
 
@@ -78,6 +97,7 @@ pub fn router(state: SettingsRestState) -> Router {
     let router = Router::new()
         .route(SETTINGS_PATH, get(list))
         .route(SETTING_HISTORY_PATH, get(history))
+        .merge(approval_policy::routes())
         .merge(attestations::routes())
         .merge(reason_codes::routes())
         .with_state(state.clone());

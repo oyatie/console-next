@@ -266,3 +266,25 @@ fn sensitive_field_categories_and_clearances_default_to_none_assigned() {
         );
     }
 }
+
+#[test]
+fn an_action_group_parses_only_when_the_catalog_offers_its_level() {
+    assert_eq!(
+        parse_action_group("pay::approve"),
+        Some((Domain::Pay, Level::Approve))
+    );
+    for refused in [
+        "",
+        "pay",
+        "pay::",
+        "::approve",
+        "payroll::approve",
+        "pay::own",
+        "bank::approve",
+        "discipline::view",
+        "pay::approve::x",
+        "Pay::approve",
+    ] {
+        assert_eq!(parse_action_group(refused), None, "{refused}");
+    }
+}

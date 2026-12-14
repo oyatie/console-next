@@ -2,7 +2,8 @@ import { beforeAll, expect, test } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { awaitingRedraft, changeRail, changeTitle, datePresets, eventTitle, nextStep, reasonNote, reasonText, type Names } from "./present";
+import { OPEN_CHANGE_STATUSES } from "./api";
+import { awaitingRedraft, changeRail, changeTitle, datePresets, editableChange, eventTitle, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
@@ -65,6 +66,14 @@ test("the rail has no precheck step and counts approvals (D6), and fails where t
   expect(rejected).toMatchObject({ current: "approval", failed: true });
   expect(rejected.steps[1]!.label).toBe("결재 1/4 · 반려됨");
   expect(changeRail(change({ status: "PRECHECKED" })).current).toBe("draft");
+  // A change withdrawn from approval stopped at its approval, not at its draft; a cancelled draft stopped at its draft.
+  const cancel = (fromStatus: string) => ({ at: "2026-10-03T00:00:00Z", actor: "u", actorName: "Kim", action: "cancel", fromStatus, toStatus: "CANCELLED", reason: "Reorganised" });
+  const withdrawn = changeRail(change({ status: "CANCELLED", approvalSteps: [step(1, "APPROVED"), step(2), step(3), step(4)], events: [cancel("IN_APPROVAL")] }));
+  expect(withdrawn).toMatchObject({ current: "approval", failed: true });
+  expect(withdrawn.steps.map((s) => s.label).slice(0, 2)).toEqual([t("orgChange.rail.draft"), t("orgChange.rail.withdrawn", { n: 1, total: 4 })]);
+  expect(changeRail(change({ status: "CANCELLED", events: [cancel("DRAFT")] }))).toMatchObject({ current: "draft", failed: true, steps: [{ label: t("orgChange.rail.cancelled") }, expect.anything(), expect.anything()] });
+  // Without its approval steps a withdrawn change still says it was cancelled, on a step the rail draws.
+  expect(changeRail(change({ status: "CANCELLED", events: [cancel("IN_APPROVAL")] }))).toMatchObject({ current: "draft", failed: true, steps: [{ label: t("orgChange.rail.cancelled") }, expect.anything(), expect.anything()] });
 });
 
 test("without approval (decisions #26) the rail never says 결재 or 승인, and a 폐지 has no tick list (regression: org-03, org-05)", () => {
@@ -81,9 +90,15 @@ test("the next step follows status, rights, the drafter rule and the effective d
   const steps = [step(1, "APPROVED", "u-exec"), step(2), step(3), step(4)];
   expect(nextStep(change({}), { me: "u-admin", can: all, today: "2026-10-02" }).kind).toBe("submit");
   expect(nextStep(change({}), { me: "u-admin", can: () => false, today: "2026-10-02" }).kind).toBe("draftReadOnly");
-  expect(nextStep(change({ status: "IN_APPROVAL", approvalSteps: steps }), { me: "u-admin", can: all, today: "2026-10-02" })).toMatchObject({ kind: "awaitDecision", drafter: true });
+  expect(nextStep(change({ status: "IN_APPROVAL", approvalSteps: steps }), { me: "u-admin", can: () => false, today: "2026-10-02" })).toMatchObject({ kind: "awaitDecision", drafter: true, withdraw: true });
+  // Whoever administers org changes may withdraw another's change in approval; drafting rights alone may not.
+  const inApproval = change({ status: "IN_APPROVAL", approvalSteps: steps });
+  expect(nextStep(inApproval, { me: "u-ops", can: (f) => f === "org_change_apply", today: "2026-10-02" })).toMatchObject({ kind: "awaitDecision", drafter: false, withdraw: true });
+  expect(nextStep(inApproval, { me: "u-ops", can: (f) => f === "org_change_draft", today: "2026-10-02" })).toMatchObject({ kind: "awaitDecision", withdraw: false });
+  expect(nextStep(inApproval, { me: "u-exec", can: (f) => f === "org_change_approve", today: "2026-10-02" })).toMatchObject({ kind: "decide", withdraw: false });
   expect(nextStep(change({ status: "IN_APPROVAL", approvalSteps: steps }), { me: "u-exec", can: all, today: "2026-10-02" })).toMatchObject({
     kind: "decide",
+    withdraw: true,
     n: 2,
     total: 4,
     prevByMe: true,
@@ -102,6 +117,19 @@ test("the next step follows status, rights, the drafter rule and the effective d
   expect(nextStep(change({ status: "APPLIED" }), { me: "u-admin", can: all, today: "2026-11-02" }).kind).toBe("applied");
 });
 
+test("a change returned for changes is open, and only its drafter edits and resubmits it", () => {
+  const all = () => true;
+  const returned = change({ status: "RETURNED", approvalSteps: [step(1, "RETURNED", "u-exec"), step(2)] });
+  expect(OPEN_CHANGE_STATUSES).toContain("RETURNED");
+  expect(editableChange(returned, returned.draftedBy)).toBe(true);
+  expect(editableChange(returned, "u-exec")).toBe(false);
+  expect(editableChange(returned, undefined)).toBe(false);
+  expect(nextStep(returned, { me: returned.draftedBy, can: all, today: "2026-10-02" })).toEqual({ kind: "submit" });
+  expect(nextStep(returned, { me: "u-exec", can: all, today: "2026-10-02" })).toEqual({ kind: "returnedReadOnly" });
+  expect(nextStep(returned, { me: returned.draftedBy, can: () => false, today: "2026-10-02" })).toEqual({ kind: "returnedReadOnly" });
+  expect(changeRail(returned).current).toBe("draft");
+});
+
 test("history drops the server's system reasons except a cancellation's (D2)", () => {
   const e = { at: "2026-10-01T00:00:00Z", actor: "u", actorName: "김인사" };
   expect(eventTitle({ ...e, action: "create", reason: "Dissolve org unit" })).toEqual({ title: "김인사님이 조직 변경을 작성했습니다", detail: undefined });
@@ -111,6 +139,7 @@ test("history drops the server's system reasons except a cancellation's (D2)", (
   expect(eventTitle({ ...e, action: "cancel", fromStatus: "APPROVED", reason: "일정 변경" })).toEqual({ title: "김인사님이 예약을 취소했습니다", detail: "일정 변경" });
   expect(eventTitle({ ...e, action: "effectuate.refused", reason: "transfer_cross_entity" })).toEqual({ title: t("orgChange.event.refused"), detail: "transfer_cross_entity" });
   expect(eventTitle({ ...e, action: "cancel", reason: "중복" })).toEqual({ title: "김인사님이 조직 변경을 취소했습니다", detail: "중복" });
+  expect(eventTitle({ ...e, action: "cancel", fromStatus: "IN_APPROVAL", reason: "Reorganised" })).toEqual({ title: t("orgChange.event.withdraw", { actor: e.actorName }), detail: "Reorganised" });
   expect(eventTitle({ ...e, action: "step.decide", reason: "finance:REJECTED" }).title).toBe("김인사님이 재무 결재를 반려했습니다");
   expect(eventTitle({ ...e, action: "submit", toStatus: "IN_APPROVAL" }).title).toBe("김인사님이 조직 변경을 상신했습니다");
 });
@@ -154,4 +183,8 @@ test.each(["조직 운영 계획", "REORG"])("a written reason stays verbatim: %
   const d = change({ kind: "NEW", reason });
   expect(reasonText(d)).toBe(reason);
   expect(reasonNote(d)).toBe(reason);
+});
+
+test.each(["head_appointment_ended", "valid_to_after_current_end"] as const)("an end the server refuses as %s is explained in the panel's words", code => {
+  expect(headRefusal(code)).toBe(t(`org.heads.refused.${code}`));
 });

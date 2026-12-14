@@ -249,11 +249,12 @@ pub(crate) async fn unit_manager(s: &EntityRestState, headers: &HeaderMap) -> Re
     with_key(actor_of(&principal), headers)
 }
 
-/// A reader of a unit's end options, and whether it may act on them.
+/// A reader of a unit's records within the caller's reach (its end options and head
+/// appointments), and whether it may act on them.
 pub(crate) async fn unit_reader(s: &EntityRestState, headers: &HeaderMap) -> Result<(Actor, bool)> {
     let principal = principal(s, headers).await?;
     authorize_capability(&principal, Action::new(Feature::OrgChangeRead))?;
-    Ok((actor_of(&principal), may_change_units(&principal)))
+    Ok((scoped(s, &principal).await?, may_change_units(&principal)))
 }
 
 /// A reader of a legal entity's or workplace's end options, and whether it may manage `target`.

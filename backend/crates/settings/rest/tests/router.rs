@@ -55,6 +55,14 @@ fn requests() -> Vec<(Method, String)> {
             Method::POST,
             "/api/v1/settings/overtime-attestations".to_owned(),
         ),
+        (Method::GET, "/api/v1/approval-policies".to_owned()),
+        (Method::PUT, "/api/v1/approval-policies/leave".to_owned()),
+        (Method::GET, "/api/v1/approval-delegations".to_owned()),
+        (Method::POST, "/api/v1/approval-delegations".to_owned()),
+        (
+            Method::POST,
+            "/api/v1/approval-delegations/00000000-0000-0000-0000-000000000001/revoke".to_owned(),
+        ),
     ]
 }
 
@@ -88,6 +96,10 @@ fn route_paths_name_every_mounted_route() {
             "/api/v1/settings/{key}",
             "/api/v1/settings/{key}/history",
             "/api/v1/settings/overtime-attestations",
+            "/api/v1/approval-policies",
+            "/api/v1/approval-policies/{doc_class}",
+            "/api/v1/approval-delegations",
+            "/api/v1/approval-delegations/{id}/revoke",
         ]
     );
 }

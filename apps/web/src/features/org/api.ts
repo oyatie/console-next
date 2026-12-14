@@ -14,7 +14,7 @@ export const changesByStatusQuery = (status: readonly ChangeStatus[], opts: { dr
 /** The signed-in user's id, as changes record their drafter. */
 export const me = () => session.claims?.sub;
 /** Statuses that still need someone to act. */
-export const OPEN_CHANGE_STATUSES = ["DRAFT", "PRECHECKED", "IN_APPROVAL", "APPROVED", "SETTLING"] as const satisfies readonly ChangeStatus[];
+export const OPEN_CHANGE_STATUSES = ["DRAFT", "PRECHECKED", "RETURNED", "IN_APPROVAL", "APPROVED", "SETTLING"] as const satisfies readonly ChangeStatus[];
 
 // Commands the proposal card sends. Drafting carries an Idempotency-Key (a retry replays the same draft);
 // the PATCH and the submit carry none, so the card probes the record after a lost response (lib/react/landed).
@@ -188,6 +188,52 @@ const setUnitDetails = (key: string, id: string, body: { expected_version: numbe
 /** Head appointment uses the existing details command with its version and code. */
 export const appointHead = (key: string, unitId: string, employeeId: string | null, details: { expected_version: number; code: string | null }) =>
   setUnitDetails(key, unitId, { ...details, head_employee_id: employeeId });
+
+export type HeadTargetKind = "ORG_UNIT" | "WORKPLACE";
+export type HeadRole = "PRIMARY" | "CO_HEAD" | "ACTING";
+
+export type HeadAppointment = S["OrgUnitHeadAppointment"];
+export type AppointHeadInput = S["AppointHeadRequest"];
+type EndHeadInput = S["EndHeadRequest"];
+
+/** Active and historical head appointments for an org unit. */
+export const orgUnitHeadsQuery = (id: string, asOf?: string) => {
+  const params = { path: { id }, query: asOf ? { as_of: asOf } : undefined };
+  return get("/api/v1/org-units/{id}/heads", { params });
+};
+
+/** Active and historical head appointments for a workplace. */
+export const workplaceHeadsQuery = (workplaceId: string, asOf?: string) => {
+  const params = { path: { workplaceId }, query: asOf ? { as_of: asOf } : undefined };
+  return get("/api/v1/workplaces/{workplaceId}/heads", { params });
+};
+
+/** Appoint a primary, co-head, or dated acting head for an org unit. */
+export const appointOrgUnitHead = (key: string, id: string, body: AppointHeadInput) =>
+  unwrap(
+    api.POST("/api/v1/org-units/{id}/heads", {
+      params: { path: { id }, header: { "Idempotency-Key": key } },
+      body,
+    }),
+  );
+
+/** Appoint a primary, co-head, or dated acting head for a workplace. */
+export const appointWorkplaceHead = (key: string, workplaceId: string, body: AppointHeadInput) =>
+  unwrap(
+    api.POST("/api/v1/workplaces/{workplaceId}/heads", {
+      params: { path: { workplaceId }, header: { "Idempotency-Key": key } },
+      body,
+    }),
+  );
+
+/** End an existing org-unit or workplace head appointment on an optional inclusive date. */
+export const endOrgHeadAppointment = (key: string, appointmentId: string, body: EndHeadInput = {}) =>
+  unwrap(
+    api.POST("/api/v1/org-heads/{appointmentId}/end", {
+      params: { path: { appointmentId }, header: { "Idempotency-Key": key } },
+      body,
+    }),
+  );
 
 
 /** Every scheduled action for one unit, read atomically before the timeline is shown. */

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [org]
+operationId: bulkDecideApprovalDocuments
+summary: Decide multiple approval documents in one batch
+security: [{bearerAuth: []}]
+description: >-
+  Enforces tenant bulk-approval and step-up policy independently per item. Ineligible or
+  step-up-required items return REFUSED without aborting valid items in the batch.
+  Each valid item executes through the same single-document decision command and audit trail.
+parameters:
+- {name: Idempotency-Key, in: header, required: false, schema: {type: string, minLength: 16, maxLength: 200}}
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/ApprovalBulkDecisionRequest'}
+responses:
+  '200':
+    description: Per-item decision results.
+    content:
+      application/json:
+        schema: {$ref: '#/components/schemas/ApprovalBulkDecisionResponse'}
+  '401': {$ref: '#/components/responses/Unauthorized'}
+  '422': {$ref: '#/components/responses/ValidationError'}
+  '500':
+    description: Sanitized approvals.projection_unavailable; includes a support reference.
+    content:
+      application/json:
+        schema: {$ref: '#/components/schemas/ErrorBody'}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::{draft_fixture as f, http, org_change};
+use super::{draft_fixture as f, http, org_change, org_change_fixtures};
 use ::http::StatusCode;
 use console_kernel_core::UserId;
 use serde_json::{Value, json};
@@ -49,6 +49,9 @@ async fn lifecycle(t: &f::Tenant, user: UserId, role: &str, unit: Uuid) {
         let (status, body) = ctx.call(method, &format!("{path}{suffix}"), body).await;
         assert_eq!(status, StatusCode::OK, "{suffix}: {body}");
     }
+    // Someone besides the drafter approves org changes; a route only its drafter could decide is refused.
+    let approver = http::add_user(&t.owner, t.org, &["MEMBER"]).await;
+    org_change_fixtures::grant_org_approve(&t.owner, approver).await;
     let (status, created) = ctx.call("POST", f::CHANGES, Some(draft(unit))).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let path = format!("{}/{}", f::CHANGES, created["id"].as_str().unwrap());

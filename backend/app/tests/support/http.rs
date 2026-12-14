@@ -298,6 +298,10 @@ pub async fn role_pool(
         .unwrap()
 }
 
+/// The integrity screen's triage write and the head appointments stay closed until released.
+const RELEASED: &str = "integrity-findings,org-head-appointments";
+const RP_ORIGIN: &str = "https://auth.example.com";
+
 pub fn app_state(runtime: PgPool, leave_command: PgPool, keys: &(String, String)) -> AppState {
     let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
@@ -306,13 +310,9 @@ pub fn app_state(runtime: PgPool, leave_command: PgPool, keys: &(String, String)
         ("CONSOLE_JWT_AUDIENCE", AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.1.clone()),
         ("CONSOLE_JWT_PRIVATE_KEY_PEM", keys.0.clone()),
-        // The integrity screen's triage write stays closed until it is released.
-        ("CONSOLE_RELEASE_TOGGLES", "integrity-findings".to_owned()),
+        ("CONSOLE_RELEASE_TOGGLES", RELEASED.to_owned()),
         ("CONSOLE_WEBAUTHN_RP_ID", "example.com".to_owned()),
-        (
-            "CONSOLE_WEBAUTHN_RP_ORIGIN",
-            "https://auth.example.com".to_owned(),
-        ),
+        ("CONSOLE_WEBAUTHN_RP_ORIGIN", RP_ORIGIN.to_owned()),
     ])
     .unwrap();
     AppState::new(config, DatabaseDependency::Postgres(runtime))

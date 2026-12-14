@@ -23,6 +23,18 @@ async fn a_dissolution_moves_its_members_with_dated_transfers_and_closes_the_uni
     let jung = t.person("정영업", sales, hq, "ACTIVE").await;
     let kim = t.person("김영업", sales, hq, "ACTIVE").await;
     let away = t.person("휴직자", sales, hq, "ON_LEAVE").await;
+    // The unit's head: their term ends with the unit.
+    let headed: Uuid = sqlx::query_scalar(
+        "INSERT INTO org_unit_head_appointments (org_id, target_kind, target_id, employee_id, \
+         head_role, valid_from) VALUES ($1, 'ORG_UNIT', $2, $3, 'PRIMARY', \
+         (now() AT TIME ZONE 'Asia/Seoul')::date - 10) RETURNING id",
+    )
+    .bind(t.org)
+    .bind(sales)
+    .bind(jung)
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
     let ops = json!([
         {"op": "MOVE_ORG_UNIT", "orgUnitId": part, "parentId": t.sites[0]},
         {"op": "REASSIGN_ORG_UNIT", "fromOrgUnit": sales, "toOrgUnit": lab,
@@ -50,6 +62,15 @@ async fn a_dissolution_moves_its_members_with_dated_transfers_and_closes_the_uni
     );
     let id = Uuid::parse_str(applied["id"].as_str().unwrap()).unwrap();
     assert_eq!(t.head(sales).await.1["status"], json!("dissolved"));
+    let ended: bool = sqlx::query_scalar(
+        "SELECT valid_to = (now() AT TIME ZONE 'Asia/Seoul')::date - 1 \
+         FROM org_unit_head_appointments WHERE id = $1",
+    )
+    .bind(headed)
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    assert!(ended, "the head's term ends the day before the unit closes");
     assert_eq!(
         t.head(part).await.1["parent_id"],
         json!(t.sites[0].to_string())

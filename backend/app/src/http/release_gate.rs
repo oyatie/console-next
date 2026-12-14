@@ -24,6 +24,11 @@ pub const RELEASE_GATE_CODE: &str = "feature_not_released";
 /// unreleased screens. A route with several rows is open while any of its
 /// toggles is on.
 pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
+    (
+        "POST",
+        "/api/v1/approvals/bulk-decision",
+        "approvals-return-bulk-print",
+    ),
     ("GET", "/api/v1/audit/export", "audit-export"),
     (
         "GET",
@@ -104,6 +109,31 @@ pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
         "POST",
         "/api/v1/org-structure/units/{orgUnitId}/reactivate",
         "org-unit-reactivate",
+    ),
+    (
+        "GET",
+        "/api/v1/org-units/{id}/heads",
+        "org-head-appointments",
+    ),
+    (
+        "POST",
+        "/api/v1/org-units/{id}/heads",
+        "org-head-appointments",
+    ),
+    (
+        "GET",
+        "/api/v1/workplaces/{workplaceId}/heads",
+        "org-head-appointments",
+    ),
+    (
+        "POST",
+        "/api/v1/workplaces/{workplaceId}/heads",
+        "org-head-appointments",
+    ),
+    (
+        "POST",
+        "/api/v1/org-heads/{appointmentId}/end",
+        "org-head-appointments",
     ),
 ];
 
@@ -241,6 +271,29 @@ mod tests {
                 "{read} opens with {toggle}"
             );
         }
+    }
+
+    #[test]
+    fn head_appointments_stay_closed_until_their_screen_is_released() {
+        let routes = [
+            ("GET", "/api/v1/org-units/{id}/heads"),
+            ("POST", "/api/v1/org-units/{id}/heads"),
+            ("GET", "/api/v1/workplaces/{workplaceId}/heads"),
+            ("POST", "/api/v1/workplaces/{workplaceId}/heads"),
+            ("POST", "/api/v1/org-heads/{appointmentId}/end"),
+        ];
+        let released = closed_routes(&["org-head-appointments".to_owned()]);
+        for route in routes {
+            assert!(closed_routes(&[]).contains(&route), "{route:?}");
+            assert!(!released.contains(&route), "{route:?} opens");
+        }
+    }
+
+    #[test]
+    fn bulk_decisions_wait_for_the_returns_release() {
+        let bulk = ("POST", "/api/v1/approvals/bulk-decision");
+        assert!(closed_routes(&["approvals".to_owned()]).contains(&bulk));
+        assert!(!closed_routes(&["approvals-return-bulk-print".to_owned()]).contains(&bulk));
     }
 
     #[test]

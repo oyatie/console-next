@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test, vi } from "vitest";
+import { changeCommands } from "./api";
 import { decideSoleHolder } from "./api/sole-holder";
 
 const { post, passkey } = vi.hoisted(() => ({ post: vi.fn(), passkey: vi.fn() }));
@@ -18,7 +19,7 @@ test("the solo decision signs the server fingerprint and preserves its version a
   expect(await decideSoleHolder("change", offer, "intent")).toEqual(receipt);
   expect(passkey).toHaveBeenCalledWith("EXCEPTION_DECIDE", "change", offer.payload_hash);
   expect(post).toHaveBeenCalledWith("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", {
-    headers: { "Idempotency-Key": "intent" }, params: { path: { id: "change", stepId: "step" } }, body: { decision: "APPROVED", expected_version: "17", step_up: envelope },
+    headers: { "Idempotency-Key": "intent" }, params: { path: { id: "change", stepId: "step" } }, body: { decision: "APPROVED", expected_version: "17", step_up: envelope, sole_holder_acknowledged: true },
   });
 });
 
@@ -33,4 +34,13 @@ test("a successful response without an exception cannot claim a solo approval", 
   post.mockResolvedValue(reply({ status: "APPROVED" }));
   await expect(decideSoleHolder("change", offer, "intent")).rejects.toMatchObject({ code: "command_unknown" });
   expect(post).toHaveBeenCalledTimes(1);
+});
+
+test("an ordinary decision sends the contract it always did, without the sole-holder acknowledgement", async () => {
+  post.mockResolvedValue(reply({ status: "IN_APPROVAL" }));
+  await changeCommands("change").decide("step", "APPROVED", "memo");
+  expect(post).toHaveBeenCalledWith("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", {
+    params: { path: { id: "change", stepId: "step" } }, body: { decision: "APPROVED", memo: "memo" },
+  });
+  expect(post.mock.calls[0]![1].body).not.toHaveProperty("sole_holder_acknowledged");
 });

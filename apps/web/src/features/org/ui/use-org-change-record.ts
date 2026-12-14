@@ -8,7 +8,7 @@ import { useCommand } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
 import type { useCan } from "../../../reference/authz/ui/use-can";
 import { changeCommands, changeUnitId, me } from "../api";
-import { changeRail, changeTitle, nextStep, submittedText, type Names } from "../present";
+import { changeRail, changeTitle, editableChange, nextStep, submittedText, type Names } from "../present";
 import { useNote } from "./use-note";
 import { useOrgRouted } from "./use-org-routed";
 
@@ -22,7 +22,7 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
   const { unsent, done } = route.useSearch();
   const navigate = route.useNavigate();
   const [editing, setEditing] = useState(false);
-  const editable = Boolean(d && (d.status === "DRAFT" || d.status === "PRECHECKED"));
+  const editable = Boolean(d && editableChange(d, me()));
   const preflight = useCommand({ run: () => changeCommands(d!.id).preflight() });
   const checked = useRef<string>(undefined);
   const updatedAt = d?.updatedAt;

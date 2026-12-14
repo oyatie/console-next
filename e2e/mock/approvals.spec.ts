@@ -5,6 +5,7 @@ import { expectAccessible, expectAxe, fits } from "../a11y";
 import { openNav } from "../shell";
 import { recordShifts } from "../stability";
 import { failure } from "./fixtures";
+import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
 import { screens } from "../states/registry";
 
@@ -156,9 +157,10 @@ const longItem = {
   document_no: "OC-2026-HR-1103-001",
 };
 
-async function openLongList(page: Page, width: number) {
+async function openLongList(page: Page, width: number, released: boolean) {
   await page.setViewportSize({ width, height: 900 });
   await mockScreen(page, screens[0], "empty");
+  if (released) await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["approvals-return-bulk-print"] } });
   await page.route(url => url.pathname === "/api/v1/approvals", route => route.fulfill({
     json: { ...response(), items: [longItem] },
   }));
@@ -167,13 +169,18 @@ async function openLongList(page: Page, width: number) {
 }
 
 // Console approval list columns: status first and the open command last, with the number, route, requester and date
-// only where the desk is wide.
-for (const width of [1280, 1440]) test(`Console approval list columns at ${width}px`, async ({ page }) => {
+// only where the desk is wide. Once returns are released, bulk selection leads (its header is the select-all box,
+// with no text) and the due date follows the route.
+for (const [width, released] of [[1280, false], [1440, false], [1440, true]] as const) test(`Console approval list columns at ${width}px${released ? " once returns are released" : ""}`, async ({ page }) => {
+  const select = released ? [""] : [];
   const wide = width === 1440 ? [t("approvals.field.documentNo")] : [];
-  const wideTail = width === 1440 ? [t("approvals.preview.route"), t("approvals.col.requester"), t("approvals.col.requestedAt")] : [];
-  await expect(await openLongList(page, width)).toHaveText([
-    t("approvals.col.status"), ...wide, t("approvals.col.title"), t("approvals.col.source"), ...wideTail, t("home.worklist.col.action"),
+  const due = released ? [t("approvals.col.dueAt")] : [];
+  const wideTail = width === 1440 ? [t("approvals.preview.route"), ...due, t("approvals.col.requester"), t("approvals.col.requestedAt")] : [];
+  const headers = await openLongList(page, width, released);
+  await expect(headers).toHaveText([
+    ...select, t("approvals.col.status"), ...wide, t("approvals.col.title"), t("approvals.col.source"), ...wideTail, t("home.worklist.col.action"),
   ]);
+  if (released) await expect(headers.first().getByRole("checkbox", { name: t("approvals.select.all"), exact: true })).toBeVisible();
 });
 
 test("approval rows keep absent document numbers and routes unknown", async ({ page }) => {

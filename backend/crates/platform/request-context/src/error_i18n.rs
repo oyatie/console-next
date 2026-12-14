@@ -33,6 +33,14 @@ const MESSAGES: &[&[(&str, &str)]] = &[
 /// Per-code fallback when the exact message is not in [`MESSAGES`].
 const CODES: &[(&str, &str)] = &[
     (
+        "approval_step_undecidable",
+        "기안자 말고는 결정할 사람이 없는 결재 단계가 있습니다. 결재 권한을 다른 사람에게 주거나 결재 규칙을 수정한 뒤 상신하십시오.",
+    ),
+    (
+        "acknowledge_sole_holder",
+        "혼자 결재한다는 확인이 필요합니다. 화면을 새로 고친 뒤 확인하고 다시 결정하십시오.",
+    ),
+    (
         "nationality_unknown",
         "국가 목록에 없는 코드입니다. 목록에서 국가를 선택하십시오. 영국의 국가 코드는 GB입니다.",
     ),
@@ -256,6 +264,17 @@ pub fn korean_message(code: &str, message: &str) -> String {
             range(dates)
         );
     }
+    // "approval step {n} ({role or grant}) can be decided by nobody but its drafter"
+    if code == "approval_step_undecidable"
+        && let Some((order, label)) = message
+            .strip_prefix("approval step ")
+            .and_then(|m| m.strip_suffix(") can be decided by nobody but its drafter"))
+            .and_then(|m| m.split_once(" ("))
+    {
+        return format!(
+            "결재 {order}단계({label})는 기안자 말고는 결정할 사람이 없습니다. 결재 권한을 다른 사람에게 주거나 결재 규칙을 수정한 뒤 상신하십시오."
+        );
+    }
     // `unknown role "WIZARD"` (role keys in user writes and directory filters).
     if let Some(role) = message.strip_prefix("unknown role ") {
         return format!("알 수 없는 역할입니다: {role}");
@@ -407,6 +426,18 @@ mod tests {
         assert_eq!(
             korean_message("validation", "unknown role \"WIZARD\""),
             "알 수 없는 역할입니다: \"WIZARD\""
+        );
+        assert_eq!(
+            korean_message(
+                "approval_step_undecidable",
+                "approval step 2 (pay::approve) can be decided by nobody but its drafter"
+            ),
+            "결재 2단계(pay::approve)는 기안자 말고는 결정할 사람이 없습니다. 결재 권한을 다른 사람에게 주거나 결재 규칙을 수정한 뒤 상신하십시오."
+        );
+        // A client released before the acknowledgement shows this sentence as it is.
+        assert_ne!(
+            korean_message("acknowledge_sole_holder", "anything"),
+            korean_message("no_such_code", "anything")
         );
     }
 

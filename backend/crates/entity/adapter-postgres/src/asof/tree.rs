@@ -1,6 +1,9 @@
 //! Dated org-unit tree loader and recursive chart nodes.
 use crate::{PgEntityError, Tx};
-use console_entity_application::{OrgStructureNode, OrgUnitHeadRef, ReadPoint};
+use console_entity_application::{
+    OrgStructureNode, OrgUnitHeadAppointmentRef, OrgUnitHeadRef, ReadPoint,
+};
+use console_entity_domain::head_appointments::HeadTargetKind;
 use console_orgchange_domain::{TreeEntry, sibling_cmp};
 use sqlx::Row;
 use std::collections::HashMap;
@@ -13,6 +16,7 @@ pub(crate) struct Unit {
     pub(crate) position: Option<i32>,
     pub(crate) code: Option<String>,
     pub(crate) head: Option<OrgUnitHeadRef>,
+    pub(crate) heads: Vec<OrgUnitHeadAppointmentRef>,
     pub(crate) direct: i64,
     pub(crate) dispatched: i64,
 }
@@ -42,6 +46,7 @@ impl Tree {
             workplace_kind: None,
             code: unit.code.clone(),
             head: unit.head.clone(),
+            heads: unit.heads.clone(),
             headcount: unit.direct + kids.iter().map(|k| k.headcount).sum::<i64>(),
             direct_headcount: unit.direct,
             dispatched_headcount: unit.dispatched
@@ -103,10 +108,27 @@ pub(crate) async fn load(tx: &mut Tx<'_>, point: ReadPoint) -> Result<Tree, PgEn
                 position: r.try_get("position")?,
                 code: text("code"),
                 head,
+                heads: Vec::new(),
                 direct: 0,
                 dispatched: 0,
             },
         );
+    }
+    // Head appointments are valid-time only; omit them from bitemporal known_at reads.
+    if point.known_at.is_none() {
+        let (kind, ids): (_, Vec<Uuid>) =
+            (HeadTargetKind::OrgUnit, units.keys().copied().collect());
+        let mut appointments =
+            crate::head_appointments::active_heads_for_targets_in_tx(tx, kind, &ids, point.as_of)
+                .await?;
+        let recorded =
+            crate::head_appointments::targets_with_appointments_in_tx(tx, kind, &ids).await?;
+        for (id, unit) in &mut units {
+            unit.heads = appointments.remove(id).unwrap_or_default();
+            if recorded.get(id).is_some_and(|first| *first <= point.as_of) {
+                unit.head = crate::head_appointments::primary_head(&unit.heads);
+            }
+        }
     }
     // Head names, and "(concurrent)": the head belongs elsewhere or heads another unit too.
     let heads: Vec<Uuid> = units

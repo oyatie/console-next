@@ -2,10 +2,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { chunk } from "../../../lib/chunk-guard";
 import { useCachedInfinitePages } from "../../../lib/react/cached-pages";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -43,6 +45,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
 }) {
   const formatFactDate = (iso: string) => (dense ? fmtDate(iso.slice(0, 10)) : fmtDateTime(iso));
   const extraFacts = dense ? d.facts.filter(fact => fact.key !== "source") : d.facts;
+  const hasDueFact = extraFacts.some(fact => fact.key === "due");
   return <>
     {d.decision_refusal && <Banner tone="warn" title={t("approvals.field.verification")}>{decisionRefusalText(d.decision_refusal)}</Banner>}
     <KeyValue density={dense ? "dense" : undefined} columns={columns} readOnly items={[
@@ -50,7 +53,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
       ...(includeSource ? [{ key: "source", label: t("approvals.col.source"), value: d.source.label }] : []),
       { key: "requester", label: t("approvals.field.requester"), value: [d.requester?.name, d.requester?.role].filter(Boolean).join(" · ") || "—" },
       { key: "requested", label: t("approvals.field.requestedAt"), value: formatFactDate(d.requested_at) },
-      ...(d.due_at ? [{ key: "due", label: t("approvals.field.dueAt"), value: formatFactDate(d.due_at) }] : []),
+      ...(d.due_at && !hasDueFact ? [{ key: "due", label: t("approvals.field.dueAt"), value: formatFactDate(d.due_at) }] : []),
       ...extraFacts,
     ]} />
   </>;
@@ -72,6 +75,7 @@ function useApprovalQueueContext(approvalId: string) {
 
 export function ApprovalViewerPage() {
   const { approvalId } = route.useParams();
+  const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const q = useQuery({ ...approvalDocumentQuery(approvalId), refetchOnMount: "always" });
   const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
   const decision = useApprovalDecisionCommand(approvalId, text => setReceiptState({ id: approvalId, text }));
@@ -138,6 +142,12 @@ export function ApprovalViewerPage() {
         </>,
         actions: d && <>
           <Link to="/approvals" search={{}} className={buttonClass("secondary", { size: "sm" })}>{t("approvals.title")}</Link>
+          {allowReturnBulkPrint ? (
+            <Button size="sm" variant="secondary" onClick={() => void chunk(import("./approval-print")).then(m => m.printApprovalDocument(d))}>
+              <Printer size={14} aria-hidden="true" />
+              {t("approvals.print.action")}
+            </Button>
+          ) : null}
           <SourceViewerLink viewer={d.viewer} size="sm" />
         </>,
       }}
@@ -151,7 +161,7 @@ export function ApprovalViewerPage() {
         {d.route.length > 0 && <DocRailSection label={t("approvals.preview.route")}>
           <PaneHead title={t("approvals.preview.route")} />
           <DocRailBody>
-            <ChainStepper label={t("approvals.preview.route")} steps={approvalRouteSteps(d)} />
+            <ChainStepper label={t("approvals.preview.route")} steps={approvalRouteSteps(d, allowReturnBulkPrint)} />
           </DocRailBody>
         </DocRailSection>}
       </>}
@@ -203,9 +213,10 @@ export function ApprovalViewerPage() {
 }
 
 export function ApprovalDocumentView({ document: d }: { document: ApprovalDocument }) {
+  const delegates = useReleaseToggle("approvals-return-bulk-print");
   return <div className="form">
     {d.route.length > 0 && <Card title={t("approvals.preview.route")}>
-      <ChainStepper label={t("approvals.preview.route")} steps={approvalRouteSteps(d)} />
+      <ChainStepper label={t("approvals.preview.route")} steps={approvalRouteSteps(d, delegates)} />
     </Card>}
     <Card title={t("approvals.preview.facts")}>
       <ApprovalFactsContent document={d} />

@@ -14,8 +14,15 @@ properties:
     description: Merging stored steps is refused with 409 lifecycle.refuse.merge_not_allowed. Each step requires a distinct natural person.
   decision:
     type: string
-    enum: [APPROVED, REJECTED]
+    enum: [APPROVED, REJECTED, RETURNED]
   memo:
     type: string
     minLength: 1
     maxLength: 2000
+  reason_code:
+    type: string
+    maxLength: 100
+    description: Required with RETURNED. An active approval_return reason code; a code that requires a note takes the note from memo.
+  sole_holder_acknowledged:
+    type: boolean
+    description: Absent means false. The sole-holder path requires true, the decider's confirmation that they decide alone and the decision is reviewed later; otherwise 422 acknowledge_sole_holder.

@@ -26,7 +26,7 @@ impl PgOrgChangeStore {
                 super::draft_admission::require_proposal(&access, org, _actor, &request.proposal)?;
                 if !request.status.is_draft_editable() {
                     return Err(KernelError::conflict(
-                        "preflight runs only on a DRAFT or PRECHECKED request",
+                        "preflight runs only on a DRAFT, PRECHECKED, or RETURNED request",
                     )
                     .into());
                 }
@@ -71,10 +71,12 @@ impl PgOrgChangeStore {
         let now = OffsetDateTime::now_utc();
         let employment_transfer = self.employment_transfer();
         let org_unit_write = self.org_unit_write.clone();
+        let policies = self.releases.policies;
         let outcome = with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let (request, access) = super::draft_admission::lock(tx, org, actor, id).await?;
                 super::draft_admission::require(&access, org, actor, &request.target)?;
+                super::draft_admission::require_drafter_of_returned(&request, actor)?;
                 super::draft_admission::require_proposal(
                     &access,
                     org,
@@ -87,7 +89,7 @@ impl PgOrgChangeStore {
                 // receipt is recomputed below either way.
                 if !request.status.is_draft_editable() {
                     return Err(KernelError::conflict(
-                        "submit requires a DRAFT or PRECHECKED request",
+                        "submit requires a DRAFT, PRECHECKED, or RETURNED request",
                     )
                     .into());
                 }
@@ -122,22 +124,23 @@ impl PgOrgChangeStore {
                 }
                 let (site_count, team_count) = proposal_stats(&request.target, &request.proposal);
                 store_preflight(tx, id, &report, next, site_count, team_count, now).await?;
-                let steps = if routed {
-                    &ApprovalRoleKey::ORDER[..]
-                } else {
-                    &[]
-                };
-                for (index, role) in steps.iter().enumerate() {
-                    sqlx::query(
-                        "INSERT INTO org_change_approval_steps \
-                         (org_id, request_id, step_order, role_key) VALUES ($1, $2, $3, $4)",
+                if routed {
+                    let steps = super::approval_policy::plan_steps_in_tx(
+                        tx,
+                        org,
+                        &request,
+                        today_kst(),
+                        policies,
                     )
-                    .bind(*org.as_uuid())
-                    .bind(id)
-                    .bind(i16::try_from(index + 1).unwrap_or(i16::MAX))
-                    .bind(role.as_db())
-                    .execute(tx.as_mut())
                     .await?;
+                    super::step_authority::refuse_undecidable_in_tx(
+                        tx,
+                        org,
+                        request.drafted_by,
+                        &steps,
+                    )
+                    .await?;
+                    super::approval_policy::insert_round_steps_in_tx(tx, org, id, &steps).await?;
                 }
                 insert_event(
                     tx,

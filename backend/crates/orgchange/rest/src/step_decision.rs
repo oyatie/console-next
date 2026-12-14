@@ -16,7 +16,15 @@ pub async fn decide_step_as(
     step_id: Uuid,
     command: console_orgchange_domain::StepDecisionCommand,
 ) -> Result<console_orgchange_domain::OrgChangeDetail, OrgChangeRefusal> {
-    allow_approve(principal)?;
+    if let Err(err) = allow_approve(principal) {
+        let delegated = store
+            .has_active_org_change_delegation(principal.user_id)
+            .await
+            .map_err(RestError::store)?;
+        if !delegated {
+            return Err(err);
+        }
+    }
     store
         .decide_step_command(principal.user_id, id, step_id, command)
         .await

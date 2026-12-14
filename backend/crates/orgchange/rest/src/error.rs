@@ -88,6 +88,13 @@ impl RestError {
                 "Identity verification failed. Verify again to approve this step.",
             );
         }
+        if matches!(&e, PgOrgChangeError::Domain(k) if k.code == Some("passkey_step_up_required")) {
+            return Self::new(
+                StatusCode::PRECONDITION_REQUIRED,
+                "passkey_step_up_required",
+                "This tenant approves org changes with a fresh passkey. Approve it from the approvals inbox.",
+            );
+        }
         let message = e.message();
         let code = match &e {
             PgOrgChangeError::Domain(k) | PgOrgChangeError::Frozen(k) => k.code,

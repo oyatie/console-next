@@ -2,6 +2,7 @@
 use crate::*;
 use console_orgchange_domain::{StepDecisionCommand, decision_version};
 use console_platform_authz::cedar_pbac::actions::org_change_step_decide;
+use console_settings_domain::code_lists::ReasonDomain;
 
 pub(super) async fn admit(
     tx: Tx<'_, '_>,
@@ -45,6 +46,7 @@ pub(super) async fn admit(
     }
     if command.step_up.is_some()
         && command.approved
+        && !command.returned
         && command.through_step.is_none()
         && super::sole_holder_eligibility_in_tx(tx, org, actor, id)
             .await?
@@ -62,4 +64,112 @@ pub(super) async fn admit(
         },
     )?;
     Ok(())
+}
+
+/// The rules every decision route shares once the decider is admitted: a return needs
+/// the tenant policy's leave and a catalog reason, the sole-holder path needs the
+/// decider's acknowledgement, and an ordinary approval needs the passkey step-up the
+/// tenant requires.
+pub(super) async fn decision_rules(
+    tx: Tx<'_, '_>,
+    org: OrgId,
+    command: &StepDecisionCommand,
+) -> Result<(), PgOrgChangeError> {
+    if command.returned {
+        let allowed: Option<bool> = sqlx::query_scalar(
+            "SELECT allow_return FROM approval_policies \
+             WHERE org_id = $1 AND doc_class = 'org_structure' AND active = true \
+             ORDER BY version DESC LIMIT 1",
+        )
+        .bind(*org.as_uuid())
+        .fetch_optional(tx.as_mut())
+        .await?;
+        if allowed == Some(false) {
+            return Err(KernelError::validation(
+                "this tenant's approval policy does not take returns",
+            )
+            .with_code("approval_return_not_allowed")
+            .with_field("decision")
+            .into());
+        }
+        let code = command.reason_code.as_deref().ok_or_else(|| {
+            KernelError::validation("reason_code: a return names its reason")
+                .with_code("reason_code_required")
+                .with_field("reason_code")
+        })?;
+        console_settings_adapter_postgres::validate_reason_in_tx(
+            tx.as_mut(),
+            org,
+            ReasonDomain::ApprovalReturn,
+            code,
+            memo_as_note(command),
+        )
+        .await?;
+        return Ok(());
+    }
+    if !command.approved {
+        // A rejection may go without a reason (the released client sends none), but a
+        // reason it names must be an active rejection reason.
+        if let Some(code) = command.reason_code.as_deref() {
+            console_settings_adapter_postgres::validate_reason_in_tx(
+                tx.as_mut(),
+                org,
+                ReasonDomain::OrgChangeReject,
+                code,
+                memo_as_note(command),
+            )
+            .await?;
+        }
+        return Ok(());
+    }
+    if command.step_up.is_some() {
+        if !command.sole_holder_acknowledged {
+            // A client released before the acknowledgement has no control for it: the
+            // message, which it shows, tells it to reload.
+            return Err(KernelError::validation(
+                "deciding alone needs your acknowledgement; reload the page, confirm it and decide again",
+            )
+            .with_code("acknowledge_sole_holder")
+            .with_field("sole_holder_acknowledged")
+            .into());
+        }
+        return Ok(());
+    }
+    if !command.step_up_verified && step_up_required_in_tx(tx, org).await? {
+        return Err(
+            KernelError::validation("approval requires a fresh passkey step-up")
+                .with_code("passkey_step_up_required")
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// The memo holds a reason's note, and on the approvals console the decider's opinion
+/// too, which can take it past a note's length: only whether there is one counts here,
+/// and decide bounds the memo.
+fn memo_as_note(command: &StepDecisionCommand) -> Option<&'static str> {
+    command
+        .memo
+        .as_deref()
+        .filter(|memo| !memo.trim().is_empty())
+        .map(|_| "memo")
+}
+
+/// Whether the tenant approves org changes only with a fresh passkey step-up.
+///
+/// # Errors
+/// Database or settings failures.
+pub async fn step_up_required_in_tx(tx: Tx<'_, '_>, org: OrgId) -> Result<bool, PgOrgChangeError> {
+    let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(tx.as_mut())
+        .await?;
+    let key = SettingKey::ApprovalStepUpOrgStructure;
+    let resolved =
+        console_settings_adapter_postgres::resolve_in_tx(tx.as_mut(), org, &[key], None, now)
+            .await?;
+    Ok(matches!(
+        resolved.get(&key),
+        Some(Ok(v)) if matches!(v.value, console_settings_domain::SettingValue::Bool(true))
+    ))
 }
