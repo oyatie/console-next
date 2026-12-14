@@ -26,7 +26,10 @@ export const draftState = (d: Draft, planKind: string | undefined): DraftState =
 export const baseOf = (drafts: Drafts, key: string, current: string | null) => (key in drafts ? drafts[key]!.base : current);
 
 /** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). */
-export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean };
+export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean };
+
+/** A day short of a schedule, as the server's marks judge it: a leave of absence owes none. */
+export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
 
 /** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted. */
 export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts) {
@@ -46,10 +49,11 @@ export function fillSchedule(cells: readonly CellFacts[], drafts: Drafts) {
   let filled = 0;
   for (const c of cells) {
     if (c.own || c.closed) skipped.locked += 1;
-    else if (c.planKind === "NO_SCHEDULE") skipped.unscheduled += 1;
-    else if (c.planKind !== "WORK") skipped.rest += 1;
+    else if (c.unscheduled) skipped.unscheduled += 1;
+    else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skipped.rest += 1;
     else if (c.entryId) skipped.recorded += 1;
-    else if (c.offWork) skipped.leave += 1;
+    // An unscheduled day without the mark is a day of a leave of absence, off work by right.
+    else if (c.offWork || c.planKind !== "WORK") skipped.leave += 1;
     else {
       next[c.key] = { value: "=", base: baseOf(drafts, c.key, null) };
       filled += 1;

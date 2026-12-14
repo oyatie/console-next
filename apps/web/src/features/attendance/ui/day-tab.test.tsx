@@ -139,7 +139,7 @@ test("the rail offers recording for a group with a missing record", () => {
 });
 
 test("the fill receipt names unscheduled skips without claiming a locked row", () => {
-  const r = fillSchedule([{ key: "person|2026-10-06", planKind: "NO_SCHEDULE", entryId: null, own: false, closed: false }], {});
+  const r = fillSchedule([{ key: "person|2026-10-06", planKind: "NO_SCHEDULE", entryId: null, own: false, closed: false, unscheduled: true }], {});
   const note = t("attendanceRecords.fill.done", { filled: r.filled, ...r.skipped });
   expect(note).toContain("일정 없음 1");
   expect(note).toContain("본인·마감 0");

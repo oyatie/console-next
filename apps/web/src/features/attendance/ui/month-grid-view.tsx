@@ -8,7 +8,7 @@ import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
 import { toneCounts } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellKey, draftState, fill, fillSchedule, readPaste, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellKey, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
@@ -66,7 +66,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   const facts = (r: number, c: number): CellFacts => {
     const row = rows[r]!;
     const cell = row.cells[c];
-    return { key: keyAt(r, c), planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed(row.month_state), offWork: Boolean(cell?.off_work) };
+    return { key: keyAt(r, c), planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed(row.month_state), offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks) };
   };
   const selected = () => {
     const out: CellFacts[] = [];
@@ -244,12 +244,12 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       {r.own && <bdi className="muted"> {t("attendanceRecords.grid.ownTag")}</bdi>}
     </>
   ) };
-  const hasUnscheduled = rows.some((r) => r.cells.some((c) => c.plan_kind === "NO_SCHEDULE"));
+  const hasUnscheduled = rows.some((r) => r.cells.some((c) => shortOfSchedule(c.marks)));
   const hasPosition = rows.some((r) => Boolean(r.position));
   const hasUnit = rows.some((r) => Boolean(r.unit_name));
   const scheduleLead = {
     key: "schedule", header: t("attendanceRecords.day.plan"), width: "name" as const,
-    cell: (r: GridRow) => r.cells.some((c) => c.plan_kind === "NO_SCHEDULE") ? <>
+    cell: (r: GridRow) => r.cells.some((c) => shortOfSchedule(c.marks)) ? <>
       {t("attendance.dayKind.NO_SCHEDULE")} <Button size="sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => act({ kind: "assign", row: r })}>{t("attendanceRecords.unscheduled.assign")}</Button>
     </> : null,
   };
