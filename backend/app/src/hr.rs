@@ -182,6 +182,7 @@ pub const HR_ROUTE_PATHS: &[&str] = &[
 ];
 mod attendance_access;
 mod attendance_rules;
+mod crews_replay;
 mod lane_routes;
 use attendance_rules::{
     next_employee_attendance_state, normalize_attendance_kind, normalize_attendance_note,
@@ -322,7 +323,7 @@ pub fn router(state: HrState) -> Router {
     )
     .layer(axum::Extension(
         console_platform_request_context::record_access::outcome::Reader(
-            console_hr_rest::reconcile::read_outcome,
+            crews_replay::read_outcome,
         ),
     ));
     lane_routes::merge_import_uploads(router, &lanes, verifier, pool, import_body_limit)
