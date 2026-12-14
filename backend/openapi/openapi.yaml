@@ -44187,10 +44187,9 @@ components:
     CancelOrgChangeRequest:
       type: object
       additionalProperties: false
-      required:
-      - reason
       properties:
         reason:
+          description: Required to cancel or withdraw; missing or blank refuses 422 org_change.refuse.reason_required.
           type: string
           minLength: 1
           maxLength: 4000
