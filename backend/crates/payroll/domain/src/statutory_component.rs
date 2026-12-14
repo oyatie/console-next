@@ -108,7 +108,7 @@ mod tests {
                 pay_date,
                 monthly_remuneration_won: wage,
                 pension_standard_monthly_income_won: None,
-                monthly_standard_hours: Some(209),
+                monthly_standard_hours: Some(209.into()),
             },
             assessment,
         )

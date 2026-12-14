@@ -3,7 +3,8 @@ use super::RecordContractRequest;
 use crate::HrError;
 use console_hr_application::contract::ContractRowsPort;
 use console_hr_domain::contract::{
-    ContractRow, ContractTerms, in_force, ordinary_day, validate_terms,
+    ContractRow, ContractTerms, MonthlyStandardHours, in_force, monthly_standard_hours,
+    ordinary_day, validate_terms,
 };
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use sqlx::{Postgres, Transaction};
@@ -82,9 +83,10 @@ pub(super) fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms,
     Ok(terms)
 }
 
-/// The monthly standard hours (whole, rounded half up) the contract in force on `day` derives from
-/// its recorded working day. `None` when it records none, and when its history does not name one
-/// contract on that day or records the day only in part: the caller then keeps its own figure.
+/// The exact monthly standard hours the contract in force on `day` derives from its recorded working
+/// day: unrounded, since a minimum-wage check must not divide by hours rounded in the employer's favour.
+/// `None` when it records none, and when its history does not name one contract on that day or records
+/// the day only in part: the caller then keeps its own figure.
 /// # Errors
 /// Only a failed read.
 pub async fn contract_standard_hours_in_tx(
@@ -92,13 +94,14 @@ pub async fn contract_standard_hours_in_tx(
     org: Uuid,
     employee: Uuid,
     day: Date,
-) -> Result<Option<i64>, HrError> {
+) -> Result<Option<MonthlyStandardHours>, HrError> {
     let rows = super::load_rows(tx, org, employee).await?;
     let Some(row) = in_force(&rows, day) else {
         return Ok(None);
     };
-    Ok(ordinary_day(&row.terms)
-        .ok()
-        .flatten()
-        .map(|day| day.monthly_standard_hours))
+    // The same validity as the settlement's working day: a whole schedule of at least an hour a month.
+    Ok(match ordinary_day(&row.terms) {
+        Ok(Some(_)) => monthly_standard_hours(&row.terms),
+        _ => None,
+    })
 }

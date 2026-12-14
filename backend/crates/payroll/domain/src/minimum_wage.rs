@@ -4,7 +4,73 @@ use console_kernel_core::{EffectivePeriod, KernelError};
 use time::Date;
 use time::macros::date;
 
-use crate::{Instrument, MinimumWageCheck, statutory_instruments_retrieved_on};
+use crate::{Instrument, statutory_instruments_retrieved_on};
+
+/// Monthly prescribed working hours as an exact ratio. A contract's working day makes a fraction,
+/// (weekly + paid weekly minutes) × 365 / 5040; a figure a person entered is whole (n / 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StandardHours {
+    pub numerator: i64,
+    pub denominator: i64,
+}
+
+impl StandardHours {
+    /// The figure shown: whole hours, rounded half up (173.8 is 174). Never the divisor of a floor.
+    #[must_use]
+    pub fn whole(self) -> Option<i32> {
+        let (numerator, denominator) = (i128::from(self.numerator), i128::from(self.denominator));
+        i32::try_from((numerator + denominator / 2).checked_div(denominator)?).ok()
+    }
+}
+
+impl From<i32> for StandardHours {
+    fn from(hours: i32) -> Self {
+        Self {
+            numerator: hours.into(),
+            denominator: 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MinimumWageCheck {
+    pub hourly_floor_won: i64,
+    pub monthly_209h_floor_won: i64,
+    /// The hours as shown: whole, rounded half up.
+    pub monthly_standard_hours: Option<i32>,
+    /// Monthly remuneration ÷ the exact monthly prescribed working hours, floored. `None`
+    /// without the hours.
+    pub effective_hourly_won: Option<i64>,
+    /// `None` means "not comparable", which is not a pass.
+    pub passes: Option<bool>,
+    pub instrument: Instrument,
+}
+
+/// Minimum Wage Act Article 10 — the comparator `minimum_wage_on` never had. Wages for a
+/// period are judged by the floor in force when the period ends, whenever they are paid.
+/// # Errors
+/// No rate covers `period_end`.
+pub fn check_minimum_wage(
+    monthly_remuneration_won: i64,
+    monthly_standard_hours: Option<StandardHours>,
+    period_end: Date,
+) -> Result<MinimumWageCheck, KernelError> {
+    let rate = minimum_wage_on(period_end)?;
+    let hours = monthly_standard_hours.filter(|hours| hours.numerator > 0 && hours.denominator > 0);
+    // A floor divides by the exact hours: rounding them down would pass a wage under it.
+    let effective_hourly_won = hours.and_then(|hours| {
+        let won = i128::from(monthly_remuneration_won) * i128::from(hours.denominator);
+        i64::try_from(won / i128::from(hours.numerator)).ok()
+    });
+    Ok(MinimumWageCheck {
+        hourly_floor_won: rate.hourly_won,
+        monthly_209h_floor_won: rate.monthly_209h_won,
+        monthly_standard_hours: hours.and_then(StandardHours::whole),
+        effective_hourly_won,
+        passes: effective_hourly_won.map(|hourly| hourly >= rate.hourly_won),
+        instrument: rate.instrument,
+    })
+}
 
 impl MinimumWageCheck {
     #[must_use]

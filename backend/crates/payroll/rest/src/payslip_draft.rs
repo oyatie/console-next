@@ -41,7 +41,7 @@ use console_payroll_adapter_postgres::payslip_draft::{
     statutory_citations_for_assessment_in_tx,
 };
 use console_payroll_domain::{
-    StatutoryInsuranceInput, build_statutory_insurance_draft_for_assessment,
+    StandardHours, StatutoryInsuranceInput, build_statutory_insurance_draft_for_assessment,
 };
 use console_platform_authz::Feature;
 use console_platform_db::with_audits;
@@ -187,7 +187,7 @@ async fn get_payslip_draft(
         Option<ContractWage>,
         AttendanceSummary,
         Vec<StatutoryCitation>,
-        Option<i32>,
+        Option<StandardHours>,
     );
     let ((period_start, period_end, pay_date), name, wage, attendance, citations, contract_hours) =
         with_audits::<_, Loaded, RestError>(&pool, org, move |tx| {

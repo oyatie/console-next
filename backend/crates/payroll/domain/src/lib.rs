@@ -1079,11 +1079,10 @@ pub struct StatutoryInsuranceInput {
     /// Standard monthly income when it differs from monthly remuneration;
     /// clamped by the public-notice band either way.
     pub pension_standard_monthly_income_won: Option<i64>,
-    /// Monthly prescribed working hours — the minimum-wage comparator's
-    /// denominator. `None`
-    /// means the comparison cannot be made and is reported as such, never as a
-    /// pass.
-    pub monthly_standard_hours: Option<i32>,
+    /// Monthly prescribed working hours, exact — the minimum-wage comparator's
+    /// denominator. `None` means the comparison cannot be made and is reported
+    /// as such, never as a pass.
+    pub monthly_standard_hours: Option<StandardHours>,
 }
 
 /// One computed deduction component, carrying its own basis, rate and
@@ -1133,19 +1132,6 @@ pub struct NotComputed {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MinimumWageCheck {
-    pub hourly_floor_won: i64,
-    pub monthly_209h_floor_won: i64,
-    pub monthly_standard_hours: Option<i32>,
-    /// Monthly remuneration ÷ monthly prescribed working hours, floored. `None`
-    /// without the hours.
-    pub effective_hourly_won: Option<i64>,
-    /// `None` means "not comparable", which is not a pass.
-    pub passes: Option<bool>,
-    pub instrument: Instrument,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatutoryInsuranceDraft {
     pub pay_date: Date,
     pub gross_won: i64,
@@ -1187,7 +1173,7 @@ pub fn build_statutory_insurance_draft_for_assessment(
         ));
     }
     if let Some(hours) = input.monthly_standard_hours
-        && hours <= 0
+        && (hours.numerator <= 0 || hours.denominator <= 0)
     {
         return Err(KernelError::validation(
             "monthly standard hours must be positive when supplied",
@@ -1304,26 +1290,6 @@ pub fn build_statutory_insurance_draft_for_assessment(
         // it without a second edit here.
         issuable: blockers.is_empty(),
         blockers,
-    })
-}
-
-/// Minimum Wage Act Article 10 — the comparator `minimum_wage_on` never had. Wages for a
-/// period are judged by the floor in force when the period ends, whenever they are paid.
-pub fn check_minimum_wage(
-    monthly_remuneration_won: i64,
-    monthly_standard_hours: Option<i32>,
-    period_end: Date,
-) -> Result<MinimumWageCheck, KernelError> {
-    let rate = minimum_wage_on(period_end)?;
-    let effective_hourly_won =
-        monthly_standard_hours.map(|hours| monthly_remuneration_won / i64::from(hours));
-    Ok(MinimumWageCheck {
-        hourly_floor_won: rate.hourly_won,
-        monthly_209h_floor_won: rate.monthly_209h_won,
-        monthly_standard_hours,
-        effective_hourly_won,
-        passes: effective_hourly_won.map(|hourly| hourly >= rate.hourly_won),
-        instrument: rate.instrument,
     })
 }
 
@@ -1939,7 +1905,7 @@ mod tests {
             pay_date: date!(2026 - 08 - 10),
             monthly_remuneration_won: 3_000_999,
             pension_standard_monthly_income_won: None,
-            monthly_standard_hours: Some(209),
+            monthly_standard_hours: Some(209.into()),
         })
         .unwrap();
 
@@ -1977,7 +1943,7 @@ mod tests {
             // moves nothing and the only rule left to observe is Article 117.
             monthly_remuneration_won: 3_001_000,
             pension_standard_monthly_income_won: None,
-            monthly_standard_hours: Some(209),
+            monthly_standard_hours: Some(209.into()),
         })
         .unwrap();
 
@@ -2001,7 +1967,7 @@ mod tests {
                 pay_date: date!(2026 - 08 - 10),
                 monthly_remuneration_won: gross,
                 pension_standard_monthly_income_won: None,
-                monthly_standard_hours: Some(209),
+                monthly_standard_hours: Some(209.into()),
             })
             .unwrap();
             let won = component(&draft, ContributionCode::NationalPension)
@@ -2128,7 +2094,7 @@ mod tests {
                 pay_date: date!(2026 - 08 - 10),
                 monthly_remuneration_won: remuneration,
                 pension_standard_monthly_income_won: None,
-                monthly_standard_hours: Some(209),
+                monthly_standard_hours: Some(209.into()),
             })
             .unwrap();
             assert!(
@@ -2626,7 +2592,7 @@ mod tests {
             pay_date: date!(2026 - 08 - 10),
             monthly_remuneration_won: 3_000_000,
             pension_standard_monthly_income_won: None,
-            monthly_standard_hours: Some(209),
+            monthly_standard_hours: Some(209.into()),
         }
     }
 
@@ -2842,7 +2808,7 @@ mod tests {
             pay_date: date!(2027 - 01 - 05),
             monthly_remuneration_won: 2_200_000,
             pension_standard_monthly_income_won: None,
-            monthly_standard_hours: Some(209),
+            monthly_standard_hours: Some(209.into()),
         };
         let draft =
             build_statutory_insurance_draft_for_assessment(&input, date!(2026 - 12 - 31)).unwrap();
@@ -2871,7 +2837,7 @@ mod tests {
             pay_date: date!(2026 - 08 - 10),
             monthly_remuneration_won: odd_half,
             pension_standard_monthly_income_won: None,
-            monthly_standard_hours: Some(209),
+            monthly_standard_hours: Some(209.into()),
         })
         .unwrap();
 
@@ -2917,7 +2883,7 @@ mod tests {
             pay_date: date!(2026 - 08 - 10),
             monthly_remuneration_won: 200_000,
             pension_standard_monthly_income_won: None,
-            monthly_standard_hours: Some(20),
+            monthly_standard_hours: Some(20.into()),
         })
         .unwrap();
 
@@ -2944,7 +2910,7 @@ mod tests {
             pay_date: date!(2026 - 08 - 10),
             monthly_remuneration_won: 2_000_000,
             pension_standard_monthly_income_won: None,
-            monthly_standard_hours: Some(209),
+            monthly_standard_hours: Some(209.into()),
         })
         .unwrap();
         // 2,000,000 ÷ 209 = 9,569 < 10,320.
@@ -2979,7 +2945,7 @@ mod tests {
             (date!(2026 - 01 - 15), 10_320, 2_156_880, "2025-47"),
             (date!(2027 - 01 - 15), 10_700, 2_236_300, "2026-60"),
         ] {
-            let check = check_minimum_wage(2_000_000, Some(209), pay_date).unwrap();
+            let check = check_minimum_wage(2_000_000, Some(209.into()), pay_date).unwrap();
             assert_eq!(check.blocker_code(), Some("MINIMUM_WAGE_BELOW_FLOOR"));
             assert_eq!(check.hourly_floor_won, hourly);
             assert_eq!(check.monthly_209h_floor_won, monthly);
@@ -2989,10 +2955,65 @@ mod tests {
                 minimum_wage_on(pay_date).unwrap().instrument
             );
 
-            let at_floor = check_minimum_wage(monthly, Some(209), pay_date).unwrap();
+            let at_floor = check_minimum_wage(monthly, Some(209.into()), pay_date).unwrap();
             assert_eq!(at_floor.blocker_code(), None);
             let unknown = check_minimum_wage(monthly, None, pay_date).unwrap();
             assert_eq!(unknown.blocker_code(), Some("MINIMUM_WAGE_NOT_COMPARABLE"));
+        }
+    }
+
+    #[test]
+    fn minimum_wage_divides_by_the_exact_hours_and_shows_them_rounded() {
+        let day = date!(2026 - 07 - 31);
+        // Five 4-hour days and 4 paid hours a week: 1440 × 365 / 5040 = 104.29 hours.
+        let exact = StandardHours {
+            numerator: 1440 * 365,
+            denominator: 5040,
+        };
+        assert_eq!(exact.whole(), Some(104));
+        // 10,320 × 104 is on the floor over 104 whole hours, and under it over 104.29.
+        let wage = 10_320 * 104;
+        let rounded = check_minimum_wage(wage, Some(104.into()), day).unwrap();
+        assert_eq!(rounded.passes, Some(true));
+        let check = check_minimum_wage(wage, Some(exact), day).unwrap();
+        assert_eq!(check.monthly_standard_hours, Some(104));
+        assert_eq!(check.effective_hourly_won, Some(10_291));
+        assert_eq!(check.blocker_code(), Some("MINIMUM_WAGE_BELOW_FLOOR"));
+        // The same through the draft builder, which is where the blocker is raised.
+        let draft = build_statutory_insurance_draft_for_assessment(
+            &StatutoryInsuranceInput {
+                pay_date: date!(2026 - 08 - 10),
+                monthly_remuneration_won: wage,
+                pension_standard_monthly_income_won: None,
+                monthly_standard_hours: Some(exact),
+            },
+            day,
+        )
+        .unwrap();
+        assert!(
+            draft
+                .blockers
+                .iter()
+                .any(|b| b == "MINIMUM_WAGE_BELOW_FLOOR")
+        );
+        // Exact hours a little over the whole figure (173.8 shown as 174) divide exactly too.
+        let over = StandardHours {
+            numerator: 2400 * 365,
+            denominator: 5040,
+        };
+        assert_eq!(over.whole(), Some(174));
+        let check = check_minimum_wage(3_000_000, Some(over), day).unwrap();
+        assert_eq!(check.effective_hourly_won, Some(17_260));
+        // Hours that are not positive are not comparable, never a division by zero.
+        for hours in [
+            StandardHours {
+                numerator: 1,
+                denominator: 0,
+            },
+            0.into(),
+        ] {
+            let check = check_minimum_wage(wage, Some(hours), day).unwrap();
+            assert_eq!(check.blocker_code(), Some("MINIMUM_WAGE_NOT_COMPARABLE"));
         }
     }
 
@@ -3007,7 +3028,7 @@ mod tests {
                     pay_date,
                     monthly_remuneration_won: gross,
                     pension_standard_monthly_income_won: None,
-                    monthly_standard_hours: Some(209),
+                    monthly_standard_hours: Some(209.into()),
                 })
                 .unwrap();
                 let health_total = component(&draft, ContributionCode::HealthInsurance).total_won;
@@ -3028,7 +3049,7 @@ mod tests {
                 pay_date: date!(2026 - 08 - 10),
                 monthly_remuneration_won: gross,
                 pension_standard_monthly_income_won: None,
-                monthly_standard_hours: Some(209),
+                monthly_standard_hours: Some(209.into()),
             })
             .unwrap();
 
@@ -3060,7 +3081,7 @@ mod tests {
                 pay_date: date!(2026 - 08 - 10),
                 monthly_remuneration_won: gross,
                 pension_standard_monthly_income_won: None,
-                monthly_standard_hours: Some(209),
+                monthly_standard_hours: Some(209.into()),
             })
             .unwrap();
 
@@ -3281,7 +3302,7 @@ mod tests {
                 pay_date,
                 monthly_remuneration_won: 3_000_000,
                 pension_standard_monthly_income_won: None,
-                monthly_standard_hours: Some(209),
+                monthly_standard_hours: Some(209.into()),
             }) {
                 days_covered += 1;
                 let emitted = draft
