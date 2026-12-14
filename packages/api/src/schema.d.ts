@@ -18214,7 +18214,7 @@ export interface components {
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break taken during the clock times, in place of the schedule's breaks; present when it was entered or added on save. */
+            /** @description The break a save added to the clock times of a day with no work schedule, in place of the schedule's breaks. */
             break_minutes?: number;
             /** @enum {string} */
             source: "MANUAL" | "BULK" | "PASTE" | "SCHEDULE" | "IMPORT" | "CORRECTION" | "VOID";
@@ -18304,7 +18304,7 @@ export interface components {
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break taken during the clock times, in place of the schedule's breaks; present when it was entered or added on save. */
+            /** @description The break a save added to the clock times of a day with no work schedule, in place of the schedule's breaks. */
             break_minutes?: number;
             source?: string;
             recognised: number;
