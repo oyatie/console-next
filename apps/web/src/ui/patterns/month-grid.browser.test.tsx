@@ -48,3 +48,32 @@ test("MonthGrid pattern passes WCAG 2.2 AA matrix, aligns sticky lead flush at 3
   await page.keyboard.press("Escape");
   expect(await page.locator('[data-pane="record"]').count()).toBe(0);
 }, 45_000);
+
+test("notes above the grid and the bottom panel leave the grid rows to click below its head on a short desktop window", async () => {
+  const { page } = mounted;
+  await setConsoleViewport(page, 1280, 720);
+  const grid = page.locator('[role="grid"]').first();
+  // A save receipt and a paste status sit above the grid in the main column, under a two-line summary band.
+  await grid.evaluate(el => {
+    const main = el.closest<HTMLElement>("[data-pane-grid] > div > div")!;
+    const wrap = [...main.children].find(child => child.contains(el))!;
+    const note = document.createElement("div");
+    note.style.height = "330px";
+    main.insertBefore(note, wrap);
+  });
+  const layout = await grid.evaluate(el => {
+    const box = el.parentElement!, main = el.closest<HTMLElement>("[data-pane-grid] > div > div")!;
+    const head = el.querySelector("thead")!, row = el.querySelector<HTMLElement>("tbody tr:last-child")!;
+    row.scrollIntoView({ block: "end" });
+    const r = row.getBoundingClientRect();
+    return {
+      body: box.clientHeight - head.offsetHeight,
+      row: row.offsetHeight,
+      clipped: main.scrollHeight - main.clientHeight,
+      hit: row.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
+    };
+  });
+  expect(layout.body).toBeGreaterThanOrEqual(layout.row);
+  expect(layout.clipped).toBeLessThanOrEqual(1);
+  expect(layout.hit).toBe(true);
+}, 45_000);

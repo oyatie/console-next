@@ -39,7 +39,8 @@
 
 :global([data-pattern="month-grid"]) :global([data-pane-grid]) > div > div:has(> .gridWrap) {
   flex: 1 1 0%;
-  min-height: 0;
+  /* Notes above the grid never squeeze it under its head: the bottom panel gives way instead. */
+  min-height: min-content;
   min-width: 0;
   overflow: hidden;
 }
@@ -50,13 +51,25 @@
 
 :global([data-pattern="month-grid"]) .gridWrap {
   flex: 1 1 0%;
-  min-height: 0;
+  /* The floor, not the whole table, is what the grid asks of the column. */
+  min-height: calc(var(--row-h-compact) * 4);
+  contain: size;
   display: flex;
   flex-direction: column;
   overflow: auto;
 }
 
+:global([data-pattern="month-grid"]) :global([data-pane-grid]) > div:has(.gridWrap) > div:has(> .bottom) {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 :global([data-pattern="month-grid"]) .bottom {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
