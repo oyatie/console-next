@@ -316,16 +316,7 @@ pub fn router(state: HrState) -> Router {
         .route(HR_EXIT_PAYMENT_DATE_PATH, put(plan_exit_payment_date))
         .route(HR_EXIT_PAYMENT_RUNS_PATH, post(submit_exit_payment_run));
     let router = lane_routes::merge(router.with_state(state), &lanes);
-    let router = console_platform_request_context::with_request_context(
-        router,
-        verifier.clone(),
-        pool.clone(),
-    )
-    .layer(axum::Extension(
-        console_platform_request_context::record_access::outcome::Reader(
-            crews_replay::read_outcome,
-        ),
-    ));
+    let router = crews_replay::with_request_context(router, verifier.clone(), pool.clone());
     lane_routes::merge_import_uploads(router, &lanes, verifier, pool, import_body_limit)
 }
 

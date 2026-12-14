@@ -1,17 +1,32 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A repeated crews command of an applied import answers its saved result.
+use axum::Router;
 use console_hr_adapter_postgres::HrService;
 use console_hr_rest::reconcile::CREWS_PATH_TEMPLATE;
+use console_platform_auth::JwtVerifier;
 use console_platform_authz::Principal;
 use console_platform_authz::cedar_pbac::actions::command_outcome;
 use console_platform_db::command_outcomes::CommandOutcome;
-use console_platform_request_context::record_access::{self, outcome::ReadFuture};
+use console_platform_request_context::record_access::{
+    self,
+    outcome::{ReadFuture, Reader},
+};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+/// The hr routes behind the request context, reading saved outcomes as below.
+pub(crate) fn with_request_context(
+    router: Router,
+    verifier: Option<JwtVerifier>,
+    pool: PgPool,
+) -> Router {
+    console_platform_request_context::with_request_context(router, verifier, pool)
+        .layer(axum::Extension(Reader(read_outcome)))
+}
+
 /// The saved crews answer is readable while the caller may still read that run's
 /// crews; every other command keeps the default record check.
-pub(crate) fn read_outcome<'a>(
+fn read_outcome<'a>(
     pool: &'a PgPool,
     p: &'a Principal,
     out: &'a mut CommandOutcome,
