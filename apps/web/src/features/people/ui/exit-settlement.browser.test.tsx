@@ -42,7 +42,8 @@ beforeAll(async () => {
           configure({baseUrl:location.origin}); window.done=undefined;
           flushSync(()=>root.render(createElement(QueryClientProvider,{key:++shown,client:new QueryClient()},createElement(Live))));
           return {calculate:commitLabel({kind:'settlement',mode:'calculate',count:1}),submit:commitLabel({kind:'settlement',mode:'request',count:1}),
-            changed:t('common.failed.code.settlement_inputs_changed'),notEligible:t('exit.settlement.notEligible.serviceYears',{threshold:1}),threeMonths:t('exit.settlement.sources.threeMonths'),
+            changed:t('common.failed.code.settlement_inputs_changed'),unverified:t('common.failed.code.settlement_inputs_unverified'),
+            whyChanged:t('exit.settlement.why.changed'),whyUnverified:t('exit.settlement.why.unverified'),notEligible:t('exit.settlement.notEligible.serviceYears',{threshold:1}),threeMonths:t('exit.settlement.sources.threeMonths'),
             fields:Object.fromEntries(['periodStart','periodEnd','calendarDays','totalWage','ordinaryWage'].map(k=>[k,t('exit.settlement.'+k)]))};
         };
       ` : undefined,
@@ -101,7 +102,7 @@ test("a verified component submits only the reconciled outstanding settlement", 
   expect((await sent).postDataJSON()).toEqual({...statement,kind:"FINAL_PAY",planned_pay_date:"2026-11-05"});
 });
 
-type Labels = { calculate: string; submit: string; changed: string; notEligible: string; threeMonths: string; fields: Record<string, string> };
+type Labels = { calculate: string; submit: string; changed: string; unverified: string; whyChanged: string; whyUnverified: string; notEligible: string; threeMonths: string; fields: Record<string, string> };
 const showSettlement = async () => {
   await page.waitForFunction(() => "showSettlement" in window);
   return page.evaluate(() => (window as unknown as { showSettlement: () => Labels }).showSettlement());
@@ -124,23 +125,28 @@ async function serve(now: () => object, answer: (body: { submit: boolean; settle
   return sent;
 }
 
-test("a submit refused because the inputs changed clears once the figures are calculated again, then submits", async () => {
+// Refused because the inputs changed, or because the figures were computed before their inputs were kept: either
+// way they are not shown as current, the reason says which, and calculating them again clears it.
+for (const code of ["settlement_inputs_changed", "settlement_inputs_unverified"] as const)
+test(`a submit refused with ${code} clears once the figures are calculated again, then submits`, async () => {
   let current = exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 731, statutory_basis: {}, severance_pay_won: 4_567_890, ...wages });
   let refused = false;
   const sent = await serve(() => current, (body) => {
-    if (body.submit && !refused) { refused = true; return { status: 409, json: { error: { code: "settlement_inputs_changed", message: "server words" } } }; }
+    if (body.submit && !refused) { refused = true; return { status: 409, json: { error: { code, message: "server words" } } }; }
     if (body.submit) current = { ...current, status: "SUBMITTED" };
     return { json: current };
   });
   const labels = await showSettlement();
+  const [refusal, why] = code === "settlement_inputs_changed" ? [labels.changed, labels.whyChanged] : [labels.unverified, labels.whyUnverified];
   const submit = page.getByRole("button", { name: labels.submit, exact: true });
   await page.getByText("4,567,890").first().waitFor();
   await submit.click();
-  await page.getByText(labels.changed).waitFor();
+  await page.getByText(refusal).waitFor();
+  await page.getByText(why).first().waitFor();
   expect(await page.getByText("4,567,890").count()).toBe(0);
   await page.getByRole("button", { name: labels.calculate, exact: true }).click();
   // Calculated again: the refusal is gone and submit is open, before anything is sent again.
-  await page.getByText(labels.changed).waitFor({ state: "detached" });
+  await page.getByText(refusal).waitFor({ state: "detached" });
   await page.getByText("4,567,890").first().waitFor();
   expect(await submit.getAttribute("aria-disabled")).toBeNull();
   await submit.click();
