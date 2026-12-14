@@ -185,13 +185,19 @@ async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_boa
         let groups = |f: fn(&console_attendance_application::records_read::BoardGroup) -> i64| {
             board.groups.iter().map(f).sum::<i64>()
         };
+        // A group's normal count is everyone without a mark, a day off included; a person on a leave of absence is
+        // in neither count.
         assert_eq!(
             (
                 groups(|g| g.people),
                 groups(|g| g.normal),
                 groups(|g| g.on_leave)
             ),
-            (board.ledger.people, board.ledger.people - rest, on_leave),
+            (
+                board.ledger.people,
+                board.ledger.normal + board.ledger.rest,
+                on_leave
+            ),
             "the groups on {day}"
         );
     }
