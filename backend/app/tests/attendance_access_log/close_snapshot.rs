@@ -187,6 +187,26 @@ async fn snapshot(pool: PgPool, workplace: bool, filtered: bool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_unscheduled_month_refuses_the_close_and_names_its_blocking_marks(pool: PgPool) {
+    let (admin, _) = world(&pool).await;
+    let (status, body) = admin
+        .call(
+            "POST",
+            "/api/v1/attendance/closes",
+            Some(json!({"month": "2026-10", "attest": true})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "close_blocked", "{body}");
+    // Only the failing check comes back: two people placed all October, none of it scheduled.
+    assert_eq!(
+        body["error"]["details"]["checks"],
+        json!([{"key": "blocking_marks", "ok": false, "note": "62", "mark": "NO_SCHEDULE"}]),
+        "{body}"
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn organization_close_preserves_snapshot_without_live_sources(pool: PgPool) {
     snapshot(pool, false, false).await;
 }
