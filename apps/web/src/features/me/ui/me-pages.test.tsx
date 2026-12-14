@@ -27,9 +27,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <span data-link={to}>{children}</span>,
 }));
 
-vi.mock("../../../lib/release-toggles", () => ({
-  useReleaseToggle: (name: string) => name === "attendance-self-clock" && state.selfClockReleased,
-}));
+vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: (name: string) => name === "attendance-self-clock" && state.selfClockReleased }));
 
 vi.mock("../../../experience/dom", () => ({
   useActiveExperienceId: () => state.experience,
@@ -264,16 +262,13 @@ test("me attendance hides clock button when attendance write grant is missing", 
   expect(html).not.toContain(`>${t("me.attendance.records.clockIn")}<`);
 });
 
-test.each([
-  ["attendance", () => <MeAttendancePage />],
-  ["desk", () => { state.search = { view: "attendance" }; return <MeDeskPage />; }],
-] as const)("the %s screen offers no self clock-in until it is released, and still shows the records", (_, page) => {
-  state.selfClockReleased = false;
-  const html = render(page());
-  expect(html).not.toContain(`>${t("me.attendance.records.clockOut")}<`);
-  expect(html).not.toContain(`>${t("me.attendance.records.clockIn")}<`);
-  expect(html).toContain(t("me.attendance.records.title"));
-});
+test.each([["attendance", () => <MeAttendancePage />], ["desk", () => { state.search = { view: "attendance" }; return <MeDeskPage />; }]] as const)(
+  "the %s screen offers no self clock-in until it is released, and still shows the records", (_, page) => {
+    state.selfClockReleased = false;
+    const html = render(page());
+    for (const action of ["clockOut", "clockIn"] as const) expect(html).not.toContain(`>${t(`me.attendance.records.${action}`)}<`);
+    expect(html).toContain(t("me.attendance.records.title"));
+  });
 
 test("me desk surfaces honest unlinked notice and secondary query 403 refusals", () => {
   state.employeeLinkStatus = "UNLINKED";
