@@ -95,5 +95,17 @@
     "worksite",
     "workplace",
     "site"
+  ],
+  "sampleHiddenFragments": [
+    "address",
+    "email",
+    "e-mail",
+    "account",
+    "bank",
+    "메일"
+  ],
+  "sampleBirthFragments": [
+    "birth",
+    "dob"
   ]
 }

@@ -68,8 +68,8 @@ fn a_label_with_nothing_beside_it_is_read_as_blank_and_no_label_as_no_place() {
 fn a_blank_label_value_stops_at_the_next_label_on_its_row() {
     let place = file_place(
         &sheet(&[
-            (0, 0, "회사명"),
-            (0, 2, "사업장"),
+            (0, 0, "Company name"),
+            (0, 2, "Workplace"),
             (0, 3, "Synthetic Site"),
             (1, 0, "Employee Name"),
         ]),

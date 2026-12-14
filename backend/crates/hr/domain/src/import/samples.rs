@@ -5,6 +5,8 @@
 //! so is every restricted, birth-date, address, email or account column, by its
 //! target or by what its header implies; other text is shown as typed, cut short.
 
+use std::sync::LazyLock;
+
 use super::classification::{
     employee_import_field_for_header, is_dropped_employee_import_header, is_location_header,
     is_restricted_employee_import_header,
@@ -18,18 +20,23 @@ pub const SAMPLE_ROWS: usize = 3;
 /// The longest sample shown; longer text is cut with an ellipsis.
 const SAMPLE_CHARS: usize = 40;
 const HIDDEN: &str = "••••";
-/// Header words that make a column's samples hidden, beyond the import's restricted headers.
-const HIDDEN_HEADERS: [&str; 7] = [
-    "address",
-    "email",
-    "e-mail",
-    "account",
-    "bank",
-    "이메일",
-    "메일",
-];
-/// Header words that make a column's samples a birth-date mask.
-const BIRTH_HEADERS: [&str; 4] = ["birth", "dob", "생년월일", "생일"];
+/// Header words that mask a column's samples beyond the import's restricted headers, in the
+/// import's shared header rules: hidden, or shown as a birth date.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SampleHeaders {
+    sample_hidden_fragments: Vec<String>,
+    sample_birth_fragments: Vec<String>,
+}
+
+static HEADERS: LazyLock<SampleHeaders> = LazyLock::new(|| {
+    // A corrupt built-in rule file must fail closed; the tests below read it.
+    #[expect(clippy::expect_used)]
+    serde_json::from_str(include_str!(
+        "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json"
+    ))
+    .expect("embedded import header rules must hold the sample header words")
+});
 /// Digits in one run of digits and phone separators that make it a phone, account or card
 /// number (the shortest landline has 9; a date has 8).
 const NUMBER_DIGITS: usize = 9;
@@ -65,18 +72,18 @@ pub fn sample_text(label: &str, target: Option<&str>, text: &str) -> Option<Stri
     let implied = employee_import_field_for_header(label).map(|field| field.target);
     let is = |field: &str| target == Some(field) || implied == Some(field);
     let lower = label.to_lowercase();
-    let header_says = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    let header_says = |words: &[String]| words.iter().any(|word| lower.contains(word.as_str()));
     Some(if is("rrn") || is_rrn_value(text) {
         mask::rrn()
     } else if is("phone") || mobile.is_some() {
         RevealField::Phone.masked(mobile.as_deref().unwrap_or(text))
-    } else if is("birth_date") || header_says(&BIRTH_HEADERS) {
+    } else if is("birth_date") || header_says(&HEADERS.sample_birth_fragments) {
         mask::birth().to_owned()
     } else if is("worksite_address")
         || is_dropped_employee_import_header(label)
         || is_restricted_employee_import_header(label)
         || is_location_header(label)
-        || header_says(&HIDDEN_HEADERS)
+        || header_says(&HEADERS.sample_hidden_fragments)
         || personal_shape(text)
     {
         HIDDEN.to_owned()
@@ -90,7 +97,7 @@ pub fn sample_text(label: &str, target: Option<&str>, text: &str) -> Option<Stri
 
 #[cfg(test)]
 mod tests {
-    use super::sample_text;
+    use super::{HEADERS, sample_text};
 
     #[test]
     fn restricted_and_dated_columns_are_masked_and_long_text_is_cut() {
@@ -125,7 +132,11 @@ mod tests {
     #[test]
     fn address_birth_email_and_account_columns_are_masked_by_header_or_shape() {
         let hidden = Some("••••");
-        for label in ["Address", "Home Address", "Email", "이메일", "Bank"] {
+        let words = HEADERS.sample_hidden_fragments.iter().map(String::as_str);
+        for label in ["Address", "Home Address", "Email", "Bank"]
+            .into_iter()
+            .chain(words)
+        {
             assert_eq!(
                 sample_text(label, None, "Synthetic text").as_deref(),
                 hidden,
