@@ -10,18 +10,24 @@ use uuid::Uuid;
 
 use crate::harness::{Importer, decisions, importer, table};
 
-const HEADER: &[&str] = &["사번", "성명", "입사일", "고용형태", "연락처"];
+const HEADER: &[&str] = &[
+    "Employee Number",
+    "Employee Name",
+    "Hire Date",
+    "Employment Type",
+    "mobile",
+];
 
 /// Previews, dry-runs and applies one file; returns the run.
 async fn applied(i: &Importer, kind: &str) -> Uuid {
     let rows = [
         HEADER,
-        &["E-1", "김무형", "2024-03-04", kind, "010-1234-5678"],
+        &["E-1", "Untyped Person", "2024-03-04", kind, "010-1234-5678"],
     ];
     let run = i
         .preview(
             "roster.xlsx",
-            &[table("명부", 0, &rows)],
+            &[table("Roster", 0, &rows)],
             &WorkbookMappingRequest::default(),
         )
         .await
@@ -66,7 +72,7 @@ async fn phone(i: &Importer, employee: Uuid) -> Option<String> {
 async fn a_new_persons_phone_is_kept_without_an_employment_type(pool: PgPool) {
     let i = importer(pool).await;
     applied(&i, "").await;
-    let (kim, _, _) = i.person("김무형").await;
+    let (kim, _, _) = i.person("Untyped Person").await;
     assert_eq!(
         i.count("SELECT count(*) FROM employee_employment_profiles WHERE org_id = $1")
             .await,
@@ -82,7 +88,7 @@ async fn a_new_persons_phone_is_kept_without_an_employment_type(pool: PgPool) {
     );
 
     // A later file gives the type: the profile is made and the phone still reads back.
-    applied(&i, "정규직").await;
+    applied(&i, "REGULAR").await;
     assert_eq!(
         i.count("SELECT count(*) FROM employee_employment_profiles WHERE org_id = $1")
             .await,
@@ -95,7 +101,7 @@ async fn a_new_persons_phone_is_kept_without_an_employment_type(pool: PgPool) {
 async fn a_rollback_takes_the_phone_kept_without_a_type(pool: PgPool) {
     let i = importer(pool).await;
     let run = applied(&i, "").await;
-    let (kim, _, _) = i.person("김무형").await;
+    let (kim, _, _) = i.person("Untyped Person").await;
     assert_eq!(phone(&i, kim).await.as_deref(), Some("+821012345678"));
     let preview =
         i.f.hr
