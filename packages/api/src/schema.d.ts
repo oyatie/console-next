@@ -17979,8 +17979,11 @@ export interface components {
             unit_id?: components["schemas"]["Uuid"];
             name: string;
             people: number;
+            /** @description People without a mark who are not on a day off. Older servers counted days off here too. */
             normal: number;
             no_schedule: number;
+            /** @description People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0. */
+            rest?: number;
             marks: components["schemas"]["AttendanceMarkCounts"];
             rows: components["schemas"]["AttendanceBoardRow"][];
             /** @description clean rows folded behind the expand toggle */

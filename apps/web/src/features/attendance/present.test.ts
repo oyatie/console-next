@@ -125,6 +125,8 @@ test("the day board sets people on a leave of absence apart from its head count 
     i18n.set("en");
     expect(boardGroupMeta({ ...group, on_leave: 1 })).toBe("17 people · normal 13 · no schedule 1 · ▲1 blocking · 1 on leave of absence, not counted");
     expect(boardGroupMeta(group)).toBe("17 people · normal 13 · no schedule 1 · ▲1 blocking");
+    expect(boardGroupMeta({ ...group, rest: 2, on_leave: 1 })).toBe("17 people · normal 13 · no schedule 1 · ▲1 blocking · days off 2 · 1 on leave of absence, not counted");
+    expect(boardGroupMeta({ ...group, people: 0, normal: 0, no_schedule: 0, marks: { blocking: 0, decision: 0, info: 0 }, on_leave: 3 })).toBe("3 on leave of absence, not counted");
     expect(subjectsLabel("Employees", 4)).toBe("Employees · 4 on leave of absence, not counted");
     expect(subjectsLabel("Employees", undefined)).toBe("Employees");
   } finally {

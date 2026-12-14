@@ -7,13 +7,17 @@ import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type Entry, type Mark, type Pattern } from "./api";
 
-type BoardGroup = Pick<DayBoard["groups"][number], "people" | "normal" | "no_schedule" | "marks" | "on_leave">;
-/** A day board group's line; people on a leave of absence are set apart from its head count, as the board draws them. */
-export const boardGroupMeta = (g: BoardGroup) => t("attendanceRecords.board.groupMeta", {
-  people: g.people, normal: g.normal, unscheduled: g.no_schedule, blocking: g.marks.blocking, decision: g.marks.decision, onLeave: g.on_leave ?? 0,
-});
+type BoardGroup = Pick<DayBoard["groups"][number], "people" | "normal" | "no_schedule" | "marks" | "rest" | "on_leave">;
+/** How many people on a leave of absence were set apart from a head count; nothing when none were. */
+export const onLeaveNote = (count: number | undefined) => (count ? t("attendanceRecords.ledger.onLeave", { count }) : null);
+/** A day board group's line, then its days off and the people set apart, as the board draws them; a group of people all on leave shows only that note. */
+export const boardGroupMeta = (g: BoardGroup) => [
+  g.people > 0 ? t("attendanceRecords.board.groupMeta", { people: g.people, normal: g.normal, unscheduled: g.no_schedule, blocking: g.marks.blocking, decision: g.marks.decision }) : null,
+  g.rest ? t("attendanceRecords.board.rest", { count: g.rest }) : null,
+  onLeaveNote(g.on_leave),
+].filter(Boolean).join(" · ");
 /** The day board's head count label, with people on a leave of absence set apart. */
-export const subjectsLabel = (scope: string, onLeave: number | undefined) => t("attendanceRecords.ledger.subjects", { scope, onLeave: onLeave ?? 0 });
+export const subjectsLabel = (scope: string, onLeave: number | undefined) => [scope, onLeaveNote(onLeave)].filter(Boolean).join(" · ");
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
 export function toneCounts(marks: readonly string[]) {
