@@ -59,6 +59,7 @@ const KNOWN_HINT_CODES = new Set([
   "duplicate_candidate",
   "hire_date_required",
   "missing_hire_date",
+  "phone_unstored",
   "identity_number_required",
   "workplace_conflict",
   "status_conflict",

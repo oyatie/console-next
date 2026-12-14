@@ -286,6 +286,23 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
+        // W12: a phone is stored with the employment profile, which needs an employment type;
+        // a person on file keeps theirs (changed on their card). Said per person, never blocking.
+        if row.has_phone {
+            match (plan.outcome, &plan.new_person) {
+                ("insert", Some(person)) if person.employment_type.is_none() => b.row(
+                    plan,
+                    "phone_unstored",
+                    false,
+                    Some("employment_type"),
+                    resolution("cells", &plan.source_key, Vec::new()),
+                ),
+                ("update" | "unchanged", _) => {
+                    b.row(plan, "phone_unstored", false, Some("phone"), None);
+                }
+                _ => {}
+            }
+        }
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan
             .new_person

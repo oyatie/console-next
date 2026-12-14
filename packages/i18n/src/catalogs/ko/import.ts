@@ -231,7 +231,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.error.import_apply_forbidden": "현재 권한으로는 이 가져오기를 반영할 수 없습니다. 관리자에게 권한 확인을 요청하십시오.",
   "import.apply.emptyType": "고용형태 없이 {count, number}명",
   "import.apply.unplaced": "미배치 {count, number}명",
-  "import.apply.phoneUnstored": "휴대전화를 저장하지 않는 행 {count, number}",
+  "import.apply.phoneUnstored": "고용형태가 없어 저장하지 않는 전화번호 {count, number}건 (검토 목록에 표시)",
   "import.unplaced.unit_unknown": "찾지 못한 부서",
   "import.unplaced.unit_ambiguous": "같은 이름의 부서 여럿",
   "import.unplaced.unit_left_unplaced": "미배치로 둔 값",
