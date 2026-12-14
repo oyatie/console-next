@@ -115,6 +115,16 @@ fn ambiguous_terms_are_refused_instead_of_ranked() {
     assert!(in_force(&rows, date!(2026 - 01 - 01)).is_none());
 }
 
+fn incoming_without_schedule() -> ContractTerms {
+    let mut terms = row(2, None, None).terms;
+    (
+        terms.daily_minutes,
+        terms.scheduled_days_per_week,
+        terms.weekly_paid_minutes,
+    ) = (None, None, None);
+    terms
+}
+
 #[test]
 fn corrections_retain_facts_and_refuse_a_period_outside_the_effective_date() {
     let original = row(1, None, Some(date!(2026 - 03 - 01))).terms;
@@ -139,6 +149,19 @@ fn corrections_retain_facts_and_refuse_a_period_outside_the_effective_date() {
     let restated = correction_terms(&original, four_days).unwrap();
     assert_eq!(restated.scheduled_days_per_week, Some(4));
     assert_eq!(restated.weekly_minutes, Some(1920));
+    // The kept working day is checked against the corrected week: a week it cannot hold, or none, is refused.
+    let mut longer = incoming_without_schedule();
+    longer.weekly_minutes = Some(3000);
+    assert_eq!(
+        correction_terms(&original, longer).unwrap_err().code,
+        Some("contract_schedule_invalid")
+    );
+    let mut mandate = incoming_without_schedule();
+    (mandate.kind, mandate.weekly_minutes) = (super::super::ContractKind::ExecutiveMandate, None);
+    assert_eq!(
+        correction_terms(&original, mandate).unwrap_err().code,
+        Some("contract_schedule_incomplete")
+    );
     let mut outside = corrected;
     outside.start_date = date!(2026 - 04 - 01);
     assert_eq!(
