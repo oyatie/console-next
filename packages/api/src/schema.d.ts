@@ -18016,6 +18016,8 @@ export interface components {
             long_span_confirmed?: boolean;
             /** @description the entry the typist saw (If-Match); null = the day was empty */
             base_entry_id?: components["schemas"]["Uuid"];
+            /** @description Hours without clock times, in place of value (send value empty); taken only while hours entry is released. */
+            hours?: components["schemas"]["AttendanceDeclaredHours"];
         };
         AttendanceCellPreview: {
             employee_id: components["schemas"]["Uuid"];
@@ -18103,6 +18105,8 @@ export interface components {
             long_span_confirmed?: boolean;
             reason: string;
             evidence: components["schemas"]["AttendanceEvidence"];
+            /** @description Hours without clock times, in place of value (send value empty); taken only while hours entry is released. */
+            hours?: components["schemas"]["AttendanceDeclaredHours"];
         };
         AttendanceCrew: {
             id: components["schemas"]["Uuid"];
@@ -18170,12 +18174,20 @@ export interface components {
             kind: "WORK" | "WEEKLY_HOLIDAY" | "REST_DAY";
             shift?: components["schemas"]["AttendanceShift"];
         };
-        /** @description Hours recorded without clock times, in minutes as typed (entry kind DECLARED). work, overtime and holiday add up to the hours worked, at most one day; night is the share of them worked at night, never more hours. An entry is plain hours or holiday hours, so work and holiday are never both above zero. The day's work schedule classifies them on every read. */
+        /** @description Hours recorded without clock times (entry kind DECLARED), in whole minutes as entered. Worked minutes sit in buckets by the flags they carry, overtime, night and holiday, so a minute counts once whatever its flags; a bucket at zero may be left out. break, late, early and away are not worked time. They are the break taken and the minutes late, left early and stepped out. Every read classifies the buckets against the day's work schedule (AttendanceMinuteBuckets). */
         AttendanceDeclaredHours: {
-            work: number;
-            overtime: number;
-            holiday: number;
-            night: number;
+            plain?: number;
+            night?: number;
+            overtime?: number;
+            overtime_night?: number;
+            holiday?: number;
+            holiday_night?: number;
+            holiday_overtime?: number;
+            holiday_overtime_night?: number;
+            break?: number;
+            late?: number;
+            early?: number;
+            away?: number;
         };
         /** @description After-work approval of the overtime still open on a declared entry (hours without clock times), in the minutes the server counts, or the cancellation of one such approval named in cancels_id. */
         AttendanceDeclaredOvertimeDecisionInput: {
@@ -18196,6 +18208,8 @@ export interface components {
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description The break taken during the clock times, in place of the schedule's breaks; present when it was entered or added on save. */
+            break_minutes?: number;
             /** @enum {string} */
             source: "MANUAL" | "BULK" | "PASTE" | "SCHEDULE" | "IMPORT" | "CORRECTION" | "VOID";
             /** @description Known evidence kinds; a client must tolerate kinds it does not know. */
@@ -18284,6 +18298,8 @@ export interface components {
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description The break taken during the clock times, in place of the schedule's breaks; present when it was entered or added on save. */
+            break_minutes?: number;
             source?: string;
             recognised: number;
             unrecognised: number;
@@ -18508,6 +18524,17 @@ export interface components {
             decision: number;
             info: number;
         };
+        /** @description The day's worked minutes by the flags each minute carries, as classified. Overtime is work past the contractual minutes of a planned work day, or past the daily limit (8 hours) with no schedule or on a holiday; holiday is work on a weekly, public or contractual holiday (not on a rest day); night is work between 22:00 and 06:00. Clock times are classified minute by minute; hours entered without clock times take the flags as entered, the holiday flag from the schedule, and the minutes past the limit move into overtime, night minutes first. */
+        AttendanceMinuteBuckets: {
+            plain: number;
+            night: number;
+            overtime: number;
+            overtime_night: number;
+            holiday: number;
+            holiday_night: number;
+            holiday_overtime: number;
+            holiday_overtime_night: number;
+        };
         AttendanceMonthClose: {
             id: components["schemas"]["Uuid"];
             month: string;
@@ -18726,6 +18753,7 @@ export interface components {
             holiday_name?: string;
             holiday_work: boolean;
         };
+        /** @description overtime_minutes, night_minutes and holiday_minutes are the sums of the buckets carrying each flag, so a minute that is both overtime and night counts in both. */
         AttendancePlannedVsActual: {
             scheduled_minutes: number;
             actual_worked_minutes: number;
@@ -18734,6 +18762,7 @@ export interface components {
             holiday_minutes: number;
             variance_minutes: number;
             source_provenance: string;
+            buckets?: components["schemas"]["AttendanceMinuteBuckets"];
         };
         AttendancePreviewInput: {
             cells: components["schemas"]["AttendanceCellInput"][];
@@ -18847,6 +18876,14 @@ export interface components {
             code: string;
             day: components["schemas"]["AttendanceDaySpec"];
         };
+        /** @description What the server changed in a saved day. split_minutes moved into overtime because they ran past the day's limit; break_added_minutes is the break taken from the legal minimum because clock times on a day with no work schedule came with none. */
+        AttendanceSaveAdjustment: {
+            employee_id: components["schemas"]["Uuid"];
+            /** Format: date */
+            work_date: string;
+            split_minutes: number;
+            break_added_minutes: number;
+        };
         AttendanceSaveInput: {
             cells: components["schemas"]["AttendanceCellInput"][];
             /** @enum {string} */
@@ -18868,6 +18905,8 @@ export interface components {
             unchanged: number;
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
+            /** @description The saved days the server changed */
+            adjusted?: components["schemas"]["AttendanceSaveAdjustment"][];
         };
         AttendanceScheduleAssignInput: {
             targets: components["schemas"]["AttendanceScheduleTarget"][];
