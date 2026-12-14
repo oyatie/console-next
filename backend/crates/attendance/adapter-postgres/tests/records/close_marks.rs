@@ -3,10 +3,10 @@
 
 use console_attendance_adapter_postgres::AttendanceStoreError;
 use console_attendance_application::CloseMonth;
-use console_attendance_domain::records::Mark;
+use console_attendance_domain::records::{Mark, OffWork};
 use sqlx::PgPool;
 
-use console_attendance_adapter_postgres::GridQuery;
+use console_attendance_adapter_postgres::{BoardQuery, GridQuery};
 use console_attendance_domain::schedule::DayKind;
 use time::macros::date;
 
@@ -94,7 +94,9 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn approved_leave_and_a_leave_of_absence_are_not_missing_records(owner: PgPool) {
+async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_board_or_the_close(
+    owner: PgPool,
+) {
     let w = scheduled(owner).await;
     let (leave, away, back) = (
         date!(2026 - 10 - 13),
@@ -131,9 +133,19 @@ async fn approved_leave_and_a_leave_of_absence_are_not_missing_records(owner: Pg
     for row in &grid.rows {
         let who = w.people.iter().position(|p| *p == row.employee_id).unwrap();
         for c in row.cells.iter().filter(|c| c.plan_kind == DayKind::Work) {
-            let covered =
-                (who == 0 && c.date == leave) || (who == 1 && away <= c.date && c.date < back);
-            if !covered {
+            let why = if who == 0 && c.date == leave {
+                Some(OffWork::AnnualLeave)
+            } else if who == 1 && away <= c.date && c.date < back {
+                Some(OffWork::LeaveOfAbsence)
+            } else {
+                None
+            };
+            assert_eq!(
+                c.off_work, why,
+                "the grid names why no record is owed on {}",
+                c.date
+            );
+            if why.is_none() {
                 open.push(cell(&w, who, c.date, "="));
             }
         }
@@ -143,6 +155,25 @@ async fn approved_leave_and_a_leave_of_absence_are_not_missing_records(owner: Pg
         .save_entries(&w.hr(), &key(), save(open))
         .await
         .unwrap();
+    // The day board counts the person off work as a day off, not as a missing record.
+    for day in [leave, away] {
+        let board = w
+            .store
+            .day_board(
+                &w.hr(),
+                BoardQuery {
+                    date: Some(day),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            (board.ledger.rest, board.ledger.no_record),
+            (1, 0),
+            "the day board on {day}"
+        );
+    }
     let close = CloseMonth {
         month: "2026-10".into(),
         branch_scope: Some(branch),

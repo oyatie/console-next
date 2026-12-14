@@ -2,7 +2,9 @@
 //! one person's month (A7), the save preview and receipt.
 
 use console_attendance_domain::close::MonthState;
-use console_attendance_domain::records::{EntryKind, Mark, Recognition, RecognitionInterval};
+use console_attendance_domain::records::{
+    EntryKind, Mark, OffWork, Recognition, RecognitionInterval,
+};
 use console_attendance_domain::schedule::{DayKind, Window};
 use serde::Serialize;
 use time::{Date, OffsetDateTime};
@@ -107,6 +109,9 @@ pub struct DayRead {
     pub marks: Vec<Mark>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planned_vs_actual: Option<PlannedVsActualRead>,
+    /// Set when the person was off work by right on the day, so no record is owed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off_work: Option<OffWork>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -199,6 +204,9 @@ pub struct GridCell {
     pub not_worked: u32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<Mark>,
+    /// Set when the person was off work by right on the day, so no record is owed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off_work: Option<OffWork>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]

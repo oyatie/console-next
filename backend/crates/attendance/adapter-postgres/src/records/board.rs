@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, future::Future, pin::Pin};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
-    BoardGroup, BoardRow, DayBoard, IssueGroup, Ledger, MarkCounts,
+    BoardGroup, BoardRow, DayBoard, DayRead, IssueGroup, Ledger, MarkCounts,
 };
 use console_attendance_domain::records::{EntryKind, Mark};
 use console_attendance_domain::schedule::{DayKind, Level};
@@ -70,8 +70,7 @@ pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
     path.join(" › ")
 }
 
-fn classify(l: &mut Ledger, judged: bool, row: &BoardRow) {
-    let d = &row.day;
+fn classify(l: &mut Ledger, judged: bool, d: &DayRead) {
     let work = d.plan.kind == DayKind::Work || d.plan.holiday_work;
     let kind = d
         .entry
@@ -80,7 +79,8 @@ fn classify(l: &mut Ledger, judged: bool, row: &BoardRow) {
         .filter(|k| *k != EntryKind::Void);
     let slot = match (d.plan.kind, kind) {
         (DayKind::NoSchedule, _) => &mut l.no_schedule,
-        (_, None) if !work => &mut l.rest,
+        // A day off work by right owes nothing, so it is counted with the days off.
+        (_, None) if !work || d.off_work.is_some() => &mut l.rest,
         (_, None) if !judged => &mut l.pending,
         (_, None) => &mut l.no_record,
         (_, Some(EntryKind::ClockInOnly)) => &mut l.missing_out,
@@ -207,7 +207,7 @@ impl PgAttendanceStore {
                             day: day_read(date, e, entry),
                             month_state: closes.state(date, &[branch_of(&u, p)]),
                         };
-                        classify(&mut ledger, judged, &row);
+                        classify(&mut ledger, judged, &row.day);
                         let name = group_name(&u.org, p);
                         let g = groups
                             .entry((
@@ -283,5 +283,81 @@ impl PgAttendanceStore {
             },
         )
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use console_attendance_application::records_read::{EntryRead, PlanRead, RecognitionRead};
+    use console_attendance_domain::records::OffWork;
+    use time::OffsetDateTime;
+    use time::macros::date;
+
+    use super::*;
+
+    fn day(entry: Option<EntryKind>, off_work: Option<OffWork>) -> DayRead {
+        DayRead {
+            date: date!(2026 - 10 - 13),
+            plan: PlanRead {
+                kind: DayKind::Work,
+                shift: None,
+                holiday_name: None,
+                holiday_work: false,
+            },
+            entry: entry.map(|kind| EntryRead {
+                id: Uuid::nil(),
+                batch_id: Uuid::nil(),
+                kind,
+                segments: Vec::new(),
+                source: "MANUAL".into(),
+                evidence_kind: "PAPER_SHEET".into(),
+                reason: None,
+                supersedes_id: None,
+                undone: false,
+                created_at: OffsetDateTime::UNIX_EPOCH,
+                created_by_name: String::new(),
+            }),
+            recognition: RecognitionRead::default(),
+            intervals: Vec::new(),
+            marks: Vec::new(),
+            planned_vs_actual: None,
+            off_work,
+        }
+    }
+
+    #[test]
+    fn a_day_off_work_by_right_counts_as_a_day_off_on_the_ledger() {
+        for (judged, why) in [
+            (true, OffWork::AnnualLeave),
+            (true, OffWork::LeaveOfAbsence),
+            // Nothing is pending on a day nobody owes a record for, even before it ends.
+            (false, OffWork::AnnualLeave),
+        ] {
+            let mut l = Ledger::default();
+            classify(&mut l, judged, &day(None, Some(why)));
+            assert_eq!(
+                (l.rest, l.no_record, l.pending, l.people),
+                (1, 0, 0, 1),
+                "{why:?} judged={judged}"
+            );
+        }
+        let mut l = Ledger::default();
+        classify(&mut l, true, &day(None, None));
+        assert_eq!(
+            (l.rest, l.no_record),
+            (0, 1),
+            "an unrecorded work day stays a gap"
+        );
+    }
+
+    #[test]
+    fn a_record_made_on_a_day_of_leave_is_counted_as_recorded() {
+        let mut l = Ledger::default();
+        classify(
+            &mut l,
+            true,
+            &day(Some(EntryKind::Times), Some(OffWork::AnnualLeave)),
+        );
+        assert_eq!((l.normal, l.rest), (1, 0));
     }
 }

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Person-days a person is off work by approved full-day annual leave or a leave of absence: nothing is owed to the
-//! attendance record on them, so a missing record there is no gap.
+//! attendance record on them, so a missing record there is no gap. The grid and the day read say why, the day board
+//! counts the day with the days off, and the month close does not wait for a record.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
+use console_attendance_domain::records::OffWork;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
@@ -31,8 +33,8 @@ pub(crate) async fn off_work(
     first: Date,
     last: Date,
     people: &[Uuid],
-) -> Result<HashSet<(Uuid, Date)>, ScheduleStoreError> {
-    let mut days = HashSet::new();
+) -> Result<HashMap<(Uuid, Date), OffWork>, ScheduleStoreError> {
+    let mut days = HashMap::new();
     let leave = sqlx::query_as::<_, (Uuid, Date, Date)>(LEAVE_SQL)
         .bind(org)
         .bind(people)
@@ -41,13 +43,20 @@ pub(crate) async fn off_work(
         .fetch_all(tx.as_mut())
         .await?;
     for (person, from, to) in leave {
-        add(&mut days, person, from.max(first), to.min(last));
+        add(
+            &mut days,
+            person,
+            from.max(first),
+            to.min(last),
+            OffWork::AnnualLeave,
+        );
     }
     let events = sqlx::query_as::<_, (Uuid, String, Date)>(ABSENCE_SQL)
         .bind(org)
         .bind(people)
         .fetch_all(tx.as_mut())
         .await?;
+    // A leave of absence names the day over any annual leave taken within it.
     absences(&mut days, &events, first, last);
     Ok(days)
 }
@@ -55,7 +64,7 @@ pub(crate) async fn off_work(
 /// Events in date order per person: a leave of absence runs from its date until the day before the return that ends
 /// it, and stays open while no return has been recorded.
 fn absences(
-    days: &mut HashSet<(Uuid, Date)>,
+    days: &mut HashMap<(Uuid, Date), OffWork>,
     events: &[(Uuid, String, Date)],
     first: Date,
     last: Date,
@@ -70,7 +79,13 @@ fn absences(
             } else {
                 last
             };
-            add(days, who, from.max(first), until.min(last));
+            add(
+                days,
+                who,
+                from.max(first),
+                until.min(last),
+                OffWork::LeaveOfAbsence,
+            );
             open = None;
         }
         if kind == "LEAVE_OF_ABSENCE" && open.is_none() {
@@ -78,14 +93,20 @@ fn absences(
         }
     }
     if let Some((who, from)) = open {
-        add(days, who, from.max(first), last);
+        add(days, who, from.max(first), last, OffWork::LeaveOfAbsence);
     }
 }
 
-fn add(days: &mut HashSet<(Uuid, Date)>, person: Uuid, from: Date, to: Date) {
+fn add(
+    days: &mut HashMap<(Uuid, Date), OffWork>,
+    person: Uuid,
+    from: Date,
+    to: Date,
+    why: OffWork,
+) {
     let mut day = from;
     while day <= to {
-        days.insert((person, day));
+        days.insert((person, day), why);
         day += Duration::days(1);
     }
 }
@@ -101,7 +122,7 @@ mod tests {
         let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
         let (first, last) = (date!(2026 - 10 - 01), date!(2026 - 10 - 31));
         let event = |who, kind: &str, on| (who, kind.to_owned(), on);
-        let mut days = HashSet::new();
+        let mut days = HashMap::new();
         absences(
             &mut days,
             &[
@@ -114,7 +135,8 @@ mod tests {
             first,
             last,
         );
-        let mut got: Vec<_> = days.into_iter().collect();
+        assert!(days.values().all(|w| *w == OffWork::LeaveOfAbsence));
+        let mut got: Vec<_> = days.into_keys().collect();
         got.sort();
         assert_eq!(
             got,

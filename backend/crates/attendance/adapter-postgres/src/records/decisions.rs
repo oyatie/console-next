@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Bounded, tenant-scoped attendance evidence for recognition reads and previews.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use console_attendance_application::overtime::OvertimeEvidenceKind;
 use console_attendance_application::records_read::EntryRead;
+use console_attendance_domain::records::OffWork;
 use console_attendance_domain::schedule::Window;
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
@@ -29,7 +30,7 @@ pub(crate) struct DayRecords {
     pub entries: HashMap<(Uuid, Date), EntryRead>,
     pub decisions: HashMap<(Uuid, Date), DayDecisions>,
     /// Person-days off work by approved full-day leave or a leave of absence: no record is owed on them.
-    pub off_work: HashSet<(Uuid, Date)>,
+    pub off_work: HashMap<(Uuid, Date), OffWork>,
 }
 
 impl DayRecords {

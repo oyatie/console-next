@@ -19,6 +19,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::schedule::{DayKind, DayPlan, Window};
 
+/// Why a person owes no attendance record on a day: they were off work by right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OffWork {
+    /// A whole day of approved annual leave.
+    AnnualLeave,
+    /// A day within an applied leave of absence.
+    LeaveOfAbsence,
+}
+
 /// A stored entry's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

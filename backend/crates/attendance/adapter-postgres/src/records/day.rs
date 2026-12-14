@@ -7,8 +7,8 @@ use console_attendance_application::records_read::{
     RecognitionRead,
 };
 use console_attendance_domain::records::{
-    EntryKind, IntervalCategory, Mark, PlannedVsActual, RecognitionInterval, Thresholds, Tone,
-    compute_planned_vs_actual, evaluate_with_decisions, marks,
+    EntryKind, IntervalCategory, Mark, OffWork, PlannedVsActual, RecognitionInterval, Thresholds,
+    Tone, compute_planned_vs_actual, evaluate_with_decisions, marks,
 };
 use console_attendance_domain::schedule::DayPlan;
 use time::Date;
@@ -23,6 +23,7 @@ pub(crate) struct Evaluated {
     pub intervals: Vec<RecognitionInterval>,
     pub marks: Vec<Mark>,
     pub planned_vs_actual: PlannedVsActual,
+    pub off_work: Option<OffWork>,
 }
 
 pub(crate) fn evaluate_day(
@@ -66,7 +67,8 @@ pub(crate) fn evaluate_day(
         rec.away = 0;
     }
     // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
-    let owed = date < today && !records.off_work.contains(&(p.id, date));
+    let off_work = records.off_work.get(&(p.id, date)).copied();
+    let owed = date < today && off_work.is_none();
     let marks = marks(
         plan.kind,
         plan.holiday_work,
@@ -83,6 +85,7 @@ pub(crate) fn evaluate_day(
         intervals,
         marks,
         planned_vs_actual,
+        off_work,
     }
 }
 
@@ -121,6 +124,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         intervals: e.intervals,
         marks: e.marks,
         planned_vs_actual: Some(pva),
+        off_work: e.off_work,
     }
 }
 
@@ -138,6 +142,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         unrecognised: r.excess_open,
         not_worked: r.late_in + r.early_out + r.away,
         marks: e.marks.clone(),
+        off_work: e.off_work,
     }
 }
 
