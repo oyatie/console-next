@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { get } from "../../../lib/query";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { useLiveHold } from "../../../lib/live/hold";
@@ -56,8 +57,10 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
     setAnswered({ to: preview.data, classified: buckets && hours ? { buckets, split: totals(buckets).overtime - totals(hours).overtime } : undefined });
   }
   // The server approves an approver's typed overtime as saved (as DeclaredOvertimeApproval would): say so before the commit.
+  // It approves in the saver's name, so only for an account that is an employee other than the person.
   const access = useQuery(myAccessQuery);
-  const approves = access.data !== undefined && accessRefusal(access.data, { domain: "attendance", level: "approve" }) === null;
+  const saver = useQuery(get("/api/v1/users/me")).data?.employee_id;
+  const approves = access.data !== undefined && accessRefusal(access.data, { domain: "attendance", level: "approve" }) === null && !!saver && saver !== employeeId;
   const open = approves ? (after?.recognition.excess_open ?? 0) : 0;
   const ev = evidenceOf(evidence);
   const run = useCommand({
