@@ -49,9 +49,13 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.cancel": "초안 취소",
   "orgChange.cancel.consequence": "{title|을를} 취소합니다. 취소한 초안은 되살릴 수 없고, 취소와 사유는 기록에 남습니다",
   "orgChange.cancel.needReason": "취소 사유를 적어야 취소할 수 있습니다",
+  "orgChange.withdraw": "회수",
+  "orgChange.withdraw.consequence": "{title|을를} 결재에서 회수합니다. 반영되는 것은 없고, 회수와 사유는 기록에 남습니다",
+  "orgChange.withdraw.consequence.other": "기안자 대신 {title|을를} 결재에서 회수하고, 기안자에게 사유를 알립니다. 반영되는 것은 없고, 회수와 사유는 기록에 남습니다",
+  "orgChange.withdraw.needReason": "회수 사유를 적어야 회수할 수 있습니다",
   "orgChange.turn": "{role} 결재 차례입니다",
   "orgChange.turn.who": "조직 변경 결재 권한이 있는 사람이 결재합니다",
-  "orgChange.turn.drafter": "기안자는 결재할 수 없습니다. 상신한 뒤에는 회수할 수 없습니다",
+  "orgChange.turn.drafter": "기안자는 결재할 수 없지만, 결재를 기다리는 동안 회수할 수 있습니다",
   "orgChange.lapsed": "적용일({date})이 지났습니다 · 승인되면 바로 시행할 수 있습니다",
   // Decision
   "orgChange.decide.step": "{role} 단계 · {n}/{total}",
@@ -170,6 +174,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.receipt.effectuated": "{title|을를} 반영했습니다 · {code}",
   "orgChange.receipt.archived": "{title|을를} 종결했습니다 · {code}",
   "orgChange.receipt.cancelled": "{title|을를} 취소했습니다 · {code}",
+  "orgChange.receipt.withdrawn": "{title|을를} 회수했습니다 · {code}",
   "orgChange.receipt.settled": "{label} 완료를 기록했습니다 · {code}",
   "orgChange.receipt.backToOrg": "조직도로 돌아가기",
   // List

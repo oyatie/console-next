@@ -134,8 +134,8 @@ export type NextStep =
   | { kind: "submit" }
   | { kind: "draftReadOnly" }
   | { kind: "returnedReadOnly" }
-  | { kind: "decide"; step: Step; n: number; total: number; next?: Step; prev?: Step; prevByMe: boolean }
-  | { kind: "awaitDecision"; step: Step; drafter: boolean }
+  | { kind: "decide"; step: Step; n: number; total: number; next?: Step; prev?: Step; prevByMe: boolean; withdraw: boolean }
+  | { kind: "awaitDecision"; step: Step; drafter: boolean; withdraw: boolean }
   | { kind: "scheduled"; days: number; canTouch: boolean }
   | { kind: "awaitApply" }
   | { kind: "settle"; open: Item[]; canArchive: boolean }
@@ -164,9 +164,11 @@ export function nextStep(d: Detail, ctx: { me?: string; can: (f: Feature) => boo
       const i = d.approvalSteps.findIndex((s) => s.decision === "PENDING");
       const step = d.approvalSteps[i]!;
       const drafter = d.draftedBy === ctx.me;
-      if (!ctx.me || drafter || !ctx.can("org_change_approve")) return { kind: "awaitDecision", step, drafter };
+      // Its drafter withdraws it, and so does whoever administers org changes (the drafter is told why).
+      const withdraw = !!ctx.me && (drafter || ctx.can("org_change_apply"));
+      if (!ctx.me || drafter || !ctx.can("org_change_approve")) return { kind: "awaitDecision", step, drafter, withdraw };
       const prev = d.approvalSteps[i - 1];
-      return { kind: "decide", step, n: i + 1, total: d.approvalSteps.length, next: d.approvalSteps[i + 1], prev, prevByMe: !!prev && prev.decidedBy === ctx.me };
+      return { kind: "decide", step, n: i + 1, total: d.approvalSteps.length, next: d.approvalSteps[i + 1], prev, prevByMe: !!prev && prev.decidedBy === ctx.me, withdraw };
     }
     case "APPROVED": {
       // org-02: a scheduled change applies by itself at the time served by its settings and can be moved or cancelled before it;

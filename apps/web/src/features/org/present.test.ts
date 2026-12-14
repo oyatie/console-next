@@ -82,9 +82,15 @@ test("the next step follows status, rights, the drafter rule and the effective d
   const steps = [step(1, "APPROVED", "u-exec"), step(2), step(3), step(4)];
   expect(nextStep(change({}), { me: "u-admin", can: all, today: "2026-10-02" }).kind).toBe("submit");
   expect(nextStep(change({}), { me: "u-admin", can: () => false, today: "2026-10-02" }).kind).toBe("draftReadOnly");
-  expect(nextStep(change({ status: "IN_APPROVAL", approvalSteps: steps }), { me: "u-admin", can: all, today: "2026-10-02" })).toMatchObject({ kind: "awaitDecision", drafter: true });
+  expect(nextStep(change({ status: "IN_APPROVAL", approvalSteps: steps }), { me: "u-admin", can: () => false, today: "2026-10-02" })).toMatchObject({ kind: "awaitDecision", drafter: true, withdraw: true });
+  // Whoever administers org changes may withdraw another's change in approval; drafting rights alone may not.
+  const inApproval = change({ status: "IN_APPROVAL", approvalSteps: steps });
+  expect(nextStep(inApproval, { me: "u-ops", can: (f) => f === "org_change_apply", today: "2026-10-02" })).toMatchObject({ kind: "awaitDecision", drafter: false, withdraw: true });
+  expect(nextStep(inApproval, { me: "u-ops", can: (f) => f === "org_change_draft", today: "2026-10-02" })).toMatchObject({ kind: "awaitDecision", withdraw: false });
+  expect(nextStep(inApproval, { me: "u-exec", can: (f) => f === "org_change_approve", today: "2026-10-02" })).toMatchObject({ kind: "decide", withdraw: false });
   expect(nextStep(change({ status: "IN_APPROVAL", approvalSteps: steps }), { me: "u-exec", can: all, today: "2026-10-02" })).toMatchObject({
     kind: "decide",
+    withdraw: true,
     n: 2,
     total: 4,
     prevByMe: true,

@@ -49,7 +49,9 @@ export function ChangeNextStep(p: {
   // The decision is its own card (the shared approval card), not a card inside this one.
   if (d.status === "IN_APPROVAL" && d.sole_holder_decision && !p.hold)
     return <SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />;
-  if (s.kind === "decide" && !p.hold) return <ChangeDecision key={s.step.id} d={d} s={s} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />;
+  const withdraw = (s.kind === "awaitDecision" || s.kind === "decide") && s.withdraw
+    ? <Withdraw d={d} title={title} refetch={p.refetch} onNote={p.onNote} /> : null;
+  if (s.kind === "decide" && !p.hold) return <><ChangeDecision key={s.step.id} d={d} s={s} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw}</>;
   const content = (
     <div className={css.next}>
       {d.sole_holder_exception && <SoleHolderReview exception={d.sole_holder_exception} />}
@@ -62,6 +64,7 @@ export function ChangeNextStep(p: {
         <>
           <p>{t("orgChange.turn", { role: label(APPROVAL_ROLE, s.step.roleKey) })}</p>
           <p className="muted">{s.kind === "awaitDecision" && s.drafter ? t("orgChange.turn.drafter") : t("orgChange.turn.who")}</p>
+          {withdraw}
         </>
       )}
       {lapsed && <p className={css.caution}>{t("orgChange.lapsed", { date: fmtDate(d.effectiveDate) })}</p>}
@@ -99,6 +102,19 @@ function Redraft({ d, title, memo }: { d: Detail; title: string; memo?: string }
       <div className={css.bar}>
         <Button id="redraft-open" variant="primary" aria-describedby="redraft-consequence-open" onClick={() => { setOpen(true); focusSoon("redraft"); }}>{t("orgChange.redraft")}</Button>
       </div>
+    </>
+  );
+}
+
+/** Withdrawing a change in approval: its drafter, or whoever administers org changes. */
+function Withdraw({ d, title, refetch, onNote }: { d: Detail; title: string; refetch: Refetch; onNote: (n: Note) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className={css.bar}>
+        <Button variant="ghost-danger" onClick={() => setOpen(true)}>{t("orgChange.withdraw")}</Button>
+      </div>
+      <CancelDialog d={d} title={title} scheduled={false} open={open} onClose={() => setOpen(false)} refetch={refetch} onNote={onNote} />
     </>
   );
 }

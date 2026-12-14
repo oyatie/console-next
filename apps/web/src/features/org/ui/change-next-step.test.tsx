@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, expect, test, vi } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import type { OrgChangeDetail } from "@console/api/pending";
+import type { NextStep } from "../present";
+import { ChangeNextStep } from "./change-next-step";
+import { CancelDialog } from "./cancel-dialog";
+
+const session = vi.hoisted(() => ({ me: "u-maker" }));
+vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ mutate: vi.fn(), isPending: false }) }));
+vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), me: () => session.me }));
+vi.mock("../../../ui/sheet/sheet", () => ({
+  Sheet: (p: { title: React.ReactNode; consequence?: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode }) => <>{p.title}{p.consequence}{p.children}{p.actions}</>,
+}));
+beforeAll(() => loadCatalog("en"));
+
+const step: OrgChangeDetail["approvalSteps"][number] = { id: "s1", stepOrder: 1, roleKey: "hr", decision: "PENDING", decidedByName: null };
+const d = {
+  id: "c1", code: "OC-1", status: "IN_APPROVAL", effectiveDate: "2099-01-01", draftedBy: "u-maker",
+  approvalSteps: [step], events: [], settlementItems: [], proposal: [],
+} as unknown as OrgChangeDetail;
+const card = (s: NextStep) => renderToStaticMarkup(
+  <ChangeNextStep d={d} s={s} title="Sales team merge" n={{ unit: () => undefined, region: () => undefined, branch: () => undefined }} today="2026-12-11" hold={false} editor={null}
+    refetch={async () => ({})} onNote={() => {}} onReopen={() => {}} onEdit={() => {}} onPreflight={() => {}} />,
+);
+
+test("a change in approval offers Withdraw to its drafter and to whoever administers org changes, and to nobody else", () => {
+  expect(card({ kind: "awaitDecision", step, drafter: true, withdraw: true })).toContain(`>${t("orgChange.withdraw")}<`);
+  expect(card({ kind: "awaitDecision", step, drafter: false, withdraw: true })).toContain(`>${t("orgChange.withdraw")}<`);
+  const others = card({ kind: "awaitDecision", step, drafter: false, withdraw: false });
+  expect(others).not.toContain(`>${t("orgChange.withdraw")}<`);
+  expect(card({ kind: "awaitDecision", step, drafter: true, withdraw: true })).not.toContain("cannot be withdrawn");
+});
+
+test("withdrawing says what it does and waits for a reason; another's withdrawal says the drafter is told", () => {
+  const dialog = (me: string) => {
+    session.me = me;
+    return renderToStaticMarkup(<CancelDialog d={d} title="Sales team merge" scheduled={false} open onClose={() => {}} refetch={async () => ({})} onNote={() => {}} />);
+  };
+  const own = dialog("u-maker");
+  expect(own).toContain(t("orgChange.withdraw"));
+  expect(own).toContain(t("orgChange.withdraw.consequence", { title: "Sales team merge" }));
+  expect(own).toContain(t("orgChange.withdraw.needReason"));
+  expect(own).not.toContain(t("orgChange.cancel"));
+  expect(dialog("u-ops")).toContain(t("orgChange.withdraw.consequence.other", { title: "Sales team merge" }));
+});
