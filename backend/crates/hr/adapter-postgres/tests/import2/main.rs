@@ -10,6 +10,7 @@ mod atomic_apply;
 mod catalogue;
 mod company_names;
 mod crews;
+mod crews_grant;
 #[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
 mod entity_fixture;
 mod field_reveal;
