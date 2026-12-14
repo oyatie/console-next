@@ -6,24 +6,27 @@ const directory = "scripts/standing-text.d";
 const base = "scripts/standing-text-baseline.json";
 const screens = "scripts/standing-text-new-screens.json";
 
+// A contribution may also cite, per screen, the approved Design board that lets its pin rise.
 export function mergeRegistry(baseline, newScreens, contributions) {
   const seen = new Set();
   baseline = { ...baseline }; newScreens = { ...newScreens };
+  const boards = {};
   for (const [lane, entry] of contributions) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
-        Object.keys(entry).some((key) => !["baseline", "newScreens"].includes(key))) throw new Error(`${lane}: invalid registry`);
-    for (const [kind, target] of [["baseline", baseline], ["newScreens", newScreens]]) {
+        Object.keys(entry).some((key) => !["baseline", "newScreens", "boards"].includes(key))) throw new Error(`${lane}: invalid registry`);
+    for (const [kind, target] of [["baseline", baseline], ["newScreens", newScreens], ["boards", boards]]) {
       const values = entry[kind] ?? {};
       if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error(`${lane}: invalid ${kind}`);
       for (const [key, value] of Object.entries(values)) {
         const ownership = `${kind}:${key}`;
         if (seen.has(ownership)) throw new Error(`${lane}: overlapping registry entry ${ownership}`);
         if (kind === "baseline" && (!Number.isSafeInteger(value) || value < 0)) throw new Error(`${lane}: invalid baseline pin ${key}`);
+        if (kind === "boards" && (typeof value !== "string" || !value)) throw new Error(`${lane}: invalid board ${key}`);
         seen.add(ownership); target[key] = value;
       }
     }
   }
-  return { baseline, newScreens };
+  return { baseline, newScreens, boards };
 }
 
 export function readRegistry(ref) {
