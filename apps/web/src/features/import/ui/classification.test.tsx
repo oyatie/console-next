@@ -44,7 +44,7 @@ test("a column no field takes stays listed under its letter as not imported and 
       <PreviewStep preview={marker} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
     </QueryClientProvider>);
     // The sheet's only column: its letter, its header, and both answers.
-    for (const shown of ['<span class="code">I</span>', "Synthetic marker", t("import.col.notImported"), t("import.class.restricted")]) expect(out).toContain(shown);
+    for (const shown of ["<span class=\"code\">I</span>", "Synthetic marker", t("import.col.notImported"), t("import.class.restricted")]) expect(out).toContain(shown);
   } finally {
     client.clear();
   }
