@@ -10,7 +10,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { TextInput } from "../../../ui/field/text-input";
 import { amendClose, confirmClose, type ClosePreflight } from "../api";
-import { closeRefusal } from "./close-checks";
+import { closeRefusal } from "../present";
 
 export function CloseConfirmSheet({
   month,

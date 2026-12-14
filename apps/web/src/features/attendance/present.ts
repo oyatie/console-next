@@ -5,7 +5,7 @@ import { fmtDate, fmtDateTime, fmtMonth, fmtWeekday } from "@console/i18n/format
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, Entry, Mark, Pattern } from "./api";
+import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type Entry, type Mark, type Pattern } from "./api";
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
 export function toneCounts(marks: readonly string[]) {
@@ -128,3 +128,20 @@ export function plannedVsActualSummaryText(pva: AttendancePlannedVsActual): stri
     provenanceLabel(pva.source_provenance),
   ].join(" · ");
 }
+
+type CloseCheck = ClosePreflight["checks"][number];
+
+/** What a close check checks, with its count; each blocking mark row names its mark. */
+export function closeCheckLabel(c: CloseCheck): string {
+  const count = Number(c.note ?? 0);
+  if (!Number.isFinite(count)) return c.note ?? c.key;
+  if (c.key === "blocking_marks" && c.mark) return t("attendance.close.check.mark", { mark: t(`attendanceRecords.mark.${c.mark}`), count });
+  const id = c.key === "not_already_closed" && !c.ok ? "attendance.close.check.already_closed" : `attendance.close.check.${c.key}`;
+  return isMessageId(id) ? t(id, { count }) : c.note ?? c.key;
+}
+
+/** A refused close names the checks that held it, from the refusal's own rows. */
+export const closeRefusal = (error: unknown) => (code: string): string | undefined => {
+  const checks = code === "close_blocked" ? closeBlockedOf(error) : [];
+  return checks.length > 0 ? t("attendance.close.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
+};

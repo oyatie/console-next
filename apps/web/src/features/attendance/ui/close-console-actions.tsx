@@ -10,7 +10,7 @@ import { HandoffState } from "../../../ui/handoff/handoff";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import type { AttendanceMonthCloseItem, ClosePreflight } from "../api";
-import { closeCheckLabel } from "./close-checks";
+import { closeCheckLabel } from "../present";
 import s from "./attendance-console.module.css";
 
 export function CloseConsoleActions({

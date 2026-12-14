@@ -9,7 +9,7 @@ import { Button } from "../../../ui/button/button";
 import { commitLabel } from "../../../ui/composer/actions";
 import { listPatterns, treeQuery } from "../api";
 import { monthText } from "../present";
-import { applyStandardSchedule } from "../standard-week";
+import { applyStandardSchedule } from "../api/standard-week";
 
 /**
  * The month's first run, when no one shown has a schedule. The standard week is offered in one press only while no one

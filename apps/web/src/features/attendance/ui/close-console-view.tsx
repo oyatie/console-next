@@ -18,7 +18,7 @@ import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-
 import { closesQuery, preflightClose, type AttendanceMonthCloseItem, type ClosePreflight } from "../api";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
-import { closeCheckLabel } from "./close-checks";
+import { closeCheckLabel } from "../present";
 import { CloseConsoleActions } from "./close-console-actions";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker } from "./scope-picker";

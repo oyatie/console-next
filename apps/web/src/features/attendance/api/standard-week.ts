@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { assignSchedule, createPattern, type Pattern, type PatternInput } from "./api";
-import { emptyWeek } from "./domain/pattern";
+import { assignSchedule, createPattern, type Pattern, type PatternInput } from "../api";
+import { emptyWeek } from "../domain/pattern";
 
 // One assignment names at most this many targets.
 const TARGETS = 20;

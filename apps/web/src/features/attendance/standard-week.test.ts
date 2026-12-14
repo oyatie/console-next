@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({
   assignSchedule: vi.fn(async (_body: unknown, _key: string) => ({ people_changed: 3, layers: [] })),
 }));
 vi.mock("./api", () => api);
-const { applyStandardSchedule } = await import("./standard-week");
+const { applyStandardSchedule } = await import("./api/standard-week");
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
