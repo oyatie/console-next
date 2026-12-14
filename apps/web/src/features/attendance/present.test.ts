@@ -59,6 +59,20 @@ test("a blocking mark is named with its count in the timesheet", () => {
   expect(closeCheckLabel(noSchedule)).toBe(t("attendance.close.check.mark", { mark: t("attendanceRecords.mark.NO_SCHEDULE"), count: 90 }));
 });
 
+test("a blocking mark counts person-days and names the grid as the grid names itself", async () => {
+  expect(closeCheckLabel(noSchedule)).toContain(t("attendanceRecords.grid.label"));
+  expect(closeCheckLabel({ key: "blocking_marks", ok: true, note: "0" })).toContain(t("attendanceRecords.grid.label"));
+  const previous = i18n.locale;
+  try {
+    await loadCatalog("en");
+    i18n.set("en");
+    expect(closeCheckLabel(noSchedule)).toBe("No schedule in the month timesheet: 90 person-days");
+    expect(closeCheckLabel({ ...noRecord, note: "1" })).toBe("No record in the month timesheet: 1 person-day");
+  } finally {
+    i18n.set(previous);
+  }
+});
+
 test.each([
   [{ key: "open_exceptions", ok: true, note: "0" }, "attendance.close.check.open_exceptions"],
   [{ key: "pending_leave", ok: true, warn: true, note: "2" }, "attendance.close.check.pending_leave"],
