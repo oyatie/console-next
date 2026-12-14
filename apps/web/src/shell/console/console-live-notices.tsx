@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
+import { session } from "@console/api";
 import { i18n, t } from "@console/i18n";
 import { healthStatus, pickLocalized, STATUS_PAGE_URL } from "../../features/health/api/active-status";
 import { chunk, localChunk } from "../../lib/chunk-guard";
@@ -19,7 +20,9 @@ export function ConsoleLiveNotices({ active }: { active: boolean }) {
   }, [active]);
 
   const showOutage = active && notices.outage !== null;
-  const showStale = active && notices.stale;
+  // An ended session cuts the stream: the re-auth dialog says why, and a notice drawn under it would push the kept screen down.
+  const lost = useSyncExternalStore(session.subscribe, () => session.lost, () => session.lost);
+  const showStale = active && !lost && notices.stale;
   if (!showOutage && !showStale) return null;
 
   return (
