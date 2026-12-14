@@ -3,7 +3,7 @@
 use console_attendance_application::CallerScope;
 use console_attendance_application::calendar::{CrewInput, CrewMember, CrewMembersInput, CrewRead};
 use console_attendance_application::schedule::{Items, LayerSummary};
-use console_attendance_domain::schedule::Level;
+use console_attendance_domain::schedule::{Level, ScheduleRefusal, month_of};
 use console_kernel_core::OrgId;
 use console_platform_db::{with_audits, with_org_conn};
 use serde_json::json;
@@ -12,9 +12,11 @@ use time::Date;
 use uuid::Uuid;
 
 use super::org::{load_org, load_roster};
-use super::preview::authorize_scope;
+use super::preview::{authorize_scope, branch_of};
 use super::universe::{Universe, today_kst};
-use super::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
+use super::{
+    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_closed_months,
+};
 use crate::PgAttendanceStore;
 
 const MEMBERS_SQL: &str = "SELECT m.crew_id, m.employee_id, e.employee_number, e.name, m.valid_from, m.valid_to \
@@ -183,6 +185,12 @@ impl PgAttendanceStore {
                 let workplace = u.org.crews.get(&crew).map(|(w, _)| *w).ok_or(ScheduleStoreError::NotFound(codes::CREW_NOT_FOUND))?;
                 authorize_scope(&caller, &u, &[], Level::Workplace, workplace)?;
                 let roster = load_roster(tx, from, None).await?;
+                // A placement holds from its date on, so it would replan every closed month after it.
+                lock_closed_months(tx, caller.org_id).await?;
+                let branches: Vec<_> = roster.iter().filter(|p| input.employee_ids.contains(&p.id)).map(|p| branch_of(&u, p)).collect();
+                if closed_months(tx, &branches).await?.iter().any(|m| *m >= month_of(from)) {
+                    return Err(ScheduleRefusal::MonthClosed.into());
+                }
                 let mut events = Vec::new();
                 for e in &input.employee_ids {
                     if !roster.iter().any(|p| p.id == *e && p.workplace_id == Some(workplace)) {
