@@ -70,7 +70,8 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     monthly_ordinary_wage_won: Number(f.ordinary),
   };
   // A saved draft keeps the form open: the refreshed package brings its figures here for review. It also answers
-  // a submit refused because the contract or wage figures changed after the figures were computed.
+  // a submit refused because the figures' inputs changed, or were not kept, after they were computed. A
+  // not-eligible package computed again may now need wage figures: the case comes back asking for them.
   const save = useCommand({
     run: () => draftExitApproval(c.id, { submit: false, ...(ineligible ? {} : { settlement_input: input }) }),
     invalidates: EXIT_INVALIDATES,
@@ -78,7 +79,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
       submit.reset();
       onSaved?.();
     },
-    announce: () => t("exit.settlement.drafted", { name }),
+    announce: (out) => t(out.settlement_package?.missing_source_fields.length ? "exit.settlement.needsSources" : "exit.settlement.drafted", { name }),
   });
   const submit = useExitCommand({
     caseId: c.id,
@@ -105,6 +106,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     average_wage_calendar_days: t("exit.settlement.calendarDays"),
     average_wage_total_won: t("exit.settlement.totalWage"),
     monthly_ordinary_wage_won: t("exit.settlement.ordinaryWage"),
+    pre_exit_three_month_wage_sources: t("exit.settlement.sources.threeMonths"),
   };
   const empty = ineligible ? [] : KEYS.filter((k) => !f[k]);
   // The server's missing-source list marks a field only once a draft was saved with figures: on a fresh form
@@ -140,7 +142,8 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
       draftTone={computed && same ? "secondary" : "primary"}
       draftAction={{ kind: "settlement", mode: "calculate", count: 1 }}
       onSaveDraft={() => {
-        setTried(true);
+        // Only wage figures can be wrong: a not-eligible form sends none, and may come back asking for them.
+        if (!ineligible) setTried(true);
         if (empty.length === 0) save.mutate(undefined);
         else focusFirstInvalid(formId);
       }}

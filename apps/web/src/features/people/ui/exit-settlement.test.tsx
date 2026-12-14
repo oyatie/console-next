@@ -212,3 +212,12 @@ test("figures computed before their inputs were kept are held for a recalculatio
   expect(held).toContain('aria-disabled="true"');
   expect(held).not.toContain("4,567,890");
 });
+
+test("a package that needs wage figures names each one it lists", () => {
+  const p = pkg();
+  p.statutory_basis = {}; p.status = "NEEDS_SOURCE";
+  p.missing_source_fields = ["average_wage_period_start", "average_wage_period_end", "average_wage_calendar_days", "average_wage_total_won", "pre_exit_three_month_wage_sources"];
+  const html = form(p);
+  expect(html).toContain(t("exit.settlement.sources.threeMonths"));
+  expect(html).not.toContain("pre_exit_three_month_wage_sources");
+});
