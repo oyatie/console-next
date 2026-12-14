@@ -18035,6 +18035,8 @@ export interface components {
             /** @description Effective employer confirmation threshold in minutes */
             long_span_minutes?: number;
             after?: components["schemas"]["AttendanceDay"];
+            /** @description Overtime typed as hours that this save would approve in the caller's name, as the save decides it: the caller is an employee other than the person and may decide overtime for them. Absent when none. */
+            approves_minutes?: number;
         };
         AttendanceCloseAmendment: {
             id: components["schemas"]["Uuid"];
