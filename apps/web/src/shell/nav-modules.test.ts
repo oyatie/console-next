@@ -23,3 +23,17 @@ test("approvals stays hidden until the server explicitly readies its own module"
   expect(links([{ key: "approvals", ready: false, unblock: null }])).not.toContain("/approvals");
   expect(links([{ key: "approvals", ready: true, unblock: null }])).toContain("/approvals");
 });
+
+test("attendance is offered during setup once the server readies it, before go-live", () => {
+  const setupRoutes = { ...routes, "/attendance": { options: { staticData: { access: "signed-in" as const } } }, "/org": { options: { staticData: { access: "signed-in" as const } } } };
+  const setup = { ...access, phase: "SETUP" as const };
+  const links = (modules?: { key: string; ready: boolean; unblock: string | null }[] | null) =>
+    tenantNav(setup, setupRoutes, false, { pathname: "/", phase: "SETUP", setupTargets: ["/org"], modules: modules as never }).flatMap(hub => hub.links.map(link => link.to));
+  expect(links([{ key: "org", ready: true, unblock: null }, { key: "attendance", ready: true, unblock: null }])).toEqual(["/org", "/attendance"]);
+  expect(links([{ key: "attendance", ready: false, unblock: "register_employee" }])).not.toContain("/attendance");
+  // An unanswered or failed readiness read never offers it during setup.
+  expect(links()).not.toContain("/attendance");
+  expect(links(null)).not.toContain("/attendance");
+  // Setup-only narrowing still hides every other module.
+  expect(links([{ key: "org", ready: true, unblock: null }, { key: "statutory", ready: true, unblock: null }, { key: "payroll", ready: true, unblock: null }])).toEqual(["/org"]);
+});
