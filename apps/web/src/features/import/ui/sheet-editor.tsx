@@ -7,9 +7,11 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Table } from "../../../ui/table";
 import type { ImportSheet } from "../domain/contract";
-import { draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn } from "../domain/mapping";
+import { DATED, draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn } from "../domain/mapping";
 import { allowedTargetsForHeader, restrictedKind } from "../domain/restricted";
 import { fieldLabel } from "../present";
+import { DateField } from "../../../ui/date/date-field";
+import { todayKst } from "../../../lib/pure/today";
 import { ColumnLabel } from "./column-label";
 
 /** The select's value for "not imported" (a column the operator leaves out), sent as null. */
@@ -72,6 +74,24 @@ export function SheetEditor({ sheet, targets, busy, onSave }: { sheet: ImportShe
                     }]
                   : []),
               ]}
+            />
+          )}
+        </>
+      )}
+      {!d.skip && d.columns.some((c) => DATED.has(c.target ?? "")) && (
+        <>
+          <Check checked={d.two_digit_year_base != null} onChange={(on) => setD({ ...d, two_digit_year_base: on ? todayKst() : null })}>
+            {t("importSheet.map.twoDigitYears")}
+          </Check>
+          {d.two_digit_year_base != null && (
+            <DateField
+              label={t("importSheet.map.twoDigitYearBase")}
+              required
+              today={todayKst()}
+              max={todayKst()}
+              value={d.two_digit_year_base}
+              onChange={(v) => setD({ ...d, two_digit_year_base: v })}
+              note={t("importSheet.map.twoDigitYearNote")}
             />
           )}
         </>

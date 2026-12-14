@@ -95,7 +95,7 @@ export const enImportReview = {
   "importReview.value.kind.company": "Certificate-confirmed entities",
   "importReview.reason.company_unconfirmed": "Company label needs confirmation",
   "importReview.hint.invalid_date": "Enter a 4-digit year (YYYY-MM-DD) inline or edit the source file and re-upload.",
-  "importReview.hint.two_digit_year": "Two-digit years are rejected. Enter a full 4-digit year (YYYY-MM-DD) inline.",
+  "importReview.hint.two_digit_year": "This two-digit year was not read. Enter a full 4-digit year (YYYY-MM-DD) inline, or approve a base date for two-digit years in the sheet's column mapping.",
   "importReview.hint.rrn_mod11_invalid": "The registration number failed the check-digit check. Record a valid 13-digit number with passkey verification.",
   "importReview.hint.rrn_invalid": "Invalid registration number format. Record a valid 13-digit number with passkey verification.",
   "importReview.hint.id_type_invalid": "Identity type must be RRN, ARC, Domestic residence report number, or Not issued.",

@@ -3,11 +3,12 @@
 import type { ImportSheet } from "./contract";
 import { isAllowedTargetForHeader } from "./restricted";
 
-export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean };
+export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string };
 export type Mapping = Record<string, SheetMapping>;
 /** A column of the header row the operator maps: its letter, the label in the cell, and the target chosen (null: not imported). */
 export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean };
-export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean };
+/** `two_digit_year_base`: the base date the operator approved for reading the sheet's two-digit-year dates, or null. */
+export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean; two_digit_year_base?: string | null };
 
 /** The `mapping` form part, or nothing when every sheet is as the server read it. */
 export const mappingJson = (m: Mapping) => (Object.keys(m).length ? JSON.stringify({ sheets: m }) : undefined);
@@ -30,7 +31,7 @@ export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
 /** The editor's starting point: the sheet as the server read it (or its likeliest header row when it read none). */
 export function draftOf(s: ImportSheet): Draft {
   const row = s.header_row ?? s.header_candidates?.[0]?.row ?? null;
-  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped" };
+  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: null };
 }
 
 /** Moving the header row starts its columns over (another row's labels). */
@@ -59,7 +60,14 @@ export function draftProblem(d: Draft): DraftProblem | null {
 export const sheetMapping = (d: Draft): SheetMapping =>
   d.skip ? { skip: true }
   : d.header_row == null ? { skip: false }
-  : { header_row: d.header_row, columns: Object.fromEntries(d.columns.map((c) => [c.column, c.target])) };
+  : {
+    header_row: d.header_row,
+    columns: Object.fromEntries(d.columns.map((c) => [c.column, c.target])),
+    ...(d.two_digit_year_base && d.columns.some((c) => DATED.has(c.target ?? "")) ? { two_digit_year_base: d.two_digit_year_base } : {}),
+  };
+
+/** The targets whose two-digit years a base date the operator approves lets the server read. */
+export const DATED = new Set(["hire_date", "exit_date"]);
 
 /** A sheet skipped (by the operator or remembered from an earlier import) whose header was never read: un-skipping reads it. */
 export const rereadsSkipped = (s: ImportSheet, d: Draft) => !d.skip && s.status === "skipped" && d.header_row == null;

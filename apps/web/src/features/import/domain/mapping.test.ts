@@ -25,7 +25,7 @@ const read: ImportSheet = {
 
 describe("sheet mapping", () => {
   it("starts an unread sheet at its likeliest header row with nothing mapped, and a read sheet as read", () => {
-    expect(draftOf(unread)).toEqual({ header_row: 3, skip: false, columns: [{ column: "A", label: "직원번호", target: null }, { column: "B", label: "이름", target: null }, { column: "C", label: "팀", target: null }] });
+    expect(draftOf(unread)).toEqual({ header_row: 3, skip: false, two_digit_year_base: null, columns: [{ column: "A", label: "직원번호", target: null }, { column: "B", label: "이름", target: null }, { column: "C", label: "팀", target: null }] });
     expect(draftOf(read).columns.map((c) => c.target)).toEqual(["employee_number", "name"]);
   });
 
@@ -135,4 +135,11 @@ describe("one confirmation for sheets the saved mapping covers", () => {
       HQ: { header_row: 1, columns: { A: "name", B: "org_unit", C: null } },
     });
   });
+});
+
+test("a two-digit-year base date goes with the sheet only when a hire or exit date column is mapped", () => {
+  const d = { header_row: 5, skip: false, two_digit_year_base: "2026-12-14", columns: [{ column: "G", label: "Name", target: "name" }, { column: "M", label: "Hired", target: null }] };
+  expect(sheetMapping(d)).toEqual({ header_row: 5, columns: { G: "name", M: null } });
+  expect(sheetMapping(withTarget(d, "M", "hire_date"))).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" }, two_digit_year_base: "2026-12-14" });
+  expect(sheetMapping({ ...withTarget(d, "M", "hire_date"), two_digit_year_base: null })).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" } });
 });

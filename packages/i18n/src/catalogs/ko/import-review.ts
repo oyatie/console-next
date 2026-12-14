@@ -99,7 +99,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.value.kind.company": "등록증으로 확인된 법인",
   "importReview.reason.company_unconfirmed": "소속 이름 확인 필요",
   "importReview.hint.invalid_date": "모의 반영 검토에서 4자리 연도(YYYY-MM-DD)로 바로 수정하거나 파일을 수정해 다시 가져오십시오.",
-  "importReview.hint.two_digit_year": "2자리 연도는 허용되지 않습니다. 4자리 연도(YYYY-MM-DD)로 바로 입력하십시오.",
+  "importReview.hint.two_digit_year": "이 2자리 연도는 읽지 않았습니다. 4자리 연도(YYYY-MM-DD)로 바로 입력하거나, 시트의 열 지정에서 2자리 연도의 기준일을 승인하십시오.",
   "importReview.hint.rrn_mod11_invalid": "주민등록번호·국내거소신고번호·외국인등록번호 검증 숫자가 맞지 않습니다. 패스키 확인 후 번호를 다시 입력하십시오.",
   "importReview.hint.rrn_invalid": "주민등록번호 형식이 맞지 않습니다. 패스키 확인 후 올바른 13자리 번호를 입력하십시오.",
   "importReview.hint.id_type_invalid": "신분증 유형은 주민등록번호, 외국인등록번호, 국내거소신고번호, 미발급 중 하나여야 합니다.",
