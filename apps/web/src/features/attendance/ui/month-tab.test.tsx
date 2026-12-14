@@ -36,16 +36,13 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(),
   // The head's phase line reads the access answer the page waits for; the other reads (the user's own among them) stay pending.
-  useQuery: (q: Parameters<typeof queryPath>[0]) => {
-    if (queryPath(q) === "/api/v1/attendance/schedule/tree") state.treeDates.push((q.queryKey[1] as { query?: { date?: string } } | null)?.query?.date);
-    return queryPath(q) === "/api/v1/access/me"
-      ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [] } }
-      : queryPath(q) === "/api/v1/me/authz"
-        ? { isPending: false, isError: false, error: null, data: { capabilities: [{ feature: "attendance_exception_manage", permission: "allow", org_wide: state.orgWide, scoped: true }] } }
-        : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
-          ? { isPending: false, error: null, data: state.tree }
-          : { isPending: true, error: null, data: undefined };
-  },
+  useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me"
+    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [] } }
+    : queryPath(q) === "/api/v1/me/authz"
+      ? { isPending: false, isError: false, error: null, data: { capabilities: [{ feature: "attendance_exception_manage", permission: "allow", org_wide: state.orgWide, scoped: true }] } }
+      : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
+        ? { isPending: false, error: null, data: state.tree }
+        : { isPending: true, error: null, data: undefined },
   useInfiniteQuery: () => ({
   isPending: state.load === "loading", isSuccess: state.load === "ready", isError: state.load === "error" || state.load === "refused",
   error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "ref-month") : null,
@@ -64,6 +61,10 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
     },
   ] : [] }] } : undefined,
 }) }));
+vi.mock("../api", async (original) => {
+  const actual = await original<typeof import("../api")>();
+  return { ...actual, treeQuery: (date?: string) => (state.treeDates.push(date), actual.treeQuery(date)) };
+});
 // The read above is the answer as given; arriving on a month a command changed is proven in month-tab.browser.test.tsx.
 vi.mock("../../../lib/react/arrival", () => ({ useFreshOnArrival: <T,>(q: T) => q }));
 vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts }) }));
