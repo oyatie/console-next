@@ -46,6 +46,8 @@
 .paneActions {
   display: flex;
   flex-wrap: wrap;
+  /* A control with its reason under it is taller than a lone button; the button keeps its own height. */
+  align-items: flex-start;
   gap: var(--space-2);
 }
 
