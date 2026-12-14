@@ -3,16 +3,22 @@ use super::{ContractRow, ContractTerms, validate_terms};
 use console_kernel_core::KernelError;
 use time::Date;
 
-/// Correcting the existing contract endpoint cannot erase facts it does not accept yet.
+/// A correction that states no working schedule keeps the recorded one, so a client that does not
+/// send the schedule cannot erase it; one that states a schedule replaces it.
 /// # Errors
 /// Refuses a corrected period that no longer contains the recorded effective date.
 pub fn correction_terms(
     original: &ContractTerms,
     mut corrected: ContractTerms,
 ) -> Result<ContractTerms, KernelError> {
-    corrected.daily_minutes = original.daily_minutes;
-    corrected.scheduled_days_per_week = original.scheduled_days_per_week;
-    corrected.weekly_paid_minutes = original.weekly_paid_minutes;
+    if corrected.daily_minutes.is_none()
+        && corrected.scheduled_days_per_week.is_none()
+        && corrected.weekly_paid_minutes.is_none()
+    {
+        corrected.daily_minutes = original.daily_minutes;
+        corrected.scheduled_days_per_week = original.scheduled_days_per_week;
+        corrected.weekly_paid_minutes = original.weekly_paid_minutes;
+    }
     corrected.terms_effective_from = original.terms_effective_from;
     validate_terms(&corrected)?;
     Ok(corrected)

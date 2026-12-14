@@ -39,6 +39,11 @@ pub struct RecordContractRequest {
     pub wage_won: i64,
     pub pay_unit: PayUnit,
     pub weekly_minutes: Option<i32>,
+    /// The working day: recorded all together or not at all. A correction that omits them keeps
+    /// the corrected row's.
+    pub daily_minutes: Option<i32>,
+    pub scheduled_days_per_week: Option<i32>,
+    pub weekly_paid_minutes: Option<i32>,
     /// The row this one corrects; omitted for a new contract or a renewal.
     pub supersedes_id: Option<Uuid>,
 }
@@ -52,6 +57,9 @@ pub struct ContractView {
     pub wage_won: i64,
     pub pay_unit: PayUnit,
     pub weekly_minutes: Option<i32>,
+    pub daily_minutes: Option<i32>,
+    pub scheduled_days_per_week: Option<i32>,
+    pub weekly_paid_minutes: Option<i32>,
     pub supersedes_id: Option<Uuid>,
     /// Set when a later row corrected this one; it then leaves the history.
     pub superseded_by: Option<Uuid>,
@@ -138,6 +146,9 @@ fn view(all: &[Stored], stored: &Stored, today: Date) -> ContractView {
         wage_won: row.terms.wage_won,
         pay_unit: row.terms.pay_unit,
         weekly_minutes: row.terms.weekly_minutes,
+        daily_minutes: row.terms.daily_minutes,
+        scheduled_days_per_week: row.terms.scheduled_days_per_week,
+        weekly_paid_minutes: row.terms.weekly_paid_minutes,
         supersedes_id: row.supersedes_id,
         superseded_by: rows
             .iter()
@@ -188,9 +199,9 @@ fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms, HrError> {
         wage_won: request.wage_won,
         pay_unit: request.pay_unit,
         weekly_minutes: request.weekly_minutes,
-        daily_minutes: None,
-        scheduled_days_per_week: None,
-        weekly_paid_minutes: None,
+        daily_minutes: request.daily_minutes,
+        scheduled_days_per_week: request.scheduled_days_per_week,
+        weekly_paid_minutes: request.weekly_paid_minutes,
         terms_effective_from: None,
     };
     validate_terms(&terms)?;

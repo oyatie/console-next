@@ -25,6 +25,9 @@ fn contract() -> RecordContractRequest {
         wage_won: 2_600_000,
         pay_unit: PayUnit::Monthly,
         weekly_minutes: Some(2400),
+        daily_minutes: None,
+        scheduled_days_per_week: None,
+        weekly_paid_minutes: None,
         supersedes_id: None,
     }
 }

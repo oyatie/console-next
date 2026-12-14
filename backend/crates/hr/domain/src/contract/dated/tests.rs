@@ -133,6 +133,12 @@ fn corrections_retain_facts_and_refuse_a_period_outside_the_effective_date() {
         original.scheduled_days_per_week
     );
     assert_eq!(corrected.weekly_paid_minutes, original.weekly_paid_minutes);
+    // A correction that states a schedule replaces the recorded one.
+    let mut four_days = row(2, None, None).terms;
+    (four_days.weekly_minutes, four_days.scheduled_days_per_week) = (Some(1920), Some(4));
+    let restated = correction_terms(&original, four_days).unwrap();
+    assert_eq!(restated.scheduled_days_per_week, Some(4));
+    assert_eq!(restated.weekly_minutes, Some(1920));
     let mut outside = corrected;
     outside.start_date = date!(2026 - 04 - 01);
     assert_eq!(

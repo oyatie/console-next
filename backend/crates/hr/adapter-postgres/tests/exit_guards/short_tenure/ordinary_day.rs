@@ -31,7 +31,18 @@ async fn a_recorded_four_day_schedule_sets_the_daily_wage_and_says_where_it_came
         p["statutory_basis"]["ordinary_daily_wage"],
         json!({"basis":"STANDARD_WEEK_ASSUMED","daily_minutes":480,"monthly_standard_hours":209})
     );
-    contract(&pool, &w, Some(480)).await;
+    // Recorded through the contract writer, as a tenant records it.
+    let four_days = json!({"kind":"OPEN_ENDED","start_date":"2024-10-13","wage_won":3_000_000,
+        "pay_unit":"MONTHLY","weekly_minutes":1920,"daily_minutes":480,
+        "scheduled_days_per_week":4,"weekly_paid_minutes":480});
+    w.hr.record_contract(
+        w.hr(w.hr_one),
+        w.in_a,
+        Uuid::new_v4(),
+        serde_json::from_value(four_days).unwrap(),
+    )
+    .await
+    .unwrap();
     let p = draft(&w, id).await.unwrap();
     // 3,000,000 × 8 / 174: the ordinary floor (137,931 a day) now governs over the 100,000 average.
     assert_eq!(p["ordinary_daily_wage_won"], 137_931);
