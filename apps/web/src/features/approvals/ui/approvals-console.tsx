@@ -35,6 +35,7 @@ export function ConsoleApprovalsTable({
   onBulkApprove,
   onClearSelection,
   bulkPending = false,
+  emptiedFocus,
 }: {
   /** The box around the rows, drawn while there are any. */
   ref?: Ref<HTMLDivElement>;
@@ -52,6 +53,8 @@ export function ConsoleApprovalsTable({
   onBulkApprove?: () => void;
   onClearSelection?: () => void;
   bulkPending?: boolean;
+  /** Where focus goes when the last rows leave while it is among them, rather than the page body. */
+  emptiedFocus?: () => HTMLElement | null | undefined;
 }) {
   // The due column and the delegate marks ship with the return, bulk and print release, whose board is still proposed.
   const proposed = useReleaseToggle("approvals-return-bulk-print");
@@ -64,6 +67,16 @@ export function ConsoleApprovalsTable({
       actions.closest("[data-selectable]")?.querySelector<HTMLInputElement>('th[scope="col"] input[type="checkbox"]')?.focus();
     };
   }, []);
+  const root = useCallback((table: HTMLDivElement | null) => {
+    if (typeof ref === "function") ref(table); else if (ref) ref.current = table;
+    if (!table) return;
+    return () => {
+      if (typeof ref === "function") ref(null); else if (ref) ref.current = null;
+      if (!table.contains(document.activeElement)) return;
+      // Only when the table has left the page and taken focus with it, not when this ref is swapped.
+      queueMicrotask(() => { if (!table.isConnected && document.activeElement === document.body) emptiedFocus?.()?.focus(); });
+    };
+  }, [ref, emptiedFocus]);
   if (items.length === 0) {
     return <EmptyState title={emptyTitle} reason={t("approvals.empty.reason")} />;
   }
@@ -239,7 +252,7 @@ export function ConsoleApprovalsTable({
   ];
 
   return (
-    <div ref={ref} className={s.consoleTable} data-selectable={selectable && onToggleCheck && onToggleAll ? "true" : undefined} data-due={proposed || undefined}>
+    <div ref={root} className={s.consoleTable} data-selectable={selectable && onToggleCheck && onToggleAll ? "true" : undefined} data-due={proposed || undefined}>
       {selectable && checkedIds.length > 0 && onBulkApprove ? (
         <ActionBar
           consequence={<>

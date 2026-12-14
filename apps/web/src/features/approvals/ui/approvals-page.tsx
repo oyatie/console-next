@@ -91,6 +91,8 @@ export function ApprovalsPage() {
   const [bulkReceipt, setBulkReceipt] = useState<{ view: string; results: BulkApprovalDecisionResult[]; names: Record<string, string> } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
   const findBox = useRef<HTMLDivElement>(null);
+  // When the list empties under the keyboard, as after approving every row, focus goes to the search box.
+  const findInput = useCallback(() => findBox.current?.querySelector("input"), []);
   const baseFilterKey = `${box}|${urlQuery}|${source ?? ""}`;
   const blockedOnly = blockedKey === baseFilterKey;
   // A receipt belongs to the box and filters it was sent from; a late answer for another view is dropped too.
@@ -206,6 +208,7 @@ export function ApprovalsPage() {
             onBulkApprove={handleBulkApprove}
             onClearSelection={() => setCheckedIds([])}
             bulkPending={bulkApproveCmd.isPending}
+            emptiedFocus={findInput}
           />
         </div>
       )}

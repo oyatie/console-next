@@ -31,16 +31,23 @@ beforeAll(async () => {
         import { ConsoleApprovalsTable } from '/apps/web/src/features/approvals/ui/approvals-console.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('en'); i18n.set('en');
-        const items = ${JSON.stringify([item(1), item(2)])};
+        const start = ${JSON.stringify([item(1), item(2)])};
+        // With settle, the inbox reads its list again after an approval and the approved rows leave it.
+        const settle = new URL(location.href).searchParams.has('settle');
         function Demo() {
+          const [items, setItems] = useState(start);
           const [checked, setChecked] = useState([]);
           const [pending, setPending] = useState(false);
           // A bulk approval answers after a moment and clears the selection, as the inbox does.
-          const approve = () => { setPending(true); setTimeout(() => { setPending(false); setChecked([]); }, 200); };
-          return h(ConsoleApprovalsTable, { items, onSelect: () => {}, emptyTitle: 'None', selectable: true, checkedIds: checked,
+          const approve = () => { setPending(true); setTimeout(() => {
+            setPending(false); setChecked([]);
+            if (settle) setTimeout(() => setItems(left => left.filter(i => !checked.includes(i.id))), 100);
+          }, 200); };
+          return h('div', null, h('input', { id: 'find', 'aria-label': 'Find' }), h(ConsoleApprovalsTable, { items, onSelect: () => {}, emptyTitle: 'None', selectable: true, checkedIds: checked,
             onToggleCheck: (id, on) => setChecked(c => on ? [...c, id] : c.filter(x => x !== id)),
             onToggleAll: on => setChecked(on ? items.map(i => i.id) : []),
-            onBulkApprove: approve, onClearSelection: () => setChecked([]), bulkPending: pending });
+            onBulkApprove: approve, onClearSelection: () => setChecked([]), bulkPending: pending,
+            emptiedFocus: () => document.getElementById('find') }));
         }
         const root = createRootRoute();
         const list = createRoute({ getParentRoute: () => root, path: '/', component: Demo });
@@ -50,7 +57,7 @@ beforeAll(async () => {
         createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterProvider, { router })));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
-        if (req.url !== "/approvals-bulk-focus-test") return next();
+        if (req.url?.split("?")[0] !== "/approvals-bulk-focus-test") return next();
         res.setHeader("Content-Type", "text/html");
         res.end('<html lang="en"><title>Approvals</title><main class="main"><div class="page" id="root"></div></main><script type="module" src="/approvals-bulk-focus-test.js"></script></html>');
       }); },
@@ -89,4 +96,24 @@ test("when the bulk bar goes away under the keyboard, focus lands on select all"
   await page.keyboard.press("Space");
   await expect(clear).toHaveCount(0);
   await expect(first).toBeFocused();
+});
+
+test("when an approval empties the list, focus lands on the search box", { timeout: 30_000 }, async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test?settle=1`);
+  const all = page.getByRole("checkbox", { name: t("approvals.select.all"), exact: true });
+  const first = page.getByRole("checkbox", { name: t("approvals.select.row", { title: "Change 1" }), exact: true });
+  const approve = page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true });
+  // Rows are left: focus stays on select all.
+  await first.focus();
+  await page.keyboard.press("Space");
+  await approve.focus();
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveCount(0);
+  await expect(all).toBeFocused();
+  // The last row goes: select all goes with it, and focus moves to the search box.
+  await page.keyboard.press("Space");
+  await approve.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "None", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Find", exact: true })).toBeFocused();
 });
