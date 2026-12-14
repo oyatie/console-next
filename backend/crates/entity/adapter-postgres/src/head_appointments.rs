@@ -20,7 +20,7 @@ pub(crate) use crate::head_appointments_sync::{
 use crate::head_appointments_sync::{
     clear_legacy_if_matching, sync_legacy_primary, verify_writable_target,
 };
-use crate::head_timeline::{lock_target, place_primary};
+use crate::head_timeline::{lock_target, place_primary, withdraw};
 use crate::org_details::head_available;
 use crate::org_tree::{self, Head};
 use crate::org_units::OrgUnitSetupWritePort;
@@ -110,8 +110,9 @@ pub async fn appoint_head_in_tx(
         cmd.note.as_deref(),
         today,
     )?;
-    let unit_head = verify_writable_target(tx, target_kind, target_id).await?;
+    // Locked first: a department batch queued on the same lock writes before this reads.
     lock_target(tx, target_kind, target_id).await?;
+    let unit_head = verify_writable_target(tx, target_kind, target_id).await?;
     if !head_available(tx, cmd.employee_id).await? {
         return Err(Refusal::field("employee_id", "head_unavailable").into());
     }
@@ -176,10 +177,11 @@ pub async fn appoint_head_in_tx(
 }
 
 /// End an existing head appointment on `valid_to` (defaults to today KST), or, with no
-/// `valid_to`, withdraw one that has not started.
+/// `valid_to`, withdraw one that has not started. An end never reopens or extends a term.
 ///
 /// # Errors
-/// `head_appointment_not_found`, `valid_to: valid_to_before_valid_from`, or database faults.
+/// `head_appointment_not_found`, `head_appointment_ended`, `valid_to: valid_to_before_valid_from`,
+/// `valid_to: valid_to_after_current_end`, or database faults.
 pub async fn end_head_in_tx(
     tx: &mut Tx<'_>,
     org_id: OrgId,
@@ -200,7 +202,7 @@ pub async fn end_head_in_tx(
         lock_target(tx, kind, target).await?;
     }
     let row = sqlx::query(
-        "SELECT target_kind, target_id, employee_id, head_role, valid_from, \
+        "SELECT target_kind, target_id, employee_id, head_role, valid_from, valid_to, \
                 (SELECT s.valid_from FROM org_unit_head_appointments s \
                  WHERE s.id = a.superseded_by AND s.org_id = a.org_id) AS superseded_on \
          FROM org_unit_head_appointments a \
@@ -218,34 +220,36 @@ pub async fn end_head_in_tx(
     let head_role = HeadRole::parse(row.try_get::<String, _>("head_role")?.as_str())
         .ok_or_else(|| Refusal::not_found("head_appointment_not_found"))?;
     let valid_from: Date = row.try_get("valid_from")?;
+    let current_end: Option<Date> = row.try_get("valid_to")?;
     let superseded_on: Option<Date> = row.try_get("superseded_on")?;
     let today = today_kst(tx).await?;
+    // Withdrawn, or replaced from its first day: it never takes effect.
+    let never = superseded_on.is_some_and(|on| on <= valid_from);
     if valid_to.is_none() && valid_from > today {
-        // Not started: withdrawn, it never takes effect, and the head it was to cut short keeps
-        // its place in the timeline. The legacy head moves only for today's head, never this one.
-        sqlx::query(
-            "UPDATE org_unit_head_appointments p SET valid_to = w.valid_to, superseded_by = w.superseded_by \
-             FROM org_unit_head_appointments w \
-             WHERE w.org_id = $1 AND w.id = $2 AND p.org_id = $1 AND p.superseded_by = $2 AND p.id <> $2",
-        )
-        .bind(*org_id.as_uuid())
-        .bind(appointment_id)
-        .execute(tx.as_mut())
-        .await?;
-        sqlx::query(
-            "UPDATE org_unit_head_appointments SET valid_to = valid_from, superseded_by = id \
-             WHERE org_id = $1 AND id = $2",
-        )
-        .bind(*org_id.as_uuid())
-        .bind(appointment_id)
-        .execute(tx.as_mut())
-        .await?;
+        if never {
+            return fetch_appointment_in_tx(tx, org_id, appointment_id, today).await;
+        }
+        // Not started: withdrawn. The legacy head moves only for today's head, never this one.
+        withdraw(tx, target_kind, target_id, appointment_id).await?;
         return fetch_appointment_in_tx(tx, org_id, appointment_id, today).await;
+    }
+    if never || current_end.is_some_and(|end| end < today) {
+        return Err(Refusal::conflict(
+            "head_appointment_ended",
+            "this head appointment has already ended or never took effect",
+        )
+        .into());
     }
     let end_date = valid_to.unwrap_or(today);
     validate_end_date(valid_from, end_date)?;
+    if current_end.is_some_and(|end| end_date > end) {
+        return Err(Refusal::field("valid_to", "valid_to_after_current_end").into());
+    }
+    // The end becomes its own: withdrawing a successor it ran into gives back this end.
     sqlx::query(
-        "UPDATE org_unit_head_appointments SET valid_to = $3 WHERE org_id = $1 AND id = $2",
+        "UPDATE org_unit_head_appointments \
+         SET valid_to = $3, prior_valid_to = CASE WHEN superseded_by IS NOT NULL THEN $3 END \
+         WHERE org_id = $1 AND id = $2",
     )
     .bind(*org_id.as_uuid())
     .bind(appointment_id)

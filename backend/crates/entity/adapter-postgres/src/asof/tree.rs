@@ -125,7 +125,7 @@ pub(crate) async fn load(tx: &mut Tx<'_>, point: ReadPoint) -> Result<Tree, PgEn
             crate::head_appointments::targets_with_appointments_in_tx(tx, kind, &ids).await?;
         for (id, unit) in &mut units {
             unit.heads = appointments.remove(id).unwrap_or_default();
-            if recorded.contains(id) {
+            if recorded.get(id).is_some_and(|first| *first <= point.as_of) {
                 unit.head = crate::head_appointments::primary_head(&unit.heads);
             }
         }

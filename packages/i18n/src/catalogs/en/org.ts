@@ -82,6 +82,8 @@ export const enOrg = {
   "org.heads.refused.workplace_closed": "This workplace is closed, so no head can be appointed to it.",
   "org.heads.refused.appointment_not_found": "The appointment being covered no longer exists. Choose another one or leave Covering for empty.",
   "org.heads.refused.head_appointment_not_found": "This head appointment no longer exists. It may already have been ended or replaced; reload to see the current heads.",
+  "org.heads.refused.head_appointment_ended": "This appointment has already ended or never took effect, so it can’t be ended again. Reload to see the current heads.",
+  "org.heads.refused.valid_to_after_current_end": "An end can only come on or before the date the term already ends. To keep this person on longer, appoint them again.",
   "org.heads.refused.valid_to_before_valid_from": "The end date is before the start date. Choose an end date on or after the start date.",
   "org.heads.refused.only_for_acting_head": "Only an acting head covers for another appointment. Choose Acting, or leave Covering for empty.",
 } as const;

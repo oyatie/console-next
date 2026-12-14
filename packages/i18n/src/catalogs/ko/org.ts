@@ -89,6 +89,8 @@ export const koOrg: Record<keyof typeof enOrg, string> = {
   "org.heads.refused.workplace_closed": "폐쇄된 사업장에는 조직장을 지정할 수 없습니다.",
   "org.heads.refused.appointment_not_found": "대행 대상 지정이 더 이상 없습니다. 다른 대상을 선택하거나 대행 대상을 비워 두십시오.",
   "org.heads.refused.head_appointment_not_found": "이 조직장 지정이 더 이상 없습니다. 이미 종료되었거나 대체되었을 수 있으니 새로고침하여 현재 조직장을 확인하십시오.",
+  "org.heads.refused.head_appointment_ended": "이미 종료되었거나 효력이 생기지 않은 지정이라 다시 종료할 수 없습니다. 새로고침하여 현재 조직장을 확인하십시오.",
+  "org.heads.refused.valid_to_after_current_end": "종료일은 지금 정해진 종료일 당일이나 그 이전이어야 합니다. 더 오래 맡기려면 다시 지정하십시오.",
   "org.heads.refused.valid_to_before_valid_from": "종료일이 시작일보다 빠릅니다. 시작일 당일 또는 그 이후로 선택하십시오.",
   "org.heads.refused.only_for_acting_head": "대행 대상은 직무대행만 지정할 수 있습니다. 역할을 직무대행으로 선택하거나 대행 대상을 비워 두십시오.",
 };

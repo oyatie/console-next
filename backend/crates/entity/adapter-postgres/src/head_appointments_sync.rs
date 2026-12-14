@@ -5,7 +5,7 @@
 //! are updated in place when an appointment ends or is replaced; readers therefore do not claim
 //! bitemporal `known_at` semantics on this table.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use console_entity_application::{Actor, OrgUnitHeadAppointmentRef, OrgUnitHeadRef};
 use console_entity_domain::Refusal;
@@ -23,7 +23,9 @@ use crate::org_units::{OrgUnitSetupWritePort, port_refusal};
 use crate::workplace::lock_workplace;
 use crate::{PgEntityError, Tx};
 
-/// Record or end the PRIMARY row when legacy details or workplace-head endpoints write.
+/// Record or end the PRIMARY row when legacy details or workplace-head endpoints write. A head
+/// re-saved unchanged is recorded again unless they head the target today: their own date may
+/// lie inside a term that has since ended, and their new term starts today, not over it.
 pub(crate) async fn sync_primary_appointment_in_tx(
     tx: &mut Tx<'_>,
     org_id: OrgId,
@@ -37,24 +39,33 @@ pub(crate) async fn sync_primary_appointment_in_tx(
     let Some(emp) = employee_id else {
         return end_from(tx, target_kind, target_id, effective_on, false, false).await;
     };
-    let active: bool = sqlx::query_scalar(
+    let today = crate::today_kst(tx).await?;
+    let (active, recorded): (bool, bool) = sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM org_unit_head_appointments a \
          LEFT JOIN org_unit_head_appointments s ON s.id = a.superseded_by AND s.org_id = a.org_id \
          WHERE a.org_id = $1 AND a.target_kind = $2 AND a.target_id = $3 \
            AND a.head_role = 'PRIMARY' AND a.employee_id = $4 \
            AND a.valid_from <= $5 AND (a.valid_to IS NULL OR a.valid_to >= $5) \
-           AND (a.superseded_by IS NULL OR s.valid_from > $5))",
+           AND (a.superseded_by IS NULL OR s.valid_from > $5)), \
+         EXISTS (SELECT 1 FROM org_unit_head_appointments \
+         WHERE org_id = $1 AND target_kind = $2 AND target_id = $3 AND head_role = 'PRIMARY' \
+           AND employee_id = $4 AND superseded_by IS DISTINCT FROM id)",
     )
     .bind(*org_id.as_uuid())
     .bind(target_kind.as_str())
     .bind(target_id)
     .bind(emp)
-    .bind(effective_on)
+    .bind(effective_on.max(today))
     .fetch_one(tx.as_mut())
     .await?;
     if active {
         return Ok(());
     }
+    let from = if recorded {
+        effective_on.max(today)
+    } else {
+        effective_on
+    };
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO org_unit_head_appointments \
@@ -66,11 +77,11 @@ pub(crate) async fn sync_primary_appointment_in_tx(
     .bind(target_kind.as_str())
     .bind(target_id)
     .bind(emp)
-    .bind(effective_on)
+    .bind(from)
     .bind(actor_id)
     .execute(tx.as_mut())
     .await?;
-    place_primary(tx, target_kind, target_id, effective_on, id).await
+    place_primary(tx, target_kind, target_id, from, id).await
 }
 
 /// Load active head appointments for a batch of targets on valid-time date `as_of`.
@@ -132,23 +143,25 @@ pub(crate) async fn active_heads_for_targets_in_tx(
     Ok(out)
 }
 
-/// The targets with any head appointment on record. Their head on a date is the PRIMARY
-/// in effect then: the legacy head columns move only when a head is set for today, so they
-/// miss a scheduled start or end once its day comes.
+/// Each target with a head appointment that takes effect, with the first day one does. From that
+/// day its head on a date is the PRIMARY in effect then: the legacy head columns move only when
+/// a head is set for today, so they miss a scheduled start or end once its day comes. Before it,
+/// the head is the one the target's own record held.
 pub(crate) async fn targets_with_appointments_in_tx(
     tx: &mut Tx<'_>,
     target_kind: HeadTargetKind,
     target_ids: &[Uuid],
-) -> Result<HashSet<Uuid>, PgEntityError> {
-    let ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT DISTINCT target_id FROM org_unit_head_appointments \
-         WHERE target_kind = $1 AND target_id = ANY($2)",
+) -> Result<HashMap<Uuid, Date>, PgEntityError> {
+    let firsts: Vec<(Uuid, Date)> = sqlx::query_as(
+        "SELECT target_id, MIN(valid_from) FROM org_unit_head_appointments \
+         WHERE target_kind = $1 AND target_id = ANY($2) AND superseded_by IS DISTINCT FROM id \
+         GROUP BY target_id",
     )
     .bind(target_kind.as_str())
     .bind(target_ids)
     .fetch_all(tx.as_mut())
     .await?;
-    Ok(ids.into_iter().collect())
+    Ok(firsts.into_iter().collect())
 }
 
 /// The PRIMARY among a target's appointments in effect, as its head.

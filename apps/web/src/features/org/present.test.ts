@@ -3,7 +3,7 @@ import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { OPEN_CHANGE_STATUSES } from "./api";
-import { awaitingRedraft, changeRail, changeTitle, datePresets, editableChange, eventTitle, nextStep, reasonNote, reasonText, type Names } from "./present";
+import { awaitingRedraft, changeRail, changeTitle, datePresets, editableChange, eventTitle, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
@@ -183,4 +183,8 @@ test.each(["조직 운영 계획", "REORG"])("a written reason stays verbatim: %
   const d = change({ kind: "NEW", reason });
   expect(reasonText(d)).toBe(reason);
   expect(reasonNote(d)).toBe(reason);
+});
+
+test.each(["head_appointment_ended", "valid_to_after_current_end"] as const)("an end the server refuses as %s is explained in the panel's words", code => {
+  expect(headRefusal(code)).toBe(t(`org.heads.refused.${code}`));
 });

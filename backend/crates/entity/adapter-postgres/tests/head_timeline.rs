@@ -246,3 +246,5 @@ async fn a_legacy_workplace_head_write_keeps_a_scheduled_successor(owner: PgPool
 }
 
 include!("head_timeline/scheduled.rs");
+include!("head_timeline/dated_chart.rs");
+include!("head_timeline/terms.rs");
