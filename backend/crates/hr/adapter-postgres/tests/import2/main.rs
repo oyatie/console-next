@@ -11,6 +11,7 @@ mod catalogue;
 mod company_names;
 mod crews;
 mod crews_grant;
+mod crews_rollback;
 #[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
 mod entity_fixture;
 mod field_reveal;
