@@ -254,7 +254,8 @@ pub fn sheet_rows(
                 "header_normalization": "trim_remove_whitespace_for_storage_schema_catalog_for_matching",
                 "mapping_source": source,
                 "company_source": company_source,
-                "place_source": place.any().then_some("file"),
+                // The sheet is one place only when a label names its workplace.
+                "place_source": place.workplace.is_some().then_some("file"),
                 "company_column": targets.0.iter().find(|c| c.target == Some("company")).map(|c| c.label.as_str()),
                 "dropped_restricted_columns": dropped,
                 "cells": cells,

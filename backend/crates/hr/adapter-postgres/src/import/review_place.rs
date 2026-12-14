@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The review of a sheet that labels its legal entity and workplace once
-//! above its header. The entity is one answer for the whole file, never one
-//! per row; the file is held (an item without a row keeps apply closed) while
+//! The review of a sheet that labels its workplace once above its header.
+//! The entity, labelled or the one a column names throughout, is one answer
+//! for the whole file, never one per row; the file is held (an item without a row keeps apply closed) while
 //! the entity or the workplace is not set up, and the same run continues once
 //! they are, or once the importer picks the entity a label means. A department the workplace does not have is listed to create
 //! there, with the workplace it would go in.
@@ -47,7 +47,11 @@ pub(super) fn place_review(
         };
         // `Some`: the workplaces of the entity the operator confirmed.
         let mut entity = None;
-        if !first.company.is_empty() {
+        // A column naming several entities keeps its per-row questions, one answer per entity.
+        let one_entity = people
+            .iter()
+            .all(|(row, _)| company_key(row) == company_key(first));
+        if one_entity && !first.company.is_empty() {
             queue.items.retain(|item| {
                 item.reason != "company_unconfirmed"
                     || item.sheet != sheet
@@ -84,6 +88,7 @@ pub(super) fn place_review(
         }
         // The workplace is checked once the entity is known (or the sheet names none).
         if let Some(text) = first.workplace.as_deref()
+            && one_entity
             && (first.company.is_empty() || entity.is_some())
         {
             let index: BTreeMap<String, Vec<Uuid>> = workplaces

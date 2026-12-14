@@ -46,10 +46,6 @@ impl SheetPlace {
         }
     }
 
-    pub(super) fn any(&self) -> bool {
-        self.company.is_some() || self.workplace.is_some()
-    }
-
     /// The value cells the rows take, under their targets.
     pub(super) fn cells(&self, cells: &mut BTreeMap<&str, String>) {
         for (target, value) in [("company", &self.company), ("workplace", &self.workplace)] {

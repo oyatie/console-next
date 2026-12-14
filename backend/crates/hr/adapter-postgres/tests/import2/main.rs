@@ -16,6 +16,7 @@ mod crews_rollback;
 mod entity_fixture;
 mod field_reveal;
 mod file_place;
+mod file_place_entity;
 mod file_place_hold;
 #[path = "../emp_create/fixture.rs"]
 mod fixture;

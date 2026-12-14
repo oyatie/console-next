@@ -105,7 +105,8 @@ pub(super) fn current_place(
     }
     let text = row.workplace.as_ref();
     let company_places = facts.company_workplaces.get(&key);
-    let place = if row.file_place {
+    // Only a labelled workplace is the sheet's one place; an entity labelled alone places as a column does.
+    let place = if row.file_place && text.is_some() {
         // The entity's workplaces only: another entity's workplace of that name is not this one.
         let theirs: std::collections::BTreeMap<String, Vec<Uuid>>;
         let scoped = match company_places {

@@ -136,3 +136,33 @@ fn the_workplace_is_matched_among_the_confirmed_entitys_workplaces() {
         (Some(s.here), Some(s.team_here))
     );
 }
+
+#[test]
+fn an_entity_labelled_alone_places_people_as_an_entity_column_does() {
+    let mut s = sites();
+    let only_here = Uuid::new_v4();
+    s.world.units.insert("Unique Team".into(), vec![only_here]);
+    s.world.unit_workplaces.insert(only_here, s.here);
+    // The label names the entity and no workplace; the same entity in a column is the reference.
+    let labelled = ImportRow {
+        workplace: None,
+        company: "Synthetic Entity".into(),
+        ..at_file_place("r1", Some("Unique Team"))
+    };
+    let column = ImportRow {
+        file_place: false,
+        ..labelled.clone()
+    };
+    let key = crate::import::company_review::company_key(&labelled);
+    s.world.company_workplaces.insert(key.clone(), vec![s.here]);
+    let mut decisions = Decisions::default();
+    decisions.company_map.insert(key, Some(s.here));
+    for input in [labelled, column] {
+        let planned = s.world.plan(&[input], &decisions);
+        let person = planned[0].new_person.as_ref().unwrap();
+        assert_eq!(
+            (person.workplace_id, person.org_unit_id),
+            (Some(s.here), Some(only_here))
+        );
+    }
+}

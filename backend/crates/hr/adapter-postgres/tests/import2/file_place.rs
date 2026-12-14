@@ -94,7 +94,12 @@ pub(crate) async fn set_up(i: &Importer, site: &str) -> (Uuid, PgEntityStore) {
     (workplace, store)
 }
 
-async fn department(i: &Importer, store: &PgEntityStore, name: &str, workplace: Uuid) -> Uuid {
+pub(crate) async fn department(
+    i: &Importer,
+    store: &PgEntityStore,
+    name: &str,
+    workplace: Uuid,
+) -> Uuid {
     store
         .apply_org_setup_batch(
             &entity_fixture::cmd(&actor(i)),
