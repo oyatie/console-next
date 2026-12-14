@@ -57,8 +57,8 @@ pub struct ImportRow {
     pub has_rrn: bool,
     /// Parse or Mod-11 validation failure detected when scanning the RRN cell.
     pub rrn_validation_error: Option<String>,
-    /// The entity and workplace come from the sheet's label above its header (one
-    /// place for the whole sheet): departments are matched in that workplace only.
+    /// The workplace comes from the sheet's label above its header (one place for
+    /// the whole sheet): departments are matched in that workplace only.
     pub file_place: bool,
 }
 
