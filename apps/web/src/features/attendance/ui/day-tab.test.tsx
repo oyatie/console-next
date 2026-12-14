@@ -77,6 +77,15 @@ test("a board whose people are all on a leave of absence shows the empty state w
   expect(html).not.toContain(t("attendance.people", { count: 0 }));
 });
 
+test("a filtered board whose people are all on a leave of absence says how many were set apart", () => {
+  state.people = 0;
+  state.onLeave = 2;
+  state.issues = true;
+  const html = renderToStaticMarkup(<DayTab />);
+  expect(html).toContain(t("attendanceRecords.empty.filteredTitle"));
+  expect(html).toContain(t("attendanceRecords.ledger.onLeave", { count: 2 }));
+});
+
 test("a settled board omits zero-valued next steps", () => {
   state.blocking = 0;
   const html = renderToStaticMarkup(<DayTab />);
