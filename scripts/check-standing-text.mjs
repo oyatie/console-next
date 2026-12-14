@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Count message/hint sites on each screen surface, including delegated shared components.
+// Count message/hint sites on each screen surface, including delegated shared components. A pin only goes down, unless
+// its registry entry cites a board that coverage.csv marks "Approved board" and classifies the new total by category.
 import { readFileSync, readdirSync } from "node:fs";
 import { readRegistry } from "./standing-text-registry.mjs";
 import { qualityRef } from "./quality/base.mjs";
@@ -9,6 +10,7 @@ import ts from "typescript";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CATEGORIES = ["FACT", "REFUSAL", "EMPTY", "LEGAL", "RECEIPT", "EXPLANATION"];
+const COVERAGE = "docs/ui-target/release-audit/coverage.csv";
 const props = new Set(["example", "hint", "basis", "note", "sub", "subtitle", "caption", "description"]);
 export const inScope = (file) => file.endsWith(".tsx") && !/\/(shell|features\/structure|gallery)\/|\.(test|gallery)\.tsx$/.test(file);
 export const filesIn = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? filesIn(`${dir}/${e.name}`) : `${dir}/${e.name}`);
@@ -128,41 +130,66 @@ export function screenCounts(sources, newScreens = {}) {
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-export function ratchet(now, baseline, previous = baseline, newScreens = {}) {
+const classified = (counts) => counts && typeof counts === "object" && !Array.isArray(counts) && Object.keys(counts).length === CATEGORIES.length &&
+  CATEGORIES.every((category) => Number.isSafeInteger(counts[category]) && counts[category] >= 0);
+const total = (counts) => CATEGORIES.reduce((sum, category) => sum + counts[category], 0);
+
+// `boards` maps a screen to the board its registry entry cites; `approved` is the board ids coverage.csv approves.
+export function ratchet(now, baseline, previous = baseline, newScreens = {}, boards = {}, approved = new Set()) {
   const problems = [];
+  const raised = (file) => Object.hasOwn(previous, file) && baseline[file] > previous[file];
   for (const file of new Set([...Object.keys(now), ...Object.keys(baseline)])) {
     const count = now[file] ?? 0, pin = baseline[file] ?? 0;
     if (count > pin) problems.push(`${file}: ${count} standing blocks exceeds ${pin}`);
     if (count < pin) problems.push(`${file}: lower the standing-text baseline from ${pin} to ${count}`);
   }
-  for (const [file, count] of Object.entries(baseline))
-    if (count > (previous[file] ?? 0) && (Object.hasOwn(previous, file) || !Object.hasOwn(newScreens, file)))
+  for (const [file, pin] of Object.entries(baseline)) {
+    if (!Object.hasOwn(previous, file)) {
+      if (pin > 0 && !Object.hasOwn(newScreens, file)) problems.push(`${file}: standing-text baseline may only go down`);
+      continue;
+    }
+    if (!raised(file)) continue;
+    const board = Object.hasOwn(boards, file) ? boards[file] : undefined;
+    const counts = Object.hasOwn(newScreens, file) ? newScreens[file] : undefined;
+    if (board !== undefined && !approved.has(board)) problems.push(`${file}: board ${board} is not an approved board in coverage.csv`);
+    if (!approved.has(board) || !classified(counts) || counts.EXPLANATION > 0 || total(counts) !== pin)
       problems.push(`${file}: standing-text baseline may only go down`);
+  }
   for (const [file, counts] of Object.entries(newScreens)) {
-    if (!counts || typeof counts !== "object" || Array.isArray(counts) || Object.keys(counts).length !== CATEGORIES.length ||
-      !CATEGORIES.every((category) => Number.isSafeInteger(counts[category]) && counts[category] >= 0)) {
+    if (!classified(counts)) {
       problems.push(`${file}: new screen needs nonnegative integer counts for all six categories`);
       continue;
     }
     if (counts.EXPLANATION > 0) problems.push(`${file}: new screen cannot contain EXPLANATION`);
-    if (Object.hasOwn(previous, file)) continue;
-    if (Object.values(counts).reduce((sum, count) => sum + count, 0) !== baseline[file])
+    if (Object.hasOwn(previous, file) && !raised(file)) continue;
+    if (total(counts) !== baseline[file])
       problems.push(`${file}: new-screen category counts must sum to its standing-text pin`);
     if (!Object.hasOwn(now, file)) problems.push(`${file}: classified new screen is absent`);
   }
   return problems;
 }
 
+// Board ids on coverage.csv rows marked "Approved board", found by column name; a quoted cell may hold commas.
+// shortcut: a quoted cell may not span lines (coverage.csv has none); parse the whole text if one ever does.
+export function approvedBoards(csv) {
+  const [header = [], ...rows] = csv.split(/\r?\n/).filter(Boolean).map((line) =>
+    [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(([, quoted, plain]) => quoted?.replaceAll('""', '"') ?? plain));
+  const status = header.indexOf("design_status"), ids = header.indexOf("board_ids");
+  return new Set(rows.filter((row) => status >= 0 && row[status] === "Approved board").flatMap((row) => (row[ids] ?? "").split(" | ")).filter(Boolean));
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.chdir(ROOT);
   const sources = Object.fromEntries(filesIn("apps/web/src").filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => [f, readFileSync(f, "utf8")]));
-  const { baseline, newScreens } = readRegistry();
+  const { baseline, newScreens, boards } = readRegistry();
   const now = screenCounts(sources, newScreens);
   const previous = readRegistry(qualityRef(ROOT)).baseline;
-  const problems = ratchet(now, baseline, previous, newScreens);
+  let coverage = "";
+  try { coverage = readFileSync(COVERAGE, "utf8"); } catch { /* fail closed: a missing or unreadable list approves no board */ }
+  const problems = ratchet(now, baseline, previous, newScreens, boards, approvedBoards(coverage));
   if (problems.length) {
     console.error(`standing-text: ${problems.length} problem(s):\n${problems.join("\n")}`);
     process.exit(1);
   }
-  console.log(`standing-text: ${Object.keys(now).length} screens, ${Object.values(now).reduce((sum, n) => sum + n, 0)} blocks; pins match, existing pins unchanged or lower`);
+  console.log(`standing-text: ${Object.keys(now).length} screens, ${Object.values(now).reduce((sum, n) => sum + n, 0)} blocks; pins match, existing pins unchanged, lower or raised under an approved board`);
 }

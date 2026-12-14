@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blocks, inScope, ratchet } from "./check-standing-text.mjs";
+import { approvedBoards, blocks, inScope, ratchet } from "./check-standing-text.mjs";
 
 test("counts prose, shared messages and field hints even when their text is dynamic", () => {
   expect(blocks("screen.tsx", '<><p>{text}</p><Banner>{error}</Banner><Field hint={format} /><Sheet subtitle={copy} /><Choice options={[{ description: t("choice.hint") }]} /></>')).toBe(5);
@@ -45,6 +45,62 @@ test("a classified screen retains the ratchet after integration", () => {
   expect(ratchet({ screen: 4 }, { screen: 4 }, { screen: 5 }, { screen: classified })).toEqual([]);
   expect(ratchet({ screen: 4 }, { screen: 4 }, { screen: 5 }, { screen: { ...classified, FACT: 0 } })).toEqual([]);
   expect(ratchet({ screen: 6 }, { screen: 6 }, { screen: 5 }, { screen: { ...classified, FACT: 2 } })).toContain("screen: standing-text baseline may only go down");
+});
+
+const approved = new Set(["d-t-attendance-close"]);
+const board = { screen: "d-t-attendance-close" };
+
+test("an approved board raises an existing pin to its classified total", () => {
+  expect(ratchet({ screen: 5 }, { screen: 5 }, { screen: 4 }, { screen: classified }, board, approved)).toEqual([]);
+  expect(ratchet({ screen: 5 }, { screen: 5 }, { screen: 0 }, { screen: classified }, board, approved)).toEqual([]);
+});
+
+test("a raised pin still has to match the screen's count", () => {
+  expect(ratchet({ screen: 6 }, { screen: 5 }, { screen: 4 }, { screen: classified }, board, approved)).toContain("screen: 6 standing blocks exceeds 5");
+  expect(ratchet({ screen: 4 }, { screen: 5 }, { screen: 3 }, { screen: classified }, board, approved)).toContain("screen: lower the standing-text baseline from 5 to 4");
+});
+
+test("a board that coverage.csv does not approve cannot raise a pin, and says so", () => {
+  const problems = ratchet({ screen: 5 }, { screen: 5 }, { screen: 4 }, { screen: classified }, { screen: "d-x" }, approved);
+  expect(problems).toContain("screen: board d-x is not an approved board in coverage.csv");
+  expect(problems).toContain("screen: standing-text baseline may only go down");
+  expect(ratchet({ screen: 5 }, { screen: 5 }, { screen: 4 }, { screen: classified }, board, new Set())).toContain("screen: board d-t-attendance-close is not an approved board in coverage.csv");
+});
+
+test("without a board citation a classified pin may still only go down", () => {
+  expect(ratchet({ screen: 5 }, { screen: 5 }, { screen: 4 }, { screen: classified }, {}, approved)).toEqual(["screen: standing-text baseline may only go down"]);
+  expect(ratchet({ screen: 5 }, { screen: 5 }, { screen: 4 }, { other: classified }, { other: "d-t-attendance-close" }, approved)).toContain("screen: standing-text baseline may only go down");
+});
+
+test.each([
+  ["no classification", undefined, []],
+  ["a sum above the pin", { ...classified, FACT: 2 }, ["screen: new-screen category counts must sum to its standing-text pin"]],
+  ["a sum below the pin", { ...classified, FACT: 0 }, ["screen: new-screen category counts must sum to its standing-text pin"]],
+  ["an explanation", { ...classified, FACT: 0, EXPLANATION: 1 }, ["screen: new screen cannot contain EXPLANATION"]],
+  ["malformed counts", { ...classified, FACT: "1" }, ["screen: new screen needs nonnegative integer counts for all six categories"]],
+])("an approved board cannot raise a pin with %s", (_, counts, reasons) => {
+  const problems = ratchet({ screen: 5 }, { screen: 5 }, { screen: 4 }, counts ? { screen: counts } : {}, board, approved);
+  expect(problems).toEqual(expect.arrayContaining([...reasons, "screen: standing-text baseline may only go down"]));
+});
+
+test("a citation leaves pins that do not rise alone", () => {
+  expect(ratchet({ screen: 4 }, { screen: 4 }, { screen: 5 }, {}, { screen: "d-x" }, approved)).toEqual([]);
+  expect(ratchet({ screen: 5 }, { screen: 5 }, { screen: 5 }, { screen: classified }, { screen: "d-x" }, new Set())).toEqual([]);
+});
+
+test("approved boards are the ids of coverage rows marked Approved board, read by column name", () => {
+  const csv = [
+    "entry,area,type,design_status,address,title,board_ids",
+    '1,Home,Route,Approved board,/,"Home, summary",d-home | d-t-home-summary',
+    '2,"Shell, any",Approved board,Proposed board,/x,"Say ""hi""",d-proposed',
+    "3,Attendance,Route,Approved board,/attendance,Close,d-t-attendance-close",
+    "4,Attendance,Route,Deferred,/a,A,d-deferred",
+    "5,Attendance,Route,Approved board,/b,B,",
+    "",
+  ].join("\r\n");
+  expect(approvedBoards(csv)).toEqual(new Set(["d-home", "d-t-home-summary", "d-t-attendance-close"]));
+  expect(approvedBoards("")).toEqual(new Set());
+  expect(approvedBoards("entry,status,board_ids\n1,Approved board,d-home\n")).toEqual(new Set());
 });
 
 test("excludes the other lane's shell and structure screens and non-product examples", () => {
