@@ -6,8 +6,12 @@ use console_attendance_application::CloseMonth;
 use console_attendance_domain::records::Mark;
 use sqlx::PgPool;
 
-use super::save::scheduled;
-use super::support::{future, rows, world};
+use console_attendance_adapter_postgres::GridQuery;
+use console_attendance_domain::schedule::DayKind;
+use time::macros::date;
+
+use super::save::{cell, save, scheduled};
+use super::support::{TestReads, future, key, rows, seed, world};
 
 fn marks(
     checks: &[console_attendance_application::CloseCheckRead],
@@ -87,4 +91,73 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
         .await
         .unwrap();
     assert_eq!(marks(&listed[0].checks), [(None, true, Some("0".into()))]);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn approved_leave_and_a_leave_of_absence_are_not_missing_records(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let (leave, away, back) = (
+        date!(2026 - 10 - 13),
+        date!(2026 - 10 - 19),
+        date!(2026 - 10 - 26),
+    );
+    let (org, admin, branch) = (w.org, w.admin, w.branches[0]);
+    let (yoon, hwang) = (w.people[0], w.people[1]);
+    // The first person takes a day of approved annual leave; the second is on a leave of absence until the 26th.
+    seed(
+        &w.owner,
+        format!(
+            "INSERT INTO leave_requests (org_id,branch_id,requester_user_id,subject_employee_id,leave_type,days,start_date,end_date,status,decided_by,decided_at,charge_state,charge_review_reasons,charge_units) \
+             VALUES ('{org}','{branch}',gen_random_uuid(),'{yoon}','annual',1,'{leave}','{leave}','approved','{admin}',statement_timestamp(),'legacy_unverified',ARRAY[]::TEXT[],1); \
+             INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,from_status,to_status,effective_date,leave_type,comment,created_by,state) VALUES \
+             ('{org}','{hwang}','LEAVE_OF_ABSENCE','ACTIVE','ON_LEAVE','{away}','PERSONAL','leave','{admin}','APPLIED'), \
+             ('{org}','{hwang}','RETURN_FROM_LEAVE','ON_LEAVE','ACTIVE','{back}',NULL,'return','{admin}','APPLIED');"
+        ),
+    )
+    .await;
+    let grid = w
+        .store
+        .month_grid(
+            &w.hr(),
+            GridQuery {
+                month: "2026-10".into(),
+                limit: 100,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let mut open = Vec::new();
+    for row in &grid.rows {
+        let who = w.people.iter().position(|p| *p == row.employee_id).unwrap();
+        for c in row.cells.iter().filter(|c| c.plan_kind == DayKind::Work) {
+            let covered =
+                (who == 0 && c.date == leave) || (who == 1 && away <= c.date && c.date < back);
+            if !covered {
+                open.push(cell(&w, who, c.date, "="));
+            }
+        }
+    }
+    let unrecorded = open.pop().unwrap();
+    w.store
+        .save_entries(&w.hr(), &key(), save(open))
+        .await
+        .unwrap();
+    let close = CloseMonth {
+        month: "2026-10".into(),
+        branch_scope: Some(branch),
+        attest: true,
+    };
+    let preflight = w.store.close_checks(&w.hr(), &close).await.unwrap();
+    assert_eq!(
+        marks(&preflight.checks),
+        [(Some(Mark::NoRecord), false, Some("1".into()))],
+        "only the one work day nobody recorded holds the close"
+    );
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![unrecorded]))
+        .await
+        .unwrap();
+    let closed = w.store.close_month(&w.hr(), close).await.unwrap();
+    assert_eq!(marks(&closed.checks), [(None, true, Some("0".into()))]);
 }

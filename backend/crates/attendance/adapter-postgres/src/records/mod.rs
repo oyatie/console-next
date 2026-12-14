@@ -13,6 +13,7 @@ mod edits;
 pub(crate) mod entries;
 mod grid;
 mod grid_summary;
+mod off_work;
 pub(crate) mod overtime;
 mod overtime_holds;
 mod overtime_register;

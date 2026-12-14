@@ -65,12 +65,14 @@ pub(crate) fn evaluate_day(
         rec.early_out = 0;
         rec.away = 0;
     }
+    // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
+    let owed = date < today && !records.off_work.contains(&(p.id, date));
     let marks = marks(
         plan.kind,
         plan.holiday_work,
         recorded,
         &rec,
-        date < today,
+        owed,
         thresholds,
     );
     let intervals = std::mem::take(&mut rec.intervals);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Bounded, tenant-scoped attendance evidence for recognition reads and previews.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use console_attendance_application::overtime::OvertimeEvidenceKind;
 use console_attendance_application::records_read::EntryRead;
@@ -11,6 +11,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::entries;
+use super::off_work::off_work;
 use crate::schedule::ScheduleStoreError;
 
 #[derive(Default)]
@@ -27,6 +28,8 @@ pub(crate) struct DayDecisions {
 pub(crate) struct DayRecords {
     pub entries: HashMap<(Uuid, Date), EntryRead>,
     pub decisions: HashMap<(Uuid, Date), DayDecisions>,
+    /// Person-days off work by approved full-day leave or a leave of absence: no record is owed on them.
+    pub off_work: HashSet<(Uuid, Date)>,
 }
 
 impl DayRecords {
@@ -118,6 +121,11 @@ impl DayRecords {
                 _ => return Err(ScheduleStoreError::Corrupt("overtime decision")),
             }
         }
-        Ok(Self { entries, decisions })
+        let off_work = off_work(tx, org, first, last, people).await?;
+        Ok(Self {
+            entries,
+            decisions,
+            off_work,
+        })
     }
 }
