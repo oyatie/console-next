@@ -135,22 +135,22 @@ type CloseCheck = ClosePreflight["checks"][number];
 export function closeCheckLabel(c: CloseCheck): string {
   const count = Number(c.note ?? 0);
   if (!Number.isFinite(count)) return c.note ?? c.key;
-  if (c.key === "blocking_marks" && c.mark) return t("attendance.close.check.mark", { mark: t(`attendanceRecords.mark.${c.mark}`), count });
-  const id = c.key === "not_already_closed" && !c.ok ? "attendance.close.check.already_closed" : `attendance.close.check.${c.key}`;
+  if (c.key === "blocking_marks" && c.mark) return t("attendanceClose.check.mark", { mark: t(`attendanceRecords.mark.${c.mark}`), count });
+  const id = c.key === "not_already_closed" && !c.ok ? "attendanceClose.check.already_closed" : `attendanceClose.check.${c.key}`;
   return isMessageId(id) ? t(id, { count }) : c.note ?? c.key;
 }
 
 /** What a close check means and what to do about it, said under its label; a check this screen does not know has none. */
 export function closeCheckDetail(c: CloseCheck): string | undefined {
   const count = Number(c.note ?? 0);
-  const id = c.key === "blocking_marks" && c.mark ? `attendance.close.detail.mark.${c.mark}`
-    : c.key === "not_already_closed" && !c.ok ? "attendance.close.detail.already_closed"
-    : `attendance.close.detail.${c.key}`;
+  const id = c.key === "blocking_marks" && c.mark ? `attendanceClose.detail.mark.${c.mark}`
+    : c.key === "not_already_closed" && !c.ok ? "attendanceClose.detail.already_closed"
+    : `attendanceClose.detail.${c.key}`;
   return Number.isFinite(count) && isMessageId(id) ? t(id, { count }) : undefined;
 }
 
 /** A refused close names the checks that held it, from the refusal's own rows. */
 export const closeRefusal = (error: unknown) => (code: string): string | undefined => {
   const checks = code === "close_blocked" ? closeBlockedOf(error) : [];
-  return checks.length > 0 ? t("attendance.close.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
+  return checks.length > 0 ? t("attendanceClose.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
 };
