@@ -20,6 +20,7 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
   test.setTimeout(600_000); // a setup tenant, a linked authority and a schedule through the UI, then close, unlock, save, re-lock
   const slug = "attclose";
   const { admin: operator } = await tenantInSetup(browser, slug, "근태마감주식회사", false, "본사", "none");
+  const operatorApi = apiOf(operator, bearerOf(operator));
   // The sole-authority unlock path is available during setup and requires a linked person.
   await registerEmployee(operator, { name: "김마감", number: "C-AUTHORITY", unit: "본사", hired: kstDate(-60) });
   await operator.getByRole("button", { name: "계정 초대", exact: true }).click();
@@ -47,10 +48,11 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
   };
 
   // A month closes only once every work day is recorded; yoon's chosen day differs from the value typed into it later.
+  // The admin is the closer's own linked account, which may not write its own row: the operator, linked to no one, records every row.
   for (const person of people.items) {
     const month = (await (await api(`/attendance/people/${person.id}/month?month=${lastMonth}`)).json()) as { days: { date: string; plan: { kind: string } }[] };
     const cells = month.days.filter((d) => d.plan.kind === "WORK").map((d) => ({ employee_id: person.id, work_date: d.date, value: person.id === yoon && d.date === date ? "10-18" : "=" }));
-    const filled = await api("/attendance/entries", "POST", { cells, source: "MANUAL", evidence: { kind: "PAPER_SHEET" } }, { "Idempotency-Key": `closed-month-fill-${person.id}` });
+    const filled = await operatorApi("/attendance/entries", "POST", { cells, source: "MANUAL", evidence: { kind: "PAPER_SHEET" } }, { "Idempotency-Key": `closed-month-fill-${person.id}` });
     expect(filled.status(), await filled.text()).toBe(201);
   }
   const recorded = (await history()).history.length;
