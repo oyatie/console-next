@@ -140,6 +140,15 @@ export function closeCheckLabel(c: CloseCheck): string {
   return isMessageId(id) ? t(id, { count }) : c.note ?? c.key;
 }
 
+/** What a close check means and what to do about it, said under its label; a check this screen does not know has none. */
+export function closeCheckDetail(c: CloseCheck): string | undefined {
+  const count = Number(c.note ?? 0);
+  const id = c.key === "blocking_marks" && c.mark ? `attendance.close.detail.mark.${c.mark}`
+    : c.key === "not_already_closed" && !c.ok ? "attendance.close.detail.already_closed"
+    : `attendance.close.detail.${c.key}`;
+  return Number.isFinite(count) && isMessageId(id) ? t(id, { count }) : undefined;
+}
+
 /** A refused close names the checks that held it, from the refusal's own rows. */
 export const closeRefusal = (error: unknown) => (code: string): string | undefined => {
   const checks = code === "close_blocked" ? closeBlockedOf(error) : [];

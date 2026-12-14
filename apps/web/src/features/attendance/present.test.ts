@@ -6,7 +6,7 @@ import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/k
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
 import { ApiError } from "./api";
-import { closeCheckLabel, closeRefusal, dateText, dayPaneHead, refusalText } from "./present";
+import { closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, refusalText } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
@@ -82,4 +82,23 @@ test("a refused close names every check that held it", () => {
   expect(text).toContain(t("attendanceRecords.mark.NO_RECORD"));
   expect(closeRefusal(error)("conflict")).toBeUndefined();
   expect(closeRefusal(new ApiError(409, "close_blocked", ""))("close_blocked")).toBeUndefined();
+});
+
+test.each([
+  [{ key: "open_exceptions", ok: true, note: "0" }, "attendance.close.detail.open_exceptions"],
+  [{ key: "open_exceptions", ok: false, note: "2" }, "attendance.close.detail.open_exceptions"],
+  [{ key: "pending_leave", ok: true, warn: true, note: "2" }, "attendance.close.detail.pending_leave"],
+  [{ key: "not_already_closed", ok: true }, "attendance.close.detail.not_already_closed"],
+  [{ key: "not_already_closed", ok: false }, "attendance.close.detail.already_closed"],
+  [{ key: "blocking_marks", ok: true, note: "0" }, "attendance.close.detail.blocking_marks"],
+  [noSchedule, "attendance.close.detail.mark.NO_SCHEDULE"],
+  [noRecord, "attendance.close.detail.mark.NO_RECORD"],
+  [{ key: "blocking_marks", ok: false, note: "1", mark: "MISSING_OUT" }, "attendance.close.detail.mark.MISSING_OUT"],
+] satisfies [Check, Parameters<typeof t>[0]][])("each check says under its label what it means and what to do (%o)", (check: Check, id) => {
+  expect(closeCheckDetail(check)).toBe(t(id, { count: Number(check.note ?? 0) }));
+  expect(closeCheckDetail(check)).not.toBe(closeCheckLabel(check));
+});
+
+test("a check this screen does not know has no line under its label", () => {
+  expect(closeCheckDetail({ key: "future_check", ok: false, note: "later" })).toBeUndefined();
 });
