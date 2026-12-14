@@ -11830,7 +11830,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a draft, withdraw a submitted change, or cancel a scheduled change
-         * @description DRAFT or PRECHECKED, or APPROVED before its effective date (scheduled-change cancel). Under approval.policy.org_structure = route an approved change is cancelled only by a caller holding org_change_apply (403 org_change_scheduled_locked); IN_APPROVAL can be withdrawn by its drafter, including after their grant ends, and by any caller holding org_change_apply over it, whose withdrawal tells the drafter the reason (an org_change.withdrawn notice). Withdrawal never answers 403 org_change.refuse.not_drafter; that refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. A missing or blank reason refuses 422 org_change.refuse.reason_required. Create, edit, preflight, submit and draft cancellation share the same scoped Cedar draft decision, retaining legacy-role compatibility. Missing draft authority returns 404 org_change.refuse.missing_grant before any scheduled-lock refusal, with the same body as an unknown id. A drafter who lacks live authority to cancel their own draft receives 403 org_change.refuse.missing_grant, including after the target dissolves. Withdrawal preserves the stored chain and prior decisions; later decisions refuse with lifecycle.refuse.withdrawn.
+         * @description DRAFT or PRECHECKED, or APPROVED before its effective date (scheduled-change cancel). Under approval.policy.org_structure = route an approved change is cancelled only by a caller holding org_change_apply (403 org_change_scheduled_locked); IN_APPROVAL can be withdrawn by its drafter, including after their grant ends, and by any caller holding org_change_apply over it, whose withdrawal tells the drafter the reason (an org_change.withdrawn notice). A caller who holds org_change_draft over the change but neither drafted it nor holds org_change_apply over it is refused 403 org_change.refuse.withdraw_not_allowed. Withdrawal never answers 403 org_change.refuse.not_drafter; that refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. A missing or blank reason refuses 422 org_change.refuse.reason_required. Create, edit, preflight, submit and draft cancellation share the same scoped Cedar draft decision, retaining legacy-role compatibility. Missing draft authority returns 404 org_change.refuse.missing_grant before any scheduled-lock refusal, with the same body as an unknown id. A drafter who lacks live authority to cancel their own draft receives 403 org_change.refuse.missing_grant, including after the target dissolves. Withdrawal preserves the stored chain and prior decisions; later decisions refuse with lifecycle.refuse.withdrawn.
          */
         post: operations["cancelOrgChange"];
         delete?: never;
@@ -11950,7 +11950,7 @@ export interface paths {
         put?: never;
         /**
          * End an active org-unit or workplace head appointment
-         * @description Ends the appointment on valid_to (today when omitted). An appointment that has not started, ended with no valid_to, is withdrawn instead - it never takes effect, and the head it was to cut short keeps its place.
+         * @description Ends the appointment on valid_to (today when omitted). An appointment that has not started, ended with no valid_to, is withdrawn instead - it never takes effect, and each head it cut short gets back the end it had in its own right, open-ended or dated. An end never reopens or extends a term - an appointment that has ended or never took effect refuses 409 head_appointment_ended, and a valid_to after its current end refuses 422 valid_to_after_current_end.
          */
         post: operations["endOrgHeadAppointment"];
         delete?: never;
@@ -60489,7 +60489,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field validation refusal (valid_to_before_valid_from). */
+            /** @description The appointment has already ended or never took effect (head_appointment_ended). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field validation refusal (valid_to_before_valid_from, valid_to_after_current_end). */
             422: {
                 headers: {
                     [name: string]: unknown;
