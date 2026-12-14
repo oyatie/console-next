@@ -12,6 +12,8 @@ import { changeCommands, me, movedElsewhere, probed } from "../api";
 import { elsewhereNote, type Note } from "./use-note";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
+/** The longest reason the change keeps. */
+const REASON_MAX = 4000;
 
 /**
  * Cancelling a draft or a scheduled change (schedule cancel, org-02), or withdrawing one in approval, with its reason: what
@@ -50,8 +52,9 @@ export function CancelDialog({ d, title, scheduled, open, onClose, refetch, onNo
       blocked={!reason.trim() ? { reason: t(withdraw ? "orgChange.withdraw.needReason" : "orgChange.cancel.needReason") } : undefined}
       onSubmit={() => { if (reason.trim()) cancel.mutate(undefined); }}
     >
-      <Field label={t("composer.reason", { verb: verbLabel(withdraw ? "withdraw" : "cancel") })} required>
-        {(p) => <TextArea {...p} value={reason} onChange={(e) => setReason(e.target.value)} />}
+      <Field label={t("composer.reason", { verb: verbLabel(withdraw ? "withdraw" : "cancel") })} required
+        hint={t("uiReason.count", { count: reason.length, max: REASON_MAX })}>
+        {(p) => <TextArea {...p} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />}
       </Field>
     </Composer>
   );

@@ -65,4 +65,7 @@ test("withdrawing says what it does and waits for a reason; another's withdrawal
   expect(own).toContain(t("orgChange.withdraw.needReason"));
   expect(own).not.toContain(t("orgChange.cancel"));
   expect(dialog("u-ops")).toContain(t("orgChange.withdraw.consequence.other", { title: "Sales team merge" }));
+  // The reason stops at what the change keeps, and counts toward it as it is typed.
+  expect(own).toMatch(/<textarea[^>]*maxLength="4000"/);
+  expect(own).toContain(t("uiReason.count", { count: 0, max: 4000 }));
 });
