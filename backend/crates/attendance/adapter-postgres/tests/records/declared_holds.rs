@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Typed days against punches and payroll holds.
+//! Typed days against punches, payroll holds and writers outside the app.
 
 use console_attendance_adapter_postgres::{
     PayrollHolds, ScheduleStoreError, payroll_holds_for_employees,
 };
 use console_attendance_application::punch_import::ParsedPunchRow;
+use serde_json::json;
 use sqlx::PgPool;
 use time::macros::date;
 use time::{Duration, OffsetDateTime};
@@ -83,6 +84,39 @@ async fn punches_never_replace_hours_someone_typed(owner: PgPool) {
         assert!(
             matches!(refused, Err(ScheduleStoreError::Forbidden)),
             "dry run {dry_run}: {refused:?}"
+        );
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_database_refuses_typed_hours_whose_fields_are_not_numbers(owner: PgPool) {
+    let mut w = scheduled(owner).await;
+    w.store = w.store.clone().with_declared_hours(true);
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![cell(&w, 0, TUE, "8h")]))
+        .await
+        .unwrap();
+    let typed = day(&w, 0, TUE).await.3;
+    for bad in [
+        json!({"plain": 480, "break": [60]}),
+        json!({"plain": 60, "away": []}),
+    ] {
+        let refused = sqlx::query(
+            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, created_by, declared) \
+             SELECT org_id, batch_id, employee_id, work_date, kind, segments, created_by, $2 FROM attendance_entries WHERE id = $1",
+        )
+        .bind(typed)
+        .bind(&bad)
+        .execute(&w.owner)
+        .await
+        .unwrap_err();
+        let check = refused
+            .as_database_error()
+            .and_then(|e| e.constraint().map(str::to_owned));
+        assert_eq!(
+            check.as_deref(),
+            Some("attendance_entries_declared_check"),
+            "{bad}"
         );
     }
 }

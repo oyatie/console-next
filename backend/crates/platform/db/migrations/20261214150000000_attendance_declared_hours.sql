@@ -25,7 +25,7 @@ ALTER TABLE attendance_entries ADD CONSTRAINT attendance_entries_declared_check 
     AND (declared IS NULL OR (
         jsonb_typeof(declared) = 'object'
         AND declared - ARRAY['plain', 'night', 'overtime', 'overtime_night', 'holiday', 'holiday_night', 'holiday_overtime', 'holiday_overtime_night', 'break', 'late', 'early', 'away'] = '{}'::jsonb
-        AND NOT jsonb_path_exists(declared, '$.* ? (@.type() != "number" || @ < 1 || @ > 1440 || @ != @.floor())')
+        AND NOT jsonb_path_exists(declared, 'strict $.* ? (@.type() != "number" || @ < 1 || @ > 1440 || @ != @.floor())')
         AND COALESCE((declared->>'plain')::numeric, 0)
             + COALESCE((declared->>'night')::numeric, 0)
             + COALESCE((declared->>'overtime')::numeric, 0)
