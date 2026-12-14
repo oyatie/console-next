@@ -6,9 +6,13 @@
 -- break and the minutes late, left early and stepped out, and no segments. Only non-zero
 -- keys are stored. The work schedule classifies the buckets on every read, as it does
 -- clock times. One day holds at most 24 hours worked.
--- Rollback: the column and the wider check stay. A binary from before this release reads a
--- DECLARED entry as corrupt, so keep the release toggle that gates their writes off, or void
--- declared entries, before rolling back.
+-- Rollback: the column and the wider check stay. A binary from before this release fails on
+-- every DECLARED row it reads, current or not: entries are append-only, so a void or a
+-- correction adds a row beside it and the person's month history still reads the DECLARED
+-- one. Voiding is therefore no remedy. Rolling back is safe only while no DECLARED row exists,
+-- that is while the attendance-declared-hours toggle has never been switched on (check that
+-- SELECT 1 FROM attendance_entries WHERE kind = 'DECLARED' LIMIT 1 finds nothing); once one
+-- exists, fix forward.
 SET LOCAL lock_timeout = '2s';
 
 ALTER TABLE attendance_entries ADD COLUMN declared JSONB;
