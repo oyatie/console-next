@@ -48,7 +48,7 @@ export const withTarget = (d: Draft, column: string, target: string | null): Dra
   columns: d.columns.map((c) => (c.column === column ? { ...c, target, source: "operator" } : c)),
 });
 
-export type DraftProblem = "header" | "name" | "duplicate" | "restricted";
+export type DraftProblem = "header" | "name" | "duplicate" | "restricted" | "yearBase";
 /** Why a draft cannot be sent yet (the server refuses the same: mapping_header_row_required, _name_required, _duplicate_target, mapping_restricted_column). */
 export function draftProblem(d: Draft): DraftProblem | null {
   if (d.skip) return null;
@@ -57,6 +57,8 @@ export function draftProblem(d: Draft): DraftProblem | null {
   const targets = d.columns.map((c) => c.target).filter((x): x is string => x != null);
   if (!targets.includes("name")) return "name";
   if (new Set(targets).size !== targets.length) return "duplicate";
+  // A ticked approval whose day the date field cleared or refused (it hands over "") would be dropped from the mapping.
+  if (d.two_digit_year_base === "" && targets.some((x) => DATED.has(x))) return "yearBase";
   return null;
 }
 

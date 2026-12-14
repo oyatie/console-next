@@ -7,7 +7,10 @@ import { ApiError } from "../api";
 import { ImportCrews } from "./import-crews";
 
 const state = vi.hoisted(() => ({ preview: undefined as unknown, error: null as unknown, options: {} as { run?: (input: undefined, key: string) => unknown; onSuccess?: (r: unknown) => void }, calls: [] as unknown[][] }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: state.preview, error: state.error }) }));
+// The read as TanStack hands it over: pending while it has neither an answer nor a failure.
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({ data: state.preview, error: state.error, isPending: state.preview === undefined && !state.error, fetchStatus: "idle", refetch: () => undefined }),
+}));
 vi.mock("../../../lib/react/command", async (actual) => ({ ...(await actual<object>()), useCommand: (options: typeof state.options) => {
   state.options = options;
   return { isPending: false, error: null, mutate: vi.fn() };
@@ -53,4 +56,25 @@ test("an importer who cannot assign crews is told why instead of the card going 
   expect(html).toContain(t("importReview.crews.list"));
   expect(html).toContain(t("importReview.crews.noGrant"));
   expect(html).not.toContain(t("importReview.crews.assign", { count: 0 }));
+});
+
+test("a crews read that fails shows the failed read with a retry instead of the card going missing", () => {
+  state.preview = undefined;
+  state.error = new ApiError(503, "unavailable", "service temporarily unavailable");
+  const html = renderToStaticMarkup(<ImportCrews runId={preview.run_id} />);
+  expect(html).toContain(t("importReview.crews.readFailed"));
+  expect(html).toContain(t("common.retry"));
+});
+
+test("a crews read still on its way shows the loading state", () => {
+  state.preview = undefined;
+  expect(renderToStaticMarkup(<ImportCrews runId={preview.run_id} />)).toContain(t("common.loading"));
+});
+
+test("when nobody would join a crew the assign control says why instead of a bare disabled button", () => {
+  state.preview = { ...preview, crews: preview.crews.map((c) => ({ ...c, joined: 0 })) };
+  const html = renderToStaticMarkup(<ImportCrews runId={preview.run_id} />);
+  expect(html).toContain(t("importReview.crews.noneJoining"));
+  expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*aria-describedby=/);
+  expect(html).not.toMatch(/<button[^>]*\sdisabled=""/);
 });

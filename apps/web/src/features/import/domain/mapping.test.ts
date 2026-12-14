@@ -165,3 +165,12 @@ test("a column the operator maps reads as their pick, and the samples never leav
   expect(d.columns[0]).toMatchObject({ target: "name", source: "operator", samples: ["Synthetic sample"] });
   expect(JSON.stringify(sheetMapping(d))).not.toContain("Synthetic sample");
 });
+
+test("an approval to read two-digit years whose day was cleared or refused holds the save, until it is unticked", () => {
+  const d = { header_row: 5, skip: false, two_digit_year_base: "", columns: [{ column: "G", label: "Name", target: "name" }, { column: "M", label: "Hired", target: "hire_date" }] };
+  expect(draftProblem(d)).toBe("yearBase");
+  expect(draftProblem({ ...d, two_digit_year_base: "2026-12-14" })).toBeNull();
+  expect(draftProblem({ ...d, two_digit_year_base: null })).toBeNull();
+  // With no hire or exit date mapped the approval is not offered or sent, so it holds nothing.
+  expect(draftProblem(withTarget(d, "M", null))).toBeNull();
+});

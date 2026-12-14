@@ -48,3 +48,11 @@ test("an undated person's opening review names the opening day and no hire date"
   expect(html).toContain(t("importReview.info.workplace_not_open_on_date_undated", { date: "2027-01-20" }));
   expect(html).not.toContain(t("import.target.hire_date"));
 });
+
+test("a phone the import does not store says the record's phone stays, not that the file applies", () => {
+  const item: ReviewItem = { id: "kept#phone_unstored", reason: "phone_unstored", blocking: false, sheet: "Roster", row: 2, field: "phone", rows: 1 };
+  const dry = { rows: [{ source_key: "kept", sheet: "Roster", row: 2, name: "Uma Kept", outcome: "update" }] } as ImportDryRun;
+  const html = renderToStaticMarkup(<ReviewResolve item={item} dry={dry} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
+  expect(html).toContain(t("importReview.info.phone_unstored"));
+  expect(html).not.toContain(t("importReview.info.other"));
+});

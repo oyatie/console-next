@@ -47,6 +47,7 @@ export const koImportSheet: Record<keyof typeof enImportSheet, string> = {
   "importSheet.map.problem.name": "성명 열을 하나 선택하십시오",
   "importSheet.map.problem.duplicate": "같은 직원 항목을 두 열에 골랐습니다. 한 열만 남기십시오",
   "importSheet.map.problem.restricted": "제한 열은 일반 직원 항목에 연결할 수 없습니다",
+  "importSheet.map.problem.yearBase": "2자리 연도를 읽을 기준일을 입력하거나 선택을 해제하십시오",
   "importSheet.col.how": "처리",
   "importSheet.map.dropped": "{count, plural, =0 {{how} · 빈 열} other {{how} · 값 #칸}}",
   "importSheet.map.tally": "{total, number}열 · 직원 항목 {mapped, number} · 가져오지 않음 {dropped, number}열",
