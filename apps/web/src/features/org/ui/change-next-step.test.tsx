@@ -21,8 +21,8 @@ const d = {
   id: "c1", code: "OC-1", status: "IN_APPROVAL", effectiveDate: "2099-01-01", draftedBy: "u-maker",
   approvalSteps: [step], events: [], settlementItems: [], proposal: [],
 } as unknown as OrgChangeDetail;
-const card = (s: NextStep) => renderToStaticMarkup(
-  <ChangeNextStep d={d} s={s} title="Sales team merge" n={{ unit: () => undefined, region: () => undefined, branch: () => undefined }} today="2026-12-11" hold={false} editor={null}
+const card = (s: NextStep, change: OrgChangeDetail = d) => renderToStaticMarkup(
+  <ChangeNextStep d={change} s={s} title="Sales team merge" n={{ unit: () => undefined, region: () => undefined, branch: () => undefined }} today="2026-12-11" hold={false} editor={null}
     refetch={async () => ({})} onNote={() => {}} onReopen={() => {}} onEdit={() => {}} onPreflight={() => {}} />,
 );
 
@@ -42,6 +42,16 @@ test("a lone administrator deciding through the sole-holder card can still withd
   );
   expect(html).toContain('data-card="sole-holder"');
   expect(html).toContain(`>${t("orgChange.withdraw")}<`);
+});
+
+test("a withdrawn change says who withdrew it and why; a cancelled draft says who cancelled it", () => {
+  const ended = (fromStatus: string) => card({ kind: "cancelled" }, {
+    ...d, status: "CANCELLED", events: [{ at: "2026-12-11T00:00:00Z", actor: "u-ops", actorName: "Kim", action: "cancel", fromStatus, toStatus: "CANCELLED", reason: "Unit merged" }],
+  } as unknown as OrgChangeDetail);
+  const withdrawn = ended("IN_APPROVAL");
+  expect(withdrawn).toContain(t("orgChange.withdrawnBy", { name: "Kim" }));
+  expect(withdrawn).toContain("Unit merged");
+  expect(ended("DRAFT")).toContain(t("orgChange.cancelledBy", { name: "Kim" }));
 });
 
 test("withdrawing says what it does and waits for a reason; another's withdrawal says the drafter is told", () => {

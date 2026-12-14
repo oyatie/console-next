@@ -102,6 +102,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.applied": "{date}에 시행했습니다",
   "orgChange.archived": "{date}에 종결했습니다",
   "orgChange.cancelledBy": "{name}님이 취소했습니다",
+  "orgChange.withdrawnBy": "{name}님이 회수했습니다",
   // Fields
   "orgChange.date": "적용일",
   "orgChange.date.new": "새 적용일",
@@ -158,6 +159,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.event.settle": "{actor}님이 정리 항목을 완료했습니다",
   "orgChange.event.archive": "{actor}님이 조직 변경을 종결했습니다",
   "orgChange.event.cancel": "{actor}님이 조직 변경을 취소했습니다",
+  "orgChange.event.withdraw": "{actor}님이 조직 변경을 회수했습니다",
   "orgChange.event.other": "{actor}님 · {what}",
   // Draft editor
   "orgChange.edit": "적용일·사유 변경",

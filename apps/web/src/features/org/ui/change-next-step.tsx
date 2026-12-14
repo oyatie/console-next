@@ -123,7 +123,7 @@ function Cancelled({ d }: { d: Detail }) {
   const e = [...d.events].reverse().find((x) => x.action === "cancel");
   return (
     <>
-      <p>{t("orgChange.cancelledBy", { name: actor(e?.actorName) })}</p>
+      <p>{t(e?.fromStatus === "IN_APPROVAL" ? "orgChange.withdrawnBy" : "orgChange.cancelledBy", { name: actor(e?.actorName) })}</p>
       {e?.reason && <blockquote className={css.quote}>{e.reason}</blockquote>}
     </>
   );

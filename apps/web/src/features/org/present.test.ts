@@ -131,6 +131,7 @@ test("history drops the server's system reasons except a cancellation's (D2)", (
   expect(eventTitle({ ...e, action: "cancel", fromStatus: "APPROVED", reason: "일정 변경" })).toEqual({ title: "김인사님이 예약을 취소했습니다", detail: "일정 변경" });
   expect(eventTitle({ ...e, action: "effectuate.refused", reason: "transfer_cross_entity" })).toEqual({ title: t("orgChange.event.refused"), detail: "transfer_cross_entity" });
   expect(eventTitle({ ...e, action: "cancel", reason: "중복" })).toEqual({ title: "김인사님이 조직 변경을 취소했습니다", detail: "중복" });
+  expect(eventTitle({ ...e, action: "cancel", fromStatus: "IN_APPROVAL", reason: "조직 개편" })).toEqual({ title: "김인사님이 조직 변경을 회수했습니다", detail: "조직 개편" });
   expect(eventTitle({ ...e, action: "step.decide", reason: "finance:REJECTED" }).title).toBe("김인사님이 재무 결재를 반려했습니다");
   expect(eventTitle({ ...e, action: "submit", toStatus: "IN_APPROVAL" }).title).toBe("김인사님이 조직 변경을 상신했습니다");
 });

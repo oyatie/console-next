@@ -74,6 +74,7 @@ export function eventTitle(e: components["schemas"]["OrgChangeEvent"]): { title:
   // decisions #26: under approval.policy none a submit records (and applies or schedules) the change; nothing is submission.
   if (e.action === "submit" && e.reason === "approval.policy=none") return { title: t("orgChange.event.recorded", { actor: who }) };
   if (e.action === "cancel" && e.fromStatus === "APPROVED") return { title: t("orgChange.event.unschedule", { actor: who }), detail: e.reason };
+  if (e.action === "cancel" && e.fromStatus === "IN_APPROVAL") return { title: t("orgChange.event.withdraw", { actor: who }), detail: e.reason };
   if (e.action === "effectuate.refused") return { title: t("orgChange.event.refused"), detail: e.reason };
   const id = EVENT[e.action as keyof typeof EVENT] as (typeof EVENT)[keyof typeof EVENT] | undefined;
   const detail = e.action === "cancel" ? e.reason : undefined;
