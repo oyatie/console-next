@@ -129,7 +129,9 @@ impl PgOrgChangeStore {
                     now,
                 )
                 .await?;
-                if request.drafted_by != *actor.as_uuid() {
+                if request.status == OrgChangeStatus::InApproval
+                    && request.drafted_by != *actor.as_uuid()
+                {
                     // Withdrawn by whoever administers org changes: the drafter is told why.
                     sqlx::query(
                         "INSERT INTO notifications (org_id, recipient_user_id, category, body, link, dedup_key) \
