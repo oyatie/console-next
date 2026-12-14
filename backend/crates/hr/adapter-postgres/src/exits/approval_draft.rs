@@ -113,9 +113,10 @@ impl HrService {
                 None
             };
             // Figures computed before their contract, service dates or wage figures changed are never
-            // filed as they stand. A package without wage figures (severance not payable) loses nothing
-            // when computed again, so a draft computes it; otherwise the request is refused, and sending
-            // the wage figures again computes the package anew.
+            // filed as they stand; nor are figures computed before what they came from was kept, which
+            // are refused by a reason of their own. A package without wage figures (severance not
+            // payable) loses nothing when computed again, so a draft computes it; otherwise the request
+            // is refused, and sending the wage figures again computes the package anew.
             let mut current_package_id = None;
             if let Some(package_id) = existing_ready_package_id {
                 let (computed_from, keeps_wage_figures): (Option<String>, bool) = sqlx::query_as(
@@ -133,12 +134,17 @@ impl HrService {
                 if computed_from.as_deref() == Some(now.as_str()) {
                     current_package_id = Some(package_id);
                 } else if body.submit || keeps_wage_figures {
-                    return Err(HrError::from_kernel(
+                    return Err(HrError::from_kernel(if computed_from.is_none() {
+                        KernelError::conflict(
+                            "the settlement was computed before its inputs were kept for this check; compute it again, then submit",
+                        )
+                        .with_code("settlement_inputs_unverified")
+                    } else {
                         KernelError::conflict(
                             "the contract or wage figures changed after the settlement was computed; compute it again, then submit",
                         )
-                        .with_code("settlement_inputs_changed"),
-                    ));
+                        .with_code("settlement_inputs_changed")
+                    }));
                 }
             }
             let package_id = match current_package_id {

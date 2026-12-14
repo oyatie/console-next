@@ -174,7 +174,8 @@ async fn without_fingerprint(pool: &PgPool, id: Uuid) {
 }
 
 /// A not-eligible package keeps no wage figures, so its own save (which sends none) computes it again:
-/// one computed before fingerprints were kept is refused on submit once, never for good.
+/// one computed before fingerprints were kept is refused on submit once, never for good, and by a reason of
+/// its own: nothing is known to have changed.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_not_eligible_package_without_a_fingerprint_is_computed_again_by_its_save(pool: PgPool) {
     let today = (time::OffsetDateTime::now_utc() + Duration::hours(9)).date();
@@ -186,7 +187,8 @@ async fn a_not_eligible_package_without_a_fingerprint_is_computed_again_by_its_s
     };
     without_fingerprint(&pool, id).await;
     let error = request(json!({"submit":true})).await.unwrap_err();
-    assert_eq!(error.code, "settlement_inputs_changed");
+    assert_eq!(error.code, "settlement_inputs_unverified");
+    assert_eq!(error.status, http::StatusCode::CONFLICT);
     request(json!({"submit":false})).await.unwrap();
     assert_eq!(
         request(json!({"submit":true})).await.unwrap().status,
@@ -212,7 +214,7 @@ async fn an_eligible_package_without_a_fingerprint_is_computed_again_from_its_wa
     without_fingerprint(&pool, id).await;
     for body in [json!({"submit":true}), json!({"submit":false})] {
         let error = request(body.clone()).await.unwrap_err();
-        assert_eq!(error.code, "settlement_inputs_changed", "{body}");
+        assert_eq!(error.code, "settlement_inputs_unverified", "{body}");
     }
     draft(&w, id).await.unwrap();
     assert_eq!(
