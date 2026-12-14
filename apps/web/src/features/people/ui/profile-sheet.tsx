@@ -109,7 +109,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
             {(p) => <TextInput {...p} value={v.name} maxLength={100} onChange={(x) => set({ name: x.target.value })} />}
           </Field>
           <DateField label={t("profile.field.hire_date")} required={false} value={v.hire_date} onChange={(hire_date) => set({ hire_date })} today={todayKst()} max={todayKst()} basis={hint("hire_date")} />
-          {/* people-self-60: a field the requester may not read is not offered (no pay change proposed unseen). HR
+          {/* A field the requester may not read is not offered (no pay change proposed unseen). HR
               corrects a phone kept on the person too, when there is no employment profile. */}
           {(m || mode === "correct") && !hidden("phone") && <MaskedField label={t("profile.field.phone")} required={false} format={FORMATS.phone} value={v.phone} onChange={(phone) => set({ phone })} hint={hint("phone")} />}
           {m && (
