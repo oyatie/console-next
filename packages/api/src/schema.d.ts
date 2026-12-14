@@ -29044,7 +29044,13 @@ export interface components {
                 hourly_floor_won: number;
                 /** Format: int64 */
                 monthly_209h_floor_won: number;
+                /** @description The monthly standard hours the check divides the wage by. */
                 monthly_standard_hours: number | null;
+                /**
+                 * @description Where monthly_standard_hours comes from. CONTRACT_WORKING_DAY when the employment contract in force on the period end records its working day (weekly, daily, days a week and paid hours off, rounded half up to whole hours); otherwise CONTRACT_WAGE, the contract wage's stored hours, which the response's contract still carries as recorded.
+                 * @enum {string}
+                 */
+                monthly_standard_hours_source?: "CONTRACT_WORKING_DAY" | "CONTRACT_WAGE";
                 /** Format: int64 */
                 effective_hourly_won: number | null;
                 /** @description Null means NOT COMPARABLE — which is not a pass. */

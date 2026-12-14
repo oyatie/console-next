@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { ApiError } from "@console/api";
 import { failureText } from "../../lib/refusal";
-import { payDateRule, payrollLifecycleError, periodRule, rateValue, referenceStatus } from "./present";
+import { payDateRule, payrollLifecycleError, periodRule, rateValue, referenceStatus, standardHoursText } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
 test("typed pay rules render every explicit choice without inferred dates", () => {
@@ -40,4 +40,18 @@ test("an assessment month outside the qualified years is worded from its code", 
   const text = failureText(refusal, payrollLifecycleError);
   expect(text).toBe(t("payrollRun.error.employer_insurance_year_unsupported"));
   expect(text).toMatch(/\p{Script=Hangul}/u);
+});
+
+test("the minimum-wage hours name their source, and say so when the contract wage's stored hours differ by more than an hour", () => {
+  const check = (hours: number | null, source?: "CONTRACT_WORKING_DAY" | "CONTRACT_WAGE") => ({ monthly_standard_hours: hours, monthly_standard_hours_source: source });
+  expect(standardHoursText(check(174, "CONTRACT_WORKING_DAY"), 209)).toEqual({
+    hours: t("payroll.employee.standardHours.workingDay", { hours: 174 }),
+    differ: t("payroll.employee.standardHours.differ", { stored: 209, hours: 174 }),
+  });
+  // Within an hour is the rounding of the same week, not a disagreement.
+  expect(standardHoursText(check(209, "CONTRACT_WORKING_DAY"), 208)?.differ).toBeNull();
+  expect(standardHoursText(check(209, "CONTRACT_WAGE"), 209)).toEqual({ hours: t("payroll.employee.standardHours.contractWage", { hours: 209 }), differ: null });
+  // An older server names no source: it always used the contract wage.
+  expect(standardHoursText(check(209), 209)?.hours).toBe(t("payroll.employee.standardHours.contractWage", { hours: 209 }));
+  expect(standardHoursText(check(null), 209)).toBeNull();
 });
