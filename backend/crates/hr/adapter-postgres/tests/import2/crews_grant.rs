@@ -81,11 +81,7 @@ async fn an_importer_without_the_crew_grant_is_asked_for_it_only_when_the_file_n
     assert_eq!(refused.status, http::StatusCode::FORBIDDEN, "{refused:?}");
     let refused =
         i.f.hr
-            .import_crews(
-                i.f.principal.clone(),
-                named,
-                Some("import-crews-key-0003".into()),
-            )
+            .import_crews(directory, named, Some("import-crews-key-0003".into()))
             .await
             .unwrap_err();
     assert_eq!(refused.status, http::StatusCode::FORBIDDEN, "{refused:?}");
