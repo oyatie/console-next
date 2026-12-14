@@ -6,7 +6,7 @@ import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/k
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
 import { ApiError } from "./api";
-import { closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, refusalText } from "./present";
+import { boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, refusalText, subjectsLabel } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
@@ -115,4 +115,19 @@ test.each([
 
 test("a check this screen does not know has no line under its label", () => {
   expect(closeCheckDetail({ key: "future_check", ok: false, note: "later" })).toBeUndefined();
+});
+
+test("the day board sets people on a leave of absence apart from its head count and its group lines", async () => {
+  const group = { people: 17, normal: 13, no_schedule: 1, marks: { blocking: 1, decision: 0, info: 0 } };
+  const previous = i18n.locale;
+  try {
+    await loadCatalog("en");
+    i18n.set("en");
+    expect(boardGroupMeta({ ...group, on_leave: 1 })).toBe("17 people · normal 13 · no schedule 1 · ▲1 blocking · 1 on leave of absence, not counted");
+    expect(boardGroupMeta(group)).toBe("17 people · normal 13 · no schedule 1 · ▲1 blocking");
+    expect(subjectsLabel("Employees", 4)).toBe("Employees · 4 on leave of absence, not counted");
+    expect(subjectsLabel("Employees", undefined)).toBe("Employees");
+  } finally {
+    i18n.set(previous);
+  }
 });

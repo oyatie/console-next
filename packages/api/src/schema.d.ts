@@ -17985,6 +17985,8 @@ export interface components {
             rows: components["schemas"]["AttendanceBoardRow"][];
             /** @description clean rows folded behind the expand toggle */
             hidden: number;
+            /** @description People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0. */
+            on_leave?: number;
         };
         AttendanceBoardRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -18467,7 +18469,7 @@ export interface components {
             effective_to?: string | null;
             version: number;
         };
-        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet) */
+        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
         AttendanceLedger: {
             people: number;
             no_schedule: number;
@@ -18480,6 +18482,8 @@ export interface components {
             late_or_early: number;
             normal: number;
             pending: number;
+            /** @description People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0. */
+            on_leave?: number;
         };
         /**
          * @description blocking (▲): NO_RECORD, MISSING_OUT, NO_SCHEDULE · decision (◆): UNAPPROVED_EXCESS, WORK_ON_REST_DAY · reference (●): the rest; approval never gates recognition, every early/late excess needs disposition before close

@@ -5,7 +5,15 @@ import { fmtDate, fmtDateTime, fmtMonth, fmtWeekday } from "@console/i18n/format
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type Entry, type Mark, type Pattern } from "./api";
+import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type Entry, type Mark, type Pattern } from "./api";
+
+type BoardGroup = Pick<DayBoard["groups"][number], "people" | "normal" | "no_schedule" | "marks" | "on_leave">;
+/** A day board group's line; people on a leave of absence are set apart from its head count, as the board draws them. */
+export const boardGroupMeta = (g: BoardGroup) => t("attendanceRecords.board.groupMeta", {
+  people: g.people, normal: g.normal, unscheduled: g.no_schedule, blocking: g.marks.blocking, decision: g.marks.decision, onLeave: g.on_leave ?? 0,
+});
+/** The day board's head count label, with people on a leave of absence set apart. */
+export const subjectsLabel = (scope: string, onLeave: number | undefined) => t("attendanceRecords.ledger.subjects", { scope, onLeave: onLeave ?? 0 });
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
 export function toneCounts(marks: readonly string[]) {

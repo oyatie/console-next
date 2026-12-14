@@ -13,7 +13,7 @@ import { previewEntries, type BoardRow, type DayBoard, type DayWithPlannedVsActu
 import { baseOf, cellKey, draftState, readPaste, splitKey, type PasteResult } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { duration } from "../domain/minutes";
-import { entryText, refusalText, shiftText } from "../present";
+import { boardGroupMeta, entryText, refusalText, shiftText } from "../present";
 import css from "./records.module.css";
 import { MarkChip } from "./mark-chip";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
@@ -52,7 +52,6 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
     const a = after.get(r.employee_id);
     return a?.after ? t("attendanceRecords.detail.provisional", { value: duration(a.after.recognition.recognised) }) : a?.code ? refusalText(a.code) : "";
   };
-  const groupMeta = (g: DayBoard["groups"][number]) => t("attendanceRecords.board.groupMeta", { people: g.people, normal: g.normal, unscheduled: g.no_schedule, blocking: g.marks.blocking, decision: g.marks.decision });
   const columns: LongColumn<BoardRow>[] = [
     { id: "number", width: 120, header: t("attendanceRecords.grid.number"), cell: (r) => r.employee_number ?? "" },
     { id: "name", width: 160, rowHeader: true, header: t("attendanceRecords.grid.name"), cell: (r) => r.name },
@@ -139,12 +138,12 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         rows={rows}
         rowId={r => r.employee_id}
         columns={columns.map(({ header, cell }) => ({ header, cell }))}
-        groups={board.groups.map(g => ({ id: `${g.workplace_id}-${g.unit_id}`, header: <>{g.name} · {groupMeta(g)}</>, rows: g.rows }))}
+        groups={board.groups.map(g => ({ id: `${g.workplace_id}-${g.unit_id}`, header: <>{g.name} · {boardGroupMeta(g)}</>, rows: g.rows }))}
       /> : <>
         <Field label={t("attendanceSchedule.person.find")} required={null}>
           {p => <TextInput {...p} value={query} onChange={e => setQuery(e.target.value)} />}
         </Field>
-        {board.groups.map(g => <DetailGroup key={`${board.date}-${g.workplace_id}-${g.unit_id}`} group={g} columns={columns} query={query} meta={groupMeta(g)} />)}
+        {board.groups.map(g => <DetailGroup key={`${board.date}-${g.workplace_id}-${g.unit_id}`} group={g} columns={columns} query={query} meta={boardGroupMeta(g)} />)}
       </>}
 
       {pasting && <PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.date.slice(0, 7)} onClose={() => setPasting(null)} onAccept={acceptPaste} />}
