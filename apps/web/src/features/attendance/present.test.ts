@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/ko/attendance-records";
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
-import { dateText, dayPaneHead, entryText, refusalText, toneCounts } from "./present";
+import { adjustedText, dateText, dayPaneHead, entryText, refusalText, toneCounts } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
@@ -51,11 +51,20 @@ test("the person-day pane head names the mode and whose day it is", async () => 
 test("a day recorded as hours names its hours, words and missing clock times, and a missing schedule only informs", async () => {
   await loadCatalog("ko");
   const declared = (hours: string) => t("attendanceRecords.entry.declared", { hours });
-  expect(entryText("DECLARED", [], { work: 480, overtime: 120, holiday: 0, night: 60 }))
+  expect(entryText("DECLARED", [], { plain: 480, overtime: 60, overtime_night: 60 }))
     .toBe(declared(`8h+2 ${t("attendanceRecords.entry.declaredNight", { hours: "1h" })}`));
-  expect(entryText("DECLARED", [], { work: 0, overtime: 0, holiday: 300, night: 0 }))
+  expect(entryText("DECLARED", [], { holiday: 300 }))
     .toBe(declared(`5h ${t("attendanceRecords.entry.declaredHoliday")}`));
   expect(entryText("SOMETHING_NEW", [])).toBe("SOMETHING_NEW");
   expect(toneCounts(["NO_SCHEDULE", "UNAPPROVED_EXCESS"], true)).toEqual({ blocking: 0, decision: 1, info: 1 });
   expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
+});
+
+test("a save receipt names each day the server split past the day's limit or gave a break", async () => {
+  await loadCatalog("ko");
+  expect(adjustedText(undefined)).toEqual([]);
+  expect(adjustedText([{ work_date: "2026-10-06", split_minutes: 120, break_added_minutes: 60 }, { work_date: "2026-10-07", split_minutes: 0, break_added_minutes: 0 }])).toEqual([
+    t("attendance.hours.adjusted.split", { date: dateText("2026-10-06"), minutes: "2:00" }),
+    t("attendance.hours.adjusted.break", { date: dateText("2026-10-06"), minutes: "1:00" }),
+  ]);
 });

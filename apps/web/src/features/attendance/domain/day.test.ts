@@ -20,7 +20,8 @@ test("a grid cell prints whole hours, h:mm, a code, a rest day or nothing", () =
 });
 
 test("hours without clock times print as they can be typed back", () => {
-  const d = (work: number, overtime = 0, holiday = 0) => ({ work, overtime, holiday });
+  // Holiday hours print as plain hours; only the overtime buckets go after the +.
+  const d = (plain: number, overtime = 0, holiday = 0) => ({ plain, overtime, holiday });
   expect(declaredText(d(480))).toBe("8h");
   expect(declaredText(d(480, 120))).toBe("8h+2");
   expect(declaredText(d(510, 90))).toBe("8h30m+1h30m");

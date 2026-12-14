@@ -16,7 +16,7 @@ import { shiftMonth } from "../domain/month";
 import { cellKey, draftState, splitKey } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
 import { pageState } from "../domain/month-state";
-import { dayPaneHead, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
+import { adjustedText, dayPaneHead, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { MonthConsoleView } from "./month-console-view";
 import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
@@ -164,7 +164,7 @@ export function MonthTab() {
       {receipt && (
         <Receipt
           state="recorded"
-          message={t("attendanceRecords.receipt.saved", { saved: receipt.saved, opens: receipt.opens.blocking + receipt.opens.decision })}
+          message={[t("attendanceRecords.receipt.saved", { saved: receipt.saved, opens: receipt.opens.blocking + receipt.opens.decision }), ...adjustedText(receipt.adjusted)].join(" · ")}
           actions={<Button size="sm" variant="ghost" onClick={() => setUndo(true)}>{t("attendanceRecords.receipt.undo")}</Button>}
         />
       )}

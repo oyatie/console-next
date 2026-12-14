@@ -63,7 +63,7 @@ export async function attendanceBoardReads(page: Page, screen: typeof attendance
     "/api/v1/attendance/month": { month: "2026-10", people_total: empty ? 0 : 2, rows: empty ? [] : attendanceRows.map(row => ({
       ...row, totals: attendanceTotals, cells: Array.from({ length: 31 }, (_, i) => ({ date: `2026-10-${String(i + 1).padStart(2, "0")}`, plan_kind: "WORK" as const, recognised: 0, unrecognised: 0, not_worked: 0, marks: i === 3 ? row.day.marks : [],
         // A day recorded as hours without clock times.
-        ...(i === 1 ? { entry_id: id(703), entry_kind: "DECLARED", declared: { work: 480, overtime: 120, holiday: 0, night: 0 }, recognised: 600 } : {}) })),
+        ...(i === 1 ? { entry_id: id(703), entry_kind: "DECLARED", declared: { plain: 480, overtime: 120 }, recognised: 600 } : {}) })),
     })) } satisfies S["AttendanceMonthGrid"],
     "/api/v1/attendance/people/{employee_id}/month": empty ? { ...attendancePerson, days: [], history: [] } : attendancePerson,
     "/api/v1/attendance/schedule/calendar": { scope_kind: "WORKPLACE", scope_id: id(4), scope_name: "본사", month: "2026-10", stack: [], upcoming: [], holidays_loaded: true,

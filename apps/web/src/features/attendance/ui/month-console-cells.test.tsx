@@ -9,7 +9,7 @@ beforeAll(() => loadCatalog("ko"));
 type Cell = GridRow["cells"][number];
 const html = (cell: Cell) => renderToStaticMarkup(<>{consoleCellContent(cell)}</>);
 const declared = (work: number, overtime: number, marks: Cell["marks"], plan_kind: Cell["plan_kind"] = "WORK"): Cell =>
-  ({ date: "2026-10-06", plan_kind, entry_kind: "DECLARED", declared: { work, overtime, holiday: 0, night: 0 }, recognised: work + overtime, unrecognised: 0, not_worked: 0, marks });
+  ({ date: "2026-10-06", plan_kind, entry_kind: "DECLARED", declared: { plain: work, overtime }, recognised: work + overtime, unrecognised: 0, not_worked: 0, marks });
 
 test("a day recorded as hours shows them as typed, and a missing schedule does not block it", () => {
   expect(html(declared(480, 0, []))).toBe("8h");

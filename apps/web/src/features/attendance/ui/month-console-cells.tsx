@@ -3,6 +3,7 @@ import { t } from "@console/i18n";
 import { GridCellBadge } from "../../../ui/person-day-grid/person-day-grid";
 import type { GridRow } from "../api";
 import { GLYPH, declaredText, hours } from "../domain/day";
+import { totals } from "../domain/buckets";
 
 /** A day cell drawn from what the grid sends. It carries no leave, so no day is shown as leave. */
 export function consoleCellContent(cell: GridRow["cells"][number]) {
@@ -41,7 +42,7 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
   }
   if (declared) {
     const text = declaredText(declared);
-    return declared.overtime ? <GridCellBadge tone="overtime">{text}</GridCellBadge> : text;
+    return totals(declared).overtime ? <GridCellBadge tone="overtime">{text}</GridCellBadge> : text;
   }
 
   switch (cell.entry_kind) {
