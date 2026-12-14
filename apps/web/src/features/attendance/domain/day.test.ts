@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { cellShape, declaredText, hours, withoutBreaks, scheduledSpans } from "./day";
+import { parseDraft } from "./grammar";
 
 test("recorded work outside the shift stays on the recognised bar", () => {
   const plan = scheduledSpans({ start: 480, end: 1020, breaks: [{ start: 720, end: 780 }] });
@@ -26,6 +27,13 @@ test("hours without clock times print as they can be typed back", () => {
   expect(declaredText(d(480, 120))).toBe("8h+2");
   expect(declaredText(d(510, 90))).toBe("8h30m+1h30m");
   expect(declaredText(d(0, 60, 300))).toBe("5h+1");
-  expect(declaredText(d(0, 30))).toBe("0h+0h30m");
+  expect(declaredText(d(0, 30))).toBe("+30m");
+  expect(declaredText(d(0, 120))).toBe("+2");
+  expect(declaredText(d(30))).toBe("30m");
+  // Every printed form reads back, with hours entry released, as the minutes it came from.
+  for (const day of [d(480), d(480, 120), d(510, 90), d(0, 60, 300), d(0, 30), d(0, 120), d(30), d(45, 15)]) {
+    const read = parseDraft(declaredText(day), undefined, false, { kind: "WORK", hours: true });
+    expect(read.ok && read.entry.kind === "DECLARED" ? [read.entry.work ?? 0, read.entry.overtime] : read, declaredText(day)).toEqual([day.plain + day.holiday, day.overtime]);
+  }
   expect(cellShape({ plan_kind: "NO_SCHEDULE", entry_kind: "DECLARED", recognised: 600, declared: d(480, 120) })).toEqual({ kind: "hours", text: "8h+2" });
 });

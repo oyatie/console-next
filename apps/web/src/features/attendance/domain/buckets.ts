@@ -12,8 +12,8 @@ export const EXTRAS = ["break", "late", "early", "away"] as const;
 type Extra = (typeof EXTRAS)[number];
 export type Line = Flags & { id: number; amount: string };
 
-/** Minutes in the form the timesheet takes them back: "8h", "8h30m". */
-export const typedHours = (min: number) => `${Math.floor(min / 60)}h${min % 60 ? `${min % 60}m` : ""}`;
+/** Minutes in the form the timesheet takes them back: "8h", "8h30m", "30m". */
+export const typedHours = (min: number) => (min < 60 ? `${min}m` : `${Math.floor(min / 60)}h${min % 60 ? `${min % 60}m` : ""}`);
 
 const bucketOf = (f: Flags): BucketKey => BUCKETS[(f.holiday ? 4 : 0) + (f.overtime ? 2 : 0) + (f.night ? 1 : 0)]!;
 const flagsOf = (k: BucketKey): Flags => {
