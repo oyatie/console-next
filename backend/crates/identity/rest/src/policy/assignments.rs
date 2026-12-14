@@ -1,5 +1,5 @@
 use crate::cedar_shadow::authorize_org_manage_observed;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::metrics::policy_branch_scope_label;
 use crate::metrics::record_policy_studio_operation;
@@ -16,6 +16,7 @@ use crate::policy::requested::validate_requested_policy_roles;
 use crate::policy::step_up::verify_policy_step_up;
 use crate::state::IdentityRestState;
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
@@ -24,16 +25,17 @@ use axum::response::IntoResponse;
 use console_identity_application::ReplacePolicyRoleAssignmentsCommand;
 use console_kernel_core::TraceContext;
 use console_kernel_core::UserId;
-use console_platform_authz::Feature;
+use console_platform_authz::{Feature, Principal};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub(crate) async fn list_policy_assignments(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(query): Query<ListPolicyAssignmentsRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     let Some(user_id) = query.user_id.map(UserId::from_uuid) else {
         return Err(RestError::validation("user_id query parameter is required"));
@@ -70,11 +72,12 @@ pub(crate) async fn list_policy_assignments(
 
 pub(crate) async fn replace_policy_assignments(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(body): Json<ReplacePolicyRoleAssignmentsRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     let user_id = UserId::from_uuid(id);
     state

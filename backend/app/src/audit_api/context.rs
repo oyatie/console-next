@@ -1,6 +1,6 @@
 //! Audit context returned by the existing tenant- and branch-confined log read.
 
-#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+#[derive(Debug, Default, serde::Serialize, sqlx::FromRow)]
 pub(super) struct AuditRecordContext {
     pub ip: Option<String>,
     pub user_agent: Option<String>,

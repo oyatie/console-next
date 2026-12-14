@@ -16,7 +16,7 @@ mod auth;
 mod bulk;
 mod limits;
 mod store;
-use auth::authorize_admin;
+pub(crate) use auth::{RestError, authorize_admin, decision_entry};
 use bulk::authorize_bulk;
 
 pub use store::{
@@ -24,18 +24,18 @@ pub use store::{
     DraftRecord, PgCedarError, PgCedarPolicyStore, ReviewDraftCommand, UpdateDraftCommand,
 };
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use console_kernel_core::{ErrorKind, KernelError};
+use console_kernel_core::KernelError;
 use console_platform_auth::JwtVerifier;
+use console_platform_authz::Principal;
 use console_platform_authz::cedar_pbac::authoring::{
     AuthoredPolicy, NoCodeBlocks, SimRequest, SimResource, SimSubject, SimulationOutcome,
     simulate as simulate_policies,
 };
-use console_platform_db::DbError;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -138,10 +138,11 @@ struct BulkCheck {
 
 async fn list_catalog(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(query): Query<CatalogQuery>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let entries = state
         .store
         .list_catalog(query.status)
@@ -152,9 +153,10 @@ async fn list_catalog(
 
 async fn list_drafts(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let drafts = state
         .store
         .list_drafts()
@@ -165,10 +167,11 @@ async fn list_drafts(
 
 async fn create_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<CreateDraftBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .create_draft(CreateDraftCommand {
@@ -185,10 +188,11 @@ async fn create_draft(
 
 async fn get_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .get_draft(draft_id)
@@ -199,11 +203,12 @@ async fn get_draft(
 
 async fn update_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
     Json(body): Json<UpdateDraftBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .update_draft(UpdateDraftCommand {
@@ -220,10 +225,11 @@ async fn update_draft(
 
 async fn validate_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .validate_draft(principal.user_id, draft_id)
@@ -234,10 +240,11 @@ async fn validate_draft(
 
 async fn submit_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .submit_draft(principal.user_id, draft_id)
@@ -248,11 +255,12 @@ async fn submit_draft(
 
 async fn review_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
     Json(body): Json<ReviewBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .review_draft(ReviewDraftCommand {
@@ -268,10 +276,11 @@ async fn review_draft(
 
 async fn simulate(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<SimulateBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let mut policies = state
         .store
         .load_enforced_policies()
@@ -294,10 +303,11 @@ async fn simulate(
 
 async fn authorize(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<AuthorizeBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let outcome = if let Some(object_type_id) = body.object_type_id {
         state
             .store
@@ -340,10 +350,11 @@ struct DecisionsQuery {
 
 async fn list_decisions(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(query): Query<DecisionsQuery>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let decisions = state
         .store
         .recent_decisions(query.since, DECISION_FEED_LIMIT)
@@ -352,125 +363,9 @@ async fn list_decisions(
     Ok(Json(decisions))
 }
 
-/// Project a computed decision into a durable feed entry.
-fn decision_entry(request: &SimRequest, outcome: &SimulationOutcome) -> DecisionLogEntry {
-    DecisionLogEntry {
-        subject_ref: request.subject.user_id.clone(),
-        action: request.action.clone(),
-        resource_type: request.resource.resource_type.clone(),
-        resource_id: request.resource.resource_id.clone(),
-        effect: if outcome.effect.is_allow() {
-            "allow"
-        } else {
-            "deny"
-        }
-        .to_owned(),
-        determining_policies: outcome.determining_policies.clone(),
-        reason: outcome.reason.clone(),
-    }
-}
-
 // ---------------------------------------------------------------------------
-// Auth + errors (mirrors governance/rest)
+// Auth helpers
 // ---------------------------------------------------------------------------
-
-#[derive(Debug)]
-pub(crate) struct RestError {
-    code: Option<&'static str>,
-    status: StatusCode,
-    kind: ErrorKind,
-    message: String,
-}
-
-impl RestError {
-    fn unavailable(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::SERVICE_UNAVAILABLE,
-            code: None,
-            kind: ErrorKind::Internal,
-            message: message.into(),
-        }
-    }
-
-    fn unauthorized(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::UNAUTHORIZED,
-            code: None,
-            kind: ErrorKind::Forbidden,
-            message: message.into(),
-        }
-    }
-
-    fn internal(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            code: None,
-            kind: ErrorKind::Internal,
-            message: message.into(),
-        }
-    }
-
-    fn from_kernel(error: KernelError) -> Self {
-        Self {
-            status: status_for_error_kind(error.kind),
-            code: error.code,
-            kind: error.kind,
-            message: error.message,
-        }
-    }
-
-    fn from_store(error: PgCedarError) -> Self {
-        match error {
-            PgCedarError::Domain(error) => Self::from_kernel(error),
-            PgCedarError::Db(error) => Self::from_db(error),
-            // A missing command pool is a deployment fault, not a client fault.
-            // 500 would be indistinguishable from a real database error.
-            PgCedarError::CommandUnavailable => {
-                Self::unavailable("cedar policy command database is not configured or unavailable")
-            }
-        }
-    }
-
-    fn from_db(error: DbError) -> Self {
-        match error {
-            DbError::Unavailable(err) => {
-                tracing::warn!(error = %err, "cedar policy database unavailable");
-                Self::unavailable("cedar policy database unavailable")
-            }
-            DbError::Sqlx(sqlx::Error::RowNotFound) => {
-                Self::from_kernel(KernelError::not_found("row was not found"))
-            }
-            DbError::Sqlx(sqlx::Error::Database(err))
-                if err.code().is_some_and(|code| code == "23505") =>
-            {
-                tracing::error!(error = %err, "cedar policy unique-constraint violation");
-                Self::from_kernel(KernelError::conflict("resource already exists"))
-            }
-            DbError::Sqlx(sqlx::Error::Database(err))
-                if err.code().is_some_and(|code| code == "23514") =>
-            {
-                tracing::error!(error = %err, "cedar policy check-constraint violation");
-                Self::from_kernel(KernelError::forbidden("operation violates a policy rule"))
-            }
-            DbError::Sqlx(err) => {
-                tracing::error!(error = %err, "database error");
-                Self::internal("internal server error")
-            }
-            DbError::Serialize(err) => {
-                tracing::error!(error = %err, "serialization error");
-                Self::internal("internal server error")
-            }
-            DbError::CodeIssuance(err) => {
-                tracing::error!(error = %err, "object-code issuance error");
-                Self::internal("internal server error")
-            }
-        }
-    }
-
-    fn code(&self) -> &'static str {
-        self.code.unwrap_or(self.kind.code())
-    }
-}
 
 pub(crate) fn rest_error_from_request_context(
     err: console_platform_request_context::RequestContextError,
@@ -499,10 +394,6 @@ pub(crate) fn check_legacy_role_manage(
         principal,
         console_platform_authz::Action::new(console_platform_authz::Feature::RoleManage),
     )
-}
-
-pub(crate) fn status_for_error_kind(kind: ErrorKind) -> StatusCode {
-    StatusCode::from_u16(kind.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 #[cfg(test)]

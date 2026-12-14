@@ -20,7 +20,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/app/src/action_inbox/response.rs | reference | 2 |
 | BranchScope | backend/app/src/action_inbox/sources/entity_corrections.rs | reference | 3 |
 | BranchScope | backend/app/src/action_inbox/sources/hr_followups.rs | reference | 1 |
-| BranchScope | backend/app/src/audit_api.rs | reference | 9 |
+| BranchScope | backend/app/src/audit_api.rs | reference | 4 |
 | BranchScope | backend/app/src/collaboration.rs | reference | 4 |
 | BranchScope | backend/app/src/entity_wiring/correction_register.rs | reference | 3 |
 | BranchScope | backend/app/src/entity_wiring/exceptions.rs | reference | 2 |
@@ -30,7 +30,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/app/src/wiring/dispatch.rs | reference | 1 |
 | BranchScope | backend/app/src/workbench_native.rs | reference | 5 |
 | BranchScope | backend/app/src/workbench.rs | reference | 10 |
-| BranchScope | backend/crates/attendance/adapter-postgres/src/lib.rs | reference | 8 |
+| BranchScope | backend/crates/attendance/adapter-postgres/src/lib.rs | reference | 3 |
 | BranchScope | backend/crates/attendance/rest/src/lib.rs | reference | 16 |
 | BranchScope | backend/crates/attendance/rest/src/schedule/mod.rs | reference | 4 |
 | BranchScope | backend/crates/benefit/adapter-postgres/src/lib.rs | reference | 20 |
@@ -186,7 +186,6 @@ Detector fixtures retain historical defects after the product fixes them.
 | matrix | backend/crates/attendance/rest/src/schedule/mod.rs | reference | 4 |
 | matrix | backend/crates/benefit/rest/src/lib.rs | reference | 3 |
 | matrix | backend/crates/comms/rest/src/lib.rs | reference | 2 |
-| matrix | backend/crates/compliance/integrity/src/rest.rs | reference | 4 |
 | matrix | backend/crates/compliance/rest/src/lib.rs | reference | 15 |
 | matrix | backend/crates/consulting/rest/src/lib.rs | reference | 1 |
 | matrix | backend/crates/dispatch/rest/src/lib.rs | reference | 12 |
@@ -254,7 +253,6 @@ Detector fixtures retain historical defects after the product fixes them.
 | web-grants | apps/web/src/features/org/ui/dept-actions.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/org/ui/org-change-record.tsx | control-guard | 1 |
 | web-grants | apps/web/src/features/org/ui/use-freeze-check.ts | control-guard | 2 |
-| web-grants | apps/web/src/features/people/People.tsx | control-guard | 5 |
 | web-grants | apps/web/src/features/people/ui/account-panel.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/people/ui/accounts-list.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/people/ui/card-page.tsx | control-guard | 3 |

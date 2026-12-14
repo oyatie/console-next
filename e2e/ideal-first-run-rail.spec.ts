@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { ko } from "../packages/i18n/src/catalogs/ko";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
@@ -8,7 +9,7 @@ import { chooseRadio, go, kstDate } from "./flows";
 import { setupCompany, setupRail } from "./setup-flows";
 import { addDepartments } from "./structure-flows";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
-import { many, plain, workbook } from "./helpers/import-layouts";
+import { many, plain, rrnFor, workbook } from "./helpers/import-layouts";
 import { grantSetupRole, probeActions } from "./helpers/first-run";
 import { rowsGrid } from "./helpers/import-queue";
 
@@ -69,7 +70,8 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   await rail.locator('[aria-current="step"]').getByRole("button", { name: "패스키 등록", exact: true }).click();
   const employees = steps.filter({ hasText: "직원 등록" });
   await expect(employees).toHaveAttribute("aria-current", "step");
-  await expect(employees.getByRole("link", { name: "목록 붙여넣기", exact: true })).toHaveAttribute("href", "/people/import?mode=paste");
+  await expect(employees.getByRole("link", { name: ko["importEntry.open"], exact: true })).toHaveAttribute("href", "/people/import?mode=sheet");
+  await expect(employees.getByRole("button", { name: ko["import.form.download"], exact: true })).toBeVisible();
   await expect(employees.getByRole("link", { name: "명부 가져오기", exact: true })).toBeVisible();
   const rows = many("FR", 2000, ["인사팀"]).map((r, i) => ({ ...r, name: `직원${String(i + 1).padStart(4, "0")}`, hired: kstDate(-30), unit: i < 1982 ? "인사팀" : "" }));
   await employees.getByRole("link", { name: "명부 가져오기", exact: true }).click();
@@ -122,7 +124,8 @@ test("BL-013 bulk paths keep legal facts and lock a pending employee paste read"
   await expect(admin.getByRole("status").filter({ hasText: "기록 1건을 반영했습니다" }).first()).toBeVisible();
   await probeActions(admin);
   await go(admin, "/people/import?mode=paste");
-  await admin.getByRole("textbox", { name: "직원 목록" }).fill("성명\t사번\t입사일\n목록직원\tP-1\t2025-01-01");
+  // A person is a name and a registration number: the pasted list carries one (made up, with a valid check digit).
+  await admin.getByRole("textbox", { name: "직원 목록" }).fill(`성명\t사번\t입사일\t주민등록번호\n목록직원\tP-1\t2025-01-01\t${rrnFor("ideal-paste:P-1")}`);
   let release!: () => void;
   const gate = new Promise<void>((ok) => { release = ok; });
   await admin.route("**/api/v1/employees/import/preview", async (r) => { await gate; await r.continue(); });

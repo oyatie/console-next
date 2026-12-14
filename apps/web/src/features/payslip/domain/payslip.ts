@@ -22,6 +22,8 @@ type PayslipDeduction = {
   code: string;
   labelKo: string | null;
   amountWon: number;
+  /** Computed from a statutory rate carried forward until its change is promulgated. */
+  provisional: boolean;
 };
 
 export type PayslipPayload = {
@@ -153,6 +155,8 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
   if (grossWon === null || totalDeductionsWon === null || netWon === null) return null;
 
   const deductionsRaw = Array.isArray(obj.deductions) ? obj.deductions : [];
+  // Payslips issued before the field existed carry no list: nothing was provisional then.
+  const provisionalCodes = new Set(Array.isArray(obj.provisional_rate_codes) ? obj.provisional_rate_codes : []);
   const deductions: PayslipDeduction[] = [];
   for (const entry of deductionsRaw) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
@@ -160,7 +164,7 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     const code = asText(item.code);
     const amountWon = asNonNegativeInt(item.amount_won);
     if (!code || amountWon === null) continue;
-    deductions.push({ code, labelKo: asText(item.label_ko), amountWon });
+    deductions.push({ code, labelKo: asText(item.label_ko), amountWon, provisional: provisionalCodes.has(code) });
   }
 
   return {

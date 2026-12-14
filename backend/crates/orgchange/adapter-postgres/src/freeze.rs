@@ -41,10 +41,13 @@ pub(crate) async fn assert_change_window_open(
             // `OrgChangeModal.tsx`) beside effective-date/SoD refusals that are
             // Korean, so the freeze refusal is named the same way there.
             Err(refusal) if refusal.kind == ErrorKind::Conflict => {
-                return Err(PgOrgChangeError::Frozen(KernelError::conflict(format!(
-                    "{} 기간에 포함된 발효일({effective_date})에는 조직 변경을 적용할 수 없습니다.",
-                    freeze_domain_label(domain)
-                ))));
+                return Err(PgOrgChangeError::Frozen(
+                    KernelError::conflict(format!(
+                        "{} 기간에 포함된 발효일({effective_date})에는 조직 변경을 적용할 수 없습니다.",
+                        freeze_domain_label(domain)
+                    ))
+                    .with_code(EFFECTIVE_DATE_FROZEN),
+                ));
             }
             Err(other) => return Err(other.into()),
         }

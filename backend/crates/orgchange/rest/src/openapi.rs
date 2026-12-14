@@ -20,6 +20,7 @@ const EXTERNAL_SCHEMAS: &[&str] = &[
     "ActorKind",
     "AddressSource",
     "AuditLastChange",
+    "BulkLifecycleBatchPage",
     "Date",
     "EndOffer",
     "ErrorBody",
@@ -335,6 +336,22 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/import/form",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__employees__import__form.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/import/form/workbook",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__import__form__workbook.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/employees/import/preview",
         operations: &[Operation {
             method: "post",
@@ -430,12 +447,20 @@ const PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/v1/employees/lifecycle-events/bulk",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../openapi/paths/api__v1__employees__lifecycle-events__bulk.post.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__lifecycle-events__bulk.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__lifecycle-events__bulk.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/employees/lifecycle-events/bulk/jobs/{job_id}",
@@ -1600,6 +1625,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeImportDecisions",
         body: include_str!("../openapi/schemas/EmployeeImportDecisions.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportForm",
+        body: include_str!("../openapi/schemas/EmployeeImportForm.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportFormColumn",
+        body: include_str!("../openapi/schemas/EmployeeImportFormColumn.yaml"),
     },
     NamedYaml {
         name: "EmployeeImportDryRunSummary",

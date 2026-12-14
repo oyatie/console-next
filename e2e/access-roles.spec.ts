@@ -120,8 +120,14 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   // After 운영 시작 the grant is in effect: the HR worker reads people, and access management stays closed.
   await go(admin, "/access/grants");
   await expect(admin.getByRole("row", { name: /김인사/ })).toContainText("적용 중");
+  // The worker, signed in since before the grant, reaches the roster itself: its read answers and its search shows, and
+  // no refusal stands under the page heading.
+  const roster = hr.waitForResponse(r => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/v1/employees");
   await go(hr, "/people");
+  expect((await roster).status()).toBe(200);
   await expect(hr.getByRole("heading", { name: t("roster.head.title"), level: 1, exact: true })).toBeVisible();
+  await expect(hr.getByRole("searchbox", { name: t("roster.find"), exact: true })).toBeVisible();
+  await expect(hr.getByRole("main").getByRole("heading", { name: t("common.denied.title.plain"), exact: true })).toHaveCount(0);
   // The main menu offers the roster, and no link opens access management (the bar's 권한상사 link is the company).
   await expect(hr.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
   await expect(hr.getByRole("link", { name: "권한", exact: true })).toHaveCount(0);

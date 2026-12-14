@@ -5,6 +5,8 @@ required:
 - target_user_id
 - target_employee_id
 - target_name
+- track
+- leave_period_end
 properties:
   branch_id:
     $ref: '#/components/schemas/Uuid'
@@ -14,6 +16,11 @@ properties:
     $ref: '#/components/schemas/Uuid'
   target_name:
     type: string
-  unused_days:
-    type: number
-    format: double
+  track:
+    type: string
+    enum: [annual, first_year_early, first_year_late]
+    description: Statutory §61 promotion track of the round-2 notice this refusal follows.
+  leave_period_end:
+    type: string
+    format: date
+    description: Last day of the annual-leave use period under §60(7) (ISO 8601 date).

@@ -276,4 +276,11 @@ export const enSetup = {
   "setup.entityBulk.datedNeeded": "Enter the effective date and reason.",
   "setup.entityBulk.records": "Entities · workplaces",
   "setup.entityBulk.recordNeeded": "Choose a readable record to revise.",
+  "setup.owner.assignTitle": "Assign step owner",
+  "setup.owner.change": "Assign",
+  "setup.owner.changeLabel": "Change owner for {step}",
+  "setup.owner.clear": "Clear owner",
+  "setup.owner.noAccounts": "No active accounts available",
+  "setup.owner.assigned": "Step owner updated",
+  "setup.owner.cleared": "Step owner cleared",
 } as const;

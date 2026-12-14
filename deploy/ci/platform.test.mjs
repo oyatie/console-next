@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from 'node:assert/strict';
-import { readFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
 import { pod, refusals } from './fixtures.mjs';
@@ -45,6 +46,37 @@ test('native builds cannot publish or sign a PR; only dev pushes publish', () =>
   assert.deepEqual(wf.jobs['exit-test'].strategy.matrix.runner, ['ubuntu-24.04', 'ubuntu-24.04-arm']);
   assert.match(wf.jobs['exit-test'].if, /schedule/);
   assert.match(wf.jobs['exit-test'].if, /workflow_dispatch/);
+});
+
+test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {
+  // `conclusion` reads success under continue-on-error, so only `outcome` can guard a retry.
+  const failed = id => `steps.${id}.outcome == 'failure'`;
+  const sameTry = (a, b) => a?.uses === b.uses && isDeepStrictEqual(a.with, b.with);
+  const gated = new Set(Object.values(JSON.parse(read('deploy/gates.json')).checks).flat().map(gate => gate.step).filter(Boolean));
+  let tries = 0;
+  for (const file of readdirSync(join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
+    for (const [name, job] of Object.entries(yaml.load(read(`.github/workflows/${file}`)).jobs)) {
+      (job.steps ?? []).forEach((step, index) => {
+        if (!step.uses?.startsWith('actions/attest')) return;
+        tries += 1;
+        const where = `${file} ${name} step ${index} (${step.name ?? step.uses})`;
+        if (gated.has(step.name)) assert.equal(step.if, undefined, `${where}: a release gate reads this step, so it must always run`);
+        if (step['continue-on-error'] === true) {
+          const [wait, retry] = job.steps.slice(index + 1, index + 3);
+          assert.ok(step.id, `${where}: a try that may fail needs an id for its retry's guard`);
+          assert.match(wait?.run ?? '', /^sleep \d+$/, `${where}: a wait must follow a try that may fail`);
+          assert.equal(wait.if, failed(step.id), `${where}: the wait runs only after this try failed`);
+          assert.ok(sameTry(retry, step), `${where}: the same action with the same inputs must follow the wait`);
+          assert.equal(retry.if, failed(step.id), `${where}: the retry runs only after this try failed`);
+        } else {
+          const previous = job.steps[index - 2];
+          assert.ok(previous?.['continue-on-error'] === true && sameTry(previous, step) && step.if === failed(previous.id),
+            `${where}: an attestation is either a try with continue-on-error and a retry, or the last try guarded by the previous try's failure`);
+        }
+      });
+    }
+  }
+  assert.ok(tries > 0, 'no attestation steps found');
 });
 
 test('exit tests require four proofs across both native architectures on every platform run', () => {

@@ -1,6 +1,6 @@
 use crate::access_log;
 use crate::authz::authorize_org_manage;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::policy::delegation::ensure_assignment_preview_acknowledged;
 use crate::policy::delegation::require_assignment_preview_receipt;
@@ -21,6 +21,7 @@ use crate::users::dto::CreateUserRequest;
 use crate::users::dto::ListUsersRequest;
 use crate::users::dto::UpdateUserRequest;
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
@@ -36,7 +37,7 @@ use console_kernel_core::BranchId;
 use console_kernel_core::KernelError;
 use console_kernel_core::TraceContext;
 use console_kernel_core::UserId;
-use console_platform_authz::Feature;
+use console_platform_authz::{Feature, Principal};
 use console_platform_db::idempotency;
 use time::OffsetDateTime;
 
@@ -46,10 +47,11 @@ use time::OffsetDateTime;
 
 pub(crate) async fn create_user(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<CreateUserRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     refuse_added_access(&[], Some(&body.roles), &[], Some(&body.branch_ids))?;
     let roles = parse_roles(&body.roles)?;
     let elevated_role_changes = elevated_roles_in(&roles);
@@ -100,10 +102,11 @@ pub(crate) async fn create_user(
 
 pub(crate) async fn list_users(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(query): Query<ListUsersRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage(&principal, Feature::UserManage)?;
     if query.offset.is_some_and(|offset| offset < 0) {
         return Err(RestError::from_kernel(KernelError::validation(
@@ -132,10 +135,11 @@ pub(crate) async fn list_users(
 
 pub(crate) async fn get_user(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage(&principal, Feature::UserManage)?;
     let summary = state
         .store
@@ -148,11 +152,12 @@ pub(crate) async fn get_user(
 
 pub(crate) async fn update_user(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<uuid::Uuid>,
     Json(body): Json<UpdateUserRequest>,
 ) -> Result<axum::response::Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let target_id = UserId::from_uuid(id);
 
     // Baseline: caller may manage users in their scope, and may only see/touch a

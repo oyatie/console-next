@@ -5,6 +5,7 @@ export const enOrgTree = {
   "orgTree.history.renamed": "Renamed {date} · {from} → {to}",
   "orgTree.history.moved": "{date} moved · {from} → {to}",
   "orgTree.history.dissolved": "Dissolved {date}",
+  "orgTree.history.reactivated": "Reactivated {date}",
   "orgTree.history.meta": "{actor} · {at}",
   "orgTree.history.code": "{date} code changed · {from} → {to}",
   "orgTree.history.head": "{date} head set · {from} → {to}",

@@ -35,6 +35,8 @@ pub async fn oracle(pool: &PgPool, org: Uuid, filters: EmployeeListFilters) -> V
             by_review.home_branch_review_required = None;
             by_review.lifecycle_apply_failed = None;
             by_review.contract_ending_before = None;
+            by_review.in_probation = None;
+            by_review.address_missing = None;
             let mut out = serde_json::Map::new();
             for (name, column, f) in [
                 ("status", "e.employment_status", by_status),
@@ -76,6 +78,8 @@ pub async fn oracle(pool: &PgPool, org: Uuid, filters: EmployeeListFilters) -> V
             by_review.home_branch_review_required = None;
             by_review.lifecycle_apply_failed = None;
             by_review.contract_ending_before = None;
+            by_review.in_probation = None;
+            by_review.address_missing = None;
             push_filtered_from(&mut review, &by_review);
             let row = review.build().fetch_one(tx.as_mut()).await?;
             out.insert(

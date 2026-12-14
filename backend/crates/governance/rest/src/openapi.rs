@@ -41,6 +41,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/audit/export",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__audit__export.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/governance/approvals",
         operations: &[Operation {
             method: "post",

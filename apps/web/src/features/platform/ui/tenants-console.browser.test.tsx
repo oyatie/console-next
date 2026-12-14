@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { expect as element, type Locator, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { browserEngine, browserTestOptimizeDeps, type Browser, type Page } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, settleFonts, type Browser, type Page } from "../../../lib/browser-test";
 import { AT, failure, id } from "../../../../../../e2e/mock/fixtures";
 import { MAX_RETRY_AFTER_MS } from "../../../lib/react/query-defaults";
 import type { EraseRead, OpsRecoveryRead, Org, OrgStatus } from "../api";
@@ -79,7 +79,7 @@ async function platform(orgs: () => { status?: number; json: unknown; headers?: 
   await page.goto("about:blank");
   await page.goto(`${server.resolvedUrls!.local[0]}tenants-console-test#${path}`);
   await page.getByRole("heading", { level: 1 }).waitFor();
-  await page.evaluate(() => document.fonts.ready);
+  await settleFonts(page);
   return list;
 }
 
@@ -190,7 +190,7 @@ test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => ROOM.
     const panel = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
     const deletion = panel.getByRole("button", { name: t("tenants.remove", { org: "Synthetic customer" }), exact: true });
     await element(deletion).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
+    await settleFonts(page);
     const loading = await pane(panel);
     expect(loading.titles.at(-1)).toBe(t("tenants.section.remove"));
     // The copy that holds the room stays out of sight.
@@ -236,7 +236,7 @@ test.each([1440, 390])("an established tenant's shorter recovery answer leaves d
   await page.getByRole("gridcell", { name: "Synthetic customer", exact: true }).click();
   const panel = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
   await element(panel.getByRole("button", { name: t("tenants.remove", { org: "Synthetic customer" }), exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await settleFonts(page);
   const loading = await pane(panel);
   recovery.hold.resolve();
   await element(panel.getByRole("button", { name: t("opsRecovery.open"), exact: true })).toBeEnabled();
@@ -260,7 +260,7 @@ test.each([1440, 390])("suspending an open tenant lets go of the room its active
   // The move reaches the open record when the list is read again, as after this pane's own status dialog.
   await page.evaluate(() => dispatchEvent(new Event("visibilitychange")));
   await element(panel.getByRole("button", { name: t("tenants.reissue"), exact: true })).toHaveCount(0);
-  await page.evaluate(() => document.fonts.ready);
+  await settleFonts(page);
   expect(await deadSpace(panel)).toBeLessThan(80);
 }, 60_000);
 
@@ -273,7 +273,7 @@ test("a recovery read refused after it answered replaces the code and recovery c
   list.hold.resolve();
   const panel = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
   await element(panel.getByRole("button", { name: t("tenants.reissue"), exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await settleFonts(page);
   const settled = await pane(panel);
   refused = true;
   // The page coming back into view refetches its reads, as a person returning to the tab would.
@@ -293,7 +293,7 @@ test("a failed refresh after the recovery read answered keeps the code and recov
   list.hold.resolve();
   const panel = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
   await element(panel.getByRole("button", { name: t("tenants.reissue"), exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await settleFonts(page);
   const settled = await pane(panel);
   down = true;
   await page.evaluate(() => dispatchEvent(new Event("visibilitychange")));
@@ -320,7 +320,7 @@ test.each([{ first: "recovery", removable: true }, { first: "erase", removable: 
     list.hold.resolve();
     const panel = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
     await element(panel.getByRole("button", { name: t("tenants.remove.force", { org: "Synthetic customer" }), exact: true })).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
+    await settleFonts(page);
     const buttons = () => panel.getByRole("button").evaluateAll(elements => Object.fromEntries(elements.map(el => [el.textContent, el.getBoundingClientRect().top])));
     const before = await buttons();
     for (const read of [first, first === "recovery" ? "erase" : "recovery"] as const) {

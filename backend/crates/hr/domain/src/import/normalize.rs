@@ -101,20 +101,23 @@ fn lookup(
 /// An employment status cell as a status code; `None`: not in the catalog.
 #[must_use]
 pub fn status_code(text: &str) -> Option<&'static str> {
-    lookup(STATUS_WORDS, &STATUS_CODES, text)
+    super::form::form_option_code("employment_status", text)
+        .or_else(|| lookup(STATUS_WORDS, &STATUS_CODES, text))
 }
 
 /// A leave type cell as a `LEAVE_TYPES` code; `None`: not in the catalog.
 #[must_use]
 pub fn leave_type_code(text: &str) -> Option<&'static str> {
-    lookup(LEAVE_WORDS, &LEAVE_TYPES, text)
+    super::form::form_option_code("leave_type", text)
+        .or_else(|| lookup(LEAVE_WORDS, &LEAVE_TYPES, text))
 }
 
 /// An employment type cell as an employment type code: the code itself or a
 /// label with one meaning (W02); `None`: the operator is asked.
 #[must_use]
 pub fn employment_type_code(text: &str) -> Option<&'static str> {
-    lookup(EMPLOYMENT_TYPE_WORDS, EMPLOYMENT_TYPE_CODES, text)
+    super::form::form_option_code("employment_type", text)
+        .or_else(|| lookup(EMPLOYMENT_TYPE_WORDS, EMPLOYMENT_TYPE_CODES, text))
 }
 
 /// The choices offered for an employment type label nobody mapped: the likely
@@ -170,6 +173,90 @@ pub fn employee_number(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The shared list the web sheet is tested against is exactly what these readers accept
+    /// besides the form's own list words, which the web sheet reads from the form itself.
+    #[test]
+    fn the_shared_spelling_list_is_every_spelling_the_readers_accept() {
+        let shared: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../../packages/i18n/src/catalogs/import-value-spellings.json"
+        ))
+        .unwrap();
+        let list =
+            |field: &str| -> Vec<String> { serde_json::from_value(shared[field].clone()).unwrap() };
+        let all = |codes: &[&str], words: &[(&str, &str)]| -> Vec<String> {
+            codes
+                .iter()
+                .copied()
+                .chain(words.iter().map(|(word, _)| *word))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(list("employment_status"), all(&STATUS_CODES, STATUS_WORDS));
+        assert_eq!(list("leave_type"), all(&LEAVE_TYPES, LEAVE_WORDS));
+        assert_eq!(
+            list("employment_type"),
+            all(EMPLOYMENT_TYPE_CODES, EMPLOYMENT_TYPE_WORDS)
+        );
+        let id_types = list("id_type");
+        assert!(
+            id_types
+                .iter()
+                .all(|t| crate::profile::identity::parse_id_type_import(t).is_some())
+        );
+        for code in crate::profile::enums::IdType::ALL {
+            assert!(id_types.iter().any(|t| t == code.as_str()), "{code:?}");
+        }
+        // The identity type has no value map: the web sheet checks it against this list, so the
+        // list holds the form's own words for it in both languages too.
+        let column = super::super::form::form_spec()
+            .columns
+            .iter()
+            .find(|c| c.key == "id_type");
+        for option in column
+            .iter()
+            .flat_map(|c| &c.options)
+            .flat_map(|o| &o.values)
+        {
+            for word in [
+                Some(&option.label.ko),
+                Some(&option.label.en),
+                option.ko.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                assert!(id_types.contains(word), "{word}");
+            }
+        }
+        // The words that declare a pending hire without a number: every one the reader takes as
+        // NOT_ISSUED, the form's own included.
+        let not_issued = list("not_issued");
+        for word in &not_issued {
+            assert_eq!(
+                crate::profile::identity::parse_id_type_import(word),
+                Some(crate::profile::enums::IdType::NotIssued),
+                "{word}"
+            );
+        }
+        let option = column
+            .iter()
+            .flat_map(|c| &c.options)
+            .flat_map(|o| &o.values)
+            .find(|o| o.code == "NOT_ISSUED")
+            .unwrap();
+        for word in [&option.code, &option.label.ko, &option.label.en] {
+            assert!(not_issued.contains(word), "{word}");
+        }
+        // And the other way: every listed identity type the reader takes as NOT_ISSUED is listed.
+        for word in &id_types {
+            if crate::profile::identity::parse_id_type_import(word)
+                == Some(crate::profile::enums::IdType::NotIssued)
+            {
+                assert!(not_issued.contains(word), "{word}");
+            }
+        }
+    }
 
     #[test]
     fn statuses_and_leave_types_map_by_catalog_only() {

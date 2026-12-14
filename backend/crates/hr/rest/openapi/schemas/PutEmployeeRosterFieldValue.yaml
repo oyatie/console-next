@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+- field_id
+properties:
+  field_id:
+    $ref: '#/components/schemas/Uuid'
+  value_text:
+    type:
+    - string
+    - 'null'
+  value_choice_id:
+    type:
+    - string
+    - 'null'
+    format: uuid

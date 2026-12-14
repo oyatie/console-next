@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- field_id
+- label
+- value_type
+- section
+- active
+- choices
+- value_text
+- value_choice_id
+properties:
+  field_id:
+    $ref: '#/components/schemas/Uuid'
+  label:
+    type: string
+  value_type:
+    $ref: '#/components/schemas/RosterFieldValueType'
+  section:
+    $ref: '#/components/schemas/RosterFieldSection'
+  active:
+    type: boolean
+  choices:
+    type: array
+    items:
+      $ref: '#/components/schemas/RosterFieldChoice'
+  value_text:
+    type:
+    - string
+    - 'null'
+  value_choice_id:
+    type:
+    - string
+    - 'null'
+    format: uuid
+  value_choice_label:
+    type: string
+  updated_at:
+    type: string
+    format: date-time

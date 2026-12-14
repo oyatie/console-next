@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { beforeAll, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog } from "@console/i18n";
 import type { components } from "@console/api/schema";
@@ -7,10 +7,29 @@ import { useQuery } from "@tanstack/react-query";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { RosterTable } from "./roster-table";
 
-type Employee = components["schemas"]["Employee"];
-vi.mock("@tanstack/react-query", () => ({ useQuery: vi.fn(() => ({ data: { items: [{ id: "entity", workplaces: [{ id: "workplace", current: { name: "본사" } }] }] } })) }));
+type Employee = components["schemas"]["Employee"] & { custom_fields?: Record<string, string> };
+
+const toggleState = vi.hoisted(() => ({ customFields: false }));
+
+vi.mock("../../../lib/release-toggles", () => ({
+  useReleaseToggle: (name: string) => (name === "hr-custom-fields" ? toggleState.customFields : false),
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: vi.fn((options: object) => {
+    if (JSON.stringify(options).includes("/roster-fields")) {
+      return { data: { items: [{ id: "cf-1", label: "Badge", active: true }] } };
+    }
+    return { data: { items: [{ id: "entity", workplaces: [{ id: "workplace", current: { name: "본사" } }] }] } };
+  }),
+}));
 vi.mock("../../../ui/long-table/long-table", () => ({ LongTable: vi.fn(({ rows, columns }: Parameters<typeof LongTable<Employee>>[0]) => <>{rows.map((e) => <div key={e.id}>{columns.find((c) => c.id === "unit")?.cell(e)}</div>)}</>) }));
+
 beforeAll(() => loadCatalog("ko"));
+beforeEach(() => {
+  toggleState.customFields = false;
+  vi.mocked(useQuery).mockClear();
+  vi.mocked(LongTable).mockClear();
+});
 
 test.each([true, false])("placement comes from the workplace, even without a department (placed: %s)", (placed) => {
   const employee = { id: "person", name: "직원", legal_entity_id: "entity", workplace_id: placed ? "workplace" : null, org_unit: null, org_unit_id: null } as Employee;
@@ -49,4 +68,25 @@ test("a roster without a sort handler offers no sortable columns", () => {
   expect(props.columns.filter(column => column.allowsSorting)).toEqual([]);
   expect(props.sortDescriptor).toBeUndefined();
   expect(props.onSortChange).toBeUndefined();
+});
+
+test.each([false, true])("hr-custom-fields toggle gates roster-fields query and custom columns (consoleMode: %s)", (consoleMode) => {
+  const employee = { id: "person", name: "Alice", legal_entity_id: null, workplace_id: null, org_unit: null, org_unit_id: null, custom_fields: { "cf-1": "B-101" } } as unknown as Employee;
+
+  toggleState.customFields = false;
+  renderToStaticMarkup(<RosterTable rows={[employee]} today="2026-10-25" shown={["unit"]} density="regular" label="people" hasMore={false} onLoadMore={() => undefined} empty={null} consoleMode={consoleMode} />);
+  const offFieldCall = vi.mocked(useQuery).mock.calls.find(([options]) => JSON.stringify(options).includes("/roster-fields"));
+  expect(offFieldCall?.[0].enabled).toBe(false);
+  const offColumns = vi.mocked(LongTable).mock.calls.at(-1)![0].columns;
+  expect(offColumns.some(col => col.id.startsWith("rf:"))).toBe(false);
+
+  vi.mocked(useQuery).mockClear();
+  toggleState.customFields = true;
+  renderToStaticMarkup(<RosterTable rows={[employee]} today="2026-10-25" shown={["unit"]} density="regular" label="people" hasMore={false} onLoadMore={() => undefined} empty={null} consoleMode={consoleMode} />);
+  const onFieldCall = vi.mocked(useQuery).mock.calls.find(([options]) => JSON.stringify(options).includes("/roster-fields"));
+  expect(onFieldCall?.[0].enabled).toBe(true);
+  const onColumns = vi.mocked(LongTable).mock.calls.at(-1)![0].columns;
+  const customCol = onColumns.find(col => col.id === "rf:cf-1");
+  expect(customCol?.header).toBe("Badge");
+  expect(renderToStaticMarkup(<>{customCol?.cell(employee)}</>)).toContain("B-101");
 });

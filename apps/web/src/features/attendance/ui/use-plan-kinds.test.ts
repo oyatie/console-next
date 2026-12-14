@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
+import { browserTestOptimizeDeps } from "../../../lib/browser-test";
 import type { usePlanKinds } from "./use-plan-kinds";
 
 declare global {
@@ -17,7 +18,7 @@ let page: Page;
 beforeAll(async () => {
   server = await createServer({
     configFile: false, cacheDir: ".cache/plan-kinds-test", logLevel: "error",
-    optimizeDeps: { include: ["react", "react-dom/client", "react-dom"] },
+    optimizeDeps: browserTestOptimizeDeps,
     resolve: { dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve(".")] } },
     plugins: [{

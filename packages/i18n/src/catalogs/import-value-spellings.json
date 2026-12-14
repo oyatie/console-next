@@ -1,0 +1,158 @@
+{
+  "_license": "LicenseRef-Proprietary",
+  "_about": "Every spelling the importer reads for a choice column besides the import form's own list words (employee-import-form.json), kept equal to its readers by a server test; the web sheet never refuses one of them.",
+  "employment_status": [
+    "ACTIVE",
+    "ON_LEAVE",
+    "EXITED",
+    "PRE_HIRE",
+    "재직",
+    "재직중",
+    "근무",
+    "근무중",
+    "active",
+    "휴직",
+    "휴직중",
+    "on_leave",
+    "퇴사",
+    "퇴직",
+    "퇴사자",
+    "퇴직자",
+    "exited",
+    "입사예정",
+    "pre_hire"
+  ],
+  "leave_type": [
+    "CHILDCARE",
+    "MATERNITY",
+    "WORK_INJURY",
+    "ILLNESS",
+    "PERSONAL",
+    "OTHER",
+    "육아휴직",
+    "육아",
+    "출산전후휴가",
+    "출산휴가",
+    "출산",
+    "질병휴직",
+    "병가",
+    "질병",
+    "개인휴직",
+    "개인사유",
+    "개인",
+    "기타"
+  ],
+  "employment_type": [
+    "REGULAR",
+    "CONTRACT",
+    "PART_TIME",
+    "INTERN",
+    "DAILY",
+    "EXECUTIVE",
+    "DISPATCHED_IN",
+    "OUTSOURCED_ON_SITE",
+    "FREELANCE",
+    "정규",
+    "정규직",
+    "정규직원",
+    "정직원",
+    "상용",
+    "상용직",
+    "계약",
+    "계약직",
+    "기간제",
+    "기간제근로자",
+    "파트타임",
+    "시간제",
+    "단시간",
+    "단시간근로자",
+    "인턴",
+    "일용",
+    "일용직",
+    "임원",
+    "프리랜서"
+  ],
+  "id_type": [
+    "RRN",
+    "ARC",
+    "DOMESTIC_RESIDENCE",
+    "NOT_ISSUED",
+    "FOREIGNER_REG",
+    "FOREIGNER",
+    "ALIEN_REG",
+    "주민등록번호",
+    "Resident registration number",
+    "외국인등록번호",
+    "Alien registration number",
+    "국내거소신고번호",
+    "Domestic residence report number",
+    "아직 발급되지 않음",
+    "Not issued yet"
+  ],
+  "_not_issued": "The identity-type words that declare a pending hire whose number is not issued yet: such a row needs no number.",
+  "not_issued": [
+    "NOT_ISSUED",
+    "아직 발급되지 않음",
+    "Not issued yet"
+  ],
+  "_registration_number_forms": "How a registration-number cell is read before its digits are checked: [as typed, the 13 digits or null]. The server and the web sheet both read every form here.",
+  "registration_number_forms": [
+    [
+      "900101-1234567",
+      "9001011234567"
+    ],
+    [
+      "9001011234567",
+      "9001011234567"
+    ],
+    [
+      " 900101 - 1234567 ",
+      "9001011234567"
+    ],
+    [
+      "900101 1234567",
+      "9001011234567"
+    ],
+    [
+      "900101–1234567",
+      "9001011234567"
+    ],
+    [
+      "900101−1234567",
+      "9001011234567"
+    ],
+    [
+      "900101－1234567",
+      "9001011234567"
+    ],
+    [
+      "900101 1234567",
+      "9001011234567"
+    ],
+    [
+      "900101　1234567",
+      "9001011234567"
+    ],
+    [
+      "９００１０１-１２３４５６７",
+      "9001011234567"
+    ],
+    [
+      "900101--1234567",
+      null
+    ],
+    [
+      "900101-123456",
+      null
+    ],
+    [
+      "abc",
+      null
+    ],
+    [
+      "",
+      null
+    ]
+  ],
+  "_id_type": "The identity type has no value map, so the web sheet checks it itself: this list also holds the form's own words for it in both languages."
+}

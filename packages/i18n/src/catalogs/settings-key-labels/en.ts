@@ -36,6 +36,8 @@ export const enSettingLabels = {
   "settingsHub.key.module.calendar.enabled": "Internal calendar",
   "settingsHub.key.module.compliance.enabled": "Compliance catalog and evidence",
   "settingsHub.key.module.evaluation.enabled": "Evaluations module",
+  "settingsHub.key.module.integrity.enabled": "Integrity review module",
+  "settingsHub.key.module.notifications.enabled": "Notification center",
   "settingsHub.key.module.payroll.enabled": "Payroll module",
   "settingsHub.key.attendance.week52.warn_hours": "Weekly 52-hour warning threshold",
   "settingsHub.key.attendance.excess.notice_minutes": "Excessive work notice threshold",

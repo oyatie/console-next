@@ -3,7 +3,9 @@
 //! Reads via `with_org_conn` (RLS-armed read-only path).
 //! Triage writes via `with_audit` (audited mutation path).
 
-use console_kernel_core::{AuditAction, AuditEvent, ErrorKind, KernelError, OrgId, UserId};
+use console_kernel_core::{
+    AuditAction, AuditEvent, BranchAudience, BranchId, ErrorKind, KernelError, OrgId, UserId,
+};
 use console_platform_db::{
     DbError, OpenFinding, upsert_open_finding_tx, with_audit, with_org_conn,
 };
@@ -63,26 +65,51 @@ impl PgIntegrityStore {
         &self.pool
     }
 
-    /// List open (and recently reviewed) governance findings for the current org.
-    /// Returns findings ordered by severity DESC, detected_at DESC.
-    /// `status_filter` is optional; if `None`, returns all statuses.
+    /// List open (and recently reviewed) governance findings visible to `caller`
+    /// within `audience`. Branch-scoped callers see only findings for their
+    /// granted branches; tenant-wide callers see all findings. Findings whose
+    /// `subject_user_id` is `caller` are always excluded.
     pub async fn list_findings(
         &self,
         status_filter: Option<&str>,
+        audience: &BranchAudience,
+        caller: UserId,
     ) -> Result<Vec<GovernanceFinding>, PgIntegrityError> {
         let org = current_org().map_err(KernelError::from)?;
+        let caller_uuid = *caller.as_uuid();
+        let branch_ids = audience.branch_ids();
         with_org_conn::<_, _, PgIntegrityError>(&self.pool, org, move |tx| {
             let status_filter = status_filter.map(ToString::to_string);
             Box::pin(async move {
-                let rows = if let Some(status) = status_filter {
-                    sqlx::query(FINDING_SELECT_SQL)
-                        .bind(status)
-                        .fetch_all(tx.as_mut())
-                        .await?
-                } else {
-                    sqlx::query(FINDING_SELECT_ALL_SQL)
-                        .fetch_all(tx.as_mut())
-                        .await?
+                let rows = match (status_filter, branch_ids) {
+                    (Some(status), Some(ids)) => {
+                        sqlx::query(FINDING_SELECT_BRANCH_SQL)
+                            .bind(status)
+                            .bind(caller_uuid)
+                            .bind(ids)
+                            .fetch_all(tx.as_mut())
+                            .await?
+                    }
+                    (None, Some(ids)) => {
+                        sqlx::query(FINDING_SELECT_ALL_BRANCH_SQL)
+                            .bind(caller_uuid)
+                            .bind(ids)
+                            .fetch_all(tx.as_mut())
+                            .await?
+                    }
+                    (Some(status), None) => {
+                        sqlx::query(FINDING_SELECT_SQL)
+                            .bind(status)
+                            .bind(caller_uuid)
+                            .fetch_all(tx.as_mut())
+                            .await?
+                    }
+                    (None, None) => {
+                        sqlx::query(FINDING_SELECT_ALL_SQL)
+                            .bind(caller_uuid)
+                            .fetch_all(tx.as_mut())
+                            .await?
+                    }
                 };
                 rows.into_iter()
                     .map(finding_from_row)
@@ -93,10 +120,11 @@ impl PgIntegrityStore {
     }
 
     /// Triage a finding: transition status from OPEN → REVIEWED / DISMISSED / ESCALATED.
-    /// The transition itself is audited via `with_audit`.
+    /// Enforces both branch-scope admission and self-finding exclusion under `FOR UPDATE`.
     pub async fn triage_finding(
         &self,
         command: TriageFindingCommand,
+        audience: &BranchAudience,
     ) -> Result<GovernanceFinding, PgIntegrityError> {
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
@@ -110,6 +138,7 @@ impl PgIntegrityStore {
             command.occurred_at,
         )
         .with_org(org);
+        let audience = audience.clone();
 
         with_audit::<_, GovernanceFinding, PgIntegrityError>(&self.pool, event, |tx| {
             let finding_id = command.finding_id;
@@ -118,9 +147,9 @@ impl PgIntegrityStore {
             let memo = command.memo.clone();
             let occurred_at = command.occurred_at;
             Box::pin(async move {
-                // Verify the finding exists and belongs to this org.
                 let existing = sqlx::query(
-                    "SELECT id, status FROM governance_findings WHERE id = $1 AND org_id = $2 FOR UPDATE",
+                    "SELECT id, status, branch_id, subject_user_id \
+                     FROM governance_findings WHERE id = $1 AND org_id = $2 FOR UPDATE",
                 )
                 .bind(finding_id)
                 .bind(org_uuid)
@@ -128,6 +157,24 @@ impl PgIntegrityStore {
                 .await?
                 .ok_or_else(|| KernelError::not_found("governance finding was not found"))?;
 
+                let subject_user_id: Option<uuid::Uuid> = existing.try_get("subject_user_id")?;
+                if subject_user_id == Some(*reviewer.as_uuid()) {
+                    return Err(KernelError::forbidden(
+                        "reviewers cannot triage findings about themselves",
+                    )
+                    .into());
+                }
+                let branch_id: Option<uuid::Uuid> = existing.try_get("branch_id")?;
+                let in_scope = match branch_id {
+                    Some(branch) => audience.allows(BranchId::from_uuid(branch)),
+                    None => audience.is_all(),
+                };
+                if !in_scope {
+                    return Err(KernelError::forbidden(
+                        "governance finding is outside the caller's integrity scope",
+                    )
+                    .into());
+                }
                 let current_status: String = existing.try_get("status")?;
                 if current_status != "OPEN" {
                     return Err(KernelError::conflict("only OPEN findings can be triaged").into());
@@ -193,6 +240,7 @@ impl PgIntegrityStore {
                         detector_id,
                         entity_type,
                         entity_id: &entity_id,
+                        branch_id: None,
                         // Price-outlier findings are about a purchase, not a user.
                         subject_user_id: None,
                         score,
@@ -212,42 +260,42 @@ impl PgIntegrityStore {
 // SQL helpers
 // ---------------------------------------------------------------------------
 
-const FINDING_SELECT_SQL: &str = r#"
-    SELECT id, org_id, detector_id, entity_type, entity_id,
-           source_audit_event_id, subject_user_id,
-           score, severity, evidence, status,
-           detected_at, created_at, updated_at,
-           reviewed_by, reviewed_at, review_memo
-    FROM governance_findings
-    WHERE status = $1
-    ORDER BY
-        CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1
-                      WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 3 ELSE 4 END ASC,
-        detected_at DESC
-"#;
+const FINDING_SELECT_SQL: &str = "SELECT id, org_id, detector_id, entity_type, entity_id, branch_id, \
+    source_audit_event_id, subject_user_id, score, severity, evidence, status, \
+    detected_at, created_at, updated_at, reviewed_by, reviewed_at, review_memo \
+    FROM governance_findings \
+    WHERE status = $1 AND (subject_user_id IS NULL OR subject_user_id <> $2) \
+    ORDER BY CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 \
+                           WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 3 ELSE 4 END ASC, detected_at DESC";
 
-const FINDING_SELECT_ALL_SQL: &str = r#"
-    SELECT id, org_id, detector_id, entity_type, entity_id,
-           source_audit_event_id, subject_user_id,
-           score, severity, evidence, status,
-           detected_at, created_at, updated_at,
-           reviewed_by, reviewed_at, review_memo
-    FROM governance_findings
-    ORDER BY
-        CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1
-                      WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 3 ELSE 4 END ASC,
-        detected_at DESC
-"#;
+const FINDING_SELECT_ALL_SQL: &str = "SELECT id, org_id, detector_id, entity_type, entity_id, branch_id, \
+    source_audit_event_id, subject_user_id, score, severity, evidence, status, \
+    detected_at, created_at, updated_at, reviewed_by, reviewed_at, review_memo \
+    FROM governance_findings \
+    WHERE (subject_user_id IS NULL OR subject_user_id <> $1) \
+    ORDER BY CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 \
+                           WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 3 ELSE 4 END ASC, detected_at DESC";
 
-const FINDING_BY_ID_SQL: &str = r#"
-    SELECT id, org_id, detector_id, entity_type, entity_id,
-           source_audit_event_id, subject_user_id,
-           score, severity, evidence, status,
-           detected_at, created_at, updated_at,
-           reviewed_by, reviewed_at, review_memo
-    FROM governance_findings
-    WHERE id = $1
-"#;
+const FINDING_SELECT_BRANCH_SQL: &str = "SELECT id, org_id, detector_id, entity_type, entity_id, branch_id, \
+    source_audit_event_id, subject_user_id, score, severity, evidence, status, \
+    detected_at, created_at, updated_at, reviewed_by, reviewed_at, review_memo \
+    FROM governance_findings \
+    WHERE status = $1 AND (subject_user_id IS NULL OR subject_user_id <> $2) AND branch_id = ANY($3) \
+    ORDER BY CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 \
+                           WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 3 ELSE 4 END ASC, detected_at DESC";
+
+const FINDING_SELECT_ALL_BRANCH_SQL: &str = "SELECT id, org_id, detector_id, entity_type, entity_id, branch_id, \
+    source_audit_event_id, subject_user_id, score, severity, evidence, status, \
+    detected_at, created_at, updated_at, reviewed_by, reviewed_at, review_memo \
+    FROM governance_findings \
+    WHERE (subject_user_id IS NULL OR subject_user_id <> $1) AND branch_id = ANY($2) \
+    ORDER BY CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 \
+                           WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 3 ELSE 4 END ASC, detected_at DESC";
+
+const FINDING_BY_ID_SQL: &str = "SELECT id, org_id, detector_id, entity_type, entity_id, branch_id, \
+    source_audit_event_id, subject_user_id, score, severity, evidence, status, \
+    detected_at, created_at, updated_at, reviewed_by, reviewed_at, review_memo \
+    FROM governance_findings WHERE id = $1";
 
 fn finding_from_row(row: sqlx::postgres::PgRow) -> Result<GovernanceFinding, PgIntegrityError> {
     let severity_str: String = row.try_get("severity")?;
@@ -263,6 +311,7 @@ fn finding_from_row(row: sqlx::postgres::PgRow) -> Result<GovernanceFinding, PgI
         detector_id: row.try_get("detector_id")?,
         entity_type: row.try_get("entity_type")?,
         entity_id: row.try_get("entity_id")?,
+        branch_id: row.try_get("branch_id")?,
         source_audit_event_id: row.try_get("source_audit_event_id")?,
         subject_user_id: subject_user_uuid.map(UserId::from_uuid),
         score: row.try_get("score")?,

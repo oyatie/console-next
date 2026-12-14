@@ -112,6 +112,9 @@ pub(crate) async fn compose(
         if e.needs_confirmation {
             chips.push("needs_confirmation");
         }
+        if e.closed_on.is_some() {
+            chips.push("closed");
+        }
         if e.registrations
             .iter()
             .any(|r| r.verification_tier == "NONE")

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - me
+operationId: listActionInboxItemComments
+summary: List append-only comments on an action inbox item
+description: Returns comments on an item resolved through the caller's own action inbox access scope.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
+  schema:
+    type: string
+responses:
+  '200':
+    description: Comments on the inbox item, oldest first.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ActionInboxCommentsPage'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '503':
+    $ref: '#/components/responses/ServiceUnavailable'

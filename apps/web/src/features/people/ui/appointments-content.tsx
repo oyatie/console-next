@@ -3,18 +3,22 @@ import { Suspense, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { focusSoon } from "../../../lib/react/announce";
 import type { ReadState } from "../../../lib/react/query-view";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { buttonClass } from "../../../ui/button/button-class";
 import { ListRecord } from "../../../ui/patterns/list-record";
+import { BulkBatchHistory } from "./bulk-batch-history";
 import { BulkPage } from "./bulk-page";
 import { BulkSheet } from "./roster-actions";
 import { NoticeListPage } from "./notice-list-page";
 import { PeoplePageTabs } from "./people-page-tabs";
+import { bulkReceipt } from "../api/bulk-receipt";
 import s from "./appointments-content.module.css";
 
 const READY_Q: ReadState = { isPending: false, error: null, data: { ready: true }, refetch: () => {} };
@@ -41,6 +45,7 @@ export function AppointmentsContent({
   };
   const navigate = useNavigate();
   const access = useQuery(myAccessQuery);
+  const bulkHistoryEnabled = useReleaseToggle("hr-bulk-history");
   const [receipt, setReceipt] = useState<string>();
   const appointmentsNeed = context.peopleAccess?.appointments ?? DEFAULT_APPOINTMENTS_NEED;
   const noticesNeed = context.peopleAccess?.notices ?? DEFAULT_NOTICES_NEED;
@@ -80,9 +85,16 @@ export function AppointmentsContent({
                 <BulkSheet
                   source={{ paste: "" }}
                   onClose={close}
-                  onDone={message => {
-                    setReceipt(message);
-                    close();
+                  onDone={(message, batch) => {
+                    // The result is the roster it changed: everyone in their new place, under the batch's receipt.
+                    bulkReceipt.hand(message, batch);
+                    void navigate({
+                      to: "/people",
+                      search: (previous: Record<string, unknown>) => ({ ...previous, tab: undefined, bulk: undefined, view: undefined, sel: undefined, sel2: undefined }),
+                      replace: true,
+                    } as never);
+                    // The link that opened the sheet is gone with the tab: the roster's heading takes focus.
+                    focusSoon("people-title");
                   }}
                 />
               </Suspense>
@@ -92,6 +104,7 @@ export function AppointmentsContent({
       }
       list={
         <div className={s.notices}>
+          {bulkHistoryEnabled && appointmentsAllowed ? <BulkBatchHistory onRescinded={setReceipt} /> : null}
           <AccessGate {...noticesNeed} layout="list">
             <NoticeListPage embedded />
           </AccessGate>

@@ -308,6 +308,7 @@ pub fn build_router(state: AppState) -> Router {
     //     it. Overridable per-route, unlike an outermost RequestBodyLimitLayer.
     //   * TraceLayer â emits a request span for EVERY route, realtime included
     //     (tracing a long-lived WS only logs its start/end, so it is safe).
+    let router = crate::http::release_gate::with_release_gate(router, &state);
     let router = with_enrollment_gate(router, state.jwt_verifier.clone());
     let router = router
         .layer(axum::extract::DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))

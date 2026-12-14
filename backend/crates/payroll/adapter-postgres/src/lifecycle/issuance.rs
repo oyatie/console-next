@@ -29,6 +29,8 @@ pub struct IssuanceLine {
     pub total_deductions_won: i64,
     pub net_won: i64,
     pub tax_table_version: String,
+    /// Deduction codes computed from a provisional statutory row.
+    pub provisional_rate_codes: Vec<String>,
     pub work_days: Option<f64>,
     pub paid_holiday_days: Option<f64>,
     pub regular_hours: Option<f64>,
@@ -43,6 +45,7 @@ pub struct IssuanceLine {
 #[derive(Debug, Clone)]
 pub struct RunHead {
     pub id: Uuid,
+    pub org_id: Uuid,
     pub pay_group_id: Option<Uuid>,
     pub attribution_month: Option<String>,
     pub period_start: Date,
@@ -51,7 +54,9 @@ pub struct RunHead {
     pub pay_date: Option<Date>,
     pub source_label: String,
     pub status: String,
+    pub created_by: Option<Uuid>,
     pub submitted_by: Option<Uuid>,
+    pub close_receipt: Option<Value>,
     pub legal_basis: Value,
 }
 
@@ -60,12 +65,12 @@ pub(super) async fn run_head(
     run_id: Uuid,
     for_update: bool,
 ) -> Result<Option<RunHead>, LifecycleError> {
-    let sql_locked = "SELECT id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
+    let sql_locked = "SELECT id, org_id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
          period_start, period_end, variable_period_end, pay_date, source_label, status, \
-         submitted_by, legal_basis FROM payroll_draft_runs WHERE id = $1 FOR UPDATE";
-    let sql_plain = "SELECT id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
+         created_by, submitted_by, close_receipt, legal_basis FROM payroll_draft_runs WHERE id = $1 FOR UPDATE";
+    let sql_plain = "SELECT id, org_id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
          period_start, period_end, variable_period_end, pay_date, source_label, status, \
-         submitted_by, legal_basis FROM payroll_draft_runs WHERE id = $1";
+         created_by, submitted_by, close_receipt, legal_basis FROM payroll_draft_runs WHERE id = $1";
     let row = sqlx::query(if for_update { sql_locked } else { sql_plain })
         .bind(run_id)
         .fetch_optional(tx.as_mut())
@@ -73,6 +78,7 @@ pub(super) async fn run_head(
     row.map(|row| {
         Ok(RunHead {
             id: row.try_get("id")?,
+            org_id: row.try_get("org_id")?,
             pay_group_id: row.try_get("pay_group_id")?,
             attribution_month: row.try_get("attribution_month")?,
             period_start: row.try_get("period_start")?,
@@ -81,7 +87,9 @@ pub(super) async fn run_head(
             pay_date: row.try_get("pay_date")?,
             source_label: row.try_get("source_label")?,
             status: row.try_get("status")?,
+            created_by: row.try_get("created_by")?,
             submitted_by: row.try_get("submitted_by")?,
+            close_receipt: row.try_get("close_receipt")?,
             legal_basis: row.try_get("legal_basis")?,
         })
     })
@@ -154,7 +162,7 @@ pub async fn load_payslip_issuance_in_tx(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
                 c.gross_won, c.deductions, c.total_deductions_won, c.net_won, c.tax_table_version, \
-                l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
+                c.provisional_rate_codes, l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
                 COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit, \
                 COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position, \
                 l.work_days::float8 AS work_days, \
@@ -223,6 +231,7 @@ pub async fn load_payslip_issuance_in_tx(
                     total_deductions_won: row.try_get("total_deductions_won")?,
                     net_won: row.try_get("net_won")?,
                     tax_table_version: row.try_get("tax_table_version")?,
+                    provisional_rate_codes: row.try_get("provisional_rate_codes")?,
                     work_days: row.try_get("work_days")?,
                     paid_holiday_days: row.try_get("paid_holiday_days")?,
                     regular_hours: row.try_get("regular_hours")?,

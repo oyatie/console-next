@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
@@ -14,10 +15,10 @@ import { Table } from "../../../ui/table";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { Tabs } from "../../../ui/tabs/tabs";
-import { personMonthQuery, type Day, type Entry } from "../api";
+import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } from "../api";
 import { duration } from "../domain/minutes";
 import { closed } from "../domain/month-state";
-import { clockText, dateText, entryText, shiftText, refusalText, type DayDockMode } from "../present";
+import { clockText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { MarkChip } from "./mark-chip";
@@ -115,6 +116,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
 
 function DayPanel({ day }: { day: Day }) {
   const r = day.recognition;
+  const pva = (day as DayWithPlannedVsActual).planned_vs_actual;
   return (
     <>
       <DayBars days={[day]} labels={[dateText(day.date)]}><DayBar day={day} /></DayBars>
@@ -122,6 +124,7 @@ function DayPanel({ day }: { day: Day }) {
         items={[
           { key: "plan", label: t("attendanceRecords.day.plan"), value: day.plan.shift ? shiftText(day.plan.shift) : t(`attendance.dayKind.${day.plan.kind}`) },
           { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments) : t("attendanceRecords.day.none") },
+          ...(pva ? [{ key: "pva", label: t("attendance.pva.label"), value: plannedVsActualSummaryText(pva) }] : []),
           { key: "recognised", label: t("attendanceRecords.day.recognised"), value: day.entry ? t("attendanceOverview.day.sourceBasis", { source: t(`attendanceRecords.source.${day.entry.source}`), recognised: duration(r.recognised), regular: duration(r.regular) }) : t("attendanceRecords.day.recognisedValue", { recognised: duration(r.recognised), regular: duration(r.regular) }) },
           { key: "outside", label: t("attendanceRecords.day.outside"), value: t("attendanceRecords.day.outsideValue", { outside: duration(r.outside_scheduled ?? r.approved + r.early_unrecognised + r.late_unrecognised), open: duration(r.excess_open ?? r.early_unrecognised + r.late_unrecognised) }) },
           { key: "notWorked", label: t("attendanceRecords.day.notWorked"), value: t("attendanceRecords.day.notWorkedValue", { late: r.late_in, early: r.early_out, away: r.away }) },

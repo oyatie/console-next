@@ -30,7 +30,7 @@ type CardTab = (typeof CARD_TABS)[number];
 // BW-15: the unlock request under review lives in the URL (Home's unlock queue opens it); `unlock` opens one lock's
 // unlock (a closed attendance month links to the lock behind its close).
 const periodLocks = createRoute({ getParentRoute: () => app, path: "/people/period-locks", staticData: { access: readRequirement("/people/period-locks"), floorplan: "P-05", pattern: "settings" }, validateSearch: (s: Record<string, unknown>): { review?: string; unlock?: string } => ({ review: str(s.review), unlock: str(s.unlock) }), component: lazyRouteComponent(screen(() => import("../features/periods/ui/period-lock-page")), "PeriodLockPage") });
-const peopleImport = createRoute({ getParentRoute: () => app, path: "/people/import", staticData: { access: readRequirement("/people/import"), floorplan: "P-04", pattern: "wizard" }, errorComponent: lazyRouteComponent(() => chunk(import("../lib/react/route-error")), "RouteError"), validateSearch: (s: Record<string, unknown>): { mode?: "paste"; run?: string } => ({ mode: s.mode === "paste" ? "paste" : undefined, run: str(s.run) }), component: lazyRouteComponent(screen(() => import("../features/import/ui/import-page")), "ImportPage") });
+const peopleImport = createRoute({ getParentRoute: () => app, path: "/people/import", staticData: { access: readRequirement("/people/import"), floorplan: "P-04", pattern: "wizard" }, errorComponent: lazyRouteComponent(() => chunk(import("../lib/react/route-error")), "RouteError"), validateSearch: (s: Record<string, unknown>): { mode?: "paste" | "sheet"; run?: string } => ({ mode: s.mode === "paste" || s.mode === "sheet" ? s.mode : undefined, run: str(s.run) }), component: lazyRouteComponent(screen(() => import("../features/import/ui/import-page")), "ImportPage") });
 const peopleRecordsImport = createRoute({ getParentRoute: () => app, path: "/people/records/import", staticData: { access: readRequirement("/people/records/import"), floorplan: "P-04", pattern: "wizard" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/records-import-page")), "RecordsImportPage") });
 const dataHealth = createRoute({ getParentRoute: () => app, path: "/people/data-health", staticData: { access: readRequirement("/people/data-health"), floorplan: "P-01", pattern: "list-record" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/data-health-page")), "DataHealthPage") });
 // The registration sheet opens over the roster (spec E3): a child of /people, drawn in its outlet.
@@ -94,6 +94,7 @@ const peopleAccess = () => ({
   exits: readRequirement("/people/exits"),
   unplaced: readRequirement("/people/unplaced"),
 });
+const flag = (v: unknown) => (v === true || v === "true" || v === 1 || v === "1" ? true : undefined);
 const appointments = createRoute({
   getParentRoute: () => app,
   path: "/people/appointments",
@@ -128,6 +129,8 @@ const people = createRoute({
     sort: str(s.sort),
     // Comma-joined attention chips; the roster drops tokens it does not know (domain/roster.ts parseReview).
     review: str(s.review),
+    inProbation: flag(s.inProbation),
+    addressMissing: flag(s.addressMissing),
     // `bulk=paste` opens the bulk appointment sheet from a paste (pushed: Back closes it).
     bulk: s.bulk === "paste" ? "paste" : undefined,
     // Keep the existing export options; the dated register is also available in /statutory.

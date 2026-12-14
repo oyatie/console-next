@@ -3,11 +3,11 @@ import { expectAccessible } from "../a11y";
 import { go } from "../flows";
 import { apiOf, bearerOf } from "../helpers/api";
 import { confirmImportColumns, chooseWorkbook } from "../helpers/import";
-import { workbook } from "../helpers/import-layouts";
+import { workbook, withRrn } from "../helpers/import-layouts";
 import { peopleWorld } from "../helpers/people-fixes";
 
 async function previewAndApply(page: import("@playwright/test").Page, lines: string[][], count: string) {
-  await chooseWorkbook(page, "고용정보.xlsx", await workbook([{ name: "재직자", lines }]));
+  await chooseWorkbook(page, "고용정보.xlsx", await workbook([{ name: "재직자", lines: withRrn(lines) }]));
   await page.getByRole("button", { name: "명부 미리보기" }).click();
   await confirmImportColumns(page);
   await page.getByRole("button", { name: "모의 반영 실행" }).click();

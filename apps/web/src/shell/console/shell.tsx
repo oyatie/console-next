@@ -83,7 +83,7 @@ function ConsoleLayout({
   const currentModuleTo = useMemo(
     () =>
       activeLink(pathname, allLinks) ??
-      // My desk stands for the employee's own pages, the ones the phone's self-service bar holds, that no menu link holds.
+      // My desk stands for the employee's own pages, the ones the phone's self-service bar holds.
       (showMyDesk && (pathname.startsWith("/me/") || pathname === "/leave" || pathname === "/payslips" || pathname === "/account" || pathname.startsWith("/account/"))
         ? "/me/desk"
         : undefined) ??

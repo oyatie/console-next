@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { approveWord, autoView, diffLines, effective, fromLines, isEmpty, isRoutedApproval, LEVELS, liveColumns, liveLevels, sellable, toggle, toLines } from "./grid";
+import { approveWord, autoView, diffLines, domainGroup, effective, fromLines, groupSellableDomains, isEmpty, isRoutedApproval, LEVELS, liveColumns, liveLevels, sellable, toggle, toLines } from "./grid";
 
 /** Catalog rows that offer every level, in the given order. */
 const rows = (...domains: string[]) => domains.map((domain) => ({ domain, levels: LEVELS }));
@@ -115,9 +115,96 @@ test("payroll and sensitive clearance offer only server-catalogued levels and ro
   expect(fromLines(lines)).toEqual({ pay: ["view"], sensitive: ["edit"] });
 });
 
-test("ROL-M2: a held role's edit names what each domain gains and loses", () => {
+test("a held role's edit names what each domain gains and loses", () => {
   expect(diffLines({ hr_basic: ["edit"], org: ["view"] }, { hr_basic: ["edit", "export"] }, ["org", "hr_basic"])).toEqual([
     { domain: "org", added: [], removed: ["view"] },
     { domain: "hr_basic", added: ["export"], removed: [] },
+  ]);
+});
+
+const CORE_DOMAINS = [
+  "org", "hr_basic", "appointment", "exit", "attendance", "leave", "pay", "bank", "evaluation", "discipline", "sensitive",
+  "documents", "notice", "access", "audit", "integrity", "settings", "exceptions", "retention", "tenant",
+  "support_access", "todo_request",
+] as const;
+
+const OUT_OF_SCOPE_DOMAINS = [
+  "consulting", "consulting_actions", "inspection_scheduling", "inspection_rounds",
+  "equipment_register", "equipment_import", "equipment_ledger", "equipment_quotes", "rental_observation",
+  "rental_registration", "rental_quoting", "rental_approval", "rental_delivery", "rental_inspection",
+  "rental_assessment", "rental_disposition", "order_read", "order_intake", "order_assignment", "order_work",
+  "order_target", "order_review", "plan_request", "plan_review",
+] as const;
+
+test("in-scope domains including integrity and leave map to named categories while out-of-scope and unknown domains fall back to other", () => {
+  expect(CORE_DOMAINS.length + OUT_OF_SCOPE_DOMAINS.length).toBe(46);
+  for (const domain of CORE_DOMAINS) {
+    expect(domainGroup(domain)).not.toBe("other");
+  }
+  expect(domainGroup("leave")).toBe("attendance_leave");
+  expect(domainGroup("integrity")).toBe("governance");
+  for (const domain of OUT_OF_SCOPE_DOMAINS) {
+    expect(domainGroup(domain)).toBe("other");
+  }
+  expect(domainGroup("future_module_domain")).toBe("other");
+});
+
+test("sensitive field categories default to none assigned and leave approve grants without hr_basic", () => {
+  const catalog = [...CORE_DOMAINS, ...OUT_OF_SCOPE_DOMAINS].map((domain) =>
+    domain === "leave"
+      ? { domain, levels: ["approve"] as const }
+      : { domain, levels: LEVELS },
+  );
+  const emptyGrid = fromLines([]);
+  expect(emptyGrid).toEqual({});
+  expect(toLines(emptyGrid, catalog)).toEqual([]);
+  expect(emptyGrid.sensitive).toBeUndefined();
+
+  const leaveOnly = toggle(emptyGrid, "leave", "approve");
+  expect(toLines(leaveOnly, catalog)).toEqual([{ domain: "leave", levels: ["approve"] }]);
+  expect(leaveOnly.hr_basic).toBeUndefined();
+  expect(leaveOnly.sensitive).toBeUndefined();
+});
+
+test("groupSellableDomains filters by search text and granted-only mode while preserving in-scope category order", () => {
+  const catalog = [...CORE_DOMAINS, ...OUT_OF_SCOPE_DOMAINS, "future_custom"].map((domain) => op(domain, ["view", "edit"]));
+  // Without integrity-findings released, integrity behaves as a screenless domain (hidden from the role editor).
+  const defaultGroups = groupSellableDomains(catalog, undefined);
+  expect(defaultGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(44);
+  expect(defaultGroups.flatMap((g) => g.domains.map((d) => d.domain))).not.toContain("integrity");
+  expect(sellable(op("integrity", ["view", "approve"]), undefined)).toBe(false);
+
+  const releases = new Set(["integrity-findings"]);
+  expect(sellable(op("integrity", ["view", "approve"]), undefined, releases)).toBe(true);
+  const allGroups = groupSellableDomains(catalog, undefined, { releases });
+  expect(allGroups.map((g) => g.id)).toEqual([
+    "org_hr", "attendance_leave", "payroll_finance", "governance", "other",
+  ]);
+  // Screenless domains (notice, todo_request) stay excluded while integrity appears once released.
+  expect(allGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(45);
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("future_custom");
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("order_review");
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("rental_disposition");
+
+  const byCode = groupSellableDomains(catalog, undefined, { query: "INTEGRITY", releases });
+  expect(byCode).toHaveLength(1);
+  expect(byCode[0]?.id).toBe("governance");
+  expect(byCode[0]?.domains.map((d) => d.domain)).toEqual(["integrity"]);
+
+  const byText = groupSellableDomains(catalog, undefined, {
+    query: "anomaly",
+    textFor: (d) => (d === "integrity" ? "Integrity review anomaly findings" : d),
+    releases,
+  });
+  expect(byText.map((g) => g.domains.map((d) => d.domain))).toEqual([["integrity"]]);
+
+  const granted = groupSellableDomains(catalog, undefined, {
+    grantedOnly: true,
+    value: { pay: ["view"], integrity: ["edit"] },
+    releases,
+  });
+  expect(granted.map((g) => ({ id: g.id, domains: g.domains.map((d) => d.domain) }))).toEqual([
+    { id: "payroll_finance", domains: ["pay"] },
+    { id: "governance", domains: ["integrity"] },
   ]);
 });

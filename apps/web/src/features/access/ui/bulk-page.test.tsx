@@ -17,7 +17,7 @@ vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
   cat: { data: {} }, roles: [], setup: true,
   q: { isPending: state.pending, data: state.pending ? undefined : true, error: null },
 }) }));
-vi.mock("./access-head", () => ({ AccessHead: () => null }));
+vi.mock("./access-head", () => ({ AccessHead: () => null, AccessNavTabs: () => null }));
 vi.mock("./use-reasons", () => ({ useReasons: () => ({ codes: [] }) }));
 beforeAll(() => loadCatalog("ko"));
 

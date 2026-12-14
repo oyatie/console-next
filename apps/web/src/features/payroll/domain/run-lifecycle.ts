@@ -51,6 +51,7 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "exceptions_open":
     case "nothing_calculated":
     case "preflight_blocked":
+    case "assessment_year_split":
     case "payroll.refuse.identity_unbound":
       return `payrollRun.error.${code}`;
     default:

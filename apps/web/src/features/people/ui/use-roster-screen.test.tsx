@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { exactNumber } from "../domain/roster";
+import { bulkReceipt } from "../api/bulk-receipt";
 import { useRosterScreen } from "./use-roster-screen";
 
 const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false }));
@@ -72,6 +73,16 @@ test("URL ids filter exposes ids, marks filtered/customFilters, and clears ids o
   expect(navigation.search(state.search)).toMatchObject({ ids: undefined, status: undefined, unit: undefined });
 });
 
+test("URL inProbation and addressMissing flags reach useRoster and clear on reset", () => {
+  state.search = { inProbation: "true", addressMissing: "true" };
+  const screen = render();
+  expect(screen).toMatchObject({ inProbation: true, addressMissing: true, filtered: true, customFilters: true });
+  expect(state.read).toHaveBeenCalledWith(expect.objectContaining({ inProbation: true, addressMissing: true }), undefined, true);
+  screen.reset();
+  const navigation = state.navigate.mock.calls.at(-1)![0];
+  expect(navigation.search(state.search)).toMatchObject({ inProbation: undefined, addressMissing: undefined });
+});
+
 test("applying a saved view clears the previous roster's employee ID filter", () => {
   state.search = { ids: "00000000-0000-4000-8000-000000000001" };
   render().applyView({ status: "ON_LEAVE" });
@@ -92,4 +103,11 @@ test("typing a search filters the roster and Enter alone looks for the exact emp
   expect(exactNumber).not.toHaveBeenCalled();
   expect(after(screen => screen.find("E-12")).q).toBe("E-12");
   expect(exactNumber).toHaveBeenCalledWith([], "E-12");
+});
+
+test("a bulk appointment recorded on another tab opens the roster on its receipt and rescindable batch", () => {
+  expect(render()).toMatchObject({ recorded: undefined, batch: null });
+  bulkReceipt.hand("Transferred 3 people on 2026-12-11", { id: "batch", count: 3 });
+  expect(render()).toMatchObject({ recorded: "Transferred 3 people on 2026-12-11", batch: { id: "batch", count: 3 } });
+  bulkReceipt.clear();
 });

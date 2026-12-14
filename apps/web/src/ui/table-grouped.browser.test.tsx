@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { expect as expectElement, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { browserEngine } from "../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps } from "../lib/browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -15,7 +15,7 @@ beforeAll(async () => {
     configFile: false,
     cacheDir: ".cache/table-grouped-test",
     logLevel: "error",
-    optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client"] },
+    optimizeDeps: browserTestOptimizeDeps,
     resolve: { dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [

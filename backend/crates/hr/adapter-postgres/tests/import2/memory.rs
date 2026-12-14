@@ -4,6 +4,7 @@
 use console_hr_domain::import::detect::{SheetMappingRequest, WorkbookMappingRequest};
 use sqlx::PgPool;
 
+use crate::harness::synthetic_identity::{HEADER, synthetic_rrn};
 use crate::harness::{decisions, importer, map, table};
 
 #[path = "place_model.rs"]
@@ -12,13 +13,15 @@ mod place_model;
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn mapped_labels_and_values_are_remembered_per_tenant(pool: PgPool) {
     let i = importer(pool).await;
+    // The person column's header is no label the catalog reads, so the fixture's number column is written out here.
+    let rrn = synthetic_rrn("memory");
     let file = || {
         vec![table(
             "인원",
             0,
             &[
-                &["직원", "입사일", "재직상태"],
-                &["가나", "2024-01-02", "파견"],
+                &["직원", "입사일", "재직상태", HEADER],
+                &["가나", "2024-01-02", "파견", &rrn],
             ],
         )]
     };

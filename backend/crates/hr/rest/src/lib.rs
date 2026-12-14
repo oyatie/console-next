@@ -5,6 +5,8 @@
 // --- lane: R2 shared ---
 mod error;
 pub use error::HrApiError;
+mod openapi;
+pub use openapi::OPENAPI_FRAGMENT;
 
 // --- lane: EMP-RECORD ---
 pub mod record;
@@ -33,6 +35,7 @@ pub use directory::{employee_facets, export_employees_csv};
 pub mod registration;
 
 // --- lane: IMPORT ---
+pub mod import_form;
 pub mod import_runs;
 pub mod intake;
 

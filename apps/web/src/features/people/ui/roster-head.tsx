@@ -15,6 +15,8 @@ import { AsOf } from "../../../ui/page-head/as-of";
 import { PageHead } from "../../../ui/page-head/page-head";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
+import { RosterAsOfControl } from "./roster-as-of";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import s from "./roster.module.css";
 
 const route = getRouteApi("/app/people");
@@ -23,7 +25,7 @@ const contractView = VIEWS.find((v) => v.id === "contractSoon")!;
 /**
  * The roster's phase, today's as-of fact, commands and built-in filter views, with its accounts switch.
  */
-function useRosterHead({ manage, status, review, soonDays, onView, actions, switcher, unplaced = false }: {
+function useRosterHead({ manage, status, review, soonDays, onView, actions, switcher, unplaced = false, asOf, onAsOfChange }: {
   manage: boolean;
   status: StatusView;
   review: readonly Review[];
@@ -34,17 +36,23 @@ function useRosterHead({ manage, status, review, soonDays, onView, actions, swit
   /** The employees/accounts switch, when the reader has both. */
   switcher?: ReactNode;
   unplaced?: boolean;
+  asOf?: string;
+  onAsOfChange?: (date: string | undefined) => void;
 }) {
   const access = useQuery(myAccessQuery);
   const { peopleAccess } = route.useRouteContext();
   const navigate = useNavigate({ from: "/people" });
   const view = activeView(status, review)?.id ?? null;
-  return { title: t(unplaced ? "roster.view.unplaced" : "roster.page.roster"), asOf: <AsOf label={t("roster.head.asof")} date={fmtDate(todayKst())} today={t("roster.head.today")} /> , actions: manage && (
+  const asOfEnabled = useReleaseToggle("hr-as-of-roster");
+  const asOfNode = asOfEnabled && onAsOfChange
+    ? <RosterAsOfControl value={asOf} onChange={onAsOfChange} />
+    : <AsOf label={t("roster.head.asof")} date={fmtDate(asOfEnabled ? (asOf ?? todayKst()) : todayKst())} today={t("roster.head.today")} />;
+  return { title: t(unplaced ? "roster.view.unplaced" : "roster.page.roster"), asOf: asOfNode, actions: manage && (
           <>
             <Link className={buttonClass()} to="/people/import"><Upload size={16} aria-hidden /> {t("roster.head.import")}</Link>
             {actions}
             <Link className={buttonClass()} to="/people/certificates" search={{}}>{t("empDoc.certificate.register")}</Link>
-            <Link className={buttonClass()} from="/people" to="/people" search={(prev) => ({ ...prev, tab: "appointments", bulk: "paste" })}><FileSpreadsheet size={16} aria-hidden /> {t("bulk.openPaste")}</Link>
+            <Link className={buttonClass()} to="/people/appointments" search={{ bulk: "paste" }}><FileSpreadsheet size={16} aria-hidden /> {t("bulk.openPaste")}</Link>
             <MenuButton
               label={t("roster.head.settings")}
               icon={<Settings2 size={16} aria-hidden />}

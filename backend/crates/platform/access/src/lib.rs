@@ -33,6 +33,7 @@ pub use dto::{GrantOut, LineIn, LineOut, RoleOut, ScopeIn, ScopeOut, StepUp};
 pub use error::{AccessError, AccessResult, Refusal};
 
 use console_platform_auth::PasskeyService;
+use console_platform_authz::access::Domain;
 use console_platform_provisioning::BootstrapCredentialStore;
 use sqlx::PgPool;
 
@@ -44,6 +45,9 @@ pub struct AccessService {
     step_up: Option<PasskeyService>,
     /// Issues first-sign-in bootstrap OTPs inside atomic invite transactions.
     bootstrap: BootstrapCredentialStore,
+    /// Domains no role line may take yet: the release before them fails to read
+    /// a stored line in a domain it does not know.
+    held: Vec<Domain>,
 }
 
 impl AccessService {
@@ -57,7 +61,20 @@ impl AccessService {
             pool,
             step_up,
             bootstrap,
+            held: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_held_domains(mut self, held: Vec<Domain>) -> Self {
+        self.held = held;
+        self
+    }
+
+    /// Domains the catalog offers as not grantable, and role writes refuse.
+    #[must_use]
+    pub fn held_domains(&self) -> &[Domain] {
+        &self.held
     }
 
     #[must_use]

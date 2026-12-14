@@ -118,7 +118,7 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
         <Members unitId={n.id} headId={h?.employee_id} total={n.headcount} expected={direct(n)} as_of={as_of} known_at={known_at} />
       </Sec>
       <Sec id="dept-history" title={t("entity.history.title")}>
-        <QueryState q={timeline} layout="list">{() => <UnitHistory revisions={revisions} units={units.data?.items ?? []} scheduled={known_at ? [] : scheduled.data} open />}</QueryState>
+        <QueryState q={timeline}>{() => <UnitHistory revisions={revisions} units={units.data?.items ?? []} scheduled={known_at ? [] : scheduled.data} open />}</QueryState>
       </Sec>
     </PanelShell>
   );

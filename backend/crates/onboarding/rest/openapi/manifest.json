@@ -16,6 +16,9 @@
     "/api/v1/onboarding/modules": [
       "get"
     ],
+    "/api/v1/onboarding/steps/{key}/owner": [
+      "put"
+    ],
     "/api/v1/onboarding/steps/{step}/skip": [
       "post"
     ],
@@ -32,7 +35,10 @@
     "GoLiveRequest",
     "GoLiveResult",
     "OnboardingModules",
+    "SetSetupStepOwnerRequest",
+    "SetSetupStepOwnerResponse",
     "SetupFacts",
+    "SetupStepOwner",
     "TermsAcceptanceRequest",
     "TermsDocument"
   ],

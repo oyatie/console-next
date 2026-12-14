@@ -9,10 +9,11 @@ struct BulkDecisionResponse {
 
 pub(super) async fn authorize_bulk(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<BulkAuthorizeBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let subject_bytes = serde_json::to_vec(&body.subject)
         .map_err(|_| RestError::internal("could not measure authorization subject"))?
         .len();

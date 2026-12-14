@@ -5,17 +5,16 @@
 //! domain rest crate; `build_router` merges it alongside the rest.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod errors;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Json, Router};
-use console_governance_adapter_postgres::{
-    LifecyclePreflightQuery, PgGovernanceError, PgGovernanceStore,
-};
+use console_governance_adapter_postgres::{LifecyclePreflightQuery, PgGovernanceStore};
 use console_governance_application::{
     ApprovalDecision, ConfigureTransitionCommand, CreateApprovalCommand,
     DecidePendingApprovalCommand, OpenOverrideCommand,
@@ -23,17 +22,17 @@ use console_governance_application::{
 use console_governance_domain::{
     GateChainConfig, GateChainOutcome, LifecycleState, TransitionRequirements,
 };
-use console_kernel_core::{ErrorKind, KernelError, TraceContext};
+use console_kernel_core::TraceContext;
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
-use console_platform_db::DbError;
+use errors::RestError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct GovernanceRestState {
-    store: PgGovernanceStore,
-    jwt_verifier: Option<JwtVerifier>,
+    pub(crate) store: PgGovernanceStore,
+    pub(crate) jwt_verifier: Option<JwtVerifier>,
 }
 
 impl GovernanceRestState {
@@ -123,10 +122,11 @@ struct PreflightResponse {
 
 async fn open_override(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<OpenOverrideRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_governance(&state, &headers).await?;
+    let principal = authorize_governance(&state, principal, &headers).await?;
     let summary = state
         .store
         .open_override(OpenOverrideCommand {
@@ -145,10 +145,11 @@ async fn open_override(
 
 async fn create_approval(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<CreateApprovalRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_governance(&state, &headers).await?;
+    let principal = authorize_governance(&state, principal, &headers).await?;
     let summary = state
         .store
         .create_approval(CreateApprovalCommand {
@@ -167,10 +168,11 @@ async fn create_approval(
 
 async fn decide_approval(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<DecideApprovalRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_governance(&state, &headers).await?;
+    let principal = authorize_governance(&state, principal, &headers).await?;
     let summary = state
         .store
         .decide_pending_approval(DecidePendingApprovalCommand {
@@ -188,10 +190,11 @@ async fn decide_approval(
 
 async fn configure_transition(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<ConfigureTransitionRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_governance(&state, &headers).await?;
+    let principal = authorize_governance(&state, principal, &headers).await?;
     let config = state
         .store
         .configure_transition(ConfigureTransitionCommand {
@@ -214,10 +217,11 @@ async fn configure_transition(
 
 async fn lifecycle_preflight(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<PreflightRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let _ = authorize_governance(&state, &headers).await?;
+    let _ = authorize_governance(&state, principal, &headers).await?;
     // The whole preflight — base-FSM check, configured requirements, four-eyes
     // peek, gate chain — lives in the store, so the zero-row-delta non-mutation
     // test exercises this exact code rather than a copy of it.
@@ -243,18 +247,18 @@ async fn lifecycle_preflight(
 }
 
 // ---------------------------------------------------------------------------
-// Auth + errors
+// Auth + request-context error mapping
 // ---------------------------------------------------------------------------
 
-/// Governance is an org-scoped admin surface (config / override / four-eyes), so
-/// it requires org-wide authority (`SUPER_ADMIN`/`EXECUTIVE` or an org-wide
-/// custom grant). `RoleManage` is the existing PBAC-admin capability; L-WIRE may
-/// introduce dedicated governance features later.
 async fn authorize_governance(
     state: &GovernanceRestState,
+    principal: Option<Extension<Principal>>,
     headers: &HeaderMap,
 ) -> Result<Principal, RestError> {
-    let principal = principal_from_headers(state, headers).await?;
+    let principal = match principal {
+        Some(Extension(principal)) => principal,
+        None => principal_from_headers(state, headers).await?,
+    };
     authorize_org_wide(&principal, Action::new(Feature::RoleManage))
         .map_err(RestError::from_kernel)?;
     Ok(principal)
@@ -270,98 +274,6 @@ async fn principal_from_headers(
     console_platform_request_context::resolve_principal(verifier, state.store.pool(), headers)
         .await
         .map_err(rest_error_from_request_context)
-}
-
-#[derive(Debug)]
-struct RestError {
-    status: StatusCode,
-    kind: ErrorKind,
-    message: String,
-}
-
-impl RestError {
-    fn unauthorized(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::UNAUTHORIZED,
-            kind: ErrorKind::Forbidden,
-            message: message.into(),
-        }
-    }
-
-    fn unavailable(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::SERVICE_UNAVAILABLE,
-            kind: ErrorKind::Internal,
-            message: message.into(),
-        }
-    }
-
-    fn internal(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            kind: ErrorKind::Internal,
-            message: message.into(),
-        }
-    }
-
-    fn from_kernel(error: KernelError) -> Self {
-        Self {
-            status: status_for_error_kind(error.kind),
-            kind: error.kind,
-            message: error.message,
-        }
-    }
-
-    fn from_store(error: PgGovernanceError) -> Self {
-        match error {
-            PgGovernanceError::Domain(error) => Self::from_kernel(error),
-            PgGovernanceError::Db(error) => Self::from_db(error),
-        }
-    }
-
-    fn from_db(error: DbError) -> Self {
-        match error {
-            DbError::Unavailable(err) => {
-                tracing::warn!(error = %err, "governance database unavailable");
-                Self::unavailable("governance database unavailable")
-            }
-            DbError::Sqlx(sqlx::Error::RowNotFound) => {
-                Self::from_kernel(KernelError::not_found("row was not found"))
-            }
-            DbError::Sqlx(sqlx::Error::Database(err))
-                if err.code().is_some_and(|code| code == "23505") =>
-            {
-                // Never leak the constraint name (OWASP A05); log server-side.
-                tracing::error!(error = %err, "governance unique-constraint violation");
-                Self::from_kernel(KernelError::conflict("resource already exists"))
-            }
-            DbError::Sqlx(sqlx::Error::Database(err))
-                if err.code().is_some_and(|code| code == "23514") =>
-            {
-                // A CHECK violation (e.g. self-approval) — stable generic message.
-                tracing::error!(error = %err, "governance check-constraint violation");
-                Self::from_kernel(KernelError::forbidden(
-                    "operation violates a governance rule",
-                ))
-            }
-            DbError::Sqlx(err) => {
-                tracing::error!(error = %err, "database error");
-                Self::internal("internal server error")
-            }
-            DbError::Serialize(err) => {
-                tracing::error!(error = %err, "serialization error");
-                Self::internal("internal server error")
-            }
-            DbError::CodeIssuance(err) => {
-                tracing::error!(error = %err, "object-code issuance error");
-                Self::internal("internal server error")
-            }
-        }
-    }
-
-    fn code(&self) -> &'static str {
-        self.kind.code()
-    }
 }
 
 fn rest_error_from_request_context(
@@ -382,37 +294,6 @@ fn rest_error_from_request_context(
             RestError::unauthorized(format!("token claim is invalid: {message}"))
         }
     }
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorBody {
-    error: ErrorPayload,
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorPayload {
-    code: &'static str,
-    message: String,
-}
-
-impl IntoResponse for RestError {
-    fn into_response(self) -> Response {
-        let code = self.code();
-        (
-            self.status,
-            Json(ErrorBody {
-                error: ErrorPayload {
-                    code,
-                    message: self.message,
-                },
-            }),
-        )
-            .into_response()
-    }
-}
-
-fn status_for_error_kind(kind: ErrorKind) -> StatusCode {
-    StatusCode::from_u16(kind.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 #[cfg(test)]

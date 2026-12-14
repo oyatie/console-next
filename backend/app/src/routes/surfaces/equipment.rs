@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#[cfg(any(
+    feature = "equipment",
+    feature = "equipment-console",
+    feature = "financial",
+    feature = "registry",
+    feature = "workorder",
+    feature = "workorder-dispatch"
+))]
 use super::{ConfiguredRouteSurface, surface};
 
 #[cfg(all(feature = "equipment-console", not(feature = "registry")))]

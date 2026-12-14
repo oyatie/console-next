@@ -22,7 +22,7 @@ export function BulkForm({ roles, setup, today, value, onChange, tried, gaps, pi
   gaps: readonly Missing[];
   picked: number;
   onPickScope: () => void;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const reasons = useReasons();
   return (

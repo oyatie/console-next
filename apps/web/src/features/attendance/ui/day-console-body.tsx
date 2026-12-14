@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { Link } from "@tanstack/react-router";
+import { t } from "@console/i18n";
+import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
+import { EmptyState } from "../../../ui/empty-state";
+import { PaneGrid } from "../../../ui/pane-grid/pane-grid";
+import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
+import type { BoardRow, DayBoard, ScheduleTree } from "../api";
+import type { ATTENDANCE_MARK } from "../../../lib/labels";
+import { baseOf, ledgerParts } from "../domain/grid";
+import { pageState } from "../domain/month-state";
+import { dayPaneHead, monthText, type DayDockMode } from "../present";
+import type { AssignTarget } from "./assign-sheet";
+import { DayBars } from "./day-bar";
+import { DayConsoleRail, DayGroupSections, DayLedgerStats, DayOpenPaneBody, DaySavePaneBody } from "./day-console-rail";
+import { DayDetail } from "./day-detail";
+import { EntitySummaryStrip } from "./entity-summary-strip";
+import { IssueGroups } from "./issue-groups";
+import { MonthStateBanner } from "./month-state-banner";
+import type { ScopeSelection } from "./scope-picker";
+import type { useDrafts } from "./use-drafts";
+import s from "./attendance-console.module.css";
+
+type TreeNode = ScheduleTree["nodes"][number];
+type AttendanceMark = (typeof ATTENDANCE_MARK.values)[number];
+
+type Props = {
+  board: DayBoard;
+  date: string;
+  entityId?: string;
+  wp?: string;
+  issues?: boolean;
+  unscheduled?: boolean;
+  detail?: boolean;
+  mark?: AttendanceMark;
+  entityNodes: readonly TreeNode[];
+  selectedEntity?: TreeNode;
+  rows: readonly BoardRow[];
+  store: ReturnType<typeof useDrafts>;
+  kindOf: (key: string) => string | undefined;
+  drafts: number;
+  feedback: string;
+  grammarHintId: string;
+  save: boolean;
+  open: { id: string; own: boolean; mode: DayDockMode } | null;
+  onSelectScope: (scope: ScopeSelection) => void;
+  onGo: (patch: Record<string, unknown>) => void;
+  onSetNote: (note: string) => void;
+  onSetAssign: (target: AssignTarget) => void;
+  onSetSave: (save: boolean) => void;
+  onSetOpen: (updater: { id: string; own: boolean; mode: DayDockMode } | null | ((prev: { id: string; own: boolean; mode: DayDockMode } | null) => { id: string; own: boolean; mode: DayDockMode } | null)) => void;
+};
+
+/** Main workspace body for `/attendance` Day console view. */
+export function DayConsoleBody({
+  board: b,
+  date,
+  entityId,
+  wp,
+  issues,
+  unscheduled,
+  detail,
+  mark,
+  entityNodes,
+  selectedEntity,
+  rows,
+  store,
+  kindOf,
+  drafts,
+  feedback,
+  grammarHintId,
+  save,
+  open,
+  onSelectScope,
+  onGo,
+  onSetNote,
+  onSetAssign,
+  onSetSave,
+  onSetOpen,
+}: Props) {
+  const ledger = ledgerParts(b.ledger);
+  const openCount = b.marks.blocking + b.marks.decision;
+  const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
+  return (
+    <div className={s.dayMain} data-day-board="">
+      <div className={s.entitySummaryStack}>
+        <EntitySummaryStrip
+          entities={entityNodes}
+          activeEntityId={entityId}
+          hasWorkplaceFilter={Boolean(wp)}
+          onSelect={onSelectScope}
+        />
+        <DayLedgerStats
+          ledger={b.ledger}
+          scopeLabel={selectedEntity?.name}
+          scopeMeta={
+            entityNodes.length > 1 && !selectedEntity
+              ? t("attendance.scope.entityCount", { count: entityNodes.length })
+              : undefined
+          }
+        />
+      </div>
+
+      <PaneGrid
+        main={
+          <div className={s.dayGroups} role="region" aria-label={t("attendance.tab.day")}>
+            {feedback ? <div role="status" aria-live="polite" className="muted t-sm">{feedback}</div> : null}
+            <MonthStateBanner state={pageState(b.groups.flatMap(g => g.rows.map(r => r.month_state)))} month={date.slice(0, 7)} />
+            {!b.judged && <RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>}
+            {!ledger.adds && <RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>}
+            {b.issue_groups && b.issue_groups.some(g => g.count > 0) ? (
+              <IssueGroups
+                groups={b.issue_groups}
+                selected={mark}
+                onSelect={selectedMark => onGo({ mark: selectedMark, issues: true, unscheduled: undefined })}
+              />
+            ) : null}
+            {b.groups.length > 0 ? (
+              <div className="muted t-xs">
+                <strong>{t("attendanceRecords.grammar.label")}</strong> · <bdi id={grammarHintId}>{t("attendanceRecords.grammar.hint")}</bdi>
+              </div>
+            ) : null}
+            {!b.groups.length ? (
+              issues || unscheduled || Boolean(entityId) || Boolean(wp) ? (
+                <EmptyState
+                  title={t("attendanceRecords.empty.filteredTitle")}
+                  reason={t("attendanceRecords.board.noIssues")}
+                  actions={
+                    <Button
+                      onClick={() =>
+                        onGo({
+                          issues: undefined,
+                          mark: undefined,
+                          unscheduled: undefined,
+                          wp: undefined,
+                          unit: undefined,
+                          ...(entityId ? { kind: undefined, id: undefined } : {}),
+                        })
+                      }
+                    >
+                      {t("attendanceRecords.empty.clear")}
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  title={t("attendanceRecords.empty.title")}
+                  reason={t("attendanceRecords.empty.reason")}
+                  actions={
+                    <Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>
+                      {t("attendanceRecords.empty.toSchedule")}
+                    </Link>
+                  }
+                />
+              )
+            ) : detail ? (
+              <DayDetail
+                board={b}
+                store={store}
+                grammarHintId={grammarHintId}
+                onNote={onSetNote}
+                onAssign={r => onSetAssign({ kind: "PERSON", id: r.employee_id, name: r.name })}
+              />
+            ) : (
+              <DayBars days={rows.map(r => r.day)} labels={rows.map(r => `${r.name} ${r.employee_number ?? ""}`)}>
+                <DayGroupSections
+                  groups={b.groups}
+                  date={date}
+                  grammarHintId={grammarHintId}
+                  drafts={store.drafts}
+                  onPutDraft={(key, value, entryId) =>
+                    store.put(key, value ? { value, base: baseOf(store.drafts, key, entryId) } : null)
+                  }
+                  onExpandUnit={unit => onGo({ unit })}
+                  onOpenRow={r => onSetOpen({ id: r.employee_id, own: r.own, mode: "view" })}
+                  onAssignRow={r => onSetAssign({ kind: "PERSON", id: r.employee_id, name: r.name })}
+                />
+              </DayBars>
+            )}
+            <DayConsoleRail
+              peopleCount={b.ledger.people}
+              openCount={openCount}
+              blockingGroups={blockingGroups}
+              date={date}
+              drafts={store.drafts}
+              onSetDrafts={store.set}
+              onSetNote={onSetNote}
+              onGoIssues={() => onGo({ issues: true, detail: undefined })}
+            />
+          </div>
+        }
+        record={
+          save
+            ? {
+                id: "day-save",
+                label: t("attendanceRecords.save.title", { count: drafts }),
+                title: t("attendanceRecords.save.title", { count: drafts }),
+                meta: monthText(date.slice(0, 7)),
+                onClose: () => onSetSave(false),
+                children: (
+                  <DaySavePaneBody
+                    drafts={store.drafts}
+                    rows={rows}
+                    kindOf={kindOf}
+                    month={date.slice(0, 7)}
+                    onClose={() => onSetSave(false)}
+                    onSaved={(r, keys) => {
+                      store.saved(keys);
+                      onSetSave(false);
+                      onSetNote(t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }));
+                    }}
+                  />
+                ),
+              }
+            : open
+              ? {
+                  id: open.id,
+                  ...dayPaneHead(open.mode, date, rows.find(r => r.employee_id === open.id)),
+                  onClose: () => onSetOpen(null),
+                  children: (
+                    <DayOpenPaneBody
+                      employeeId={open.id}
+                      date={date}
+                      own={open.own}
+                      mode={open.mode}
+                      onModeChange={mode => onSetOpen(o => o && { ...o, mode })}
+                      onClose={() => onSetOpen(null)}
+                      onSetNote={onSetNote}
+                    />
+                  ),
+                }
+              : null
+        }
+      />
+    </div>
+  );
+}

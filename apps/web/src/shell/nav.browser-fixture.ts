@@ -40,7 +40,7 @@ export async function navFixture(engine = chromium, style: "console" = "console"
         import '/apps/web/src/app.css';
         configure({...webPlatform,passkeys:{get:async()=>({id:'test-passkey'}),create:async()=>null}}); await refresh(); await loadCatalog('ko');
         const root=createRootRoute({component:Shell});
-        const paths=['/','/people','/people/exits','/people/period-locks','/people/requests','/org','/org/entities','/org/history','/access','/attendance','/statutory','/settings','/audit/support-access'];
+        const paths=['/','/people','/people/exits','/people/period-locks','/people/requests','/org','/org/entities','/org/history','/access','/attendance','/statutory','/notifications','/settings','/audit/support-access'];
         function Fixture(){
           useQuery(checklistQuery);
           const me=useQuery(navigationRead(meQuery));

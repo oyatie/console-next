@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-browser-test";
+import { settleFonts } from "../../../lib/browser-test";
 
 let mounted: MountedGallery;
 let baseUrl: string;
@@ -155,6 +156,8 @@ test("WorklistLower Monthly operations keeps UnlockReview, Open links, and 403 C
         const opsTable = page.getByRole("table", { name: t("home.worklist.opsTitle"), exact: true });
         await opsTable.waitFor();
         await opsTable.getByRole("button", { name: t("periodLocks.review.acknowledge"), exact: true }).waitFor();
+        // A fresh document asks for its faces again; measure once every face has loaded, not in a fallback.
+        await settleFonts(page);
 
         const metrics = await opsTable.evaluate((table, { vw, openLabel }) => {
           const scroller = table.parentElement!;
@@ -225,6 +228,7 @@ test("ConsoleWorklistTable + PaneGrid contains horizontal overflow in en at 900p
   await page.goto(`${baseUrl}#en-worklist`);
   const queue900 = page.getByRole("grid", { name: t("home.inbox.title"), exact: true });
   await queue900.waitFor();
+  await settleFonts(page);
   const res900 = await queue900.evaluate(table => {
     const main = document.getElementById("main")!;
     const scroller = table.parentElement!;
@@ -242,6 +246,7 @@ test("ConsoleWorklistTable + PaneGrid contains horizontal overflow in en at 900p
     await queue.waitFor();
     const record = page.locator('aside[data-pane="record"]');
     await record.waitFor();
+    await settleFonts(page);
     const res = await queue.evaluate(table => {
       const main = document.getElementById("main")!;
       const scroller = table.parentElement!;

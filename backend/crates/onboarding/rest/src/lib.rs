@@ -10,14 +10,15 @@
 mod error;
 mod go_live_read;
 mod modules;
+mod owners;
 use error::RestError;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use console_kernel_core::{ErrorKind, TraceContext};
 use console_onboarding_adapter_postgres::{OnboardingActor, PgOnboardingError, PgOnboardingStore};
@@ -33,6 +34,7 @@ pub const GO_LIVE_RECEIPT_PATH: &str = "/api/v1/onboarding/go-live/receipt";
 pub const GO_LIVE_PATH: &str = "/api/v1/onboarding/go-live";
 pub const TERMS_PATH: &str = "/api/v1/onboarding/terms";
 pub const STEP_SKIP_PATH: &str = "/api/v1/onboarding/steps/{step}/skip";
+pub const STEP_OWNER_PATH: &str = "/api/v1/onboarding/steps/{key}/owner";
 
 pub const ONBOARDING_ROUTE_PATHS: &[&str] = &[
     CHECKLIST_PATH,
@@ -42,6 +44,7 @@ pub const ONBOARDING_ROUTE_PATHS: &[&str] = &[
     GO_LIVE_PATH,
     TERMS_PATH,
     STEP_SKIP_PATH,
+    STEP_OWNER_PATH,
 ];
 
 pub use modules::PersonalTaskRoutes;
@@ -102,7 +105,8 @@ pub fn router(state: OnboardingRestState) -> Router {
         .route(GO_LIVE_RECEIPT_PATH, get(go_live_read::receipt))
         .route(GO_LIVE_PATH, post(go_live))
         .route(TERMS_PATH, post(accept_terms))
-        .route(STEP_SKIP_PATH, post(skip_step))
+        .route(STEP_SKIP_PATH, post(owners::skip_step))
+        .route(STEP_OWNER_PATH, put(owners::put))
         .with_state(state.clone());
     console_platform_request_context::with_request_context(router, verifier, pool).merge(
         Router::new()
@@ -306,16 +310,6 @@ async fn accept_terms(
             ));
         }
     }
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-async fn skip_step(
-    State(s): State<OnboardingRestState>,
-    h: HeaderMap,
-    Path(step): Path<String>,
-) -> Result<Response, RestError> {
-    let a = actor(&s, &h).await?;
-    s.store.skip_step(&a, &step).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

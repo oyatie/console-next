@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test, vi } from "vitest";
 import { ApiError } from "@console/api";
-import { closesQuery, exceptionsQuery, week52Query, dayBoardQuery } from "./api";
+import { closesQuery, exceptionsQuery, week52Query, dayBoardQuery, monthGridPages } from "./api";
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock("@console/api", async original => ({ ...await original<typeof import("@console/api")>(), api: { GET: request } }));
@@ -65,4 +65,37 @@ test("an impossible URL date reaches server validation without normalization", a
   request.mockRejectedValue(error);
   await expect(week52Query("2026-02-30").queryFn()).rejects.toBe(error);
   expect(request).toHaveBeenCalledWith("/api/v1/attendance/week52", { params: { query: { week_start: "2026-02-30", branch_id: undefined } } });
+});
+
+test("dayBoardQuery and monthGridPages forward optional legal_entity_id when selected", async () => {
+  request.mockResolvedValue({ data: { groups: [], rows: [], people_total: 0 }, response: new Response() });
+  await dayBoardQuery("2026-10-06", undefined, undefined, undefined, undefined, undefined, undefined, "entity-1").queryFn();
+  expect(request).toHaveBeenLastCalledWith("/api/v1/attendance/days", {
+    params: {
+      query: {
+        date: "2026-10-06",
+        workplace_id: undefined,
+        unit_id: undefined,
+        issues_only: undefined,
+        no_schedule_only: undefined,
+        rows: undefined,
+        legal_entity_id: "entity-1",
+      },
+    },
+  });
+
+  const grid = monthGridPages("2026-10", undefined, undefined, "entity-1");
+  await grid.queryFn({ pageParam: undefined });
+  expect(request).toHaveBeenLastCalledWith("/api/v1/attendance/month", {
+    params: {
+      query: {
+        month: "2026-10",
+        workplace_id: undefined,
+        unit_id: undefined,
+        legal_entity_id: "entity-1",
+        limit: 100,
+        cursor: undefined,
+      },
+    },
+  });
 });

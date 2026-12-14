@@ -126,12 +126,22 @@ pub async fn runtime_pool(owner: &PgPool) -> PgPool {
 }
 
 pub fn app_state(runtime: PgPool, public_pem: String) -> Result<AppState, console_app::AppError> {
+    released_app_state(runtime, public_pem, &[])
+}
+
+/// The API with these release toggles on.
+pub fn released_app_state(
+    runtime: PgPool,
+    public_pem: String,
+    toggles: &[&str],
+) -> Result<AppState, console_app::AppError> {
     let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
         ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
         ("CONSOLE_JWT_ISSUER", ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_pem),
+        ("CONSOLE_RELEASE_TOGGLES", toggles.join(",")),
     ])?;
     AppState::new(config, DatabaseDependency::Postgres(runtime))
 }

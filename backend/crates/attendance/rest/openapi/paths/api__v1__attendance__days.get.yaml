@@ -6,6 +6,7 @@ description: Cedar EmployeeDirectoryRead on the tenant, legal entity or workplac
 security: [{ bearerAuth: [] }]
 parameters:
   - { name: date, in: query, required: true, schema: { type: string, format: date } }
+  - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
   - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
   - { name: unit_id, in: query, required: false, description: open this department group (all its rows), schema: { $ref: '#/components/schemas/Uuid' } }
   - { name: issues_only, in: query, required: false, schema: { type: boolean } }

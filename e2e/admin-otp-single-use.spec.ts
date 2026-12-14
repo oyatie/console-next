@@ -2,9 +2,8 @@
 import { expect, test } from "@playwright/test";
 import { virtualAuthenticator } from "./auth";
 import { inviteAccount } from "./access-flows";
-import { acceptConsent, newContext, openCodeSignIn, vendorPage } from "./flows";
+import { acceptConsent, newContext, openCodeSignIn } from "./flows";
 import { tenantBeforeSetup } from "./setup-flows";
-import { clearShifts } from "./stability";
 import { expectSignedIn } from "./shell";
 
 test("admin-issued code rejects replay while its winning session can finish enrollment", { tag: "@auth" }, async ({ browser }) => {
@@ -32,6 +31,4 @@ test("admin-issued code rejects replay while its winning session can finish enro
   await context.close();
   await admin.context().close();
   await exec.context().close();
-  // Tenant creation is setup for this auth check; do not carry its shifts into the shared vendor's next audit.
-  await (await vendorPage(browser)).evaluate(clearShifts);
 });

@@ -29,6 +29,7 @@ pub mod types;
 
 // --- lane: IMPORT-2 ---
 pub mod caps;
+pub mod form_book;
 pub mod identities;
 mod identities_form;
 mod identities_record;

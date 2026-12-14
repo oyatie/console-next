@@ -3,8 +3,8 @@
 //! cell. Every target is read from the column the mapping names (never from
 //! a same-named header elsewhere); restricted and resident registration
 //! number cells are dropped before the raw row exists, and an RRN column is
-//! sealed through the vault into a staged identity (no vault: dropped, and
-//! the sheet says so).
+//! sealed through the vault into a staged identity (no vault: dropped, the
+//! sheet says so, and the dry run refuses the run).
 
 use std::collections::{BTreeMap, BTreeSet};
 

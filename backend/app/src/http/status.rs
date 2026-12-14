@@ -34,7 +34,8 @@ pub(crate) const STATUS_ROUTE_PATHS: &[&str] =
 /// reverting the `admit_evidence` guard in `evidence`.
 pub(crate) const EVIDENCE_PER_IP_CAP: i64 = 120;
 pub(crate) const EVIDENCE_PER_DEVICE_CAP: i64 = 120;
-const EVIDENCE_IPV6_PREFIX: u8 = 64;
+// A whole site allocation is one key, so rotating /64s cannot mint keys to fill the table.
+const EVIDENCE_IPV6_PREFIX: u8 = 48;
 pub(crate) const EVIDENCE_CACHE_TTL: Duration = Duration::from_secs(5);
 const MAX_TRACKED_KEYS: usize = 10_000;
 
@@ -301,14 +302,14 @@ mod tests {
         let headers = HeaderMap::new();
         let prefix = |n: u16| {
             Some(TrustedClientIp::new(IpAddr::V6(Ipv6Addr::new(
-                0x2001, 0xdb8, 0, n, 0, 0, 0, 1,
+                0x2001, 0xdb8, n, 0, 0, 0, 0, 1,
             ))))
         };
         let full = u16::try_from(MAX_TRACKED_KEYS).unwrap();
         for n in 0..full {
             assert!(admit_evidence(&buckets, &headers, prefix(n), now));
         }
-        // A fresh /64 still gets in: a full table never shuts out a new reader.
+        // A fresh /48 still gets in: a full table never shuts out a new reader.
         assert!(admit_evidence(&buckets, &headers, prefix(full), now));
         assert_eq!(
             buckets.lock().unwrap().counts.len(),
@@ -320,6 +321,51 @@ mod tests {
             assert!(admit_evidence(&buckets, &headers, prefix(0), now));
         }
         assert!(!admit_evidence(&buckets, &headers, prefix(0), now));
+    }
+
+    fn v6(site: u16, subnet: u16) -> Option<TrustedClientIp> {
+        Some(TrustedClientIp::new(IpAddr::V6(Ipv6Addr::new(
+            0x2001, 0xdb8, site, subnet, 0, 0, 0, 1,
+        ))))
+    }
+
+    #[test]
+    fn status_evidence_counts_ipv6_by_its_48_and_ipv4_by_its_address() {
+        let now = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
+        let buckets = Mutex::new(EvidenceBuckets::new(now));
+        let headers = HeaderMap::new();
+        // Every /64 of one /48 spends the same counter.
+        for subnet in 0..u16::try_from(EVIDENCE_PER_IP_CAP).unwrap() {
+            assert!(admit_evidence(&buckets, &headers, v6(1, subnet), now));
+        }
+        assert!(!admit_evidence(&buckets, &headers, v6(1, 0xffff), now));
+        assert_eq!(buckets.lock().unwrap().counts.len(), 1);
+        assert!(admit_evidence(&buckets, &headers, v6(2, 0), now));
+        let v4 = |d: u8| {
+            Some(TrustedClientIp::new(IpAddr::V4(Ipv4Addr::new(
+                198, 51, 100, d,
+            ))))
+        };
+        for _ in 0..EVIDENCE_PER_IP_CAP {
+            assert!(admit_evidence(&buckets, &headers, v4(1), now));
+        }
+        assert!(!admit_evidence(&buckets, &headers, v4(1), now));
+        assert!(admit_evidence(&buckets, &headers, v4(2), now));
+    }
+
+    #[test]
+    fn status_evidence_caps_a_counted_48_rotating_its_64s_past_the_table_bound() {
+        let now = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
+        let buckets = Mutex::new(EvidenceBuckets::new(now));
+        let headers = HeaderMap::new();
+        for site in 0..u16::try_from(MAX_TRACKED_KEYS).unwrap() {
+            assert!(admit_evidence(&buckets, &headers, v6(site, 0), now));
+        }
+        // Past the bound a fresh /64 is no new key, so it cannot escape its /48's cap.
+        for subnet in 1..u16::try_from(EVIDENCE_PER_IP_CAP).unwrap() {
+            assert!(admit_evidence(&buckets, &headers, v6(0, subnet), now));
+        }
+        assert!(!admit_evidence(&buckets, &headers, v6(0, 0xffff), now));
     }
 
     #[tokio::test]

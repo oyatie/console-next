@@ -12,6 +12,7 @@ pub enum Domain {
     Appointment,
     Exit,
     Attendance,
+    Leave,
     Pay,
     Bank,
     Evaluation,
@@ -21,6 +22,7 @@ pub enum Domain {
     Notice,
     Access,
     Audit,
+    Integrity,
     Settings,
     Exceptions,
     Retention,
@@ -92,12 +94,13 @@ const VIEW_EDIT_EXPORT: &[Level] = &[Level::View, Level::Edit, Level::Export];
 const VIEW_EDIT_APPROVE: &[Level] = &[Level::View, Level::Edit, Level::Approve];
 
 impl Domain {
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 46] = [
         Self::Org,
         Self::HrBasic,
         Self::Appointment,
         Self::Exit,
         Self::Attendance,
+        Self::Leave,
         Self::Pay,
         Self::Bank,
         Self::Evaluation,
@@ -107,6 +110,7 @@ impl Domain {
         Self::Notice,
         Self::Access,
         Self::Audit,
+        Self::Integrity,
         Self::Settings,
         Self::Exceptions,
         Self::Retention,
@@ -147,6 +151,7 @@ impl Domain {
             Self::Appointment => "appointment",
             Self::Exit => "exit",
             Self::Attendance => "attendance",
+            Self::Leave => "leave",
             Self::Pay => "pay",
             Self::Bank => "bank",
             Self::Evaluation => "evaluation",
@@ -156,6 +161,7 @@ impl Domain {
             Self::Notice => "notice",
             Self::Access => "access",
             Self::Audit => "audit",
+            Self::Integrity => "integrity",
             Self::Settings => "settings",
             Self::Exceptions => "exceptions",
             Self::Retention => "retention",
@@ -215,8 +221,9 @@ impl Domain {
             Self::Bank | Self::Sensitive => VIEW_EDIT_EXPORT,
             Self::Notice => &[Level::View, Level::Edit],
             Self::Audit => &[Level::View, Level::Approve, Level::Export],
+            Self::Integrity => &[Level::View, Level::Approve],
             Self::Settings | Self::Exceptions | Self::Retention => VIEW_EDIT_APPROVE,
-            Self::Tenant | Self::SupportAccess => &[Level::Approve],
+            Self::Tenant | Self::SupportAccess | Self::Leave => &[Level::Approve],
             Self::TodoRequest
             | Self::ConsultingActions
             | Self::InspectionScheduling

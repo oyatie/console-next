@@ -124,7 +124,7 @@ async fn write(
         tx,
         who.org,
         who.user,
-        Uuid::new_v4(),
+        per_record(who.command, unit),
         Some(unit),
         attributes,
     )

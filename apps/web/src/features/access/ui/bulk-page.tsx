@@ -1,33 +1,38 @@
-import { readGroup } from "../../../lib/react/query-view";
-import { Link } from "@tanstack/react-router";
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { QueryState } from "../../../lib/react/query-state";
+import { inOrder } from "../../../lib/pure/in-order";
+import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { PasskeyError } from "../../../lib/react/passkey-error";
-import { todayKst } from "../../../lib/pure/today";
-import { inOrder } from "../../../lib/pure/in-order";
+import { QueryState } from "../../../lib/react/query-state";
+import { readGroup } from "../../../lib/react/query-view";
+import { orgStructureRef } from "../../../reference/entity/api";
+import { PersonLabel } from "../../../reference/person/ui/person-label";
 import { Banner } from "../../../ui/banner/banner";
 import { Button, ToggleButton } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
-import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Chip } from "../../../ui/chip";
+import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { EmptyState } from "../../../ui/empty-state";
-import { SearchField } from "../../../ui/search/search-field";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
 import { NO_SELECTION, type Selection } from "../../../ui/long-table/selection";
+import { Crumbs } from "../../../ui/page-head/crumbs";
+import { WizardPattern } from "../../../ui/patterns/wizard";
+import { SearchField } from "../../../ui/search/search-field";
 import { SelectField } from "../../../ui/select/select-field";
-import { orgStructureRef } from "../../../reference/entity/api";
-import { bulkBlock, grantOp, missing, ready, blankLine, type DraftLine } from "../domain/grants";
-import { flatten, type OrgNode } from "../domain/scope";
+import { StepLine } from "../../../ui/step-line/step-line";
 import { ACCESS_READS, accountPagesQuery, applyGrants, previewGrants, type AccessGrantPreview, type Account, type Batch } from "../api";
-import { scopeLabel } from "../present";
 import { pickable } from "../domain/accounts";
-import { PersonLabel } from "../../../reference/person/ui/person-label";
-import { AccessHead } from "./access-head";
+import { blankLine, bulkBlock, grantOp, missing, ready, type DraftLine } from "../domain/grants";
+import { flatten, type OrgNode } from "../domain/scope";
+import { scopeLabel } from "../present";
+import { AccessNavTabs } from "./access-head";
 import { BulkForm, type BulkDraft } from "./bulk-form";
-import { BulkPreview } from "./bulk-preview";
+import { BulkPreview, BulkPreviewActions, BulkPreviewConsequence } from "./bulk-preview";
 import { ScopeSheet } from "./scope-picker";
 import { useAccessContext } from "./use-access-context";
 import s from "./access.module.css";
@@ -35,9 +40,8 @@ import s from "./access.module.css";
 const ALL = "*";
 
 /**
- * bulk grant (mockup M5): pick accounts from the list (namesakes marked and told apart by employee number and placement), one
- * role, scope and end for all, then the server's per-person preview, then one passkey applies all or none. A refused person
- * can be dropped and the rest previewed again, so a batch never dead-ends. Ops and the actor are not offered.
+ * Bulk grant wizard: pick accounts from the list, choose one role, scope, and end date for all,
+ * review the per-person preview, and apply all or none with a single passkey confirmation.
  */
 export function BulkPage() {
   const ctx = useAccessContext();
@@ -66,7 +70,6 @@ export function BulkPage() {
   const sourceAccounts = accountPages.isError ? pagedAccounts : accountPages.data ? pagedAccounts : ctx.accounts;
   const offered = pickable(sourceAccounts, ctx.opsIds).filter((a) => a.id !== ctx.me);
   const roots = (tree.data?.entities ?? []) as OrgNode[];
-  // The chart's order (one order for every list and picker); a name the tree does not hold follows, by name.
   const units = inOrder([...new Set(offered.map((a) => a.employee_org_unit).filter((u): u is string => !!u))].sort(), flatten(roots).map((r) => r.node.name));
   const term = find.trim().toLowerCase();
   const rows = offered.filter(
@@ -83,7 +86,7 @@ export function BulkPage() {
   });
   const check = useCommand({ run: (who: string[]) => previewGrants(batch(who, d.line)), onSuccess: (p, who) => setPreview({ p, ids: who }) });
   const apply = useCommand({
-    run: (_: undefined, key: string) => applyGrants(preview!.p.receipt_id,key),
+    run: (_: undefined, key: string) => applyGrants(preview!.p.receipt_id, key),
     invalidates: ACCESS_READS,
     onSuccess: (out) => (setDone(t("access.bulk.done", { count: out.items.length })), setPreview(null), setSel(NO_SELECTION)),
   });
@@ -95,35 +98,52 @@ export function BulkPage() {
     { id: "pk", card: "status", header: t("access.col.passkey"), width: 96, cell: (a: Account) => <Chip tone={a.has_passkey ? "ok" : "neutral"}>{t(a.has_passkey ? "access.account.passkey.yes" : "access.account.passkey.no")}</Chip> },
   ];
   const role = ctx.roles.find((r) => r.id === d.line.role_id);
+  const scopeDisplay = d.line.scope ? scopeLabel(roots, d.line.scope) : "";
   const pageRead = readGroup([ctx.q, tree]);
+
+  const dropRefused = () => {
+    if (!preview) return;
+    const keep = preview.ids.filter((_, i) => !preview.p.items.some((it) => it.index === i && it.outcome === "REFUSED"));
+    setSel({ kind: "ids", ids: new Set(keep) });
+    check.mutate(keep);
+  };
+
   return (
-    <div className="page" data-access-page="">
-      <AccessHead failed={Boolean(pageRead.error)} />
-      <div className={s.titleRow} data-access-subhead="">
-        <h2 className="page__title">{t(preview ? "access.bulk.title.preview" : "access.bulk.title")}</h2>
-      </div>
-<QueryState q={pageRead} layout="form">{() => <>      {done && <Banner live="polite">{done}{apply.data?.operation_id && <Link to="/requests/$id" params={{id:apply.data.operation_id}}>{t("requestOutcome.open")}</Link>}</Banner>}
-      {preview ? (
-        <BulkPreview
-          preview={preview.p}
-          accounts={sourceAccounts}
-          role={role?.name_ko ?? ""}
-          scope={d.line.scope ? scopeLabel(roots, d.line.scope) : ""}
-          end={d.line.end ?? ""}
-          pending={apply.isPending || check.isPending}
-          error={<PasskeyError error={apply.error ?? check.error} />}
-          onBack={() => setPreview(null)}
-          onDropRefused={() => {
-            const keep = preview.ids.filter((_, i) => !preview.p.items.some((it) => it.index === i && it.outcome === "REFUSED"));
-            setSel({ kind: "ids", ids: new Set(keep) });
-            check.mutate(keep);
-          }}
-          onApply={() => apply.mutate(undefined)}
+    <WizardPattern
+      q={pageRead}
+      tabs={<AccessNavTabs failed={Boolean(pageRead.error)} />}
+      back={{ to: "/access/grants", label: t("access.nav.grants") }}
+      head={{
+        title: t(preview ? "access.bulk.title.preview" : "access.bulk.title"),
+        crumbs: <Crumbs items={[<Link key="grants" to="/access/grants">{t("access.nav.grants")}</Link>]} current={t("access.bulk.title")} />,
+      }}
+      steps={
+        <StepLine
+          label={t("access.bulk.title")}
+          steps={[
+            { key: "select", label: t("access.bulk.pick"), state: preview ? "done" : "current" },
+            { key: "preview", label: t("access.bulk.preview.title"), state: preview ? "current" : "waiting" },
+          ]}
         />
-      ) : (
-        <div className={s.editor} data-access-split="">
+      }
+      notes={done && <Banner live="polite">{done}{apply.data?.operation_id && <Link to="/requests/$id" params={{ id: apply.data.operation_id }}>{t("requestOutcome.open")}</Link>}</Banner>}
+      body={
+        preview ? (
+          <BulkPreview
+            preview={preview.p}
+            accounts={sourceAccounts}
+            role={role?.name_ko ?? ""}
+            scope={scopeDisplay}
+            end={d.line.end ?? ""}
+            pending={apply.isPending || check.isPending}
+            error={null}
+            onBack={() => setPreview(null)}
+            onDropRefused={dropRefused}
+            onApply={() => apply.mutate(undefined)}
+            hideBar
+          />
+        ) : (
           <Card flush>
-            {/* One toolbar (mockup M5): find by name or number, narrow by placement, or to people who can sign in. */}
             <div className={s.filters}>
               <SearchField label={t("access.bulk.find")} value={find} onChange={setFind} />
               {units.length > 0 && (
@@ -134,7 +154,6 @@ export function BulkPage() {
             {accountPages.isError && <QueryState q={accountPages} inline>{() => null}</QueryState>}
             <LongTable
               label={t("access.bulk.pick")}
-              caption={t("accounts.count", { count: serverTotal ?? offered.length })}
               columns={columns}
               rows={rows}
               rowId={(a) => a.id}
@@ -149,29 +168,44 @@ export function BulkPage() {
               countUnit="person"
             />
           </Card>
-          {ctx.cat.data && (
-            <BulkForm roles={ctx.roles} setup={ctx.setup} today={today} value={d} onChange={setD} tried={tried} gaps={gaps} picked={ids.length} onPickScope={() => setPicking(true)}>
-              <PasskeyError error={check.error} />
-              {block ? (
-                <DisabledReason
-                  control={(p) => <Button variant="primary" {...p} className={`${s.wide} ${p.className}`} onClick={(e) => { p.onClick(e); previewPicked(); }}>{t("access.bulk.preview", { count: ids.length })}</Button>}
-                  reason={t(block.id, block.params ? { label: t(block.params.label) } : undefined)}
-                />
-              ) : <Button variant="primary" className={s.wide} disabled={check.isPending} onClick={previewPicked}>{t("access.bulk.preview", { count: ids.length })}</Button>}
-            </BulkForm>
-          )}
-        </div>
-      )}
-      {picking && ctx.cat.data && (
-        <ScopeSheet
-          rules={ctx.cat.data.scope_kinds}
-          value={d.line.scope}
-          subtitle={t("access.bulk.scopeFor", { count: ids.length })}
-          onDone={(scope) => (setD({ ...d, line: { ...d.line, scope } }), setPicking(false))}
-          onCancel={() => setPicking(false)}
-        />
-      )}
-    </>}</QueryState>
-    </div>
+        )
+      }
+      aside={
+        !preview && ctx.cat.data ? (
+          <BulkForm roles={ctx.roles} setup={ctx.setup} today={today} value={d} onChange={setD} tried={tried} gaps={gaps} picked={ids.length} onPickScope={() => setPicking(true)} />
+        ) : undefined
+      }
+      asideLabel={!preview ? t("access.bulk.what") : undefined}
+      notice={<PasskeyError error={preview ? (apply.error ?? check.error) : check.error} />}
+      consequence={preview ? <BulkPreviewConsequence preview={preview.p} accounts={sourceAccounts} role={role?.name_ko ?? ""} scope={scopeDisplay} /> : undefined}
+      actions={
+        preview ? (
+          <BulkPreviewActions preview={preview.p} pending={apply.isPending || check.isPending} onBack={() => setPreview(null)} onDropRefused={dropRefused} onApply={() => apply.mutate(undefined)} />
+        ) : (
+          <>
+            <Link to="/access/grants" className={buttonClass("ghost")}>{t("access.cancel")}</Link>
+            {block ? (
+              <DisabledReason
+                control={(p) => <Button variant="primary" {...p} onClick={(e) => { p.onClick(e); previewPicked(); }}>{t("access.bulk.preview", { count: ids.length })}</Button>}
+                reason={t(block.id, block.params ? { label: t(block.params.label) } : undefined)}
+              />
+            ) : (
+              <Button variant="primary" disabled={check.isPending} onClick={previewPicked}>{t("access.bulk.preview", { count: ids.length })}</Button>
+            )}
+          </>
+        )
+      }
+      overlays={
+        picking && ctx.cat.data ? (
+          <ScopeSheet
+            rules={ctx.cat.data.scope_kinds}
+            value={d.line.scope}
+            subtitle={t("access.bulk.scopeFor", { count: ids.length })}
+            onDone={(scope) => (setD({ ...d, line: { ...d.line, scope } }), setPicking(false))}
+            onCancel={() => setPicking(false)}
+          />
+        ) : null
+      }
+    />
   );
 }

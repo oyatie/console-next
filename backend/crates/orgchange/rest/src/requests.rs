@@ -138,6 +138,7 @@ pub(crate) async fn update_draft(
                     effective_date: b.effective_date,
                     reason: b.reason,
                     proposal: b.proposal,
+                    expected_version: b.expected_version,
                 },
             )
             .await

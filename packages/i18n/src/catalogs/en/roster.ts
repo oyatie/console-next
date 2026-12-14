@@ -46,7 +46,6 @@ export const enRoster = {
   "roster.panel.unit": "Placement details",
   "roster.panel.openOrg": "Open in Organization structure",
   "roster.next.return": "Expected back · {date} · {rel}",
-  "roster.scope.branches": "Only your branches’ employees are shown. Ask HR for changes from an employee’s HR card.",
   "roster.export.layout": "Register format",
   "roster.export.directory": "Employee directory",
   "roster.export.layout.pick": "Choose a register",

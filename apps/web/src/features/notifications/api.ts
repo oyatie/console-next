@@ -33,4 +33,5 @@ export async function changeNotification(change: Change, key: string) {
   }
 }
 
-export const unreadCountQuery = () => get("/api/v1/me/notifications/unread-count", { params: {} });
+export const unreadCountPath = "/api/v1/me/notifications/unread-count";
+export const unreadCountQuery = () => get(unreadCountPath, { params: {} });

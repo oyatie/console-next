@@ -1,0 +1,29 @@
+{
+  "source": "console-hr-rest",
+  "paths": {
+    "/api/v1/employees/{id}/corrections": [
+      "get"
+    ],
+    "/api/v1/employees/{id}/roster-fields": [
+      "get",
+      "put"
+    ]
+  },
+  "schemas": [
+    "BulkLifecycleBatchPage",
+    "BulkLifecycleBatchSummary",
+    "EmployeeCorrectionItem",
+    "EmployeeCorrectionPage",
+    "EmployeeRosterFieldValue",
+    "EmployeeRosterFieldValuesResponse",
+    "PutEmployeeRosterFieldValue",
+    "PutEmployeeRosterFieldsRequest"
+  ],
+  "external_schemas": [
+    "ErrorBody",
+    "RosterFieldChoice",
+    "RosterFieldSection",
+    "RosterFieldValueType",
+    "Uuid"
+  ]
+}

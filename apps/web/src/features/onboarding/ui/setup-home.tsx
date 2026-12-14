@@ -6,6 +6,7 @@ import type { Checklist, ChecklistStep } from "@console/api/pending";
 import { t, type MessageId } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
@@ -15,20 +16,24 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { entitiesRef } from "../../../reference/entity/api";
 import { currentStep, SetupRail, type SetupStepView } from "../../../ui/setup-rail/setup-rail";
-import { goLivePreviewQuery, SETUP_READS, skipStep } from "../api";
+import { goLivePreviewQuery, SETUP_READS, setupAccountsQuery, skipStep, type SetupStepOwner } from "../api";
 import { fixFor, grouped, recordFix } from "../domain/rail";
 import { FixLink } from "./fix-link";
 import { AddPasskey } from "./add-passkey";
 import { SetupBulk } from "./setup-bulk";
 import { onboardingError } from "../present";
 import { SecurityContact } from "./security-contact";
+import { StepOwnerControl } from "./step-owner-control";
 import { unitsQuery } from "../../../reference/org/api";
 
 // shortcut: prerequisite remedy codes stand in for blocked_by until the checklist supplies the step key.
 const WAITING_FOR: Record<string, MessageId> = { create_legal_entity: "setup.step.entity", create_workplace: "setup.step.workplace" };
 
-/** Home keeps the server's step order, states and available actions in one setup rail. */
-export function SetupHome({ c }: { c: Checklist }) {
+/**
+ * Home keeps the server's step order, states and available actions in one setup rail. `formDownload` is the import's
+ * form download, handed in by the route: one feature never imports another.
+ */
+export function SetupHome({ c, formDownload }: { c: Checklist; formDownload?: ReactNode }) {
   const [contact, setContact] = useState(false);
   const skip = useCommand({ run: skipStep, invalidates: SETUP_READS });
   const entities = useQuery(entitiesRef);
@@ -43,6 +48,11 @@ export function SetupHome({ c }: { c: Checklist }) {
   const preview = useQuery({ ...goLivePreviewQuery, enabled: previewEnabled });
   const blockers = previewEnabled && !preview.isError ? preview.data?.blockers : undefined;
   const orgAllowed = c.steps.some((s) => s.key === "org" && s.can_act);
+  const stepOwnersEnabled = useReleaseToggle("setup-step-owners");
+  const accountsRead = useQuery({ ...setupAccountsQuery, enabled: stepOwnersEnabled, retry: false });
+  const activeAccounts = (accountsRead.data?.items ?? [])
+    .filter((u) => u.is_active !== false)
+    .map((u) => ({ id: u.id, display_name: u.display_name }));
   const action = (s: ChecklistStep): ReactNode => {
     const variant = s.key === current ? "primary" : undefined;
     switch (s.key) {
@@ -93,13 +103,38 @@ export function SetupHome({ c }: { c: Checklist }) {
     const collapsed = s.key !== current;
     const counts = s.key === "employees" ? <Chip tone="warn">{t("setup.stats.unplacedCount", { count: s.counts.unplaced })} · {t("setup.stats.unknownCount", { count: s.counts.entity_unknown })}</Chip> : undefined;
     const perm = codeText(`setup.permission.${s.needs}`, s.needs);
+    const assignedOwner = (s as ChecklistStep & { owner?: SetupStepOwner | null }).owner;
     return {
       key: s.key,
       title: collapsed && s.can_act && !waiting && target ? <Link {...target}>{title}</Link> : title,
       collapsed,
       locked: !s.can_act,
       state: s.state,
-      owner: s.can_act ? t("setup.owner", { owner: perm }) : <Chip tone="warn">{t("setup.permissionNeeded", { permission: perm })}</Chip>,
+      owner: stepOwnersEnabled ? (
+        s.can_act ? (
+          <StepOwnerControl
+            stepKey={s.key}
+            perm={perm}
+            owner={assignedOwner}
+            accounts={activeAccounts}
+            canAssign={s.can_act}
+          />
+        ) : (
+          <>
+            <Chip tone="warn">{t("setup.permissionNeeded", { permission: perm })}</Chip>
+            {assignedOwner ? (
+              <>
+                {" · "}
+                <bdi>{t("setup.owner", { owner: assignedOwner.display_name })}</bdi>
+              </>
+            ) : null}
+          </>
+        )
+      ) : s.can_act ? (
+        t("setup.owner", { owner: perm })
+      ) : (
+        <Chip tone="warn">{t("setup.permissionNeeded", { permission: perm })}</Chip>
+      ),
       detail: collapsed ? counts ?? line : <>
         <small>{codeText(`setup.why.${s.key}`, "")}</small>
         {s.key === "roles" && <><Chip>{t("setup.roles.prepared")}</Chip>
@@ -138,8 +173,9 @@ export function SetupHome({ c }: { c: Checklist }) {
             <Link to="/org/entities/bulk" search={{ mode: "import" }} className={buttonClass()}>{t("setup.path.import")}</Link></>
         ) : s.key === "employees" && s.state !== "done" ? (
           <>
-            <Link to="/people/import" search={{ mode: "paste" }} className={buttonClass()}>{t("setup.path.paste")}</Link>
+            {formDownload}
             <Link to="/people/import" className={buttonClass()}>{t("setup.action.import")}</Link>
+            <Link to="/people/import" search={{ mode: "sheet" }} className={buttonClass()}>{t("importEntry.open")}</Link>
             {s.skippable && s.state !== "attention" && <Button variant="ghost" onClick={() => skip.mutate("employees")}>{t("setup.skip.employees")}</Button>}
           </>
         ) : s.key === "org" ? (

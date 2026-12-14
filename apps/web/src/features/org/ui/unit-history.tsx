@@ -38,6 +38,7 @@ export function UnitHistory({ revisions, units, open, scheduled = [] }: { revisi
             : l.kind === "code" ? t("orgTree.history.code", { date, from: l.from ?? t("orgTree.history.none"), to: l.to ?? t("orgTree.history.none") })
             : l.kind === "head" ? t("orgTree.history.head", { date, from: l.from ?? t("orgTree.history.vacant"), to: l.to ?? t("orgTree.history.vacant") })
             : l.kind === "merged" ? t("orgTree.history.merged", { date, into: parentName(l.into) })
+            : l.kind === "reactivated" ? t("orgTree.history.reactivated", { date })
             : t("orgTree.history.dissolved", { date });
           return (
             <li key={i} className={css.historyLine}>

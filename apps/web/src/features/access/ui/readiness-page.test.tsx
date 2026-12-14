@@ -21,7 +21,7 @@ vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
   q: { data: true, isPending: false, error: null },
 }) }));
 vi.mock("./use-org-roots", () => ({ useOrgRoots: () => [] }));
-vi.mock("./access-head", () => ({ AccessHead: () => null }));
+vi.mock("./access-head", () => ({ AccessHead: () => null, AccessNavTabs: () => null }));
 vi.mock("./access-requests", () => ({ AccessRequests: () => null }));
 vi.mock("./grant-change", () => ({ GrantChange: () => null }));
 beforeAll(() => loadCatalog("ko"));

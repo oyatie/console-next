@@ -1,11 +1,12 @@
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::state::IdentityRestState;
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use console_kernel_core::TraceContext;
+use console_platform_authz::Principal;
 use serde::Deserialize;
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -32,9 +33,10 @@ pub(crate) struct WorkspaceUpsertRequest {
 
 pub(crate) async fn get_workspace(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let (layout, forced) = state
         .store
         .workspace_with_rollback(principal.user_id)
@@ -48,10 +50,11 @@ pub(crate) async fn get_workspace(
 
 pub(crate) async fn put_workspace(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<WorkspaceUpsertRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     // Reject non-object payloads at the boundary with a clear 422 rather than
     // letting the DB CHECK surface as a generic 500. (The DB CHECK remains the
     // final backstop for size and shape.)

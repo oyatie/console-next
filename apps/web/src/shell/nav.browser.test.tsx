@@ -235,6 +235,29 @@ test("a pending SETUP checklist waits before showing current entries", async () 
   }
 });
 
+test("a held release-toggles read keeps the menu back until a released entry can draw among the others", async () => {
+  let release!: () => void;
+  const pending = new Promise<void>(done => { release = done; });
+  await page.route("**/api/v1/release-toggles", async route => { await pending; await route.fulfill({ json: { enabled: ["notification-center"] } }); });
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const requested = page.waitForRequest("**/api/v1/release-toggles");
+    // Every other read the menu waits for has answered, so only the toggles can hold it.
+    const reads = Promise.all(["users/me", "access/me", "support-sessions/active", "onboarding/modules", "me/authz"].map(path => page.waitForResponse(`**/api/v1/${path}`)));
+    await page.goto(server.resolvedUrls!.local[0]!);
+    await Promise.all([requested, reads]);
+    await page.evaluate(() => new Promise(done => setTimeout(done, 100)));
+    const rail = page.getByRole("navigation", { name: t("shell.nav") });
+    await element(rail.getByRole("link")).toHaveCount(0);
+    await element(rail.getByRole("status")).toBeVisible();
+    release();
+    await element(rail.getByRole("link", { name: t("notificationCenter.title"), exact: true })).toBeVisible();
+  } finally {
+    release();
+    await page.unroute("**/api/v1/release-toggles");
+  }
+});
+
 test.each([1440, 390])("the shared shell keeps flat module links and one current page at %spx", async width => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}people/exits`);

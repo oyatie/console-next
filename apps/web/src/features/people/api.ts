@@ -442,12 +442,7 @@ export async function reportExits(people: { id: string; name: string }[], date: 
       key,
     );
     for (const item of res.results) {
-      out.push({
-        id: item.employee_id,
-        name: names.get(item.employee_id) ?? "",
-        ok: item.ok,
-        code: item.ok ? undefined : (item.code || "failed"),
-      });
+      out.push({ id: item.employee_id, name: names.get(item.employee_id) ?? "", ok: item.ok, code: item.ok ? undefined : (item.code || "failed") });
     }
   }
   return out;

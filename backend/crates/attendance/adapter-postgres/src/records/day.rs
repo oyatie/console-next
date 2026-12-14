@@ -3,11 +3,12 @@
 
 use super::decisions::DayRecords;
 use console_attendance_application::records_read::{
-    DayRead, EntryRead, GridCell, GridTotals, MarkCounts, PlanRead, RecognitionRead,
+    DayRead, EntryRead, GridCell, GridTotals, MarkCounts, PlanRead, PlannedVsActualRead,
+    RecognitionRead,
 };
 use console_attendance_domain::records::{
-    EntryKind, IntervalCategory, Mark, RecognitionInterval, Thresholds, Tone,
-    evaluate_with_decisions, marks,
+    EntryKind, IntervalCategory, Mark, PlannedVsActual, RecognitionInterval, Thresholds, Tone,
+    compute_planned_vs_actual, evaluate_with_decisions, marks,
 };
 use console_attendance_domain::schedule::DayPlan;
 use time::Date;
@@ -21,6 +22,7 @@ pub(crate) struct Evaluated {
     pub recognition: RecognitionRead,
     pub intervals: Vec<RecognitionInterval>,
     pub marks: Vec<Mark>,
+    pub planned_vs_actual: PlannedVsActual,
 }
 
 pub(crate) fn evaluate_day(
@@ -72,11 +74,13 @@ pub(crate) fn evaluate_day(
         thresholds,
     );
     let intervals = std::mem::take(&mut rec.intervals);
+    let planned_vs_actual = compute_planned_vs_actual(&plan, &rec, &intervals);
     Evaluated {
         plan,
         recognition: rec.into(),
         intervals,
         marks,
+        planned_vs_actual,
     }
 }
 
@@ -89,7 +93,24 @@ pub(crate) fn plan_read(plan: &DayPlan) -> PlanRead {
     }
 }
 
+fn source_provenance(entry: Option<&EntryRead>) -> String {
+    match entry {
+        None => "NONE".to_owned(),
+        Some(e) if e.kind == EntryKind::Void => "NONE".to_owned(),
+        Some(e) => format!("{}:{}", e.source, e.evidence_kind),
+    }
+}
+
 pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> DayRead {
+    let pva = PlannedVsActualRead {
+        scheduled_minutes: e.planned_vs_actual.scheduled_minutes,
+        actual_worked_minutes: e.planned_vs_actual.actual_worked_minutes,
+        overtime_minutes: e.planned_vs_actual.overtime_minutes,
+        night_minutes: e.planned_vs_actual.night_minutes,
+        holiday_minutes: e.planned_vs_actual.holiday_minutes,
+        variance_minutes: e.planned_vs_actual.variance_minutes,
+        source_provenance: source_provenance(entry.as_ref()),
+    };
     DayRead {
         date,
         plan: plan_read(&e.plan),
@@ -97,6 +118,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         recognition: e.recognition,
         intervals: e.intervals,
         marks: e.marks,
+        planned_vs_actual: Some(pva),
     }
 }
 
@@ -129,11 +151,17 @@ pub(crate) fn count(counts: &mut MarkCounts, marks: &[Mark]) {
 
 pub(crate) fn add(t: &mut GridTotals, e: &Evaluated) {
     let r = e.recognition;
+    let pva = e.planned_vs_actual;
     t.recognised += r.recognised;
     t.approved += r.approved;
     t.outside_scheduled += r.outside_scheduled;
     t.unrecognised += r.excess_open;
     t.not_worked += r.late_in + r.early_out + r.away;
+    t.planned_minutes += pva.scheduled_minutes;
+    t.overtime_minutes += pva.overtime_minutes;
+    t.night_minutes += pva.night_minutes;
+    t.holiday_minutes += pva.holiday_minutes;
+    t.variance_minutes = t.variance_minutes.saturating_add(pva.variance_minutes);
     for m in &e.marks {
         match m.tone() {
             Tone::Blocking => t.blocking += 1,

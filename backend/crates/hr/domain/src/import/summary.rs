@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::classification::import_header_match_key;
 use super::normalize::employment_type_code;
 use super::plan::{Decisions, ImportRow, PlannedRow};
 
@@ -43,8 +42,9 @@ pub fn auto_mapped(
         {
             continue;
         }
+        // A code or the form's own word is exact; only another label is listed.
         if let Some(code) = employment_type_code(text)
-            && import_header_match_key(code) != import_header_match_key(text)
+            && super::form::form_option_code("employment_type", text).is_none()
         {
             *found.entry((text, code)).or_default() += 1;
         }

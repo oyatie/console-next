@@ -5,7 +5,7 @@ import { openTenant } from "../helpers/tenant";
 import { setupCompany } from "../setup-flows";
 import { apiOf, bearerOf, headcount } from "../helpers/api";
 import { confirmImportColumns, chooseWorkbook } from "../helpers/import";
-import { workbook } from "../helpers/import-layouts";
+import { workbook, withRrn } from "../helpers/import-layouts";
 import { settled } from "../helpers/import-queue";
 import { psql } from "../idle-fixture";
 import { atPhoneWidth, expectAccessible, fits } from "../a11y";
@@ -21,11 +21,11 @@ test("an interrupted import leaves no people and retry replays the complete repo
   await setupCompany(admin, "이관검증", "본점");
   const api = apiOf(admin, bearerOf(admin));
   await go(admin, "/people/import");
-  await chooseWorkbook(admin, "검증명부.xlsx", await workbook([{ name: "명부", lines: [
+  await chooseWorkbook(admin, "검증명부.xlsx", await workbook([{ name: "명부", lines: withRrn([
     ["사번", "성명", "입사일", "고용형태"],
     ["AT-001", "가검증", "2020-03-02", "정규직"],
     ["AT-002", "나검증", "2021-04-01", "정규직"],
-  ] }]));
+  ]) }]));
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
   const confirmed = await confirmImportColumns(admin);
   expect(confirmed).toBeDefined();
@@ -91,10 +91,10 @@ test("import progress reaches the screen before any employee is committed", { ta
   await setupCompany(admin, "이관진행검증", "본점");
   const api = apiOf(admin, bearerOf(admin));
   await go(admin, "/people/import");
-  await chooseWorkbook(admin, "진행명부.xlsx", await workbook([{ name: "명부", lines: [
+  await chooseWorkbook(admin, "진행명부.xlsx", await workbook([{ name: "명부", lines: withRrn([
     ["사번", "성명", "입사일", "고용형태"],
     ...Array.from({ length: 300 }, (_, n) => [`PR-${n}`, `검증직원${n}`, "2020-03-02", "정규직"]),
-  ] }]));
+  ]) }]));
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
   const confirmed = await confirmImportColumns(admin);
   expect(confirmed).toBeDefined();

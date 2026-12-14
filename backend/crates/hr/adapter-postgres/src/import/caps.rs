@@ -3,9 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use console_hr_domain::import::guard::WorkbookCaps;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_conn;
+use console_platform_excel::guard::WorkbookCaps;
 use console_settings_adapter_postgres::resolve_in_tx;
 use console_settings_domain::{SettingKey, SettingValue};
 use sqlx::Postgres;
@@ -57,13 +57,18 @@ fn caps_from(values: impl Fn(SettingKey) -> Option<i64>) -> Result<WorkbookCaps,
             .and_then(|v| u64::try_from(v).ok())
             .ok_or_else(|| HrError::internal(format!("setting {} is not a count", key.as_str())))
     };
+    let max_grid_cells = int(SettingKey::ImportSheetMaxGridCells)?;
+    let max_dim = usize::try_from(max_grid_cells).unwrap_or(usize::MAX);
     Ok(WorkbookCaps {
-        max_upload_bytes: int(SettingKey::ImportUploadMaxMib)? * MIB,
+        max_upload_bytes: usize::try_from(int(SettingKey::ImportUploadMaxMib)? * MIB)
+            .map_err(|_| HrError::internal("import.upload.max_mib does not fit"))?,
         max_entries: usize::try_from(int(SettingKey::ImportZipMaxEntries)?)
             .map_err(|_| HrError::internal("import.zip.max_entries does not fit"))?,
         max_expanded_bytes: int(SettingKey::ImportZipMaxExpandedMib)? * MIB,
         max_ratio: int(SettingKey::ImportZipMaxRatio)?,
-        max_grid_cells: int(SettingKey::ImportSheetMaxGridCells)?,
+        max_rows: max_dim,
+        max_cols: max_dim,
+        max_grid_cells,
         max_cells: int(SettingKey::ImportWorkbookMaxCells)?,
     })
 }
@@ -97,7 +102,7 @@ mod tests {
     #[test]
     fn the_defaults_are_the_registry_defaults_in_bytes() {
         let caps = default_caps().unwrap();
-        assert_eq!(caps.max_upload_bytes, 16 * MIB);
+        assert_eq!(caps.max_upload_bytes, usize::try_from(16 * MIB).unwrap());
         assert_eq!(caps.max_expanded_bytes, 128 * MIB);
         assert_eq!(caps.max_entries, 1_000);
     }

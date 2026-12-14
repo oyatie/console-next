@@ -14,12 +14,15 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+#[path = "week52_window.rs"]
+pub(crate) mod window;
+
 use crate::{
     AttendanceStoreError, BoardReadTarget, PgAttendanceStore, ScheduleStoreError, records,
-    schedule, strict_duration_event_kind, week52_boundary, week52_hours,
+    schedule, week52_boundary, week52_hours,
 };
 use console_attendance_application::CallerScope;
-use console_attendance_domain::{StrictDurationEvent, schedule::Level};
+use console_attendance_domain::schedule::Level;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Row, Transaction};
 use time::Duration;
@@ -238,16 +241,7 @@ impl PgAttendanceStore {
             let active_employees = visible;
             let ids: Vec<_> = active_employees.iter().map(|(id, _, _)| *id).collect();
             let totals = load_totals(tx, week_start, *org.as_uuid(), ids.iter().filter_map(|id| members.remove(id)).collect(), org_model).await?;
-            // Pair the complete employee timeline. Filtering by `work_date` (or by either
-            // week boundary) loses a side of a shift that crosses that boundary.
-            let rows = sqlx::query("SELECT r.id,r.employee_id,r.kind,r.occurred_at FROM employee_attendance_records r JOIN employees e ON e.id=r.employee_id AND e.org_id=r.org_id WHERE e.employment_status='ACTIVE' AND r.employee_id=ANY($1) ORDER BY r.employee_id,r.occurred_at,r.id")
-                .bind(&ids).fetch_all(tx.as_mut()).await?;
-            let events = rows.iter().map(|row| Ok(StrictDurationEvent {
-                id: row.try_get("id")?,
-                employee_id: row.try_get("employee_id")?,
-                kind: strict_duration_event_kind(&row.try_get::<String, _>("kind")?),
-                occurred_at: row.try_get("occurred_at")?,
-            })).collect::<Result<Vec<_>, AttendanceStoreError>>()?;
+            let events = window::load_week52_events(tx, org, &ids, week_start_at, week_end_at).await?;
             let hours = week52_hours(&events, week_start_at, week_end_at)?;
             let acknowledgements = sqlx::query("SELECT a.employee_id,a.acknowledged_at FROM attendance_week52_acknowledgements a JOIN employees e ON e.id=a.employee_id AND e.org_id=a.org_id WHERE a.week_start=$1 AND e.employment_status='ACTIVE' AND ($2::uuid IS NULL OR e.home_branch_id=$2)")
                 .bind(week_start).bind(branch_id).fetch_all(tx.as_mut()).await?.into_iter().map(|row| Ok((row.try_get::<Uuid,_>("employee_id")?, row.try_get::<OffsetDateTime,_>("acknowledged_at")?))).collect::<Result<BTreeMap<_,_>, AttendanceStoreError>>()?;

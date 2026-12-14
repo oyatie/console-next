@@ -27,5 +27,9 @@ export const koNotificationCenter = {
   "notificationCenter.muteCategory": "{category} 분류 알림 끄기",
   "notificationCenter.muteSource": "이 항목 알림 끄기",
   "notificationCenter.everything": "모든 알림",
-  "notificationCenter.object": "{kind} · {id}"
+  "notificationCenter.object": "{kind} · {id}",
+  "notificationCenter.bellLabel": "알림",
+  "notificationCenter.bellUnread": "알림, 읽지 않은 알림 {count, number}건",
+  "notificationCenter.drawerTitle": "알림",
+  "notificationCenter.openCenter": "알림 센터 전체 보기"
 } as const;

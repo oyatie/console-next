@@ -161,7 +161,13 @@ pub async fn review_of(
             .bind(workplace)
             .fetch_one(tx.as_mut())
             .await?;
-        let hire = console_hr_domain::text::parse_yyyy_mm_dd(&person.hire_date)?;
+        // An undated person is placed from the day of the apply, as the settle does.
+        let hire = person
+            .hire_date
+            .as_deref()
+            .map(console_hr_domain::text::parse_yyyy_mm_dd)
+            .transpose()?
+            .unwrap_or_else(crate::clock::today_kst);
         if let Some(opened) = opened.filter(|opened| hire < *opened) {
             queue
                 .items

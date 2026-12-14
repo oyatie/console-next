@@ -84,6 +84,7 @@ async function landing(change: Record<string, unknown>) {
     const bar = document.querySelector('header[data-surface="chrome"]')!;
     const key = (el: Element) => el.closest("nav") ? `nav ${el.getAttribute("href") ?? "more"}`
       : el.id === "console-scope-switcher" ? "scope"
+      : el.id === "console-notifications-bell" ? "notifications"
       : el.matches("[aria-keyshortcuts]") ? "search" : el.id === "console-top-account" || el.getAttribute("href") === "/account" ? "account" : "brand";
     const measure = () => Object.fromEntries([...bar.querySelectorAll("a[href], button")].filter(el => el.getClientRects().length > 0).map(el => {
       const r = el.getBoundingClientRect();

@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The standardized employee import form, behind the import's org-wide management gate:
+//! its description (what the web spreadsheet draws) and the workbook written from it.
+
+use axum::extract::State;
+use axum::http::{HeaderMap, HeaderValue, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Extension, Json, Router};
+use console_hr_adapter_postgres::HrService;
+use console_hr_adapter_postgres::import::form_book::{EmployeeImportForm, write_form};
+use console_platform_authz::Principal;
+use console_platform_request_context::error_i18n::prefers_korean;
+
+use crate::HrApiError;
+
+pub const IMPORT_FORM_PATH: &str = "/api/v1/employees/import/form";
+pub const IMPORT_FORM_WORKBOOK_PATH: &str = "/api/v1/employees/import/form/workbook";
+pub const IMPORT_FORM_ROUTE_PATHS: &[&str] = &[IMPORT_FORM_PATH, IMPORT_FORM_WORKBOOK_PATH];
+
+const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+pub fn router(hr: HrService) -> Router {
+    Router::new()
+        .route(IMPORT_FORM_PATH, get(form))
+        .route(IMPORT_FORM_WORKBOOK_PATH, get(workbook))
+        .with_state(hr)
+}
+
+async fn form(
+    State(hr): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    headers: HeaderMap,
+) -> Result<Json<EmployeeImportForm>, HrApiError> {
+    let ko = prefers_korean(&headers);
+    Ok(Json(hr.employee_import_form(&principal, ko).await?))
+}
+
+async fn workbook(
+    State(hr): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    headers: HeaderMap,
+) -> Result<Response, HrApiError> {
+    let form = hr
+        .employee_import_form(&principal, prefers_korean(&headers))
+        .await?;
+    let bytes = write_form(&form)?;
+    let headers = [
+        (header::CONTENT_TYPE, HeaderValue::from_static(XLSX)),
+        (header::CONTENT_DISPOSITION, attachment(&form.filename)),
+        (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+    ];
+    Ok((headers, bytes).into_response())
+}
+
+/// RFC 6266 with an RFC 5987 `filename*`, so a Korean name survives; the plain
+/// `filename` is the ASCII fallback for clients that read only that.
+fn attachment(name: &str) -> HeaderValue {
+    let encoded: String = name
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b".-_".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect();
+    HeaderValue::from_str(&format!(
+        "attachment; filename=\"employee-import-form.xlsx\"; filename*=UTF-8''{encoded}"
+    ))
+    .unwrap_or_else(|_| HeaderValue::from_static("attachment"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::attachment;
+
+    #[test]
+    fn a_non_ascii_file_name_is_percent_encoded_with_an_ascii_fallback() {
+        let name = "caf\u{e9} form.xlsx";
+        assert_eq!(
+            attachment(name).to_str().unwrap_or_default(),
+            "attachment; filename=\"employee-import-form.xlsx\"; \
+             filename*=UTF-8''caf%C3%A9%20form.xlsx"
+        );
+    }
+}

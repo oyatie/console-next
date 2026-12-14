@@ -146,6 +146,9 @@
     "/api/v1/org-structure/units/{orgUnitId}/members": [
       "get"
     ],
+    "/api/v1/org-structure/units/{orgUnitId}/reactivate": [
+      "post"
+    ],
     "/api/v1/ref/address-detail": [
       "get"
     ],

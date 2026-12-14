@@ -56,7 +56,10 @@ export function Members({
   const preHireCount = historic ? undefined : joiners ?? preHire?.total;
   // The count is known from the structure before the names arrive: their rows are held, so nothing below moves.
   const held = queryView(q) === "loading" && unitId ? Math.min(expected, SHOWN) : 0;
-  const empty = queryView(q) === "ready" && items.length === 0 && (!directory || queryView(preHireQ) === "ready");
+  // The joiner read is off at a past date: a turned-off read with nothing cached stays pending, so it is not waited on.
+  const empty = queryView(q) === "ready" && items.length === 0 && (!directory || historic || queryView(preHireQ) === "ready");
+  // A workplace the structure counts empty will say so: its line is held while the reads run, so nothing below moves.
+  const noteHeld = !empty && expected === 0 && items.length === 0 && (queryView(q) === "loading" || (directory && !historic && queryView(preHireQ) === "loading"));
   let joinerNote: string | undefined;
   if (unitId && !historic) {
     if (!directory && preHireCount === undefined) joinerNote = t("orgStructure.members.joinersRestricted");
@@ -74,15 +77,16 @@ export function Members({
           </Chip>
         </div>
       )}
-      {(empty || joinerNote) && (
-        <p className={css.note} role={joinerNote ? "status" : undefined}>
+      {(empty || joinerNote || noteHeld) && (
+        <p className={empty || joinerNote ? css.note : `${css.note} ${css.held}`} role={joinerNote ? "status" : undefined} aria-hidden={empty || joinerNote ? undefined : true}>
           {empty && t("orgStructure.members.none")}
           {empty && joinerNote && " · "}
           {joinerNote}
+          {!empty && !joinerNote && "\u00a0"}
         </p>
       )}
       {/* Announced, not drawn: a line that went away when no joiner came would pull a panel scrolled to its end. */}
-      {directory && <QueryState q={{ ...preHireQ, data: preHire }} inline own={() => t("orgStructure.members.joinersFailed")} loading={<p className="sr-only" role="status">{t("enum.employeeStatus.PRE_HIRE")} · {t("common.loading")}</p>}>{() => null}</QueryState>}
+      {directory && !historic && <QueryState q={{ ...preHireQ, data: preHire }} inline own={() => t("orgStructure.members.joinersFailed")} loading={<p className="sr-only" role="status">{t("enum.employeeStatus.PRE_HIRE")} · {t("common.loading")}</p>}>{() => null}</QueryState>}
       {held > 0 ? (
         <ul className={css.list} aria-busy="true">
           {Array.from({ length: held }, (_, i) => <li key={i}><span className={css.av} aria-hidden /></li>)}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 // Minutes of a work date: 0 = 00:00 of the date, 1440 = 00:00 of the next day (a night shift ends past it).
 // Every duration on attendance screens is an integer of minutes (G9); nothing is a decimal hour.
 
@@ -27,7 +28,10 @@ export const clock = (min: number) => `${pad(Math.floor((min % 1440) / 60))}:${p
 export const nextDay = (min: number) => min >= 1440;
 
 /** A duration as h:mm ("8:00", "37:20", "0:30"). */
-export const duration = (min: number) => `${Math.floor(min / 60)}:${pad(Math.abs(min) % 60)}`;
+export const duration = (min: number) => `${Math.floor(Math.abs(min) / 60)}:${pad(Math.abs(min) % 60)}`;
+
+/** A signed minute delta as "+0:30", "-0:15", or "0:00". */
+export const signedDuration = (min: number) => (min > 0 ? `+${duration(min)}` : min < 0 ? `-${duration(min)}` : "0:00");
 
 const overlap = (a: Window, b: Window) => Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
 

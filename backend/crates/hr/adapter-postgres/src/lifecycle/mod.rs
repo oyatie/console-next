@@ -38,6 +38,7 @@ pub mod bulk_selection;
 pub mod events_page;
 // --- lane: BE-EMP-UI ---
 mod batch_undo;
+pub mod bulk_history;
 mod bulk_placement;
 mod bulk_plan;
 pub mod bulk_preview;

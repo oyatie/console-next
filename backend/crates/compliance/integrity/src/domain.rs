@@ -111,6 +111,7 @@ pub struct GovernanceFinding {
     pub detector_id: String,
     pub entity_type: String,
     pub entity_id: String,
+    pub branch_id: Option<Uuid>,
     pub source_audit_event_id: Option<Uuid>,
     pub subject_user_id: Option<UserId>,
     pub score: f64,

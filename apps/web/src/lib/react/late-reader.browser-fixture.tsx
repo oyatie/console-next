@@ -11,6 +11,8 @@ import { queryDefaults } from "./query-defaults";
 import { QueryState } from "./query-state";
 import { authzApplies, authzQuery } from "../../reference/authz/api";
 import { useServedDestinations } from "../../reference/authz/ui/use-documents-served";
+import { settingsQuery } from "../../reference/settings/api";
+import { useExperienceSync } from "../../experience/store";
 import { Button } from "../../ui/button/button";
 
 await loadCatalog("ko");
@@ -49,6 +51,20 @@ export function Grants() {
   return <QueryState q={authz}>{d => <p>{d.capabilities.length} grants</p>}</QueryState>;
 }
 
-const root = new URL(location.href).searchParams.has("fault") ? () => <Grants /> : () => <><Rail /><Screen /></>;
+/** The shell's experience reads, which it turns off while a route loads and on again when the route lands. */
+export function Shell() {
+  const [loading, setLoading] = useState(false);
+  useExperienceSync(!loading);
+  return <Button onClick={() => setLoading(value => !value)}>{loading ? "end route load" : "start route load"}</Button>;
+}
+
+/** A drawn screen reading the same settings. */
+export function Policy() {
+  const settings = useQuery(settingsQuery);
+  return <section aria-label="policy"><QueryState q={settings}>{d => <p>{d.items.length} settings</p>}</QueryState></section>;
+}
+
+const query = new URL(location.href).searchParams;
+const root = query.has("fault") ? () => <Grants /> : query.has("navigate") ? () => <><Shell /><Policy /></> : () => <><Rail /><Screen /></>;
 const router = createRouter({ routeTree: createRootRoute({ component: root }), history: createMemoryHistory() });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

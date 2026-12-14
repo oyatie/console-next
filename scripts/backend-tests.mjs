@@ -353,7 +353,7 @@ function main() {
     summary(`JUnit ${run.name}: ${counts.tests ?? "missing"} executed, ${counts.failures ?? "missing"} failures, ${counts.errors ?? "missing"} errors.`, env);
     results.push({ result, tests: run.tests, xml });
   }
-  if (command.database) pruneTargetExecutables(metadata.target_directory);
+  pruneTargetExecutables(metadata.target_directory);
   const executed = results.reduce((count, run) => count + verifyJUnit(run.xml, run.tests), 0);
   for (const { result } of results) assert.equal(result.status, 0, `cargo nextest failed (${result.status ?? result.signal})`);
   summary(`JUnit verified: ${executed}/${expected.length} ${label} tests passed in ${((performance.now() - started) / 1000).toFixed(1)}s including discovery and build; no selected tests skipped.`, env);

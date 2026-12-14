@@ -71,7 +71,7 @@ function TableFixture({ readOnly }: { readOnly: boolean }) {
   const fields = GRID_FIELDS.filter((field) => DEFAULT_COLUMNS.includes(field.key));
   const columns: SheetGridColumn<GridRow>[] = fields.map((field, c) => ({
     key: field.key, header: t(`bulkGrid.field.${field.key}`), meta: t(`bulkGrid.tag.${field.cls}`),
-    options: field.kind === "sex" ? [t("bulkGrid.sex.MALE"), t("bulkGrid.sex.FEMALE")] : [],
+    options: field.kind === "sex" ? [t("bulkGrid.sex.MALE"), t("bulkGrid.sex.FEMALE")] : [], listed: true,
     cell: (row, r) => {
       const cell = row.cells[c]!;
       const value = row.typed[c] ?? row.current[c] ?? "";

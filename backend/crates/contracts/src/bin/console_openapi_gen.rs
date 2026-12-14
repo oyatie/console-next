@@ -40,7 +40,7 @@ fn main() {
     // an empty/partial document and `git diff` would not catch the omission if
     // openapi.yaml was deleted in the same commit. Require the shared fragment
     // plus every REST face.
-    const EXPECTED_FRAGMENTS: usize = 38; // 1 shared + 37 faces (settings pending)
+    const EXPECTED_FRAGMENTS: usize = 39; // 1 shared + 38 faces
     if gen_registry::ALL_FRAGMENTS.len() != EXPECTED_FRAGMENTS {
         eprintln!(
             "console-openapi-gen: expected {EXPECTED_FRAGMENTS} fragments, found {}",

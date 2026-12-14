@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"action": "bulk_appointment", "scope": "tenant"}
+tags:
+  - employees
+operationId: listBulkLifecycleBatches
+summary: List bulk employee lifecycle appointment batches
+description: Keyset-paginated list of bulk lifecycle event batches with per-status counts and void eligibility. Requires tenant-wide bulk_appointment authority.
+security:
+- bearerAuth: []
+parameters:
+- name: limit
+  in: query
+  required: false
+  schema:
+    type: integer
+    minimum: 1
+    maximum: 200
+    default: 50
+- name: cursor
+  in: query
+  required: false
+  schema:
+    type: string
+responses:
+  '200':
+    description: Bulk lifecycle batch page.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/BulkLifecycleBatchPage'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '422':
+    $ref: '#/components/responses/ValidationError'

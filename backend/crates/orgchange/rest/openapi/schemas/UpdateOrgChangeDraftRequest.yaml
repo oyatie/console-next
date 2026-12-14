@@ -15,3 +15,6 @@ properties:
     maxItems: 100
     items:
       $ref: '#/components/schemas/OrgProposalOp'
+  expected_version:
+    type: string
+    description: Optional optimistic-lock version token from the latest org-change detail; mismatches return 409 lifecycle.refuse.stale_version.

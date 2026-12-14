@@ -185,3 +185,93 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
         Some(&serde_json::Value::Null)
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn week52_bounded_sql_preserves_prefix_and_suffix_pairing_errors(owner: PgPool) {
+    use console_attendance_adapter_postgres::AttendanceStoreError;
+    use time::{Duration, UtcOffset};
+
+    let w = scheduled(owner).await;
+    let week_start = date!(2026 - 10 - 05);
+    let week_start_at = week_start
+        .with_hms(0, 0, 0)
+        .unwrap()
+        .assume_offset(UtcOffset::from_hms(9, 0, 0).unwrap());
+
+    let insert_punch = |emp: uuid::Uuid, kind: &'static str, offset_hours: i64, tag: &str| {
+        let occurred_at = week_start_at + Duration::hours(offset_hours);
+        let work_date = occurred_at.date();
+        let state_after = if kind == "CLOCK_IN" {
+            "CLOCKED_IN"
+        } else {
+            "OFF_DUTY"
+        };
+        let pool = w.owner.clone();
+        let org = w.org;
+        let actor = w.admin;
+        let key = format!("week52-punch-{tag}");
+        async move {
+            sqlx::query(
+                "INSERT INTO employee_attendance_records \
+                 (org_id, employee_id, actor_user_id, kind, occurred_at, work_date, state_after, idempotency_key) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(org)
+            .bind(emp)
+            .bind(actor)
+            .bind(kind)
+            .bind(occurred_at)
+            .bind(work_date)
+            .bind(state_after)
+            .bind(key)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    // Employee 0: historical closed shift + valid shift crossing -48h boundary (-60h -> +5h).
+    insert_punch(w.people[0], "CLOCK_IN", -300, "e0-hist-in").await;
+    insert_punch(w.people[0], "CLOCK_OUT", -292, "e0-hist-out").await;
+    insert_punch(w.people[0], "CLOCK_IN", -60, "e0-in").await;
+    insert_punch(w.people[0], "CLOCK_OUT", 5, "e0-out").await;
+
+    let read = || async {
+        w.store
+            .week52_inputs(&w.hr(), week_start, None, |_| {
+                Box::pin(async {
+                    Ok(Box::new(|_| Ok(true))
+                        as console_attendance_adapter_postgres::BoardReadAccess)
+                })
+            })
+            .await
+    };
+
+    let rows = read().await.unwrap();
+    let emp0 = rows.iter().find(|r| r.employee_id == w.people[0]).unwrap();
+    assert_eq!(emp0.current_hours, 5.0);
+
+    // Employee 1: repeated CLOCK_IN before -48h followed by an in-week CLOCK_OUT.
+    // The bounded SQL window must preserve the invalid prefix rather than silently
+    // pairing (-50h IN, +5h OUT).
+    insert_punch(w.people[1], "CLOCK_IN", -60, "e1-in-1").await;
+    insert_punch(w.people[1], "CLOCK_IN", -50, "e1-in-2").await;
+    insert_punch(w.people[1], "CLOCK_OUT", 5, "e1-out").await;
+    assert!(matches!(read().await, Err(AttendanceStoreError::Conflict)));
+
+    // Fix employee 1 by using a fresh employee (employee 2) to verify suffix anomalies too:
+    // trailing unclosed CLOCK_IN after +48h still fails closed when employee 1 is removed from scope.
+    let mut tx = w.owner.begin().await.unwrap();
+    sqlx::query("UPDATE employees SET employment_status = 'EXITED' WHERE id = $1")
+        .bind(w.people[1])
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(read().await.is_ok());
+
+    insert_punch(w.people[2], "CLOCK_IN", 10, "e2-in").await;
+    insert_punch(w.people[2], "CLOCK_OUT", 18, "e2-out").await;
+    insert_punch(w.people[2], "CLOCK_IN", 300, "e2-suffix-open").await;
+    assert!(matches!(read().await, Err(AttendanceStoreError::Conflict)));
+}

@@ -149,7 +149,7 @@ an account could do from Home on `5b15c3a8`; no browser source queues are rebuil
 | Open own account without work grants | Honest no-work page and account link; no dead filters | `inbox.test.ts`; `home-truth.spec.ts` governance/people-self regression |
 | Retry a failed part while using healthy work | Named source outage, support reference and same-endpoint retry; no browser queue merge | `resilience.rs` every source; `inbox_resilience.rs`; `home-truth.spec.ts` governance-32 |
 | Read current-as-of time | Database snapshot instant above the queue | `inbox.test.ts`; `inbox_resilience.rs` |
-| Finish setup | Same authorized rail, first painted after checklist/reference reads settle; later SSE remains live | `home-screen.test.tsx`; `live.spec.ts:118` |
+| Finish setup | Same authorized rail, first painted after checklist/reference reads settle; later SSE remains live | `home-screen.test.tsx`; `live.spec.ts:121` |
 
 `action_inbox.source_concurrency` is a read-only process setting (default four),
 overridable by `CONSOLE_ACTION_INBOX_SOURCE_CONCURRENCY` within registry bounds.

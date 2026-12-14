@@ -174,6 +174,10 @@ pub enum Feature {
     /// Decide (approve/reject) overtime recognition items (`attendance::approve`).
     /// Separated from attendance exception confirmation (`attendance::edit`) for SoD.
     AttendanceOvertimeDecide,
+    /// Decide (approve/time-change consult) employee leave requests (`leave::approve`).
+    /// Separated from `EmployeeDirectoryManage` so leave approval can be delegated
+    /// without conferring full HR directory write authority.
+    LeaveApprove,
     /// Read the CEO/top-clearance covert audit stream. This is deliberately
     /// denied by the legacy role matrix and enrolled only through Cedar/PBAC
     /// clearance facts.
@@ -328,7 +332,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 118] = [
+    pub const ALL: [Self; 119] = [
         Self::Login,
         Self::WorkOrderCreate,
         Self::WorkOrderEditIntake,
@@ -403,6 +407,7 @@ impl Feature {
         Self::AttendanceExceptionManage,
         Self::AttendanceSubstitutionManage,
         Self::AttendanceOvertimeDecide,
+        Self::LeaveApprove,
         Self::AuditStreamRead,
         Self::AuditStreamAccessLogRead,
         Self::PeriodLockManage,

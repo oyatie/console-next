@@ -28,13 +28,13 @@ use console_kernel_core::{
 };
 use console_orgchange_domain::{
     ApprovalRoleKey, ApprovalStepView, BRANCH_BACKS_WORKPLACE, CanonicalResolutionStatus,
-    ORG_CHANGE_SCHEDULED_CONTENT, ORG_CHANGE_SCHEDULED_LOCKED, OrgChangeDetail, OrgChangeEventView,
-    OrgChangeKind, OrgChangePage, OrgChangeStatus, OrgChangeSummary, OrgChangeTarget,
-    OrgEntitySummary, OrgProposalOp, OrgTreeNodeKind, OrgUnitDetailView, OrgUnitHeadView,
-    OrgUnitKind, OrgUnitListView, OrgUnitMemberView, OrgUnitMembersView, OrgUnitReference,
-    OrgUnitRevisionView, OrgUnitStatus, PreflightBlocker, PreflightReport, PreflightWarning,
-    SITE_IS_A_WORKPLACE, SettlementItemView, SettlementKey, StepDecision, TargetKind, TreeEntry,
-    refuse_retired, tree_order, validate_proposal,
+    EFFECTIVE_DATE_FROZEN, ORG_CHANGE_SCHEDULED_CONTENT, ORG_CHANGE_SCHEDULED_LOCKED,
+    OrgChangeDetail, OrgChangeEventView, OrgChangeKind, OrgChangePage, OrgChangeStatus,
+    OrgChangeSummary, OrgChangeTarget, OrgEntitySummary, OrgProposalOp, OrgTreeNodeKind,
+    OrgUnitDetailView, OrgUnitHeadView, OrgUnitKind, OrgUnitListView, OrgUnitMemberView,
+    OrgUnitMembersView, OrgUnitReference, OrgUnitRevisionView, OrgUnitStatus, PreflightBlocker,
+    PreflightReport, PreflightWarning, SITE_IS_A_WORKPLACE, SettlementItemView, SettlementKey,
+    StepDecision, TargetKind, TreeEntry, refuse_retired, tree_order, validate_proposal,
 };
 use console_platform_db::{
     DbError, PeriodLockDomain, assert_period_open, with_audit, with_audits, with_org_conn,

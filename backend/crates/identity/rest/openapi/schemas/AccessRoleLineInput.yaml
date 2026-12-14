@@ -12,6 +12,7 @@ properties:
     - appointment
     - exit
     - attendance
+    - leave
     - pay
     - bank
     - evaluation
@@ -21,6 +22,7 @@ properties:
     - notice
     - access
     - audit
+    - integrity
     - settings
     - exceptions
     - retention
