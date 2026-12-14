@@ -16,8 +16,64 @@ async fn pending_leave(pool: &PgPool, admin: &Ctx, person: &str) -> Result<(), s
     Ok(())
 }
 
+/// A month closes only with every work day recorded under a schedule: the office week for the
+/// tenant's legal entity from the month's first day, and each work day recorded as scheduled.
+async fn recorded_month(pool: &PgPool, admin: &Ctx, people: &[String], month: &str) {
+    let entity: Uuid = sqlx::query_scalar("SELECT id FROM legal_entities WHERE org_id=$1")
+        .bind(admin.org)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let work = json!({"kind": "WORK", "shift": {"start": 540, "end": 1080, "breaks": [{"start": 720, "end": 780}]}});
+    let (status, pattern) = admin
+        .call(
+            "POST",
+            "/api/v1/attendance/patterns",
+            Some(json!({
+                "name": "Office", "kind": "WEEKLY",
+                "days": [work, work, work, work, work, {"kind": "REST_DAY"}, {"kind": "WEEKLY_HOLIDAY"}]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{pattern}");
+    let (status, layer) = admin
+        .call(
+            "POST",
+            "/api/v1/attendance/schedule/layers",
+            Some(json!({
+                "targets": [{"scope_kind": "LEGAL_ENTITY", "scope_id": entity}],
+                "pattern_id": pattern["id"], "effective_from": format!("{month}-01"), "reason": "STANDARD"
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{layer}");
+    let mut cells = Vec::new();
+    for person in people {
+        let path = format!("/api/v1/attendance/people/{person}/month?month={month}");
+        let (status, card) = read(admin, &path, &admin.token).await;
+        assert_eq!(status, StatusCode::OK, "{card}");
+        cells.extend(
+            card["days"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|day| day["plan"]["kind"] == "WORK")
+                .map(|day| json!({"employee_id": person, "work_date": day["date"], "value": "="})),
+        );
+    }
+    let (status, saved) = admin
+        .call(
+            "POST",
+            "/api/v1/attendance/entries",
+            Some(json!({"cells": cells, "source": "MANUAL", "evidence": {"kind": "PAPER_SHEET"}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+}
+
 async fn snapshot(pool: PgPool, workplace: bool, filtered: bool) {
     let (admin, people) = world(&pool).await;
+    recorded_month(&pool, &admin, &people, "2026-10").await;
     let branch: Uuid = sqlx::query_scalar("SELECT home_branch_id FROM employees WHERE id=$1")
         .bind(Uuid::parse_str(&people[0]).unwrap())
         .fetch_one(&pool)
