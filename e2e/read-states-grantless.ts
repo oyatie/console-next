@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
+import { bootBootstrapKo } from "../packages/i18n/src/catalogs/boot-bootstrap";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { expectAxe } from "./a11y";
 import { apiOf, bearerOf } from "./helpers/api";
@@ -17,6 +18,8 @@ type Area = "people" | "rest";
 type Grantless = { admin: Page; reader: Page; themedPages: Record<"light" | "dark", Page>; token: ReturnType<typeof bearerOf> };
 
 export const record = randomUUID();
+/** Routes that ship dark: until the deployment lists their release toggle, the router answers not-found before any read. */
+const releaseToggles: Partial<Record<string, string>> = { "/audit/findings": "integrity-findings", "/notifications": "notification-center" };
 const peopleArea = /^\/(?:people|org|access)(?:[/?]|$)/;
 
 /** The routes with protected reads in one area: "people" is /people, /org and /access; "rest" is every other route. */
@@ -52,9 +55,12 @@ export async function refusesProtectedRead({ reader, token }: Grantless, path: s
     const response = read === "/api/v1/analytics/projection"
       ? await api(endpoint, "POST", { kind: "money", series: [100, 100, 100], horizon: 1 }, { "Idempotency-Key": randomUUID() })
       : await api(`${endpoint}${query.size ? `?${query}` : ""}`);
-    // The caller's own reads answer every signed-in account; what refuses a served route is checked below.
+    // The caller's own reads answer every signed-in account, except a served module's own reads: a tenant that has not
+    // enrolled the module is refused by its admission. What else refuses a served route is checked below.
     if (read.startsWith("/api/v1/me/")) {
-      expect(response.status(), read).toBe(200);
+      const served = Object.hasOwn(servedRouteReads, path);
+      expect(response.status(), read).toBe(served ? 403 : 200);
+      if (served) expect((await response.json()).error.code, read).toBe("module_disabled");
       continue;
     }
     expect(response.status(), read).toBe(403);
@@ -73,6 +79,12 @@ export async function refusalWithoutControls({ themedPages }: Grantless, path: s
   await page.setViewportSize({ width, height: 900 });
   await go(page, path.replace("$objectType", "document").replace(/\$[^/]+/g, record), path in redirectTargets);
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  const toggle = releaseToggles[path];
+  if (toggle && !((await (await page.request.get("/api/v1/release-toggles")).json()) as { enabled: string[] }).enabled.includes(toggle)) {
+    await expect(page.getByRole("heading", { name: bootBootstrapKo["common.notFound.title"], exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: bootKo["common.denied.title.plain"], exact: true })).toHaveCount(0);
+    return;
+  }
   const main = page.getByRole("main");
   const card = main.getByRole("region", { name: bootKo["common.denied.title.plain"], exact: true });
   await expect(card).toHaveCount(1);

@@ -17,7 +17,9 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   await expect(admin.getByRole("row", { name: /고정규/ })).toContainText("정규직");
   await expect(admin.getByRole("row", { name: /나계약/ })).toContainText("계약직");
   // The ending-contract view returns the one person inside its displayed window.
-  const ending = filterRail(admin).getByRole("checkbox", { name: `${ko["people.rail.contractEnding"]} 1`, exact: true });
+  const ending = filterRail(admin).getByRole("checkbox", { name: ko["people.rail.contractEnding"], exact: true });
+  // The rail draws the count in the checkbox's label, outside its accessible name.
+  await expect(ending.locator("..").locator("data")).toHaveText("1");
   await ending.click();
   const filtered = admin.getByRole("grid");
   await expect(filtered.locator("[data-row-id]")).toHaveCount(1);
