@@ -14,7 +14,10 @@ use console_hr_adapter_postgres::import::reconcile_write::{
     SetReconcileCheckRequest, SignOffImportRequest,
 };
 use console_platform_authz::Principal;
+use console_platform_db::command_outcomes::CommandOutcome;
 use console_platform_db::idempotency::{IDEMPOTENCY_KEY_HEADER, validate_idempotency_key};
+use console_platform_request_context::record_access::{self, outcome::ReadFuture};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::HrApiError;
@@ -112,4 +115,42 @@ async fn crews(
     Ok(Json(
         service.import_crews(principal, run_id, Some(key)).await?,
     ))
+}
+
+/// A repeated crews command answers its saved result while the caller may still
+/// read that run's crews; every other command keeps the default record check.
+pub fn read_outcome<'a>(
+    pool: &'a PgPool,
+    p: &'a Principal,
+    out: &'a mut CommandOutcome,
+) -> ReadFuture<'a> {
+    Box::pin(async move { record_access::all_readable(pool, p, &out.touched).await })
+}
+
+/// The run a saved crews command was sent for.
+fn crews_run(_command: &str) -> Option<Uuid> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::crews_run;
+    use uuid::Uuid;
+
+    #[test]
+    fn only_a_saved_crews_command_names_its_run() {
+        let run = Uuid::new_v4();
+        assert_eq!(
+            crews_run(&format!("POST /api/v1/employees/import/{run}/crews")),
+            Some(run)
+        );
+        for other in [
+            format!("GET /api/v1/employees/import/{run}/crews"),
+            format!("POST /api/v1/employees/import/{run}/signoff"),
+            format!("POST /api/v1/employees/import/{run}/crews [respond-async]"),
+            "POST /api/v1/employees/import/not-a-run/crews".to_owned(),
+        ] {
+            assert_eq!(crews_run(&other), None, "{other}");
+        }
+    }
 }

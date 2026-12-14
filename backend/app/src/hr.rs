@@ -319,7 +319,12 @@ pub fn router(state: HrState) -> Router {
         router,
         verifier.clone(),
         pool.clone(),
-    );
+    )
+    .layer(axum::Extension(
+        console_platform_request_context::record_access::outcome::Reader(
+            console_hr_rest::reconcile::read_outcome,
+        ),
+    ));
     lane_routes::merge_import_uploads(router, &lanes, verifier, pool, import_body_limit)
 }
 
