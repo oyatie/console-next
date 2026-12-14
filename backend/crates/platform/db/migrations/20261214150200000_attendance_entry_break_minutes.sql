@@ -8,9 +8,8 @@
 -- only the time worked.
 SET LOCAL lock_timeout = '2s';
 
-ALTER TABLE attendance_entries ADD COLUMN break_minutes SMALLINT;
-ALTER TABLE attendance_entries ADD CONSTRAINT attendance_entries_break_minutes_check
-    CHECK (break_minutes IS NULL OR (break_minutes BETWEEN 1 AND 1440 AND kind = 'TIMES')) NOT VALID;
-ALTER TABLE attendance_entries VALIDATE CONSTRAINT attendance_entries_break_minutes_check;
+-- Every existing row is NULL, so the check holds without rewriting the table.
+ALTER TABLE attendance_entries ADD COLUMN break_minutes SMALLINT
+    CHECK (break_minutes IS NULL OR (break_minutes BETWEEN 1 AND 1440 AND kind = 'TIMES'));
 
 COMMENT ON COLUMN attendance_entries.break_minutes IS 'pd:personal — break minutes entered with clock times or added on save, in place of the schedule''s breaks';
