@@ -39,7 +39,7 @@ async fn a_declared_day_never_holds_or_blocks_the_run(pool: PgPool) {
     let input = SaveInput {
         cells: vec![
             cell(date!(2026 - 06 - 02), "8h+2"),
-            cell(date!(2026 - 06 - 03), "8"),
+            cell(date!(2026 - 06 - 04), "8"),
         ],
         source: EntrySource::Manual,
         evidence: Evidence {

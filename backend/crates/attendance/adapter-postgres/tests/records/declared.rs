@@ -294,11 +294,13 @@ async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it
     let typed = |date| save(vec![cell(&w, 0, date, "8h+2")]);
 
     // A typist who is no employee cannot approve, whatever their grants.
+    let second = save(vec![cell(&w, 0, THU, "8h+2"), cell(&w, 1, TUE, "8h+2")]);
     w.store
-        .save_entries_approving(&w.hr(), &key(), typed(THU), allow)
+        .save_entries_approving(&w.hr(), &key(), second, allow)
         .await
         .unwrap();
     assert_eq!(day(&w, 0, THU).await.0, 120);
+    assert_eq!(day(&w, 1, TUE).await.0, 120);
 
     // rls-arming: ok owner links the HR account to the second person's employee record.
     sqlx::query("UPDATE users SET employee_id=$1 WHERE org_id=$2 AND id=$3")
@@ -333,31 +335,35 @@ async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it
         "SELECT count(*) FROM audit_events WHERE org_id=$1 AND action='attendance.overtime.decide' AND target_id=$2",
     )
     .bind(w.org)
-    .bind(id)
+    .bind(id.to_string())
     .fetch_one(&w.owner)
     .await
     .unwrap();
     assert_eq!(audited, 1);
 
-    // The person's own typing, an editor without approve over the person, and one with no
-    // approve grant at all leave the overtime open for a decision; the save still succeeds.
-    let own = save(vec![cell(&w, 1, TUE, "8h+2")]);
-    w.store
-        .save_entries_approving(&w.hr(), &key(), own, allow)
-        .await
-        .unwrap();
+    // The person cannot type their own day at all; an editor without approve over the person,
+    // and one with no approve grant at all, leave the overtime open for a decision, and the
+    // save still succeeds.
+    let mut own = cell(&w, 1, TUE, "8h+3");
+    own.base_entry_id = Some(day(&w, 1, TUE).await.3);
+    assert!(matches!(
+        w.store
+            .save_entries_approving(&w.hr(), &key(), save(vec![own]), allow)
+            .await,
+        Err(ScheduleStoreError::CellsRefused(c)) if c[0].code == Some("own_row")
+    ));
     assert_eq!(day(&w, 1, TUE).await.0, 120);
     w.store
         .save_entries_approving(&w.hr(), &key(), typed(WED), deny)
         .await
         .unwrap();
     assert_eq!(day(&w, 0, WED).await.0, 120);
-    let fri = date!(2026 - 10 - 09);
+    let mon = date!(2026 - 10 - 12);
     w.store
-        .save_entries_approving(&w.hr(), &key(), typed(fri), no_grant)
+        .save_entries_approving(&w.hr(), &key(), typed(mon), no_grant)
         .await
         .unwrap();
-    assert_eq!(day(&w, 0, fri).await.0, 120);
+    assert_eq!(day(&w, 0, mon).await.0, 120);
 
     // The open overtime is then decided in minutes, once per intent, and can be cancelled.
     let (_, _, marks, entry) = day(&w, 0, WED).await;
