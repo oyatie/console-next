@@ -260,6 +260,7 @@ pub(crate) async fn judge(
                 status,
                 code,
                 after,
+                approves_minutes: 0,
             },
             cell,
             outcome,

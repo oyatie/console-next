@@ -5,9 +5,7 @@
 use std::collections::HashMap;
 
 use console_attendance_application::CallerScope;
-use console_attendance_application::overtime::{
-    DeclaredOvertimeDecisionInput, MinutesApprovalRead,
-};
+use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
 use console_attendance_domain::records::{EntryKind, Thresholds};
 use console_kernel_core::{AuditEvent, OrgId};
 use console_platform_db::with_audits;
@@ -88,51 +86,59 @@ pub(crate) async fn approve_declared(
     Ok(Some((id, event)))
 }
 
-/// The day's approvals of typed overtime and their cancellations, most recent first.
-pub(super) async fn minutes_approvals(
+/// The typist and the person-days among `days` whose typed overtime a save approves in the
+/// typist's name: the typist is an employee, not the person, and may decide overtime for the
+/// person on the day. The preview tells this before the save, by the same rule.
+pub(crate) async fn approvable<F>(
     tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    employee: Uuid,
-    date: Date,
-) -> Result<Vec<MinutesApprovalRead>, Error> {
-    let rows = sqlx::query_as::<_, (Uuid, Uuid, i32, Uuid, String, time::OffsetDateTime, Option<Uuid>, bool)>(
-        "SELECT a.id, a.entry_id, a.minutes, a.approver_employee_id, a.reason, a.recorded_at, a.cancels_id,
-                EXISTS(SELECT 1 FROM attendance_declared_overtime_approvals c WHERE c.org_id = a.org_id AND c.cancels_id = a.id)
-         FROM attendance_declared_overtime_approvals a
-         WHERE a.org_id = $1 AND a.employee_id = $2 AND a.work_date = $3
-         ORDER BY a.recorded_at DESC, a.id DESC",
-    )
-    .bind(org)
-    .bind(employee)
-    .bind(date)
-    .fetch_all(tx.as_mut())
-    .await?;
-    Ok(rows
+    caller: &CallerScope,
+    days: &[(Uuid, Date)],
+    load_access: F,
+) -> Result<Option<(Uuid, Vec<(Uuid, Date, Person)>)>, Error>
+where
+    F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a> + Send,
+{
+    if days.is_empty() {
+        return Ok(None);
+    }
+    let Some(actor) = own_employee(tx, caller.user_id).await? else {
+        return Ok(None);
+    };
+    let access = match load_access(tx).await {
+        Err(Error::Forbidden) => return Ok(None),
+        access => access?,
+    };
+    // A batch may carry several cells for one day: the day is approved once.
+    let mut days: Vec<_> = days.iter().copied().filter(|(e, _)| *e != actor).collect();
+    days.sort_unstable();
+    days.dedup();
+    let (Some(first), Some(last)) = (
+        days.iter().map(|d| d.1).min(),
+        days.iter().map(|d| d.1).max(),
+    ) else {
+        return Ok(None);
+    };
+    // One load for the whole batch: a save may carry thousands of cells.
+    let mut people: Vec<Uuid> = days.iter().map(|d| d.0).collect();
+    people.sort_unstable();
+    people.dedup();
+    let members: HashMap<Uuid, Member> = load_members(tx, first, last, Some(&people))
+        .await?
         .into_iter()
-        .map(
-            |(
-                id,
-                entry_id,
-                minutes,
-                approver_employee_id,
-                reason,
-                recorded_at,
-                cancels_id,
-                cancelled,
-            )| {
-                MinutesApprovalRead {
-                    id,
-                    entry_id,
-                    minutes,
-                    approver_employee_id,
-                    reason,
-                    recorded_at,
-                    cancels_id,
-                    cancelled,
-                }
-            },
-        )
-        .collect())
+        .map(|m| (m.id, m))
+        .collect();
+    let mut out = vec![];
+    for (employee, date) in days {
+        let Some(p) = members.get(&employee).and_then(|m| m.on(date)) else {
+            continue;
+        };
+        if access(BoardReadTarget::Person {
+            workplace: p.workplace_id,
+        })? {
+            out.push((employee, date, p));
+        }
+    }
+    Ok(Some((actor, out)))
 }
 
 /// Hours typed by an approver of the person are approved as typed: the overtime still open on
@@ -147,48 +153,21 @@ pub(crate) async fn approve_typed<F>(
 where
     F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a> + Send,
 {
-    if days.is_empty() {
-        return Ok(vec![]);
-    }
-    let Some(actor) = own_employee(tx, caller.user_id).await? else {
+    let Some((actor, days)) = approvable(tx, caller, days, load_access).await? else {
         return Ok(vec![]);
     };
-    let access = match load_access(tx).await {
-        Err(Error::Forbidden) => return Ok(vec![]),
-        access => access?,
-    };
-    // A batch may carry several cells for one day: the day is approved once.
-    let mut days: Vec<_> = days.iter().copied().filter(|(e, _)| *e != actor).collect();
-    days.sort_unstable();
-    days.dedup();
     let (Some(first), Some(last)) = (
         days.iter().map(|d| d.1).min(),
         days.iter().map(|d| d.1).max(),
     ) else {
         return Ok(vec![]);
     };
-    // One load for the whole batch: a save may carry thousands of cells.
-    let mut people: Vec<Uuid> = days.iter().map(|d| d.0).collect();
-    people.sort_unstable();
-    people.dedup();
-    let members: HashMap<Uuid, Member> = load_members(tx, first, last, Some(&people))
-        .await?
-        .into_iter()
-        .map(|m| (m.id, m))
-        .collect();
+    let people: Vec<Uuid> = days.iter().map(|d| d.0).collect();
     let org_model = load_org(tx).await?;
     let u = Universe::load(tx, org_model, (first.year(), last.year())).await?;
     let records = DayRecords::load(tx, caller.org_id, first, last, &people).await?;
     let mut events = vec![];
-    for (employee, date) in days {
-        let Some(p) = members.get(&employee).and_then(|m| m.on(date)) else {
-            continue;
-        };
-        if !access(BoardReadTarget::Person {
-            workplace: p.workplace_id,
-        })? {
-            continue;
-        }
+    for (employee, date, p) in days {
         let Some(entry) = records.entries.get(&(employee, date)).map(|e| e.id) else {
             continue;
         };

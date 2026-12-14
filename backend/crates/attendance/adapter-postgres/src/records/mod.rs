@@ -16,6 +16,7 @@ mod grid_summary;
 pub(crate) mod overtime;
 mod overtime_declared;
 mod overtime_holds;
+mod overtime_minutes;
 mod overtime_register;
 pub use overtime_holds::{
     PayrollHolds, payroll_holds_for_employees, payroll_overtime_holds,

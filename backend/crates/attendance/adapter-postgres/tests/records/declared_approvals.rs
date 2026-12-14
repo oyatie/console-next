@@ -3,7 +3,7 @@
 
 use console_attendance_adapter_postgres::ScheduleStoreError;
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
-use console_attendance_application::records::CorrectInput;
+use console_attendance_application::records::{CorrectInput, PreviewInput};
 use console_attendance_domain::records::Mark;
 use sqlx::PgPool;
 use time::macros::date;
@@ -242,6 +242,26 @@ async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_a
         cell(&w, 0, WED, "8h+1"),
         cell(&w, 2, TUE, "8h+2"),
     ];
+    // The preview says beforehand what the save approves in the typist's name, by the same rule.
+    let preview = w
+        .store
+        .preview_entries_approving(
+            &w.hr(),
+            PreviewInput {
+                cells: batch.clone(),
+            },
+            only(w.workplaces[0]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        preview
+            .cells
+            .iter()
+            .map(|c| c.approves_minutes)
+            .collect::<Vec<_>>(),
+        vec![120, 60, 0]
+    );
     w.store
         .save_entries_approving(&w.hr(), &key(), save(batch), only(w.workplaces[0]))
         .await

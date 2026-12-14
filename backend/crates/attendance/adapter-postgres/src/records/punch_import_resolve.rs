@@ -373,6 +373,7 @@ mod tests {
                         status: if is_long { "REFUSED" } else { "OK" },
                         code: is_long.then_some("span_too_long"),
                         after: None,
+                        approves_minutes: 0,
                     },
                     before: MarkCounts::default(),
                     after: MarkCounts::default(),

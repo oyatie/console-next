@@ -174,6 +174,26 @@ impl PgAttendanceStore {
         caller: &CallerScope,
         input: PreviewInput,
     ) -> Result<SavePreview, ScheduleStoreError> {
+        self.preview_entries_approving(caller, input, |_| {
+            Box::pin(async { Err(ScheduleStoreError::Forbidden) })
+        })
+        .await
+    }
+
+    /// The preview of a save, with the typed overtime the save would approve in the caller's
+    /// name as `save_entries_approving` decides it: `approve` loads who the caller may approve
+    /// for.
+    pub async fn preview_entries_approving<F>(
+        &self,
+        caller: &CallerScope,
+        input: PreviewInput,
+        approve: F,
+    ) -> Result<SavePreview, ScheduleStoreError>
+    where
+        F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a>
+            + Send
+            + 'static,
+    {
         sized(&input.cells)?;
         let caller = caller.clone();
         let hours = self.declared_hours;
@@ -182,7 +202,25 @@ impl PgAttendanceStore {
             OrgId::from_uuid(caller.org_id),
             move |tx| {
                 Box::pin(async move {
-                    let judged = judge(tx, &caller, input.cells, Judging::Preview, hours).await?;
+                    let mut judged =
+                        judge(tx, &caller, input.cells, Judging::Preview, hours).await?;
+                    let days = declared_days(&judged);
+                    if let Some((_, days)) =
+                        super::overtime_declared::approvable(tx, &caller, &days, approve).await?
+                    {
+                        // A day the batch carries twice is approved once, after its last cell.
+                        let mut seen = std::collections::HashSet::new();
+                        for j in judged.iter_mut().rev() {
+                            let key = (j.cell.employee_id, j.cell.work_date);
+                            if days.iter().any(|(e, d, _)| (*e, *d) == key) && seen.insert(key) {
+                                j.preview.approves_minutes = j
+                                    .preview
+                                    .after
+                                    .as_ref()
+                                    .map_or(0, |a| a.recognition.excess_open);
+                            }
+                        }
+                    }
                     let (ok, unchanged) = tally(&judged);
                     let (closes, opens) = deltas(&judged);
                     let refused = judged

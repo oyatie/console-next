@@ -21,6 +21,13 @@ pub struct CellPreview {
     pub code: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after: Option<DayRead>,
+    /// Typed overtime this save would approve in the caller's name; absent when none.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub approves_minutes: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Serialize)]

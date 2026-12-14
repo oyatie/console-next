@@ -41232,7 +41232,7 @@ components:
     AttendanceCellPreview:
       type: object
       required: [employee_id, work_date, status]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, status: { type: string, enum: [OK, UNCHANGED, REFUSED, CONFLICT] }, code: { type: string }, long_span_minutes: { type: integer, minimum: 1, description: Effective employer confirmation threshold in minutes }, after: { $ref: '#/components/schemas/AttendanceDay' } }
+      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, status: { type: string, enum: [OK, UNCHANGED, REFUSED, CONFLICT] }, code: { type: string }, long_span_minutes: { type: integer, minimum: 1, description: Effective employer confirmation threshold in minutes }, after: { $ref: '#/components/schemas/AttendanceDay' }, approves_minutes: { type: integer, minimum: 1, description: 'Overtime typed as hours that this save would approve in the caller''s name, as the save decides it: the caller is an employee other than the person and may decide overtime for them. Absent when none.' } }
     AttendanceCloseAmendment:
       type: object
       required: [id, reason, actor, created_at]
