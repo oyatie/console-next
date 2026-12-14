@@ -11,3 +11,4 @@ properties:
   employer_class: {type: [string, 'null']}
   requires_agency_amount: {type: boolean}
   statutory_source: {type: string, format: uri}
+  provisional: {type: boolean, description: 'True when the rate is carried forward into a year whose decree or tariff notice is not yet issued.'}

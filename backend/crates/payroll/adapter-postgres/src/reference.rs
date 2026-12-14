@@ -77,10 +77,23 @@ impl PgPayrollStore {
                     include_str!("../../../../../packages/i18n/src/catalogs/payroll-reference-labels.json"),
                 ).map_err(|_| KernelError::unavailable("payroll reference labels unavailable"))?;
                 let rows = sqlx::query(
-                    "SELECT * FROM payroll_statutory_rates
-                     WHERE country_code=$1
-                       AND (effective_to_exclusive IS NULL OR effective_to_exclusive > $2)
-                     ORDER BY code,effective_from",
+                    "SELECT r.code, r.effective_from, r.effective_to_exclusive, r.rate_num, \
+                            r.rate_den, r.floor_won, r.cap_won, r.basis, r.bearer, \
+                            r.instrument_ko, r.article_ko, r.promulgation_ko, r.enforced_on, \
+                            r.source_url, r.retrieved_on, \
+                            COALESCE(p.provenance_ko, r.provenance_ko) AS provenance_ko, \
+                            COALESCE(p.provisional_override, r.provisional) AS provisional \
+                     FROM payroll_statutory_rates r \
+                     LEFT JOIN LATERAL ( \
+                         SELECT provenance_ko, provisional_override \
+                         FROM payroll_statutory_rate_provenance \
+                         WHERE country_code = r.country_code \
+                           AND code = r.code AND effective_from = r.effective_from \
+                         ORDER BY revision DESC LIMIT 1 \
+                     ) p ON TRUE \
+                     WHERE r.country_code=$1 \
+                       AND (r.effective_to_exclusive IS NULL OR r.effective_to_exclusive > $2) \
+                     ORDER BY r.code, r.effective_from",
                 ).bind(&country_code).bind(today).fetch_all(tx.as_mut()).await?;
                 let items = decode_statutory_citations(rows)?
                     .into_iter()

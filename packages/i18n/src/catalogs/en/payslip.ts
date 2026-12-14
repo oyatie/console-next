@@ -18,6 +18,7 @@ export const enPayslip = {
   "payslip.item.overtimeHours": "{hours}h approved",
   "payslip.item.mealAllowance": "Meal allowance",
   "payslip.item.taxExempt": "Tax-exempt",
+  "payslip.item.provisional": "Provisional",
   "payslip.item.grossFallback": "Gross earnings",
   "payslip.deduction.NATIONAL_PENSION": "National pension",
   "payslip.deduction.HEALTH_INSURANCE": "Health insurance",

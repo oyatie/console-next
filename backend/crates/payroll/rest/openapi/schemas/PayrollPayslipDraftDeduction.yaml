@@ -51,6 +51,17 @@ properties:
     type: [integer, 'null']
     format: int64
     description: Always null when `employer_only` is true — industrial accident insurance has no employee line.
+  employer_won:
+    type: [integer, 'null']
+    format: int64
+    description: >
+      The employer's half of a 50/50 premium: the total less the employee's half truncated to 10 won.
+      Null unless the premium is split 50/50 and computed.
+  provisional:
+    type: boolean
+    description: >
+      True when a provisional rate or premium band went into this amount, including long-term care's
+      health-premium basis.
   employer_only:
     type: boolean
     description: >

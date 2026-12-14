@@ -29,7 +29,7 @@ pub fn earned_withholding(
     facts: MonthlyWithholdingFacts,
 ) -> Result<VerifiedNtsTaxRow, KernelError> {
     let instrument = withholding_table_instrument_on(pay_date)?;
-    if pay_date.year() != 2026
+    if !matches!(pay_date.year(), 2026 | 2027)
         || facts.withholding_wage_won < 0
         || facts.family_count == 0
         || facts.children_8_to_20 >= facts.family_count

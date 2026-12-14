@@ -37,3 +37,8 @@ properties:
   source_url: { type: string }
   retrieved_on: { type: string, format: date }
   provenance_ko: { type: string }
+  provisional:
+    type: boolean
+    description: >
+      True while the row is the instrument in force carried into a period whose announced change is
+      not yet promulgated. The latest insert-only provenance revision can set or clear it.

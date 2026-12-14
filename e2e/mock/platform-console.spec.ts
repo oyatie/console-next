@@ -270,9 +270,10 @@ test("Support tab: KPI filtering, request, maker-checker approve/409, start toke
   await reqDialog.getByLabel(t("tenants.support.form.ticketRef")).fill("INC-4021");
   await reqDialog.getByLabel(t("tenants.support.form.reason")).fill("Verify org hierarchy sync");
   await reqDialog.getByRole("button", { name: t("tenants.support.request") }).click();
+  // The dialog closes only after the request it stepped up for succeeds, so the step-up is recorded by then.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(stepUps.at(-1)?.binding?.action_kind).toBe("SUPPORT_SESSION");
   expect(String(stepUps.at(-1)?.binding?.payload_hash ?? "")).toMatch(/^[0-9a-f]{64}$/);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(main.getByRole("button", { name: t("tenants.support.approve") })).toBeDisabled();
 
   let rejectNoSecond = true;
