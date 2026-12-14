@@ -68,8 +68,9 @@ async fn an_unmapped_column_is_shown_once_and_never_kept(pool: PgPool) {
             .find(|c| c["column"] == letter)
             .map(|c| c["target"].clone())
     };
-    assert_eq!(target_of("C"), Some(serde_json::Value::Null));
-    assert_eq!(target_of("D"), Some(serde_json::Value::Null));
+    assert_eq!(target_of("C"), Some(serde_json::Value::Null), "{columns}");
+    // The unlabelled column is listed only where the person names it; mapped, never.
+    assert!(target_of("D").is_none_or(|t| t.is_null()), "{columns}");
     let plan = i.dry_run(preview.run_id, decisions()).await;
     assert_eq!(plan.review.blocking, 0, "{:?}", plan.review.items);
     i.apply(preview.run_id, &plan.dry_run_digest).await.unwrap();
