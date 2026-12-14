@@ -142,6 +142,10 @@ for (const locale of LOCALES) {
         await expectAxe(page, `changed consent/${locale}/${theme}`);
         await page.screenshot({ path: test.info().outputPath(`changed-${theme}.png`), fullPage: true });
       }
+      // The refreshed offer is confirmed again before it can be approved.
+      await expect(acknowledgement(dialog)).not.toBeChecked();
+      await expect(dialog.getByRole("button", { name: words[locale].commit, exact: true })).toBeDisabled();
+      await acknowledgement(dialog).check();
       await dialog.getByRole("button", { name: words[locale].commit, exact: true }).click();
       await expect.poll(() => writes).toBe(2);
       expect(hashes).toEqual([offer.payload_hash, updated.payload_hash]);
