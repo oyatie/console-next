@@ -59,7 +59,12 @@ test("employer assessment parsing requires evidence and the fields for each chos
   const parsed = (changes: Record<string,string>) => parseWageSheet(sheet(sourceHeaders.map(k => ({...data,...changes})[k] ?? "")));
   expect(parsed({})).toMatchObject({rows:[{payroll:{employer_insurance:{workers_compensation:{industry_code:"000",commuting_covered:false},
     employment_stabilization:{assessed_amount_won:13500}}}}]});
+  // The server owns which years its schedule is qualified for; the sheet only checks the month is well formed.
+  for (const month of ["2027-01", "2028-12"]) {
+    expect(parsed({insurance_assessment_month:month})).toMatchObject({rows:[{payroll:{employer_insurance:{assessment_month:month}}}]});
+  }
   const invalid:Record<string,string>[]=[{insurance_evidence_ref:""},{accident_commuting_covered:""},{accident_industry_code:"999"},
-    {accident_method:"INDIVIDUAL"},{stabilization_method:"EXEMPT"},{insurance_assessment_month:"2027-01"}];
+    {accident_method:"INDIVIDUAL"},{stabilization_method:"EXEMPT"},{insurance_assessment_month:"2027-13"},
+    {insurance_assessment_month:"2027-1"},{insurance_assessment_month:"27-01"}];
   for(const change of invalid) expect(parsed(change)).toEqual({invalidRow:2});
 });

@@ -35,3 +35,9 @@ test("a year-split refusal is worded from its code, not the server's English", (
   expect(text).toMatch(/\p{Script=Hangul}/u);
   expect(text).not.toContain("ASSESSMENT_YEAR_SPLIT");
 });
+test("an assessment month outside the qualified years is worded from its code", () => {
+  const refusal = new ApiError(422, "employer_insurance_year_unsupported", "employer insurance schedule is qualified for 2026 and 2027 assessment months");
+  const text = failureText(refusal, payrollLifecycleError);
+  expect(text).toBe(t("payrollRun.error.employer_insurance_year_unsupported"));
+  expect(text).toMatch(/\p{Script=Hangul}/u);
+});
