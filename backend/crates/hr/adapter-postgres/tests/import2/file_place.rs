@@ -17,8 +17,7 @@ use uuid::Uuid;
 
 use crate::harness::{Importer, grid, importer};
 
-#[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
-mod entity_fixture;
+use crate::entity_fixture;
 
 const ENTITY: &str = "Synthetic Entity";
 const SITE: &str = "Synthetic Site";

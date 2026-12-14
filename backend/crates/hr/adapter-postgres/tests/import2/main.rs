@@ -9,6 +9,8 @@ mod apply_progress;
 mod atomic_apply;
 mod catalogue;
 mod company_names;
+#[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
+mod entity_fixture;
 mod field_reveal;
 mod file_place;
 #[path = "../emp_create/fixture.rs"]

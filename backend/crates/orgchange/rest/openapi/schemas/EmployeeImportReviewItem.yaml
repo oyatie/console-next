@@ -14,6 +14,12 @@ properties:
       (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and
       phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
       and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
+      phone_unstored (non-blocking) names a person whose phone is not stored for want of an employment type.
+      A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
+      file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
+      certified legal entity of that name is set up), company_unconfirmed (one answer for the file) or
+      file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they
+      are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id.
   blocking:
     type: boolean
   sheet:
@@ -66,6 +72,9 @@ properties:
           x-extensible-enum: [same_name, normalized, path, suffix, registration_number, alias]
         alias:
           type: [string, 'null']
+  workplace_id:
+    $ref: '#/components/schemas/Uuid'
+    description: unit_to_create only. The workplace the department would be created directly in.
   expected_format:
     type: string
     description: Expected format hint for inline cell repair (for example YYYY-MM-DD).

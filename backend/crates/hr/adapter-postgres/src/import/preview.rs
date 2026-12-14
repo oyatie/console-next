@@ -177,8 +177,11 @@ pub fn notes_json(notes: &[Note]) -> Value {
 
 /// The stored notes back (unknown reasons are skipped).
 pub fn notes_from(profile: &Value) -> Vec<Note> {
-    const KNOWN: [&str; 7] = [
+    const KNOWN: [&str; 9] = [
         "sheet_needs_mapping",
+        // The entity or workplace label above the header has nothing beside it.
+        "file_company_missing",
+        "file_workplace_missing",
         "rrn_unavailable",
         "rrn_invalid",
         // W12: non-blocking notes of the parse.

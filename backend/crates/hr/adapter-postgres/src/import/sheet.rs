@@ -237,6 +237,15 @@ pub fn sheet_rows(
         row,
         cell,
     };
+    let place = crate::import::sheet_place::SheetPlace::read(
+        sheet,
+        header_row,
+        (
+            targets.column("company").is_some(),
+            targets.column("workplace").is_some(),
+        ),
+        &mut out.notes,
+    );
     let mut unavailable = false;
     for row in sheet
         .rows
@@ -272,12 +281,13 @@ pub fn sheet_rows(
                 }
             }
         }
-        let cells: BTreeMap<&str, String> = plans
+        let mut cells: BTreeMap<&str, String> = plans
             .iter()
             .filter_map(|p| Some((p.target?, p.column)))
             .filter(|(_, c)| row.get(*c).is_some())
             .map(|(t, c)| (t, cell_ref(c, row.index)))
             .collect();
+        place.cells(&mut cells);
         let extracted = extract_row_identity(
             ctx,
             &sheet.name,
@@ -307,17 +317,21 @@ pub fn sheet_rows(
         // column or nothing; never the sheet's name. The apply derives the
         // person's legal entity from the workplace the plan places them at
         // (`company`), else "legal entity undetermined".
-        let mapped_company = targets.text(row, "company");
-        let company_source = if mapped_company.is_some() {
-            "mapped_column"
-        } else {
-            "none"
+        // A sheet that labels its legal entity above the header gives it to every row.
+        let (company, company_source) = match (targets.text(row, "company"), &place.company) {
+            (Some(text), _) => (text, "mapped_column"),
+            (None, Some((text, _))) => (text.clone(), "file_label"),
+            (None, None) => (String::new(), "none"),
         };
         out.rows.push(ParsedEmployeeImportRow {
-            company: mapped_company.unwrap_or_default(),
-            canonical: name
-                .as_ref()
-                .map(|_| canonical(row, &targets, extracted, two_digit_year_base)),
+            company,
+            canonical: name.as_ref().map(|_| {
+                let mut fields = canonical(row, &targets, extracted, two_digit_year_base);
+                if let Some((text, _)) = &place.workplace {
+                    fields.workplace = Some(text.clone());
+                }
+                fields
+            }),
             row_status: if name.is_some() { ImportRowStatus::Candidate } else { ImportRowStatus::Preserved },
             name,
             source_filename: ctx.filename.to_owned(),
@@ -334,6 +348,7 @@ pub fn sheet_rows(
                 "header_normalization": "trim_remove_whitespace_for_storage_schema_catalog_for_matching",
                 "mapping_source": source,
                 "company_source": company_source,
+                "place_source": place.any().then_some("file"),
                 "company_column": targets.0.iter().find(|c| c.target == Some("company")).map(|c| c.label.as_str()),
                 "dropped_restricted_columns": dropped,
                 "cells": cells,

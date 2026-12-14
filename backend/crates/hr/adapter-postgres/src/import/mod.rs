@@ -36,9 +36,11 @@ mod identities_record;
 pub mod memory;
 pub mod phones;
 pub mod review;
+mod review_place;
 pub mod settle_setup;
 pub mod sheet;
 mod sheet_identity;
+mod sheet_place;
 pub mod workbook;
 
 // --- lane: BE-EMP-UI ---

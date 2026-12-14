@@ -215,6 +215,14 @@ pub async fn review_of(
     for (name, id) in open_workplaces(tx.as_mut(), org).await.map_err(coded)? {
         workplaces.entry(name).or_default().push(id);
     }
+    super::review_place::place_review(
+        &mut queue,
+        (rows, plans),
+        decisions,
+        &confirmed,
+        &workplaces,
+        &cell,
+    );
     with_candidates(&mut queue, &units, &workplaces);
     Ok(queue)
 }
