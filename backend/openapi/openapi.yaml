@@ -11536,7 +11536,7 @@ paths:
                     scheduled_days_per_week, weekly_paid_minutes) is recorded all together, with weekly_minutes,
                     or not at all (422 contract_schedule_incomplete). It must fit its week, daily_minutes at most
                     weekly_minutes at most daily_minutes times scheduled_days_per_week, and weekly_paid_minutes at
-                    most daily_minutes (422 contract_schedule_invalid). A correction that omits all three keeps
+                    most weekly_minutes (422 contract_schedule_invalid). A correction that omits all three keeps
                     the corrected row's working day. The settlement derives the ordinary daily wage from it.
                 scheduled_days_per_week:
                   type: [integer, 'null']
@@ -11547,7 +11547,8 @@ paths:
                   type: [integer, 'null']
                   minimum: 0
                   maximum: 10080
-                  description: Paid weekly holiday minutes (the paid day off a week), 0 when none.
+                  description: Paid minutes off work a week (the paid weekly holiday and any other paid day off),
+                    0 when none.
                 supersedes_id:
                   oneOf:
                   - $ref: '#/components/schemas/Uuid'

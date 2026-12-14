@@ -168,11 +168,12 @@ pub fn validate_terms(terms: &ContractTerms) -> Result<(), KernelError> {
         terms.daily_minutes,
         terms.scheduled_days_per_week,
         terms.weekly_paid_minutes,
-    ) && !(daily <= weekly && weekly <= daily * days && paid <= daily)
+    ) && !(daily <= weekly && weekly <= daily * days && paid <= weekly)
     {
-        // The paid weekly holiday is one working day at most, so a total paid week typed into it is caught.
+        // Paid time outside work (the weekly holiday, a paid Saturday) never exceeds the working week, so a
+        // total paid week typed into it is caught.
         return Err(KernelError::validation(
-            "weekly minutes must be from one day to the scheduled days at the daily minutes, and weekly paid minutes at most one day",
+            "weekly minutes must be from one day to the scheduled days at the daily minutes, and weekly paid minutes at most the weekly minutes",
         )
         .with_code("contract_schedule_invalid"));
     }
@@ -307,9 +308,11 @@ mod tests {
             weekly_paid_minutes: Some(paid),
             ..terms(ContractKind::OpenEnded, None)
         };
-        // Five 8-hour days with an 8-hour paid weekly holiday; four 8-hour days; 6-hour days.
+        // Five 8-hour days with an 8-hour paid weekly holiday, and with a paid Saturday as well (243 hours);
+        // four 8-hour days; 6-hour days.
         for (weekly, day) in [
             (2400, (480, 5, 480)),
+            (2400, (480, 5, 960)),
             (1920, (480, 4, 480)),
             (1800, (360, 5, 0)),
         ] {
@@ -331,7 +334,7 @@ mod tests {
             // The week holds more than its days at the daily length, or less than one day.
             (2400, (300, 5, 300)),
             (300, (480, 1, 0)),
-            // The paid weekly holiday is at most one working day.
+            // Paid time outside work is at most the working week: a total paid week typed in is refused.
             (2400, (480, 5, 2880)),
         ] {
             assert_eq!(
