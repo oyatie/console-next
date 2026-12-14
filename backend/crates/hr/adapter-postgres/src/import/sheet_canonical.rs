@@ -67,6 +67,7 @@ pub(super) fn canonical(
         workplace: text("workplace"),
         worksite_name: text("worksite_name"),
         worksite_address: text("worksite_address"),
+        crew: text("crew"),
         hire_date: date("hire_date"),
         employment_status: if exit_date.is_some() {
             "EXITED"

@@ -53,6 +53,7 @@ export const enImport = {
   "import.target.position": "Position",
   "import.target.workplace": "Statutory workplace",
   "import.target.worksite_name": "Work site",
+  "import.target.crew": "Crew",
   "import.target.worksite_address": "Work site address",
   "import.target.hire_date": "Hire date",
   "import.target.exit_date": "Exit date",

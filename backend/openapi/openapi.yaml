@@ -10371,6 +10371,91 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/import/{run_id}/crews:
+    get:
+      tags:
+        - employees
+      operationId: previewEmployeeImportCrews
+      summary: What confirming an applied import's crews would make, join and hold
+      description: >-
+        Reads the crew column of the run's applied rows. Each person would join the crew of that name at the workplace
+        they are placed at today, made there when it has none; one already in it is left as is, one in another crew
+        today or later is held. Nothing is written. Requires employee_directory_manage org-wide and the attendance crew
+        grant over every workplace named.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeImportCrews'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: import_not_applied or apply_in_progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      tags:
+        - employees
+      operationId: assignEmployeeImportCrews
+      summary: Make and join the crews an applied import names
+      description: >-
+        The confirmed preview, as one transaction: crews the workplace lacks are made, people join from today, people
+        already in the crew are left as they are, and people in another crew (today or later) are held. No schedule or
+        pattern is made and no membership is ended. Every crew's workplace must be in the caller's attendance crew
+        scope, else 403 and nothing is written. Audited data_import.crews with the attendance crew events. A replay of
+        the same Idempotency-Key answers what the first call did; a key used for another run is 409.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 200
+      responses:
+        '200':
+          description: What was made, joined and held (a replay answers the first call's result).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeImportCrews'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: import_not_applied, apply_in_progress, or the Idempotency-Key was used for another run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/employees/import/{run_id}/dry-run:
     post:
       tags:
@@ -48762,6 +48847,65 @@ components:
         skipped:
           type: integer
           minimum: 0
+    EmployeeImportCrew:
+      type: object
+      required: [workplace_id, workplace_name, name, created, joined, unchanged, held]
+      properties:
+        workplace_id:
+          $ref: '#/components/schemas/Uuid'
+        workplace_name:
+          type: string
+        name:
+          type: string
+          description: The crew's name as the file writes it (matched in the workplace ignoring case and outer spaces).
+        crew_id:
+          description: Absent in a preview of a crew still to make.
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        created:
+          type: boolean
+          description: Made by the command (in a preview, to be made).
+        joined:
+          type: integer
+          description: People who joined (in a preview, who would join) from today.
+        unchanged:
+          type: integer
+          description: People already in this crew today, left as they are.
+        held:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrewPerson'
+    EmployeeImportCrewPerson:
+      type: object
+      required: [employee_id, name, reason]
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        reason:
+          type: string
+          description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
+            characters) or crew_unplaced (not placed at a workplace today).
+    EmployeeImportCrews:
+      type: object
+      required: [run_id, applied, crews, held]
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        applied:
+          type: boolean
+          description: False for the preview (nothing written).
+        crews:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrew'
+        held:
+          type: array
+          description: People with a crew in the file who are not placed at a workplace today.
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrewPerson'
     EmployeeImportDecisions:
       type: object
       additionalProperties: false

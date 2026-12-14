@@ -1,0 +1,46 @@
+tags:
+  - employees
+operationId: assignEmployeeImportCrews
+summary: Make and join the crews an applied import names
+description: >-
+  The confirmed preview, as one transaction: crews the workplace lacks are made, people join from today, people
+  already in the crew are left as they are, and people in another crew (today or later) are held. No schedule or
+  pattern is made and no membership is ended. Every crew's workplace must be in the caller's attendance crew
+  scope, else 403 and nothing is written. Audited data_import.crews with the attendance crew events. A replay of
+  the same Idempotency-Key answers what the first call did; a key used for another run is 409.
+security:
+- bearerAuth: []
+parameters:
+- name: run_id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: Idempotency-Key
+  in: header
+  required: true
+  schema:
+    type: string
+    minLength: 16
+    maxLength: 200
+responses:
+  '200':
+    description: What was made, joined and held (a replay answers the first call's result).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeImportCrews'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: import_not_applied, apply_in_progress, or the Idempotency-Key was used for another run.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    $ref: '#/components/responses/ValidationError'

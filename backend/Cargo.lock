@@ -2065,6 +2065,8 @@ name = "console-hr-adapter-postgres"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "console-attendance-adapter-postgres",
+ "console-attendance-application",
  "console-compliance-adapter-postgres",
  "console-compliance-domain",
  "console-entity-adapter-postgres",

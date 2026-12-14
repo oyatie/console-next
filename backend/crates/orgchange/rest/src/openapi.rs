@@ -437,6 +437,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/import/{run_id}/crews",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__import__run_id__crews.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__import__run_id__crews.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/employees/import/{run_id}/signoff",
         operations: &[Operation {
             method: "post",
@@ -1621,6 +1638,18 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeImportCompanySummary",
         body: include_str!("../openapi/schemas/EmployeeImportCompanySummary.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportCrew",
+        body: include_str!("../openapi/schemas/EmployeeImportCrew.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportCrewPerson",
+        body: include_str!("../openapi/schemas/EmployeeImportCrewPerson.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportCrews",
+        body: include_str!("../openapi/schemas/EmployeeImportCrews.yaml"),
     },
     NamedYaml {
         name: "EmployeeImportDecisions",

@@ -1,0 +1,36 @@
+tags:
+  - employees
+operationId: previewEmployeeImportCrews
+summary: What confirming an applied import's crews would make, join and hold
+description: >-
+  Reads the crew column of the run's applied rows. Each person would join the crew of that name at the workplace
+  they are placed at today, made there when it has none; one already in it is left as is, one in another crew
+  today or later is held. Nothing is written. Requires employee_directory_manage org-wide and the attendance crew
+  grant over every workplace named.
+security:
+- bearerAuth: []
+parameters:
+- name: run_id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '200':
+    description: The preview.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeImportCrews'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: import_not_applied or apply_in_progress.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

@@ -29,7 +29,7 @@ mod self_service;
 mod week52;
 // --- lane: ATT-BUILD ---
 mod keys;
-mod schedule;
+pub mod schedule;
 use keys::{event, fingerprint, idempotency_lock};
 mod records;
 mod resolve_exception;

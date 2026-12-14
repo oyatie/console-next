@@ -1,0 +1,28 @@
+type: object
+required: [workplace_id, workplace_name, name, created, joined, unchanged, held]
+properties:
+  workplace_id:
+    $ref: '#/components/schemas/Uuid'
+  workplace_name:
+    type: string
+  name:
+    type: string
+    description: The crew's name as the file writes it (matched in the workplace ignoring case and outer spaces).
+  crew_id:
+    description: Absent in a preview of a crew still to make.
+    oneOf:
+    - $ref: '#/components/schemas/Uuid'
+    - type: 'null'
+  created:
+    type: boolean
+    description: Made by the command (in a preview, to be made).
+  joined:
+    type: integer
+    description: People who joined (in a preview, who would join) from today.
+  unchanged:
+    type: integer
+    description: People already in this crew today, left as they are.
+  held:
+    type: array
+    items:
+      $ref: '#/components/schemas/EmployeeImportCrewPerson'

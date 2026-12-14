@@ -61,6 +61,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.target.position": "직위",
   "import.target.workplace": "사업장",
   "import.target.worksite_name": "근무지",
+  "import.target.crew": "근무조",
   "import.target.worksite_address": "근무지 주소",
   "import.target.hire_date": "입사일",
   "import.target.exit_date": "퇴직일",

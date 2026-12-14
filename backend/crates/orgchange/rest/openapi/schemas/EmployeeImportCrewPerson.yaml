@@ -1,0 +1,11 @@
+type: object
+required: [employee_id, name, reason]
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  name:
+    type: string
+  reason:
+    type: string
+    description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
+      characters) or crew_unplaced (not placed at a workplace today).

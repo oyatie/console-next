@@ -1,0 +1,228 @@
+//! The crews an applied import names (its crew column), as a command of its
+//! own after the people are placed: read first (what would be made, joined
+//! and held), then confirmed. Each person joins the crew of that name at the
+//! workplace they are placed at today; one already in it is left as is, one
+//! in another crew is held. No schedule is made, no membership ended, and a
+//! rollback of the import leaves the crews as they are. A replay of the same
+//! key answers what the first call did.
+
+use console_attendance_adapter_postgres::ScheduleStoreError;
+use console_attendance_adapter_postgres::schedule::import_crews::{
+    ImportCrewPlan, join_import_crews,
+};
+use console_attendance_application::CallerScope;
+use console_kernel_core::{
+    AuditAction, AuditEvent, BranchId, BranchScope, KernelError, TraceContext,
+};
+use console_platform_authz::{Action, Feature, Principal, authorize, authorize_org_wide};
+use console_platform_db::idempotency::{
+    IdempotencyClaim, claim_idempotency_key, complete_idempotency_key,
+};
+use console_platform_db::with_audits;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::Row;
+use uuid::Uuid;
+
+use super::reconcile::{applied_run, plan_cte};
+use crate::authz::authorize_hr_org_wide;
+use crate::{HrError, HrService};
+
+const OPERATION: &str = "employee_import.crews";
+
+/// A person the command could not put in their crew, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportCrewPerson {
+    pub employee_id: Uuid,
+    pub name: String,
+    /// `crew_membership_overlap`: in another crew today or later;
+    /// `crew_name_invalid`: the name is over 40 characters;
+    /// `crew_unplaced`: not placed at a workplace today.
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportCrew {
+    pub workplace_id: Uuid,
+    pub workplace_name: String,
+    pub name: String,
+    /// Absent in a preview of a crew still to make.
+    pub crew_id: Option<Uuid>,
+    /// Made by the command (a preview: to make).
+    pub created: bool,
+    pub joined: usize,
+    pub unchanged: usize,
+    pub held: Vec<ImportCrewPerson>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportCrews {
+    pub run_id: Uuid,
+    /// False: a preview, nothing written.
+    pub applied: bool,
+    pub crews: Vec<ImportCrew>,
+    pub held: Vec<ImportCrewPerson>,
+}
+
+/// The caller's crew scope: the grant the attendance crew commands take
+/// (`attendance_exception_manage`), org-wide or on its branches only.
+fn crew_scope(p: &Principal) -> Result<CallerScope, HrError> {
+    let feature = Feature::AttendanceExceptionManage;
+    let (org_id, user_id) = (*p.org_id.as_uuid(), *p.user_id.as_uuid());
+    if authorize_org_wide(p, Action::new(feature)).is_ok() {
+        return Ok(CallerScope {
+            org_id,
+            user_id,
+            branch_ids: vec![],
+            org_wide: true,
+        });
+    }
+    let branch_ids: Vec<Uuid> = match &p.branch_scope {
+        BranchScope::Branches(set) => set
+            .iter()
+            .filter(|b| authorize(p, Action::new(feature), **b).is_ok())
+            .map(|b: &BranchId| *b.as_uuid())
+            .collect(),
+        BranchScope::All => vec![],
+    };
+    if branch_ids.is_empty() {
+        return Err(HrError::from_kernel(KernelError::forbidden(
+            "crew assignment is not granted",
+        )));
+    }
+    Ok(CallerScope {
+        org_id,
+        user_id,
+        branch_ids,
+        org_wide: false,
+    })
+}
+
+fn crew_error(e: ScheduleStoreError) -> HrError {
+    match e {
+        ScheduleStoreError::Forbidden => HrError::from_kernel(KernelError::forbidden(
+            "a crew of this import is at a workplace outside your crew scope",
+        )),
+        ScheduleStoreError::Sql(e) => e.into(),
+        ScheduleStoreError::Database(e) => e.into(),
+        other => HrError::internal(format!("import crews: {other}")),
+    }
+}
+
+impl HrService {
+    /// The crews of an applied run: a preview with no `key`, else the command.
+    pub async fn import_crews(
+        &self,
+        principal: Principal,
+        run_id: Uuid,
+        key: Option<String>,
+    ) -> Result<ImportCrews, HrError> {
+        authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
+        let scope = crew_scope(&principal)?;
+        let org = *principal.org_id.as_uuid();
+        let (actor, principal_org) = (principal.user_id, principal.org_id);
+        with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
+            Box::pin(async move {
+                let write = key.is_some();
+                applied_run(tx, org, run_id, write).await?;
+                if let Some(key) = &key {
+                    match claim_idempotency_key(tx, OPERATION, key, &json!({ "run_id": run_id })).await? {
+                        IdempotencyClaim::Replay(value) => {
+                            let done = serde_json::from_value(value)
+                                .map_err(|_| HrError::internal("import crews replay"))?;
+                            return Ok((done, vec![]));
+                        }
+                        IdempotencyClaim::Mismatch => return Err(crate::idempotency::idempotency_key_reused()),
+                        IdempotencyClaim::Fresh => {}
+                    }
+                }
+                let named = sqlx::query(concat!(
+                    plan_cte!(),
+                    "SELECT p.employee_id, p.name, btrim(r.canonical_row->'canonical'->>'crew') AS crew \
+                     FROM plan p JOIN data_import_rows r \
+                       ON r.org_id = $1 AND r.run_id = $2 AND r.source_key = p.source_key \
+                     WHERE p.employee_id IS NOT NULL AND p.outcome IN ('insert', 'update', 'unchanged') \
+                       AND COALESCE(btrim(r.canonical_row->'canonical'->>'crew'), '') <> '' \
+                     ORDER BY p.sheet, p.row_no"
+                ))
+                .bind(org)
+                .bind(run_id)
+                .fetch_all(tx.as_mut())
+                .await?
+                .into_iter()
+                .map(|row| Ok((row.try_get::<Uuid, _>(0)?, row.try_get::<String, _>(1)?, row.try_get::<String, _>(2)?)))
+                .collect::<Result<Vec<_>, sqlx::Error>>()?;
+                let members: Vec<(Uuid, String)> = named.iter().map(|(id, _, crew)| (*id, crew.clone())).collect();
+                let seed = format!("{run_id}:{}", key.as_deref().unwrap_or_default());
+                let (plan, mut events) = join_import_crews(tx, &scope, &seed, &members, write)
+                    .await
+                    .map_err(crew_error)?;
+                let done = answer(run_id, write, &plan, &named);
+                if let Some(key) = &key {
+                    let joined: usize = done.crews.iter().map(|c| c.joined).sum();
+                    let held = done.held.len() + done.crews.iter().map(|c| c.held.len()).sum::<usize>();
+                    events.push(AuditEvent::new(
+                        Some(actor),
+                        AuditAction::new("data_import.crews").map_err(HrError::from_kernel)?,
+                        "data_import_run",
+                        run_id.to_string(),
+                        TraceContext::generate(),
+                        time::OffsetDateTime::now_utc(),
+                    )
+                    .with_source(console_kernel_core::AuditSource::Import)
+                    .with_org(principal_org)
+                    .with_snapshots(None, Some(json!({ "run_id": run_id, "crews": done.crews.len(),
+                        "created": done.crews.iter().filter(|c| c.created).count(), "joined": joined, "held": held }))));
+                    let value = serde_json::to_value(&done).map_err(|_| HrError::internal("import crews answer"))?;
+                    complete_idempotency_key(tx, OPERATION, key, &value).await?;
+                }
+                Ok((done, events))
+            })
+        })
+        .await
+    }
+}
+
+fn answer(
+    run_id: Uuid,
+    applied: bool,
+    plan: &ImportCrewPlan,
+    named: &[(Uuid, String, String)],
+) -> ImportCrews {
+    let person = |id: Uuid, reason: &str| ImportCrewPerson {
+        employee_id: id,
+        name: named
+            .iter()
+            .find(|(e, ..)| *e == id)
+            .map(|(_, n, _)| n.clone())
+            .unwrap_or_default(),
+        reason: reason.to_owned(),
+    };
+    ImportCrews {
+        run_id,
+        applied,
+        crews: plan
+            .crews
+            .iter()
+            .map(|c| ImportCrew {
+                workplace_id: c.workplace_id,
+                workplace_name: c.workplace_name.clone(),
+                name: c.name.clone(),
+                crew_id: c.crew_id,
+                created: c.created,
+                joined: c.joined.len(),
+                unchanged: c.unchanged.len(),
+                held: c
+                    .held
+                    .iter()
+                    .map(|(id, reason)| person(*id, reason))
+                    .collect(),
+            })
+            .collect(),
+        held: plan
+            .unplaced
+            .iter()
+            .map(|id| person(*id, "crew_unplaced"))
+            .collect(),
+    }
+}

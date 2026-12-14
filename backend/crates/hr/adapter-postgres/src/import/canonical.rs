@@ -61,6 +61,7 @@ pub fn canonical_employee_fields_for_import(
         workplace: raw_text_for_import_target(raw_row, columns, "workplace"),
         worksite_name: raw_text_for_import_target(raw_row, columns, "worksite_name"),
         worksite_address: raw_text_for_import_target(raw_row, columns, "worksite_address"),
+        crew: raw_text_for_import_target(raw_row, columns, "crew"),
         hire_date: raw_text_for_import_target(raw_row, columns, "hire_date"),
         exit_date: exit_date.clone(),
         birth_date: raw_text_for_import_target(raw_row, columns, "birth_date"),

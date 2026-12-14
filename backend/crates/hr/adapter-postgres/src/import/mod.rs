@@ -45,6 +45,7 @@ mod sheet_place;
 pub mod workbook;
 
 // --- lane: BE-EMP-UI ---
+pub mod crews;
 pub mod reconcile;
 mod reconcile_company;
 pub mod reconcile_rows;
