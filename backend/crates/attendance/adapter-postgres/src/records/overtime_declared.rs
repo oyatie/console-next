@@ -108,7 +108,10 @@ where
         Err(Error::Forbidden) => return Ok(vec![]),
         access => access?,
     };
-    let days: Vec<_> = days.iter().copied().filter(|(e, _)| *e != actor).collect();
+    // A batch may carry several cells for one day: the day is approved once.
+    let mut days: Vec<_> = days.iter().copied().filter(|(e, _)| *e != actor).collect();
+    days.sort_unstable();
+    days.dedup();
     let (Some(first), Some(last)) = (
         days.iter().map(|d| d.1).min(),
         days.iter().map(|d| d.1).max(),

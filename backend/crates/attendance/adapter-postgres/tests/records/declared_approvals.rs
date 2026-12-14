@@ -261,4 +261,17 @@ async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_a
         approved(&w, 0).await,
         vec![(TUE, 120), (TUE, 180), (WED, 60)]
     );
+    // Two cells for one day in a batch approve the day once.
+    w.store
+        .save_entries_approving(
+            &w.hr(),
+            &key(),
+            save(vec![cell(&w, 0, THU, "8h+1"), cell(&w, 0, THU, "8h+2")]),
+            allow,
+        )
+        .await
+        .unwrap();
+    assert_eq!(day(&w, 0, THU).await.0, 0);
+    let thu = approved(&w, 0).await;
+    assert_eq!(thu.iter().filter(|(d, _)| *d == THU).count(), 1);
 }
