@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
-import { i18n, loadCatalog } from "@console/i18n";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { fmtDate } from "@console/i18n/format";
 import { SettlementFigures } from "./exit-facts";
@@ -174,7 +174,8 @@ test("an ordinary daily wage that assumed the standard week says so; one from th
   p.statutory_basis = { severance_eligibility: { outcome: "ELIGIBLE" } };
   p.average_daily_wage_milliwon = 100_000_000; p.ordinary_daily_wage_won = 114_832;
   p.daily_wage_basis = "STANDARD_WEEK_ASSUMED";
-  expect(renderToStaticMarkup(<SettlementFigures pkg={p} />)).toContain("계약에 근무 일정이 기록되지 않아 주 40시간 근무를 가정한 일급입니다");
+  const note = t("exit.settlement.standardWeekAssumed");
+  expect(renderToStaticMarkup(<SettlementFigures pkg={p} />)).toContain(note);
   p.daily_wage_basis = "CONTRACT";
-  expect(renderToStaticMarkup(<SettlementFigures pkg={p} />)).not.toContain("주 40시간");
+  expect(renderToStaticMarkup(<SettlementFigures pkg={p} />)).not.toContain(note);
 });
