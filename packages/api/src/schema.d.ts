@@ -8356,7 +8356,7 @@ export interface paths {
         put?: never;
         /**
          * Draft or submit employee exit approval documents
-         * @description Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then). 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
+         * @description Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then). Without settlement_input, the computed settlement is filed as it stands only while what it was computed from is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
          */
         post: operations["draftEmployeeExitApproval"];
         delete?: never;
@@ -29044,14 +29044,17 @@ export interface components {
                 hourly_floor_won: number;
                 /** Format: int64 */
                 monthly_209h_floor_won: number;
-                /** @description The monthly standard hours the check divides the wage by. */
+                /** @description The monthly standard hours as shown, in whole hours rounded half up. The check divides the wage by the exact hours, so effective_hourly_won can differ from the wage divided by this figure. */
                 monthly_standard_hours: number | null;
                 /**
-                 * @description Where monthly_standard_hours comes from. CONTRACT_WORKING_DAY when the employment contract in force on the period end records its working day (weekly, daily, days a week and paid hours off, rounded half up to whole hours); otherwise CONTRACT_WAGE, the contract wage's stored hours, which the response's contract still carries as recorded.
+                 * @description Where monthly_standard_hours comes from. CONTRACT_WORKING_DAY when the employment contract in force on the period end records its working day (weekly, daily, days a week and paid hours off); otherwise CONTRACT_WAGE, the contract wage's stored hours, which the response's contract still carries as recorded.
                  * @enum {string}
                  */
                 monthly_standard_hours_source?: "CONTRACT_WORKING_DAY" | "CONTRACT_WAGE";
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description The wage divided by the exact monthly standard hours, rounded down.
+                 */
                 effective_hourly_won: number | null;
                 /** @description Null means NOT COMPARABLE — which is not a pass. */
                 passes: boolean | null;
