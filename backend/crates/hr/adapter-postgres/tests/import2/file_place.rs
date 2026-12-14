@@ -210,6 +210,33 @@ async fn the_file_waits_for_its_entity_and_the_same_run_continues_once_it_is_set
     assert_eq!(place("Blair Hart"), (Some(site), None));
     assert_eq!(place("Casey Moore"), (Some(site), None));
 
+    // Brought in without a department instead: no longer one to create, still at the workplace.
+    let mut without = decisions.clone();
+    without
+        .unit_map
+        .insert(to_create.resolution.as_ref().unwrap().key.clone(), None);
+    let unplaced = i.dry_run(run, without).await;
+    assert_eq!(unplaced.review.blocking, 0, "{:?}", unplaced.review.items);
+    assert!(
+        unplaced
+            .review
+            .items
+            .iter()
+            .all(|i| i.reason != "unit_to_create")
+    );
+    let casey = unplaced
+        .rows
+        .iter()
+        .find(|r| r.name == "Casey Moore")
+        .unwrap()
+        .new_person
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        (casey.workplace_id, casey.org_unit_id, casey.unplaced_reason),
+        (Some(site), None, Some("unit_left_unplaced"))
+    );
+
     // The person confirms the list and the department is created; the next check places them.
     let new_team = department(&i, &store, NEW_TEAM, site).await;
     let ready = i.dry_run(run, decisions).await;
