@@ -3,6 +3,8 @@ use super::*;
 
 #[path = "short_tenure/inputs_race.rs"]
 mod inputs_race;
+#[path = "short_tenure/lock_order.rs"]
+mod lock_order;
 #[path = "short_tenure/ordinary_day.rs"]
 mod ordinary_day;
 #[path = "short_tenure/rules.rs"]

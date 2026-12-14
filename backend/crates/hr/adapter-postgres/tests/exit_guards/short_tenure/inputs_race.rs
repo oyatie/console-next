@@ -5,7 +5,7 @@ use super::ordinary_day::draft;
 use super::*;
 
 /// Whether some session of this test's database is waiting on a lock, polled for up to five seconds.
-async fn a_session_waits_on_a_lock(pool: &PgPool) -> bool {
+pub(super) async fn a_session_waits_on_a_lock(pool: &PgPool) -> bool {
     for _ in 0..250 {
         let waiting: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \

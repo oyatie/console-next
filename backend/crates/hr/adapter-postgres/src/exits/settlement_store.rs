@@ -26,9 +26,9 @@ pub async fn upsert_exit_settlement_package(
     case_id: Uuid,
     settlement_input: Option<ExitSettlementInput>,
 ) -> Result<Uuid, HrError> {
-    let context = load_exit_case_context(tx, org_uuid, case_id, false).await?;
-    // The contract writer's lock: the terms and the fingerprint below read the same contract.
-    crate::contract::require_employee(tx, org_uuid, context.employee_id, true).await?;
+    // Locks the person (the contract writer's lock), then the case: the terms and the fingerprint below read
+    // the same contract, and the service dates are read under the lock.
+    let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
     let exit = parse_yyyy_mm_dd(&context.effective_exit_date)?;
     let rule = crate::legal_rules::rule(
         tx.as_mut(),

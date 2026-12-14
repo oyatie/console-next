@@ -58,6 +58,8 @@ impl HrService {
 
         let exit_case = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
         Box::pin(async move {
+            // The person (the contract writer's lock), then the case: no contract lands between the check of
+            // what the figures were computed from and the commit.
             let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
             authorize_hr_case(
                 tx, &principal, Feature::ExitSettlementManage, context.branch_id, context.employee_id,
@@ -71,9 +73,6 @@ impl HrService {
                     "exit approval draft requires HQ confirmation first",
                 )));
             }
-            // The contract writer's lock: no contract lands between the check of what the figures were
-            // computed from and the commit.
-            crate::contract::require_employee(tx, org_uuid, context.employee_id, true).await?;
 
             // A filed settlement means the employee has left: submit waits for
             // the exit to take effect (a SCHEDULED exit stays withdrawable by
