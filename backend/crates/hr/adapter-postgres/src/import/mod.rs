@@ -39,6 +39,7 @@ pub mod review;
 mod review_place;
 pub mod settle_setup;
 pub mod sheet;
+mod sheet_canonical;
 mod sheet_identity;
 mod sheet_place;
 pub mod workbook;

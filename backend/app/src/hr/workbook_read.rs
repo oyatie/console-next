@@ -151,5 +151,9 @@ pub async fn read_workbook_blocking(
 mod tests;
 
 #[cfg(test)]
+#[path = "workbook_hidden_tests.rs"]
+mod hidden_tests;
+
+#[cfg(test)]
 #[path = "import_form_tests.rs"]
 mod form_tests;

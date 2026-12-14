@@ -6,9 +6,7 @@
 
 use console_entity_adapter_postgres::PgEntityStore;
 use console_entity_application::Actor;
-use console_hr_adapter_postgres::import::types::{
-    EmployeeImportApplyRequest, EmployeeImportDryRunSummary,
-};
+use console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::grid::GridSheet;
 use console_hr_domain::import::plan::Decisions;
@@ -20,14 +18,14 @@ use crate::harness::{Importer, grid, importer};
 use crate::entity_fixture;
 
 /// A corporation's name is written in Hangul, or the entity is not offered as an employer.
-const ENTITY: &str = entity_fixture::ENTITY_NAME;
-const SITE: &str = "Synthetic Site";
+pub(crate) const ENTITY: &str = entity_fixture::ENTITY_NAME;
+pub(crate) const SITE: &str = "Synthetic Site";
 const TEAM: &str = "Synthetic Team";
 const NEW_TEAM: &str = "Synthetic New Team";
 
 /// The label block, a header on the fourth row, and three people: one in a
 /// department the workplace has, one with none, one in a department to create.
-fn roster(entity: &str, site: &str) -> GridSheet {
+pub(crate) fn roster(entity: &str, site: &str) -> GridSheet {
     let mut cells = vec![(0, 0, "Company name"), (1, 0, "Workplace")];
     if !entity.is_empty() {
         cells.push((0, 3, entity));
@@ -62,7 +60,7 @@ fn actor(i: &Importer) -> Actor {
 }
 
 /// The entity, certified, with one workplace named `site`; `(workplace, store)`.
-async fn set_up(i: &Importer, site: &str) -> (Uuid, PgEntityStore) {
+pub(crate) async fn set_up(i: &Importer, site: &str) -> (Uuid, PgEntityStore) {
     let actor = actor(i);
     let store = PgEntityStore::new(i.f.rt.clone());
     let cmd = || entity_fixture::cmd(&actor);
@@ -264,133 +262,5 @@ async fn the_file_waits_for_its_entity_and_the_same_run_continues_once_it_is_set
         i.count("SELECT count(*) FROM employment_assignments WHERE org_id = $1 AND superseded_at IS NULL")
             .await,
         3
-    );
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_blank_or_unknown_workplace_holds_the_file_with_its_cell(pool: PgPool) {
-    let i = importer(pool).await;
-    let blank = i
-        .preview(
-            "blank.xlsx",
-            &[roster(ENTITY, "")],
-            &WorkbookMappingRequest::default(),
-        )
-        .await
-        .unwrap()
-        .run_id;
-    let held = i.dry_run(blank, Decisions::default()).await;
-    let missing = held
-        .review
-        .items
-        .iter()
-        .find(|i| i.reason == "file_workplace_missing")
-        .unwrap();
-    assert_eq!(
-        (missing.blocking, missing.row, missing.cell.as_deref()),
-        (true, None, Some("A2"))
-    );
-
-    set_up(&i, "Another Site").await;
-    let run = i
-        .preview(
-            "labelled.xlsx",
-            &[roster(ENTITY, SITE)],
-            &WorkbookMappingRequest::default(),
-        )
-        .await
-        .unwrap()
-        .run_id;
-    let asked = i.dry_run(run, Decisions::default()).await;
-    let company = asked
-        .review
-        .items
-        .iter()
-        .find(|i| i.reason == "company_unconfirmed")
-        .unwrap_or_else(|| panic!("{:?}", asked.review.items));
-    let mut decisions = Decisions::default();
-    decisions.company_map.insert(
-        company.resolution.as_ref().unwrap().key.clone(),
-        Some(company.candidates[0].id),
-    );
-    let held = i.dry_run(run, decisions).await;
-    let unknown = held
-        .review
-        .items
-        .iter()
-        .find(|i| i.reason == "file_workplace_unknown")
-        .unwrap();
-    assert_eq!(
-        (
-            unknown.blocking,
-            unknown.row,
-            unknown.cell.as_deref(),
-            unknown.value.as_deref()
-        ),
-        (true, None, Some("D2"), Some(SITE))
-    );
-    assert_eq!(
-        i.apply(run, &held.dry_run_digest).await.unwrap_err().code,
-        "import_unresolved"
-    );
-}
-
-/// One or two bad rows are held for remediation and the rest of the file applies.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn bad_rows_are_held_and_the_rest_apply(pool: PgPool) {
-    let i = importer(pool).await;
-    let sheet = grid(
-        "Roster",
-        &[
-            (0, 0, "Employee Name"),
-            (0, 1, "Hire Date"),
-            (1, 0, "Avery Stone"),
-            (1, 1, "2024-03-04"),
-            (2, 0, "Blair Hart"),
-            (2, 1, "not a date"),
-            (3, 0, "Casey Moore"),
-            (3, 1, "2022-05-06"),
-            (4, 0, "Drew Lane"),
-            (4, 1, "2021-13-40"),
-        ],
-    );
-    let run = i
-        .preview("rows.xlsx", &[sheet], &WorkbookMappingRequest::default())
-        .await
-        .unwrap()
-        .run_id;
-    let plan = i.dry_run(run, Decisions::default()).await;
-    let outcomes: Vec<_> = plan
-        .rows
-        .iter()
-        .map(|r| (r.name.as_str(), r.outcome, r.refusal_field))
-        .collect();
-    assert_eq!(
-        outcomes,
-        [
-            ("Avery Stone", "insert", None),
-            ("Blair Hart", "refused", Some("hire_date")),
-            ("Casey Moore", "insert", None),
-            ("Drew Lane", "refused", Some("hire_date")),
-        ]
-    );
-    let report =
-        i.f.hr
-            .apply_import(
-                i.f.principal.clone(),
-                i.store.clone(),
-                run,
-                EmployeeImportApplyRequest {
-                    dry_run_digest: plan.dry_run_digest.clone(),
-                    skip_unresolved: true,
-                },
-            )
-            .await
-            .unwrap();
-    assert_eq!(report.inserted, 2);
-    assert_eq!(
-        i.count("SELECT count(*) FROM employees WHERE org_id = $1")
-            .await,
-        2
     );
 }

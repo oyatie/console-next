@@ -279,13 +279,12 @@ fn check_dimensions_with_entries<'a>(
         }
         Ok(true)
     })?;
-    let mut sheets = 0usize;
     let mut screened = HashMap::<String, Vec<u32>>::new();
     let mut hidden = Vec::new();
     super::dimension::tags(&part("xl/workbook.xml")?, |name, attrs| {
         if name == b"sheet" {
-            sheets += 1;
-            if sheets > caps.max_entries {
+            // One list per sheet so far: this sheet would be the next.
+            if hidden.len() >= caps.max_entries {
                 return Err(codes::TOO_MANY_ENTRIES);
             }
             let mut columns = Vec::new();
