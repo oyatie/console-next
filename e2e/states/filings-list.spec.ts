@@ -69,6 +69,10 @@ async function filingRow(page: Page, insurer: string, kind: string, employee: st
   }
   await row.scrollIntoViewIfNeeded();
   await expect(row).toBeInViewport();
+  // While a scroll settles, the virtual grid stops pointer events on its content; once it settles (about 300 ms on), it
+  // redraws its rows back into page order, and a press that spans the redraw loses its click. Act on the row only once
+  // the content takes pointer events again: no redraw is then left to land under the press.
+  await expect(filings(page).locator(":scope > *").first()).toHaveCSS("pointer-events", "auto");
   return row;
 }
 

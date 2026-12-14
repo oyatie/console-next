@@ -11,6 +11,16 @@ pub async fn calculate_run_in_tx(
     if run.status != "ATTENDANCE_CLOSED" && run.status != "CALCULATED" {
         return Err(invalid_state("calculate", &run.status));
     }
+    // Employee premiums are assessed on the period end and employer premiums on the attribution
+    // month; a run whose two fall in different years would mix two years' rates.
+    if let Some(month) = run.attribution_month.as_deref()
+        && !month.starts_with(&format!("{}-", run.period_end.year()))
+    {
+        return Err(LifecycleError::AssessmentYearSplit {
+            period_end: run.period_end,
+            attribution_month: month.to_owned(),
+        });
+    }
     // The transient state is real: any concurrent reader inside this
     // transaction window sees CALCULATING.
     sqlx::query(
@@ -143,6 +153,12 @@ pub async fn calculate_run_in_tx(
                             })
                         })
                         .collect();
+                    let provisional_rate_codes: Vec<&str> = calc
+                        .lines
+                        .iter()
+                        .filter(|line| line.provisional)
+                        .map(|line| deduction_code_str(line.code))
+                        .collect();
                     insert_line_calculation_in_tx(
                         tx,
                         line_id,
@@ -154,6 +170,7 @@ pub async fn calculate_run_in_tx(
                         &calc.tax_table_version,
                         breakdown,
                         employer,
+                        &provisional_rate_codes,
                     )
                     .await?;
                     calculated += 1;

@@ -80,6 +80,10 @@ pub fn global_table_allowlist() -> &'static [(&'static str, &'static str)] {
             "payroll_statutory_rates",
             "statutory rate citations, identical for every tenant, SELECT-only to console_rt",
         ),
+        (
+            "payroll_statutory_rate_provenance",
+            "insert-only statutory rate provenance and provisional overrides, identical for every tenant, SELECT-only to console_rt",
+        ),
         // BW-30 statutory register: legal numbers, clocks and four-social-insurance loss
         // codes. Same reasoning as payroll_statutory_rates (migration-only,
         // SELECT-only to console_rt, never tenant-overridable).
