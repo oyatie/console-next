@@ -179,7 +179,10 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
     response: new Response(),
   });
   await h.commands[0]!.run(undefined, "preview-key-kept");
-  expect(renderSheet()).toContain(t("attendance.punchImport.declaredKept"));
+  const keptHtml = renderSheet();
+  expect(keptHtml).toContain(t("attendance.punchImport.declaredKept"));
+  expect(keptHtml).toContain(t("attendance.punchImport.keptPunches"));
+  expect(keptHtml).toContain("09:00-18:00");
   postMock.mockResolvedValueOnce({
     data: makeReceipt({ imported_cells: 1, error_count: 0, long_spans: [{ ...longItem, confirmed: true }] }),
     response: new Response(),
