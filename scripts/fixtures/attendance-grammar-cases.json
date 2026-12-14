@@ -312,6 +312,8 @@
     { "raw": "24:00", "expect": "DECLARED 24:00", "off": "refused hours_without_times" },
     { "raw": "8+2", "expect": "DECLARED 08:00+02:00", "off": "refused overtime_typed" },
     { "raw": "8h+2h", "expect": "DECLARED 08:00+02:00", "off": "refused overtime_typed" },
+    { "raw": "30m", "expect": "DECLARED 00:30", "off": "refused entry_unreadable" },
+    { "raw": "45m+15m", "expect": "DECLARED 00:45+00:15", "off": "refused overtime_typed" },
     { "raw": "8h + 2h 연장", "expect": "DECLARED 08:00+02:00", "off": "refused overtime_typed" },
     { "raw": "8h 연장 2h", "expect": "DECLARED 08:00+02:00", "off": "refused entry_unreadable" },
     { "raw": "8h연장2h", "expect": "DECLARED 08:00+02:00", "off": "refused entry_unreadable" },
