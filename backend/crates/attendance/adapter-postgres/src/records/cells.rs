@@ -17,7 +17,7 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::break_prefill::floor_break;
-use super::day::{count, day_read, evaluate_day};
+use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
@@ -116,8 +116,10 @@ pub(crate) async fn judge(
             Some(p) if !closes.open_for(date, branch_of(&u, p)) => {
                 refused(codes::ENTRY_MONTH_CLOSED)
             }
-            Some(_) if now.map(|e| e.id) != cell.base_entry_id => {
-                (Outcome::Conflict(now.cloned()), None)
+            Some(p) if now.map(|e| e.id) != cell.base_entry_id => {
+                let (_, plan) = u.day(p, &u.layers_for(p), date);
+                let current = now.cloned().map(|e| as_shown(plan.kind, e));
+                (Outcome::Conflict(current), None)
             }
             Some(p) => {
                 let threshold = settings.for_entity(p.legal_entity_id)?.long_span_minutes;

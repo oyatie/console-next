@@ -4,6 +4,7 @@
 -- The clock times are stored as entered. A read takes the break out of the middle of the
 -- longest span while the day has no schedule, and drops it once a schedule is assigned to the
 -- day, whose breaks then apply.
+-- No row stores carved times beside a break: this shape is the only one ever written.
 -- Rollback: the column stays. A binary from before this release ignores it and counts the
 -- clock times whole, as it did before this release.
 SET LOCAL lock_timeout = '2s';

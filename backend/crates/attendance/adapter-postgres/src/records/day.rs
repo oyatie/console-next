@@ -115,9 +115,20 @@ pub(crate) fn evaluate_day(
 /// The break a save filled in, while the day still has no schedule: once one is assigned
 /// to the day, its breaks apply and the filled break is dropped.
 fn filled_break(plan: &DayPlan, entry: Option<&EntryRead>) -> Option<u16> {
-    entry
-        .and_then(|e| e.break_minutes)
-        .filter(|_| plan.kind == DayKind::NoSchedule)
+    entry.and_then(|e| shown_break(plan.kind, e))
+}
+
+fn shown_break(kind: DayKind, entry: &EntryRead) -> Option<u16> {
+    entry.break_minutes.filter(|_| kind == DayKind::NoSchedule)
+}
+
+/// An entry as every read shows it on a day of `kind`: the filled break only while the day
+/// has no schedule.
+pub(crate) fn as_shown(kind: DayKind, entry: EntryRead) -> EntryRead {
+    EntryRead {
+        break_minutes: shown_break(kind, &entry),
+        ..entry
+    }
 }
 
 pub(crate) fn plan_read(plan: &DayPlan) -> PlanRead {
@@ -138,10 +149,7 @@ fn source_provenance(entry: Option<&EntryRead>) -> String {
 }
 
 pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> DayRead {
-    let entry = entry.map(|x| EntryRead {
-        break_minutes: filled_break(&e.plan, Some(&x)),
-        ..x
-    });
+    let entry = entry.map(|x| as_shown(e.plan.kind, x));
     let pva = PlannedVsActualRead {
         scheduled_minutes: e.planned_vs_actual.scheduled_minutes,
         actual_worked_minutes: e.planned_vs_actual.actual_worked_minutes,
