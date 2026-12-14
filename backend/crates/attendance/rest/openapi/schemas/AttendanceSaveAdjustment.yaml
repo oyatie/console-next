@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: What the server changed in a saved day. split_minutes moved into overtime because they ran past the day's
+  limit; break_added_minutes is the break taken from the legal minimum because clock times on a day with no work schedule
+  came with none.
+required: [employee_id, work_date, split_minutes, break_added_minutes]
+properties:
+  employee_id: { $ref: '#/components/schemas/Uuid' }
+  work_date: { type: string, format: date }
+  split_minutes: { type: integer, minimum: 0 }
+  break_added_minutes: { type: integer, minimum: 0 }

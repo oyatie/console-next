@@ -41224,7 +41224,7 @@ components:
     AttendanceCellInput:
       type: object
       required: [employee_id, work_date, value]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty } }
+      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' } }
     AttendanceCellPreview:
       type: object
       required: [employee_id, work_date, status]
@@ -41266,7 +41266,7 @@ components:
     AttendanceCorrectInput:
       type: object
       required: [value, reason, evidence]
-      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' } }
+      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' } }
     AttendanceCrew:
       type: object
       required: [id, workplace_id, workplace_name, name, status, members]
@@ -41323,17 +41323,24 @@ components:
     AttendanceDeclaredHours:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      description: Hours recorded without clock times, in minutes as typed (entry kind DECLARED). work, overtime and
-        holiday add up to the hours worked, at most one day; night is the share of them worked at night, never more hours.
-        An entry is plain hours or holiday hours, so work and holiday are never both above zero. The day's work schedule
-        classifies them on every read.
+      description: Hours recorded without clock times (entry kind DECLARED), in whole minutes as entered. Worked minutes sit in
+        buckets by the flags they carry, overtime, night and holiday, so a minute counts once whatever its flags; a bucket at
+        zero may be left out. break, late, early and away are not worked time. They are the break taken and the minutes late,
+        left early and stepped out. Every read classifies the buckets against the day's work schedule (AttendanceMinuteBuckets).
       additionalProperties: false
-      required: [work, overtime, holiday, night]
       properties:
-        work: { type: integer, minimum: 0, maximum: 1440 }
-        overtime: { type: integer, minimum: 0, maximum: 1440 }
-        holiday: { type: integer, minimum: 0, maximum: 1440 }
+        plain: { type: integer, minimum: 0, maximum: 1440 }
         night: { type: integer, minimum: 0, maximum: 1440 }
+        overtime: { type: integer, minimum: 0, maximum: 1440 }
+        overtime_night: { type: integer, minimum: 0, maximum: 1440 }
+        holiday: { type: integer, minimum: 0, maximum: 1440 }
+        holiday_night: { type: integer, minimum: 0, maximum: 1440 }
+        holiday_overtime: { type: integer, minimum: 0, maximum: 1440 }
+        holiday_overtime_night: { type: integer, minimum: 0, maximum: 1440 }
+        break: { type: integer, minimum: 0, maximum: 1440 }
+        late: { type: integer, minimum: 0, maximum: 1440 }
+        early: { type: integer, minimum: 0, maximum: 1440 }
+        away: { type: integer, minimum: 0, maximum: 1440 }
     AttendanceDeclaredOvertimeDecisionInput:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -41349,7 +41356,7 @@ components:
     AttendanceEntry:
       type: object
       required: [id, batch_id, kind, segments, source, evidence_kind, undone, created_at, created_by_name]
-      properties: { id: { $ref: '#/components/schemas/Uuid' }, batch_id: { $ref: '#/components/schemas/Uuid' }, kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, source: { type: string, enum: [MANUAL, BULK, PASTE, SCHEDULE, IMPORT, CORRECTION, VOID] }, evidence_kind: { type: string, description: 'Known evidence kinds; a client must tolerate kinds it does not know.', x-extensible-enum: [PAPER_SHEET, SUPERVISOR_CONFIRM, DEVICE_FILE, EMPLOYEE_STATEMENT, WORK_OUTPUT, OTHER] }, reason: { type: string, nullable: true }, supersedes_id: { $ref: '#/components/schemas/Uuid', nullable: true }, undone: { type: boolean }, created_at: { type: string, format: date-time }, created_by_name: { type: string } }
+      properties: { id: { $ref: '#/components/schemas/Uuid' }, batch_id: { $ref: '#/components/schemas/Uuid' }, kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break taken during the clock times, in place of the schedule''s breaks; present when it was entered or added on save.' }, source: { type: string, enum: [MANUAL, BULK, PASTE, SCHEDULE, IMPORT, CORRECTION, VOID] }, evidence_kind: { type: string, description: 'Known evidence kinds; a client must tolerate kinds it does not know.', x-extensible-enum: [PAPER_SHEET, SUPERVISOR_CONFIRM, DEVICE_FILE, EMPLOYEE_STATEMENT, WORK_OUTPUT, OTHER] }, reason: { type: string, nullable: true }, supersedes_id: { $ref: '#/components/schemas/Uuid', nullable: true }, undone: { type: boolean }, created_at: { type: string, format: date-time }, created_by_name: { type: string } }
     AttendanceEntryConflictBody:
       type: object
       required: [error]
@@ -41385,7 +41392,7 @@ components:
     AttendanceGridCell:
       type: object
       required: [date, plan_kind, recognised, unrecognised, not_worked]
-      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } } }
+      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break taken during the clock times, in place of the schedule''s breaks; present when it was entered or added on save.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } } }
     AttendanceGridRow:
       type: object
       required: [employee_id, name, own, cells, totals, month_state]
@@ -41724,6 +41731,24 @@ components:
       type: object
       required: [blocking, decision, info]
       properties: { blocking: { type: integer }, decision: { type: integer }, info: { type: integer } }
+    AttendanceMinuteBuckets:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: The day's worked minutes by the flags each minute carries, as classified. Overtime is work past the
+        contractual minutes of a planned work day, or past the daily limit (8 hours) with no schedule or on a holiday; holiday
+        is work on a weekly, public or contractual holiday (not on a rest day); night is work between 22:00 and 06:00. Clock
+        times are classified minute by minute; hours entered without clock times take the flags as entered, the holiday flag
+        from the schedule, and the minutes past the limit move into overtime, night minutes first.
+      required: [plain, night, overtime, overtime_night, holiday, holiday_night, holiday_overtime, holiday_overtime_night]
+      properties:
+        plain: { type: integer, minimum: 0 }
+        night: { type: integer, minimum: 0 }
+        overtime: { type: integer, minimum: 0 }
+        overtime_night: { type: integer, minimum: 0 }
+        holiday: { type: integer, minimum: 0 }
+        holiday_night: { type: integer, minimum: 0 }
+        holiday_overtime: { type: integer, minimum: 0 }
+        holiday_overtime_night: { type: integer, minimum: 0 }
     AttendanceMonthClose:
       type: object
       required: [id, month, branch_scope, checks, attested_by, attested_at, closed_at, amendments]
@@ -41901,6 +41926,8 @@ components:
     AttendancePlannedVsActual:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
+      description: overtime_minutes, night_minutes and holiday_minutes are the sums of the buckets carrying each flag, so a
+        minute that is both overtime and night counts in both.
       required: [scheduled_minutes, actual_worked_minutes, overtime_minutes, night_minutes, holiday_minutes, variance_minutes, source_provenance]
       properties:
         scheduled_minutes: { type: integer }
@@ -41910,6 +41937,7 @@ components:
         holiday_minutes: { type: integer }
         variance_minutes: { type: integer }
         source_provenance: { type: string }
+        buckets: { $ref: '#/components/schemas/AttendanceMinuteBuckets' }
     AttendancePreviewInput:
       type: object
       required: [cells]
@@ -42024,6 +42052,18 @@ components:
       type: object
       required: [code, day]
       properties: { code: { type: string, minLength: 1, maxLength: 4 }, day: { $ref: '#/components/schemas/AttendanceDaySpec' } }
+    AttendanceSaveAdjustment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: What the server changed in a saved day. split_minutes moved into overtime because they ran past the day's
+        limit; break_added_minutes is the break taken from the legal minimum because clock times on a day with no work schedule
+        came with none.
+      required: [employee_id, work_date, split_minutes, break_added_minutes]
+      properties:
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        work_date: { type: string, format: date }
+        split_minutes: { type: integer, minimum: 0 }
+        break_added_minutes: { type: integer, minimum: 0 }
     AttendanceSaveInput:
       type: object
       required: [cells, source, evidence]
@@ -42035,7 +42075,7 @@ components:
     AttendanceSaveReceipt:
       type: object
       required: [batch_id, saved, unchanged, closes, opens]
-      properties: { batch_id: { $ref: '#/components/schemas/Uuid' }, saved: { type: integer }, unchanged: { type: integer }, closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }, opens: { $ref: '#/components/schemas/AttendanceMarkCounts' } }
+      properties: { batch_id: { $ref: '#/components/schemas/Uuid' }, saved: { type: integer }, unchanged: { type: integer }, closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }, opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }, adjusted: { type: array, description: The saved days the server changed, as each says; empty when it changed none., items: { $ref: '#/components/schemas/AttendanceSaveAdjustment' } } }
     AttendanceScheduleAssignInput:
       type: object
       required: [targets, pattern_id, effective_from, reason]
