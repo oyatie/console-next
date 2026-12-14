@@ -1,10 +1,11 @@
 //! Only a file that names a crew asks for the crew grant: an importer
 //! without it reads an empty answer for a file with no crew, and is refused,
-//! with nothing written, for one that names a crew.
+//! with nothing written, for one that names a crew. A crew grant on other
+//! branches is refused the same way.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::plan::Decisions;
-use console_kernel_core::BranchScope;
+use console_kernel_core::{BranchId, BranchScope};
 use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel, Principal, Role};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -61,11 +62,7 @@ async fn an_importer_without_the_crew_grant_is_asked_for_it_only_when_the_file_n
         [Role::Member].into(),
         BranchScope::All,
     )
-    .with_effective_feature_grants(vec![EffectiveFeatureGrant::new(
-        Feature::EmployeeDirectoryManage,
-        PermissionLevel::Allow,
-        BranchScope::All,
-    )]);
+    .with_effective_feature_grants(directory_grant());
 
     let none =
         i.f.hr
@@ -85,10 +82,38 @@ async fn an_importer_without_the_crew_grant_is_asked_for_it_only_when_the_file_n
             .await
             .unwrap_err();
     assert_eq!(refused.status, http::StatusCode::FORBIDDEN, "{refused:?}");
+    let elsewhere = directory_grant()
+        .into_iter()
+        .chain([EffectiveFeatureGrant::new(
+            Feature::AttendanceExceptionManage,
+            PermissionLevel::Allow,
+            BranchScope::Branches([BranchId::from_uuid(Uuid::new_v4())].into()),
+        )]);
+    let other_branch = Principal::new(
+        i.f.principal.user_id,
+        i.f.principal.org_id,
+        [Role::Member].into(),
+        BranchScope::All,
+    )
+    .with_effective_feature_grants(elsewhere.collect());
+    let refused =
+        i.f.hr
+            .import_crews(other_branch, named, Some("import-crews-key-0005".into()))
+            .await
+            .unwrap_err();
+    assert_eq!(refused.status, http::StatusCode::FORBIDDEN, "{refused:?}");
     assert_eq!(
         i.count("SELECT count(*) FROM attendance_crews WHERE org_id = $1")
             .await,
         0,
         "a refusal writes nothing"
     );
+}
+
+fn directory_grant() -> Vec<EffectiveFeatureGrant> {
+    vec![EffectiveFeatureGrant::new(
+        Feature::EmployeeDirectoryManage,
+        PermissionLevel::Allow,
+        BranchScope::All,
+    )]
 }

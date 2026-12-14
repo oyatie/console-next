@@ -11,10 +11,8 @@ use console_attendance_adapter_postgres::schedule::import_crews::{
     ImportCrewPlan, join_import_crews,
 };
 use console_attendance_application::CallerScope;
-use console_kernel_core::{
-    AuditAction, AuditEvent, BranchId, BranchScope, KernelError, TraceContext,
-};
-use console_platform_authz::{Action, Feature, Principal, authorize, authorize_org_wide};
+use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
+use console_platform_authz::{Feature, Principal, feature_branches};
 use console_platform_db::idempotency::{
     IdempotencyClaim, claim_idempotency_key, complete_idempotency_key,
 };
@@ -64,37 +62,22 @@ pub struct ImportCrews {
     pub held: Vec<ImportCrewPerson>,
 }
 
-/// The caller's crew scope: the grant the attendance crew commands take
-/// (`attendance_exception_manage`), org-wide or on its branches only.
+/// The caller's crew scope: where the grant the attendance crew commands take
+/// (`attendance_exception_manage`) admits them, the whole tenant or some branches.
 fn crew_scope(p: &Principal) -> Result<CallerScope, HrError> {
-    let feature = Feature::AttendanceExceptionManage;
-    let (org_id, user_id) = (*p.org_id.as_uuid(), *p.user_id.as_uuid());
-    if authorize_org_wide(p, Action::new(feature)).is_ok() {
-        return Ok(CallerScope {
-            org_id,
-            user_id,
-            branch_ids: vec![],
-            org_wide: true,
-        });
-    }
-    let branch_ids: Vec<Uuid> = match &p.branch_scope {
-        BranchScope::Branches(set) => set
-            .iter()
-            .filter(|b| authorize(p, Action::new(feature), **b).is_ok())
-            .map(|b: &BranchId| *b.as_uuid())
-            .collect(),
-        BranchScope::All => vec![],
-    };
-    if branch_ids.is_empty() {
+    let audience =
+        feature_branches(p, &[Feature::AttendanceExceptionManage]).map_err(HrError::from_kernel)?;
+    if audience.is_empty() {
         return Err(HrError::from_kernel(KernelError::forbidden(
             "crew assignment is not granted",
         )));
     }
+    let branch_ids = audience.branch_ids();
     Ok(CallerScope {
-        org_id,
-        user_id,
-        branch_ids,
-        org_wide: false,
+        org_id: *p.org_id.as_uuid(),
+        user_id: *p.user_id.as_uuid(),
+        org_wide: branch_ids.is_none(),
+        branch_ids: branch_ids.unwrap_or_default(),
     })
 }
 
