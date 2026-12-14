@@ -19,7 +19,8 @@ use crate::harness::{Importer, grid, importer};
 
 use crate::entity_fixture;
 
-const ENTITY: &str = "Synthetic Entity";
+/// A corporation's name is written in Hangul, or the entity is not offered as an employer.
+const ENTITY: &str = entity_fixture::ENTITY_NAME;
 const SITE: &str = "Synthetic Site";
 const TEAM: &str = "Synthetic Team";
 const NEW_TEAM: &str = "Synthetic New Team";
@@ -164,7 +165,7 @@ async fn the_file_waits_for_its_entity_and_the_same_run_continues_once_it_is_set
         .items
         .iter()
         .find(|i| i.reason == "company_unconfirmed")
-        .unwrap();
+        .unwrap_or_else(|| panic!("{:?}", asked.review.items));
     assert_eq!(
         (company.blocking, company.row, company.rows),
         (true, None, 3)
@@ -279,7 +280,7 @@ async fn a_blank_or_unknown_workplace_holds_the_file_with_its_cell(pool: PgPool)
         .items
         .iter()
         .find(|i| i.reason == "company_unconfirmed")
-        .unwrap();
+        .unwrap_or_else(|| panic!("{:?}", asked.review.items));
     let mut decisions = Decisions::default();
     decisions.company_map.insert(
         company.resolution.as_ref().unwrap().key.clone(),
