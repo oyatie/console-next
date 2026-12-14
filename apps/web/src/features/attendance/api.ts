@@ -145,6 +145,9 @@ export const voidEntry = (entry_id: string, body: S["AttendanceVoidInput"], key:
 /** The conflicts of a 409 entry_conflict (error.details.conflicts), or none. */
 export const conflictsOf = (e: unknown): Conflict[] =>
   e instanceof ApiError && e.code === "entry_conflict" ? ((e.details.conflicts as Conflict[] | undefined) ?? []) : [];
+/** The failing checks of a 409 close_blocked (error.details.checks), or none. */
+export const closeBlockedOf = (e: unknown): S["AttendanceCloseCheck"][] =>
+  e instanceof ApiError && e.code === "close_blocked" ? ((e.details.checks as S["AttendanceCloseCheck"][] | undefined) ?? []) : [];
 /** The refused cells of a 422 cells_refused (error.details.refused), or none. */
 export const refusedOf = (e: unknown): CellPreview[] =>
   e instanceof ApiError && e.code === "cells_refused" ? ((e.details.refused as CellPreview[] | undefined) ?? []) : [];

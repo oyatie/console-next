@@ -10,6 +10,7 @@ import { HandoffState } from "../../../ui/handoff/handoff";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import type { AttendanceMonthCloseItem, ClosePreflight } from "../api";
+import { closeCheckLabel } from "./close-checks";
 import s from "./attendance-console.module.css";
 
 export function CloseConsoleActions({
@@ -60,7 +61,7 @@ export function CloseConsoleActions({
               label={t("attendance.close.preflightTitle")}
               items={activePreflight.checks.map((c, i) => ({
                 key: `${c.key}-${i}`,
-                label: c.note ?? c.key,
+                label: closeCheckLabel(c),
                 value: (
                   <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
                     {t(c.ok ? "attendance.close.readyChip" : c.warn ? "attendance.close.warningChip" : "attendance.close.blockerChip")}

@@ -18,6 +18,7 @@ import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-
 import { closesQuery, preflightClose, type AttendanceMonthCloseItem, type ClosePreflight } from "../api";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
+import { closeCheckLabel } from "./close-checks";
 import { CloseConsoleActions } from "./close-console-actions";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker } from "./scope-picker";
@@ -224,7 +225,7 @@ export function CloseConsoleView() {
                         label={t("attendance.close.pane.checks")}
                         items={selectedRow.close.checks.map((c, i) => ({
                           key: `${c.key}-${i}`,
-                          label: c.note ?? c.key,
+                          label: closeCheckLabel(c),
                           value: <Chip tone={c.ok ? "ok" : "warn"}>{t(c.ok ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
                         }))}
                       />

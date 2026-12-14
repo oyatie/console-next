@@ -1887,7 +1887,7 @@ export interface paths {
         /** List branch-scoped close records */
         get: operations["listAttendanceCloses"];
         put?: never;
-        /** Commit a server-validated monthly close */
+        /** Commit a server-validated monthly close; open exceptions, a blocking mark in the grid or a prior close refuse it (409 close_blocked) */
         post: operations["closeAttendanceMonth"];
         delete?: never;
         options?: never;
@@ -18032,15 +18032,27 @@ export interface components {
             detail: string;
             ref?: string | null;
         };
+        AttendanceCloseBlockedBody: {
+            error: {
+                code: string;
+                message: string;
+                /** @description close_blocked carries `checks`: each failing check, one row per blocking mark */
+                details?: {
+                    checks?: components["schemas"]["AttendanceCloseCheck"][];
+                };
+            };
+        };
         AttendanceCloseBoard: {
             month: string;
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
+            /** @description open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0 */
             key: string;
             ok: boolean;
             warn?: boolean;
             note?: string | null;
+            mark?: components["schemas"]["AttendanceMark"];
         };
         AttendanceClosePreflight: {
             month: string;
@@ -38909,7 +38921,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
+            /** @description close_blocked (error.details.checks names each failing check, one row per blocking mark) or a conflicting close */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCloseBlockedBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
         };
