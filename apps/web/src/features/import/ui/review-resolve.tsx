@@ -92,8 +92,15 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         </>
       )}
       {kind === "info" && <p>{info(item, row)}</p>}
-      {item.reason === "file_company_unknown" && <Link to="/org/entities/new" className="btn">{t("importReview.setup.company")}</Link>}
-      {item.reason === "file_workplace_unknown" && <Link to="/org/entities" className="btn">{t("importReview.setup.workplace")}</Link>}
+      {/* Set up in another tab: this run stays open here and is checked again without a new upload. */}
+      {(item.reason === "file_company_unknown" || item.reason === "file_workplace_unknown") && (
+        <div className="toolbar">
+          <Link to={item.reason === "file_company_unknown" ? "/org/entities/new" : "/org/entities"} target="_blank" rel="noopener noreferrer" className="btn">
+            {t(item.reason === "file_company_unknown" ? "importReview.setup.company" : "importReview.setup.workplace")}
+          </Link>
+          <Button variant="primary" disabled={busy} onClick={() => onResolve(picks)}>{t("importReview.checkAgain")}</Button>
+        </div>
+      )}
     </section>
   );
 }

@@ -25,7 +25,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
   });
   if (items.length === 0) return null;
   const afterGoLive = create.error instanceof ApiError && create.error.code === "phase_not_setup";
-  const withoutDepartment = () => onResolve(items.reduce((c, i) => withValue(c, "unit_map", i.value!, null), picks));
+  const withoutDepartment = () => onResolve(items.reduce((c, i) => withValue(c, "unit_map", i.resolution?.key ?? i.value!, null), picks));
   return (
     <Card titleId="import-new-departments" title={t("importReview.newUnits.title", { count: items.length })}>
       <p className="muted">{t("importReview.newUnits.why")}</p>
@@ -38,7 +38,8 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
             {t("importReview.newUnits.create", { count: items.length })}
           </Button>
         )}
-        {afterGoLive && <Link to="/org" className="btn btn--primary">{t("importReview.newUnits.openOrg")}</Link>}
+        {afterGoLive && <Link to="/org" target="_blank" rel="noopener noreferrer" className="btn btn--primary">{t("importReview.newUnits.openOrg")}</Link>}
+        {afterGoLive && <Button disabled={busy} onClick={() => onResolve(picks)}>{t("importReview.checkAgain")}</Button>}
         <Button disabled={busy} onClick={withoutDepartment}>{t("importReview.newUnits.without")}</Button>
       </Toolbar>
       {afterGoLive ? <p className="muted">{t("importReview.newUnits.afterGoLive")}</p> : <CommandError error={create.error} />}
