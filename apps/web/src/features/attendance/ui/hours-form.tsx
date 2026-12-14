@@ -82,7 +82,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const notice = <CommandError error={preview.error ?? run.error} own={refusalText} />;
   const consequence = <>
     <div>{t("attendance.hours.consequence")}</div>
-    {open > 0 && <div>{t("attendance.hours.approves", { open: duration(open) })}</div>}
+    {open > 0 && <div aria-busy={preview.pending || undefined} className={preview.pending ? "muted" : undefined}>{t("attendance.hours.approves", { open: duration(open) })}</div>}
   </>;
   const actions = (
     <>

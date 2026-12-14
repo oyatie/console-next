@@ -32,11 +32,11 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-async function serve(level: "approve") {
+async function serve() {
   const sent: { path: string; body: unknown }[] = [];
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
-  await page.route("**/api/v1/access/me", (route) => route.fulfill({ json: { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level, enforcement: "ENFORCED", scope: { kind: "TENANT" } }] } }));
+  await page.route("**/api/v1/access/me", (route) => route.fulfill({ json: { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] } }));
   await page.route("**/api/v1/attendance/people/*/declared-overtime-decisions", (route) => {
     sent.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
     return route.fulfill({ status: 201, json: { id: "decision" } });
@@ -47,7 +47,7 @@ async function serve(level: "approve") {
 const approve = () => page.getByRole("button", { name: t("attendance.overtime.declared.approve") });
 
 test("an approver approves the day's open typed overtime for its entry with a reason", async () => {
-  const sent = await serve("approve");
+  const sent = await serve();
   await openBrowserTestPage(page, url, page.locator("#ready"));
   await approve().click();
   await page.getByRole("textbox", { name: new RegExp(`^${t("attendance.overtime.decision.reason")}`) }).fill("Stayed for the year-end count");

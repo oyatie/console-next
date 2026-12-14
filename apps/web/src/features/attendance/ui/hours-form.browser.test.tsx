@@ -129,8 +129,8 @@ test("someone who may not approve for the person is not told of an approval the 
   await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toHaveCount(0);
 });
 
-test("while a newer preview is on its way the totals are marked pending and keep the split row they had", async () => {
-  await serve();
+test("while a newer preview is on its way the totals and the approval line are marked pending and keep what they had", async () => {
+  await serve(undefined, { approves: true, open: 120 });
   let release!: () => void;
   const held = new Promise<void>((done) => { release = done; });
   let asks = 0;
@@ -147,6 +147,7 @@ test("while a newer preview is on its way the totals are marked pending and keep
   await page.getByRole("list", { name: t("attendance.hours.line.chips", { n: 1 }) }).getByRole("button", { name: t("attendance.hours.flag.overtime") }).click();
   await expect.poll(() => asks).toBe(2);
   await expect(page.locator('[aria-busy="true"]').getByText(t("attendance.hours.split"))).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]').getByText(t("attendance.hours.approves", { open: "2:00" }))).toBeVisible();
   release();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 });
