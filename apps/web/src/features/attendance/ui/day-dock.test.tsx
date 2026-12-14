@@ -184,7 +184,8 @@ test("hours as work lines are offered only while hours entry is released, and th
     buckets: { plain: 0, night: 0, overtime: 0, overtime_night: 0, holiday: 480, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 120 } };
   Object.assign(day, { planned_vs_actual: pva });
   expect(render()).toContain(`${t("attendance.hours.bucket.holiday")} 8:00 · ${t("attendance.hours.bucket.holiday_overtime_night")} 2:00`);
-  day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 780 }, { start: 840, end: 1080 }], break_minutes: 60, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
-  expect(render()).toContain(t("attendance.hours.entry.withBreak", { value: "09:00–13:00, 14:00–18:00", break: "1:00" }));
+  day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1080 }], break_minutes: 60, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
+  // The times stay as entered; the break a save filled in is shown beside them.
+  expect(render()).toContain(t("attendance.hours.entry.withBreak", { value: "09:00–18:00", break: "1:00" }));
   delete (day as { planned_vs_actual?: unknown }).planned_vs_actual;
 });
