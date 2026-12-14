@@ -234,22 +234,28 @@ fn normalising_folds_full_width_dashes_spaces_and_jamo() {
 
 #[test]
 fn before_hours_are_released_every_hours_reading_refuses_as_it_did() {
+    // The Korean words come from the grammar's word list.
+    let w = crate::records::words::words();
+    let (holiday, hour, night, overtime) =
+        (&w.holiday[1], &w.hour_mark[0], &w.night[0], &w.overtime[0]);
     for (raw, code) in [
-        ("8", "hours_without_times"),
-        ("8:00", "hours_without_times"),
-        ("8 휴일", "hours_without_times"),
-        ("9시", "hours_without_times"),
-        ("0900", "hours_without_times"),
-        ("25", "hours_without_times"),
-        ("야간 2h", "hours_without_times"),
-        ("+2", "overtime_typed"),
-        ("18+2", "overtime_typed"),
-        ("연장 2", "overtime_typed"),
-        ("연장", "overtime_typed"),
-        ("9-18+2", "overtime_typed"),
-        ("0.375", "excel_fraction"),
-        ("999", "entry_unreadable"),
+        ("8".to_owned(), "hours_without_times"),
+        ("8:00".to_owned(), "hours_without_times"),
+        (format!("8 {holiday}"), "hours_without_times"),
+        (format!("9{hour}"), "hours_without_times"),
+        ("0900".to_owned(), "hours_without_times"),
+        ("09.30".to_owned(), "hours_without_times"),
+        ("25".to_owned(), "hours_without_times"),
+        (format!("{night} 2h"), "hours_without_times"),
+        ("+2".to_owned(), "overtime_typed"),
+        ("18+2".to_owned(), "overtime_typed"),
+        (format!("{overtime} 2"), "overtime_typed"),
+        (overtime.clone(), "overtime_typed"),
+        ("9-18+2".to_owned(), "overtime_typed"),
+        ("0.375".to_owned(), "excel_fraction"),
+        ("999".to_owned(), "entry_unreadable"),
     ] {
+        let raw = raw.as_str();
         let read = without_hours(raw, parse(raw, 960, false));
         assert_eq!(
             read.map(|_| "ok").unwrap_or_else(|r| r.code()),

@@ -7,6 +7,7 @@ mod marks;
 mod planned_vs_actual;
 mod recognise;
 mod recognition_interval;
+mod words;
 
 pub use declared::{
     DAY_MINUTES, Declared, Split, UNSCHEDULED_REGULAR_MINUTES, declared_planned_vs_actual,
@@ -546,14 +547,20 @@ mod value_tests {
             refusal("+2", &DayPlan::unscheduled(None), false),
             "no_shift_to_copy"
         );
-        let off = slot("비", DayKind::RestDay, None);
+        // The Korean holiday and night words, from the grammar's word list.
+        let w = super::words::words();
+        let (holiday, night_word) = (&w.holiday[1], &w.night[0]);
+        let off = slot("R", DayKind::RestDay, None);
         assert_eq!(refusal("+2", &off, false), "no_shift_to_copy");
         assert_eq!(
-            declared("8 휴일", &off).unwrap().2,
+            declared(&format!("8 {holiday}"), &off).unwrap().2,
             Some(hours(0, 0, 480, 0))
         );
         assert_eq!(declared("8", &off).unwrap().2, Some(hours(480, 0, 0, 0)));
-        assert_eq!(refusal("8 휴일", &day, false), "declared_contradicts_plan");
+        assert_eq!(
+            refusal(&format!("8 {holiday}"), &day, false),
+            "declared_contradicts_plan"
+        );
         assert_eq!(
             CellRefusal::DeclaredContradictsPlan.code(),
             "declared_contradicts_plan"
@@ -561,7 +568,7 @@ mod value_tests {
         assert_eq!(refusal("8h", &day, true), "future_date");
         let none = DayPlan::unscheduled(None);
         assert_eq!(
-            declared("10h 야간 2h", &none).unwrap().2,
+            declared(&format!("10h {night_word} 2h"), &none).unwrap().2,
             Some(hours(600, 0, 0, 120))
         );
         let mut long = plan();
@@ -573,10 +580,13 @@ mod value_tests {
         assert_eq!(refusal("+2", &long, false), "hours_over_day");
         let night = slot("N", DayKind::Work, Some((1320, 1860)));
         assert_eq!(
-            declared("+1 야간 9", &night).unwrap().2,
+            declared(&format!("+1 {night_word} 9"), &night).unwrap().2,
             Some(hours(540, 60, 0, 540))
         );
-        assert_eq!(refusal("+1 야간 11", &night, false), "night_exceeds_hours");
+        assert_eq!(
+            refusal(&format!("+1 {night_word} 11"), &night, false),
+            "night_exceeds_hours"
+        );
     }
 
     #[test]
@@ -585,7 +595,7 @@ mod value_tests {
         for (raw, code) in [
             ("8", "hours_without_times"),
             ("+2", "overtime_typed"),
-            ("8 휴일", "hours_without_times"),
+            ("8h", "hours_without_times"),
         ] {
             assert_eq!(
                 resolve_value(raw, &day, false, 960, false, false)

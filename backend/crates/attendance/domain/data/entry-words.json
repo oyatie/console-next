@@ -1,0 +1,25 @@
+{
+  "about": "The Korean words of the attendance entry grammar: input syntax, not copy. backend/crates/attendance/domain/src/records/grammar.rs and apps/web/src/features/attendance/domain/grammar.ts both read this file, so they take the same words; scripts/fixtures/attendance-grammar-cases.json is their shared table. Each list holds the words of one reading.",
+  "words": {
+    "as_scheduled": ["소정"],
+    "activity": ["재", "재택", "교육"],
+    "activity_prefix": ["재택", "교육"],
+    "absent": ["결근", "결"],
+    "outside_work": ["외근", "외"],
+    "business_trip": ["출장"],
+    "day_off": ["휴", "휴무"],
+    "shift": ["주", "야", "비", "당"],
+    "leave": ["휴가", "연", "연차", "반", "오전반차", "오후반차", "반반", "병", "병가", "경조", "공가", "예비군", "민방위", "생리", "무급"],
+    "code_ambiguous": ["출"],
+    "status": ["지", "지각", "조", "조퇴"],
+    "am": ["오전"],
+    "pm": ["오후"],
+    "hour_mark": ["시"],
+    "break_mark": ["휴"],
+    "overtime": ["연장"],
+    "holiday": ["휴일근무", "휴일"],
+    "night": ["야간"],
+    "hours": ["시간"],
+    "minutes": ["분"]
+  }
+}

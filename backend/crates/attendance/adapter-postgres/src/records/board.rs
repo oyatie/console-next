@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, future::Future, pin::Pin};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
-    BoardGroup, BoardRow, DayBoard, IssueGroup, Ledger, MarkCounts,
+    BoardGroup, BoardRow, DayBoard, DayRead, IssueGroup, Ledger, MarkCounts,
 };
 use console_attendance_domain::records::{EntryKind, Mark};
 use console_attendance_domain::schedule::{DayKind, Level};
@@ -68,6 +68,13 @@ pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
         .unwrap_or_default();
     path.insert(0, site);
     path.join(" › ")
+}
+
+/// The day's live entry is hours without clock times.
+fn declared(day: &DayRead) -> bool {
+    day.entry
+        .as_ref()
+        .is_some_and(|e| e.kind == EntryKind::Declared)
 }
 
 fn classify(l: &mut Ledger, judged: bool, row: &BoardRow) {
@@ -229,14 +236,7 @@ impl PgAttendanceStore {
                             });
                         g.people += 1;
                         g.no_schedule += i64::from(row.day.plan.kind == DayKind::NoSchedule);
-                        count(
-                            &mut g.marks,
-                            &row.day.marks,
-                            row.day
-                                .entry
-                                .as_ref()
-                                .is_some_and(|e| e.kind == EntryKind::Declared),
-                        );
+                        count(&mut g.marks, &row.day.marks, declared(&row.day));
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
                         if row.day.marks.is_empty() {
                             g.normal += 1;
@@ -259,7 +259,11 @@ impl PgAttendanceStore {
                         g.rows.sort_by_key(|r| {
                             (
                                 r.day.marks.is_empty(),
-                                r.day.marks.iter().map(|m| m.tone()).min(),
+                                r.day
+                                    .marks
+                                    .iter()
+                                    .map(|m| m.tone_on(declared(&r.day)))
+                                    .min(),
                                 r.employee_number.clone(),
                             )
                         });

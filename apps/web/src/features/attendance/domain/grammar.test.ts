@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json";
 import { parseDraft, parseEntry, recordedMinutes, suggestFix } from "./grammar";
 
 // The one table both parsers run (backend records/grammar_tests.rs reads the same file): a draft and the save must agree.
@@ -32,10 +33,19 @@ test("every fixture case reads as the shared table says", () => {
   expect(wrong).toEqual([]);
 });
 
+test("both grammars read the one word list", () => {
+  // The server embeds the file its include_str! names; the draft grammar imports the same file.
+  const loader = readFileSync("backend/crates/attendance/domain/src/records/words.rs", "utf8");
+  const path = /include_str!\("\.\.\/\.\.\/(data\/[\w-]+\.json)"\)/.exec(loader)?.[1];
+  expect(path).toBe("data/entry-words.json");
+  expect(JSON.parse(readFileSync(`backend/crates/attendance/domain/${path}`, "utf8"))).toEqual(entryWords);
+});
+
 test("before hours entry is released a draft refuses hours as it did", () => {
   const code = (raw: string) => { const p = parseDraft(raw, 960, false, { kind: "WORK" }); return p.ok ? "ok" : p.code; };
-  expect(["8", "8:00", "8 \u{d734}\u{c77c}", "9\u{c2dc}", "0900", "25"].map(code)).toEqual(Array(6).fill("hours_without_times"));
-  expect(["+2", "18+2", "\u{c5f0}\u{c7a5} 2", "\u{c5f0}\u{c7a5}", "9-18+2"].map(code)).toEqual(Array(5).fill("overtime_typed"));
+  const { holiday, hour_mark: hour, overtime } = entryWords.words;
+  expect(["8", "8:00", `8 ${holiday[1]}`, `9${hour[0]}`, "0900", "09.30", "25"].map(code)).toEqual(Array(7).fill("hours_without_times"));
+  expect(["+2", "18+2", `${overtime[0]} 2`, overtime[0]!, "9-18+2"].map(code)).toEqual(Array(5).fill("overtime_typed"));
   expect(code("9-18")).toBe("ok");
   expect(code("0.375")).toBe("excel_fraction");
 });

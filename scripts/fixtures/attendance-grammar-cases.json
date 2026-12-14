@@ -191,7 +191,9 @@
     { "raw": "9-오후 6", "expect": "TIMES 09:00-18:00" },
     { "raw": "오후 6", "expect": "refused clock_without_end" },
     { "raw": "9.5-18", "expect": "refused entry_unreadable" },
-    { "raw": "09.30", "expect": "DECLARED 09:18" },
+    { "raw": "09.30", "expect": "refused clock_without_end" },
+    { "raw": "09:30", "expect": "refused clock_without_end" },
+    { "raw": "0:30", "expect": "DECLARED 00:30" },
 
     { "raw": "０９：００～１８：００", "expect": "TIMES 09:00-18:00" },
     { "raw": "\u30009-18\u3000", "expect": "TIMES 09:00-18:00" },

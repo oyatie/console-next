@@ -138,7 +138,7 @@ function DayLine({ day }: { day: Day }) {
       </bdi>
       <div>
         {day.marks.map(m => (
-          <MarkChip key={m} mark={m} />
+          <MarkChip key={m} mark={m} declared={day.entry?.kind === "DECLARED"} />
         ))}
       </div>
     </div>

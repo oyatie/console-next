@@ -1,9 +1,14 @@
 // A person-day as the screens draw it: the scheduled spans, what was recorded, what was recognised, and the short
 // text of a grid cell. Drawing excludes scheduled breaks; the totals are always the server's.
+import { ATTENDANCE_MARK, labeled } from "../../../lib/labels";
 import type { Shift, Window } from "./minutes";
 import { duration } from "./minutes";
 
 export const GLYPH: Partial<Record<string, string>> = { danger: "▲", warn: "◆", info: "●" };
+
+/** A mark's tone. Hours without clock times classify themselves, so a missing schedule only informs on them. */
+export const markTone = (mark: string, declared = false) =>
+  declared && mark === "NO_SCHEDULE" ? "info" : labeled(ATTENDANCE_MARK, mark).tone;
 
 /** Scheduled work: the shift without its breaks. */
 export function scheduledSpans(shift: Shift | undefined): Window[] {

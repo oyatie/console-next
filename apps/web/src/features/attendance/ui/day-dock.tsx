@@ -137,7 +137,7 @@ function DayPanel({ day }: { day: Day }) {
         { header: t("attendanceRecords.day.recognised"), card: "status", cell: i => t(i.recognised ? "attendanceOverview.day.counted" : "attendanceOverview.day.excluded") },
         { header: t("attendanceOverview.day.reason"), card: "fact", cell: i => t(`attendanceOverview.reason.${i.reason_code}`) },
       ]} /></> : null}
-      {day.marks.length > 0 && <div className="row">{day.marks.map((m) => <MarkChip key={m} mark={m} />)}</div>}
+      {day.marks.length > 0 && <div className="row">{day.marks.map((m) => <MarkChip key={m} mark={m} declared={day.entry?.kind === "DECLARED"} />)}</div>}
     </>
   );
 }

@@ -293,7 +293,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
         return (
           <>
             {shape.kind === "hours" ? shape.text : shape.kind === "code" ? t(`attendanceRecords.cell.${shape.code}`) : null}
-            {marks.length > 0 && <> <MarkGlyph mark={marks[0]!} /></>}
+            {marks.length > 0 && <> <MarkGlyph mark={marks[0]!} declared={cell.entry_kind === "DECLARED"} /></>}
           </>
         );
       }}

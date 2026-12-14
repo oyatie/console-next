@@ -27,6 +27,7 @@
 //! hours, 0.375 (an Excel fraction), the Korean syllable "chul" (clock-in or business
 //! trip?), unconfirmed policy-long spans, 22-6 without + off a night plan.
 
+use super::words::{is, words};
 use crate::schedule::Window;
 use unicode_normalization::UnicodeNormalization;
 
@@ -148,23 +149,26 @@ pub(super) fn normalise(raw: &str) -> String {
 
 /// A whole-cell code word, or `None` for a time.
 fn code(v: &str) -> Option<Result<Entry, ParseRefusal>> {
+    let w = words();
     let slot = v.strip_prefix(['S', 's']).is_some_and(|n| digits(n, 1..=2));
     Some(Ok(match v {
-        "=" | "소정" => Entry::AsScheduled,
-        "재" | "재택" | "교육" => return Some(Err(ParseRefusal::ActivityNotStored)),
-        "x" | "X" | "결근" | "결" => Entry::Absent,
-        "o" | "O" | "외근" | "외" => Entry::OutsideWork,
-        "출장" => Entry::BusinessTrip,
-        "휴" | "휴무" | "OFF" | "Off" | "off" => Entry::DayOff,
+        "=" => Entry::AsScheduled,
+        "x" | "X" => Entry::Absent,
+        "o" | "O" => Entry::OutsideWork,
+        "OFF" | "Off" | "off" => Entry::DayOff,
         "D" | "E" | "N" | "d" | "e" | "n" => Entry::Shift(v.to_ascii_uppercase()),
         _ if slot => Entry::Shift(v.to_ascii_uppercase()),
-        "주" | "야" | "비" | "당" => Entry::Shift(v.to_owned()),
-        "v" | "V" | "휴가" | "연" | "연차" | "반" | "오전반차" | "오후반차" | "반반" | "병"
-        | "병가" | "경조" | "공가" | "예비군" | "민방위" | "생리" | "무급" => {
-            Entry::Leave(v.to_owned())
-        }
-        "출" => return Some(Err(ParseRefusal::CodeAmbiguous)),
-        "지" | "지각" | "조" | "조퇴" => return Some(Err(ParseRefusal::StatusIsDerived)),
+        "v" | "V" => Entry::Leave(v.to_owned()),
+        _ if is(&w.as_scheduled, v) => Entry::AsScheduled,
+        _ if is(&w.activity, v) => return Some(Err(ParseRefusal::ActivityNotStored)),
+        _ if is(&w.absent, v) => Entry::Absent,
+        _ if is(&w.outside_work, v) => Entry::OutsideWork,
+        _ if is(&w.business_trip, v) => Entry::BusinessTrip,
+        _ if is(&w.day_off, v) => Entry::DayOff,
+        _ if is(&w.shift, v) => Entry::Shift(v.to_owned()),
+        _ if is(&w.leave, v) => Entry::Leave(v.to_owned()),
+        _ if is(&w.code_ambiguous, v) => return Some(Err(ParseRefusal::CodeAmbiguous)),
+        _ if is(&w.status, v) => return Some(Err(ParseRefusal::StatusIsDerived)),
         _ => return None,
     }))
 }
@@ -172,11 +176,11 @@ fn code(v: &str) -> Option<Result<Entry, ParseRefusal>> {
 /// The Korean AM/PM words ("ojeon", "ohu") · `AM` · `PM` before a clock: whether it is
 /// the afternoon.
 fn meridiem(raw: &str) -> (Option<bool>, &str) {
-    if let Some(rest) = raw.strip_prefix("오전") {
-        return (Some(false), rest.trim_start_matches(' '));
-    }
-    if let Some(rest) = raw.strip_prefix("오후") {
-        return (Some(true), rest.trim_start_matches(' '));
+    let w = words();
+    for (pm, list) in [(false, &w.am), (true, &w.pm)] {
+        if let Some(rest) = list.iter().find_map(|word| raw.strip_prefix(word.as_str())) {
+            return (Some(pm), rest.trim_start_matches(' '));
+        }
     }
     match raw.get(..2) {
         Some(w) if w.eq_ignore_ascii_case("am") => (Some(false), raw[2..].trim_start_matches(' ')),
@@ -191,8 +195,10 @@ fn meridiem(raw: &str) -> (Option<bool>, &str) {
 /// the next day in shift-sheet notation.
 fn clock(raw: &str, late: bool) -> Option<u16> {
     let (half, raw) = meridiem(raw.trim_matches(' '));
-    let (raw, whole) = raw
-        .strip_suffix('시')
+    let (raw, whole) = words()
+        .hour_mark
+        .iter()
+        .find_map(|mark| raw.strip_suffix(mark.as_str()))
         .map_or((raw, false), |r| (r.trim_end_matches(' '), true));
     let (h, m) = match raw.split_once([':', '.']) {
         Some((h, m)) if !whole && digits(h, 1..=2) && digits(m, 2..=2) => (h, m),
@@ -215,7 +221,11 @@ fn clock(raw: &str, late: bool) -> Option<u16> {
 /// 10 counts hours, else
 /// minutes, or h:mm — split off, the next-day `+` kept on the body.
 fn break_suffix(body: &str) -> Result<(String, Option<u16>), ParseRefusal> {
-    let Some((head, tail)) = body.rsplit_once('휴') else {
+    let Some((head, tail)) = words()
+        .break_mark
+        .iter()
+        .find_map(|mark| body.rsplit_once(mark.as_str()))
+    else {
         return Ok((body.to_owned(), None));
     };
     let tail = tail.trim_matches(' ');
@@ -253,7 +263,26 @@ fn alone(v: &str) -> Option<ParseRefusal> {
     }
 }
 
-const HOUR_UNITS: [&str; 3] = ["시간", "h", "H"];
+/// The hour units, the Korean words (longest first) before `h`.
+fn hour_units() -> impl Iterator<Item = &'static str> {
+    words().hours.iter().map(String::as_str).chain(["h", "H"])
+}
+
+fn minute_units() -> impl Iterator<Item = &'static str> {
+    words().minutes.iter().map(String::as_str).chain(["m", "M"])
+}
+
+/// The overtime word at the start or end of `s`, stripped.
+fn without_overtime_word(s: &str) -> &str {
+    words()
+        .overtime
+        .iter()
+        .find_map(|w| {
+            s.strip_suffix(w.as_str())
+                .or_else(|| s.strip_prefix(w.as_str()))
+        })
+        .unwrap_or(s)
+}
 
 /// `8` · `8.5` · `8:30` · `8h` · `8.5h` · `8h30m` · `90m`, or with the Korean hours and
 /// minutes words ("sigan", "bun") → minutes. A unit-less fraction below one hour (`0.5`)
@@ -278,9 +307,9 @@ fn amount(raw: &str) -> Option<u32> {
             .then(|| whole(h, 0).map(|m| m + share / scale))
             .flatten()
     };
-    if let Some(n) = ["m", "M", "분"].iter().find_map(|u| s.strip_suffix(u)) {
+    if let Some(n) = minute_units().find_map(|u| s.strip_suffix(u)) {
         let n = n.trim_end_matches(' ');
-        return match HOUR_UNITS.iter().find_map(|u| n.split_once(u)) {
+        return match hour_units().find_map(|u| n.split_once(u)) {
             None if digits(n, 1..=3) => n.parse().ok(),
             Some((h, m)) => {
                 let m = m.trim_start_matches(' ');
@@ -289,7 +318,7 @@ fn amount(raw: &str) -> Option<u32> {
             None => None,
         };
     }
-    if let Some(h) = HOUR_UNITS.iter().find_map(|u| s.strip_suffix(u)) {
+    if let Some(h) = hour_units().find_map(|u| s.strip_suffix(u)) {
         let h = h.trim_end_matches(' ');
         return if h.contains('.') {
             decimal(h)
@@ -312,25 +341,32 @@ fn hours(v: &str) -> Option<Result<Hours, ParseRefusal>> {
     if v.contains(['-', ',', '/']) {
         return None;
     }
-    let holiday = ["휴일근무", "휴일"]
+    // A zero-padded hour with minutes (09:30, 09.30) is a clock time, never hours.
+    if v.len() == 5 && v.starts_with('0') && v.contains([':', '.']) && clock(v, false).is_some() {
+        return Some(Err(ParseRefusal::ClockWithoutEnd));
+    }
+    let words = words();
+    let holiday = words
+        .holiday
         .iter()
-        .find_map(|w| v.find(w).map(|i| (i, w.len())));
+        .find_map(|w| v.find(w.as_str()).map(|i| (i, w.len())));
     let v = holiday.map_or_else(
         || v.to_owned(),
         |(i, n)| format!("{} {}", &v[..i], &v[i + n..]),
     );
-    let (body, night) = v
-        .rsplit_once("야간")
+    let (body, night) = words
+        .night
+        .iter()
+        .find_map(|word| v.rsplit_once(word.as_str()))
         .map_or((v.as_str(), None), |(h, n)| (h, Some(n)));
     let blank = |s: &str| s.trim_matches(' ').is_empty();
     let (work, overtime) = if let Some((w, o)) = body.split_once('+') {
-        let o = o.trim_matches(' ');
-        let o = o
-            .strip_suffix("연장")
-            .or_else(|| o.strip_prefix("연장"))
-            .unwrap_or(o);
-        (w, Some(o))
-    } else if let Some((w, o)) = body.split_once("연장") {
+        (w, Some(without_overtime_word(o.trim_matches(' '))))
+    } else if let Some((w, o)) = words
+        .overtime
+        .iter()
+        .find_map(|word| body.split_once(word.as_str()))
+    {
         if blank(o) {
             ("", Some(w))
         } else {
@@ -436,7 +472,11 @@ pub(super) fn parse_with_overnight(
     if let Some(read) = code(&v) {
         return read;
     }
-    if ["재택", "교육"].iter().any(|w| v.starts_with(w)) {
+    if words()
+        .activity_prefix
+        .iter()
+        .any(|w| v.starts_with(w.as_str()))
+    {
         return Err(ParseRefusal::ActivityNotStored);
     }
     if let Some(read) = hours(&v) {
@@ -514,7 +554,12 @@ pub fn without_hours(raw: &str, read: Result<Entry, ParseRefusal>) -> Result<Ent
             | ParseRefusal::HoursOverDay
             | ParseRefusal::NightExceedsHours,
         ) => Err(ParseRefusal::HoursWithoutTimes),
-        Err(ParseRefusal::Unreadable) if normalise(raw).starts_with("연장") => {
+        Err(ParseRefusal::Unreadable)
+            if words()
+                .overtime
+                .iter()
+                .any(|w| normalise(raw).starts_with(w.as_str())) =>
+        {
             Err(ParseRefusal::OvertimeTyped)
         }
         other => other,

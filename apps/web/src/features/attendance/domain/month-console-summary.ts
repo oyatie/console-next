@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
-import { ATTENDANCE_MARK } from "../../../lib/labels";
+import { markTone } from "./day";
 
 type GridRow = components["schemas"]["AttendanceGridRow"];
 type Mark = components["schemas"]["AttendanceMark"];
@@ -40,12 +40,12 @@ function isWeekday(isoDate: string): boolean {
   return day >= 1 && day <= 5;
 }
 
-function primaryMark(marks: readonly Mark[]): { mark: Mark; tone: "danger" | "warn" | "info" } {
+function primaryMark(marks: readonly Mark[], declared: boolean): { mark: Mark; tone: "danger" | "warn" | "info" } {
   let best = marks[0]!;
   let bestTone: "danger" | "warn" | "info" =
-    (ATTENDANCE_MARK.tone?.[best] as "danger" | "warn" | "info" | undefined) ?? "info";
+    (markTone(best, declared) as "danger" | "warn" | "info" | undefined) ?? "info";
   for (const m of marks.slice(1)) {
-    const tone = (ATTENDANCE_MARK.tone?.[m] as "danger" | "warn" | "info" | undefined) ?? "info";
+    const tone = (markTone(m, declared) as "danger" | "warn" | "info" | undefined) ?? "info";
     if (SEVERITY_RANK[tone] < SEVERITY_RANK[bestTone]) {
       best = m;
       bestTone = tone;
@@ -136,7 +136,7 @@ export function extractOpenIssues(rows: readonly GridRow[]): OpenIssueRow[] {
     for (const cell of row.cells) {
       const marks = cell.marks;
       if (!marks || marks.length === 0) continue;
-      const { mark, tone } = primaryMark(marks);
+      const { mark, tone } = primaryMark(marks, cell.entry_kind === "DECLARED");
       items.push({
         key: `${row.employee_id}|${cell.date}`,
         employeeId: row.employee_id,

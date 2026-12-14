@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 description: Hours recorded without clock times, in minutes as typed (entry kind DECLARED). work, overtime and
   holiday add up to the hours worked, at most one day; night is the share of them worked at night, never more hours.

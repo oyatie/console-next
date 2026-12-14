@@ -14,6 +14,13 @@ use super::support::{TestReads, key};
 const TUE: time::Date = date!(2026 - 10 - 06);
 const SAT: time::Date = date!(2026 - 10 - 10);
 
+/// A Korean word of the entry grammar, from the word list both grammars read.
+fn word(reading: &str, i: usize) -> String {
+    let words: serde_json::Value =
+        serde_json::from_str(include_str!("../../../domain/data/entry-words.json")).unwrap();
+    words["words"][reading][i].as_str().unwrap().to_owned()
+}
+
 fn hours(work: u16, overtime: u16, holiday: u16, night: u16) -> Declared {
     Declared {
         work,
@@ -48,7 +55,10 @@ async fn hours_are_stored_as_typed_and_the_plan_classifies_them(owner: PgPool) {
         .preview_entries(
             &w.hr(),
             PreviewInput {
-                cells: vec![cell(&w, 0, TUE, "8 휴일"), cell(&w, 0, SAT, "+2")],
+                cells: vec![
+                    cell(&w, 0, TUE, &format!("8 {}", word("holiday", 1))),
+                    cell(&w, 0, SAT, "+2"),
+                ],
             },
         )
         .await
@@ -63,10 +73,15 @@ async fn hours_are_stored_as_typed_and_the_plan_classifies_them(owner: PgPool) {
             &w.hr(),
             &key(),
             save(vec![
-                cell(&w, 0, TUE, "8h + 2h 연장 야간 1h"),
+                cell(
+                    &w,
+                    0,
+                    TUE,
+                    &format!("8h + 2h {} {} 1h", word("overtime", 0), word("night", 0)),
+                ),
                 cell(&w, 1, TUE, "+30m"),
                 cell(&w, 2, TUE, "10h"),
-                cell(&w, 0, SAT, "5 휴일근무"),
+                cell(&w, 0, SAT, &format!("5 {}", word("holiday", 0))),
             ]),
         )
         .await

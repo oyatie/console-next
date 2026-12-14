@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
-import { ATTENDANCE_MARK } from "../../lib/labels";
 import { useReleaseToggle } from "../../lib/release-toggles";
 import { fmtDate, fmtDateTime, fmtMonth, fmtWeekday } from "@console/i18n/format";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, DeclaredHours, Entry, Mark, Pattern } from "./api";
-import { declaredText } from "./domain/day";
+import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, DeclaredHours, Entry, Pattern } from "./api";
+import { declaredText, markTone } from "./domain/day";
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
 export function toneCounts(marks: readonly string[], declared = false) {
   const n = { blocking: 0, decision: 0, info: 0 };
   for (const mark of marks) {
-    // Hours without clock times classify themselves: a missing schedule only informs on them.
-    const tone = declared && mark === "NO_SCHEDULE" ? "info" : ATTENDANCE_MARK.tone?.[mark as Mark];
+    const tone = markTone(mark, declared);
     if (tone === "danger") n.blocking += 1;
     else if (tone === "warn") n.decision += 1;
     else if (tone === "info") n.info += 1;
