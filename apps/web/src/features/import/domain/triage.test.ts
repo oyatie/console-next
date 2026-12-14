@@ -51,10 +51,6 @@ test("maps invalid_date, two_digit_year, and identity/identifier refusals to exp
   expect(rowRemediationHintKey(mkRow({ outcome: "insert" }))).toBeNull();
 });
 
-test("a two-digit year the plan read is explained by its own hint", () => {
-  expect(itemRemediationHintKey("two_digit_year_read")).toBe("importReview.hint.two_digit_year_read");
-});
-
 test("detects whether sex was explicitly mapped in preview columns for derived-sex hints", () => {
   const withoutSex = { columns: [{ source_header: "rrn", normalized_header: "rrn", classification: "restricted", preview_allowed: false }] } as ImportPreview;
   const withSex = { columns: [{ source_header: "sex", normalized_header: "sex", target: "sex", classification: "canonical", preview_allowed: true }] } as ImportPreview;

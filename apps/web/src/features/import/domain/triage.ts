@@ -49,7 +49,6 @@ export function filterTriageRows(rows: readonly ImportRow[], bucket: TriageBucke
 const KNOWN_HINT_CODES = new Set([
   "invalid_date",
   "two_digit_year",
-  "two_digit_year_read",
   "rrn_mod11_invalid",
   "rrn_invalid",
   "id_type_invalid",
