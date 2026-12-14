@@ -247,7 +247,7 @@ test("a held release-toggles read keeps the menu back until a released entry can
     await page.goto(server.resolvedUrls!.local[0]!);
     await Promise.all([requested, reads]);
     await page.evaluate(() => new Promise(done => setTimeout(done, 100)));
-    const rail = page.getByRole("navigation", { name: "주 메뉴" });
+    const rail = page.getByRole("navigation", { name: t("shell.nav") });
     await element(rail.getByRole("link")).toHaveCount(0);
     await element(rail.getByRole("status")).toBeVisible();
     release();

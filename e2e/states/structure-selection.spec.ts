@@ -137,12 +137,12 @@ for (const [width, unit] of [[1440, "workplace"], [390, "workplace"], [1440, "de
       ? [workplace, "wp-history", "**/api/v1/workplaces/*/revisions", "#act-wp-close"]
       : [dept, "dept-history", `**/api/v1/org-units/${dept.id}`, "#act-dept-delete:not([aria-disabled])"];
     const revision = (version: number, name: string, effectiveFrom: string) =>
-      ({ version, name, parentId: workplace.id, status: "ACTIVE" as const, effectiveFrom, actorId: id(1), actorName: "검증관리자", createdAt: `${effectiveFrom}T09:00:00Z` });
+      ({ version, name, parentId: workplace.id, status: "ACTIVE" as const, effectiveFrom, actorId: id(1), actorName: "Org admin", createdAt: `${effectiveFrom}T09:00:00Z` });
     // A real department always has its created revision; this one was also renamed twice.
     if (unit === "department") await mockRoute(page, "get", "/api/v1/org-units/{id}", { status: 200, json: {
       id: dept.id, kind: "DEPARTMENT", name: dept.name, parentId: workplace.id, status: "ACTIVE", effectiveFrom: "2026-01-01", headcount: 1, updatedAt: AT,
-      members: { headcount: 1, items: [{ employeeId: id(100), name: "검증직원 1" }] },
-      revisions: [revision(1, "준비팀", "2026-01-01"), revision(2, "기획팀", "2026-03-01"), revision(3, dept.name, "2026-06-01")],
+      members: { headcount: 1, items: [{ employeeId: id(100), name: "Member 1" }] },
+      revisions: [revision(1, "Launch team", "2026-01-01"), revision(2, "Planning team", "2026-03-01"), revision(3, dept.name, "2026-06-01")],
     } });
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });

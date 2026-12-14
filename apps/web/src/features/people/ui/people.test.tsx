@@ -15,7 +15,7 @@ vi.mock("./roster-page", () => ({ RosterPage: ({ manage }: { manage: boolean }) 
 beforeAll(() => loadCatalog("ko"));
 
 type Held = { level: "view" | "edit"; kind?: "TENANT" | "LEGAL_ENTITY" | "WORKPLACE" };
-const entry = ({ level, kind = "LEGAL_ENTITY" }: Held) => ({ grant_id: "grant", role_name_ko: "인사 조회", domain: "hr_basic", level, enforcement: "ENFORCED", scope: { kind } });
+const entry = ({ level, kind = "LEGAL_ENTITY" }: Held) => ({ grant_id: "grant", role_name_ko: "HR reader", domain: "hr_basic", level, enforcement: "ENFORCED", scope: { kind } });
 
 async function directory(held: Held[], capabilities: "read" | "unread" | "failed" = "read") {
   // A static render cannot retry, so a failed read stays failed.
