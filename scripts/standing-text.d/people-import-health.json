@@ -6,8 +6,8 @@
   },
   "newScreens": {
     "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": {
-      "FACT": 89,
-      "REFUSAL": 29,
+      "FACT": 91,
+      "REFUSAL": 27,
       "EMPTY": 5,
       "LEGAL": 4,
       "RECEIPT": 6,
