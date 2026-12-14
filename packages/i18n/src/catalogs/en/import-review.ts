@@ -81,6 +81,7 @@ export const enImportReview = {
   "importReview.crews.reason.crew_unplaced": "Not placed at a workplace today",
   "importReview.crews.assign": "{count, plural, one {Assign # person to crews from today} other {Assign # people to crews from today}}",
   "importReview.crews.done": "{count, plural, one {# person joined a crew} other {# people joined crews}}.",
+  "importReview.crews.noGrant": "The file names crews, but you may not assign crews, so none were assigned. Someone who manages attendance can assign them from the result of this import.",
   "importReview.checkAgain": "Check again",
   "importReview.setup.workplace": "Add the workplace",
   "importReview.newUnits.title": "{count, plural, one {# department to create} other {# departments to create}}",

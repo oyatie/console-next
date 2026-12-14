@@ -3,17 +3,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ImportCrews as Crews } from "../domain/contract";
+import { ApiError } from "../api";
 import { ImportCrews } from "./import-crews";
 
-const state = vi.hoisted(() => ({ preview: undefined as unknown, options: {} as { run?: (input: undefined, key: string) => unknown; onSuccess?: (r: unknown) => void }, calls: [] as unknown[][] }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: state.preview }) }));
-vi.mock("../../../lib/react/command", () => ({ useCommand: (options: typeof state.options) => {
+const state = vi.hoisted(() => ({ preview: undefined as unknown, error: null as unknown, options: {} as { run?: (input: undefined, key: string) => unknown; onSuccess?: (r: unknown) => void }, calls: [] as unknown[][] }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: state.preview, error: state.error }) }));
+vi.mock("../../../lib/react/command", async (actual) => ({ ...(await actual<object>()), useCommand: (options: typeof state.options) => {
   state.options = options;
   return { isPending: false, error: null, mutate: vi.fn() };
 } }));
-vi.mock("../api", () => ({ crewsQuery: () => ({}), assignCrews: (...args: unknown[]) => state.calls.push(args) }));
+vi.mock("../api", async (actual) => ({ ...(await actual<object>()), crewsQuery: () => ({}), assignCrews: (...args: unknown[]) => state.calls.push(args) }));
 beforeAll(() => loadCatalog("en"));
-beforeEach(() => { state.calls = []; });
+beforeEach(() => { state.calls = []; state.error = null; });
 
 const SITE = "00000000-0000-4000-8000-000000000001";
 const PERSON = "00000000-0000-4000-8000-000000000002";
@@ -43,4 +44,13 @@ test("the preview lists each crew, the crew to make and who is held, and the con
 test("nothing shows when the file names no crew", () => {
   state.preview = { ...preview, crews: [], held: [] };
   expect(renderToStaticMarkup(<ImportCrews runId={preview.run_id} />)).toBe("");
+});
+
+test("an importer who cannot assign crews is told why instead of the card going missing", () => {
+  state.preview = undefined;
+  state.error = new ApiError(403, "forbidden", "crew assignment is not granted");
+  const html = renderToStaticMarkup(<ImportCrews runId={preview.run_id} />);
+  expect(html).toContain(t("importReview.crews.list"));
+  expect(html).toContain(t("importReview.crews.noGrant"));
+  expect(html).not.toContain(t("importReview.crews.assign", { count: 0 }));
 });

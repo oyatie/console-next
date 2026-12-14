@@ -8,7 +8,7 @@ import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
 import { Table } from "../../../ui/table";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
-import { assignCrews, crewsQuery } from "../api";
+import { ApiError, assignCrews, crewsQuery } from "../api";
 import type { ImportCrews as Crews } from "../domain/contract";
 
 type Person = Crews["held"][number];
@@ -16,7 +16,7 @@ type Person = Crews["held"][number];
 /**
  * The crews the file names, after apply and on their own confirmation: each person joins the crew of that name at
  * the workplace they are placed at, from today. Crews a workplace lacks are made there; someone already in another
- * crew is held and listed. Nothing shows when the file names no crew.
+ * crew is held and listed. Nothing shows when the file names no crew; an importer who may not assign them is told so.
  */
 export function ImportCrews({ runId }: { runId: string }) {
   const preview = useQuery(crewsQuery(runId));
@@ -27,6 +27,14 @@ export function ImportCrews({ runId }: { runId: string }) {
     announce: (r: Crews) => t("importReview.crews.done", { count: r.crews.reduce((n, c) => n + c.joined, 0) }),
     onSuccess: (r: Crews) => setDone(r),
   });
+  // The file names crews this importer may not assign: said, not hidden.
+  if (preview.error instanceof ApiError && preview.error.status === 403) {
+    return (
+      <Card titleId="import-crews" title={t("importReview.crews.list")}>
+        <CommandError error={preview.error} read own={() => t("importReview.crews.noGrant")} />
+      </Card>
+    );
+  }
   const shown = done ?? preview.data;
   if (!shown || (shown.crews.length === 0 && shown.held.length === 0)) return null;
   const joining = shown.crews.reduce((n, c) => n + c.joined, 0);
