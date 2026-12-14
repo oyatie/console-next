@@ -175,9 +175,11 @@ pub struct Classified {
 
 /// The plan decides holiday work: a planned weekly, public or contractual holiday makes
 /// every minute holiday work, a planned work day or rest day none, and with no plan the
-/// entry decides. Overtime on holiday work is past 8 hours of it; other work is overtime
-/// past the contractual minutes of a planned work day, else past 8 hours. Minutes moved
-/// into overtime come off the night ones first, as night hours are the last of a day.
+/// entry decides. A day has one limit across all its work: the contractual minutes of a
+/// planned work day, else 8 hours. Holiday work counts first, so minutes past the limit
+/// come off other work before holiday work, and off night minutes first within each, as
+/// night hours are the last of a day. Minutes carry no clock times, so this order stands in
+/// for the order they were worked in.
 /// Any planned day off needs an approval for all of its work, as clock times do.
 #[must_use]
 pub fn classify(plan: &DayPlan, d: Declared) -> Classified {
@@ -205,26 +207,19 @@ pub fn classify(plan: &DayPlan, d: Declared) -> Classified {
             shift_minutes(&mut b, i, to, m);
         }
     }
-    let holiday_excess = sum_flag(&b, HOLIDAY).saturating_sub(UNSCHEDULED_REGULAR_MINUTES);
-    let night_moved = shift_minutes(
-        &mut b,
-        HOLIDAY | NIGHT,
-        HOLIDAY | OVERTIME | NIGHT,
-        holiday_excess,
-    );
-    shift_minutes(
-        &mut b,
-        HOLIDAY,
-        HOLIDAY | OVERTIME,
-        holiday_excess - night_moved,
-    );
     let limit = match (plan.kind, &plan.shift) {
         (DayKind::Work, shift) => shift.as_ref().map_or(0, |s| u32::from(s.minutes())),
         _ => UNSCHEDULED_REGULAR_MINUTES,
     };
-    let excess = (b[0] + b[NIGHT]).saturating_sub(limit);
-    let night_moved = shift_minutes(&mut b, NIGHT, OVERTIME | NIGHT, excess);
-    shift_minutes(&mut b, 0, OVERTIME, excess - night_moved);
+    let mut excess = (b[0] + b[NIGHT] + b[HOLIDAY] + b[HOLIDAY | NIGHT]).saturating_sub(limit);
+    for (from, to) in [
+        (NIGHT, OVERTIME | NIGHT),
+        (0, OVERTIME),
+        (HOLIDAY | NIGHT, HOLIDAY | OVERTIME | NIGHT),
+        (HOLIDAY, HOLIDAY | OVERTIME),
+    ] {
+        excess -= shift_minutes(&mut b, from, to, excess);
+    }
     let total: u32 = b.iter().sum();
     let day_off = !matches!(plan.kind, DayKind::Work | DayKind::NoSchedule);
     let outside = if day_off {
