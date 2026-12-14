@@ -4,18 +4,18 @@
 // what was entered.
 import { parseEntry } from "./grammar";
 
-export type Flags = { overtime: boolean; night: boolean; holiday: boolean };
+type Flags = { overtime: boolean; night: boolean; holiday: boolean };
 export const BUCKETS = ["plain", "night", "overtime", "overtime_night", "holiday", "holiday_night", "holiday_overtime", "holiday_overtime_night"] as const;
 export type BucketKey = (typeof BUCKETS)[number];
 export type Buckets = Partial<Record<BucketKey, number>>;
 export const EXTRAS = ["break", "late", "early", "away"] as const;
-export type Extra = (typeof EXTRAS)[number];
+type Extra = (typeof EXTRAS)[number];
 export type Line = Flags & { id: number; amount: string };
 
 /** Minutes in the form the timesheet takes them back: "8h", "8h30m". */
 export const typedHours = (min: number) => `${Math.floor(min / 60)}h${min % 60 ? `${min % 60}m` : ""}`;
 
-export const bucketOf = (f: Flags): BucketKey => BUCKETS[(f.holiday ? 4 : 0) + (f.overtime ? 2 : 0) + (f.night ? 1 : 0)]!;
+const bucketOf = (f: Flags): BucketKey => BUCKETS[(f.holiday ? 4 : 0) + (f.overtime ? 2 : 0) + (f.night ? 1 : 0)]!;
 const flagsOf = (k: BucketKey): Flags => {
   const i = BUCKETS.indexOf(k);
   return { holiday: i >= 4, overtime: (i & 2) > 0, night: (i & 1) > 0 };
@@ -100,7 +100,7 @@ export function linesOf(b: Buckets | undefined): Line[] {
 }
 
 /** Hours as they are sent and stored (AttendanceDeclaredHours): the worked buckets and the minutes not worked. */
-export type Hours = Buckets & Partial<Record<Extra, number>>;
+type Hours = Buckets & Partial<Record<Extra, number>>;
 export type HoursDraft = { lines: Line[]; extras: Record<Extra, string> };
 
 /** The draft an entry's hours open with: its lines and not-worked minutes, or one blank plain line. */
