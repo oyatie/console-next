@@ -7,7 +7,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
 import { browserTestOptimizeDeps } from "../../../lib/browser-test";
 
-const [fixture] = Object.values(import.meta.glob<string>("./import-focus.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
+const [fixture] = Object.values(import.meta.glob<string>("./import-controls.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 const SITE = "00000000-0000-4000-8000-000000000001";
 const crews = {
   run_id: "00000000-0000-4000-8000-000000000003",
@@ -20,7 +20,7 @@ let browser: Browser;
 beforeAll(async () => {
   await loadCatalog("en");
   server = await createServer({
-    configFile: false, cacheDir: ".cache/vite-import-focus-test",
+    configFile: false, cacheDir: ".cache/vite-import-controls-test",
     optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });
@@ -32,12 +32,12 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 /** The screen with the server answering a department create as `setup` says. */
 async function open(setup: "created" | "after go-live"): Promise<Page> {
   const page = await browser.newPage();
-  await page.route("**/import-focus-test", (route) => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
+  await page.route("**/import-controls-test*", (route) => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
   await page.route("**/api/v1/employees/import/*/crews", (route) => route.fulfill({ json: route.request().method() === "GET" ? crews : { ...crews, applied: true } }));
   await page.route("**/api/v1/org-structure/batches", (route) => route.fulfill(setup === "created"
     ? { json: { changes: [] } }
     : { status: 409, json: { error: { code: "phase_not_setup", message: "the organization is live" } } }));
-  await page.goto(`${server.resolvedUrls!.local[0]}import-focus-test`);
+  await page.goto(`${server.resolvedUrls!.local[0]}import-controls-test`);
   return page;
 }
 
@@ -68,5 +68,21 @@ test("an assignment that removes the Assign button leaves the focus on the crews
   await page.keyboard.press("Enter");
   await browserExpect(assign).toHaveCount(0);
   await expect.poll(() => focused(page)).toBe("import-crews");
+  await page.close();
+});
+
+test("a day after today for two-digit years is refused on the field, the approval stays ticked and Save stays off", async () => {
+  const page = await browser.newPage();
+  await page.route("**/import-controls-test*", (route) => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
+  await page.goto(`${server.resolvedUrls!.local[0]}import-controls-test?sheet`);
+  const approval = page.getByRole("checkbox", { name: t("importSheet.map.twoDigitYears") });
+  await approval.check();
+  const day = page.getByRole("textbox", { name: t("importSheet.map.twoDigitYearBase") });
+  await day.fill("2099-01-01");
+  await day.press("Tab");
+  await browserExpect(page.getByText(t("uiDate.outOfRange"))).toBeVisible();
+  await browserExpect(approval).toBeChecked();
+  await browserExpect(page.getByText(t("importSheet.map.problem.yearBase"))).toBeVisible();
+  await browserExpect(page.getByRole("button", { name: t("importSheet.map.save", { name: "Roster" }) })).toHaveAttribute("aria-disabled", "true");
   await page.close();
 });

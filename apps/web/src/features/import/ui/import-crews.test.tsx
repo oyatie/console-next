@@ -7,7 +7,10 @@ import { ApiError } from "../api";
 import { ImportCrews } from "./import-crews";
 
 const state = vi.hoisted(() => ({ preview: undefined as unknown, error: null as unknown, options: {} as { run?: (input: undefined, key: string) => unknown; onSuccess?: (r: unknown) => void }, calls: [] as unknown[][] }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: state.preview, error: state.error }) }));
+// The read as TanStack hands it over: pending while it has neither an answer nor a failure.
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({ data: state.preview, error: state.error, isPending: state.preview === undefined && !state.error, fetchStatus: "idle", refetch: () => undefined }),
+}));
 vi.mock("../../../lib/react/command", async (actual) => ({ ...(await actual<object>()), useCommand: (options: typeof state.options) => {
   state.options = options;
   return { isPending: false, error: null, mutate: vi.fn() };

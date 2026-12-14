@@ -5,10 +5,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { loadCatalog } from "@console/i18n";
 import { queryDefaults } from "../../../lib/react/query-defaults";
-import type { ImportDryRun } from "../domain/contract";
+import type { ImportDryRun, ImportSheet } from "../domain/contract";
 import { initialPicks } from "../domain/steps";
 import { ImportCrews } from "./import-crews";
 import { NewDepartments } from "./new-departments";
+import { SheetEditor } from "./sheet-editor";
 
 await loadCatalog("en");
 const client = new QueryClient({ defaultOptions: { queries: { ...queryDefaults, retry: false } } });
@@ -25,5 +26,13 @@ export const Screen = () => (
     <ImportCrews runId="00000000-0000-4000-8000-000000000003" />
   </>
 );
-const router = createRouter({ routeTree: createRootRoute({ component: Screen }), history: createMemoryHistory() });
+const sheet = {
+  name: "Roster", status: "needs_mapping", needs_confirmation: true, rows: 2, header_row: 1,
+  columns: [{ column: "A", label: "Name", target: "name", source: "catalog", filled: 2 }, { column: "B", label: "Hired", target: "hire_date", source: "catalog", filled: 2 }],
+} as ImportSheet;
+/** A sheet's mapping with a hire date column, so the two-digit-year approval is offered. */
+export const Sheet = () => <SheetEditor sheet={sheet} targets={["name", "hire_date"]} busy={false} onSave={() => undefined} />;
+
+const component = new URLSearchParams(location.search).has("sheet") ? Sheet : Screen;
+const router = createRouter({ routeTree: createRootRoute({ component }), history: createMemoryHistory() });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
