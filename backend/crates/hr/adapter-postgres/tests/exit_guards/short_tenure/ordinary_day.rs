@@ -222,3 +222,70 @@ async fn an_eligible_package_without_a_fingerprint_is_computed_again_from_its_wa
         "SUBMITTED"
     );
 }
+
+/// Moves the person's service start, as a governed correction of the hire date does.
+async fn hired_on(pool: &PgPool, w: &World, date: &str) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role=replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE employees SET hire_on=$2::text::date, hire_date=$2 WHERE id=$1")
+        .bind(w.in_a)
+        .bind(date)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE employment_heads SET hire_date=$2::text::date, service_start_date=$2::text::date, severance_start_date=$2::text::date WHERE employee_id=$1")
+        .bind(w.in_a).bind(date).execute(tx.as_mut()).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// A not-eligible package whose person has since become eligible is computed again by its own save, which
+/// sends no wage figures: the package is kept, needing them, and the case is back at the settlement step, so
+/// the form asks for them. Submit waits until they are saved.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_not_eligible_package_whose_person_became_eligible_asks_for_wage_figures_on_its_save(
+    pool: PgPool,
+) {
+    let (w, c) = prepared(&pool, "2026-10-13", "2026-10-13").await;
+    let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
+    w.hr.apply_due((time::OffsetDateTime::now_utc() + Duration::hours(9)).date())
+        .await
+        .unwrap();
+    let request = |body: Value| {
+        w.hr.draft_exit_approval(w.hr(w.hr_one), id, serde_json::from_value(body).unwrap())
+    };
+    assert_eq!(
+        request(json!({"submit":false})).await.unwrap().status,
+        "APPROVAL_DRAFTED"
+    );
+    hired_on(&pool, &w, "2024-10-13").await;
+    // The same save answers alike each time.
+    for _ in 0..2 {
+        let case = request(json!({"submit":false})).await.unwrap();
+        assert_eq!(case.status, "HQ_CONFIRMED");
+        let p = case.settlement_package.unwrap();
+        assert_eq!(p.status, "NEEDS_SOURCE");
+        assert_eq!(p.severance_pay_won, None);
+        assert_eq!(
+            p.missing_source_fields,
+            console_hr_adapter_postgres::exits::settlement::missing_wage_source_fields()
+        );
+        let filed: Value = sqlx::query_scalar(
+            "SELECT approval_payload FROM employee_exit_settlement_packages WHERE exit_case_id=$1",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(filed, json!({}));
+    }
+    let error = request(json!({"submit":true})).await.unwrap_err();
+    assert_eq!(error.code, "validation");
+    assert!(draft(&w, id).await.unwrap()["severance_pay_won"].as_i64() > Some(0));
+    assert_eq!(
+        request(json!({"submit":true})).await.unwrap().status,
+        "SUBMITTED"
+    );
+}

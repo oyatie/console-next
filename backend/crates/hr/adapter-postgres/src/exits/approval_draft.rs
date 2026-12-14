@@ -177,6 +177,27 @@ impl HrService {
             let missing_source_fields: Vec<String> =
                 package_ready.try_get("missing_source_fields")?;
             if severance_pay_won.is_none() || !missing_source_fields.is_empty() {
+                // A draft without wage figures keeps the package it computed (one needing them has none
+                // to lose) and takes the case back to the settlement step, so the form asks for them.
+                if !body.submit && body.settlement_input.is_none() {
+                    sqlx::query(
+                        "UPDATE employee_exit_settlement_packages SET approval_payload = '{}'::jsonb \
+                         WHERE org_id = $1 AND id = $2",
+                    )
+                    .bind(org_uuid)
+                    .bind(package_id)
+                    .execute(tx.as_mut())
+                    .await?;
+                    sqlx::query(
+                        "UPDATE employee_exit_cases SET status = 'HQ_CONFIRMED', updated_at = now() \
+                         WHERE org_id = $1 AND id = $2",
+                    )
+                    .bind(org_uuid)
+                    .bind(case_id)
+                    .execute(tx.as_mut())
+                    .await?;
+                    return load_exit_case_by_id(tx, org_uuid, case_id).await;
+                }
                 return Err(HrError::validation(
                     "exit settlement requires complete wage source fields before approval draft",
                 ));
