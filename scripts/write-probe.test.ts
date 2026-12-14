@@ -30,6 +30,14 @@ test("self-service never proves protected access and its exceptions only shrink"
   expect(classifyWrite(result(403), result(200), "Own session")).toMatchObject({ status: "unknown", fault: "remove self-service exception (synthetic_refusal)" });
 });
 
+test("a self-service write of a module the tenant is not enrolled in is unmeasured, not a fault", () => {
+  const off = result(403, "module_disabled");
+  expect(classifyWrite(off, off, "Own notifications")).toMatchObject({ status: "unknown", fault: null });
+  // Only a refusal both principals share is the module; a caller-only refusal still faults.
+  expect(classifyWrite(off, result(204), "Own notifications")).toMatchObject({ fault: "remove self-service exception (module_disabled)" });
+  expect(classifyWrite(result(403, "forbidden"), result(403, "forbidden"), "Own notifications").fault).toBe("remove self-service exception (forbidden)");
+});
+
 test("all no-grant writes run before destructive ops controls with identical paths", async () => {
   const operations = ["DELETE /api/v1/employees/{id}", "PATCH /api/v1/employees/{id}", "POST /api/v1/unknown/{id}"];
   const calls: string[] = [], recorded: string[] = [];
