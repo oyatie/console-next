@@ -47,10 +47,10 @@ export function ChangeNextStep(p: {
   const lapsed = d.status === "IN_APPROVAL" && d.effectiveDate < p.today;
   const memo = "step" in s ? s.step?.memo : undefined;
   // The decision is its own card (the shared approval card), not a card inside this one.
-  if (d.status === "IN_APPROVAL" && d.sole_holder_decision && !p.hold)
-    return <SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />;
   const withdraw = (s.kind === "awaitDecision" || s.kind === "decide") && s.withdraw
     ? <Withdraw d={d} title={title} refetch={p.refetch} onNote={p.onNote} /> : null;
+  if (d.status === "IN_APPROVAL" && d.sole_holder_decision && !p.hold)
+    return <><SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />{withdraw}</>;
   if (s.kind === "decide" && !p.hold) return <><ChangeDecision key={s.step.id} d={d} s={s} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw}</>;
   const content = (
     <div className={css.next}>
