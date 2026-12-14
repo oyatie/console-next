@@ -29,7 +29,7 @@ type Entry =
   | ({ kind: "DECLARED" } & Hours);
 
 /** Hours typed without clock times, in minutes; `work` null is as scheduled (`+2` alone). Night is a share, not more. */
-export type Hours = { work: number | null; overtime: number; holiday: boolean; night: number };
+type Hours = { work: number | null; overtime: number; holiday: boolean; night: number };
 
 type ParseCode =
   | "overtime_typed"
@@ -305,7 +305,7 @@ export function parseEntry(raw: string, longSpanMinutes?: number, confirmed = fa
 }
 
 /** What a value answered before hours entry was released: hours, a lone clock time and a typed overtime are refused. */
-export function withoutHours(raw: string, parsed: Parsed): Parsed {
+function withoutHours(raw: string, parsed: Parsed): Parsed {
   if (parsed.ok) return parsed.entry.kind === "DECLARED" ? refuse(parsed.entry.overtime > 0 ? "overtime_typed" : "hours_without_times") : parsed;
   if (parsed.code === "clock_without_end" || parsed.code === "hours_over_day" || parsed.code === "night_exceeds_hours") return refuse("hours_without_times");
   return parsed.code === "entry_unreadable" && WORDS.overtime.some((w) => normalise(raw).startsWith(w)) ? refuse("overtime_typed") : parsed;
