@@ -67,6 +67,9 @@ export function ApprovalPolicyStepsTable({
   // A saved key the catalog no longer offers stays visible as written, so the server's refusal has something to point at.
   const grantChoices = (key: string | null | undefined) => (key && !grantOptions.some((o) => o.id === key) ? [...grantOptions, { id: key, label: key }] : grantOptions);
 
+  // A viewer who cannot manage policies reads each value; a select would take a pick it then drops.
+  const shown = (options: SelectOption[], value: string | null | undefined) => <bdi>{options.find((o) => o.id === value)?.label ?? (value || "—")}</bdi>;
+
   if (steps.length === 0) {
     return <div className="muted"><bdi>{t("settingsHub.approvalPolicy.emptySteps")}</bdi></div>;
   }
@@ -91,14 +94,14 @@ export function ApprovalPolicyStepsTable({
           {
             header: t("settingsHub.approvalPolicy.stepKindCol"),
             card: "status",
-            cell: (step) => (
+            cell: (step) => !canManage ? shown(stepKindOptions, step.step_kind) : (
               <SelectField
                 label={t("settingsHub.approvalPolicy.stepKindCol")}
                 hideLabel
                 options={stepKindOptions}
                 value={step.step_kind}
                 onChange={(next) => {
-                  if (canManage && (STEP_KINDS as readonly string[]).includes(next)) {
+                  if ((STEP_KINDS as readonly string[]).includes(next)) {
                     onPatchStep(step.localId, { step_kind: next as ApprovalStepKind });
                   }
                 }}
@@ -109,14 +112,14 @@ export function ApprovalPolicyStepsTable({
           {
             header: t("settingsHub.approvalPolicy.resolverCol"),
             card: "fact",
-            cell: (step) => (
+            cell: (step) => !canManage ? shown(resolverOptions, step.resolver_kind) : (
               <SelectField
                 label={t("settingsHub.approvalPolicy.resolverCol")}
                 hideLabel
                 options={resolverOptions}
                 value={step.resolver_kind}
                 onChange={(next) => {
-                  if (canManage && (RESOLVER_KINDS as readonly string[]).includes(next)) {
+                  if ((RESOLVER_KINDS as readonly string[]).includes(next)) {
                     const resolver = next as ApprovalResolverKind;
                     onPatchStep(step.localId, {
                       resolver_kind: resolver,
@@ -133,13 +136,13 @@ export function ApprovalPolicyStepsTable({
             header: t("settingsHub.approvalPolicy.targetCol"),
             card: "fact",
             cell: (step) =>
-              step.resolver_kind === "GRANT_HOLDER" ? (
+              step.resolver_kind === "GRANT_HOLDER" ? !canManage ? shown(grantChoices(step.role_key), step.role_key) : (
                 <SelectField
                   label={t("settingsHub.approvalPolicy.grantKeyLabel")}
                   hideLabel
                   options={grantChoices(step.role_key)}
                   value={step.role_key || null}
-                  onChange={(next) => { if (canManage) onPatchStep(step.localId, { role_key: next }); }}
+                  onChange={(next) => onPatchStep(step.localId, { role_key: next })}
                   placeholder={t("settingsHub.approvalPolicy.grantKeyLabel")}
                   error={catalog.isError ? t("settingsHub.approvalPolicy.grantKeysFailed") : undefined}
                 />
@@ -189,18 +192,20 @@ export function ApprovalPolicyStepsTable({
                 >
                   {t("settingsHub.approvalPolicy.actingHead")}
                 </ToggleButton>
-                <SelectField
-                  label={t("settingsHub.approvalPolicy.headOptionsCol")}
-                  hideLabel
-                  options={coHeadOptions}
-                  value={step.co_head_rule}
-                  onChange={(next) => {
-                    if (canManage && (CO_HEAD_RULES as readonly string[]).includes(next)) {
-                      onPatchStep(step.localId, { co_head_rule: next as CoHeadRule });
-                    }
-                  }}
-                  placeholder={t("settingsHub.approvalPolicy.headOptionsCol")}
-                />
+                {!canManage ? shown(coHeadOptions, step.co_head_rule) : (
+                  <SelectField
+                    label={t("settingsHub.approvalPolicy.headOptionsCol")}
+                    hideLabel
+                    options={coHeadOptions}
+                    value={step.co_head_rule}
+                    onChange={(next) => {
+                      if ((CO_HEAD_RULES as readonly string[]).includes(next)) {
+                        onPatchStep(step.localId, { co_head_rule: next as CoHeadRule });
+                      }
+                    }}
+                    placeholder={t("settingsHub.approvalPolicy.headOptionsCol")}
+                  />
+                )}
               </div>
             ),
           },

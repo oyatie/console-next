@@ -163,6 +163,21 @@ test("a step kind or rule this client does not know stays as the server gave it"
   expect(html).toContain('data-form-value="MAJORITY"');
 });
 
+test("a viewer who cannot manage policies reads each value as text, with no select to pick from", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  await client.fetchQuery({ ...accessCatalogQuery, queryFn: async () => CATALOG as never });
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><ApprovalPoliciesEditor items={SAMPLE_POLICIES} canManage={false} /></QueryClientProvider>);
+  client.clear();
+  for (const value of ["BUSINESS_DAYS", "APPROVE", "AGREE", "ORG_UNIT_HEAD", "GRANT_HOLDER", "org::approve", "ANY", "ALL"]) {
+    expect(html).not.toContain(`data-form-value="${value}"`);
+  }
+  for (const text of [
+    t("settingsHub.approvalPolicy.dueMode.BUSINESS_DAYS"), t("settingsHub.approvalPolicy.stepKind.APPROVE"), t("settingsHub.approvalPolicy.stepKind.AGREE"),
+    t("settingsHub.approvalPolicy.resolver.ORG_UNIT_HEAD"), t("settingsHub.approvalPolicy.resolver.GRANT_HOLDER"), t("settingsHub.approvalPolicy.coHead.ALL"),
+  ]) expect(html).toContain(text);
+  expect(html).toContain(t("settingsHub.approvalPolicy.dueModeLabel"));
+});
+
 test("Add step stops at the server's route limit and says so", () => {
   const steps = Array.from({ length: MAX_POLICY_STEPS }, (_, i) => ({ ...SAMPLE_POLICIES[0]!.steps[0]!, id: `step-${i}`, step_order: i + 1 }));
   const html = renderWithQuery(<ApprovalPoliciesEditor items={[{ ...SAMPLE_POLICIES[0]!, steps }]} canManage />);

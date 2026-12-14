@@ -171,17 +171,24 @@ export function ApprovalPoliciesEditor({
             }}
             placeholder={t("settingsHub.approvalPolicy.docClassLabel")}
           />
-          <SelectField
-            label={t("settingsHub.approvalPolicy.dueModeLabel")}
-            options={dueModeOptions}
-            value={draft.due_mode}
-            onChange={(next) => {
-              if ((DUE_MODES as readonly string[]).includes(next)) {
-                updateDraft((prev) => ({ ...prev, due_mode: next as ApprovalDueMode }));
-              }
-            }}
-            placeholder={t("settingsHub.approvalPolicy.dueModeLabel")}
-          />
+          {canManage ? (
+            <SelectField
+              label={t("settingsHub.approvalPolicy.dueModeLabel")}
+              options={dueModeOptions}
+              value={draft.due_mode}
+              onChange={(next) => {
+                if ((DUE_MODES as readonly string[]).includes(next)) {
+                  updateDraft((prev) => ({ ...prev, due_mode: next as ApprovalDueMode }));
+                }
+              }}
+              placeholder={t("settingsHub.approvalPolicy.dueModeLabel")}
+            />
+          ) : (
+            <div className={s.fieldGroup}>
+              <span>{t("settingsHub.approvalPolicy.dueModeLabel")}</span>
+              <bdi>{dueModeOptions.find((o) => o.id === draft.due_mode)?.label ?? draft.due_mode}</bdi>
+            </div>
+          )}
           <div className={s.fieldGroup}>
             <label htmlFor={daysFieldId}>{t("settingsHub.approvalPolicy.businessDaysLabel")}</label>
             <NumberField
