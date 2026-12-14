@@ -96,15 +96,26 @@ async fn the_drafter_or_an_org_change_administrator_withdraws_and_nobody_else(po
         assert_eq!(body["error"]["code"], "org_change.refuse.reason_required");
     }
     assert_eq!(org_change::snapshot(&pool, id).await, before);
+    // A reason longer than a notice holds is kept whole on the change.
+    let mut reason: String = "Withdrawn for the reorganisation. "
+        .repeat(80)
+        .chars()
+        .take(2499)
+        .collect();
+    reason.push('.');
     let (status, body) = ctx
-        .call(
-            "POST",
-            &path,
-            Some(json!({"reason":"Withdrawn for the reorganisation"})),
-        )
+        .call("POST", &path, Some(json!({ "reason": reason })))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["status"], "CANCELLED");
+    let kept: String = sqlx::query_scalar(
+        "SELECT reason FROM org_change_events WHERE request_id = $1 AND action = 'cancel'",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, reason);
     // The drafter reads why, with a link to the change.
     sqlx::query(
         "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
@@ -124,12 +135,20 @@ async fn the_drafter_or_an_org_change_administrator_withdraws_and_nobody_else(po
         .filter(|n| n["category"] == "org_change.withdrawn")
         .collect();
     assert_eq!(notices.len(), 1, "{listed}");
+    // The notice carries the reason cut to the 2000 characters a notice holds, with an ellipsis.
+    let text = notices[0]["text"].as_str().unwrap();
     assert!(
-        notices[0]["text"]
-            .as_str()
-            .is_some_and(|t| t.contains("Withdrawn for the reorganisation")),
+        text.contains("Withdrawn for the reorganisation"),
         "{listed}"
     );
+    assert!(text.ends_with('…'), "{listed}");
+    let body: String = sqlx::query_scalar("SELECT body FROM notifications WHERE dedup_key = $1")
+        .bind(format!("org_change.withdrawn:{id}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(body.chars().count(), 2000);
+    assert!(reason.starts_with(body.trim_end_matches('…')));
     assert_eq!(
         notices[0]["link"],
         json!({"type": "object", "kind": "org_change", "id": id.to_string()})

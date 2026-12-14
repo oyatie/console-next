@@ -141,7 +141,7 @@ impl PgOrgChangeStore {
                     )
                     .bind(*org.as_uuid())
                     .bind(request.drafted_by)
-                    .bind(&reason)
+                    .bind(notice_body(&reason))
                     .bind(id)
                     .bind(format!("org_change.withdrawn:{id}"))
                     .execute(tx.as_mut())
@@ -165,4 +165,18 @@ impl PgOrgChangeStore {
         })
         .await
     }
+}
+
+/// A notification body holds 2000 characters: a longer reason is cut to fit, with an ellipsis.
+/// The change itself keeps the whole reason.
+fn notice_body(reason: &str) -> String {
+    const MAX: usize = 2000;
+    let reason = reason.trim();
+    if reason.chars().count() <= MAX {
+        return reason.to_owned();
+    }
+    let mut cut: String = reason.chars().take(MAX - 1).collect();
+    cut.truncate(cut.trim_end().len());
+    cut.push('…');
+    cut
 }

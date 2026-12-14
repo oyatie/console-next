@@ -54,7 +54,7 @@ fn withdrawal_is_owned_by_the_drafter_and_administrators_and_other_cancels_need_
                     if in_approval && !actor_is_drafter && !administers && holds_permission {
                         assert_eq!(
                             enforce("u", "o", "o", facts).err().and_then(|e| e.code),
-                            Some("org_change.refuse.not_drafter")
+                            Some("org_change.refuse.withdraw_not_allowed")
                         );
                     }
                 }

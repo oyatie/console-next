@@ -15,7 +15,7 @@ const POLICIES: &str = r#"permit(principal, action == Action::"org_change_cancel
 when { principal.org == resource.org &&
   (if context.in_approval then context.actor_is_drafter || context.administers
    else context.holds_permission) };
-@reason("org_change.refuse.not_drafter")
+@reason("org_change.refuse.withdraw_not_allowed")
 forbid(principal, action == Action::"org_change_cancel", resource)
 when { context.in_approval && !context.actor_is_drafter && !context.administers };
 "#;
@@ -58,12 +58,12 @@ pub fn enforce(
         Ok((true, _)) => Ok(()),
         Ok((false, reasons))
             if facts.holds_permission
-                && reasons.iter().any(|r| r == "org_change.refuse.not_drafter") =>
+                && reasons.iter().any(|r| r == "org_change.refuse.withdraw_not_allowed") =>
         {
             Err(KernelError::forbidden(
                 "only the drafter, or whoever administers org changes over it, can withdraw a submitted change",
             )
-            .with_code("org_change.refuse.not_drafter"))
+            .with_code("org_change.refuse.withdraw_not_allowed"))
         }
         Ok((false, _)) if org == resource_org && facts.actor_is_drafter => Err(
             KernelError::forbidden("org-change draft permission required")
