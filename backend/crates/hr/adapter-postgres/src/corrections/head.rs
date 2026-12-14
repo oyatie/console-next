@@ -30,6 +30,9 @@ pub(crate) struct LockedEmployee {
     pub employment_status: String,
     pub updated_at: OffsetDateTime,
     pub identity_review_required: bool,
+    /// The phone as readers read it: the person's fact, else the profile's
+    /// (kept on the person with no profile at all).
+    pub phone: Option<String>,
     pub profile: Option<ProfileValues>,
     /// The worker register items (MR-23).
     pub register: RegisterRow,
@@ -58,6 +61,7 @@ impl LockedEmployee {
             "birth_date" => self.birth_date.as_deref(),
             "work_email" => self.work_email.as_deref(),
             "id_type" => self.id_type.as_deref(),
+            "phone" => self.phone.as_deref(),
             item if register_facts::is_register_field(item) => self.register.stored(item),
             item if personal_facts::is_personal_field(item) => self.personal.stored(item),
             other => self.profile.as_ref().and_then(|profile| profile.get(other)),
@@ -193,6 +197,7 @@ fn from_row(
         employment_status: row.try_get("employment_status")?,
         updated_at: row.try_get("updated_at")?,
         identity_review_required: row.try_get("identity_review_required")?,
+        phone: row.try_get("phone_e164")?,
         profile: profile::profile_from_row(row)?,
         register,
         personal,

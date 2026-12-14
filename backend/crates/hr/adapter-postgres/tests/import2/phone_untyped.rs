@@ -20,7 +20,7 @@ const HEADER: &[&str] = &[
 ];
 
 /// Previews, dry-runs and applies one file; returns the run.
-async fn applied(i: &Importer, kind: &str) -> Uuid {
+pub(super) async fn applied(i: &Importer, kind: &str) -> Uuid {
     let rows = [
         HEADER,
         &["E-1", "Untyped Person", "2024-03-04", kind, "010-1234-5678"],
@@ -54,7 +54,7 @@ async fn applied(i: &Importer, kind: &str) -> Uuid {
 }
 
 /// The phone as every reader reads it: the person's fact, else the profile's.
-async fn phone(i: &Importer, employee: Uuid) -> Option<String> {
+pub(super) async fn phone(i: &Importer, employee: Uuid) -> Option<String> {
     sqlx::query_scalar(
         "SELECT CASE WHEN console_employee_facts(e.org_id, e.id) ? 'phone' \
                 THEN console_employee_facts(e.org_id, e.id)->>'phone' ELSE p.phone_e164 END \

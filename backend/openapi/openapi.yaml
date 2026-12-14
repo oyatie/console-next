@@ -11426,7 +11426,8 @@ paths:
         `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a
         record without one needs `base_pay` in the same change (422). A record
         without an employment profile is 409 `employee_profile_missing` for
-        profile fields; a merged record is 409 `employee_merged`. Worker register
+        profile fields other than `phone`, which is then kept on the person (read
+        back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register
         items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`,
         `address`, `careers` and `register_note` apply at once and may be
         cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit
@@ -48098,6 +48099,11 @@ components:
         pending_employment:
           description: Facts recorded before employment classification; absent once classified.
           $ref: '#/components/schemas/EmployeePendingEmploymentDetail'
+        phone_e164:
+          type: string
+          description: With no employment profile (an import without an employment type), the reveal mask of the phone kept
+            on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or
+            pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage.
         allowed_events:
           type: array
           description: Lifecycle events the server accepts for this employee right now, computed by the same state rules

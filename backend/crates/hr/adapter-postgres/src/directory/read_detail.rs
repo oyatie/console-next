@@ -113,6 +113,13 @@ pub(crate) async fn load_employee_detail_unfiltered(
         .ok_or_else(|| HrError::from_kernel(KernelError::not_found("employee was not found in this organization")))?;
     // Roster-import rows have no employment profile: `employment` is null
     // rather than the whole employee reading as not found.
+    // No profile: the phone kept on the person (an import without an employment type).
+    let person_phone = match row.try_get::<Option<Uuid>, _>("profile_employee_id")? {
+        Some(_) => None,
+        None => row
+            .try_get::<Option<String>, _>("phone_e164")?
+            .map(|phone| RevealField::Phone.masked(&phone)),
+    };
     let employment = match row.try_get::<Option<Uuid>, _>("profile_employee_id")? {
         Some(_) => Some(EmployeeEmploymentDetail {
             employment_type: row.try_get("employment_type")?,
@@ -187,6 +194,7 @@ pub(crate) async fn load_employee_detail_unfiltered(
             .filter(|profile| profile.employment_type.is_none())
             .cloned(),
         employment,
+        phone_e164: person_phone,
         allowed_events: allowed_lifecycle_events(
             &normalize_enum_text(status.unwrap_or_default()),
             employment_type.as_deref(),

@@ -32,6 +32,7 @@ mod mig_values;
 mod number;
 mod off_columns;
 mod phone_untyped;
+mod phone_untyped_card;
 mod prehire_cells_and_id;
 mod prehire_nbsp_uniqueness;
 mod prehire_step_up_rollback;

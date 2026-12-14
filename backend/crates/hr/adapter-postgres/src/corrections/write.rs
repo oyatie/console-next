@@ -220,7 +220,8 @@ pub(crate) async fn apply_fields_in_tx(
         .into_iter()
         .partition(|(field, _)| PROFILE_FIELDS.contains(&field.as_str()));
     if !profile_fields.is_empty() {
-        profile::update_in_tx(tx, org, employee_id, head.profile.is_some(), |name| {
+        let who = (org, meta.corrected_by, employee_id);
+        profile::update_in_tx(tx, who, head.profile.is_some(), |name| {
             value_of(fields, name).map(|value| value.map(str::to_owned))
         })
         .await?;
