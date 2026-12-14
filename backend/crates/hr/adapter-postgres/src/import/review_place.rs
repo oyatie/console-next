@@ -86,10 +86,10 @@ pub(super) fn place_review(
                 }),
             }
         }
-        // The workplace is checked once the entity is known (or the sheet names none).
+        // The workplace is checked once the entity is known (or the sheet names none); a
+        // sheet naming several entities is held only for a workplace no entity has.
         if let Some(text) = first.workplace.as_deref()
-            && one_entity
-            && (first.company.is_empty() || entity.is_some())
+            && (!one_entity || first.company.is_empty() || entity.is_some())
         {
             let index: BTreeMap<String, Vec<Uuid>> = workplaces
                 .iter()

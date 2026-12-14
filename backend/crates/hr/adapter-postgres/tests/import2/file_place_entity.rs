@@ -60,7 +60,7 @@ async fn an_entity_labelled_alone_places_its_people_in_their_departments(pool: P
 async fn a_labelled_workplace_with_an_entity_column_asks_about_each_entity(pool: PgPool) {
     let i = importer(pool).await;
     set_up(&i, SITE).await;
-    let other = "합성상사";
+    let other = "Synthetic Trading";
     let sheet = grid(
         "Roster",
         &[
@@ -96,5 +96,34 @@ async fn a_labelled_workplace_with_an_entity_column_asks_about_each_entity(pool:
         [(Some(4), ENTITY), (Some(5), other)],
         "{:?}",
         asked.review.items
+    );
+
+    // A workplace label no entity has still holds the whole file.
+    let sheet = grid(
+        "Roster",
+        &[
+            (0, 0, "Workplace"),
+            (0, 3, "Unknown Site"),
+            (2, 0, "Company name"),
+            (2, 1, "Employee Name"),
+            (3, 0, ENTITY),
+            (3, 1, "Avery Stone"),
+            (4, 0, other),
+            (4, 1, "Blair Hart"),
+        ],
+    );
+    let run = i
+        .preview("unknown.xlsx", &[sheet], &WorkbookMappingRequest::default())
+        .await
+        .unwrap()
+        .run_id;
+    let held = i.dry_run(run, Decisions::default()).await;
+    assert!(
+        held.review
+            .items
+            .iter()
+            .any(|i| i.reason == "file_workplace_unknown" && i.row.is_none() && i.blocking),
+        "{:?}",
+        held.review.items
     );
 }
