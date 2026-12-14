@@ -32,8 +32,25 @@ async fn rates_returns_exact_current_and_scheduled_register(pool: PgPool) {
     assert_eq!(response.json["country_code"], "KR");
     assert_eq!(response.json["adopted"], true);
     // rls-arming: ok owner independently reads the public citation source for comparison.
-    let expected: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(r)-'country_code' FROM payroll_statutory_rates r WHERE (effective_to_exclusive IS NULL OR effective_to_exclusive>entity_today()) ORDER BY code,effective_from")
-        .fetch_all(&pool).await.unwrap();
+    let expected: Vec<Value> = sqlx::query_scalar(
+        "SELECT (to_jsonb(r) - 'country_code') || jsonb_build_object( \
+             'provenance_ko', COALESCE(p.provenance_ko, r.provenance_ko), \
+             'provisional', COALESCE(p.provisional_override, r.provisional) \
+         ) \
+         FROM payroll_statutory_rates r \
+         LEFT JOIN LATERAL ( \
+             SELECT provenance_ko, provisional_override \
+             FROM payroll_statutory_rate_provenance \
+             WHERE country_code = r.country_code \
+               AND code = r.code AND effective_from = r.effective_from \
+             ORDER BY revision DESC LIMIT 1 \
+         ) p ON TRUE \
+         WHERE (r.effective_to_exclusive IS NULL OR r.effective_to_exclusive > entity_today()) \
+         ORDER BY r.code, r.effective_from",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     let items = response.json["items"].as_array().unwrap();
     assert!(!items.is_empty());
     assert_eq!(items.len(), expected.len());

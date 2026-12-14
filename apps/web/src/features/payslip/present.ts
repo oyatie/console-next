@@ -79,6 +79,7 @@ export function presentDeductionRows(payload: PayslipPayload): PresentedLedgerRo
     label: isKnownDeductionCode(item.code)
       ? t(DEDUCTION_KEY_MAP[item.code])
       : item.labelKo ?? item.code,
+    detail: item.provisional ? t("payslip.item.provisional") : undefined,
     amount: fmtNumber(item.amountWon),
     numericValue: item.amountWon,
   }));
