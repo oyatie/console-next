@@ -28,6 +28,7 @@ export const enOrgChange = {
   "orgChange.rail.cancelled": "Draft · cancelled",
   "orgChange.rail.approval": "Approval {n}/{total}",
   "orgChange.rail.rejected": "Approval {n}/{total} · rejected",
+  "orgChange.rail.withdrawn": "Approval {n}/{total} · withdrawn",
   "orgChange.rail.approved": "Approved",
   "orgChange.rail.ready": "Applies {date}",
   "orgChange.rail.applied": "Applied {date}",

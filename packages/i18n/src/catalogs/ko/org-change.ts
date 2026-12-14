@@ -33,6 +33,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.rail.cancelled": "초안 · 취소됨",
   "orgChange.rail.approval": "결재 {n}/{total}",
   "orgChange.rail.rejected": "결재 {n}/{total} · 반려됨",
+  "orgChange.rail.withdrawn": "결재 {n}/{total} · 회수됨",
   "orgChange.rail.approved": "승인",
   "orgChange.rail.ready": "{date} 반영",
   "orgChange.rail.applied": "반영 {date}",

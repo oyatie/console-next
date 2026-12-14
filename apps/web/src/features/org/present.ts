@@ -110,11 +110,13 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
   const submitted = d.events.find((e) => e.action === "submit")?.at ?? d.createdAt;
   const scheduled = d.status === "APPROVED" || d.effectiveDate > todayKst(new Date(submitted));
   const applies = d.applies_at ? fmtDateTime(d.applies_at) : date;
+  // A change withdrawn from approval stopped at its approval, not at its draft.
+  const withdrawn = d.status === "CANCELLED" && [...d.events].reverse().find((e) => e.action === "cancel")?.fromStatus === "IN_APPROVAL";
   const steps = [
-    { key: "draft", label: t(d.status === "CANCELLED" ? "orgChange.rail.cancelled" : routed ? "orgChange.rail.draft" : "orgChange.rail.recorded") },
+    { key: "draft", label: t(d.status === "CANCELLED" && !withdrawn ? "orgChange.rail.cancelled" : routed ? "orgChange.rail.draft" : "orgChange.rail.recorded") },
     ...(routed
       ? [
-          { key: "approval", label: t(d.status === "REJECTED" ? "orgChange.rail.rejected" : "orgChange.rail.approval", { n: approved, total }) },
+          { key: "approval", label: t(d.status === "REJECTED" ? "orgChange.rail.rejected" : withdrawn ? "orgChange.rail.withdrawn" : "orgChange.rail.approval", { n: approved, total }) },
           { key: "approved", label: t("orgChange.rail.approved") },
         ]
       : scheduled ? [{ key: "approved", label: t("orgChange.rail.scheduled", { date }) }] : []),
@@ -126,7 +128,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
         ]
       : []),
   ];
-  const current = ({ DRAFT: "draft", PRECHECKED: "draft", RETURNED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" } as Record<string, string>)[d.status] ?? "draft";
+  const current = withdrawn ? "approval" : ({ DRAFT: "draft", PRECHECKED: "draft", RETURNED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" } as Record<string, string>)[d.status] ?? "draft";
   return { steps, current, failed: d.status === "REJECTED" || d.status === "CANCELLED" };
 }
 

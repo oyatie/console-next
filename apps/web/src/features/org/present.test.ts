@@ -66,6 +66,12 @@ test("the rail has no precheck step and counts approvals (D6), and fails where t
   expect(rejected).toMatchObject({ current: "approval", failed: true });
   expect(rejected.steps[1]!.label).toBe("결재 1/4 · 반려됨");
   expect(changeRail(change({ status: "PRECHECKED" })).current).toBe("draft");
+  // A change withdrawn from approval stopped at 결재, not at its draft; a cancelled draft stopped at its draft.
+  const cancel = (fromStatus: string) => ({ at: "2026-10-03T00:00:00Z", actor: "u", actorName: "Kim", action: "cancel", fromStatus, toStatus: "CANCELLED", reason: "Reorganised" });
+  const withdrawn = changeRail(change({ status: "CANCELLED", approvalSteps: [step(1, "APPROVED"), step(2), step(3), step(4)], events: [cancel("IN_APPROVAL")] }));
+  expect(withdrawn).toMatchObject({ current: "approval", failed: true });
+  expect(withdrawn.steps.map((s) => s.label).slice(0, 2)).toEqual([t("orgChange.rail.draft"), t("orgChange.rail.withdrawn", { n: 1, total: 4 })]);
+  expect(changeRail(change({ status: "CANCELLED", events: [cancel("DRAFT")] }))).toMatchObject({ current: "draft", failed: true, steps: [{ label: t("orgChange.rail.cancelled") }, expect.anything(), expect.anything()] });
 });
 
 test("without approval (decisions #26) the rail never says 결재 or 승인, and a 폐지 has no tick list (regression: org-03, org-05)", () => {
@@ -131,7 +137,7 @@ test("history drops the server's system reasons except a cancellation's (D2)", (
   expect(eventTitle({ ...e, action: "cancel", fromStatus: "APPROVED", reason: "일정 변경" })).toEqual({ title: "김인사님이 예약을 취소했습니다", detail: "일정 변경" });
   expect(eventTitle({ ...e, action: "effectuate.refused", reason: "transfer_cross_entity" })).toEqual({ title: t("orgChange.event.refused"), detail: "transfer_cross_entity" });
   expect(eventTitle({ ...e, action: "cancel", reason: "중복" })).toEqual({ title: "김인사님이 조직 변경을 취소했습니다", detail: "중복" });
-  expect(eventTitle({ ...e, action: "cancel", fromStatus: "IN_APPROVAL", reason: "조직 개편" })).toEqual({ title: "김인사님이 조직 변경을 회수했습니다", detail: "조직 개편" });
+  expect(eventTitle({ ...e, action: "cancel", fromStatus: "IN_APPROVAL", reason: "Reorganised" })).toEqual({ title: t("orgChange.event.withdraw", { actor: e.actorName }), detail: "Reorganised" });
   expect(eventTitle({ ...e, action: "step.decide", reason: "finance:REJECTED" }).title).toBe("김인사님이 재무 결재를 반려했습니다");
   expect(eventTitle({ ...e, action: "submit", toStatus: "IN_APPROVAL" }).title).toBe("김인사님이 조직 변경을 상신했습니다");
 });
