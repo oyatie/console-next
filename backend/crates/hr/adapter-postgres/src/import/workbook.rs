@@ -12,6 +12,7 @@ use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::sheet_memory_key;
+use console_hr_domain::import::samples::{SAMPLE_ROWS, sample_text};
 
 use serde_json::{Value, json};
 
@@ -220,13 +221,14 @@ pub fn parse_workbook(
     Ok(parsed)
 }
 
-/// The report of one sheet. `with_candidates`: the response only — the
-/// header candidates of an unmapped sheet are never stored with the run.
+/// The report of one sheet. `shown`: the response only — the header
+/// candidates of an unmapped sheet and the masked samples of a mapped one are
+/// never stored with the run.
 pub fn sheet_report(
     sheet: &GridSheet,
     detection: &SheetDetection,
     rows: usize,
-    with_candidates: bool,
+    shown: bool,
 ) -> Value {
     let status = match detection {
         SheetDetection::Empty => "empty",
@@ -241,7 +243,18 @@ pub fn sheet_report(
             columns,
         } => {
             report["header_row"] = json!(header_row + 1);
-            report["columns"] = json!(
+            let samples: Vec<_> = sheet
+                .rows
+                .iter()
+                .filter(|r| r.index > *header_row && !r.is_blank())
+                .take(SAMPLE_ROWS)
+                .collect();
+            if shown {
+                report["sample_rows"] =
+                    json!(samples.iter().map(|r| r.index + 1).collect::<Vec<_>>());
+            }
+            report["columns"] =
+                json!(
                 columns
                     .iter()
                     .map(|c| {
@@ -259,12 +272,18 @@ pub fn sheet_report(
                         if sheet.hidden_columns.binary_search(&c.column).is_ok() {
                             report["hidden"] = true.into();
                         }
+                        if shown {
+                            report["samples"] = json!(samples
+                                .iter()
+                                .map(|r| sample_text(&c.label, c.target, &r.text(c.column)))
+                                .collect::<Vec<_>>());
+                        }
                         report
                     })
                     .collect::<Vec<_>>()
             );
         }
-        SheetDetection::NeedsMapping { candidates } if with_candidates => {
+        SheetDetection::NeedsMapping { candidates } if shown => {
             report["header_candidates"] = json!(candidates);
         }
         _ => {}

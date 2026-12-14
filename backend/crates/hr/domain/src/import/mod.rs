@@ -38,6 +38,7 @@ pub mod rrn_value;
 pub mod names;
 pub mod plan_group;
 pub mod roster_cells;
+pub mod samples;
 pub mod summary;
 
 // --- lane: UX-R3 IMPORT ---

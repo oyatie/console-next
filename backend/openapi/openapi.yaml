@@ -50129,6 +50129,13 @@ components:
         header_row:
           type: integer
           minimum: 1
+        sample_rows:
+          type: array
+          description: In the response only (never stored) — the rows (1-based) of the first data rows under the header,
+            at most three, that each column's samples are read from.
+          items:
+            type: integer
+            minimum: 1
         columns:
           type: array
           items:
@@ -50149,6 +50156,14 @@ components:
                 minimum: 0
                 description: How many cells under the header hold a value (a count, never the values). Absent on runs read
                   before columns carried it.
+              samples:
+                type: array
+                description: In the response only (never stored or logged) — the column's cell in each of sample_rows, null
+                  when empty. A registration number or a mobile number in any column, and every restricted, birth-date or
+                  address column, are the card's masks (never a full registration number); other text is as typed, cut at
+                  40 characters.
+                items:
+                  type: [string, 'null']
               target:
                 type: [string, 'null']
               source:
