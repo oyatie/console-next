@@ -224,7 +224,7 @@ async fn an_eligible_package_without_a_fingerprint_is_computed_again_from_its_wa
 }
 
 /// Moves the person's service start, as a governed correction of the hire date does.
-async fn hired_on(pool: &PgPool, w: &World, date: &str) {
+pub(super) async fn hired_on(pool: &PgPool, w: &World, date: &str) {
     let mut tx = pool.begin().await.unwrap();
     sqlx::query("SET LOCAL session_replication_role=replica")
         .execute(tx.as_mut())

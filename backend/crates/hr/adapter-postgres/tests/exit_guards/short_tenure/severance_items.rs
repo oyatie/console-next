@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Whether severance is owed is settled by the settlement as filed: figures computed while a person was not
+//! eligible close none of its items, so a person who becomes eligible before the filing has them open.
+use super::ordinary_day::{draft, hired_on};
+use super::*;
+use console_hr_adapter_postgres::exits::payment_plan::{ExitPaymentPlanRequest, PaymentKind};
+
+/// The severance calculation, payment and withholding receipt items, by key.
+async fn severance_items(pool: &PgPool, id: Uuid) -> Vec<(String, String)> {
+    sqlx::query_as("SELECT item_key, status FROM lifecycle_case_items WHERE case_id = $1 AND item_key IN ('X5','X7','X15') ORDER BY item_key")
+        .bind(id).fetch_all(pool).await.unwrap()
+}
+
+fn all(status: &str) -> Vec<(String, String)> {
+    ["X15", "X5", "X7"]
+        .map(|key| (key.to_owned(), status.to_owned()))
+        .into()
+}
+
+/// A not-eligible person, their exit applied, with a not-eligible draft saved and the trail read (each of
+/// which decides the items from the figures then current).
+async fn not_eligible_drafted(pool: &PgPool) -> (World, Uuid) {
+    let (w, c) = prepared(pool, "2026-10-13", "2026-10-13").await;
+    let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
+    w.hr.apply_due((time::OffsetDateTime::now_utc() + Duration::hours(9)).date())
+        .await
+        .unwrap();
+    let saved = save(&w, id, json!({"submit":false})).await.unwrap();
+    assert_eq!(saved.settlement_package.unwrap().severance_pay_won, Some(0));
+    w.hr.lifecycle_case(w.hr(w.hr_one), id).await.unwrap();
+    (w, id)
+}
+
+async fn save(
+    w: &World,
+    id: Uuid,
+    body: Value,
+) -> Result<console_hr_adapter_postgres::exits::types::EmployeeExitCaseResponse, HrError> {
+    w.hr.draft_exit_approval(w.hr(w.hr_one), id, serde_json::from_value(body).unwrap())
+        .await
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_person_who_became_eligible_before_the_filing_has_the_severance_items_open(pool: PgPool) {
+    let (w, id) = not_eligible_drafted(&pool).await;
+    hired_on(&pool, &w, "2024-10-13").await;
+    save(&w, id, json!({"submit":false})).await.unwrap();
+    assert!(draft(&w, id).await.unwrap()["severance_pay_won"].as_i64() > Some(0));
+    assert_eq!(
+        save(&w, id, json!({"submit":true})).await.unwrap().status,
+        "SUBMITTED"
+    );
+    assert_eq!(severance_items(&pool, id).await, all("OPEN"));
+    w.hr.plan_exit_payment_date(
+        w.hr(w.hr_one),
+        id,
+        ExitPaymentPlanRequest {
+            kind: PaymentKind::SeverancePay,
+            planned_pay_date: "2026-10-20".into(),
+            expected_pay_date: None,
+        },
+        |_, _, _| Box::pin(async { Ok(None) }),
+    )
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_settlement_filed_without_severance_closes_the_severance_items_once_filed(pool: PgPool) {
+    let (w, id) = not_eligible_drafted(&pool).await;
+    // Not decided by a draft: the figures may still change before they are filed.
+    assert_eq!(severance_items(&pool, id).await, all("BLOCKED"));
+    assert_eq!(
+        save(&w, id, json!({"submit":true})).await.unwrap().status,
+        "SUBMITTED"
+    );
+    assert_eq!(severance_items(&pool, id).await, all("NOT_APPLICABLE"));
+}
+
+/// A save that drafts nothing (the figures need the wage figures again) is recorded as a recompute, with
+/// where the case went from and to and the package's status, as they stand once the work is done.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_save_that_drafts_nothing_is_recorded_as_a_recompute(pool: PgPool) {
+    let (w, id) = not_eligible_drafted(&pool).await;
+    hired_on(&pool, &w, "2024-10-13").await;
+    for _ in 0..2 {
+        save(&w, id, json!({"submit":false})).await.unwrap();
+    }
+    // An open case page is woken by it as by a draft.
+    let wakes: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM realtime_topic_map WHERE action = 'employee.exit.settlement_recomputed' AND resource_type = 'exit_case')")
+        .fetch_one(&pool).await.unwrap();
+    assert!(wakes);
+    let trail: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT action, after_snap FROM audit_events WHERE org_id = $1 AND target_id = $2 \
+         AND action IN ('employee.exit.approval_draft','employee.exit.settlement_recomputed') ORDER BY occurred_at",
+    )
+    .bind(w.org)
+    .bind(id.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let trail: Vec<_> = trail
+        .iter()
+        .map(|(action, after)| {
+            let field = |name: &str| after[name].as_str().unwrap_or_default().to_owned();
+            (
+                action.as_str(),
+                field("from_status"),
+                field("to_status"),
+                field("package_status"),
+            )
+        })
+        .collect();
+    let row = |action, from: &str, to: &str, package: &str| {
+        (action, from.to_owned(), to.to_owned(), package.to_owned())
+    };
+    assert_eq!(
+        trail,
+        [
+            row(
+                "employee.exit.approval_draft",
+                "SETTLEMENT_READY",
+                "APPROVAL_DRAFTED",
+                "APPROVAL_DRAFTED"
+            ),
+            row(
+                "employee.exit.settlement_recomputed",
+                "APPROVAL_DRAFTED",
+                "HQ_CONFIRMED",
+                "NEEDS_SOURCE"
+            ),
+            row(
+                "employee.exit.settlement_recomputed",
+                "HQ_CONFIRMED",
+                "HQ_CONFIRMED",
+                "NEEDS_SOURCE"
+            ),
+        ]
+    );
+}

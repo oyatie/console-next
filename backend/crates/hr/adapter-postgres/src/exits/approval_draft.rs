@@ -1,16 +1,17 @@
 //! HrService::draft_exit_approval.
 //! Handler body moved verbatim from `app/src/hr.rs` (R2-exits).
 
+use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::text::normalize_optional_limited_text;
-use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
+use console_kernel_core::{AuditEvent, KernelError, OrgId, UserId};
 use console_platform_authz::{Feature, Principal};
-use console_platform_db::with_audit;
+use console_platform_db::with_audits;
 use serde_json::json;
-use sqlx::Row;
-use time::OffsetDateTime;
+use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use crate::authz::authorize_hr_case;
+use crate::exits::audit::exit_case_audit_event;
 use crate::exits::payloads::build_exit_approval_payload;
 use crate::exits::queries::load_exit_case_by_id;
 use crate::exits::settlement::with_ordinary_wage_basis;
@@ -33,30 +34,7 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         let note = normalize_optional_limited_text(body.note, 1000, "note")?;
 
-        let event = AuditEvent::new(
-            Some(actor),
-            AuditAction::new("employee.exit.approval_draft").map_err(HrError::from_kernel)?,
-            "employee_exit_case",
-            case_id.to_string(),
-            TraceContext::generate(),
-            OffsetDateTime::now_utc(),
-        )
-        .with_org(org)
-        .with_snapshots(
-            None,
-            Some(json!({
-                "exit_case_id": case_id,
-                "submit": body.submit,
-                "has_settlement_input": body.settlement_input.is_some(),
-                // Certification state is captured in the audit trail: writing the
-                // approval_payload (a certification-covered field) atomically resets
-                // the package to UNCERTIFIED_DRAFT below, so the settlement figure
-                // being drafted/submitted is, by construction, an uncertified draft.
-                "certification_status": "UNCERTIFIED_DRAFT"
-            })),
-        );
-
-        let exit_case = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
+        let exit_case = with_audits::<_, _, HrError>(&self.pool, org, |tx| {
         Box::pin(async move {
             // The person (the contract writer's lock), then the case: no contract lands between the check of
             // what the figures were computed from and the commit.
@@ -198,7 +176,8 @@ impl HrService {
                     .bind(case_id)
                     .execute(tx.as_mut())
                     .await?;
-                    return load_exit_case_by_id(tx, org_uuid, case_id).await;
+                    let done = Done { actor, org, context: &context, package_id, submit: false, has_input: false };
+                    return done.record(tx, "employee.exit.settlement_recomputed").await;
                 }
                 return Err(HrError::validation(
                     "exit settlement requires complete wage source fields before approval draft",
@@ -270,11 +249,60 @@ impl HrService {
             .execute(tx.as_mut())
             .await?;
 
-            load_exit_case_by_id(tx, org_uuid, case_id).await
+            let has_input = body.settlement_input.is_some();
+            let done = Done { actor, org, context: &context, package_id, submit: body.submit, has_input };
+            done.record(tx, "employee.exit.approval_draft").await
         })
     })
     .await?;
 
         Ok(exit_case)
+    }
+}
+
+/// What a draft request did, recorded once its work is done.
+struct Done<'a> {
+    actor: UserId,
+    org: OrgId,
+    context: &'a ExitCaseContext,
+    package_id: Uuid,
+    submit: bool,
+    has_input: bool,
+}
+
+impl Done<'_> {
+    /// Decides the case's items from the figures now saved (a filed settlement settles whether severance is
+    /// owed), and records where the case went from and to, and the package's status, as they now stand.
+    async fn record(
+        self,
+        tx: &mut Transaction<'_, Postgres>,
+        action: &'static str,
+    ) -> Result<(EmployeeExitCaseResponse, Vec<AuditEvent>), HrError> {
+        let (org_uuid, case_id) = (*self.org.as_uuid(), self.context.id);
+        crate::cases::open::initialise(tx, org_uuid, case_id).await?;
+        let (package_status, certification_status): (String, String) = sqlx::query_as(
+            "SELECT status, certification_status FROM employee_exit_settlement_packages WHERE org_id = $1 AND id = $2",
+        )
+        .bind(org_uuid)
+        .bind(self.package_id)
+        .fetch_one(tx.as_mut())
+        .await?;
+        let exit_case = load_exit_case_by_id(tx, org_uuid, case_id).await?;
+        let event = exit_case_audit_event(
+            self.actor,
+            self.org,
+            action,
+            self.context,
+            json!({
+                "exit_case_id": case_id,
+                "submit": self.submit,
+                "has_settlement_input": self.has_input,
+                "from_status": self.context.status,
+                "to_status": exit_case.status,
+                "package_status": package_status,
+                "certification_status": certification_status,
+            }),
+        )?;
+        Ok((exit_case, vec![event]))
     }
 }

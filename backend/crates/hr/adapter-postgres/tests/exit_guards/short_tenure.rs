@@ -11,6 +11,8 @@ mod ordinary_day;
 mod rules;
 #[path = "short_tenure/service_dates.rs"]
 mod service_dates;
+#[path = "short_tenure/severance_items.rs"]
+mod severance_items;
 use console_kernel_core::BranchScope;
 use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel, Principal, Role};
 use std::collections::BTreeSet;
