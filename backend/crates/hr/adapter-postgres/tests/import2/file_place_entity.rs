@@ -127,3 +127,84 @@ async fn a_labelled_workplace_with_an_entity_column_asks_about_each_entity(pool:
         held.review.items
     );
 }
+
+/// An entity-only label naming an entity not set up yet asks on each row without holding the
+/// file; once the entity is set up, the same run offers it, and one answer places every row.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_entity_labelled_alone_is_offered_once_it_is_set_up(pool: PgPool) {
+    let i = importer(pool).await;
+    let sheet = grid(
+        "Roster",
+        &[
+            (0, 0, "Company name"),
+            (0, 3, ENTITY),
+            (2, 0, "Employee Name"),
+            (2, 1, "Hire Date"),
+            (3, 0, "Avery Stone"),
+            (3, 1, "2024-03-04"),
+            (4, 0, "Blair Hart"),
+            (4, 1, "2023-01-02"),
+        ],
+    );
+    let run = i
+        .preview("unset.xlsx", &[sheet], &WorkbookMappingRequest::default())
+        .await
+        .unwrap()
+        .run_id;
+    let asked = i.dry_run(run, Decisions::default()).await;
+    let company: Vec<_> = asked
+        .review
+        .items
+        .iter()
+        .filter(|i| matches!(i.reason, "company_unconfirmed" | "file_company_unknown"))
+        .map(|i| (i.reason, i.row, i.blocking, i.candidates.len()))
+        .collect();
+    assert_eq!(
+        company,
+        [
+            ("company_unconfirmed", Some(4), false, 0),
+            ("company_unconfirmed", Some(5), false, 0)
+        ],
+        "{:?}",
+        asked.review.items
+    );
+
+    let (site, _) = set_up(&i, SITE).await;
+    let offered = i.dry_run(run, Decisions::default()).await;
+    let items: Vec<_> = offered
+        .review
+        .items
+        .iter()
+        .filter(|i| i.reason == "company_unconfirmed")
+        .collect();
+    assert_eq!(items.len(), 2, "{:?}", offered.review.items);
+    assert!(
+        items
+            .iter()
+            .all(|i| i.candidates.iter().any(|c| c.name == ENTITY)),
+        "{items:?}"
+    );
+    let mut decisions = Decisions::default();
+    decisions.company_map.insert(
+        items[0].resolution.as_ref().unwrap().key.clone(),
+        Some(items[0].candidates[0].id),
+    );
+    let placed = i.dry_run(run, decisions).await;
+    assert!(
+        !placed
+            .review
+            .items
+            .iter()
+            .any(|i| i.reason == "company_unconfirmed"),
+        "{:?}",
+        placed.review.items
+    );
+    assert!(
+        placed
+            .rows
+            .iter()
+            .all(|row| row.new_person.as_ref().unwrap().workplace_id == Some(site)),
+        "{:?}",
+        placed.rows
+    );
+}

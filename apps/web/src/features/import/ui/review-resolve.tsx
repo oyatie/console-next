@@ -46,6 +46,7 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
   const where = t("importReview.place", placeOf(item));
   const repairField = repairableCellField(item);
   const recordId = Boolean(onDryRun && canRecordRowIdentifier(item, row));
+  const setup = item.reason === "file_company_unknown" || item.reason === "company_unconfirmed" ? "company" : item.reason === "file_workplace_unknown" ? "workplace" : null;
   return (
     <section className={`${s.resolve} ${s.resolveCard}`} aria-labelledby="import-resolve" aria-busy={busy || undefined}>
       <div className="toolbar">
@@ -94,11 +95,12 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         </>
       )}
       {kind === "info" && <p>{info(item, row)}</p>}
-      {/* Set up in another tab: this run stays open here and is checked again without a new upload. */}
-      {(item.reason === "file_company_unknown" || item.reason === "file_workplace_unknown") && (
+      {/* Set up in another tab: this run stays open here and is checked again without a new upload. A row's company label
+          may name an entity not set up yet, so it is offered there too. */}
+      {setup && (
         <Toolbar>
-          <Link to={item.reason === "file_company_unknown" ? "/org/entities/new" : "/org/entities"} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
-            {t(item.reason === "file_company_unknown" ? "importReview.setup.company" : "importReview.setup.workplace")}
+          <Link to={setup === "company" ? "/org/entities/new" : "/org/entities"} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
+            {t(`importReview.setup.${setup}`)}
           </Link>
           <Button variant="primary" disabled={busy} onClick={() => onResolve(picks)}>{t("importReview.checkAgain")}</Button>
         </Toolbar>

@@ -23,6 +23,20 @@ test("an entity label that names no entity offers the entity to pick in this run
   expect(html).toContain(t("importReview.checkAgain"));
 });
 
+test("a row's company label that names no entity offers setting it up beside the picker, without holding the file", async () => {
+  const item: ReviewItem = {
+    id: "r4#company_unconfirmed", reason: "company_unconfirmed", blocking: false, sheet: "Roster", row: 4, cell: "D1",
+    field: "company", value: "Synthetic Label", rows: 1, candidates: [], resolution: { decision: "company_map", key: "synthetic-key", choices: [] },
+  };
+  const { prelude } = await prerender(<ReviewResolve item={item} dry={{ rows: [] } as unknown as ImportDryRun} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
+  const html = await new Response(prelude).text();
+  expect(html).toContain('data-pick="company" data-key="synthetic-key"');
+  expect(html).toContain('data-to="/org/entities/new"');
+  expect(html).toContain(t("importReview.setup.company"));
+  expect(html).toContain(t("importReview.checkAgain"));
+  expect(html).toContain(t("importReview.notBlocking"));
+});
+
 test("an early hire explains the opening-date placement and preserved hire date", () => {
   const item: ReviewItem = {
     id: "early#workplace_not_open_on_date", reason: "workplace_not_open_on_date", blocking: false,
