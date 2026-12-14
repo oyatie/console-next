@@ -1,0 +1,47 @@
+import { ApiError } from "@console/api";
+import { t } from "@console/i18n";
+import { Link } from "@tanstack/react-router";
+import { useCommand } from "../../../lib/react/command";
+import { CommandError } from "../../../lib/react/command-error";
+import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
+import { Button } from "../../../ui/button/button";
+import { Card } from "../../../ui/card/card";
+import { Toolbar } from "../../../ui/toolbar/toolbar";
+import type { ImportDryRun } from "../domain/contract";
+import { withValue, type Picks } from "../domain/steps";
+
+/**
+ * Departments the file names that its workplace does not have. During setup they are created there in one step, and
+ * the next check places their people; after go-live the org chart makes them (a change), or the people come in
+ * without a department and are placed later. Nothing is created until the person says so.
+ */
+export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDryRun; picks: Picks; busy: boolean; onResolve: (c: Picks) => void }) {
+  const items = dry.review.items.filter((i) => i.reason === "unit_to_create" && i.workplace_id && i.value);
+  const create = useCommand({
+    run: (_: undefined, key: string) => applySetup(key, items.map((i) => ({ op: "CREATE" as const, name: i.value!, workplace_id: i.workplace_id! }))),
+    invalidates: STRUCTURE_READS,
+    announce: () => t("importReview.newUnits.created", { count: items.length }),
+    onSuccess: () => onResolve(picks),
+  });
+  if (items.length === 0) return null;
+  const afterGoLive = create.error instanceof ApiError && create.error.code === "phase_not_setup";
+  const withoutDepartment = () => onResolve(items.reduce((c, i) => withValue(c, "unit_map", i.value!, null), picks));
+  return (
+    <Card titleId="import-new-departments" title={t("importReview.newUnits.title", { count: items.length })}>
+      <p className="muted">{t("importReview.newUnits.why")}</p>
+      <ul aria-label={t("importReview.newUnits.list")}>
+        {items.map((i) => <li key={i.id}>{t("importReview.newUnits.item", { name: i.value!, count: i.rows })}</li>)}
+      </ul>
+      <Toolbar>
+        {!afterGoLive && (
+          <Button variant="primary" disabled={busy || create.isPending} onClick={() => create.mutate(undefined)}>
+            {t("importReview.newUnits.create", { count: items.length })}
+          </Button>
+        )}
+        {afterGoLive && <Link to="/org" className="btn btn--primary">{t("importReview.newUnits.openOrg")}</Link>}
+        <Button disabled={busy} onClick={withoutDepartment}>{t("importReview.newUnits.without")}</Button>
+      </Toolbar>
+      {afterGoLive ? <p className="muted">{t("importReview.newUnits.afterGoLive")}</p> : <CommandError error={create.error} />}
+    </Card>
+  );
+}

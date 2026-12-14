@@ -5,6 +5,7 @@ import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { LEAVE_TYPE } from "../../../lib/labels";
 import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
+import { Link } from "@tanstack/react-router";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
@@ -91,6 +92,8 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         </>
       )}
       {kind === "info" && <p>{info(item, row)}</p>}
+      {item.reason === "file_company_unknown" && <Link to="/org/entities/new" className="btn">{t("importReview.setup.company")}</Link>}
+      {item.reason === "file_workplace_unknown" && <Link to="/org/entities" className="btn">{t("importReview.setup.workplace")}</Link>}
     </section>
   );
 }
@@ -101,5 +104,6 @@ function info(item: ReviewItem, row?: ImportRow) {
   if (undatedOpening(item, row)) return t("importReview.info.workplace_not_open_on_date_undated", { date: item.value ?? "" });
   if (item.reason === "workplace_not_open_on_date") return t("importReview.info.workplace_not_open_on_date", { date: item.value ?? "" });
   if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route) });
-  return t(item.reason === "rrn_unavailable" || item.reason === "rrn_invalid" ? `importReview.info.${item.reason}` : "importReview.info.other");
+  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "file_company_unknown"] as const).find((r) => r === item.reason);
+  return t(own ? `importReview.info.${own}` : "importReview.info.other");
 }
