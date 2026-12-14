@@ -3,24 +3,32 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
+import { queryPath } from "../../../lib/query";
 import { TenantsPage } from "./tenants-page";
 import type { Org } from "../api";
 
-const state = vi.hoisted(() => ({ search: {} as { q?: string; sel?: string }, tenants: [] as unknown[], reads: 0, navigate: vi.fn() }));
+const state = vi.hoisted(() => ({ search: {} as { q?: string; sel?: string }, tenants: [] as unknown[], navigate: vi.fn() }));
 // Base-worktree runs share node_modules; load this checkout's catalogs instead of its workspace symlink.
 vi.mock("@console/i18n", async () => await import("../../../../../../packages/i18n/src/index"));
-vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate }) }));
+vi.mock("@tanstack/react-router", () => ({
+  getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate }),
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <span data-to={to}>{children}</span>,
+}));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...await original<typeof import("@tanstack/react-query")>(),
-  useQuery: () => ({ isSuccess: true, isPending: false, isFetching: false, data: state.reads++ === 0 ? state.tenants : { tenants: [] } }),
+  useQuery: (q: Parameters<typeof queryPath>[0]) => {
+    const path = queryPath(q);
+    if (path === "/api/platform/orgs") return { isSuccess: true, isPending: false, isFetching: false, error: null, refetch: () => {}, data: state.tenants };
+    if (path === "/api/platform/groups") return { isSuccess: true, isPending: false, isFetching: false, error: null, refetch: () => {}, data: [] };
+    return { isSuccess: true, isPending: false, isFetching: false, error: null, refetch: () => {}, data: { tenants: [], notices: [], registration_check_notices: [] } };
+  },
 }));
-vi.mock("../../../reference/authz/ui/access-gate", () => ({ PageReadGate: ({ children }: { children: ReactNode }) => children }));
 vi.mock("../../../lib/react/query-state", () => ({ QueryState: ({ children }: { children: () => ReactNode }) => children() }));
-vi.mock("../../../lib/react/support-lookup", () => ({ SupportLookup: () => null }));
+vi.mock("../../../lib/react/support-lookup", () => ({ SupportLookup: () => null, SupportLookupForm: () => null }));
 vi.mock("./key-notices", () => ({ KeyNotices: () => null }));
 vi.mock("./onboard-form", () => ({ OnboardDialog: () => null }));
 vi.mock("./code-dialog", () => ({ CodeDialog: () => null }));
-vi.mock("./tenant-panel", () => ({ TenantPanel: () => <aside data-tenant-panel /> }));
+vi.mock("./tenant-console-panel", () => ({ TenantConsolePanel: () => <div data-tenant-panel /> }));
 
 beforeAll(async () => {
   await Promise.all([loadCatalog("ko"), loadCatalog("en")]);
@@ -36,14 +44,13 @@ beforeAll(async () => {
 const render = (locale: "ko" | "en", search: typeof state.search) => {
   i18n.set(locale);
   state.search = search;
-  state.reads = 0;
   return renderToStaticMarkup(<TenantsPage />);
 };
 
-test.each(["ko", "en"] as const)("%s status tab totals stay global while the rows are searched", (locale) => {
+test.each(["ko", "en"] as const)("%s status stat totals stay global while the rows are searched", (locale) => {
   const html = render(locale, { q: "Alpha" });
   for (const [view, n] of [["active", 2], ["suspended", 1], ["archived", 1], ["all", 4]] as const) {
-    expect(html).toContain(`>${t(`tenants.view.${view}`)}<span class="btn__count">${n}</span></button>`);
+    expect(html).toMatch(new RegExp(`<dt[^>]*><button[^>]*>${t(`tenants.view.${view}`)}</button></dt><dd[^>]*>${n}</dd>`));
   }
   expect(html).toContain('data-id="alpha"');
   expect(html).not.toContain('data-id="beta"');
@@ -55,13 +62,12 @@ test.each(["ko", "en"] as const)("%s list reserves no panel until a customer acc
   expect(render(locale, { sel: "alpha" })).toContain("data-tenant-panel");
 });
 
-test.each(["ko", "en"] as const)("%s search has a visible label and no-match reset action", (locale) => {
+test.each(["ko", "en"] as const)("%s search has an accessible label and no-match reset action", (locale) => {
   const html = render(locale, { q: "missing-customer" });
-  const label = html.match(/<label\b[^>]*for="([^"]+)"[^>]*>([^<]*)<\/label>/);
-  expect(label?.[2]).toBe(t("tenants.search"));
-  expect(html).toContain(`id="${label?.[1]}"`);
+  expect(html).toContain(`type="search"`);
+  expect(html).toContain(`aria-label="${t("tenants.search")}"`);
   expect(html).toContain("“missing-customer”");
-  expect(html).toContain(`>${t("tenants.search.reset")}</button>`);
+  expect(html).toContain(`>${t("tenants.rail.reset")}</button>`);
 });
 
 for (const count of [0, 1]) test.each(["ko", "en"] as const)(`%s empty customer list with ${count} platform rows offers only its empty-card create action`, locale => {
@@ -69,9 +75,9 @@ for (const count of [0, 1]) test.each(["ko", "en"] as const)(`%s empty customer 
   state.tenants = count ? saved.filter(org => (org as Org).slug === "platform") : [];
   try {
     const html = render(locale, {});
-    expect(html).not.toContain('role="search"');
-    expect(html).not.toContain(`aria-label="${t("tenants.views")}"`);
-    expect(html.match(/<button\b/g)).toHaveLength(1);
+    expect(html).not.toContain(`aria-label="${t("tenants.search")}"`);
+    expect(html).not.toContain(`aria-label="${t("tenants.stat.label")}"`);
+    expect(html.split(t("tenants.create"))).toHaveLength(2);
     expect(html).toMatch(new RegExp(`class="state__actions"[\\s\\S]*${t("tenants.create")}`));
   } finally { state.tenants = saved; }
 });

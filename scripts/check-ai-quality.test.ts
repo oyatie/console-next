@@ -244,6 +244,31 @@ test("dependency control: notes bind added/changed requirements to exact lock ve
   expect(checkDependencyNotes(manifests, { "package.json": { dependencies: { example: "^0" } } }, {}, lock, () => "")).toHaveLength(1);
 });
 
+test("retired-module control: held dead code passes, a held entry that is not current dead code fails, the list only shrinks", () => {
+  const held = (...findings: string[]) => JSON.stringify({ reason: "fixture", findings });
+  const root = fixture({
+    "apps/web/src/retired/board.ts": "export const board = 1;",
+    "apps/web/src/retired/record.ts": "export const record = 1;",
+    "scripts/quality/retired-modules.json": held("dead-file:apps/web/src/retired/board.ts", "dead-file:apps/web/src/retired/record.ts"),
+  }, {
+    "apps/web/src/retired/board.ts": "export const board = 1;",
+    "scripts/quality/retired-modules.json": held("dead-file:apps/web/src/retired/board.ts"),
+  });
+  const cli = () => run(["--root", root, "--base", "fixture-base"]);
+  expect(cli().stderr).toContain(`dead-file:apps/web/src/retired/record.ts: scripts/quality/retired-modules.json must only shrink`);
+  put(root, "scripts/quality/retired-modules.json", held("dead-file:apps/web/src/retired/board.ts"));
+  expect(cli().stderr).toContain("dead-file:apps/web/src/retired/record.ts: now 1, baseline 0; new debt");
+  rmSync(path.join(root, "apps/web/src/retired/record.ts"));
+  expect(cli().status).toBe(0);
+  put(root, "apps/web/src/main.tsx", 'import "./retired/board";\n');
+  expect(cli().stderr).toContain("dead-file:apps/web/src/retired/board.ts: not a current dead-code finding");
+  put(root, "apps/web/src/main.tsx", "try { write(); } catch {}\n");
+  const report = JSON.parse(run(["--root", root, "--report"]).stdout) as Record<string, number>;
+  const masking = Object.keys(report).find((key) => key.startsWith("empty-catch:"))!;
+  put(root, "scripts/quality/retired-modules.json", held("dead-file:apps/web/src/retired/board.ts", masking));
+  expect(cli().stderr).toContain(`${masking}: not a current dead-code finding`);
+}, 20000);
+
 test("CLI control: pass fixture → planted refusal → baseline laundering refusal → restored pass", () => {
   // The gate hands dead-code every program module: an export read only through an alias in an unscanned generated file stays live.
   const main = 'import "./values"; import * as gen from "./routes.gen"; void gen.aliasGen;\n';

@@ -13,6 +13,12 @@ const DAY = 86_400_000;
 const utc = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
 export const addDays = (d: string, n: number) => new Date(utc(d) + n * DAY).toISOString().slice(0, 10);
 export const daysBetween = (from: string, to: string) => Math.round((utc(to) - utc(from)) / DAY);
+/** Last calendar day of the month preceding `today` (`YYYY-MM-DD`). */
+export function prevMonthEnd(today: string): string {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  return new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10);
+}
 
 /**
  * The status views, one at a time. `current` (the default, nothing in the URL) is everyone but exited people, starting soon
@@ -62,7 +68,19 @@ export function parseIds(raw?: string): string[] {
   return out;
 }
 
-export type RosterFilter = { status: StatusView; review: readonly Review[]; unit?: string; ids?: readonly string[]; q?: string; sort?: RosterSort };
+export type RosterFilter = {
+  status: StatusView;
+  review: readonly Review[];
+  inProbation?: boolean;
+  addressMissing?: boolean;
+  unit?: string;
+  ids?: readonly string[];
+  q?: string;
+  sort?: RosterSort;
+  employmentTypes?: readonly string[];
+  chosung?: string;
+  asOf?: string;
+};
 
 /** What the review chips ask the server; `soonDays` is the renewal window Home's queue uses. */
 const reviewQuery = (on: readonly Review[], today: string, soonDays?: number) => ({
@@ -76,16 +94,26 @@ const reviewQuery = (on: readonly Review[], today: string, soonDays?: number) =>
 });
 
 /** The list's server query (without paging). */
-export const listQuery = (f: RosterFilter, today: string, soonDays?: number) => ({
-  search: f.q || undefined,
-  sort: f.sort && f.sort !== "name" ? f.sort : undefined,
-  ...scopeQuery(f.unit),
-  ids: f.ids?.length ? [...f.ids] : undefined,
-  status: statusesOf(f.status),
-  ...reviewQuery(f.review, today, soonDays),
-});
+export const listQuery = (f: RosterFilter, today: string, soonDays?: number) => {
+  const asOf = f.asOf && f.asOf !== today ? f.asOf : undefined;
+  const refDay = asOf ?? today;
+  return {
+    search: f.q || undefined,
+    sort: f.sort && f.sort !== "name" ? f.sort : undefined,
+    ...scopeQuery(f.unit),
+    ids: f.ids?.length ? [...f.ids] : undefined,
+    status: statusesOf(f.status),
+    ...(f.employmentTypes?.length ? { employment_type: [...f.employmentTypes] } : {}),
+    ...(f.chosung ? { chosung: f.chosung } : {}),
+    ...(f.inProbation ? { in_probation: true } : {}),
+    ...(f.addressMissing ? { address_missing: true } : {}),
+    ...(asOf ? { as_of: asOf } : {}),
+    ...reviewQuery(f.review, refDay, soonDays),
+  };
+};
 
 type Facets = components["schemas"]["EmployeeFacets"];
+type ExtendedReviewFacets = Facets["review"] & { in_probation?: number; address_missing?: number };
 
 /**
  * The chips' two facet reads. `list` is the list's own filter: its status counts ignore the status filter and carry
@@ -93,14 +121,39 @@ type Facets = components["schemas"]["EmployeeFacets"];
  * window: review counts ignore the review and contract filters, so one read counts every review chip.
  */
 export function facetQueries(f: RosterFilter, today: string, soonDays?: number) {
-  const base = { search: f.q || undefined, ...scopeQuery(f.unit), status: statusesOf(f.status) };
-  return { list: { ...base, ...reviewQuery(f.review, today, soonDays) }, review: { ...base, contract_ending_before: soonDays === undefined ? undefined : addDays(today, soonDays + 1) } };
+  const asOf = f.asOf && f.asOf !== today ? f.asOf : undefined;
+  const refDay = asOf ?? today;
+  const base = {
+    search: f.q || undefined,
+    ...scopeQuery(f.unit),
+    status: statusesOf(f.status),
+    ...(f.employmentTypes?.length ? { employment_type: [...f.employmentTypes] } : {}),
+    ...(f.chosung ? { chosung: f.chosung } : {}),
+    ...(asOf ? { as_of: asOf } : {}),
+  };
+  return {
+    list: {
+      ...base,
+      ...(f.inProbation ? { in_probation: true } : {}),
+      ...(f.addressMissing ? { address_missing: true } : {}),
+      ...reviewQuery(f.review, refDay, soonDays),
+    },
+    review: { ...base, contract_ending_before: soonDays === undefined ? undefined : addDays(refDay, soonDays + 1) },
+  };
 }
 /** The per-status counts (STATUSES order) of a facets read; a status the server did not list counts 0. */
 export const statusCounts = (rows?: Facets["status"]) => STATUSES.map((s) => (rows ? (rows.find((r) => r.value === s)?.count ?? 0) : undefined));
 /** The review counts in REVIEWS order; contracts ending in the window still include those already over (reviewTotals). */
 export const reviewCounts = (r?: Facets["review"]) =>
   r ? [r.contract_ended, r.contract_ending_before ?? undefined, r.identity_review_required, r.home_branch_review_required, r.register_review_required, r.lifecycle_apply_failed, r.department_missing] : REVIEWS.map(() => undefined);
+/** Additive probation and address-gap counts from the review facets response. */
+export const railReviewCounts = (r?: Facets["review"]): { inProbation: number | undefined; addressMissing: number | undefined } => {
+  const extended = r as ExtendedReviewFacets | undefined;
+  return {
+    inProbation: extended?.in_probation,
+    addressMissing: extended?.address_missing,
+  };
+};
 
 /** Status chip totals from the per-status server totals; a chip whose inputs are missing is unknown. */
 export function statusTotals(n: readonly (number | undefined)[]): Record<StatusView, number | undefined> {

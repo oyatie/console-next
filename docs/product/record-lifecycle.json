@@ -619,7 +619,7 @@
     },
     "history": {
      "st": "partial",
-     "via": "console rollout org-flag audit before/after (crates/identity/rest/src/rollout/routes.rs); the operator sets the legacy kill switch outside the product"
+     "via": "console rollout org-flag audit before/after (crates/identity/rest/src/rollout/routes.rs); the retired legacy kill switch has no product write and changes no screen"
     }
    },
    "bulk": {

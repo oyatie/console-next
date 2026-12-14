@@ -1,7 +1,7 @@
 {
   "baseline": {
     "apps/web/src/review/canvas-review.tsx#CanvasReview": 17,
-    "apps/web/src/review/document-decision-review.tsx#DocumentDecisionReview": 10,
+    "apps/web/src/review/document-decision-review.tsx#DocumentDecisionReview": 9,
     "apps/web/src/review/form-review.tsx#FormReview": 15,
     "apps/web/src/review/list-record-review.tsx#ListRecordReview": 10,
     "apps/web/src/review/month-grid-review.tsx#MonthGridReview": 8,

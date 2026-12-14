@@ -84,6 +84,17 @@ impl From<Recognition> for RecognitionRead {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Default, PartialEq, Eq)]
+pub struct PlannedVsActualRead {
+    pub scheduled_minutes: u32,
+    pub actual_worked_minutes: u32,
+    pub overtime_minutes: u32,
+    pub night_minutes: u32,
+    pub holiday_minutes: u32,
+    pub variance_minutes: i32,
+    pub source_provenance: String,
+}
+
 /// One person-day in full (board rows, the day sheet, the person card).
 #[derive(Debug, Clone, Serialize)]
 pub struct DayRead {
@@ -94,6 +105,8 @@ pub struct DayRead {
     pub recognition: RecognitionRead,
     pub intervals: Vec<RecognitionInterval>,
     pub marks: Vec<Mark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned_vs_actual: Option<PlannedVsActualRead>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -199,6 +212,12 @@ pub struct GridTotals {
     pub unrecognised: u32,
     /// Not worked.
     pub not_worked: u32,
+    /// Exact integer-minute planned-vs-actual totals across the month.
+    pub planned_minutes: u32,
+    pub overtime_minutes: u32,
+    pub night_minutes: u32,
+    pub holiday_minutes: u32,
+    pub variance_minutes: i32,
     /// Unresolved ▲ / ◆.
     pub blocking: i64,
     pub decision: i64,
@@ -224,8 +243,13 @@ pub struct GridRow {
 pub struct MonthGridSummary {
     pub scheduled_days: i64,
     pub weekday_holidays: i64,
+    pub scheduled_minutes: i64,
     pub recognised_minutes: i64,
+    pub variance_minutes: i64,
     pub outside_minutes: i64,
+    pub overtime_minutes: i64,
+    pub night_minutes: i64,
+    pub holiday_minutes: i64,
     pub unapproved_minutes: i64,
     pub blocking_count: i64,
     pub decision_count: i64,

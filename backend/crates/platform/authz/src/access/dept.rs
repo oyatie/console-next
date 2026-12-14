@@ -38,10 +38,26 @@ pub(crate) async fn dept_paths(
     org: OrgId,
     unit: Option<Uuid>,
 ) -> Result<BTreeMap<Uuid, DepartmentPath>, KernelError> {
+    match unit {
+        Some(id) => dept_paths_for(tx, org, Some(&[id])).await,
+        None => dept_paths_for(tx, org, None).await,
+    }
+}
+
+/// Canonical chains for the requested departments (`None` loads every department).
+/// Returns an empty map without hitting the database when given an empty slice.
+pub(crate) async fn dept_paths_for(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    units: Option<&[Uuid]>,
+) -> Result<BTreeMap<Uuid, DepartmentPath>, KernelError> {
+    if units.is_some_and(<[Uuid]>::is_empty) {
+        return Ok(BTreeMap::new());
+    }
     let rows = sqlx::query(
         "WITH RECURSIVE heads AS (SELECT DISTINCT ON (org_unit_id) org_unit_id, attributes \
             FROM org_unit_revisions WHERE org_id = $1 ORDER BY org_unit_id, version DESC), \
-         up AS (SELECT org_unit_id AS root, org_unit_id, attributes, 0 AS depth FROM heads WHERE ($2::uuid IS NULL OR org_unit_id = $2) \
+         up AS (SELECT org_unit_id AS root, org_unit_id, attributes, 0 AS depth FROM heads WHERE ($2::uuid[] IS NULL OR org_unit_id = ANY($2)) \
             UNION ALL SELECT u.root, h.org_unit_id, h.attributes, u.depth + 1 FROM heads h \
             JOIN up u ON h.org_unit_id::text = u.attributes->>'parent_id' WHERE u.depth < 64) \
          SELECT up.root, up.org_unit_id, up.attributes->>'status' = 'dissolved' AS dissolved, \
@@ -52,7 +68,7 @@ pub(crate) async fn dept_paths(
           ORDER BY up.root, up.depth",
     )
     .bind(org.as_uuid())
-    .bind(unit)
+    .bind(units)
     .fetch_all(tx.as_mut())
     .await
     .map_err(db)?;

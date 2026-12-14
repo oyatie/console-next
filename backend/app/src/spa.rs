@@ -13,7 +13,7 @@ use tower::ServiceExt;
 /// instead of silently becoming `index.html`.
 const SPA_EXCLUDED_PREFIXES: &[&str] = &["/api/", "/openapi/", "/internal/", "/.well-known/"];
 const SPA_EXCLUDED_PATHS: &[&str] = &["/api", "/healthz", "/readyz", "/metrics"];
-const SPA_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
+const SPA_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; \
     font-src 'self'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";
 
 fn sanitize_csp_origin(raw: &str) -> Option<String> {
@@ -49,21 +49,30 @@ pub(crate) fn spa_csp(
     storage: Option<&console_platform_storage::S3StorageConfig>,
     status_origin: Option<&str>,
 ) -> HeaderValue {
-    let mut tokens = vec!["'self'".to_owned()];
+    let mut connect_tokens = vec!["'self'".to_owned()];
+    let mut img_tokens = vec!["'self'".to_owned(), "data:".to_owned(), "blob:".to_owned()];
     if let Some(origin) = status_origin.and_then(sanitize_csp_origin)
-        && !tokens.contains(&origin)
+        && !connect_tokens.contains(&origin)
     {
-        tokens.push(origin);
+        connect_tokens.push(origin);
     }
-    if let Some(origin) = storage.and_then(|s| sanitize_csp_origin(&s.endpoint_url))
-        && !tokens.contains(&origin)
-    {
-        tokens.push(origin);
+    if let Some(origin) = storage.and_then(|s| sanitize_csp_origin(&s.endpoint_url)) {
+        if !connect_tokens.contains(&origin) {
+            connect_tokens.push(origin.clone());
+        }
+        if !img_tokens.contains(&origin) {
+            img_tokens.push(origin);
+        }
     }
-    let policy = SPA_CSP.replace(
-        "connect-src 'self'",
-        &format!("connect-src {}", tokens.join(" ")),
-    );
+    let policy = SPA_CSP
+        .replace(
+            "img-src 'self' data: blob:",
+            &format!("img-src {}", img_tokens.join(" ")),
+        )
+        .replace(
+            "connect-src 'self'",
+            &format!("connect-src {}", connect_tokens.join(" ")),
+        );
     HeaderValue::try_from(policy).unwrap_or_else(|_| HeaderValue::from_static(SPA_CSP))
 }
 
@@ -262,5 +271,23 @@ mod tests {
         let zero_port_s3 = storage("https://objects.example.test:0");
         let dropped = spa_csp(Some(&zero_port_s3), Some("https://status.example.test:0"));
         assert!(dropped.to_str().unwrap().contains("connect-src 'self';"));
+    }
+
+    #[test]
+    fn spa_csp_allows_blob_and_storage_origin_for_images_without_status_origin() {
+        let status_only = spa_csp(None, Some("https://status.example.test"));
+        let status_policy = status_only.to_str().unwrap();
+        assert!(status_policy.contains("img-src 'self' data: blob:;"));
+        assert!(status_policy.contains("connect-src 'self' https://status.example.test;"));
+
+        let s3 = storage("https://objects.example.test/bucket");
+        let with_storage = spa_csp(Some(&s3), Some("https://status.example.test"));
+        let storage_policy = with_storage.to_str().unwrap();
+        assert!(
+            storage_policy.contains("img-src 'self' data: blob: https://objects.example.test;")
+        );
+        assert!(storage_policy.contains(
+            "connect-src 'self' https://status.example.test https://objects.example.test;"
+        ));
     }
 }

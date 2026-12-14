@@ -34,8 +34,21 @@ impl PgOrgChangeStore {
                     actor,
                     patch.proposal.as_deref().unwrap_or(&request.proposal),
                 )?;
-                // Scheduled-change edit (org-02): a scheduled change moves its
-                // date or reason.
+                if let Some(expected) = patch.expected_version.as_deref() {
+                    let timestamp: OffsetDateTime = sqlx::query_scalar(
+                        "SELECT greatest(r.updated_at, max(s.decided_at)) FROM org_change_requests r \
+                         LEFT JOIN org_change_approval_steps s ON s.request_id = r.id \
+                         WHERE r.id = $1 GROUP BY r.updated_at",
+                    )
+                    .bind(id)
+                    .fetch_one(tx.as_mut())
+                    .await?;
+                    let version = console_orgchange_domain::decision_version(timestamp, None);
+                    if expected != version {
+                        return Err(PgOrgChangeError::StaleVersion(version));
+                    }
+                }
+                // Scheduled-change edit: a scheduled change moves its date or reason.
                 if request.status == OrgChangeStatus::Approved {
                     let holds_apply = super::draft_admission::allows(
                         &access,

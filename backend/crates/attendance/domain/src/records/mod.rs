@@ -3,11 +3,13 @@
 
 mod grammar;
 mod marks;
+mod planned_vs_actual;
 mod recognise;
 mod recognition_interval;
 
 pub use grammar::{Entry, ParseRefusal, parse};
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
+pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
 pub use recognise::{
     IntervalCategory, IntervalReason, Minutes, RECOGNITION_RULE_VERSION, Recognition,
     RecognitionInterval, recognise, scheduled,

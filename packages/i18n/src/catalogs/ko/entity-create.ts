@@ -2,7 +2,6 @@
 import type { enEntityCreate } from "../en/entity-create";
 export const koEntityCreate: Record<keyof typeof enEntityCreate, string> = {
   "entityCreate.title": "법인 등록",
-  "entityCreate.crumb": "위치",
   "entityCreate.crumbRoot": "조직 구조",
   "entityCreate.steps": "법인 추가 단계",
   "entityCreate.context": "{n, number}번째 법인",

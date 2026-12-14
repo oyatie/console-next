@@ -55,7 +55,7 @@ export function StructureConsole({
   view?: View;
   cmd: Commands;
   pageRead: ReadState;
-  dates: ReadState<{ items: string[] }> & { isFetching?: boolean };
+  dates: ReadState<{ items: string[] }> & { isFetching?: boolean; isSuccess?: boolean };
   diff: components["schemas"]["StructureDiff"] | undefined;
   find: string;
   onFind: (q: string) => void;
@@ -140,7 +140,7 @@ export function StructureConsole({
                       value={m.value}
                       q={m.q}
                       nav={m.nav}
-                      changeDates={dates.data?.items}
+                      changeDates={!dates.error && dates.isSuccess !== false ? dates.data?.items : undefined}
                       loadingDates={Boolean(dates.isFetching)}
                       unavailable={m.unavailable}
                       find={find}

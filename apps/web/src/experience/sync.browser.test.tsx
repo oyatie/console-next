@@ -27,11 +27,12 @@ beforeAll(async () => {
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), dirname(realpathSync("node_modules/pretendard"))] } },
     plugins: [{ name: "experience-sync-test", resolveId: id => id === "/experience-sync-test.js" ? "\0experience-sync-test" : undefined,
       load: id => id === "\0experience-sync-test" ? `
-        import React, { useState } from 'react';
+        import React, { useRef, useState } from 'react';
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
         import { configure, session } from '@console/api';
         import { webPlatform } from '@console/api/web';
+        import { hasUnsavedInput } from '/apps/web/src/experience/dirty-guard.ts';
         import { useExperienceSync, workspaceQuery } from '/apps/web/src/experience/store.ts';
         import { settingsQuery } from '/apps/web/src/reference/settings/api.ts';
         import '/apps/web/src/app.css';
@@ -52,6 +53,19 @@ beforeAll(async () => {
           const [note, setNote] = useState('');
           const [sheet, setSheet] = useState(false);
           const [draft, setDraft] = useState('');
+          const [choice, setChoice] = useState('a');
+          const [warned, setWarned] = useState(false);
+          const sheetRef = useRef(null);
+          const attemptClose = () => {
+            if (sheetRef.current && hasUnsavedInput(sheetRef.current)) {
+              setWarned(true);
+              return;
+            }
+            setWarned(false);
+            setDraft('');
+            setChoice('a');
+            setSheet(false);
+          };
           return React.createElement(React.Fragment, null,
             React.createElement('main', null,
               React.createElement('h1', null, 'Experience Harness'),
@@ -60,13 +74,22 @@ beforeAll(async () => {
                 React.createElement('label', { htmlFor: 'page-note' }, 'Page note'),
                 React.createElement('input', { id: 'page-note', value: note, onChange: e => setNote(e.target.value) }),
               ),
-              React.createElement('button', { type: 'button', onClick: () => setSheet(true) }, 'Open sheet'),
+              React.createElement('button', { type: 'button', onClick: () => { setWarned(false); setSheet(true); } }, 'Open sheet'),
             ),
             // Outside <main>, as a sheet layer is, so only the sheet rule can find its input.
             // Escape closes it while its input still has focus; Firefox then fires no change, so only the sheet leaving says so.
-            sheet ? React.createElement('div', { role: 'dialog', 'aria-label': 'Sheet', onKeyDown: e => { if (e.key === 'Escape') { setDraft(''); setSheet(false); } } },
-              React.createElement('label', { htmlFor: 'sheet-input' }, 'Sheet input'),
-              React.createElement('input', { id: 'sheet-input', value: draft, onChange: e => setDraft(e.target.value) }),
+            sheet ? React.createElement('div', { ref: sheetRef, role: 'dialog', 'aria-label': 'Sheet', onKeyDown: e => { if (e.key === 'Escape') { setWarned(false); setDraft(''); setChoice('a'); setSheet(false); } } },
+              React.createElement('form', { onSubmit: e => e.preventDefault() },
+                React.createElement('label', { htmlFor: 'sheet-input' }, 'Sheet input'),
+                React.createElement('input', { id: 'sheet-input', value: draft, onChange: e => setDraft(e.target.value) }),
+                React.createElement('label', { htmlFor: 'sheet-choice' }, 'Sheet choice'),
+                React.createElement('select', { id: 'sheet-choice', value: choice, onChange: e => setChoice(e.target.value) },
+                  React.createElement('option', { value: 'a' }, 'Option A'),
+                  React.createElement('option', { value: 'b' }, 'Option B'),
+                ),
+              ),
+              React.createElement('button', { type: 'button', onClick: attemptClose }, 'Close sheet'),
+              warned ? React.createElement('p', { role: 'alert' }, 'Unsaved changes') : null,
             ) : null,
           );
         }
@@ -132,17 +155,18 @@ async function settledStyle() {
   return page.evaluate(() => new Promise<string | undefined>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(document.documentElement.dataset.experience)))));
 }
 
-// Each case: where the Classic choice is stored, the device seed, the workspace layout, the organization's setting,
+// Each case: where a retired style choice is stored, the device seed, the workspace layout, the organization's setting,
 // and what the device holds once the shell has synced (the style key, then its source).
-const storedClassic = [
-  ["on the device", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "personal" }, {}, "console", ["console", "personal"]],
+const storedRetired = [
+  ["on the device (baseline)", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "personal" }, {}, "console", ["console", "personal"]],
+  ["on the device (warm-clear)", { [EXPERIENCE_KEY]: "warm-clear", [EXPERIENCE_SOURCE_KEY]: "personal" }, {}, "console", ["console", "personal"]],
   ["in the workspace", {}, { experience: "baseline" }, "console", ["console", "personal"]],
   ["as the organization's default", {}, { experience: "tenant" }, "baseline", [null, null]],
   ["as the organization's default cached on the device", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "tenant" }, {}, "baseline", [null, null]],
 ] as const;
 
-for (const [where, seed, layout, tenant, synced] of storedClassic) {
-  test(`a Classic choice stored ${where} opens Console on the first frame and after the reads, writes nothing to the server and leaves no Classic value on the device`, async () => {
+for (const [where, seed, layout, tenant, synced] of storedRetired) {
+  test(`a retired choice stored ${where} opens Console on the first frame and after the reads, writes nothing to the server and leaves no retired value on the device`, async () => {
     device = seed;
     workspace = { layout: { tabs: ["/people"], ...layout } };
     tenantStyle = tenant;
@@ -154,75 +178,49 @@ for (const [where, seed, layout, tenant, synced] of storedClassic) {
     expect(await atBoot()).toBe("console");
     expect(await settledStyle()).toBe("console");
     expect(writes).toEqual([]);
-    // The first sync rewrote the device: a stored Classic value does not outlive it.
+    // The first sync rewrote the device: a stored retired value does not outlive it.
     expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY])).toEqual(synced);
   });
 }
 
-test("the operator's kill switch forces Classic over a stored choice, holds it on reload, and releases it when cleared", async () => {
+test("legacy kill switch payloads keep Console active and clear any stale rollback flag", async () => {
   device = { [EXPERIENCE_KEY]: "warm-clear", [EXPERIENCE_SOURCE_KEY]: "personal" };
   workspace = { layout: { experience: "warm-clear" }, legacy_kill_switch_enabled: true };
   tenantStyle = "console";
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}experience-sync-test`, page.getByRole("heading", { name: "Experience Harness" }));
-  expect(await atBoot()).toBe("warm-clear");
-  expect(await settledStyle()).toBe("baseline");
-  // The forced style is not a preference: the stored choice stays as it was.
-  expect(await page.evaluate(key => localStorage.getItem(key), EXPERIENCE_KEY)).toBe("warm-clear");
-
+  await page.evaluate(() => sessionStorage.setItem("console.experience.rollback", "1"));
   await page.reload({ waitUntil: "commit" });
   await expect(page.getByRole("heading", { name: "Experience Harness" })).toBeVisible();
-  expect(await atBoot()).toBe("baseline");
-  expect(await settledStyle()).toBe("baseline");
-
-  workspace = { layout: { experience: "warm-clear" }, legacy_kill_switch_enabled: false };
-  await page.reload({ waitUntil: "commit" });
-  await expect(page.getByRole("heading", { name: "Experience Harness" })).toBeVisible();
-  expect(await settledStyle()).toBe("warm-clear");
+  expect(await atBoot()).toBe("console");
+  expect(await settledStyle()).toBe("console");
   expect(await page.evaluate(() => sessionStorage.getItem("console.experience.rollback"))).toBeNull();
   expect(writes).toEqual([]);
 });
 
-test("a kill switch read that arrives while the page holds unsaved input waits until the input is cleared", async () => {
+test("app boot installs dirty tracking without calling installDirtyTracker directly", async () => {
   device = {};
   workspace = { layout: {} };
   tenantStyle = "console";
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}experience-sync-test`, page.getByRole("heading", { name: "Experience Harness" }));
-  expect(await settledStyle()).toBe("console");
-  const note = page.getByLabel("Page note");
-  await note.fill("unsaved draft text");
+  await expect(page.getByText("Reads settled", { exact: true })).toBeVisible();
 
-  workspace = { layout: {}, legacy_kill_switch_enabled: true };
-  const reread = page.waitForResponse(response => response.url().endsWith("/api/v1/me/workspace"));
-  await page.evaluate(() => (window as Window & { rereadWorkspace?: () => Promise<void> }).rereadWorkspace?.());
-  await reread;
-  expect(await settledStyle()).toBe("console");
-  await expect(note).toHaveValue("unsaved draft text");
-
-  await note.fill("");
-  await expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
-  expect(writes).toEqual([]);
-});
-
-test("a kill switch read that arrives while a sheet holds unsaved input waits until the sheet closes", async () => {
-  device = {};
-  workspace = { layout: {} };
-  tenantStyle = "console";
-  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}experience-sync-test`, page.getByRole("heading", { name: "Experience Harness" }));
-  expect(await settledStyle()).toBe("console");
   await page.getByRole("button", { name: "Open sheet" }).click();
-  const draft = page.getByRole("dialog", { name: "Sheet" }).getByLabel("Sheet input");
-  await draft.fill("sheet draft");
+  const dialog = page.getByRole("dialog", { name: "Sheet" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close sheet" }).click();
+  await expect(dialog).toBeHidden();
 
-  workspace = { layout: {}, legacy_kill_switch_enabled: true };
-  const reread = page.waitForResponse(response => response.url().endsWith("/api/v1/me/workspace"));
-  await page.evaluate(() => (window as Window & { rereadWorkspace?: () => Promise<void> }).rereadWorkspace?.());
-  await reread;
-  expect(await settledStyle()).toBe("console");
-  await expect(draft).toHaveValue("sheet draft");
+  // Changing a controlled select has no defaultSelected, so only the boot-installed tracker catches it.
+  await page.getByRole("button", { name: "Open sheet" }).click();
+  await dialog.getByLabel("Sheet choice").focus();
+  await dialog.getByLabel("Sheet choice").selectOption("b");
+  await dialog.getByRole("button", { name: "Close sheet" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Unsaved changes");
+  await expect(dialog).toBeVisible();
 
-  // Closing the sheet discards its draft, and the forced style lands.
-  await draft.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
-  expect(writes).toEqual([]);
+  await dialog.getByLabel("Sheet input").fill("draft note");
+  await dialog.getByRole("button", { name: "Close sheet" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Unsaved changes");
+  await dialog.getByLabel("Sheet input").press("Escape");
+  await expect(dialog).toBeHidden();
 });

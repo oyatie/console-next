@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { issueNotice, type NoticeCandidate } from "../api";
@@ -38,7 +38,12 @@ const candidate = (id: string, name: string, date: string) => ({
 }) as NoticeCandidate;
 const render = () => renderToStaticMarkup(<NoticeNewPage />);
 let ApiError: typeof import("@console/api").ApiError;
-beforeAll(async () => { ({ ApiError } = await vi.importActual<typeof import("@console/api")>("@console/api")); await loadCatalog("ko"); });
+beforeAll(async () => {
+  ({ ApiError } = await vi.importActual<typeof import("@console/api")>("@console/api"));
+  await loadCatalog("ko");
+  const stream = await renderToReadableStream(<NoticeNewPage />);
+  await stream.allReady;
+});
 beforeEach(() => {
   state.search = {};
   state.error = undefined;
@@ -138,7 +143,9 @@ test("empty candidates hide the unsendable form and offer the people workspace",
 test("preview has a reserved region after the form before any event is selected", () => {
   const html = render();
   const preview = html.indexOf('<caption class="sr-only">공고 미리보기</caption>');
-  expect(preview).toBeGreaterThan(html.indexOf('id="notice-new"'));
+  const form = html.indexOf(t("notice.field.title"));
+  expect(form).toBeGreaterThan(-1);
+  expect(preview).toBeGreaterThan(form);
 });
 
 

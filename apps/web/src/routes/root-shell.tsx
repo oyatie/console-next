@@ -4,17 +4,15 @@ import { CatchBoundary, useLocation, useMatches, useRouterState } from "@tanstac
 import { CrashScreen } from "../lib/react/crash-screen";
 import { RouteFrame } from "../lib/react/route-ready";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
-import { useActiveExperienceId } from "../experience/dom";
-import { experienceShells } from "../experience/pack";
+import { ConsoleShellLazy } from "../experience/pack";
 
 /** Keep application chrome outside the router's pending screen boundary. */
 export function RootShell({ children }: { children: ReactNode }): ReactNode {
-  const ExperienceShell = experienceShells[useActiveExperienceId()];
   const inApp = useMatches({ select: matches => matches.some(match => match.routeId === "/app") });
   const href = useLocation({ select: location => location.href });
   const loading = useRouterState({ select: state => state.isLoading });
   const pending = useMatches({ select: matches => matches.some(match => match.status === "pending") }) && loading;
   return <RouteFrame>{inApp ? <CatchBoundary getResetKey={() => href} errorComponent={CrashScreen}>
-    <Suspense fallback={<ReadSkeleton />}><ExperienceShell pending={pending}>{children}</ExperienceShell></Suspense>
+    <Suspense fallback={<ReadSkeleton />}><ConsoleShellLazy pending={pending}>{children}</ConsoleShellLazy></Suspense>
   </CatchBoundary> : children}</RouteFrame>;
 }

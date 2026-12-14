@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -14,7 +14,6 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { WizardPattern } from "../../../ui/patterns/wizard";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RecordSection } from "../../../ui/record/record-section";
 import { StepLine } from "../../../ui/step-line/step-line";
 import {
@@ -37,15 +36,7 @@ const refusal = (code: string) =>
     phase_not_operating: t("payroll.create.refuse.phase_not_operating"),
   })[code];
 
-export function PayrollRunCreateConsole({ baseline }: { baseline: () => ReactNode }) {
-  return (
-    <ExperienceSwitch baseline={baseline}>
-      {() => <PayrollRunCreateConsoleContent baseline={baseline} />}
-    </ExperienceSwitch>
-  );
-}
-
-function PayrollRunCreateConsoleContent({ baseline }: { baseline: () => ReactNode }) {
+export function PayrollRunCreateConsole() {
   const groups = useQuery(payGroupsQuery);
   const navigate = useNavigate();
   const [payGroupId, setPayGroupId] = useState<string | null>(null);
@@ -214,7 +205,6 @@ function PayrollRunCreateConsoleContent({ baseline }: { baseline: () => ReactNod
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

@@ -249,3 +249,6 @@ mod current_data;
 
 #[path = "erase_sql.rs"]
 mod sql;
+
+#[path = "tenant_tables_erase.rs"]
+mod tenant_tables_erase;

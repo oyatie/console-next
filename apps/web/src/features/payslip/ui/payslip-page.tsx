@@ -27,7 +27,6 @@ import {
 } from "../domain/payslip";
 import { presentContextStats, presentDeductionRows, presentEarningRows, presentSummaryStats } from "../present";
 import { PastPayslipsDialog } from "./past-payslips-dialog";
-import { PayslipBaseline } from "./payslip-baseline";
 import { printPayslip } from "./payslip-print";
 import s from "./payslip-page.module.css";
 
@@ -255,19 +254,6 @@ export function PayslipPage() {
       }
       actions={actionButtons}
       overlays={historyOverlay}
-      baseline={() => (
-        <PayslipBaseline
-          listQuery={listQuery}
-          detailQuery={detailQuery}
-          hasActiveDoc={Boolean(active)}
-          period={periodControl}
-          periodMeta={periodMeta}
-          payload={displayPayload}
-          emptyContent={items.length === 0 ? emptyListView : !active ? monthEmptyView : detailUnavailable}
-          actions={actionButtons}
-          overlays={historyOverlay}
-        />
-      )}
     />
   );
 }

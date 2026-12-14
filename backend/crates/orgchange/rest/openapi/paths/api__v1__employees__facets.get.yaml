@@ -7,6 +7,13 @@ description: Counts over the same rows GET /api/v1/employees would list. status 
 security:
 - bearerAuth: []
 parameters:
+- name: as_of
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+  description: Optional YYYY-MM-DD effective date to compute roster counts as of that date.
 - name: company
   in: query
   required: false
@@ -51,6 +58,20 @@ parameters:
     type: boolean
   description: true selects employed people without a live department; false selects all other records. Review
     counts ignore this filter, while total and the other facet groups apply it.
+- name: in_probation
+  in: query
+  required: false
+  schema:
+    type: boolean
+  description: true selects employees in an active, unconfirmed probation window; false selects all other records. Review
+    counts ignore this filter, while total and the other facet groups apply it.
+- name: address_missing
+  in: query
+  required: false
+  schema:
+    type: boolean
+  description: true selects employees without a recorded statutory register address; false selects all other records. Review
+    counts ignore this filter, while total and the other facet groups apply it.
 - name: org_unit_id
   in: query
   required: false
@@ -82,6 +103,32 @@ parameters:
       enum: [ACTIVE, ON_LEAVE, EXITED, UNKNOWN]
   description: One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every
     status, EXITED included.
+- name: employment_type
+  in: query
+  required: false
+  style: form
+  explode: false
+  schema:
+    type: array
+    items:
+      type: string
+      enum:
+      - REGULAR
+      - CONTRACT
+      - PART_TIME
+      - INTERN
+      - DAILY
+      - EXECUTIVE
+      - DISPATCHED_IN
+      - OUTSOURCED_ON_SITE
+      - FREELANCE
+  description: One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+- name: chosung
+  in: query
+  required: false
+  schema:
+    type: string
+  description: Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial.
 - name: employee_number
   in: query
   required: false

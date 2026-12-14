@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
-import { QueryState } from "../../../lib/react/query-state";
 import { readGroup } from "../../../lib/react/query-view";
 import { reasonCodesQuery } from "../../../lib/reason-codes";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
@@ -12,7 +11,6 @@ import { SettingsViewsNav } from "../../../shell/settings-nav";
 import { useSettingsViews } from "../../../shell/use-settings-views";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { Crumbs } from "../../../ui/page-head/crumbs";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { rulesQuery } from "../api";
 import { scopes, type Scope } from "../domain/numbering";
@@ -45,28 +43,9 @@ function NumberingWorkspace() {
   );
   const combinedQ = readGroup([entities, rules, phase]);
 
-  const renderBaseline = () => (
-    <div className="page">
-      <PageHead
-        titleId="numbering-title"
-        title={t("identifiers.numbering.title")}
-        crumbs={<Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} />}
-      />
-      <QueryState q={combinedQ} layout="form">
-        {() => (
-          <>
-            <RulesCard scopes={list} />
-            <RenumberCard scopes={list} phase={phase.data!.phase} />
-          </>
-        )}
-      </QueryState>
-    </div>
-  );
-
   return (
     <SettingsPattern
       q={combinedQ}
-      baseline={renderBaseline}
       head={{
         title: t("identifiers.numbering.title"),
         titleId: "numbering-title",

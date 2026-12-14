@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { t } from "@console/i18n";
 import { tg } from "@console/i18n/gallery";
-import { useActiveExperienceId } from "../../experience/dom";
 import type { ReadState } from "../../lib/react/query-view";
 import { Button } from "../button/button";
 import { Segmented } from "../button/segmented";
@@ -18,7 +17,6 @@ const READY: ReadState = { isPending: false, error: null, data: { balance: 9.5 }
 
 /** Synthetic no-network showcase for Form (`P7`). */
 export default function FormExample({ q = READY }: { q?: ReadState }) {
-  const experience = useActiveExperienceId();
   const [kind, setKind] = useState<"annual" | "am" | "pm">("annual");
   const [span, setSpan] = useState<"one" | "multi">("one");
   const [start, setStart] = useState("2026-11-21");
@@ -92,7 +90,7 @@ export default function FormExample({ q = READY }: { q?: ReadState }) {
                 ]}
               />
             </div>
-            <div className={fx.datePair} data-baseline-stack={experience === "baseline" || undefined}>
+            <div className={fx.datePair}>
               <DateField label={tg("form.date")} required value={start} onChange={setStart} today="2026-11-10" />
               <DateField label={t("accessLog.to")} required value={end} onChange={setEnd} today="2026-11-10" />
             </div>

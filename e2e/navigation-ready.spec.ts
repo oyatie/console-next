@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
 import { expect, test, type Page } from "@playwright/test";
+import { browserTestOptimizeDeps } from "../apps/web/src/lib/browser-test";
 import { go } from "./flows";
 
 // Observe longer than the two-frame publish while the loader/read is still held.
@@ -20,7 +21,7 @@ let server: ViteDevServer;
 test.beforeAll(async () => {
   server = await createServer({
     configFile: false, appType: "custom", cacheDir: ".cache/vite-navigation-test",
-    optimizeDeps: { include: ["react", "react/jsx-runtime", "react-dom/client", "@tanstack/react-query", "@tanstack/react-router", "openapi-fetch", "intl-messageformat"] },
+    optimizeDeps: browserTestOptimizeDeps,
     resolve: { alias: { "@console/api": resolve("packages/api/src"), "@console/i18n": resolve("packages/i18n/src") }, dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
     plugins: [{

@@ -3,7 +3,6 @@ import { mockNavigate } from "./navigation";
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { experienceState } from "../experience";
 import { screens } from "../states/registry";
 import { mockScreen } from "./screen";
 import type { ApprovalDocument } from "../../apps/web/src/features/approvals/api";
@@ -113,41 +112,25 @@ for (const { width, theme } of [{ width: 1440, theme: "light" }, { width: 1440, 
   });
 }
 
-// Classic titles the viewer with the document, stacks the route above the decision and explains the opinion under its
-// field; Console titles it with the module and gives the document an h2, sets the route, the document and the decision
-// side by side on a desk, and draws the opinion field with no explanation, as the approval board draws them.
-for (const width of [1440, 390]) test(`Classic titles the approval viewer with the document at ${width}px`, { tag: "@baseline" }, async ({ page }) => {
+// Console titles the viewer with the module and gives the document an h2, sets the route, the document and the decision
+// side by side on a desk, and draws the opinion field with no explanation.
+for (const width of [1440, 390]) test(`Console titles the approval viewer with the module and the document as its h2 at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await mockScreen(page, screens[0], "empty");
   await mockViewer(page);
   await page.goto("/approvals/approval-1");
-  await expect(page.getByRole("heading", { level: 1, name: document.title, exact: true })).toBeVisible();
-  const chain = (await page.getByRole("region", { name: t("approvals.preview.route"), exact: true }).boundingBox())!;
-  expect(chain.y).toBeLessThan((await page.getByRole("region", { name: t("approvals.viewer.body"), exact: true }).boundingBox())!.y);
-  expect(chain.y).toBeLessThan((await page.getByRole("button", { name: t("uiWorklist.approve"), exact: true }).boundingBox())!.y);
-  await expect(page.getByText(t("approvals.viewer.opinionHint"), { exact: true })).toBeVisible();
-});
-
-test.describe("console look", () => {
-  test.use({ storageState: experienceState("console") });
-  for (const width of [1440, 390]) test(`Console titles the approval viewer with the module and the document as its h2 at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await mockScreen(page, screens[0], "empty");
-    await mockViewer(page);
-    await page.goto("/approvals/approval-1");
-    await expect(page.getByRole("heading", { level: 1, name: t("approvals.console.title"), exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: document.title, exact: true })).toBeVisible();
-    // The board draws a desk; a phone's approval page has none, so only the titles are pinned there.
-    if (width === 1440) {
-      await expect(page.getByRole("textbox", { name: t("approvals.viewer.opinion") })).toBeVisible();
-      await expect(page.getByText(t("approvals.viewer.opinionHint"), { exact: true })).toHaveCount(0);
-      const route = (await page.getByRole("region", { name: t("approvals.preview.route"), exact: true }).boundingBox())!;
-      const body = (await page.getByRole("region", { name: t("approvals.viewer.body"), exact: true }).boundingBox())!;
-      const decision = (await page.getByRole("button", { name: t("uiWorklist.approve"), exact: true }).boundingBox())!;
-      expect(route.x + route.width).toBeLessThanOrEqual(body.x);
-      expect(body.x + body.width).toBeLessThanOrEqual(decision.x);
-    }
-  });
+  await expect(page.getByRole("heading", { level: 1, name: t("approvals.console.title"), exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: document.title, exact: true })).toBeVisible();
+  // The board draws a desk; a phone's approval page has none, so only the titles are pinned there.
+  if (width === 1440) {
+    await expect(page.getByRole("textbox", { name: t("approvals.viewer.opinion") })).toBeVisible();
+    await expect(page.getByText(t("approvals.viewer.opinionHint"), { exact: true })).toHaveCount(0);
+    const route = (await page.getByRole("region", { name: t("approvals.preview.route"), exact: true }).boundingBox())!;
+    const body = (await page.getByRole("region", { name: t("approvals.viewer.body"), exact: true }).boundingBox())!;
+    const decision = (await page.getByRole("button", { name: t("uiWorklist.approve"), exact: true }).boundingBox())!;
+    expect(route.x + route.width).toBeLessThanOrEqual(body.x);
+    expect(body.x + body.width).toBeLessThanOrEqual(decision.x);
+  }
 });
 
 test("approval viewer never infers decision controls from document status", async ({ page }) => {

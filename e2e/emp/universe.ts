@@ -3,7 +3,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import { go, kstDate } from "../flows";
 import { addDepartments } from "../structure-flows";
 import { registerBranch, tenantInSetup } from "../setup-flows";
-import { rrn } from "../helpers/import-layouts";
+import { rowRrn, rrn } from "../helpers/import-layouts";
 
 // The employee screens' data universe (employee-ux/final spec §7, scaled down): one 법인 새온정밀 with 서울 본사 and
 // 평택공장, a few 부서, and ~40 people, every one created through the product from an empty database (the import
@@ -78,7 +78,7 @@ async function workbook(rows: readonly Row[]): Promise<Buffer> {
   const sheet = wb.addWorksheet("새온정밀");
   sheet.addRow(["사번", "성명", "생년월일", "부서", "직위", "고용형태", "입사일", "퇴사일", "재직상태", "휴직구분", "휴직시작일", "복직예정일", "주민등록번호"]);
   for (const r of rows)
-    sheet.addRow([r.no, r.name, r.birth, r.unit || r.site, r.position, r.type, r.hired, r.exit ?? "", r.leave ? "휴직" : "", r.leave ? "육아휴직" : "", r.leave?.[0] ?? "", r.leave?.[1] ?? "", r.rrn ?? ""]);
+    sheet.addRow([r.no, r.name, r.birth, r.unit || r.site, r.position, r.type, r.hired, r.exit ?? "", r.leave ? "휴직" : "", r.leave ? "육아휴직" : "", r.leave?.[0] ?? "", r.leave?.[1] ?? "", r.rrn ?? rowRrn({ number: r.no, name: r.name, birth: r.birth })]);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

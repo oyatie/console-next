@@ -24,30 +24,21 @@ afterAll(async () => {
   await mounted?.close();
 });
 
-const faces = (experience: string) => mounted.page.evaluate(style => {
-  const root = document.documentElement;
-  if (style) root.dataset.experience = style;
-  else delete root.dataset.experience;
+const faces = (theme: "light" | "dark") => mounted.page.evaluate(mode => {
+  document.documentElement.dataset.theme = mode;
   const read = (el: Element) => ({ font: getComputedStyle(el).fontFamily, tracking: getComputedStyle(el).letterSpacing });
   return {
     body: read(document.body).font,
     masked: read(document.querySelector("[data-face='masked'] > span")!),
     code: read(document.querySelector("[data-face='code']")!).font,
   };
-}, experience);
+}, theme);
 
-test("on Console codes and masked values read in the body face, untracked", async () => {
-  const { body, masked, code } = await faces("console");
-  expect(body).not.toContain("monospace");
-  expect(masked).toEqual({ font: body, tracking: "normal" });
-  expect(code).toBe(body);
-});
-
-test("today's look and warm-clear keep the code face and the masked tracking", async () => {
-  for (const experience of ["", "warm-clear"]) {
-    const { masked, code } = await faces(experience);
-    expect(masked.font, experience).toContain("monospace");
-    expect(masked.tracking, experience).toBe("0.5px");
-    expect(code, experience).toContain("monospace");
+test("codes and masked values read in the body face, untracked, in light and dark themes", async () => {
+  for (const theme of ["light", "dark"] as const) {
+    const { body, masked, code } = await faces(theme);
+    expect(body, theme).not.toContain("monospace");
+    expect(masked, theme).toEqual({ font: body, tracking: "normal" });
+    expect(code, theme).toBe(body);
   }
 });

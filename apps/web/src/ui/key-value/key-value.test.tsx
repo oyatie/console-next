@@ -66,3 +66,57 @@ test("read-only facts omit write actions without unsupported ARIA attributes", (
   expect(out).not.toContain("<button");
   expect(out).not.toContain("aria-readonly");
 });
+
+test("KeyValue dense mode with actions sets both data-density and data-acts for the 3-column grid", () => {
+  const fix = "Fix";
+  const out = html(
+    <KeyValue
+      density="dense"
+      items={[
+        { key: "name", label: "Representative", value: "Hong Gil-dong", action: <button type="button">{fix}</button> },
+        { key: "status", label: "Status", value: "Active" },
+      ]}
+    />,
+  );
+  expect(out).toContain('data-density="dense"');
+  expect(out).toContain('data-acts="true"');
+  expect(out).toContain("Fix");
+});
+
+test("StatRow renders href and to link variants with aria-current and optional router renderLink", () => {
+  const out = html(
+    <StatRow
+      label="Summary"
+      renderLink={(item, props) => (
+        <a data-router-link={item.to} href={props.href} className={props.className} aria-current={props["aria-current"]}>
+          {props.children}
+        </a>
+      )}
+      items={[
+        { key: "people", label: "People", value: "128", to: "/people", active: true },
+        { key: "report", label: "Report", value: "4", href: "#report" },
+        { key: "filter", label: "Filter", value: "3", onPress: () => {}, active: false },
+      ]}
+    />,
+  );
+  expect(out).toContain('data-router-link="/people"');
+  expect(out).toContain('href="/people"');
+  expect(out).toContain('aria-current="page"');
+  expect(out).toContain('href="#report"');
+  expect(out).toContain('data-interactive="true"');
+  expect(out).toContain('aria-pressed="false"');
+  // Links use aria-current rather than aria-pressed.
+  const firstLink = out.slice(out.indexOf('data-router-link="/people"'), out.indexOf("</a>"));
+  expect(firstLink).not.toContain("aria-pressed");
+});
+
+test("StatRow falls back to native anchor when to is given without renderLink", () => {
+  const out = html(
+    <StatRow
+      label="Summary"
+      items={[{ key: "approvals", label: "Approvals", value: "7", to: "/approvals" }]}
+    />,
+  );
+  expect(out).toContain('<a href="/approvals"');
+  expect(out).toContain('data-interactive="true"');
+});

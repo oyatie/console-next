@@ -14,6 +14,8 @@ mod choices;
 mod facts;
 mod go_live;
 mod inbox;
+mod owners;
+pub use owners::StepOwnerAssignment;
 mod people_facts;
 mod receipt;
 mod refusal_audit;

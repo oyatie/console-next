@@ -76,6 +76,107 @@ test("bearer calls under /auth/ (admin OTP issue, consent) refresh on 401 too; s
   ]);
 });
 
+const signedIn = (platform: boolean, generation = 0) => ({
+  access_token: `h.${btoa(JSON.stringify({ sub: "u1", org: platform ? "platform" : "o1", roles: [], platform, read_only: false, generation })).replace(/=+$/, "")}.s`,
+  token_type: "Bearer" as const, refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false,
+});
+/** A server that refuses each access token once (expired) and renews it; answers 200 to a renewed token. */
+function renewingServer(platform: boolean) {
+  const calls: string[] = [];
+  const renewed = signedIn(platform, 1);
+  const fetch = vi.fn(async (input: Request | string, init?: RequestInit) => {
+    const req = new Request(input, init);
+    const path = new URL(req.url).pathname;
+    calls.push(`${req.method} ${path}`);
+    if (path === "/api/v1/auth/token/refresh") return json(200, renewed);
+    return req.headers.get("authorization") === `Bearer ${renewed.access_token}` ? json(200, { id: "u1" }) : json(401, { error: { code: "unauthorized", message: "expired" } });
+  });
+  vi.stubGlobal("fetch", fetch);
+  return { calls, fetch, renewed };
+}
+
+test("a platform session's tenant request is refused unsent: no fetch, no renewal, and the path is reported", async () => {
+  const refused = vi.fn();
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => "rt", save: async () => {} }, refused });
+  const operator = signedIn(true);
+  session.set(operator);
+  const server = renewingServer(true);
+  await expect(unwrap(api.GET("/api/v1/users/me"))).rejects.toMatchObject({ status: 403, code: "forbidden", fromServer: false });
+  await expect(unwrap(api.POST("/api/v1/onboarding/terms", { body: { version: "v1", sha256: "00" } }))).rejects.toMatchObject({ status: 403 });
+  // A tenant-only route under /auth/: an admin's one-time code is issued within the admin's tenant.
+  await expect(unwrap(api.POST("/api/v1/auth/admin/otp/issue", { body: { user_id: "u1", step_up: { ceremony_id: "c1", credential: {} } } }))).rejects.toMatchObject({ status: 403 });
+  expect(server.fetch).not.toHaveBeenCalled();
+  expect(refused.mock.calls).toEqual([["/api/v1/users/me"], ["/api/v1/onboarding/terms"], ["/api/v1/auth/admin/otp/issue"]]);
+  expect(session.token).toBe(operator.access_token);
+  expect(session.lost).toBe(false);
+});
+
+test("a tenant session's tenant request still renews on an expired 401 and reports nothing", async () => {
+  const refused = vi.fn();
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => "rt", save: async () => {} }, refused });
+  session.set(signedIn(false));
+  const server = renewingServer(false);
+  expect(await unwrap(api.GET("/api/v1/users/me"))).toEqual({ id: "u1" });
+  expect(server.calls).toEqual(["GET /api/v1/users/me", "POST /api/v1/auth/token/refresh", "GET /api/v1/users/me"]);
+  expect(refused).not.toHaveBeenCalled();
+});
+
+test("a platform session's own reads, its own passkeys and the published terms still go out and renew on an expired 401", async () => {
+  const refused = vi.fn();
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => "rt", save: async () => {} }, refused });
+  for (const read of [() => api.GET("/api/platform/users/me"), () => api.GET("/api/v1/auth/passkeys"), () => api.DELETE("/api/v1/auth/passkeys/{id}", { params: { path: { id: "pk1" } }, body: { step_up: { ceremony_id: "c1", credential: {} } } }), () => api.GET("/api/v1/onboarding/terms")]) {
+    session.set(signedIn(true));
+    const server = renewingServer(true);
+    expect((await read()).response.status).toBe(200);
+    expect(server.calls.map(call => call.split(" ")[1])).toEqual([expect.any(String), "/api/v1/auth/token/refresh", expect.any(String)]);
+    expect(session.token).toBe(server.renewed.access_token);
+  }
+  expect(refused).not.toHaveBeenCalled();
+});
+
+test("a 401 that lands after another principal signed in renews nothing: the new session's refresh family is left alone", async () => {
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => "rt", save: async () => {} } });
+  session.set(signedIn(false));
+  const operator = signedIn(true);
+  const server = renewingServer(true);
+  // An operator signs in while the tenant reader's request is out; its expired token then answers 401.
+  server.fetch.mockImplementationOnce(async () => {
+    session.set(operator);
+    return json(401, { error: { code: "unauthorized", message: "expired" } });
+  });
+  expect((await api.GET("/api/v1/users/me")).response.status).toBe(401);
+  expect(server.fetch).toHaveBeenCalledTimes(1);
+  expect(session.token).toBe(operator.access_token);
+});
+
+test("a bearer auth call renews and replays nothing for a principal who is no longer signed in: consent stays with the one who clicked", async () => {
+  const { acceptConsent } = await import("./index");
+  const documents = { version: "terms", sha256: "t", body: "Terms", privacy: { version: "privacy", sha256: "p", body: "Privacy", policy_url: "https://example.com/privacy", review_pending: false } };
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => "rt", save: async () => {} } });
+  const other = signedIn(true);
+  // Another account signs in while the accept is out; the clicker's expired token then answers 401.
+  session.set(signedIn(false));
+  let server = renewingServer(true);
+  server.fetch.mockImplementationOnce(async () => {
+    server.calls.push("POST /api/v1/auth/privacy-consent/accept");
+    session.set(other);
+    return json(401, { error: { code: "unauthorized", message: "expired" } });
+  });
+  await expect(acceptConsent(documents)).rejects.toMatchObject({ status: 401 });
+  expect(server.calls).toEqual(["POST /api/v1/auth/privacy-consent/accept"]);
+  expect(session.token).toBe(other.access_token);
+  // The renewal itself answers for another account (a shared cookie): the accept is not sent again under its token.
+  session.set(signedIn(false));
+  server = renewingServer(false);
+  server.fetch.mockImplementation(async (input: Request | string, init?: RequestInit) => {
+    const path = new URL(new Request(input, init).url).pathname;
+    server.calls.push(`POST ${path}`);
+    return path === "/api/v1/auth/token/refresh" ? json(200, other) : json(401, { error: { code: "unauthorized", message: "expired" } });
+  });
+  await expect(acceptConsent(documents)).rejects.toMatchObject({ status: 401 });
+  expect(server.calls).toEqual(["POST /api/v1/auth/privacy-consent/accept", "POST /api/v1/auth/token/refresh"]);
+});
+
 test("native logout sends the stored refresh token so the server revokes its family", async () => {
   let stored: string | null = "rt-9";
   configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => stored, save: async (t) => void (stored = t) } });

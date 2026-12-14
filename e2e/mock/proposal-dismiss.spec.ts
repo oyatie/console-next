@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDateInput } from "@console/i18n/format";
 import { fits } from "../a11y";
 import { go } from "../flows";
 import { AT, id } from "./fixtures";
@@ -36,7 +36,7 @@ for (const act of ["create", "rename", "move", "dissolve", "reassign"] as const)
       await go(page, path);
       const dateField = proposal.getByRole("textbox", { name: /^적용일/ });
       await dateField.focus();
-      await expect(dateField).toHaveValue(fmtDate(date));
+      await expect(dateField).toHaveValue(fmtDateInput(date));
       for (const theme of ["light", "dark"]) {
         await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
         await fits(page, `proposal/${width}/${theme}`);

@@ -171,7 +171,13 @@ test.each([390, 564, 724, 1440])("row actions and sticky headers remain pointer 
     await page.locator("html").evaluate((el, value) => el.dataset.theme = value, theme);
     const grid = page.getByRole("grid", { name: "Long", exact: true });
     await visible(grid).toHaveAttribute("data-layout", width === 1440 ? "rows" : "cards");
+    await grid.scrollIntoViewIfNeeded();
     const action = grid.getByRole("button", { name: "Open MOB-2", exact: true });
+    // Tall phone cards can push MOB-2 past the initial virtualizer window before any scroll.
+    if (await action.count() === 0) {
+      await grid.evaluate(el => { el.scrollTop = el.clientHeight; });
+      await action.waitFor();
+    }
     await action.focus();
     await visible(action).toBeInViewport({ ratio: 1 });
     const targets = await action.evaluate(el => {
@@ -273,9 +279,9 @@ test("tables without card metadata use complete cards at 390px and rows on deskt
       await visible(shortRow).toHaveCSS("display", "table-row");
       await visible(long).toHaveAttribute("data-layout", "rows");
       await visible(long).toHaveAttribute("aria-colcount", "7");
-      await visible(cell).toHaveCSS("height", "40px");
+      await visible(cell).toHaveCSS("height", "28px");
       await long.locator("xpath=ancestor::section").evaluate(el => el.setAttribute("data-density", "compact"));
-      await visible(cell).toHaveCSS("height", "32px");
+      await visible(cell).toHaveCSS("height", "28px");
     }
   }
 }, 30_000);

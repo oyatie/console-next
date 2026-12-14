@@ -171,9 +171,9 @@ export function LoadedConsoleCard(props: {
   actionsOpened: boolean; done: Done | null; setDone: (d: Done | null) => void; current: string;
   contract: ContractEdit; setContract: (c: ContractEdit) => void; open: (next: string, from?: string) => void;
   close: () => void; onTab: (t: CardTab) => void; go: (other: string) => void; jumpTo: (id: string) => void;
-  pageActive: () => boolean; baseline: () => React.ReactNode;
+  pageActive: () => boolean;
 }) {
-  const { d, q, act, back, tab, documents, certsCount, actionsOpened, done, setDone, current, contract, setContract, open, close, onTab, go, jumpTo, pageActive, baseline } = props;
+  const { d, q, act, back, tab, documents, certsCount, actionsOpened, done, setDone, current, contract, setContract, open, close, onTab, go, jumpTo, pageActive } = props;
   const c = useCard(d);
   const quick = useQuick(c);
   const { e } = c;
@@ -199,7 +199,6 @@ export function LoadedConsoleCard(props: {
   return (
     <RecordPattern
       q={q}
-      baseline={baseline}
       head={m.head}
       secNav={tab === "card" && c.manage ? <CardBar c={c} current={current} onJump={jumpTo} /> : undefined}
       notes={<CardConsoleNotes d={d} c={c} facts={m.facts} next={m.next} documents={documents} certsCount={certsCount} eligibleInvite={eligibleInvite} itemsCount={m.items.filter(i => i.state !== "CANCELLED").length} open={open} onTab={onTab} />}

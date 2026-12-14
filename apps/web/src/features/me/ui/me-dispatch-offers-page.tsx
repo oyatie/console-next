@@ -7,15 +7,11 @@ import { fmtDateTime } from "@console/i18n/format";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { QueryState } from "../../../lib/react/query-state";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
 import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { PageHead } from "../../../ui/page-head/page-head";
-import { ExperienceSwitch } from "../../../ui/patterns/experience-switch";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { Table } from "../../../ui/table";
@@ -26,7 +22,7 @@ import {
   type MyDispatchOffer,
 } from "../api/dispatch-offers";
 
-const route = getRouteApi("/app/me/dispatch-offers");
+const route = getRouteApi("/app/me/dispatch-offers" as never);
 
 function UnavailableOffer() {
   return <div role="status"><EmptyState title={t("me.dispatch.unavailable")} reason={null} compact /></div>;
@@ -76,11 +72,11 @@ function DispatchOfferDetail({
   );
 }
 
-function ConsoleDispatchOffersPage() {
+export function MeDispatchOffersPage() {
   const offersQ = useQuery(myDispatchOffersQuery);
   const isDesktop = useIsDesktop();
   const [search, setSearch] = useState("");
-  const { sel: selectedId } = route.useSearch();
+  const { sel: selectedId } = route.useSearch() as { sel?: string };
   const navigate = route.useNavigate();
   const [dismissed, setDismissed] = useState(false);
 
@@ -95,12 +91,12 @@ function ConsoleDispatchOffersPage() {
 
   const handleSelect = (id: string) => {
     setDismissed(false);
-    void navigate({ search: { sel: id } });
+    void navigate({ search: { sel: id } as never });
   };
 
   const handleClose = () => {
     setDismissed(true);
-    void navigate({ search: {}, replace: true });
+    void navigate({ search: {} as never, replace: true });
   };
 
   const respondCmd = useCommand({
@@ -189,48 +185,4 @@ function ConsoleDispatchOffersPage() {
       statusSegments={[{ id: "count", content: t("me.dispatch.statusCount", { count: visible.length }) }]}
     />
   );
-}
-
-function BaselineDispatchOffersPage() {
-  const { sel } = route.useSearch();
-  const navigate = route.useNavigate();
-  const offersQ = useQuery(myDispatchOffersQuery);
-  const respondCmd = useCommand({
-    run: (input: { id: string; kind: DispatchResponseKind }) => respondDispatchOffer(input.id, input.kind),
-    invalidates: ["/api/v1/me/dispatch-offers", "/api/v1/me/action-inbox"],
-    onSuccess: (_res, input) => {
-      if (sel) void navigate({ search: {}, replace: true });
-      announce(t("me.dispatch.responded", { response: input.kind }));
-    },
-  });
-  return (
-    <main className="page" data-floorplan="P-03">
-      <PageHead title={t("me.dispatch.title")} />
-      {sel && <Link to="/me/dispatch-offers" search={{}}>{t("me.dispatch.link")}</Link>}
-      <QueryState q={offersQ} layout="list">
-        {(data) =>
-          sel && !data.items.some(offer => offer.dispatch_id === sel) ? (
-            <UnavailableOffer />
-          ) : data.items.length === 0 ? (
-            <EmptyState title={t("me.dispatch.emptyTitle")} reason={t("me.dispatch.emptyReason")} />
-          ) : (
-            data.items.filter(offer => !sel || offer.dispatch_id === sel).map((offer) => (
-              <Card key={offer.dispatch_id} title={offer.request_no}>
-                <DispatchOfferDetail
-                  offer={offer}
-                  isPending={respondCmd.isPending}
-                  error={respondCmd.error}
-                  onRespond={(kind) => respondCmd.mutate({ id: offer.dispatch_id, kind })}
-                />
-              </Card>
-            ))
-          )
-        }
-      </QueryState>
-    </main>
-  );
-}
-
-export function MeDispatchOffersPage() {
-  return <ExperienceSwitch baseline={() => <BaselineDispatchOffersPage />}>{() => <ConsoleDispatchOffersPage />}</ExperienceSwitch>;
 }

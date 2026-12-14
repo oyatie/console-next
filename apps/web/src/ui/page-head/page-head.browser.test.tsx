@@ -17,30 +17,23 @@ afterAll(async () => {
   await mounted?.close();
 });
 
-test("PageHead command strip passes WCAG 2.2 AA axe checks and sizes title and band height per experience", async () => {
+test("PageHead command strip passes WCAG 2.2 AA axe checks and sizes title and band height", async () => {
   const { page } = mounted;
   expect(await scanWcag22Matrix(page)).toEqual([]);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const experience of ["baseline", "console"] as const) {
-    await page.evaluate(exp => {
-      document.documentElement.dataset.experience = exp;
-      document.documentElement.dataset.theme = "light";
-    }, experience);
-    const metrics = await page.locator("[data-page-head-demo='command'] header").evaluate(header => {
-      const heading = header.querySelector("h1, h2")!;
-      return {
-        titleFontSize: getComputedStyle(heading).fontSize,
-        minHeight: getComputedStyle(header).minHeight,
-      };
-    });
-    if (experience === "baseline") {
-      expect(metrics.titleFontSize).toBe("20px");
-    } else {
-      expect(metrics.titleFontSize).toBe("15px");
-      expect(metrics.minHeight).toBe("40px");
-    }
-  }
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+  const metrics = await page.locator("[data-page-head-demo='command'] header").evaluate(header => {
+    const heading = header.querySelector("h1, h2")!;
+    return {
+      titleFontSize: getComputedStyle(heading).fontSize,
+      minHeight: getComputedStyle(header).minHeight,
+    };
+  });
+  expect(metrics.titleFontSize).toBe("15px");
+  expect(metrics.minHeight).toBe("40px");
 });
 
 test("Console: a title wider than the strip wraps inside the head, and a title that fits keeps one line", async () => {

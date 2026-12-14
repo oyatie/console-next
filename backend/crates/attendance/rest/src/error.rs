@@ -2,11 +2,33 @@
 //! store and kernel errors mapped to their statuses (moved out of lib.rs).
 
 use axum::Json;
+use axum::extract::{FromRequestParts, Query};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use console_attendance_adapter_postgres::AttendanceStoreError;
 use console_kernel_core::{ErrorKind, KernelError};
+use serde::de::DeserializeOwned;
 use serde_json::json;
+
+pub(crate) struct AttendanceQuery<T>(pub(crate) T);
+
+impl<S, T> FromRequestParts<S> for AttendanceQuery<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned + Send,
+{
+    type Rejection = RestError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        Query::<T>::from_request_parts(parts, state)
+            .await
+            .map(|Query(query)| Self(query))
+            .map_err(|_| RestError::malformed_query())
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct RefusalCode(pub(crate) &'static str);

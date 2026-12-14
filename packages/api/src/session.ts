@@ -330,7 +330,9 @@ export async function authPost<T>(path: string, body?: unknown, bearer = false):
   };
   let res = await send();
   noteServerDate(res);
-  if (res.status === 401 && bearer && (await refresh())) {
+  // A 401 for a principal since replaced says nothing about the current session, and a renewal that answers for
+  // another account must not carry this request: the server would record it as that account's act.
+  if (res.status === 401 && bearer && session.principal === principal && (await refresh()) && session.principal === principal) {
     res = await send();
     noteServerDate(res);
   }

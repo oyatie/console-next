@@ -4,11 +4,12 @@
 //! rename grants and removes nothing (the passkeys stay bound to the UUID).
 
 use crate::authz::authorize_org_manage;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::state::IdentityRestState;
 use crate::users::authz::account_scope;
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -16,7 +17,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use console_identity_adapter_postgres::sign_in_id::{SignInIdChange, parse_login};
 use console_kernel_core::UserId;
-use console_platform_authz::Feature;
+use console_platform_authz::{Feature, Principal};
 use serde::Deserialize;
 use time::Date;
 use time::macros::format_description;
@@ -36,11 +37,12 @@ pub(crate) struct ChangeSignInIdRequest {
 
 pub(crate) async fn change_sign_in_id(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<uuid::Uuid>,
     Json(body): Json<ChangeSignInIdRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage(&principal, Feature::UserManage)?;
     let target = UserId::from_uuid(id);
     // The account must be inside the caller's account scope (IDOR): 404 else.
@@ -80,10 +82,11 @@ pub(crate) async fn change_sign_in_id(
 
 pub(crate) async fn sign_in_id_history(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage(&principal, Feature::UserManage)?;
     let target = UserId::from_uuid(id);
     state

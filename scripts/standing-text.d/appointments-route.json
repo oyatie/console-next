@@ -1,0 +1,15 @@
+{
+  "baseline": {
+    "apps/web/src/features/people/ui/appointments-content.tsx#AppointmentsRoute": 75
+  },
+  "newScreens": {
+    "apps/web/src/features/people/ui/appointments-content.tsx#AppointmentsRoute": {
+      "FACT": 50,
+      "REFUSAL": 20,
+      "EMPTY": 2,
+      "LEGAL": 0,
+      "RECEIPT": 3,
+      "EXPLANATION": 0
+    }
+  }
+}

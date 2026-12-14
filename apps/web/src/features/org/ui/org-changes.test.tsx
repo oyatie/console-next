@@ -15,7 +15,10 @@ vi.mock("@tanstack/react-query", () => ({
   useQueries: () => Array.from({ length: 7 }, () => state.counts),
   useQuery: vi.fn(),
 }));
-vi.mock("../../../lib/react/query-state", () => ({ QueryState: ({ q }: { q: { isError: boolean } }) => q.isError ? <div role="alert" /> : null }));
+vi.mock("../../../lib/react/query-state", () => ({
+  QueryState: ({ q, children }: { q: { isError: boolean; data?: unknown }; children?: (d: unknown) => import("react").ReactNode }) =>
+    q.isError ? <div role="alert" /> : (children?.(q.data) ?? null),
+}));
 vi.mock("./use-change-names", () => ({ useChangeNames: () => ({}) }));
 vi.mock("./use-org-routed", () => ({ useOrgRouted: () => false }));
 beforeAll(() => loadCatalog("ko"));

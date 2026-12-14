@@ -1,30 +1,31 @@
-import { readGroup } from "../../../lib/react/query-view";
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import { t } from "@console/i18n";
-import { QueryState } from "../../../lib/react/query-state";
 import { todayKst } from "../../../lib/pure/today";
+import { QueryState } from "../../../lib/react/query-state";
+import { readGroup } from "../../../lib/react/query-view";
+import { PersonLabel, PersonRecordLink } from "../../../reference/person/ui/person-label";
 import { Banner } from "../../../ui/banner/banner";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
+import { Dialog } from "../../../ui/dialog";
 import { EmptyState } from "../../../ui/empty-state";
+import { LongTable } from "../../../ui/long-table/long-table";
+import { ListRecord } from "../../../ui/patterns/list-record";
 import { SearchField } from "../../../ui/search/search-field";
 import { SelectField } from "../../../ui/select/select-field";
-import { LongTable } from "../../../ui/long-table/long-table";
-import { Dialog } from "../../../ui/dialog";
-import { ENDING_DAYS, filterGrants } from "../domain/grant-filter";
 import { grantsQuery, type AccessGrant, type Account } from "../api";
+import { ENDING_DAYS, filterGrants } from "../domain/grant-filter";
 import { accountLabel, grantPerson, periodText, scopeText } from "../present";
-import { PersonLabel, PersonRecordLink } from "../../../reference/person/ui/person-label";
-import { AccessHead } from "./access-head";
+import { AccessNavTabs } from "./access-head";
 import { AccessRequests } from "./access-requests";
 import { AccountPick } from "./account-pick";
 import { GrantChange, type ChangeMode } from "./grant-change";
-import { GrantState } from "./grant-state";
 import { GrantSheet } from "./grant-sheet";
+import { GrantState } from "./grant-state";
 import { GrantUndo } from "./grant-undo";
 import { useAccessContext } from "./use-access-context";
 import { useOrgRoots } from "./use-org-roots";
@@ -33,9 +34,8 @@ import s from "./access.module.css";
 export { GrantState };
 
 /**
- * the grants list (mockup M7, governance-23): every live grant with a find box over name · employee number · role, a role filter and
- * "ending within 30 days"; who holds it with employee number · unit, over what with today's headcount, its last day, whether the
- * holder has a passkey, its state, and change end · revoke on the row. A saved grant leaves a receipt with undo.
+ * Grants list: every live grant with search over name, employee number, and role, a role filter and
+ * "ending within 30 days"; holder details, scope headcount, period, passkey state, and row actions.
  */
 export function GrantsPage({ role }: { role?: string }) {
   const ctx = useAccessContext();
@@ -60,40 +60,83 @@ export function GrantsPage({ role }: { role?: string }) {
   const [ending, setEnding] = useState(false);
   const today = todayKst();
   const fresh = new Set(saved?.grants.map((g) => g.id));
-  const rows = filterGrants(grants.data?.items ?? [], { q, role: roleFilter, ending }, today);
+  const items = grants.data?.items ?? [];
+  const rows = filterGrants(items, { q, role: roleFilter, ending }, today);
   const roleOptions = [{ id: "", label: t("accessGrants.role.all") }, ...ctx.roles.map((r) => ({ id: r.id, label: r.name_ko }))];
   const resetFilters = () => { setQ(""); setEnding(false); setRoleFilter(null); };
-  const title = selectedRole
-    ? t("accessGrants.holders", {
-        role: ctx.roles.find(r => r.id === selectedRole)?.name_ko ?? grants.data?.items[0]?.role_name_ko ?? t("accessGrants.role"),
-        count: new Set(grants.data?.items.map(g => g.account_id)).size,
-      })
-    : t("access.grants.count", { count: grants.data?.items.length ?? 0 });
   const pageRead = readGroup([ctx.q, grants]);
+  const ready = Boolean(grants.data && !pageRead.error && !pageRead.isPending);
+  const title = !ready || grants.isPlaceholderData
+    ? t("access.nav.grants")
+    : selectedRole
+      ? t("accessGrants.holders", {
+          role: ctx.roles.find(r => r.id === selectedRole)?.name_ko ?? items[0]?.role_name_ko ?? t("accessGrants.role"),
+          count: new Set(items.map(g => g.account_id)).size,
+        })
+      : t("access.grants.count", { count: items.length });
+
   return (
-    <div className={`page ${s.grants}`} data-access-page="">
-      <AccessHead failed={Boolean(pageRead.error)} actions={pageRead.error ? undefined : <>
-        <Button ref={grantAction} variant="primary" onClick={() => setPicking(true)}>{t("access.grant.title")}</Button>
-        <Link to="/access/grants/bulk" className={buttonClass()}><Users size={16} aria-hidden />{t("access.bulk.open")}</Link>
-      </>} />
-      {done && <Banner live="polite">{done}</Banner>}
-      {saved && <GrantUndo message={saved.message} grants={saved.grants} operationId={saved.operationId} onDone={(m) => (setSaved(null), setDone(m))} onDismiss={() => setSaved(null)} />}
-      <QueryState q={pageRead} layout="list">{() => <Card
-        title={grants.isPlaceholderData ? undefined : title}
-        tools={selectedRole && (role
-          ? <Link to="/access/grants" className={buttonClass("ghost")} onClick={resetFilters}>{t("accessGrants.reset")}</Link>
-          : <Button variant="ghost" onClick={resetFilters}>{t("accessGrants.reset")}</Button>)}
-        flush
-      >
-        {grants.data!.items.length > 0 && <div className={s.filters}>
-          <SearchField label={t("accessGrants.find")} value={q} onChange={setQ} />
-          {!role && <SelectField label={t("accessGrants.role")} hideLabel required={false} options={roleOptions} value={roleFilter ?? ""} onChange={(id) => setRoleFilter(id || null)} placeholder={t("accessGrants.role.all")} />}
-          <ToggleButton look="chip" size="sm" pressed={ending} onClick={() => setEnding(!ending)}>{t("accessGrants.ending", { days: ENDING_DAYS })}</ToggleButton>
-        </div>}
-        {!grants.data!.items.length ? <EmptyState title={t(selectedRole ? "accessGrants.none.filtered" : "access.grants.none")} reason={t(selectedRole ? "accessGrants.none.filtered.reason" : "access.grants.none.reason")} />
-          : !rows.length ? <EmptyState title={t("accessGrants.none.filtered")} reason={t("accessGrants.none.filtered.reason")} /> : (
+    <ListRecord
+      q={pageRead}
+      tabs={<AccessNavTabs failed={Boolean(pageRead.error)} />}
+      head={{
+        title,
+        primary: ready ? (
+          <Button ref={grantAction} variant="primary" onClick={() => setPicking(true)}>
+            {t("access.grant.title")}
+          </Button>
+        ) : undefined,
+        actions: ready ? (
+          <>
+            {selectedRole && (role
+              ? <Link to="/access/grants" className={buttonClass("ghost")} onClick={resetFilters}>{t("accessGrants.reset")}</Link>
+              : <Button variant="ghost" onClick={resetFilters}>{t("accessGrants.reset")}</Button>)}
+            <Link to="/access/grants/bulk" className={buttonClass()}>
+              <Users size={16} aria-hidden />
+              {t("access.bulk.open")}
+            </Link>
+          </>
+        ) : undefined,
+      }}
+      find={ready && items.length > 0 ? <SearchField label={t("accessGrants.find")} value={q} onChange={setQ} className={s.findField} /> : undefined}
+      filters={
+        ready && items.length > 0 ? (
+          <>
+            {!role && (
+              <SelectField
+                label={t("accessGrants.role")}
+                hideLabel
+                required={false}
+                options={roleOptions}
+                value={roleFilter ?? ""}
+                onChange={(id) => setRoleFilter(id || null)}
+                placeholder={t("accessGrants.role.all")}
+              />
+            )}
+            <ToggleButton look="chip" size="sm" pressed={ending} onClick={() => setEnding(!ending)}>
+              {t("accessGrants.ending", { days: ENDING_DAYS })}
+            </ToggleButton>
+          </>
+        ) : undefined
+      }
+      notes={
+        (done || saved) ? (
+          <>
+            {done && <Banner live="polite">{done}</Banner>}
+            {saved && <GrantUndo message={saved.message} grants={saved.grants} operationId={saved.operationId} onDone={(m) => (setSaved(null), setDone(m))} onDismiss={() => setSaved(null)} />}
+          </>
+        ) : undefined
+      }
+      list={
+        grants.data ? (
+          <div className={s.grants}>
+            {!items.length ? (
+              <EmptyState title={t(selectedRole ? "accessGrants.none.filtered" : "access.grants.none")} reason={t(selectedRole ? "accessGrants.none.filtered.reason" : "access.grants.none.reason")} />
+            ) : !rows.length ? (
+              <EmptyState title={t("accessGrants.none.filtered")} reason={t("accessGrants.none.filtered.reason")} />
+            ) : (
               <LongTable
-                label={t("accessGrants.shown", { shown: rows.length, total: grants.data!.items.length })}
+                label={t("accessGrants.shown", { shown: rows.length, total: items.length })}
                 rows={rows}
                 rowId={(g) => g.id}
                 hasMore={false}
@@ -121,30 +164,37 @@ export function GrantsPage({ role }: { role?: string }) {
                 ]}
               />
             )}
-      </Card>}</QueryState>
-      {/* Last on the page: it appears once its read lands, so it moves nothing above it. */}
-      {Boolean(pageRead.data && !pageRead.error) && <AccessRequests accounts={ctx.accounts} onGrant={setGranting} />}
-      {picking && <Dialog open title={t("access.grants.new")} onClose={() => setPicking(false)}>
-        <QueryState q={ctx.q} layout="list">{() => <AccountPick
-          accounts={ctx.accounts} ops={ctx.opsIds} loading={ctx.accountsQ.isFetching}
-          onPick={account => { returnToAction.current = true; setPicking(false); setGranting(account); }}
-        />}</QueryState>
-        <Button variant="ghost" onClick={() => setPicking(false)}>{t("common.cancel")}</Button>
-      </Dialog>}
-      {ctx.cat.data && ctx.rolesLoaded && granting && (
-        <GrantSheet
-          account={granting}
-          me={ctx.me}
-          ops={ctx.ops}
-          opsIds={ctx.opsIds}
-          cat={ctx.cat.data}
-          roles={ctx.roles}
-          setup={ctx.setup}
-          onClose={() => setGranting(null)}
-          onGranted={(m, made, operationId) => (setGranting(null), setDone(null), setSaved({ message: m, grants: made, operationId }))}
-        />
-      )}
-      <GrantChange key={changing ? `${changing.g.id}:${changing.mode}` : "none"} grant={changing?.g ?? null} mode={changing?.mode} onClose={() => setChanging(null)} onDone={(m) => (setChanging(null), setDone(m))} />
-    </div>
+            {Boolean(pageRead.data && !pageRead.error) && <AccessRequests accounts={ctx.accounts} onGrant={setGranting} />}
+          </div>
+        ) : null
+      }
+      overlays={
+        <>
+          {picking && (
+            <Dialog open title={t("access.grants.new")} onClose={() => setPicking(false)}>
+              <QueryState q={ctx.q} layout="list">{() => <AccountPick
+                accounts={ctx.accounts} ops={ctx.opsIds} loading={ctx.accountsQ.isFetching}
+                onPick={account => { returnToAction.current = true; setPicking(false); setGranting(account); }}
+              />}</QueryState>
+              <Button variant="ghost" onClick={() => setPicking(false)}>{t("common.cancel")}</Button>
+            </Dialog>
+          )}
+          {ctx.cat.data && ctx.rolesLoaded && granting && (
+            <GrantSheet
+              account={granting}
+              me={ctx.me}
+              ops={ctx.ops}
+              opsIds={ctx.opsIds}
+              cat={ctx.cat.data}
+              roles={ctx.roles}
+              setup={ctx.setup}
+              onClose={() => setGranting(null)}
+              onGranted={(m, made, operationId) => (setGranting(null), setDone(null), setSaved({ message: m, grants: made, operationId }))}
+            />
+          )}
+          <GrantChange key={changing ? `${changing.g.id}:${changing.mode}` : "none"} grant={changing?.g ?? null} mode={changing?.mode} onClose={() => setChanging(null)} onDone={(m) => (setChanging(null), setDone(m))} />
+        </>
+      }
+    />
   );
 }

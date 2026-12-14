@@ -20,10 +20,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.title.DISSOLVE.branch": "{name} 폐쇄",
   "orgChange.title.fallback": "조직 변경 {code}",
   // Head
-  "orgChange.back": "조직 변경 목록",
-  "orgChange.sub": "적용일 {date} · {rel} · {drafter}님 작성 · {at}",
   "orgChange.rel.ahead": "{days, plural, =0 {오늘} other {D-#}}",
-  "orgChange.rel.ago": "{days, plural, other {#일 전}}",
   "orgChange.supersedes": "반려된 {code}의 재기안",
   "orgChange.openUnit": "이 조직 보기",
   // Rail

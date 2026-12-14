@@ -19,9 +19,7 @@ import { consentDestination } from "../lib/react/session";
 import { signInError } from "../lib/refusal";
 import { Banner } from "../ui/banner/banner";
 import { Button } from "../ui/button/button";
-import { Card } from "../ui/card/card";
 import { Checks } from "../ui/choice/checks";
-import { PageHead } from "../ui/page-head/page-head";
 import { SignInPattern } from "../ui/patterns/sign-in";
 import { Skeleton } from "../ui/skeleton/skeleton";
 import { pauseAutofill, rememberDomain } from "./sign-in-id";
@@ -143,16 +141,6 @@ export function SetupPasskey() {
       notices={notices}
       body={consentBody}
       foot={foot}
-      baseline={() => (
-        <main className="auth">
-          {held ? loadingSkeleton : <div className="auth__frame"><Card flush><div className="auth__content" aria-busy={busy || undefined}>
-            <PageHead title={title} />
-            {notices}
-            {consentBody}
-            {foot}
-          </div></Card></div>}
-        </main>
-      )}
     />
   );
 }

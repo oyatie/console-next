@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+use console_kernel_core::ErrorKind;
 
 #[tokio::test]
 async fn kernel_stable_code_survives_the_rest_response() {

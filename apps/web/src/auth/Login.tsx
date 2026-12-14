@@ -10,7 +10,6 @@ import { signInError } from "../lib/refusal";
 import { Banner } from "../ui/banner/banner";
 import { Button, Form } from "../ui/button/button";
 import { Field, TextInput } from "../ui/field/field";
-import { PageHead } from "../ui/page-head/page-head";
 import { SignInPattern } from "../ui/patterns/sign-in";
 import { announce } from "../lib/react/announce";
 import { consentDestination } from "../lib/react/session";
@@ -279,16 +278,6 @@ export function Login() {
       notices={notices}
       body={body}
       secondary={secondary}
-      baseline={() => (
-        <main className="auth">
-          <div className="card auth__card" aria-busy={busy || undefined}>
-            <PageHead title={t("auth.login.title")} />
-            {notices}
-            {body}
-            {secondary}
-          </div>
-        </main>
-      )}
     />
   );
 }

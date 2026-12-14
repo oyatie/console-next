@@ -114,7 +114,10 @@ pub fn settle_chunk(
             let (mut scheduled, mut current) = (0, Vec::new());
             for (id, status, company, unit, unit_id, position, hire, onboarded) in &people {
                 match status.as_str() {
-                    "PRE_HIRE" if *onboarded => {}
+                    // A pending hire without a first day has nothing to schedule yet:
+                    // they wait as PRE_HIRE, flagged, until the date is filled in or
+                    // the onboarding is recorded.
+                    "PRE_HIRE" if *onboarded || hire.is_none() => {}
                     "PRE_HIRE" => {
                         record_registration_onboard(
                             tx,

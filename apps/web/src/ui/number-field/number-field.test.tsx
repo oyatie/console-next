@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import type { ComponentProps, ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { loadCatalog } from "@console/i18n";
+import { Field } from "../field/field";
+import { TextInput } from "../field/text-input";
+import {
+  formatNumberDisplay,
+  krwAffix,
+  normalizeNumericInput,
+  parseNumberText,
+  stepNumericValue,
+  validationProblem,
+} from "./number-format";
+import { MoneyField, NumberField } from "./number-field";
+
+const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0 }));
+vi.mock("react", async (original) => ({
+  ...await original<typeof import("react")>(),
+  useEffect: () => undefined,
+  useState: (initial: unknown) => {
+    const index = hooks.cursor++;
+    if (!(index in hooks.values)) hooks.values[index] = typeof initial === "function" ? (initial as () => unknown)() : initial;
+    return [
+      hooks.values[index],
+      (next: unknown) => {
+        hooks.values[index] = typeof next === "function" ? (next as (prev: unknown) => unknown)(hooks.values[index]) : next;
+      },
+    ];
+  },
+  useRef: (initial: unknown) => {
+    const index = hooks.cursor++;
+    if (!(index in hooks.values)) hooks.values[index] = { current: initial };
+    return hooks.values[index];
+  },
+}));
+
+beforeAll(() => loadCatalog("ko"));
+beforeEach(() => { hooks.values = []; });
+
+test("renders text input with spinbutton role, numeric inputMode, and grouped display without type=number", () => {
+  hooks.cursor = 0;
+  const html = renderToStaticMarkup(
+    <Field label="Amount" required>
+      {(p) => <NumberField {...p} min={0} max={10000000} value="2750000" onChange={() => undefined} />}
+    </Field>,
+  );
+  expect(html).not.toContain('type="number"');
+  expect(html).toContain('type="text"');
+  expect(html).toContain('role="spinbutton"');
+  expect(html).toContain('inputMode="numeric"');
+  expect(html).toContain('value="2,750,000"');
+  expect(html).toContain('aria-valuenow="2750000"');
+  expect(html).toContain('aria-valuemin="0"');
+  expect(html).toContain('aria-valuemax="10000000"');
+});
+
+test("omits thousand grouping when useGrouping is false for ports and years", () => {
+  hooks.cursor = 0;
+  const html = renderToStaticMarkup(
+    <NumberField aria-label="Port" useGrouping={false} min={1} max={65535} value={5432} onChange={() => undefined} />,
+  );
+  expect(html).toContain('value="5432"');
+  expect(html).not.toContain("5,432");
+});
+
+test("MoneyField formats integer KRW amounts right-aligned with locale currency affix", () => {
+  hooks.cursor = 0;
+  const html = renderToStaticMarkup(
+    <MoneyField aria-label="Salary" value="3500000" onChange={() => undefined} />,
+  );
+  expect(html).toContain('value="3,500,000"');
+  expect(html).toContain('data-align="end"');
+  expect(html).toContain('inputMode="numeric"');
+  expect(html).toContain('aria-hidden="true"');
+});
+
+test("decimal variant sets inputMode=decimal and preserves fractional digits", () => {
+  hooks.cursor = 0;
+  const html = renderToStaticMarkup(
+    <NumberField aria-label="Overtime" variant="decimal" step={0.5} min={0.5} value="1000.5" onChange={() => undefined} />,
+  );
+  expect(html).toContain('inputMode="decimal"');
+  expect(html).toContain('value="1,000.5"');
+});
+
+test("renders canonical hidden input for FormData when name is provided", () => {
+  hooks.cursor = 0;
+  const html = renderToStaticMarkup(
+    <NumberField aria-label="Annual cost" name="estimatedAnnualCostWon" defaultValue={1200000} />,
+  );
+  expect(html).toContain('value="1,200,000"');
+  expect(html).toContain('type="hidden" name="estimatedAnnualCostWon" value="1200000"');
+});
+
+test("unformats on focus, steps cleanly on ArrowUp/ArrowDown, and regroups on blur", () => {
+  let current = "1000";
+  const onChange = vi.fn((next: string) => { current = next; });
+  const renderInput = () => {
+    hooks.cursor = 0;
+    const tree = NumberField({ value: current, onChange, min: 0, max: 2000, step: 250 });
+    return tree.props.children[1] as ReactElement<ComponentProps<typeof TextInput>>;
+  };
+
+  expect(renderInput().props.value).toBe("1,000");
+  renderInput().props.onFocus!({} as never);
+  expect(renderInput().props.value).toBe("1000");
+
+  const preventDefault = vi.fn();
+  renderInput().props.onKeyDown!({ key: "ArrowUp", shiftKey: false, preventDefault } as never);
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  expect(onChange).toHaveBeenLastCalledWith("1250", 1250);
+  expect(renderInput().props.value).toBe("1250");
+
+  renderInput().props.onBlur!({} as never);
+  expect(renderInput().props.value).toBe("1,250");
+});
+
+test("pure parsing, grouping, stepping, and validation handle KRW, full-width digits, and bounds", () => {
+  expect(normalizeNumericInput("₩１,２３４,５６７")).toBe("1234567");
+  expect(parseNumberText("1,500", "money")).toEqual({ canonical: "1500", numeric: 1500, valid: true });
+  expect(parseNumberText("12.5", "money").valid).toBe(false);
+  expect(parseNumberText("12.5", "decimal")).toEqual({ canonical: "12.5", numeric: 12.5, valid: true });
+  expect(formatNumberDisplay("2026", "integer", false)).toBe("2026");
+  expect(formatNumberDisplay("-1234567.25", "decimal", true)).toBe("-1,234,567.25");
+  expect(stepNumericValue(0.5, 1, { variant: "decimal", min: 0.5, max: 5, step: 0.5 })).toBe(1);
+  expect(stepNumericValue(12, 1, { variant: "integer", min: 1, max: 12, step: 1 })).toBe(12);
+  expect(stepNumericValue(null, 1, { variant: "integer", min: 1, max: 12, step: 1 })).toBe(1);
+  expect(validationProblem("0", { variant: "integer", min: 1, max: 12 })).toBe("rangeUnderflow");
+  expect(validationProblem("13", { variant: "integer", min: 1, max: 12 })).toBe("rangeOverflow");
+  expect(validationProblem("abc", { variant: "integer", min: 1, max: 12 })).toBe("badInput");
+  expect(validationProblem("", { variant: "integer", min: 1, max: 12 })).toBeNull();
+  expect(krwAffix("₩0")).toEqual({ prefix: "₩", suffix: undefined });
+});

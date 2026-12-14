@@ -21,7 +21,7 @@ async function setupSettingsConsole(
   page: Page,
   options: {
     theme?: "light" | "dark";
-    experience?: "console" | "baseline";
+    experience?: "console";
     canManage?: boolean;
     phase?: "OPERATING" | "SETUP";
     passkeyStepUpMode?: "ok" | "step_up_required" | "refused";
@@ -128,7 +128,7 @@ for (const width of [1440, 390] as const) {
   }
 }
 
-test("Console settings SidePane edit, focus return, read-only, 403 refusal, step-up RRN reveal, and baseline parity work", async ({ page }) => {
+test("Console settings SidePane edit, focus return, read-only, 403 refusal, and step-up RRN reveal work", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const consoleErrors: string[] = [];
   page.on("console", m => { if (m.type() === "error") consoleErrors.push(m.text()); });
@@ -214,19 +214,5 @@ test("Console settings SidePane edit, focus return, read-only, 403 refusal, step
     expect(denied.unexpected).toEqual([]);
   } finally {
     denied.release();
-  }
-
-  await page.goto("about:blank");
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  const base = await setupSettingsConsole(page, { experience: "baseline" });
-  try {
-    for (const p of [`/people/${SAEON_HERO_ID}/identifiers`, "/people/numbering", "/people/roster-fields", "/people/job-titles"]) {
-      await page.goto(p);
-      await expect(page.locator('[data-pattern]')).toHaveCount(0);
-      await expect(page.locator("h1")).toBeVisible();
-    }
-    expect(base.unexpected).toEqual([]);
-  } finally {
-    base.release();
   }
 });

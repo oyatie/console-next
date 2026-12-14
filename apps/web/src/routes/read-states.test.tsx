@@ -22,12 +22,7 @@ import { workplacesQuery } from "../reference/statutory/api";
 import { addDays } from "../ui/date/days";
 
 let search: Record<string, string> = {};
-let consoleStyle = false;
 
-vi.mock("../experience/dom", async original => {
-  const dom = await original<typeof import("../experience/dom")>();
-  return { ...dom, useActiveExperienceId: () => (consoleStyle ? "console" : dom.useActiveExperienceId()) };
-});
 vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   useSearch: () => ({}), useNavigate: () => () => {},
@@ -60,7 +55,7 @@ for (const screen of screens) test.each([403, 503])(`${screen.name}: %i owns the
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
   expect(html).toContain(t(status === 403 ? "common.denied.title.plain" : "common.loadFailed.title"));
   expect(html).toContain("route-reference");
-  if (["accounts", "platform", "day attendance", "month attendance", "statutory"].includes(screen.name) && status === 503) expect(html).toContain(t(screen.control));
+  if (["accounts", "platform", "day attendance", "statutory"].includes(screen.name) && status === 503) expect(html).toContain(t(screen.control));
   else expect(html).not.toContain(t(screen.control));
   if (screen.name === "platform" && status === 503) {
     expect(html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find(button => button.includes(t("tenants.create")))).toContain('aria-disabled="true"');
@@ -76,33 +71,14 @@ for (const screen of screens) test.each([403, 503])(`${screen.name}: %i owns the
   else expect(html).toContain(t("common.retry"));
 });
 
-for (const tab of ["day", "month"]) test.each([403, 404])(`${tab}: a %s workplace refusal keeps only the recovery picker`, async status => {
-  search = { wp: "unavailable" };
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
-  const query = tab === "day" ? dayBoardQuery(addDays(todayKst(), -1), search.wp) : monthGridPages(todayKst().slice(0, 7), search.wp);
-  await client.fetchQuery<never>({ ...query, initialPageParam: undefined, queryFn: async () => { throw new ApiError(status, "out_of_scope", ""); } }).catch(() => undefined);
-  const router = createRouter({ routeTree: createRootRoute({ component: tab === "day" ? DayTab : MonthTab }), history: createMemoryHistory() });
-  await router.load();
-  const html = renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
-  expect(html).toContain(t("attendanceRecords.scope.label"));
-  expect(html.match(/<select\b/g)).toHaveLength(1);
-  expect(html).toContain('value="unavailable" disabled="" selected=""');
-  expect(html).not.toContain('role="toolbar"');
-  expect(html).toContain(t(status === 403 ? "common.denied.title.plain" : "common.read.notFound.title"));
-  client.clear();
-  search = {};
-});
-
 for (const tab of ["day", "month"]) test.each([403, 404])(`Console ${tab}: a %s workplace refusal keeps only the recovery picker`, async status => {
   search = { wp: "unavailable" };
-  consoleStyle = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
   const query = tab === "day" ? dayBoardQuery(addDays(todayKst(), -1), search.wp) : monthGridPages(todayKst().slice(0, 7), search.wp);
   await client.fetchQuery<never>({ ...query, initialPageParam: undefined, queryFn: async () => { throw new ApiError(status, "out_of_scope", ""); } }).catch(() => undefined);
   const router = createRouter({ routeTree: createRootRoute({ component: tab === "day" ? DayTab : MonthTab }), history: createMemoryHistory() });
   await router.load();
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
-  consoleStyle = false;
   search = {};
   client.clear();
   expect(html).toContain("data-pattern=");

@@ -59,15 +59,16 @@ for (const engine of [browserEngine()]) test(`a cold modules fault reuses only t
     ? route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }) : route.fallback());
   try {
     await page.goto(server.resolvedUrls!.local[0]!);
+    const banner = page.getByRole("banner");
     const rail = page.getByRole("navigation", { name: t("shell.nav") });
     await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
-    const entries = await rail.getByRole("link").allTextContents();
+    const entries = await rail.locator("a").allTextContents();
     failing = true;
     await page.reload();
-    await element(rail.getByRole("alert")).toHaveCount(1);
-    await element(rail.getByRole("link")).toHaveText(entries);
+    await element(banner.getByRole("alert")).toHaveCount(1);
+    await element(rail.locator("a")).toHaveText(entries);
     await page.evaluate(() => window.switchNavPrincipal());
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.requests"), t("shell.link.settings")]);
+    await element(rail.locator("a")).toHaveText([t("shell.link.todo"), t("shell.link.settings")]);
     expect(errors).toEqual([]);
   } finally { await browser.close(); await server.close(); }
 }, 60_000);
@@ -110,7 +111,7 @@ test.each(["failed", "held"])("%s shell reads use remembered entries only after 
       }
     });
     await page.reload();
-    await element(rail.locator('[role="status"], [role="alert"]')).toBeVisible();
+    await element(page.getByRole("banner").locator('[role="status"], [role="alert"]')).toBeVisible();
     await element(rail.getByRole("link")).toHaveCount(0);
   } finally {
     release();
@@ -139,13 +140,14 @@ for (const status of [403, 429]) test.each(["access/me", "users/me"])(`a refused
   const { server, browser, page } = await navFixture();
   try {
     await page.goto(server.resolvedUrls!.local[0]!);
+    const banner = page.getByRole("banner");
     const rail = page.getByRole("navigation", { name: t("shell.nav") });
     await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
     await page.route(`**/api/v1/${path}`, route => route.fulfill({ status, json: { error: { code: "forbidden" } } }));
     await page.reload();
-    await element(rail.getByRole("status")).toContainText(status === 403 ? t("common.failed.permanent", { status: "403" }) : t("common.read.failedReason"));
-    await element(rail.getByRole("button", { name: t("common.retry"), exact: true })).toBeVisible();
-    await element(rail.getByRole("status", { name: t("common.loading") })).toHaveCount(0);
+    await element(banner.getByRole("status")).toContainText(status === 403 ? t("common.failed.permanent", { status: "403" }) : t("common.read.failedReason"));
+    await element(banner.getByRole("status", { name: t("common.loading") })).toHaveCount(0);
+    await element(banner.getByRole("button", { name: t("common.retry"), exact: true })).toBeVisible();
     await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toHaveCount(0);
   } finally { await browser.close(); await server.close(); }
 }, 60_000);

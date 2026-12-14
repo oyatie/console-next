@@ -201,18 +201,3 @@ test("the payroll gallery opens the same blank setup sheet", async ({ page }) =>
   await sheet.getByRole("button", { name: t("uiSheet.close"), exact: true }).click();
   await expect(sheet).toHaveCount(0);
 });
-
-test("the Classic setup page keeps the explicit hint and the effects in its sheet @baseline", async ({ page }) => {
-  const fixture = await mockScreen(page, payrollScreens[0], "populated");
-  try {
-    await page.goto("/payroll/setup");
-    await expect(page.getByRole("main").getByRole("button", { name: t("payroll.setup.add"), exact: true })).toBeVisible();
-    await expect(page.getByText(t("payroll.setup.explicit"), { exact: true })).toHaveCount(0);
-    const sheet = await setupForm(page);
-    await expect(sheet.getByText(t("payroll.setup.explicit"), { exact: true })).toBeVisible();
-    await expect(sheet.getByRole("heading", { name: t("composer.section.effects"), exact: true })).toHaveCount(0);
-    await fill(sheet);
-    await expect(sheet.getByRole("heading", { name: t("composer.section.effects"), exact: true })).toBeVisible();
-    expect(fixture.unexpected).toEqual([]);
-  } finally { await page.close(); fixture.release(); }
-});

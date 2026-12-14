@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "apps/web/src/features/me/ui/me-attendance-page.tsx#MeAttendancePage": 31,
-    "apps/web/src/features/me/ui/me-desk-page.tsx#MeDeskPage": 31,
+    "apps/web/src/features/me/ui/me-attendance-page.tsx#MeAttendancePage": 30,
+    "apps/web/src/features/me/ui/me-desk-page.tsx#MeDeskPage": 30,
     "apps/web/src/features/team/ui/team-page.tsx#TeamPage": 14
   },
   "newScreens": {

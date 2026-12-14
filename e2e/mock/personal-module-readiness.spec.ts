@@ -11,13 +11,12 @@ test.beforeAll(() => loadCatalog("ko"));
 
 for (const [route, owner, label, sibling] of [
   ["/account/location", "/account", "account.location.link", "account.privacy.title"],
-  ["/me/dispatch-offers", "/me/desk", "me.dispatch.link", "me.desk.links.attendance"],
 ] as const) {
   test(`personal task ${route} is displayed only when its API is mounted`, async ({ page }) => {
     const fixture = await mockScreen(page, screens[0], "populated");
     if (owner === "/account") await accountReads(page, "save-unchanged");
     let compiled = true;
-    await mockRoute(page, "get", "/api/v1/onboarding/modules", () => ({ status: 200, json: modules.ready.filter(row => compiled || !["personal_location", "dispatch_offers"].includes(row.key)) }));
+    await mockRoute(page, "get", "/api/v1/onboarding/modules", () => ({ status: 200, json: modules.ready.filter(row => compiled || row.key !== "personal_location") }));
     try {
       await page.goto(owner);
       await expect(page.getByRole("link", { name: t(label), exact: true })).toBeVisible();
@@ -28,7 +27,7 @@ for (const [route, owner, label, sibling] of [
       const serviceReads: string[] = [];
       page.on("request", request => {
         const path = new URL(request.url()).pathname;
-        if (path === "/api/v1/location-consent/status" || path === "/api/v1/me/dispatch-offers") serviceReads.push(path);
+        if (path === "/api/v1/location-consent/status") serviceReads.push(path);
       });
       await page.goto(route);
       await expect(page.getByText(t("common.denied.title.plain"), { exact: true })).toBeVisible();

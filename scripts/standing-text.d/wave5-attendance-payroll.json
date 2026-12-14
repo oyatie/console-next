@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/attendance/ui/attendance-page.tsx#LeavePage": 39
+    "apps/web/src/features/attendance/ui/attendance-page.tsx#LeavePage": 33
   },
   "newScreens": {
     "apps/web/src/features/attendance/ui/attendance-page.tsx#LeavePage": {

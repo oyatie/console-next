@@ -32,6 +32,7 @@ export function InboxTabs({ view }: { view: InboxView }) {
       {INBOX_TABS.map(tab => <Link key={tab} to="/inbox" search={{ tab: tab === "turn" ? undefined : tab }} replace resetScroll={false} activeOptions={{ exact: true, includeSearch: true }} className={tabClass} aria-current={current === tab ? "page" : undefined}>
         {t(`home.inbox.tab.${tab}`)}{tab === "done" ? null : <>{" "}<TabCount>{shown(first?.counts[TAB_COUNT[tab]])}</TabCount></>}
       </Link>)}
+      <Link to="/people/requests" className={tabClass}>{t("shell.link.requests")}</Link>
     </TabNav>
     {chips.length > 0 && <div role="group" aria-label={t("home.inbox.tab.turn")} className={css.attention}>
       {/* The snoozed view is a different card, so the chip remounts; focus follows it to the new one. */}

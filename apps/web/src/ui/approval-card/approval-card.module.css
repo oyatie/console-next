@@ -22,33 +22,33 @@
 .done { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
 .next { align-self: flex-start; }
 
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .card {
+:is([data-pattern="document-decision"], [data-pane="record"]) .card {
   width: 100%;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   background: transparent;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .progress {
+:is([data-pattern="document-decision"], [data-pane="record"]) .progress {
   padding: var(--space-2) var(--space-3);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .body {
+:is([data-pattern="document-decision"], [data-pane="record"]) .body {
   padding: var(--space-3);
   gap: var(--space-2);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .eyebrow {
+:is([data-pattern="document-decision"], [data-pane="record"]) .eyebrow {
   letter-spacing: normal;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .step {
+:is([data-pattern="document-decision"], [data-pane="record"]) .step {
   padding: var(--space-half) var(--space-2);
   font-weight: var(--fw-semibold);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .title {
+:is([data-pattern="document-decision"], [data-pane="record"]) .title {
   font-size: var(--text-sm);
   font-weight: var(--fw-semibold);
   line-height: var(--lh-tight);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .consequence {
+:is([data-pattern="document-decision"], [data-pane="record"]) .consequence {
   order: 1;
   margin: 0;
   padding: 0 var(--space-3) var(--space-3);
@@ -59,89 +59,89 @@
   color: var(--steel);
   line-height: var(--lh-base);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .consequence p + p {
+:is([data-pattern="document-decision"], [data-pane="record"]) .consequence p + p {
   font-size: var(--text-xs);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .bar {
+:is([data-pattern="document-decision"], [data-pane="record"]) .bar {
   padding: var(--space-2) var(--space-3);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .spacer {
+:is([data-pattern="document-decision"], [data-pane="record"]) .spacer {
   display: none;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .meta {
+:is([data-pattern="document-decision"], [data-pane="record"]) .meta {
   flex-basis: 100%;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .bar > :global(.btn) {
+:is([data-pattern="document-decision"], [data-pane="record"]) .bar > :global(.btn) {
   flex: 1 1 0%;
   justify-content: center;
   white-space: nowrap;
   flex-shrink: 0;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .bar > :global(.btn--primary) {
+:is([data-pattern="document-decision"], [data-pane="record"]) .bar > :global(.btn--primary) {
   flex: 2 1 0%;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .form {
+:is([data-pattern="document-decision"], [data-pane="record"]) .form {
   padding: var(--space-3);
   border-top-color: var(--border);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .form > :not(.bar, .consequence) {
+:is([data-pattern="document-decision"], [data-pane="record"]) .form > :not(.bar, .consequence) {
   margin: 0;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .formHead {
+:is([data-pattern="document-decision"], [data-pane="record"]) .formHead {
   margin: 0;
   font-size: var(--text-sm);
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .form .consequence {
+:is([data-pattern="document-decision"], [data-pane="record"]) .form .consequence {
   order: 0;
   padding: 0;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .form .bar {
+:is([data-pattern="document-decision"], [data-pane="record"]) .form .bar {
   padding: var(--space-2) 0 0;
 }
-:where([data-experience]:not([data-experience="baseline"])) :is([data-pattern="document-decision"], [data-pane="record"]) .done {
+:is([data-pattern="document-decision"], [data-pane="record"]) .done {
   padding: var(--space-3);
   gap: var(--space-2);
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] {
+[data-pane="record"] .card[data-compact] {
   overflow: visible;
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] > header {
+[data-pane="record"] .card[data-compact] > header {
   margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1) 0;
   min-height: var(--row-h-sm);
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .body {
+[data-pane="record"] .card[data-compact] .body {
   padding: var(--space-1) 0 0;
   gap: var(--space-1);
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .body > div {
+[data-pane="record"] .card[data-compact] .body > div {
   flex-direction: row;
   align-items: center;
   gap: var(--space-2);
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .body > div > :first-child {
+[data-pane="record"] .card[data-compact] .body > div > :first-child {
   flex: none;
   white-space: nowrap;
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .body > div > :nth-child(2) {
+[data-pane="record"] .card[data-compact] .body > div > :nth-child(2) {
   flex: 1 1 0%;
   min-width: 0;
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .body textarea {
+[data-pane="record"] .card[data-compact] .body textarea {
   /* The side pane draws its decision box as tall as a row, above the field height. */
   min-height: var(--row-h);
   height: var(--row-h);
   padding: var(--space-1) var(--space-2);
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .consequence {
+[data-pane="record"] .card[data-compact] .consequence {
   padding: var(--space-1) 0 0;
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .bar {
+[data-pane="record"] .card[data-compact] .bar {
   padding: var(--space-1) 0 0;
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .form {
+[data-pane="record"] .card[data-compact] .form {
   padding: var(--space-2) 0 0;
 }
-:where([data-experience]:not([data-experience="baseline"])) [data-pane="record"] .card[data-compact] .done {
+[data-pane="record"] .card[data-compact] .done {
   padding: var(--space-2) 0 0;
   gap: var(--space-1-5);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -7,8 +7,6 @@ import { focusSoon } from "../../../lib/react/announce";
 import { QueryState } from "../../../lib/react/query-state";
 import { EmptyState } from "../../../ui/empty-state";
 import { Card } from "../../../ui/card/card";
-import { PageHead } from "../../../ui/page-head/page-head";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { Receipt } from "../../../ui/receipt/receipt";
 import type { ReadState } from "../../../lib/react/query-view";
@@ -37,14 +35,6 @@ const route = getRouteApi("/app/people/period-locks");
 const READY_LOCK_SHELL: ReadState = { isPending: false, error: null, data: true, refetch: () => Promise.resolve() };
 
 export function PeriodLockPage() {
-  return (
-    <ExperienceSwitch baseline={() => <PeriodLockContent consoleMode={false} />}>
-      {() => <PeriodLockContent consoleMode baseline={() => <PeriodLockContent consoleMode={false} />} />}
-    </ExperienceSwitch>
-  );
-}
-
-function PeriodLockContent({ consoleMode, baseline }: { consoleMode: boolean; baseline?: () => ReactNode }) {
   const locks = useQuery(locksQuery);
   // What the lock form and the unlock dialog read, before either shows: nothing lands under the pointer.
   const reasons = useQuery(reasonCodesQuery("period_lock"));
@@ -165,25 +155,13 @@ function PeriodLockContent({ consoleMode, baseline }: { consoleMode: boolean; ba
     </>
   );
 
-  if (consoleMode) {
-    return (
-      <SettingsPattern
-        q={READY_LOCK_SHELL}
-        head={{ title: t("periodLocks.title"), titleId: "pl-page-title", actions: newButton || undefined }}
-        notes={receipt ? <Receipt state="recorded" message={receipt.message} meta={fmtDateTime(receipt.at)} /> : undefined}
-        panel={<div className="form">{mainBody}</div>}
-        overlays={dialogs}
-        baseline={baseline}
-      />
-    );
-  }
-
   return (
-    <div className="page">
-      <PageHead title={t("periodLocks.title")} tools={newButton} />
-      {receipt && <Receipt state="recorded" message={receipt.message} meta={fmtDateTime(receipt.at)} />}
-      {mainBody}
-      {dialogs}
-    </div>
+    <SettingsPattern
+      q={READY_LOCK_SHELL}
+      head={{ title: t("periodLocks.title"), titleId: "pl-page-title", actions: newButton || undefined }}
+      notes={receipt ? <Receipt state="recorded" message={receipt.message} meta={fmtDateTime(receipt.at)} /> : undefined}
+      panel={<div className="form">{mainBody}</div>}
+      overlays={dialogs}
+    />
   );
 }

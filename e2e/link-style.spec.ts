@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { rawAnchors } from "./helpers/link-style";
 import { expect, test, type Locator, type Page, type PlaywrightTestOptions } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { firstSignIn, go, kstDate, registerEmployee, stepUp, takeCode, vendorPage } from "./flows";
+import { go, kstDate, registerEmployee, vendorPage } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
 import { openUnit } from "./helpers/structure";
 import { moduleRecords } from "./perf/fixture";
@@ -29,10 +29,9 @@ const declared = readdirSync(ROUTES).filter((f) => f.endsWith(".ts")).flatMap(pa
 // 증명서 exists only after issuance (its register opens rows, not links); certificates.spec walks and audits it.
 // The record-routes journey creates the approval, privacy request and payroll run and audits their links.
 const ELSEWHERE = new Set(["/account/privacy/intake/$id", "/approvals/$approvalId", "/payroll/runs/$id", "/login", "/setup-passkey", "/platform", "/_gallery", "/people/notices/$noticeId", "/people/certificates/$certificateId"]);
-// The optional modules' routes are served only to an enrolled tenant. The second walk below covers them on a tenant
-// that has them, with the policy draft the module fixture writes and a lifecycle, which only a governed hold starts;
+// The second walk below covers records seeded through the API (a policy draft and a governed lifecycle hold);
 // the first walk covers the rest.
-const SEEDED = new Set([...["consulting.ts", "equipment.ts", "evaluation.ts", "notices.ts", "work-orders.ts"].flatMap(pathsIn), "/access/policies/$draftId", "/audit/lifecycles/$objectType/$objectId"]);
+const SEEDED = new Set(["/access/policies/$draftId", "/audit/lifecycles/$objectType/$objectId"]);
 const statics = new Set(declared.filter((p) => !p.includes("$")));
 /** A dynamic route's matcher: any value for its params, but never a static path (/people/new is not /people/$id). */
 const pattern = (p: string) => {
@@ -155,24 +154,15 @@ test("no anchor on any route renders the browser's default link style", { tag: [
   expect(found, found.join("\n")).toEqual([]);
 });
 
-test("no anchor on an optional module's route or an API-made record renders the browser's default link style", { tag: ["@smoke", "@regression"] }, async ({ browser, storageState }) => {
+test("no anchor on an API-made record renders the browser's default link style", { tag: ["@smoke", "@regression"] }, async ({ browser, storageState }) => {
   test.setTimeout(600_000);
   const found: string[] = [];
   const { admin } = await staffedTenant(browser, "module-links", "모듈링크상사");
   await registerEmployee(admin, { name: "한모듈", number: "LM-0001", position: "사원" });
-  const person = new URL(admin.url()).pathname;
-  // The person's own account: the evaluation below names it subject and reviewer, so its tasks link the review.
-  await admin.getByRole("button", { name: "계정 초대", exact: true }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
-  const reviewer = await firstSignIn(browser, await takeCode(admin));
 
-  // The route-load fixture enrolls the optional modules as the release operator does, writes a policy draft and one
-  // record per module through the API, and invites the granted colleague who holds consulting and rental cases,
-  // which the operations account does not.
-  // shortcut: these records come from the API, not their create screens; each module's own journey would prove those.
   await loadCatalog("ko");
   const api = apiOf(admin, bearerOf(admin));
-  const colleague = await moduleRecords(admin, {}, person.split("/").at(-1)!, reviewer);
+  await moduleRecords(admin, {});
   // No screen starts a lifecycle: its first governed hold registers one, and the audit entry of that hold links it.
   const held = await api(`/lifecycles/document/${crypto.randomUUID()}/hold`, "POST", { legalHold: true }, { "Idempotency-Key": crypto.randomUUID() });
   expect(held.status(), await held.text()).toBe(200);
@@ -192,8 +182,6 @@ test("no anchor on an optional module's route or an API-made record renders the 
     await page.waitForURL((url) => url.pathname !== where);
     return new URL(page.url()).pathname;
   };
-  const asset = await through(admin, "/equipment", admin.getByRole("row", { name: /CFO25-0001/ }), t("equipment.openAsset"));
-  const cycle = await through(admin, "/evaluation", admin.getByRole("row", { name: /Synthetic review/ }), t("evaluation.details"));
   const draft = await through(admin, "/access/policies", admin.getByRole("button", { name: t("accessPolicies.tab.drafts"), exact: true }), t("accessPolicies.openDraft"));
   // The audit log opens its newest entry; the target filter finds the hold's.
   const hold = admin.getByRole("row").filter({ hasText: "object_lifecycle · document:" }).first();
@@ -202,16 +190,10 @@ test("no anchor on an optional module's route or an API-made record renders the 
   await admin.getByRole("button", { name: t("audit.log.filter.apply") }).click();
   await expect(hold).toBeVisible();
   const lifecycle = await through(admin, "/audit", hold, t("audit.lifecycle.open"));
-  const engagement = await through(colleague, "/consulting", colleague.getByRole("row", { name: /Synthetic engagement/ }), t("consulting.detail"));
-  const rental = await through(colleague, "/equipment-3r/rental-cases", colleague.getByRole("row", { name: /Synthetic rental customer/ }), t("equipment.openRental"));
 
   const open = dynamics(SEEDED);
   const modules = [...SEEDED].filter((p) => statics.has(p));
-  // The module screens are walked by both accounts, as each is served different ones; the reviewer's own tasks
-  // link the review.
-  await walk(admin, [...modules, asset, cycle, draft, lifecycle], open, found, storageState);
-  await walk(colleague, [...modules, engagement, rental], open, found, storageState);
-  await walk(reviewer, ["/me/evaluations"], open, found, storageState);
+  await walk(admin, [...modules, draft, lifecycle], open, found, storageState);
   expect([...open.keys()], "routes no walked screen linked to").toEqual([]);
   expect(found, found.join("\n")).toEqual([]);
 });

@@ -3,10 +3,9 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExter
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { session } from "@console/api";
-import { i18n, t } from "@console/i18n";
+import { t } from "@console/i18n";
 import { meQuery } from "../../features/account/api";
-import { healthStatus, pickLocalized, STATUS_PAGE_URL } from "../../features/health/api/active-status";
-import { chunk, localChunk } from "../../lib/chunk-guard";
+import { chunk } from "../../lib/chunk-guard";
 import { streamReady } from "../../lib/live/session-stream";
 import { useKeys } from "../../lib/react/use-keys";
 import { personName } from "../../reference/person/present";
@@ -16,6 +15,8 @@ import { openWorkspaceTab, resolveAppHref } from "../../ui/workspace-tabs/open-t
 import { WorkspaceTabs } from "../../ui/workspace-tabs/workspace-tabs";
 import { ShellFrame, type ShellLayoutProps } from "../frame/shell-frame";
 import { activeLink, PLATFORM_NAV, TENANT_NAV, type NavLink } from "../nav";
+import { recordRecentDestination } from "../recent-destinations";
+import { ConsoleLiveNotices } from "./console-live-notices";
 import { ConsoleStatusBar } from "./console-status-bar";
 import { ConsoleTopBar } from "./console-top-bar";
 import { tabIconForHref } from "./tab-icon";
@@ -41,9 +42,6 @@ function getPhoneSnapshot() {
 
 const ConsolePhoneTop = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneTop })));
 const ConsolePhoneBottom = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneBottom })));
-const OutageBanner = lazy(() => chunk(import("../../ui/live/outage-banner")).then(m => ({ default: m.OutageBanner })));
-const stalenessBar = () => import("../../ui/live/staleness-bar");
-const StalenessBar = lazy(() => chunk(stalenessBar()).then(m => ({ default: m.StalenessBar })));
 
 export function ConsoleShell(props: { children?: ReactNode; pending?: boolean }) {
   return <ShellFrame layout={ConsoleLayout} {...props} />;
@@ -70,13 +68,7 @@ function ConsoleLayout({
   const navigate = useNavigate();
   const isPhone = useSyncExternalStore(subscribePhoneQuery, getPhoneSnapshot, () => false);
   const claims = useSyncExternalStore(session.subscribe, () => session.claims);
-  const locale = useSyncExternalStore(i18n.subscribe, () => i18n.locale, () => i18n.locale);
   const noticesActive = !platform && !restoring && Boolean(session.token);
-  const notices = useSyncExternalStore(healthStatus.subscribe, healthStatus.get, healthStatus.get);
-  // The staleness notice's chunk is fetched while the network is there: the notice says it has gone, when none can be.
-  useEffect(() => { if (noticesActive) void localChunk(stalenessBar()).catch(() => undefined); return healthStatus.mount(noticesActive); }, [noticesActive]);
-  const showOutage = noticesActive && notices.outage !== null;
-  const showStale = noticesActive && notices.stale;
   // The count is a read like the frame's own: it waits for the session's event stream, so the stream opens first.
   const stream = useSyncExternalStore(streamReady.subscribe, streamReady.get);
   const { inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount } = useConsoleCounts(noticesActive && stream);
@@ -91,7 +83,7 @@ function ConsoleLayout({
   const currentModuleTo = useMemo(
     () =>
       activeLink(pathname, allLinks) ??
-      // My desk stands for the employee's own pages, the ones the phone's self-service bar holds, that no menu link holds.
+      // My desk stands for the employee's own pages, the ones the phone's self-service bar holds.
       (showMyDesk && (pathname.startsWith("/me/") || pathname === "/leave" || pathname === "/payslips" || pathname === "/account" || pathname.startsWith("/account/"))
         ? "/me/desk"
         : undefined) ??
@@ -108,12 +100,17 @@ function ConsoleLayout({
     return showMyDesk ? [...base, { id: "/me/desk", href: "/me/desk", label: t("shell.link.meDesk") }] : base;
   }, [allLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, showMyDesk]);
 
-  const { title: currentTitle, isFallback, tabTarget } = useResolvedTabTitle({
+  const { title: currentTitle, genericTitle, isFallback, tabTarget } = useResolvedTabTitle({
     pathname,
     searchStr,
     allLinks,
     platform,
   });
+
+  useEffect(() => {
+    if (platform || restoring || !session.token) return;
+    recordRecentDestination(pathname, genericTitle);
+  }, [platform, restoring, pathname, genericTitle]);
 
   const defaultHref = platform ? "/platform" : "/";
   const defaultLabel = platform ? t("shell.link.tenants") : t("shell.link.todo");
@@ -193,7 +190,7 @@ function ConsoleLayout({
     ? pathname
     : phoneHeader?.phoneNav === "self-service" && pathname === "/account" && location.search.sheet === "certificates"
       ? "/account?sheet=certificates"
-      : pathname === "/me/attendance" || pathname === "/me/desk" || pathname === "/me/dispatch-offers" || pathname === "/account" || pathname.startsWith("/account/")
+      : pathname === "/me/attendance" || pathname === "/me/desk" || pathname === "/account" || pathname.startsWith("/account/")
         ? "/account"
         : currentModuleTo;
   const shellOwnsH1 = isPhone && Boolean(phoneHeader?.shellOwnsH1);
@@ -286,14 +283,7 @@ function ConsoleLayout({
           </>
         )}
 
-        {showOutage || showStale ? (
-          <section aria-label={t("live.noticesLabel")} className={s.noticesArea}>
-            {showOutage && notices.outage ? (
-              <Suspense fallback={null}><OutageBanner severity={notices.outage.severity} title={notices.outage.title ? pickLocalized(notices.outage.title, locale) : null} affected={notices.outage.affected.map(item => pickLocalized(item, locale))} statusPageHref={STATUS_PAGE_URL} retrying={notices.retrying} onRetry={() => void healthStatus.retry()} /></Suspense>
-            ) : null}
-            {showStale ? <Suspense fallback={null}><StalenessBar lastEventAt={notices.lastEventAt} /></Suspense> : null}
-          </section>
-        ) : null}
+        <ConsoleLiveNotices active={noticesActive} />
 
         {children}
 

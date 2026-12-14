@@ -3,7 +3,7 @@ import { t } from "@console/i18n";
 import { ToggleButton } from "../../../ui/button/button";
 import { PageHead } from "../../../ui/page-head/page-head";
 
-export type PeopleView = "employees" | "accounts";
+type PeopleView = "employees" | "accounts";
 
 /**
  * The People page head: the title (the focus target after a bulk command), the employees/accounts switch for

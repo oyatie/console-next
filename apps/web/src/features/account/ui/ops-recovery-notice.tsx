@@ -9,7 +9,6 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button, Form } from "../../../ui/button/button";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
-import { Card } from "../../../ui/card/card";
 import { Dialog } from "../../../ui/dialog";
 import { claims, tenantRecoveryQuery, cancelTenantRecovery } from "../api";
 import s from "./account.module.css";
@@ -40,11 +39,4 @@ export function OpsRecoveryBody() {
       </Form>
     </Dialog>}
   </>}</QueryState>;
-}
-
-export function OpsRecoveryNotice() {
-  const q = useQuery(tenantRecoveryQuery);
-  const r = q.data?.request;
-  if (!r) return <QueryState q={q}>{() => null}</QueryState>;
-  return <Card title={t("opsRecovery.title")} titleId="account-ops-recovery"><OpsRecoveryBody /></Card>;
 }

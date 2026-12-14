@@ -36,7 +36,7 @@ export default function ListRecordExample({ q = ready }: { q?: ReadState }) {
     find={<div ref={setFindSlot} />}
     filters={<Button onClick={() => setFind("")}>{t("people.filter.reset")}</Button>}
     tools={<ToggleButton pressed={compact} onClick={() => setCompact(!compact)}>{t("roster.density.compact")}</ToggleButton>}
-    notes={<div role="note">{t("roster.scope.branches")}</div>}
+    notes={<div role="note">{t("people.empty.reason")}</div>}
     list={<LongTable label={t("people.table")} rows={filtered} rowId={row => row.id} total={filtered.length} hasMore={false} onLoadMore={() => {}} empty={tg("empty.title")}
       density={compact ? "compact" : "regular"} onRowAction={setRecord} findSlot={findSlot} find={{ label: t("roster.find"), onFind: setFind }}
       columns={[

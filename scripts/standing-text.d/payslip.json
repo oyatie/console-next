@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/payslip/ui/payslip-page.tsx#PayslipPage": 4
+    "apps/web/src/features/payslip/ui/payslip-page.tsx#PayslipPage": 3
   },
   "newScreens": {
     "apps/web/src/features/payslip/ui/payslip-page.tsx#PayslipPage": {

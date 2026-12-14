@@ -98,6 +98,12 @@
     "/api/v1/employees/import": [
       "post"
     ],
+    "/api/v1/employees/import/form": [
+      "get"
+    ],
+    "/api/v1/employees/import/form/workbook": [
+      "get"
+    ],
     "/api/v1/employees/import/preview": [
       "post"
     ],
@@ -130,6 +136,7 @@
       "post"
     ],
     "/api/v1/employees/lifecycle-events/bulk": [
+      "get",
       "post"
     ],
     "/api/v1/employees/lifecycle-events/bulk/jobs/{job_id}": [
@@ -520,6 +527,8 @@
     "EmployeeImportCompanySummary",
     "EmployeeImportDecisions",
     "EmployeeImportDryRunSummary",
+    "EmployeeImportForm",
+    "EmployeeImportFormColumn",
     "EmployeeImportNameCandidate",
     "EmployeeImportPlannedRow",
     "EmployeeImportPreviewResponse",
@@ -652,6 +661,7 @@
     "ActorKind",
     "AddressSource",
     "AuditLastChange",
+    "BulkLifecycleBatchPage",
     "Date",
     "EndOffer",
     "ErrorBody",

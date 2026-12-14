@@ -4,7 +4,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { TABS } from "../../apps/web/src/features/entity/domain/tabs";
-import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { routeReady } from "../flows";
 import { mockRoute } from "../mock/route";
@@ -257,10 +256,9 @@ const registerNext = (page: Page) => page.getByRole("region", { name: t("entityR
   .getByRole("button", { name: t("entityRecord.corrections.next"), exact: true });
 const historyRegion = (page: Page) => page.getByRole("region", { name: t("entity.history.title"), exact: true });
 
-for (const experience of ["baseline", "console"] as const) test(`arriving on the history tab draws its revisions and the correction register under them at once in ${experience} @ui-state${experience === "baseline" ? " @baseline" : ""}`, async ({ page }) => {
+test("arriving on the history tab draws its revisions and the correction register under them at once in console @ui-state", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(recordShifts);
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [EXPERIENCE_KEY, experience] as const);
   const fixture = await mockEntityRecord(page, "populated");
   const { read: corrections } = await mockRegister(page, fixture.entity.id);
   const held = Promise.withResolvers<void>();
@@ -271,7 +269,7 @@ for (const experience of ["baseline", "console"] as const) test(`arriving on the
     await page.goto(`${entityRecordPath}?tab=history`);
     await Promise.all([requested, corrections]);
     await expect(page.getByRole("tablist", { name: t("entityRecord.tabs") })).toBeVisible();
-    expect(await page.locator("html").getAttribute("data-experience") ?? "baseline").toBe(experience);
+    expect(await page.locator("html").getAttribute("data-experience")).toBe("console");
     // The register reads beside the history but shows with it: drawn first, the revisions pushed it down the page.
     expect.soft(await registerNext(page).isVisible(), "the correction register waits for the history tab's first answers").toBe(false);
     await page.evaluate(() => document.fonts.ready);
@@ -279,7 +277,7 @@ for (const experience of ["baseline", "console"] as const) test(`arriving on the
     held.resolve();
     await expect(historyRegion(page).getByRole("listitem").first()).toBeVisible();
     await expect(registerNext(page)).toBeVisible();
-    await expectStable(page, `history tab arrival in ${experience}`);
+    await expectStable(page, "history tab arrival in console");
     expect(fixture.unexpected).toEqual([]);
   } finally {
     held.resolve();

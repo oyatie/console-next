@@ -92,9 +92,8 @@ pub fn router(state: SettingsRestState) -> Router {
 }
 
 /// History shows who changed what and why: settings administrators only.
-// deny-all (fail closed). Reading history is `policy_config_view`
-// (governance design §2.2), a GOV-CED-1 Feature not on trunk yet; swap this
-// body for `enforce_action(.., Feature::PolicyConfigView, ..)` when it lands.
+// deny-all (fail closed). Reading history requires a scope-aware filter and
+// access logging before opening.
 pub fn authorize_history(_principal: &Principal) -> Result<(), KernelError> {
     Err(KernelError::forbidden("settings history is not enabled"))
 }

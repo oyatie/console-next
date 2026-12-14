@@ -23,16 +23,20 @@ const at = (id: string) => ({ path: { id } });
 
 export { draftChange, dateDraft, submitDraft, governed } from "../../reference/org/api";
 /**
- * Adds one op to the end of a draft's proposal, so several edits go to approval as one change. The PATCH
- * replaces the whole list and takes no Idempotency-Key: after a lost response the draft itself says whether
- * the op is already there. last read wins (no `test` on the PATCH); the server's DRAFT-only rule
- * still refuses once it is submitted.
+ * Adds one op to the end of a draft's proposal, so several edits go to approval as one change. Sends the
+ * version token read before the PATCH so concurrent edits return 409 instead of silently overwriting, while
+ * lost responses are still probed against the server record.
  */
 export async function appendOp(id: string, op: S["OrgProposalOp"]) {
-  const before = (await unwrap(readChange(id))).proposal;
+  const current = await unwrap(readChange(id));
+  const before = current.proposal;
   const same = (o: S["OrgProposalOp"]) => JSON.stringify(o) === JSON.stringify(op);
   const has = (d: S["OrgChangeDetail"]) => d.proposal.filter(same).length > before.filter(same).length;
-  await landed(() => unwrap(api.PATCH("/api/v1/org-changes/{id}", { params: at(id), body: { proposal: [...before, op] } })), () => readChange(id), has);
+  await landed(
+    () => unwrap(api.PATCH("/api/v1/org-changes/{id}", { params: at(id), body: { proposal: [...before, op], expected_version: current.version } })),
+    () => readChange(id),
+    has,
+  );
 }
 
 /** The change list's saved views (routes/org.ts `view`): which statuses, and whose drafts. */
@@ -73,7 +77,7 @@ export const changeCommands = (id: string) => ({
   cancel: (reason: string) => unwrap(api.POST("/api/v1/org-changes/{id}/cancel", { ...onChange(id), body: { reason } })),
   effectuate: () => unwrap(api.POST("/api/v1/org-changes/{id}/effectuate", onChange(id))),
   archive: () => unwrap(api.POST("/api/v1/org-changes/{id}/archive", onChange(id))),
-  edit: (body: { effectiveDate?: string; reason?: string }) => unwrap(api.PATCH("/api/v1/org-changes/{id}", { ...onChange(id), body })),
+  edit: (body: { effectiveDate?: string; reason?: string; expected_version?: string }) => unwrap(api.PATCH("/api/v1/org-changes/{id}", { ...onChange(id), body })),
   decide: (stepId: string, decision: "APPROVED" | "REJECTED", memo?: string) =>
     unwrap(api.POST("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", { params: { path: { id, stepId } }, body: { decision, memo } })),
   settle: (itemId: string, memo?: string) =>
@@ -103,13 +107,11 @@ export const NO_REF = "00000000-0000-0000-0000-000000000000";
 
 /** How a refused command reads on the record. Everything else is shown as the server's message. */
 export type Refusal = "preflight_blocked" | "frozen" | "conflict" | "date" | "denied" | "other";
-export function refusalOf(e: unknown, effectiveDate?: string): Refusal {
+export function refusalOf(e: unknown): Refusal {
   if (!(e instanceof ApiError)) return "other";
   if (e.status === 403) return "denied";
   if (e.code === "preflight_blocked") return "preflight_blocked";
-  // the payroll/accounting freeze is a 409 `conflict` whose message names the effective date
-  // (orgchange assert_change_window_open); switch to its own code once the backend sends one (§9 effective_date_frozen).
-  if (e.status === 409 && effectiveDate && e.message.includes(effectiveDate)) return "frozen";
+  if (e.status === 409 && e.code === "effective_date_frozen") return "frozen";
   if (e.status === 409) return "conflict";
   // 422 carries no field pointer; the only date rule today is "today or later (KST)".
   if (e.status === 422 && /effectiveDate|effective_date/.test(e.message)) return "date";
@@ -174,6 +176,10 @@ export const eraseUnit = (key: string, id: string, version: number) =>
 /** dissolution of a used department now (setup: undoable; after go-live: applied at once while org changes are not routed). */
 export const dissolveUnit = (key: string, id: string, version: number) =>
   unwrap(api.POST("/api/v1/org-structure/units/{orgUnitId}/dissolve", { params: unitAt(key, id), body: { expected_version: version } }));
+
+/** Restores a dissolved department (post-go-live undo), pinned to the version read. */
+export const reactivateUnit = (key: string, id: string, version: number) =>
+  unwrap(api.POST("/api/v1/org-structure/units/{orgUnitId}/reactivate", { params: unitAt(key, id), body: { expected_version: version } }));
 
 /** A department's head and code, as their full new values (null clears), in either phase. */
 const setUnitDetails = (key: string, id: string, body: { expected_version: number; code: string | null; head_employee_id: string | null }) =>

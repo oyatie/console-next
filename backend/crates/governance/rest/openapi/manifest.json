@@ -7,6 +7,9 @@
     "/api/v1/audit/attestation": [
       "get"
     ],
+    "/api/v1/audit/export": [
+      "get"
+    ],
     "/api/v1/governance/approvals": [
       "post"
     ],

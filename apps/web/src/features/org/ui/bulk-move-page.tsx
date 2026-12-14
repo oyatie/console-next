@@ -1,20 +1,14 @@
-import { ENTITY_PHASE, labeled } from "../../../lib/labels";
 import { lazy, Suspense, useState } from "react";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Lock, Network, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
-import { CommandError } from "../../../lib/react/command-error";
-import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Chip } from "../../../ui/chip";
-import { Composer } from "../../../ui/composer/composer";
 import { Dialog } from "../../../ui/dialog";
 import { EmptyState } from "../../../ui/empty-state";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
 import { bulkPlan, type Resolution } from "../domain/bulk-move";
@@ -87,7 +81,7 @@ export function BulkMovePage() {
   const cmdError = run.error ?? submit.error;
   const cmdLocked = run.isPending || submit.isPending || (typeof cmdError === "object" && cmdError !== null && "status" in cmdError && (cmdError as { status: unknown }).status === 403);
   const toolsNode = available && entity && <AddMore entity={entity} chosen={chosen} canDraft={canDraft} show={showTarget} disabled={cmdLocked} />;
-  const renderWhere = (flat: boolean) => entity ? (
+  const whereNode = entity ? (
     <TargetTree
       label={t("bulkMove.where")}
       entity={entity}
@@ -98,7 +92,7 @@ export function BulkMovePage() {
       workplaces
       value={to}
       onChange={setTo}
-      flat={flat}
+      flat
     />
   ) : null;
   const whatBody = (
@@ -133,75 +127,37 @@ export function BulkMovePage() {
     submit.mutate(false);
   };
   return (
-    <ExperienceSwitch
-      baseline={() => (
-        <Composer
-          layout="page"
-          title={titleText}
-          kicker={<div className={s.crumb}><Network size={14} aria-hidden />{t("bulkMove.from")} · {[t("orgStructure.title"), ...(first ? first.path : [])].join(" › ")}{available && entity && <Chip tone={labeled(ENTITY_PHASE, setup ? "setup" : "operating").tone}>{t(setup ? "bulkMove.phaseSetup" : "bulkMove.phaseOperating")}</Chip>}</div>}
-          subtitle={first && t("bulkMove.titleSub", { m: total })}
-          tools={toolsNode}
-          onClose={resolved && (!first || !entity) ? undefined : close}
-          pending={run.isPending || submit.isPending}
-          action={{ kind: "orgMove", mode, count }}
-          onSubmit={available ? submitMove : undefined}
-          blocked={available && blockers.length ? { reason: blockers.join(", ") } : undefined}
-          onSaveDraft={available && !setup && blockers.length === 0 ? saveDraft : undefined}
-          error={run.error ?? submit.error} notice={<CommandError focusOnRefusal error={run.error ?? submit.error} />}
-          sections={{
-            preflight: available && (blockers.length || carried.length) ? <>
-              {blockers.length > 0 && <output className={s.reason}><Lock size={14} aria-hidden />{blockers[0]}</output>}
-              {carried.length > 0 && <div className={s.lead}>{t("bulkMove.collapsed", { names: carried.map((c) => c.name).join("·"), parent: carried.map((c) => places.get(c.id)?.parent?.name).join("·"), n: roots.length })}</div>}
-            </> : null,
-            effects: available && !blockers.length ? <>
-              <bdi>{t(setup ? "bulkMove.consequence" : "bulkMove.consequenceGoverned", { n: count, m: total, p: plan!.totals.members, to: target!.workplace!.name, date: gov.g.date, items, moves: plan!.items.moves, renames: plan!.items.renames })}</bdi>
-              <Muted>{t(setup ? "bulkMove.consequenceSetupNote" : "bulkMove.consequenceGovNote", { p: plan!.totals.siteChanged })}</Muted>
-            </> : null,
-            approvals: available && !setup && gov.routed ? t("orgPropose.route") : null,
-          }}
-        >
-          <QueryState q={st.q} layout="form">{() => !first || !entity ? <Unmovable mixed={roots.length > 1} /> : <QueryState q={st.units} layout="form">{() => <div className={s.cols}>
-            <section className={`card ${s.col}`} aria-label={t("bulkMove.where")}>{renderWhere(false)}</section>
-            <section className={`card ${s.col}`} aria-labelledby="bulk-what">{whatBody}</section>
-            <section className={`card ${s.col}`} aria-labelledby="bulk-after">{afterBody}</section>
-          </div>}</QueryState>}</QueryState>
-        </Composer>
-      )}
-    >
-      {() => (
-        <Suspense fallback={<ReadSkeleton layout="form" />}>
-          <BulkMoveConsole
-            q={st.q}
-            units={st.units}
-            title={titleText}
-            path={first ? first.path : []}
-            subtitle={first ? t("bulkMove.titleSub", { m: total }) : undefined}
-            setup={setup}
-            available={Boolean(available)}
-            canMove={Boolean(first && entity)}
-            tools={toolsNode}
-            onClose={close}
-            showClose={!(resolved && (!first || !entity))}
-            pending={run.isPending || submit.isPending}
-            error={run.error ?? submit.error}
-            carriedText={available && carried.length > 0 ? t("bulkMove.collapsed", { names: carried.map((c) => c.name).join("·"), parent: carried.map((c) => places.get(c.id)?.parent?.name).join("·"), n: roots.length }) : undefined}
-            blockers={blockers}
-            consequenceText={available && !blockers.length ? t(setup ? "bulkMove.consequence" : "bulkMove.consequenceGoverned", { n: count, m: total, p: plan!.totals.members, to: target!.workplace!.name, date: gov.g.date, items, moves: plan!.items.moves, renames: plan!.items.renames }) : undefined}
-            consequenceNote={available && !blockers.length ? t(setup ? "bulkMove.consequenceSetupNote" : "bulkMove.consequenceGovNote", { p: plan!.totals.siteChanged }) : undefined}
-            routedNote={available && !setup && gov.routed ? t("orgPropose.route") : undefined}
-            whereSection={<section className={s.col} aria-label={t("bulkMove.where")}>{renderWhere(true)}</section>}
-            whatSection={<section className={s.col} aria-labelledby="bulk-what">{whatBody}</section>}
-            afterSection={<section className={s.col} aria-labelledby="bulk-after">{afterBody}</section>}
-            afterTitle={afterTitle}
-            unmovable={<Unmovable mixed={roots.length > 1} />}
-            mode={mode}
-            count={count}
-            onSubmit={submitMove}
-            onSaveDraft={!setup ? saveDraft : undefined}
-          />
-        </Suspense>
-      )}
-    </ExperienceSwitch>
+    <Suspense fallback={<ReadSkeleton layout="form" />}>
+      <BulkMoveConsole
+        q={st.q}
+        units={st.units}
+        title={titleText}
+        path={first ? first.path : []}
+        subtitle={first ? t("bulkMove.titleSub", { m: total }) : undefined}
+        setup={setup}
+        available={Boolean(available)}
+        canMove={Boolean(first && entity)}
+        tools={toolsNode}
+        onClose={close}
+        showClose={!(resolved && (!first || !entity))}
+        pending={run.isPending || submit.isPending}
+        error={run.error ?? submit.error}
+        carriedText={available && carried.length > 0 ? t("bulkMove.collapsed", { names: carried.map((c) => c.name).join("·"), parent: carried.map((c) => places.get(c.id)?.parent?.name).join("·"), n: roots.length }) : undefined}
+        blockers={blockers}
+        consequenceText={available && !blockers.length ? t(setup ? "bulkMove.consequence" : "bulkMove.consequenceGoverned", { n: count, m: total, p: plan!.totals.members, to: target!.workplace!.name, date: gov.g.date, items, moves: plan!.items.moves, renames: plan!.items.renames }) : undefined}
+        consequenceNote={available && !blockers.length ? t(setup ? "bulkMove.consequenceSetupNote" : "bulkMove.consequenceGovNote", { p: plan!.totals.siteChanged }) : undefined}
+        routedNote={available && !setup && gov.routed ? t("orgPropose.route") : undefined}
+        whereSection={<section className={s.col} aria-label={t("bulkMove.where")}>{whereNode}</section>}
+        whatSection={<section className={s.col} aria-labelledby="bulk-what">{whatBody}</section>}
+        afterSection={<section className={s.col} aria-labelledby="bulk-after">{afterBody}</section>}
+        afterTitle={afterTitle}
+        unmovable={<Unmovable mixed={roots.length > 1} />}
+        mode={mode}
+        count={count}
+        onSubmit={submitMove}
+        onSaveDraft={!setup ? saveDraft : undefined}
+      />
+    </Suspense>
   );
 }
 

@@ -88,17 +88,4 @@ describe("chip tones in each style", () => {
     expect(chips.info).toEqual({ fill: "rgb(24, 35, 46)", border: "rgb(195, 205, 216)", text: "rgb(238, 242, 246)", weight: "700" });
     expect(chips.due).toMatchObject({ fill: "rgb(58, 45, 19)", text: "rgb(245, 189, 79)" });
   });
-
-  test("warm-clear keeps its own tag weight", async () => {
-    const chips = await look("warm-clear");
-    for (const tone of ["warn", "danger", "info"]) expect(chips[tone]!.weight, tone).toBe("550");
-  });
-
-  test("today's look keeps its warn border and info hue", async () => {
-    const chips = await look("");
-    // The due-soon chip keeps today's own due roles here.
-    expect(edges(chips)).toEqual(marks.map(mark => (mark === "due" ? "rgb(246, 181, 33)" : "rgb(252, 211, 77)")));
-    expect(chips.info).toEqual({ fill: "rgb(239, 246, 255)", border: "rgb(147, 197, 253)", text: "rgb(30, 64, 175)", weight: "600" });
-    expect(chips.warn!.weight).toBe("600");
-  });
 });

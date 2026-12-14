@@ -27,6 +27,6 @@ await answer(true);
 
 const root = createRootRoute();
 const app = createRoute({ getParentRoute: () => root, id: "app" });
-const page = createRoute({ getParentRoute: () => app, path: "/statutory", validateSearch: (search: Record<string, unknown>) => search, component: () => <StatutoryConsole baseline={() => null} /> });
+const page = createRoute({ getParentRoute: () => app, path: "/statutory", validateSearch: (search: Record<string, unknown>) => search, component: () => <StatutoryConsole /> });
 const router = createRouter({ routeTree: root.addChildren([app.addChildren([page])]), history: createMemoryHistory({ initialEntries: [`/statutory?filing=${task.filing_obligation_id}`] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

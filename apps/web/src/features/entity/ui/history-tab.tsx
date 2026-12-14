@@ -24,6 +24,8 @@ type MomentTarget = { id: string; wp?: string };
 export function RevisionItems({ items, subject, target }: { items: Revision[]; subject?: string; target?: MomentTarget }) {
   return (
     <TimelineLanes
+      // An empty history says so, at least as tall as its loading line: landing shorter scrolled a pane at its end back under the pointer.
+      empty={t("entity.history.empty")}
       items={items.map((r) => {
         const mode = labeled(CHANGE_MODE, r.change_mode);
         const reason = reasonText(r.reason_code);

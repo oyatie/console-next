@@ -19,17 +19,14 @@ import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
 import { FlexibleColumns } from "../../../ui/flexible-columns/flexible-columns";
 import { StatRow, type StatRowItem } from "../../../ui/key-value/key-value";
-import { Page } from "../../../ui/page/page";
-import { ExperienceSwitch } from "../../../ui/patterns/experience-switch";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
-import { SearchField } from "../../../ui/search/search-field";
 import { SelectField } from "../../../ui/select/select-field";
 import { Table } from "../../../ui/table";
 import { approvalDocumentQuery, approvalPages, type ApprovalItem } from "../api";
 import type { ApprovalBox } from "../domain/inbox";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
-import { ApprovalDecisionPanel, ApprovalDocumentView } from "./approval-viewer";
+import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
 import { SourceViewerLink } from "./source-viewer-link";
 import { useDecisionOffered } from "./use-approval-decision";
@@ -135,31 +132,7 @@ function NewApprovalLink() {
   return moduleReady(modules.data, APPROVAL_SUBMISSION_MODULE) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
 }
 
-function BaselineApprovalsPage() {
-  const { box, urlQuery, source, selection: { sel, full, expand, restore, select }, filters, set, query, setQuery, inbox, items, tabs, sourceOptions } = useApprovalsSearch();
-  const opened = useQuery({ ...approvalDocumentQuery(sel ?? ""), enabled: Boolean(sel), refetchOnMount: "always" });
-  const selected = !opened.isError && !opened.isPlaceholderData
-    ? (opened.data?.id === sel ? opened.data : undefined) ?? items.find(item => item.id === sel) : undefined;
-  const filtered = Boolean(urlQuery || source);
-  const reset = () => { setQuery(""); set({ q: undefined, source: undefined, ...CLOSED }); };
-  return (
-    <Page floorplan="P-03" head={{ title: t("approvals.title"), tabs, actions: <NewApprovalLink /> }} toolbar={<div ref={filters} className={s.filters} role="group" aria-label={t("approvals.filters.label")}>
-      <SearchField label={t("approvals.filters.search")} value={query} onChange={setQuery} />
-      <SelectField hideLabel label={t("approvals.filters.source")} placeholder={t("approvals.filters.allSources")} options={sourceOptions} value={source ?? ALL_SOURCES} onChange={id => set({ source: id === ALL_SOURCES ? undefined : id, ...CLOSED })} />
-      {filtered && <Button variant="ghost" onClick={reset}>{t("approvals.filters.reset")}</Button>}
-    </div>}>
-      <QueryState q={inbox} layout="list">{() => <ApprovalInboxView
-        items={items} sel={sel} selected={selected ?? undefined} record={sel && <QueryState key={sel} q={opened} layout="record">{document => <ApprovalDocumentView document={document} />}</QueryState>}
-        onSelect={select} onClose={() => select(undefined)} onFind={() => filters.current?.querySelector("input")?.focus()}
-        full={full} onFull={on => on ? expand() : restore()}
-        hasNext={inbox.hasNextPage} loadingMore={inbox.isFetchingNextPage} onMore={() => void inbox.fetchNextPage()}
-        emptyTitle={t(`approvals.empty.${box}`)}
-      />}</QueryState>
-    </Page>
-  );
-}
-
-function ConsoleApprovalsPage() {
+export function ApprovalsPage() {
   const { box, urlQuery, source, selection: { sel, full, expand, restore, select }, filters, set, query, setQuery, inbox, first, items, tabs, sourceOptions } = useApprovalsSearch();
   const isDesktop = useApprovalsDesktop();
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
@@ -309,6 +282,3 @@ function ConsoleApprovalsPage() {
 
 const LazyApprovalNewPage = lazy(() => import("./approval-new-page").then(m => ({ default: m.ApprovalNewPage })));
 export function ApprovalNew() { return <Suspense fallback={null}><LazyApprovalNewPage /></Suspense>; }
-export function ApprovalsPage() {
-  return <ExperienceSwitch baseline={() => <BaselineApprovalsPage />}>{() => <ConsoleApprovalsPage />}</ExperienceSwitch>;
-}

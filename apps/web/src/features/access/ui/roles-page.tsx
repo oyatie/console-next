@@ -1,26 +1,27 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { t } from "@console/i18n";
-import { QueryState } from "../../../lib/react/query-state";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
+import { PhaseLine } from "../../../ui/page-head/phase-line";
+import { ListRecord } from "../../../ui/patterns/list-record";
 import { Table } from "../../../ui/table";
-import { grantsQuery, rolesQuery, type AccessGrant, type AccessRole } from "../api";
+import { grantsQuery, meQuery, rolesQuery, type AccessGrant, type AccessRole } from "../api";
 import { linesText } from "../present";
-import { AccessHead } from "./access-head";
+import { AccessNavTabs } from "./access-head";
 import { RoleDelete } from "./role-delete";
 import s from "./access.module.css";
 
 /** No preset roles: the empty state explains the workflow and opens role creation or bulk grants. */
 function NoRoles() {
   return (
-    <Card label={t("access.roles.empty.title")} flush>
+    <div className={s.stack}>
       <EmptyState
         title={t("access.roles.empty.title")}
         reason={t("access.roles.empty.reason")}
@@ -38,7 +39,7 @@ function NoRoles() {
           <li><b>{t("access.roles.empty.step3.title")}</b>{t("access.roles.empty.step3.body")}</li>
         </ol>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -54,47 +55,70 @@ function Holders({ r, grants }: { r: AccessRole; grants: readonly AccessGrant[] 
   );
 }
 
-/** role list (mockup M1): every tenant role with what it allows, where it applies, who holds it; copy, edit or delete. */
+/** Role list: every tenant role with what it allows, who holds it, and copy, edit, or delete actions. */
 export function RolesPage() {
+  const me = useQuery(meQuery);
   const roles = useQuery(rolesQuery);
   const grants = useQuery(grantsQuery());
   const [deleting, setDeleting] = useState<AccessRole | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const live = grants.data?.items ?? [];
+  const items = roles.data?.items ?? [];
+  const phase = !me.error ? me.data?.phase : undefined;
+  const ready = Boolean(roles.data && !roles.error && !roles.isPending);
+
   return (
-    <div className="page" data-access-page="">
-      <AccessHead failed={Boolean(roles.error)} actions={!roles.error && roles.data?.items.length ? <Link to="/access/roles/new" className={buttonClass("primary")}><Plus size={16} aria-hidden />{t("access.roles.create")}</Link> : undefined} />
-<QueryState q={roles} layout="list">{d => <>      {done && <Banner live="polite">{done}</Banner>}
-      {d.items.length ? (
-          <>
-            <Card label={t("access.roles.count", { count: d.items.length })} flush>
-              <Table
-                label={t("access.roles.count", { count: d.items.length })}
-                rows={d.items}
-                rowId={(r) => r.id}
-                mobileLayout="compact"
-                columns={[
-                  { card: "fact", rowHeader: true, header: t("access.roles.col.name"), cell: (r) => <Link className={s.plainLink} to="/access/roles/$roleId" params={{ roleId: r.id }}>{r.name_ko}</Link> },
-                  { card: "title", header: t("access.roles.col.lines"), cell: (r) => <><span className={`muted ${s.desktopOnly}`}>{linesText(r.lines)}</span><bdi className={s.phoneOnly}>{[linesText(r.lines), t("access.people", { count: r.holder_count })].join(" · ")}</bdi></> },
-                  { card: "omit", header: t("access.roles.col.holders"), cell: (r) => <Holders r={r} grants={live} /> },
-                  {
-                    card: "action",
-                    header: <span className="sr-only">{t("access.roles.col.actions")}</span>,
-                    cell: (r) => (
-                      <div className={s.actions}>
-                        <Link to="/access/roles/new" search={{ copy: r.id }} className={buttonClass("ghost", { size: "sm" })} aria-label={t("access.roles.copy.label", { name: r.name_ko })}>{t("access.roles.copy")}</Link>
-                        <Link to="/access/roles/$roleId" params={{ roleId: r.id }} className={buttonClass("ghost", { size: "sm" })} aria-label={t("access.roles.edit.label", { name: r.name_ko })}>{t("access.roles.edit")}</Link>
-                        <Button size="sm" variant="ghost-danger" aria-label={t("access.roles.delete.label", { name: r.name_ko })} onClick={() => setDeleting(r)}><Trash2 size={16} aria-hidden /></Button>
-                      </div>
-                    ),
-                  },
-                ]}
-              />
-            </Card>
-          </>
-        ) : <NoRoles />}
-      <RoleDelete role={deleting} onClose={() => setDeleting(null)} onDeleted={(m) => (setDeleting(null), setDone(m))} />
-    </>}</QueryState>
-    </div>
+    <ListRecord
+      q={roles}
+      tabs={<AccessNavTabs failed={Boolean(roles.error)} />}
+      head={{
+        title: ready && items.length ? t("access.roles.count", { count: items.length }) : t("access.nav.roles"),
+        asOf: !roles.error && phase ? (
+          <PhaseLine phase={phase === "SETUP" ? "setup" : "operating"}>
+            {t(phase === "SETUP" ? "access.phase.setup" : "access.phase.operating")}
+          </PhaseLine>
+        ) : undefined,
+        primary: ready && items.length > 0 ? (
+          <Link to="/access/roles/new" className={buttonClass("primary")}>
+            <Plus size={16} aria-hidden />
+            {t("access.roles.create")}
+          </Link>
+        ) : undefined,
+      }}
+      notes={done && <Banner live="polite">{done}</Banner>}
+      list={
+        roles.data ? (
+          items.length ? (
+            <Table
+              label={t("access.roles.count", { count: items.length })}
+              rows={items}
+              rowId={(r) => r.id}
+              mobileLayout="compact"
+              columns={[
+                { card: "fact", rowHeader: true, header: t("access.roles.col.name"), cell: (r) => <Link className={s.plainLink} to="/access/roles/$roleId" params={{ roleId: r.id }}>{r.name_ko}</Link> },
+                { card: "title", header: t("access.roles.col.lines"), cell: (r) => <><span className={`muted ${s.desktopOnly}`}>{linesText(r.lines)}</span><bdi className={s.phoneOnly}>{[linesText(r.lines), t("access.people", { count: r.holder_count })].join(" · ")}</bdi></> },
+                { card: "omit", header: t("access.roles.col.holders"), cell: (r) => <Holders r={r} grants={live} /> },
+                {
+                  card: "action",
+                  header: <span className="sr-only">{t("access.roles.col.actions")}</span>,
+                  cell: (r) => (
+                    <div className={s.actions}>
+                      <Link to="/access/roles/new" search={{ copy: r.id }} className={buttonClass("ghost", { size: "sm" })} aria-label={t("access.roles.copy.label", { name: r.name_ko })}>{t("access.roles.copy")}</Link>
+                      <Link to="/access/roles/$roleId" params={{ roleId: r.id }} className={buttonClass("ghost", { size: "sm" })} aria-label={t("access.roles.edit.label", { name: r.name_ko })}>{t("access.roles.edit")}</Link>
+                      <Button size="sm" variant="ghost-danger" aria-label={t("access.roles.delete.label", { name: r.name_ko })} onClick={() => setDeleting(r)}><Trash2 size={16} aria-hidden /></Button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          ) : (
+            <NoRoles />
+          )
+        ) : null
+      }
+      overlays={
+        <RoleDelete role={deleting} onClose={() => setDeleting(null)} onDeleted={(m) => (setDeleting(null), setDone(m))} />
+      }
+    />
   );
 }

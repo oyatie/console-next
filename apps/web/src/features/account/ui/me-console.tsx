@@ -55,14 +55,12 @@ export function MeConsole({
   me,
   locale,
   singleKeys,
-  baseline,
 }: {
   reads: ReadState;
   keys: UseQueryResult<components["schemas"]["PasskeySummary"][]>;
   me: UseQueryResult<Me>;
   locale: ReactNode;
   singleKeys: ReactNode;
-  baseline: () => ReactNode;
 }) {
   const nav = useNavigate();
   const c = claims();
@@ -242,7 +240,6 @@ export function MeConsole({
           )}
         </>
       }
-      baseline={baseline}
     />
   );
 }

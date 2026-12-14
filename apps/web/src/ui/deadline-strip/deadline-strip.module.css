@@ -6,6 +6,11 @@
   background: var(--surface);
 }
 
+.activeMeta {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
 .scroller {
   overflow-x: auto;
   min-width: 0;
@@ -13,7 +18,8 @@
 
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
@@ -27,23 +33,26 @@
   vertical-align: middle;
 }
 
-.table tr:last-child th,
-.table tr:last-child td {
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
   border-block-end: 0;
 }
 
-.table th:last-child,
-.table td:last-child {
+.table .undatedCol {
   border-inline-end: 0;
 }
 
 .laneHead {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
   min-width: calc(var(--space-6) * 2 + var(--space-2));
   padding-inline: var(--cell-px);
   text-align: start;
   font-weight: var(--fw-semibold);
   color: var(--ink);
   background: var(--surface);
+  border-inline-end: 1px solid var(--border);
   white-space: nowrap;
 }
 
@@ -78,6 +87,10 @@
   background: var(--due-bg);
 }
 
+.table td[data-today="true"] {
+  background: var(--accent-bg);
+}
+
 .undatedCol {
   min-width: calc(var(--space-6) * 2 + var(--space-1));
   white-space: nowrap;
@@ -106,10 +119,19 @@
   cursor: pointer;
 }
 
+.pill:hover:not([data-selected="true"]) {
+  background: var(--surface-hover);
+}
+
 .pill[data-lane="statutory"]:not([data-selected="true"]) {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--surface);
+}
+
+.pill[data-lane="statutory"]:hover:not([data-selected="true"]) {
+  background: var(--steel);
+  border-color: var(--steel);
 }
 
 .pill[data-tone="over"]:not([data-lane="statutory"]):not([data-selected="true"]) {
@@ -128,4 +150,54 @@
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
+}
+
+.pill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+  .table th,
+  .table td {
+    border-block-end: 1px solid CanvasText;
+    border-inline-end: 1px solid CanvasText;
+  }
+
+  .table tbody tr:last-child th,
+  .table tbody tr:last-child td {
+    border-block-end: 0;
+  }
+
+  .table .undatedCol {
+    border-inline-end: 0;
+  }
+
+  .laneHead {
+    border-inline-end: 2px solid CanvasText;
+  }
+
+  .dayCell[data-today="true"],
+  .table td[data-today="true"] {
+    border-inline: 2px solid Highlight;
+  }
+
+  .pill {
+    border: 1px solid ButtonText;
+  }
+
+  .pill[data-lane="statutory"]:not([data-selected="true"]) {
+    border: 2px solid CanvasText;
+  }
+
+  .pill[data-selected="true"] {
+    border: 2px solid Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .pill:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
 }

@@ -20,7 +20,7 @@ vi.mock("@tanstack/react-router", async original => ({
 // Only the head's slots: the list's own read state never gates what is drawn here (the page's read failure is told once,
 // while the head keeps its controls and their reads).
 vi.mock("../../../ui/patterns/list-record", () => ({
-  ListRecord: ({ head, find, tools, rail, list }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><section>{list}</section></>,
+  ListRecord: ({ head, find, tools, rail, list, foot }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><section>{list}</section><footer>{foot}</footer></>,
 }));
 vi.mock("./roster-table", () => ({ RosterTable: () => <div role="grid" /> }));
 const searchField = vi.hoisted(() => ({ props: {} as { onChange?: (value: string) => void; onKeyDown?: (event: unknown) => void } }));
@@ -37,7 +37,8 @@ function screen(listFailed: boolean, find: (text: string, open?: boolean) => voi
     hasNextPage: false, isFetchingNextPage: false, fetchNextPage: noop, refetch: noop };
   return {
     contractWindow: { isError: false }, soonDays: 30, search: {}, navigate: noop, today: "2026-10-26", status: "current", review: [], unit: undefined,
-    ids: [], open: undefined, openUnit: undefined, select: noop, selectRelated: noop, full: false, expand: noop, restore: noop, unitTrigger: { current: null },
+    ids: [], empTypes: new Set(), setEmpTypes: noop, activeChosung: null, setActiveChosung: noop,
+    open: undefined, openUnit: undefined, select: noop, selectRelated: noop, full: false, expand: noop, restore: noop, unitTrigger: { current: null },
     unitItems: [], selectedUnit: undefined, sort: "name", q: "", exitView: "kept", setExitView: noop, sel: NO_SELECTION, setSel: noop, recorded: undefined,
     batch: null, setBatch: noop, rescinding: false, setRescinding: noop, setRecorded: noop, rescindReady: false,
     r: { total: listFailed ? undefined : 0, loading: false, list, rows: [], status: { totals: { all: 3 } }, review: { totals: {} }, facets: undefined, changed: false, query: {} },
@@ -91,4 +92,23 @@ test("the roster search filters as typed and opens a person only on Enter", asyn
   expect(find).toHaveBeenCalledTimes(1);
   press("Enter");
   expect(find).toHaveBeenLastCalledWith("E-12");
+});
+
+test("footer employment-type totals come from server facets instead of the current loaded page", async () => {
+  const s = screen(false);
+  (s.r as unknown as { total: number; rows: unknown[]; facets: unknown }).total = 350;
+  (s.r as unknown as { rows: unknown[] }).rows = [{ id: "e1", employment_type: "REGULAR" }];
+  (s.r as unknown as { facets: unknown }).facets = {
+    employment_type: [
+      { value: "REGULAR", count: 210 },
+      { value: "CONTRACT", count: 95 },
+      { value: "PART_TIME", count: 45 },
+    ],
+  };
+  const client = new QueryClient();
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsole manage screen={s} /></QueryClientProvider>);
+  const footer = html.split("<footer>")[1]?.split("</footer>")[0] ?? "";
+  expect(footer).toContain("210");
+  expect(footer).toContain("95");
+  expect(footer).toContain("45");
 });

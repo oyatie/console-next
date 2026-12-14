@@ -1,6 +1,8 @@
 //! Directory request and response types (moved from `app/src/hr.rs`,
 //! R2-people).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -9,8 +11,25 @@ pub use crate::directory::create_types::{CreateEmployeeRequest, NormalizedCreate
 use crate::directory::read_detail::AllowedLifecycleEvent;
 
 #[derive(Debug, Serialize)]
+pub struct EmployeeListItem {
+    #[serde(flatten)]
+    pub employee: EmployeeResponse,
+    /// Per-employee tenant custom roster field values keyed by definition id (display text / choice label).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub custom_fields: BTreeMap<Uuid, String>,
+}
+
+impl std::ops::Deref for EmployeeListItem {
+    type Target = EmployeeResponse;
+
+    fn deref(&self) -> &Self::Target {
+        &self.employee
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub struct EmployeePage {
-    pub items: Vec<EmployeeResponse>,
+    pub items: Vec<EmployeeListItem>,
     pub total: i64,
     pub limit: i64,
     pub offset: i64,

@@ -1,8 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useServedCapability } from "../../../reference/authz/ui/use-documents-served";
-import { modulesQuery } from "../../../reference/onboarding/api";
-import { DISPATCH_OFFERS_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
-import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -11,15 +7,12 @@ import { CHANGE_REQUEST_STATUS, EMPLOYEE_STATUS, codeText, labeled } from "../..
 import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { readGroup } from "../../../lib/react/query-view";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { RecordSection } from "../../../ui/record/record-section";
 import {
@@ -43,8 +36,6 @@ export type MeDeskSearch = { view?: MeDeskView };
 const route = getRouteApi("/app/me/desk");
 const VIEWS: readonly MeDeskView[] = ["overview", "attendance", "requests", "documents"];
 
-const LazyDispatchOffers = lazy(() => import("./me-dispatch-offers-page").then(m => ({ default: m.MeDispatchOffersPage })));
-export function MeDispatchOffers() { return <Suspense fallback={null}><LazyDispatchOffers /></Suspense>; }
 export function MeDeskPage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -53,10 +44,7 @@ export function MeDeskPage() {
   const month = today.slice(0, 7);
   const week = isoMondayOf(today);
 
-  const calendar = useServedCapability("served_calendar");
   const me = useQuery(meUserQuery);
-  const modules = useQuery(modulesQuery);
-  const evaluations = useServedCapability("served_evaluation_tasks");
   const isLinked = me.data?.employee_link_status === "LINKED";
   const profile = useQuery({ ...myProfileQuery, enabled: isLinked, retry: false });
   const leave = useQuery({ ...myLeaveOverviewQuery, enabled: isLinked, retry: false });
@@ -104,7 +92,6 @@ export function MeDeskPage() {
 
   const viewsNav = (
     <nav aria-label={t("me.desk.views")} className={s.railStack}>
-      {calendar && <Link to="/calendar">{t("internalCalendar.title")}</Link>}
       <div className={s.railNav}>
         {VIEWS.map(item => (
           <Button
@@ -121,8 +108,6 @@ export function MeDeskPage() {
       </div>
       <div className={s.railLinks}>
         <Link to="/me/attendance" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.attendance")}</Link>
-        {evaluations && <Link to="/me/evaluations" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.evaluation.title")}</Link>}
-        {moduleReady(modules.data, DISPATCH_OFFERS_MODULE) && <Link to="/me/dispatch-offers" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.dispatch.link")}</Link>}
         <Link to="/payslips" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("shell.title.payslip")}</Link>
         <Link to="/account/privacy" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.privacy")}</Link>
       </div>
@@ -273,23 +258,6 @@ export function MeDeskPage() {
     </div>
   );
 
-  const baseline = () => (
-    <main className="page" data-floorplan="P-05">
-      <PageHead title={t("me.desk.title")} />
-      <PageReadGate q={primary}>
-        <QueryState q={primary} layout="record">
-          {() => (
-            <div className={s.baselineWrap}>
-              {summary ? <Card title={t("me.desk.stat.label")}>{summary}</Card> : null}
-              <Card title={t("me.desk.links.title")}>{viewsNav}</Card>
-              {panel}
-            </div>
-          )}
-        </QueryState>
-      </PageReadGate>
-    </main>
-  );
-
   return (
     <SettingsPattern
       q={primary}
@@ -308,7 +276,6 @@ export function MeDeskPage() {
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

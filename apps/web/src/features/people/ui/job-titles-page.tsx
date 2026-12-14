@@ -6,7 +6,6 @@ import { fmtNumber } from "@console/i18n/format";
 import { JOB_TITLE_KIND, JOB_TITLE_STATUS, label as enumLabel } from "../../../lib/labels";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { QueryState } from "../../../lib/react/query-state";
 import { SettingsViewsNav } from "../../../shell/settings-nav";
 import { useSettingsViews } from "../../../shell/use-settings-views";
 import { Button, Form } from "../../../ui/button/button";
@@ -38,39 +37,18 @@ export function JobTitlesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   // Who may change the lists is the server's verdict on this user (Cedar job_title_manage, BE-EMP-UI §1).
   const manage = titles.data?.can_manage === true;
-  const makeColumns = (onEdit?: (x: JobTitle) => void): Column<JobTitle>[] => [
+  const columns: Column<JobTitle>[] = [
     { header: t("titles.col.kind"), cell: (x) => enumLabel(JOB_TITLE_KIND, x.kind), card: "fact", width: "status" },
     { header: t("titles.col.label"), cell: (x) => <bdi className={sf.wrap}>{x.label}</bdi>, card: "title", width: "summary" },
     { header: t("titles.col.rank"), cell: (x) => (x.grade_rank === null ? t("titles.unranked") : <span className="num">{x.grade_rank}</span>), width: "code" },
     { header: t("titles.col.state"), cell: (x) => <EnumValue e={JOB_TITLE_STATUS} value={x.active ? "active" : "inactive"} />, width: "status" },
-    ...(manage ? [{ header: t("titles.col.actions"), cell: (x: JobTitle) => <Toggle x={x} onEdit={onEdit} />, card: "action" as const }] : []),
+    ...(manage ? [{ header: t("titles.col.actions"), cell: (x: JobTitle) => <Toggle x={x} onEdit={(entry) => setEditingId(entry.id)} />, card: "action" as const }] : []),
   ];
   const editingEntry = titles.data?.items.find((x) => x.id === editingId) ?? null;
-
-  const renderBaseline = () => (
-    <div className="page">
-      <div className="page__head">
-        <Link to="/people" search={{}} className="btn btn--ghost">{t("people.title")}</Link>
-        <h1 className="page__title grow">{t("titles.title")}</h1>
-      </div>
-      <QueryState q={titles} layout="list">
-        {() => (
-          <>
-            <AddTitle manage={manage} />
-            <section className="card" aria-labelledby="titles-list">
-              <h2 id="titles-list" className="panel__title">{t("titles.list")}</h2>
-              {titles.data!.items.length ? <Table mobileLayout="cards" label={t("titles.list")} rows={titles.data!.items} rowId={(x) => x.id} columns={makeColumns()} /> : <EmptyState title={t("titles.none.title")} reason={t(manage ? "titles.none.manage" : "titles.none.read")} />}
-            </section>
-          </>
-        )}
-      </QueryState>
-    </div>
-  );
 
   return (
     <SettingsPattern
       q={titles}
-      baseline={renderBaseline}
       head={{
         title: t("titles.title"),
         tools: <Link to="/people" search={{}} className={buttonClass("secondary", { size: "sm" })}>{t("people.title")}</Link>,
@@ -91,11 +69,11 @@ export function JobTitlesPage() {
       panel={
         titles.data ? (
           <>
-            <AddTitle manage={manage} consoleMode />
+            <AddTitle manage={manage} />
             <section aria-labelledby="titles-list">
               <PaneHead titleId="titles-list" title={t("titles.list")} level={2} />
               {titles.data.items.length ? (
-                <Table scrollLayout="auto" mobileLayout="cards" label={t("titles.list")} rows={titles.data.items} rowId={(x) => x.id} columns={makeColumns((x) => setEditingId(x.id))} />
+                <Table scrollLayout="auto" mobileLayout="cards" label={t("titles.list")} rows={titles.data.items} rowId={(x) => x.id} columns={columns} />
               ) : (
                 <FormSection>
                   <EmptyState title={t("titles.none.title")} reason={t(manage ? "titles.none.manage" : "titles.none.read")} />
@@ -136,7 +114,7 @@ const RANKED: readonly JobTitleKind[] = ["GRADE", "TITLE"];
  * A new entry on one of the five lists, chosen first (nothing preselected), and its optional rank (higher is more
  * senior); adding a label the list already has is harmless.
  */
-function AddTitle({ manage, consoleMode = false }: { manage: boolean; consoleMode?: boolean }) {
+function AddTitle({ manage }: { manage: boolean }) {
   const [kind, setKind] = useState<JobTitleKind | null>(null);
   const [label, setLabel] = useState("");
   const [rank, setRank] = useState("");
@@ -147,19 +125,20 @@ function AddTitle({ manage, consoleMode = false }: { manage: boolean; consoleMod
   const run = useCommand({
     run: () => addJobTitle({ kind: kind!, label: label.trim(), grade_rank: n }),
     invalidates: ["/api/v1/job-titles"],
+    // The added row and the status land together, so the list never shifts under the next click.
+    settle: true,
     onSuccess: () => (setLabel(""), setRank(""), setTried(false)),
   });
   const form = manage ? (
     <Form
-      className={consoleMode ? `form ${sf.narrowFields}` : "card panel form"}
-      aria-labelledby={consoleMode ? "titles-add" : undefined}
+      className={`form ${sf.narrowFields}`}
+      aria-labelledby="titles-add"
       noValidate
       onSubmit={() => {
         setTried(true);
         if (kind && label.trim() && !bad) run.mutate(undefined);
       }}
     >
-      {!consoleMode && <h2 className="panel__title">{t("titles.add")}</h2>}
       <ChoiceField
         label={t("titles.col.kind")}
         required
@@ -186,52 +165,42 @@ function AddTitle({ manage, consoleMode = false }: { manage: boolean; consoleMod
     <p role="status">{manage ? t(run.data?.active ? "titles.added" : "people.title.inactive", { label: run.data?.label ?? "" }) : t("empFix.catalog.denied", { field: t("titles.list") })}</p>
   ) : null;
 
-  if (consoleMode) {
-    return (
-      <>
-        {statusNode ? <FormSection>{statusNode}</FormSection> : null}
-        {form ? (
-          <section aria-labelledby="titles-add">
-            <PaneHead titleId="titles-add" title={t("titles.add")} level={2} />
-            <FormSection>{form}</FormSection>
-          </section>
-        ) : null}
-      </>
-    );
-  }
   return (
     <>
-      {statusNode}
-      {form}
+      {statusNode ? <FormSection>{statusNode}</FormSection> : null}
+      {form ? (
+        <section aria-labelledby="titles-add">
+          <PaneHead titleId="titles-add" title={t("titles.add")} level={2} />
+          <FormSection>{form}</FormSection>
+        </section>
+      ) : null}
     </>
   );
 }
 
 /** Stops or resumes offering a title to new promotions; history and scheduled promotions keep resolving it. */
-function Toggle({ x, onEdit }: { x: JobTitle; onEdit?: (x: JobTitle) => void }) {
-  const [edit, setEdit] = useState(false);
-  const run = useCommand({ run: () => updateJobTitle(x.id, { active: !x.active }), invalidates: ["/api/v1/job-titles"] });
+function Toggle({ x, onEdit }: { x: JobTitle; onEdit: (x: JobTitle) => void }) {
+  const run = useCommand({ run: () => updateJobTitle(x.id, { active: !x.active }), invalidates: ["/api/v1/job-titles"], settle: true });
   const toggleKey = x.active ? "deactivate" : "activate";
   return (
     <>
       <Button
-        id={onEdit ? `jt-edit-${x.id}` : undefined}
-        size={onEdit ? "sm" : undefined}
+        id={`jt-edit-${x.id}`}
+        size="sm"
         variant="ghost"
-        aria-label={onEdit ? t("titles.edit", { label: x.label }) : undefined}
-        onClick={() => (onEdit ? onEdit(x) : setEdit(true))}
+        aria-label={t("titles.edit", { label: x.label })}
+        onClick={() => onEdit(x)}
       >
-        {onEdit ? t("titles.action.edit") : t("titles.edit", { label: x.label })}
+        {t("titles.action.edit")}
       </Button>
-      {!onEdit && edit && <JobTitleEdit entry={x} onClose={() => setEdit(false)} />}
       <Button
-        size={onEdit ? "sm" : undefined}
+        size="sm"
         variant="ghost"
-        aria-label={onEdit ? t(`titles.${toggleKey}`, { label: x.label }) : undefined}
+        aria-label={t(`titles.${toggleKey}`, { label: x.label })}
         onClick={() => run.mutate(undefined)}
         aria-disabled={run.isPending || undefined}
       >
-        {onEdit ? t(`titles.action.${toggleKey}`) : t(`titles.${toggleKey}`, { label: x.label })}
+        {t(`titles.action.${toggleKey}`)}
       </Button>
       <CommandError error={run.error} />
     </>

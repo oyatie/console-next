@@ -25,7 +25,6 @@ pub fn enforce_action(
 ) -> Result<(), KernelError> {
     let denied = || KernelError::forbidden(format!("{} is not allowed", feature.as_str()));
     let freshness = principal.authz_freshness;
-    // compiled per call; cache by bundle key when a hot path needs it.
     let bundle = compile_action_bundle(principal.org_id, freshness.policy_version, feature)
         .map_err(|_| denied())?;
     let request = AuthorizationRequest::new(principal.clone(), Action::new(feature), resource)

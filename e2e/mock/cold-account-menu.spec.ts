@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { experienceState } from "../experience";
 import { screens } from "../states/registry";
 import { mockScreen } from "./screen";
 
-test.use({ storageState: experienceState("console") });
 test.beforeAll(() => loadCatalog("ko"));
 
 test("desktop account menu keeps focus as the cold screen resolves before the profile", async ({ page }) => {

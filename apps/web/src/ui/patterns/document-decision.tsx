@@ -30,7 +30,6 @@ export function DocumentDecision({
   keepOnLoss,
   back,
   own,
-  baseline,
   ...panes
 }: DocumentDecisionProps) {
   const paneDecision = isSidePane(decision) ? decision : undefined;
@@ -51,7 +50,6 @@ export function DocumentDecision({
       keepOnLoss={keepOnLoss}
       back={back}
       own={own}
-      baseline={baseline}
     >
       {() => (
         <div className={s.workspace} data-docked-decision={Boolean(dockedDecision) || undefined}>

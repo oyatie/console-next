@@ -14,7 +14,7 @@ let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/statutory-console-pane-test", logLevel: "error",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/features/statutory/ui/statutory-console-pane.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     // The list's virtualizer reads this flag, as the app build defines it.
     define: { "process.env.VIRT_ON": "true" },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },

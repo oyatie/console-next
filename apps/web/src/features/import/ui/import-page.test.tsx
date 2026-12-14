@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -10,7 +10,10 @@ import { rulesQuery } from "../../../reference/identifiers/api";
 import { ApiError, excludeReasonsQuery, runQuery, type ImportRun } from "../api";
 import { ImportPage } from "./import-page";
 
-vi.mock("../../../reference/authz/ui/access-gate", () => ({ AccessGate: ({ children }: { children: ReactNode }) => children }));
+vi.mock("../../../reference/authz/ui/access-gate", async original => ({
+  ...await original<typeof import("../../../reference/authz/ui/access-gate")>(),
+  AccessGate: ({ children }: { children: ReactNode }) => children,
+}));
 const queries = vi.hoisted(() => ({ reads: new Map<unknown, unknown>() }));
 vi.mock("@tanstack/react-query", async original => {
   const actual = await original<typeof import("@tanstack/react-query")>();
@@ -43,7 +46,9 @@ async function markup(failed?: number, pending = false, cached = false, path = "
   const page = createRoute({ getParentRoute: () => app, path: "/people/import", validateSearch: (search: Record<string, unknown>) => search, component: ImportPage });
   const router = createRouter({ routeTree: root.addChildren([app.addChildren([page])]), history: createMemoryHistory({ initialEntries: [path] }) });
   await router.load();
-  return renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  const stream = await renderToReadableStream(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  await stream.allReady;
+  return new Response(stream).text();
 }
 
 test.each([0, 1, 2])("reference %s failure blocks file selection with one retry and reference", async failed => {

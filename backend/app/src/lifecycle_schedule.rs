@@ -51,6 +51,13 @@ pub(crate) struct S3PurgeTargets {
     pub replica_bucket: Option<String>,
 }
 
+/// Periodic schedulers run on the dedicated `worker` role in production.
+/// Debug and `e2e-test-support` builds also run them in single-process `api`
+/// mode because the local dev/E2E launcher does not start a separate worker.
+const fn should_run_periodic_schedulers(worker: bool, dev_single_process: bool) -> bool {
+    worker || dev_single_process
+}
+
 #[must_use]
 pub fn spawn(
     pool: sqlx::PgPool,
@@ -64,6 +71,11 @@ pub fn spawn(
     >,
 ) -> LifecycleScheduleHandle {
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+    let dev_single_process = cfg!(any(debug_assertions, feature = "e2e-test-support"));
+    if !should_run_periodic_schedulers(worker, dev_single_process) {
+        tracing::info!("periodic lifecycle schedulers gated to worker role");
+        return LifecycleScheduleHandle { shutdown_tx };
+    }
     let today_file = dev_today_file();
     let period = if today_file.is_some() {
         Duration::from_secs(1)
@@ -302,8 +314,16 @@ fn effective_today(real: Date, override_date: Option<&str>) -> Date {
 
 #[cfg(test)]
 mod tests {
-    use super::effective_today;
+    use super::{effective_today, should_run_periodic_schedulers};
     use time::macros::date;
+
+    #[test]
+    fn periodic_schedulers_gate_to_worker_in_release_and_allow_single_process_dev() {
+        assert!(should_run_periodic_schedulers(true, false));
+        assert!(should_run_periodic_schedulers(true, true));
+        assert!(!should_run_periodic_schedulers(false, false));
+        assert!(should_run_periodic_schedulers(false, true));
+    }
 
     #[test]
     fn override_only_moves_the_date_forward() {

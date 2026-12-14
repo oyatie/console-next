@@ -66,6 +66,4 @@ export const enDataHealth = {
   "dataHealth.pane.openUnplaced": "Open unplaced queue",
   "dataHealth.foot.scoped": "{flagged, number} flagged / {total, number} total",
   "dataHealth.foot.count": "{shown, number} shown",
-  "dataHealth.baseline.note": "Data health checks are available in the Console view.",
-  "dataHealth.baseline.back": "Go to roster",
 } as const;

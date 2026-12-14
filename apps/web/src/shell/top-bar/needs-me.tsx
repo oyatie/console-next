@@ -15,6 +15,7 @@ import s from "./top-bar.module.css";
 
 const NeedsMePanel = lazy(() => chunk(import("./needs-me-panel")).then(m => ({ default: m.NeedsMePanel })));
 
+// Retained while gallery demos, top-bar unit tests, and bundle-budget checks still reference this popover.
 /** Header 'needs me' badge and popover task panel driven by `/api/v1/me/action-inbox` (`filter: "turn"`). */
 export function NeedsMeMenu({ id, seed }: { id: string; seed?: InboxPage }) {
   const claims = useSyncExternalStore(session.subscribe, () => session.claims);

@@ -42,7 +42,11 @@ pub(super) async fn preview_employee_import(
 ) -> Result<Json<EmployeeImportPreviewResponse>, HrApiError> {
     authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
     let caps = state.hr.workbook_caps(principal.org_id).await?;
-    let mut upload = read_xlsx_upload(multipart, caps.max_upload_bytes).await?;
+    let mut upload = read_xlsx_upload(
+        multipart,
+        u64::try_from(caps.max_upload_bytes).unwrap_or(u64::MAX),
+    )
+    .await?;
     let source_sha256 = sha256_hex(&upload.bytes);
     // IMPORT-2: bounded read on a blocking thread, then any-layout detection.
     let bytes = std::mem::take(&mut upload.bytes);
@@ -112,11 +116,15 @@ pub(super) async fn apply_employee_import(
             // or a closed connection never stops an apply half way (the
             // roster half settled); the job finishes and GET …/apply reads it.
             let hr = state.hr.clone();
+            // Boxed: by value, each wrapper copied the apply into this poll frame and overflowed the stack.
             let report = tokio::spawn(
-                with_apply_support_reference(support_ref.clone(), async move {
-                    hr.apply_import(principal, command_store, run_id, body)
-                        .await
-                })
+                with_apply_support_reference(
+                    support_ref.clone(),
+                    Box::pin(async move {
+                        hr.apply_import(principal, command_store, run_id, body)
+                            .await
+                    }),
+                )
                 .instrument(span.clone())
                 .with_current_subscriber(),
             )
@@ -131,14 +139,14 @@ pub(super) async fn apply_employee_import(
             Started::Running(job) => (StatusCode::ACCEPTED, Json(job)).into_response(),
             Started::Job(job) => {
                 let hr = state.hr.clone();
-                let driver = tokio::spawn(with_apply_support_reference(support_ref, async move {
+                let driver = tokio::spawn(with_apply_support_reference(support_ref, Box::pin(async move {
                     let _slot = slot;
                     let done = hr.drive_apply(Some(command_store), org, run_id).await;
                     if let Err(error) = &done {
                         tracing::info!(run = %run_id, code = error.code, "import apply job stopped");
                     }
                     done
-                }).instrument(span).with_current_subscriber());
+                })).instrument(span).with_current_subscriber());
                 // RFC 7240: a run that finishes within the grace answers its
                 // report (200) and a failure its refusal; a longer one its job
                 // (202), followed over the event stream. The driver goes on

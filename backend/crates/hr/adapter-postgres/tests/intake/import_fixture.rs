@@ -7,6 +7,7 @@ use console_hr_adapter_postgres::HrError;
 use console_hr_adapter_postgres::import::parsed::{
     EmployeeCanonicalFields, ImportRowStatus, ParsedEmployeeImportRow, ParsedEmployeeImportWorkbook,
 };
+use console_hr_adapter_postgres::import::sheet::StagedIdentity;
 use console_hr_adapter_postgres::import::types::{
     EmployeeImportApplyRequest, EmployeeImportDryRunSummary, EmployeeImportReport,
     ImportDryRunRequest, XlsxUpload,
@@ -24,6 +25,11 @@ use crate::fixture::{Fixture, fixture};
 
 #[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
 mod entity_fixture;
+#[path = "../support/mirror_vault.rs"]
+mod mirror_vault;
+#[path = "../support/synthetic_identity.rs"]
+#[allow(dead_code)]
+mod synthetic_identity;
 
 /// One workbook row: employee number, name, department, title, hire date (+ optional cells).
 #[derive(Clone, Default)]
@@ -168,8 +174,34 @@ impl Importer {
             pay_period_start: Some(date!(2026 - 10 - 01)),
             pay_period_end: Some(date!(2026 - 10 - 31)),
         };
+        // A new person is a name and a registration number: each line gets a made-up one, the same
+        // for the same name in every file, so a re-import finds the same person.
+        let identities = lines
+            .iter()
+            .zip(&rows)
+            .enumerate()
+            .map(
+                |(i, (l, parsed)): (usize, (&Line, &ParsedEmployeeImportRow))| {
+                    use console_hr_domain::import::rrn_value::{Rrn, RrnVault};
+                    let twice = lines[..i].iter().filter(|o| o.name == l.name).count();
+                    let rrn = Rrn::parse(&synthetic_identity::synthetic_rrn(&format!(
+                        "{}#{twice}",
+                        l.name
+                    )))
+                    .unwrap();
+                    StagedIdentity {
+                        source_key: parsed.source_key.clone(),
+                        sealed: mirror_vault::MirrorVault
+                            .seal(*self.f.principal.org_id.as_uuid(), &rrn)
+                            .unwrap(),
+                        id_type: Some("RRN".into()),
+                    }
+                },
+            )
+            .collect();
         let parsed = ParsedEmployeeImportWorkbook {
             rows,
+            identities,
             ..ParsedEmployeeImportWorkbook::default()
         };
         self.f

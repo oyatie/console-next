@@ -29,7 +29,7 @@ const FIXED_TIME = new Date("2026-11-20T09:00:00+09:00");
 
 test.beforeAll(() => loadCatalog("ko"));
 
-async function setExperience(page: Page, experience: "console" | "baseline", theme: "light" | "dark" = "light") {
+async function setExperience(page: Page, experience: "console", theme: "light" | "dark" = "light") {
   await page.addInitScript(
     ({ expKey, expValue, themeValue }) => {
       localStorage.setItem(expKey, expValue);
@@ -48,7 +48,7 @@ async function setupLeaveMock(
     state = "populated",
     installDraftClock = true,
   }: {
-    experience?: "console" | "baseline";
+    experience?: "console";
     theme?: "light" | "dark";
     state?: "populated" | "failed" | "refused" | "loading";
     installDraftClock?: boolean;
@@ -517,21 +517,5 @@ test("Console /leave state sweep: loading, home_branch_required, failed (503 + r
     } finally {
       stepUpCtx.fixture.release();
     }
-  }
-});
-
-test("Baseline /leave preserves unaltered Classic layout without Console shell chrome", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const { fixture } = await setupLeaveMock(page, { experience: "baseline", theme: "light" });
-  try {
-    await page.goto("/leave");
-    await expect(page.locator("[data-console-shell]")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1, name: t("leave.title"), exact: true })).toBeVisible();
-    await expect(page.getByRole("meter", { name: t("leave.meter.label"), exact: true })).toBeVisible();
-    await fits(page, "Baseline Leave 390 light");
-    await expectAxe(page, "Baseline Leave 390 light");
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    fixture.release();
   }
 });

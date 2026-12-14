@@ -227,34 +227,11 @@ test("Console /inbox does not link to itself", () => {
   expect(renderNode("/inbox", <InboxPage canOrgStructure={false} />)).not.toContain(t("home.inbox.viewInbox"));
 });
 
-test("baseline experience keeps Home on Classic fallback without firing Console lower reads", () => {
-  state.experience = "baseline";
-  state.access = {
-    is_ops: false,
-    entries: [
-      {
-        domain: "hr_basic",
-        level: "view",
-        enforcement: "ENFORCED",
-        scope: { kind: "TENANT", include_descendants: true },
-        grant_id: "g-1",
-        role_id: "r-1",
-        role_name_ko: "HR",
-        valid_from: "2026-01-01T00:00:00Z",
-        caveats: [],
-      },
-    ],
-  };
-  const markup = renderNode("/", <Home canOrgStructure />);
-  expect(markup).not.toContain('data-pattern="worklist"');
-  expect(markup).not.toContain("data-deadline-strip");
-  expect(state.reads).not.toContain("/api/v1/employees/facets");
-  expect(state.reads).not.toContain("/api/v1/org-structure");
-});
-
-test.each(["baseline", "console"] as const)("the %s home page is headed by the inbox title, not a greeting", experience => {
-  state.experience = experience;
-  expect(renderNode("/", <Home canOrgStructure={false} />).match(/<h1\b[^>]*>([^<]*)<\/h1>/)?.[1]).toBe(t("home.inbox.title"));
+test("the console home page is headed by the inbox title and links to change requests", () => {
+  const markup = renderNode("/", <Home canOrgStructure={false} />);
+  expect(markup.match(/<h1\b[^>]*>([^<]*)<\/h1>/)?.[1]).toBe(t("home.inbox.title"));
+  expect(markup).toContain(`href="/people/requests"`);
+  expect(markup).toContain(t("shell.link.requests"));
 });
 
 test("Console Worklist gates lower band reads for unpermitted users", () => {

@@ -30,7 +30,8 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
   cat: { data: {} }, accounts: [], accountsQ: { data: { items: [] }, isPending: false, error: null }, roles: [], setup: true, q: { data: true, isPending: false, error: null },
 }) }));
-vi.mock("./access-head", () => ({ AccessHead: () => null }));
+vi.mock("./access-head", () => ({ AccessHead: () => null, AccessNavTabs: () => null }));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: unknown }) => children }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ mutate: view.mutate }) }));
 vi.mock("../../../ui/button/button", async (original) => {
   const actual = await original<typeof import("../../../ui/button/button")>();

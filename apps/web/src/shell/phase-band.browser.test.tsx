@@ -198,9 +198,8 @@ for (const late of ["onboarding/checklist", "access/me"]) test(`a band whose rea
   } finally { held.resolve(); await browser.close(); await server.close(); }
 }, 60_000);
 
-for (const style of ["baseline", "console"] as const) {
-  test(`${style}: go-live seen from another session leaves the page head as drawn until the next page`, async () => {
-    const { server, browser, page } = await navFixture(chromium, style);
+test("console: go-live seen from another session leaves the page head as drawn until the next page", async () => {
+  const { server, browser, page } = await navFixture(chromium, "console");
     let phase = "SETUP";
     // An account that cannot read the setup checklist: its band is the setup line, with no receipt to replace it.
     await page.route("**/api/v1/access/me", route => route.fulfill({ json: { account_id: user.id, is_ops: false, phase, as_of: user.created_at, entries: [] } }));
@@ -225,7 +224,6 @@ for (const style of ["baseline", "console"] as const) {
       expect((await head.boundingBox())!.height).toBeLessThan(before!.height);
     } finally { await browser.close(); await server.close(); }
   }, 60_000);
-}
 
 test("a reader's setup line gives way in place to the go-live receipt", async () => {
   const { server, browser, page } = await navFixture(chromium, "console");

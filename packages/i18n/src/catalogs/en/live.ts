@@ -1,5 +1,4 @@
 export const enLive = {
-  "live.status.reconnecting": "Live connection lost · reconnecting",
   "live.status.offline": "Offline · this screen is not updating",
   "live.status.stale": "Information may not be up to date",
   "live.status.staleAt": "Information may not be up to date · Last updated {time}",

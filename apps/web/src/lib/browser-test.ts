@@ -7,9 +7,12 @@ export { chromium, type Browser, type BrowserContext, type Page } from "@playwri
 
 export const browserEngine = () => ({ chromium, firefox, webkit }[e2eBrowser()]);
 
-// Virtual fixtures evade Vite's scanner; prebundle their shared dependencies before the browser loads React.
+// Virtual fixtures evade Vite's scanner, so every package the page can import is listed and prebundled before the browser loads React.
+// Discovery stays off: a package found mid-file re-ran the optimizer, and with HMR off a page loading across that run got two Reacts.
+// With discovery off Vite never reads `entries`, so every package must be in `include`; browser-test.test.ts names any that is missing.
 export const browserTestOptimizeDeps: DepOptimizationOptions = {
-  include: ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom", "react-dom/client", "@tanstack/react-query", "@tanstack/react-router", "intl-messageformat", "lucide-react", "openapi-fetch", "react-aria-components"],
+  include: ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom", "react-dom/client", "react-dom/server", "@tanstack/react-query", "@tanstack/react-router", "intl-messageformat", "lucide-react", "@internationalized/date", "openapi-fetch", "react-aria-components", "exceljs"],
+  noDiscovery: true,
 };
 
 export async function openBrowserTestPage(page: Page, url: string, ready: Locator) {

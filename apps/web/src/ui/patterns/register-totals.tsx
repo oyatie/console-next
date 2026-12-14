@@ -23,7 +23,6 @@ export function RegisterTotals({
   facts: _facts,
   overlays,
   statusSegments,
-  baseline,
   back,
   keepOnLoss,
   own,
@@ -43,7 +42,6 @@ export function RegisterTotals({
       queryLayout="list"
       detailActive={Boolean(panes.record)}
       statusSegments={statusSegments}
-      baseline={baseline}
       back={back}
       keepOnLoss={keepOnLoss}
       own={own}

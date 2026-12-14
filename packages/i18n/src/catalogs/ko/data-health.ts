@@ -68,6 +68,4 @@ export const koDataHealth: Record<keyof typeof enDataHealth, string> = {
   "dataHealth.pane.openUnplaced": "미배치 처리로 이동",
   "dataHealth.foot.scoped": "점검 대상 {flagged, number}명 / 전체 {total, number}명",
   "dataHealth.foot.count": "표시 {shown, number}명",
-  "dataHealth.baseline.note": "직원 데이터 점검 현황은 콘솔 화면에서 제공합니다.",
-  "dataHealth.baseline.back": "직원 목록으로 이동",
 };

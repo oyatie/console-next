@@ -7,15 +7,19 @@ import { screens } from "../states/registry";
 import { AT, authz, id } from "./fixtures";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
+import { routeReady } from "../flows";
+import { openNav } from "../shell";
 
 type S = components["schemas"];
 const feed = "/api/v1/me/notifications", preferences = "/api/v1/me/notification-policies";
+const grant: S["MeAuthzCapability"] = { feature: "served_notification_center", permission: "allow", org_wide: true, scoped: false, branch_scope: { kind: "all" } };
 const notice: S["NotificationSummary"] = { id: id(812), recipient_user_id: authz.user_id, category: "Operations", kind: "info",
   text:"Dispatch has changed", link:{type:"screen", screen:"notices"}, unread:true,created_at:AT,read_at:null,resolved_at:null,muted:false };
 for (const width of [390, 1440]) test(`notification read state and mute preferences persist at ${width}px`, async ({page})=>{
   await page.setViewportSize({width,height:900});
   const screen = await mockScreen(page,screens[0],"empty");
-  const grant: S["MeAuthzCapability"] = {feature:"served_notification_center",permission:"allow",org_wide:true,scoped:false,branch_scope:{kind:"all"}};
+  // The center ships dark; this deployment has released it.
+  await mockRoute(page,"get","/api/v1/release-toggles",{status:200,json:{enabled:["notification-center"]}});
   await mockRoute(page,"get","/api/v1/me/authz",{status:200,json:{...authz,capabilities:[grant]}});
   let item = {...notice};
   let policies:S["NotificationPolicySummary"][]=[];
@@ -58,4 +62,21 @@ for (const width of [390, 1440]) test(`notification read state and mute preferen
     await page.getByRole("checkbox",{name:t("notificationCenter.onlyUnread")}).check();
     await expect(page.getByText(t("notificationCenter.noUnread"))).toBeVisible();expect(screen.unexpected).toEqual([]);
   } finally {screen.release();}
+});
+
+for (const width of [390, 1440]) test(`an unreleased notification center has no menu entry and no page at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const screen = await mockScreen(page, screens[0], "empty");
+  await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz, capabilities: [grant] } });
+  try {
+    await page.goto("/");
+    await routeReady(page, "/");
+    const nav = await openNav(page);
+    await expect(nav.getByRole("link", { name: t("shell.link.approvals"), exact: true })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: t("notificationCenter.title"), exact: true })).toHaveCount(0);
+    await page.goto("/notifications");
+    await expect(page.getByRole("heading", { name: t("common.notFound.title"), exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: t("notificationCenter.title"), exact: true })).toHaveCount(0);
+    expect(screen.unexpected).toEqual([]);
+  } finally { screen.release(); }
 });

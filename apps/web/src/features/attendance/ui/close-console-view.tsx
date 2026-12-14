@@ -28,7 +28,7 @@ const CloseAmendSheet = lazy(() => chunk(import("./close-console-sheets")).then(
 
 const route = getRouteApi("/app/attendance");
 
-export function CloseConsoleView({ baseline }: { baseline: () => React.ReactNode }) {
+export function CloseConsoleView() {
   const isDesktop = useIsDesktop();
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -276,7 +276,6 @@ export function CloseConsoleView({ baseline }: { baseline: () => React.ReactNode
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

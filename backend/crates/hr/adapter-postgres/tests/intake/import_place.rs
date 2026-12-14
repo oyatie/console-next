@@ -109,11 +109,13 @@ async fn a_second_file_updates_through_the_correction_ledger(pool: PgPool) {
         kinds,
         vec![Some("PART_TIME".into()), Some("REGULAR".into())]
     );
+    // The second file's rows (the first file's are each new person's first records).
     let ledger: Vec<LedgerRow> = sqlx::query_as(
         "SELECT c.field, c.old_value, c.new_value, c.reason_code, c.import_run_id \
          FROM employee_corrections c JOIN employees e ON e.id = c.employee_id \
-         ORDER BY e.employee_number, c.field",
+         WHERE c.import_run_id = $1 ORDER BY e.employee_number, c.field",
     )
+    .bind(run)
     .fetch_all(&pool)
     .await
     .unwrap();

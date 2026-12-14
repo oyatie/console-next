@@ -1,35 +1,31 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button, Form } from "../../../ui/button/button";
-import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { KeyValue, type KeyValueItem } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
-import { X } from "lucide-react";
 import { mySub } from "../api";
 import { decideRequest, type ChangeRequest } from "../api";
-import { kindText, reasonText, requestedChanges, statusOf, subjectText, valueText } from "../present";
+import { reasonText, requestedChanges, subjectText, valueText } from "../present";
 import s from "./requests.module.css";
 
-type Employee = components["schemas"]["Employee"];
 type Decision = "APPLY" | "DECLINE" | "WITHDRAW";
 const REASON_MAX = 100;
 const NOTE_MAX = 1000;
 
-function subjectNode(r: ChangeRequest, subject?: Employee) {
+function subjectNode(r: ChangeRequest) {
   if (r.kind === "IMPORT_ROLLBACK") {
     return <Link to="/people/import" search={{ run: r.subject_id }}>{t("importRollback.reviewRun")}</Link>;
   }
-  if (r.subject_type === "EMPLOYEE" && (r.subject_name?.trim() || subject)) {
-    return <Link to="/people/$id" params={{ id: r.subject_id }} search={{}}>{subjectText(r, subject)}</Link>;
+  if (r.subject_type === "EMPLOYEE" && r.subject_name?.trim()) {
+    return <Link to="/people/$id" params={{ id: r.subject_id }} search={{}}>{subjectText(r)}</Link>;
   }
-  return subjectText(r, subject);
+  return subjectText(r);
 }
 
 function decidedNode(r: ChangeRequest) {
@@ -67,69 +63,6 @@ function DecisionBlock({ r, choices, onDecided }: {
       {r.review_required && <p className="muted">{t("requests.review")}</p>}
       {choices.length > 0 && <Decide key={r.id} r={r} choices={choices} onDecided={onDecided} />}
     </>
-  );
-}
-
-export function RequestPanelFrame({ title, status, onClose, children }: {
-  title: string;
-  status?: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <aside className="card panel" aria-label={t("requests.panel")}>
-      <div className="panel__head">
-        <h2 className="panel__title">{title}</h2>
-        {status}
-        <Button variant="ghost" onClick={onClose} aria-label={t("requests.panel.close")}><X size={16} aria-hidden /></Button>
-      </div>
-      {children}
-    </aside>
-  );
-}
-
-/**
- * One request beside the list: what it asks (each field's requested value), why, who filed it and when, and how it
- * closed. The requester can withdraw it. Eligible reviewers can apply or decline, and an
- * explanation or policy question requires an answer that the requester can read.
- */
-export function RequestPanel({ r, subject, onClose, onDecided }: { r: ChangeRequest; subject?: Employee; onClose: () => void; onDecided: (out: ChangeRequest) => void }) {
-  const mine = r.requested_by === mySub();
-  const choices = decisionChoices(r);
-  const status = statusOf(r.status);
-  const changes = requestedChanges(r);
-  return (
-    <RequestPanelFrame title={kindText(r.kind)} status={<Chip tone={status.tone}>{status.label}</Chip>} onClose={onClose}>
-      <dl className="kv">
-        <dt>{t("requests.col.subject")}</dt>
-        <dd>{subjectNode(r, subject)}</dd>
-        <dt>{t("requests.col.at")}</dt>
-        <dd className="num">{fmtDateTime(r.created_at)}{mine ? ` · ${t("requests.mine")}` : ""}</dd>
-        <dt>{t("requests.col.reason")}</dt>
-        <dd>{reasonText(r.reason_code)}</dd>
-        {r.note && (
-          <>
-            <dt>{t("requests.note")}</dt>
-            <dd>{r.note}</dd>
-          </>
-        )}
-        {r.decided_at && (
-          <>
-            <dt>{t("requests.decided")}</dt>
-            <dd>{decidedNode(r)}</dd>
-          </>
-        )}
-      </dl>
-      {changes.length > 0 && (
-        <section aria-labelledby="rq-changes">
-          <h3 id="rq-changes" className="panel__title">{t("requests.changes")}</h3>
-          <ul className={s.changes}>
-            {changes.map((c) => <li key={c.field}>{t("requests.change", { field: t(`profile.field.${c.field}`), value: valueText(c.field, c.value) })}</li>)}
-          </ul>
-        </section>
-      )}
-      <DecisionBlock r={r} choices={choices} onDecided={onDecided} />
-    </RequestPanelFrame>
   );
 }
 

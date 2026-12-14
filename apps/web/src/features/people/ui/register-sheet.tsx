@@ -13,7 +13,6 @@ import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/e
 import { entityName } from "../../../reference/entity/domain/names";
 import { unitsQuery } from "../../../reference/org/api";
 import { Composer } from "../../../ui/composer/composer";
-import { ExperienceSwitch } from "../../../ui/patterns/experience-switch";
 import { duplicateCandidates, numberHolder, problemOf } from "../api";
 import { EMPTY, gaps, nextPerson, NO_PICK, type Draft, type DupPick } from "../domain/register";
 import { placeOptions, resolvePlace, workplaceChoices } from "../domain/register-place";
@@ -29,7 +28,6 @@ import s from "./register.module.css";
 
 const RegisterDup = lazy(() => chunk(import("./register-dup")).then((m) => ({ default: m.RegisterDup })));
 const RegisterToast = lazy(() => chunk(import("./register-toast")).then((m) => ({ default: m.RegisterToast })));
-const RegisterClassicFooter = lazy(() => chunk(import("./register-classic-footer")).then(m => ({ default: m.RegisterClassicFooter })));
 const RegisterConsoleFooter = lazy(() => chunk(import("./register-console-footer")).then((m) => ({ default: m.RegisterConsoleFooter })));
 
 const focusFirst = (root: HTMLElement | null) =>
@@ -42,9 +40,8 @@ type RegisterSheetProps = {
   onRehire: (id: string) => void;
 };
 
-function RegisterSheetInner({ preset, onClose, onOpen, onRehire, consoleMode }: RegisterSheetProps & { consoleMode: boolean }) {
+function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheetProps) {
   const [createMore, setCreateMore] = useState(false);
-  const defaultNext = consoleMode ? createMore : true;
   const today = todayKst();
   const unitsQ = useQuery({ ...unitsQuery, refetchOnMount: "always" });
   const units = unitsQ.data?.items ?? [];
@@ -109,7 +106,7 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire, consoleMode }: 
     latest.current(next);
   });
   const keySave = useRef<() => void>(() => {});
-  useLayoutEffect(() => void (keySave.current = () => latest.current(defaultNext)));
+  useLayoutEffect(() => void (keySave.current = () => latest.current(createMore)));
   useKeys({ "registerSheet.save": () => keySave.current() }, { region: () => body.current?.closest('[role="dialog"]') });
 
   const scope = entities.length === 1 ? entityName(entities[0]) : t("register.scopeAll");
@@ -130,9 +127,9 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire, consoleMode }: 
       consequence={<div className={s.consequence}>{hireRefusal ?? <RegisterFoot d={d} gaps={g} tried={tried} dup={cands.length > 0} place={place?.site && place.unit.kind !== "SITE" ? `${place.site} › ${place.unit.name}` : (place?.unit.name ?? "")} status={status} setup={setup} />}</div>}
       sections={preview}
       action={{ kind: "ONBOARD", mode: "apply", count: 1, continuation: "next" }}
-      onSubmit={() => submit(defaultNext)}
+      onSubmit={() => submit(createMore)}
       incomplete={incomplete}
-      recovery={consoleMode ? (
+      recovery={(
         <RegisterConsoleFooter
           createMore={createMore}
           onCreateMore={setCreateMore}
@@ -140,11 +137,10 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire, consoleMode }: 
           incomplete={incomplete}
           onSubmit={() => submit(createMore)}
         />
-      ) : undefined}
-      secondary={consoleMode ? undefined : <RegisterClassicFooter disabled={reg.isPending} onSubmit={() => submit(false)} />}
+      )}
     >
       <div ref={body} className={s.form}>
-        <RegisterPerson consoleMode={consoleMode} d={d} set={set} shown={shown} />
+        <RegisterPerson consoleMode d={d} set={set} shown={shown} />
         <Suspense fallback={null}>
           {cands.length > 0 && <RegisterDup
             mine={{ name: d.name.trim(), birth: d.birth, place: place ? `${place.site} › ${place.unit.name}` : "", hire: d.hire, status, number: d.numberMode === "manual" ? d.number : null }}
@@ -155,8 +151,8 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire, consoleMode }: 
             tried={tried}
           />}
         </Suspense>
-        <RegisterPlace consoleMode={consoleMode} d={d} set={set} units={units} options={options} workplaces={placesRead && place && !place.own ? workplaceChoices(entities) : []} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(hireRefusal)} />
-        <RegisterTerms consoleMode={consoleMode} d={d} set={set} shown={shown} today={today} tried={tried} hireRefusal={hireRefusal} />
+        <RegisterPlace consoleMode d={d} set={set} units={units} options={options} workplaces={placesRead && place && !place.own ? workplaceChoices(entities) : []} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(hireRefusal)} />
+        <RegisterTerms consoleMode d={d} set={set} shown={shown} today={today} tried={tried} hireRefusal={hireRefusal} />
       </div>
     </Composer>
   );
@@ -170,9 +166,7 @@ export function RegisterSheet(props: RegisterSheetProps) {
   // The foot's actions load on opening; the sheet is drawn once they are in, so its foot never grows under the form.
   return (
     <Suspense fallback={null}>
-      <ExperienceSwitch baseline={() => <RegisterSheetInner {...props} consoleMode={false} />}>
-        {() => <RegisterSheetInner {...props} consoleMode />}
-      </ExperienceSwitch>
+      <RegisterSheetInner {...props} />
     </Suspense>
   );
 }

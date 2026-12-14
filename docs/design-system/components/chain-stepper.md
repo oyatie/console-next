@@ -49,25 +49,22 @@ A step is a `ChainStep` object:
 
 | Part | Element | Holds |
 |---|---|---|
-| List | `<ol aria-label>` | One item for each step, in the order given. |
+| List | `<ol data-orientation aria-label>` | One item for each step, in the order given, connected by a vertical (default) or horizontal rail (`orientation`). |
 | Step | `<li data-state>` | The parts below. A `current` step carries `aria-current="step"`. |
-| Number | `<span aria-hidden="true">` | The step's place in the list, counted from 1. |
+| Marker | `<span aria-hidden="true">` | Lucide `Check` for `done`, `X` for `failed`, or the 1-based step number for `current`/`waiting`. |
 | Who | `<span>` | A visually hidden `<span class="sr-only">` with the state word, then `who`. |
 | Meta | `<span>` | `meta`, then `deadline`. Left out when neither is given. |
 | Note | `<span>` | `note`. Rendered only when the step is `current`. |
 
-Nothing separates the parts of a step in the markup. Its text content is the number, the state word, `who`, then
-the meta and the note, with no space between them. The state words end in a colon, so `who` follows the colon
-directly. A test that matches a step's text should match a part of it. In the chips the state word is the name of
-the icon and not text, so a chip's text content is `who` alone.
+Nothing separates the parts of a step in the markup. The state words end in a colon, so `who` follows the colon directly. A test that matches a step's text should match a part of it.
 
 **The chips:**
 
 | Part | Element | Holds |
 |---|---|---|
-| List | `<ol aria-label title>` | The step chips, then the count chip. `title` holds the whole chain as text. |
-| Step chip | `<li class="chip chip--<tone>" data-state>` | A 12 px icon, an `<svg role="img" aria-label>` named with the state word, then `who`. A `current` step carries `aria-current="step"`. |
-| Count chip | `<li class="chip chip--neutral">` | Message `uiChainStepper.more` with the number of steps that are not shown. Rendered only when some are not shown. |
+| List | `<ol aria-label>` | The step chips, then the count chip. No raw `title=` attribute is used. |
+| Step chip | `<li data-state>` wrapping DS `<Chip>` | A 12 px `aria-hidden` Lucide glyph (`Check`, `CircleDot`, `Circle`, `X`), a visually hidden state word, then `who`. A `current` step carries `aria-current="step"`. |
+| Count chip | `<li>` wrapping DS `<Chip tone="neutral">` | Message `uiChainStepper.more` with the hidden step count, plus an accessible `.sr-only` summary of the hidden steps. Rendered only when some steps are hidden. |
 
 The chips do not render `meta`, `note` or `deadline`.
 
@@ -286,6 +283,7 @@ A view can limit the width the chips get. The approvals list wraps them in an el
 | `steps` | yes | `ChainStep[]` |  |  |
 | `label` | no | `string` |  |  |
 | `max` | no | `number` | `3` |  |
+| `orientation` | no | `"horizontal" \| "vertical"` | `"vertical"` | Layout axis of the step list when `variant` is not `"chips"`. Defaults to `"vertical"`. |
 | `variant` | no | `"chips"` |  |  |
 
 <!-- /ds:props -->
@@ -300,25 +298,29 @@ class, which reads no token.
 
 | Token | Read by |
 | --- | --- |
-| `--border` | `border` |
+| `--border` | `border`, `border-block-start`, `border-inline-start` |
 | `--danger-bd` | `border-color` |
 | `--danger-bg` | `background` |
 | `--danger-tx` | `color` |
 | `--fw-medium` | `font-weight` |
+| `--fw-semibold` | `font-weight` |
 | `--ink` | `color` |
-| `--ok-bd` | `border-color` |
+| `--ok-bd` | `border-block-start-color`, `border-color`, `border-inline-start-color` |
 | `--ok-bg` | `background` |
 | `--ok-tx` | `color` |
 | `--on-primary` | `color` |
 | `--primary` | `background`, `border-color` |
 | `--radius` | `border-radius` |
 | `--radius-lg` | `border-radius` |
-| `--space-1` | `gap`, `margin-inline-end`, `padding` |
-| `--space-1-5` | `padding` |
-| `--space-2` | `gap` |
+| `--space-1` | `bottom`, `gap`, `inset-inline-end`, `padding`, `top` |
+| `--space-1-5` | `inset-inline-start`, `padding` |
+| `--space-2` | `gap`, `width` |
 | `--space-3` | `gap` |
-| `--space-5` | `height`, `width` |
+| `--space-4` | `padding-inline-end` |
+| `--space-5` | `grid-template-columns`, `height`, `inset-inline-start`, `top`, `width` |
+| `--space-6` | `min-width` |
 | `--steel` | `color` |
+| `--surface` | `background` |
 | `--surface-selected` | `background` |
 | `--text-sm` | `font-size` |
 | `--text-xs` | `font-size` |

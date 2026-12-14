@@ -11,7 +11,7 @@ document.documentElement.dataset.experience = "console";
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const root = createRootRoute();
 const app = createRoute({ getParentRoute: () => root, id: "app" });
-const attendance = createRoute({ getParentRoute: () => app, path: "/attendance", validateSearch: (s: Record<string, unknown>) => s, component: () => <DayConsoleView baseline={() => null} /> });
+const attendance = createRoute({ getParentRoute: () => app, path: "/attendance", validateSearch: (s: Record<string, unknown>) => s, component: () => <DayConsoleView /> });
 const router = createRouter({
   routeTree: root.addChildren([app.addChildren([attendance])]),
   history: createMemoryHistory({ initialEntries: ["/attendance?tab=day&date=2026-11-16"] }),

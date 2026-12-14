@@ -3,14 +3,13 @@
     "apps/web/src/features/access-log/ui/access-log-inspector.tsx#AccessLogInspector": 25,
     "apps/web/src/features/access-log/ui/access-log-review-composer.tsx#AccessLogReviewComposer": 15,
     "apps/web/src/features/access-log/ui/access-log-review-sheet.tsx#AccessLogReviewSheet": 17,
-    "apps/web/src/features/access/ui/access-review-detail-sheet.tsx#AccessReviewDetailSheet": 4,
     "apps/web/src/features/access/ui/access-review-inspector.tsx#AccessReviewConsole": 21,
     "apps/web/src/features/account/ui/privacy-intake-inspector.tsx#PrivacyIntakeInspector": 5,
     "apps/web/src/features/account/ui/privacy-intake-queue.tsx#PrivacyIntakeQueue": 24,
     "apps/web/src/features/account/ui/privacy-intake-workbench.tsx#PrivacyIntakeWorkbench": 32,
     "apps/web/src/features/account/ui/privacy-objection-composer.tsx#PrivacyObjectionComposer": 17,
     "apps/web/src/features/account/ui/privacy-off-app-composer.tsx#PrivacyOffAppComposer": 21,
-    "apps/web/src/features/attendance/ui/attendance-page.tsx#ImportPage": 45,
+    "apps/web/src/features/attendance/ui/attendance-page.tsx#ImportPage": 42,
     "apps/web/src/features/attendance/ui/close-console-actions.tsx#CloseConsoleActions": 20,
     "apps/web/src/features/attendance/ui/close-console-sheets.tsx#CloseConfirmSheet": 19,
     "apps/web/src/features/attendance/ui/issues-console-sheets.tsx#RaiseExceptionSheet": 15,
@@ -33,14 +32,6 @@
       "EMPTY": 0,
       "LEGAL": 0,
       "RECEIPT": 4,
-      "EXPLANATION": 0
-    },
-    "apps/web/src/features/access/ui/access-review-detail-sheet.tsx#AccessReviewDetailSheet": {
-      "FACT": 4,
-      "REFUSAL": 0,
-      "EMPTY": 0,
-      "LEGAL": 0,
-      "RECEIPT": 0,
       "EXPLANATION": 0
     },
     "apps/web/src/features/access/ui/access-review-inspector.tsx#AccessReviewConsole": {

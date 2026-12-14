@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use crate::{context::principal_from_headers, error::RestError, state::IdentityRestState};
+use crate::{context::resolve_request_principal, error::RestError, state::IdentityRestState};
 use axum::{
     Json,
-    extract::State,
+    extract::{Extension, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
 };
 use console_identity_adapter_postgres::IdempotentCreate;
 use console_identity_application::EmployeeView;
+use console_platform_authz::Principal;
 
 pub(crate) async fn list(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let items = state
         .store
         .employee_views(principal.user_id)
@@ -24,10 +26,11 @@ pub(crate) async fn list(
 
 pub(crate) async fn create(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<EmployeeView>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     if headers.get("Idempotency-Key").and_then(|v| v.to_str().ok())
         != Some(body.id.to_string().as_str())
     {

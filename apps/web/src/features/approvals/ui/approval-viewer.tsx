@@ -14,7 +14,6 @@ import { ChainStepper } from "../../../ui/chain-stepper/chain-stepper";
 import { Chip } from "../../../ui/chip";
 import { ChangeRows } from "../../../ui/change-rows/change-rows";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { Page } from "../../../ui/page/page";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { DocumentDecision } from "../../../ui/patterns/document-decision";
 import {
@@ -78,7 +77,6 @@ export function ApprovalViewerPage() {
   const decision = useApprovalDecisionCommand(approvalId, text => setReceiptState({ id: approvalId, text }));
   const queueCtx = useApprovalQueueContext(approvalId);
   const d = q.data;
-  const recordTitle = q.isSuccess && !q.isPlaceholderData ? d?.title : undefined;
   const receipt = d && receiptState?.id === d.id ? receiptState.text : undefined;
   // The panel stays through the command and its receipt, and to say so when a later read withdraws the decision.
   const showDecision = useDecisionOffered(d);
@@ -93,13 +91,6 @@ export function ApprovalViewerPage() {
   return (
     <DocumentDecision
       q={q}
-      baseline={() => <Page floorplan="P-02" head={{
-        title: recordTitle ?? t("approvals.document.title"), band: true,
-        meta: d && <><Chip>{d.source.label}</Chip><Chip tone={d.status.tone}>{d.status.label}</Chip></>,
-        tools: d && <SourceViewerLink viewer={d.viewer} />,
-      }} q={q} layout="record" back={{ to: "/approvals", label: t("approvals.title") }}>
-        {document => <ApprovalDocumentView document={document} />}
-      </Page>}
       head={{
         title: t("approvals.console.title"),
         titleId: "approval-viewer-title",

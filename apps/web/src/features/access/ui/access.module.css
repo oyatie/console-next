@@ -1,4 +1,4 @@
-/* access screens (roles-ux mockups M1–M6). Every value is a token. */
+/* Access screen utilities. Every value is a token. */
 .lede { margin: 0; color: var(--steel); font-size: var(--text-sm); }
 .strong { font-weight: var(--fw-medium); }
 .titleRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
@@ -9,11 +9,6 @@
 .steps b { display: block; margin-bottom: var(--space-1); }
 .how { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--steel); }
 
-.editor { display: grid; grid-template-columns: minmax(0, 1fr) var(--queue-w); gap: var(--space-4); align-items: start; }
-@media (max-width: 1100px) {
-  .editor { grid-template-columns: minmax(0, 1fr); }
-  .editor[data-access-split] { align-content: start; --access-split-inline: 0; --access-split-block: 1px solid var(--border-strong); }
-}
 .stack { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .pad { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); }
@@ -21,9 +16,10 @@
 
 .help { display: block; font-weight: var(--fw-body); font-size: var(--text-xs); color: var(--steel); }
 
-.preview { position: sticky; top: 0; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-.preview h2, .preview h3 { margin: 0; font-size: var(--text-body); }
-.preview ul { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); }
+.preview { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.preview h2, .preview h3, .previewBody h3 { margin: 0; font-size: var(--text-body); }
+.preview ul, .previewBody ul { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); }
+.previewBody { display: flex; flex-direction: column; gap: var(--space-3); }
 .say { margin: 0; padding: var(--space-3); border-radius: var(--radius); background: var(--canvas); border: 1px solid var(--border); font-size: var(--text-sm); }
 
 /* A grant line (M4): role, scope, end chips, remove, in one row; stacked one under another in a side card (M5). */
@@ -75,12 +71,19 @@
 .personCell { display: inline-flex; align-items: baseline; gap: var(--space-2); min-width: 0; max-width: 100%; }
 .personCell > a { min-width: 0; flex: 0 1 auto; }
 .personCell > a:nth-child(2) { flex: none; white-space: nowrap; }
-:where([data-experience]:not([data-experience="baseline"])) .personCell bdi[title] { flex-direction: row; align-items: baseline; gap: var(--space-2); min-width: 0; max-width: 100%; }
-:where([data-experience]:not([data-experience="baseline"])) .personCell bdi[title] > bdi:first-child { flex: 0 0 auto; max-width: 60%; }
-:where([data-experience]:not([data-experience="baseline"])) .personCell bdi[title] > bdi:nth-child(2) { flex: 0 1 auto; min-width: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.personCell bdi[title] { flex-direction: row; align-items: baseline; gap: var(--space-2); min-width: 0; max-width: 100%; }
+.personCell bdi[title] > bdi:first-child { flex: 0 0 auto; max-width: 60%; }
+.personCell bdi[title] > bdi:nth-child(2) { flex: 0 1 auto; min-width: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 @container list-table (max-width: 480px) {
   .desktopOnly { display: none; }
   .phoneOnly { display: inline; }
   .plainLink { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; line-height: var(--space-5); }
 }
 .findField { flex: 1 1 calc(var(--space-6) * 8.5); width: calc(var(--space-6) * 8.5); max-width: 100%; }
+
+.gridWrap { display: flex; flex-direction: column; min-width: 0; }
+.gridGroupBtn { width: 100%; justify-content: flex-start; gap: var(--space-2); }
+.gridGroupBtn > strong { flex: 1; text-align: start; }
+.gridGroupCount { flex: none; }
+.analyzerFields { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.analyzerRolesBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }

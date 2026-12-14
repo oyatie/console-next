@@ -255,7 +255,7 @@ fn markup_bypasses_return_the_catalogued_refusal_without_panicking() {
     ] {
         let error = read_workbook(book, &default_caps().unwrap()).unwrap_err();
         assert_eq!(error.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(error.code, console_hr_domain::import::guard::codes::CORRUPT);
+        assert_eq!(error.code, console_platform_excel::guard::codes::CORRUPT);
     }
 }
 
@@ -312,4 +312,14 @@ fn the_library_refuses_invalid_coordinates_even_without_preflight() {
 #[test]
 fn explicit_utf8_relationships_preserve_the_selected_sheet() {
     assert_valid_dimension_corpus(include_bytes!("fixtures/dimension-encoding-utf8.xlsx"));
+}
+
+#[test]
+fn text_arrives_composed_whatever_form_the_workbook_wrote() {
+    // A name saved decomposed (as macOS file names and some exports write it) reads as the
+    // composed name a person typed: the same person is found, never a namesake beside them.
+    let decomposed = "\u{1100}\u{1175}\u{11AF} \u{1103}\u{1169}\u{11BC}";
+    let book = xlsx(&[("Roster", &[(0, 0, "name"), (1, 0, decomposed)])]);
+    let sheets = read_workbook(&book, &default_caps().unwrap()).unwrap();
+    assert_eq!(sheets[0].rows[1].text(0), "\u{AE38} \u{B3D9}");
 }

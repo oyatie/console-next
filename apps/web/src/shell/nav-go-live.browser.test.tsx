@@ -61,7 +61,7 @@ test("go-live updates the rail with its answer despite a 1.5 s profile read, the
     expect(new URL(page.url()).pathname).toBe("/setup/go-live");
     expect(moduleReads).toBe(2);
     const firstHomePaint = page.evaluate(() => new Promise<string[]>(resolve => {
-      const frame = () => location.pathname === "/" ? resolve(Array.from(document.querySelectorAll("#rail a"), a => a.textContent!.trim())) : requestAnimationFrame(frame);
+      const frame = () => location.pathname === "/" ? resolve(Array.from(document.querySelectorAll("header nav a"), a => a.textContent!.trim())) : requestAnimationFrame(frame);
       requestAnimationFrame(frame);
     }));
     const modulesAnswered = page.waitForResponse("**/api/v1/onboarding/modules");
@@ -70,6 +70,7 @@ test("go-live updates the rail with its answer despite a 1.5 s profile read, the
     await element.poll(() => accessReads).toBe(1);
     await page.setViewportSize({ width: 390, height: 900 });
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await element(page.locator("[data-pinned-bar]").first()).toBeVisible();
     await element(page.getByRole("button", { name: t("setup.golive.start"), exact: true })).toBeDisabled();
     await element(page.getByRole("button", { name: t("setup.golive.start"), exact: true })).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

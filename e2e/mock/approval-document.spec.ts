@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { expectAccessible, fits } from "../a11y";
-import { experienceState, seededDateStyle } from "../experience";
+import { seededDateStyle } from "../experience";
 import { recordShifts } from "../stability";
 import { screens } from "../states/registry";
 import { mockScreen } from "./screen";
@@ -54,20 +54,10 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
   });
 }
 
-// Classic titles the page with the document; Console titles it with the module and gives the document an h2, as the
-// approval board draws it.
-for (const width of [1440, 390]) test(`Classic titles the approval page with the document at ${width}px`, { tag: "@baseline" }, async ({ page }) => {
+// Console titles the approval page with the module and gives the document an h2.
+for (const width of [1440, 390]) test(`Console titles the approval page with the module and the document as its h2 at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await openDocument(page);
-  await expect(page.getByRole("heading", { level: 1, name: TITLE, exact: true })).toBeVisible();
-});
-
-test.describe("console look", () => {
-  test.use({ storageState: experienceState("console") });
-  for (const width of [1440, 390]) test(`Console titles the approval page with the module and the document as its h2 at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openDocument(page);
-    await expect(page.getByRole("heading", { level: 1, name: t("approvals.console.title"), exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: TITLE, exact: true })).toBeVisible();
-  });
+  await expect(page.getByRole("heading", { level: 1, name: t("approvals.console.title"), exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: TITLE, exact: true })).toBeVisible();
 });

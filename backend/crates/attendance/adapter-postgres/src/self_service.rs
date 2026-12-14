@@ -9,17 +9,14 @@ use console_attendance_application::{
     OwnAttendanceExceptionRead, OwnExceptionResolutionRead, OwnWeek52Read, ReadOwnWeek52,
     SelfAttendanceScope,
 };
-use console_attendance_domain::{ExceptionKind, ResolutionAction, StrictDurationEvent};
+use console_attendance_domain::{ExceptionKind, ResolutionAction};
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_conn;
 use sqlx::{Postgres, Row, Transaction};
 use time::Duration;
 use uuid::Uuid;
 
-use crate::{
-    AttendanceStoreError, PgAttendanceStore, strict_duration_event_kind, week52_boundary,
-    week52_hours,
-};
+use crate::{AttendanceStoreError, PgAttendanceStore, week52_boundary, week52_hours};
 
 const LIST_OWN_EXCEPTIONS_SQL: &str = "\
     SELECT e.employee_id,e.id,e.code,e.kind,e.status,e.work_date,e.occurred_at,e.detail,e.evidence,e.created_at,\
@@ -107,24 +104,14 @@ impl PgAttendanceStore {
                     return Ok(None);
                 };
                 let limits = crate::week52::load_limits(tx.as_mut(), org, week_start).await?;
-                let rows = sqlx::query(
-                    "SELECT id,employee_id,kind,occurred_at FROM employee_attendance_records \
-                     WHERE employee_id=$1 ORDER BY occurred_at,id",
+                let events = crate::week52::window::load_week52_events(
+                    tx,
+                    org,
+                    &[employee_id],
+                    week_start_at,
+                    week_end_at,
                 )
-                .bind(employee_id)
-                .fetch_all(tx.as_mut())
                 .await?;
-                let events = rows
-                    .iter()
-                    .map(|row| {
-                        Ok(StrictDurationEvent {
-                            id: row.try_get("id")?,
-                            employee_id: row.try_get("employee_id")?,
-                            kind: strict_duration_event_kind(&row.try_get::<String, _>("kind")?),
-                            occurred_at: row.try_get("occurred_at")?,
-                        })
-                    })
-                    .collect::<Result<Vec<_>, AttendanceStoreError>>()?;
                 let hours = week52_hours(&events, week_start_at, week_end_at)?;
                 let acknowledged_at = sqlx::query_scalar(
                     "SELECT acknowledged_at FROM attendance_week52_acknowledgements \

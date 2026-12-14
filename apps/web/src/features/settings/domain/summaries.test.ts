@@ -22,9 +22,9 @@ test("every displayed policy key has Korean and English copy; unknown keys are n
     ...entry(), key: "display.experience", kind: { type: "code", allowed: ["baseline", "console", "warm-clear"] },
     default: "baseline", value: "baseline", looser_when: "neutral",
   };
-  expect(settingValue(styleEntry, "baseline", t)).toBe(ko["account.experience.baseline"]);
+  expect(settingValue(styleEntry, "baseline", t)).toBe(ko["settingsHub.code.baseline"]);
   expect(settingValue(styleEntry, "console", t)).toBe(ko["account.experience.console"]);
-  expect(settingValue(styleEntry, "warm-clear", t)).toBe(ko["account.experience.warmClear"]);
+  expect(settingValue(styleEntry, "warm-clear", t)).toBe(ko["settingsHub.code.warm-clear"]);
   expect(settingLabel("approval.policy.unlabelled", t)).toBe(t("settingsHub.unknown"));
 });
 

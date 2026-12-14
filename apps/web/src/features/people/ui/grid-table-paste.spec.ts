@@ -143,6 +143,16 @@ for (const [width, locale] of [[1440, "en"], [390, "ko"]] as const) {
   });
 }
 
+test("GridPage keeps a recorded value under a blank pasted cell and writes the cell below it", async ({ page }) => {
+  await mount(page, true, "page");
+  const [blank, below] = [page.locator("#grid-0-2"), page.locator("#grid-1-2")];
+  const before = await blank.innerText();
+  expect(before).not.toBe("");
+  await pasteClipboard(blank, { "text/plain": "\nLine lead" });
+  await expect(below).toContainText("Line lead");
+  await expect(blank).toHaveText(before);
+});
+
 test("HTML still wins when its same-cell break adds information", async ({ page }) => {
   await mount(page, true);
   await pasteClipboard(page.locator("#grid-0-1"), { "text/html": "<table><tr><td>two<br style='mso-data-placement:same-cell'>lines</td><td>=SUM(A1:A2)</td></tr></table>", "text/plain": "two lines\t=SUM(A1:A2)" });

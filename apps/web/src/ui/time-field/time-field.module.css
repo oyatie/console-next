@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* ui/time-field: accessible 24-hour HH:MM input. Tokens only. */
+.input {
+  width: 100%;
+  min-width: calc(var(--space-6) * 3);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-label);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger-solid);
+}
+
+.input:disabled {
+  background: var(--muted);
+  color: var(--steel);
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  .input {
+    border: 1px solid ButtonBorder;
+    background: Canvas;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value */
+    color: CanvasText;
+  }
+
+  .input:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .input:disabled {
+    border: 1px solid GrayText;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value */
+    color: GrayText;
+  }
+}

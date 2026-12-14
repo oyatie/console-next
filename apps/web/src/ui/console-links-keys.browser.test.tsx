@@ -20,7 +20,7 @@ beforeAll(async () => {
       await loadCatalog('ko');
       document.documentElement.dataset.experience = 'console';
       document.documentElement.dataset.theme = 'light';
-      const access = h('div', { 'data-access-page': '' }, h('table', null, h('tbody', null, h('tr', null,
+      const access = h('div', null, h('table', null, h('tbody', null, h('tr', null,
         h('td', null, h('a', { href: '#person', id: 'access-link' }, 'Person')),
         h('td', null, h('a', { href: '#role', id: 'access-name', className: accessCss.plainLink }, 'Role'))))));
       createRoot(document.getElementById('root')).render(h('main', null,

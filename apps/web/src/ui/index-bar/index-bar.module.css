@@ -143,3 +143,24 @@
     margin-inline-end: auto;
   }
 }
+
+@media (forced-colors: active) {
+  .bar {
+    border-block-end: 1px solid CanvasText;
+  }
+
+  .letter[aria-pressed="true"] {
+    border: 2px solid Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .letter:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .letter:disabled {
+    opacity: 1;
+    border: 1px solid GrayText;
+  }
+}

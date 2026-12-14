@@ -9,12 +9,12 @@ function page(tagName = "H2") {
   let queue: FrameRequestCallback[] = [];
   let changed: (() => void) | undefined;
   let observed: MutationObserverInit | undefined;
-  const state = { held: false, modalInert: false, focused: "", dialog: false, inMain: false, keyboard: false, sourceManaged: false, targetManaged: undefined as boolean | undefined, managedCalls: 0 };
+  const state = { held: false, modalInert: false, focused: "", scrolled: false, dialog: false, inMain: false, keyboard: false, sourceManaged: false, targetManaged: undefined as boolean | undefined, managedCalls: 0 };
   const input = new EventTarget();
   const heading = {
     id: "history", tagName, textContent: "People",
     closest: (selector: string) => state.held || state.modalInert && selector.includes("[inert]") ? {} : null,
-    focus: () => (state.focused = "heading"),
+    focus: (options?: FocusOptions) => { state.focused = "heading"; state.scrolled = !options?.preventScroll; },
     toggleAttribute: (_: string, force: boolean) => { state.managedCalls++; state.targetManaged = force; },
   };
   vi.stubGlobal("document", {
@@ -135,6 +135,8 @@ test("with no dialog the landmark gets focus on the second frame", () => {
   expect(state.focused).toBe("");
   frame();
   expect(state.focused).toBe("heading");
+  // A command's landmark is brought into view with its focus.
+  expect(state.scrolled).toBe(true);
 });
 
 test("a dialog that unmounts late does not win: its focus restore runs first, the landmark last", () => {
@@ -247,6 +249,8 @@ test("a held route heading waits for reveal before taking focus", () => {
   mutate("data-phase-pending");
   frame(); frame(); frame();
   expect(state.focused).toBe("heading");
+  // Frames after the reveal, the reader may have scrolled: the heading takes focus where it is.
+  expect(state.scrolled).toBe(false);
   cleanup?.();
 });
 

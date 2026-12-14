@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../reference/authz/api";
 import { loadCatalog, t } from "@console/i18n";
@@ -19,12 +19,21 @@ vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => fixture.search, useNavigate: () => vi.fn() }),
   Link: ({ to, search, children, ...props }: { to: string; search?: Record<string, string>; children: ReactNode }) => <span data-to={to} data-search={search && new URLSearchParams(search).toString()} {...props}>{children}</span>,
 }));
-vi.mock("../reference/authz/ui/access-gate", () => ({ AccessGate: ({ children }: { children: ReactNode }) => children }));
+vi.mock("../reference/authz/ui/access-gate", async original => ({
+  ...await original<typeof import("../reference/authz/ui/access-gate")>(),
+  AccessGate: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("../reference/org/ui/use-structure", () => ({ useStructure: () => ({ q: query(), units: { data: { items: [], draftableIds: [] }, isSuccess: true, refetch: vi.fn() }, places: fixture.data ? placesOf(fixture.data) : new Map(), setup: fixture.data?.phase !== "OPERATING", tenant: "검증 회사" }) }));
 vi.mock("../lib/react/command", () => ({ useCommand: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock("../features/org/ui/use-govern", () => ({ useGovern: () => ({ g: { date: "", reason: "" }, missing: [], routed: false }), useGovernSubmit: () => ({ mutate: vi.fn(), isPending: false }) }));
 
-beforeAll(() => loadCatalog("ko"));
+beforeAll(async () => {
+  await loadCatalog("ko");
+  for (const Page of [BulkMovePage, PastePage, ImportPage]) {
+    const stream = await renderToReadableStream(<Page />);
+    await stream.allReady;
+  }
+});
 beforeEach(() => { fixture.data = undefined; fixture.error = null; fixture.search = {}; });
 
 for (const [name, Page] of [["move", BulkMovePage], ["paste", PastePage], ["import", ImportPage]] as const) {

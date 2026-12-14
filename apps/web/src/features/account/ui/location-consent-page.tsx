@@ -6,13 +6,10 @@ import { fmtDateTime } from "@console/i18n/format";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { FormPattern } from "../../../ui/patterns/form";
 import { FormSection } from "../../../ui/patterns/form-section";
 import {
@@ -122,21 +119,6 @@ export function LocationConsentPage() {
       sections={current ? renderBody(current) : null}
       actions={renderActions(current)}
       onSubmit={() => {}}
-      baseline={() => (
-        <main className="page" data-floorplan="P-04">
-          <PageHead title={t("account.location.title")} />
-          <QueryState q={statusQ} layout="form">
-            {(data) => (
-              <Card>
-                <div className="form">
-                  {renderBody(data)}
-                  <div className="form__actions">{renderActions(data)}</div>
-                </div>
-              </Card>
-            )}
-          </QueryState>
-        </main>
-      )}
     />
   );
 }

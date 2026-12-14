@@ -26,7 +26,7 @@ const ResolveExceptionSheet = lazy(() => chunk(import("./issues-console-sheets")
 
 const route = getRouteApi("/app/attendance");
 
-export function IssuesConsoleView({ baseline }: { baseline: () => React.ReactNode }) {
+export function IssuesConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const month = search.month ?? (search.date ?? todayKst()).slice(0, 7);
@@ -206,7 +206,6 @@ export function IssuesConsoleView({ baseline }: { baseline: () => React.ReactNod
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

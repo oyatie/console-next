@@ -14,7 +14,7 @@ import { routeList } from "../../../../e2e/helpers/route-list";
 
 const router = createRouter({ routeTree });
 const appRoutes = Object.values(router.routesById).filter((route: AnyRoute) => route.id.startsWith("/app/"));
-const signedIn = (path: string) => ["/", "/inbox", "/leave", "/payslips", "/me/attendance", "/me/desk", "/me/dispatch-offers", "/approvals", "/approvals/new", "/account", "/account/location", "/account/privacy", "/requests", "/people/requests"].includes(path) || path.includes("$");
+const signedIn = (path: string) => ["/", "/inbox", "/leave", "/payslips", "/me/attendance", "/me/desk", "/approvals", "/approvals/new", "/account", "/account/location", "/account/privacy", "/requests", "/people/requests"].includes(path) || path.includes("$");
 
 function assertAccess(route: { fullPath: string; options: { staticData?: StaticDataRouteOption } }, exceptions: Record<string, { lane: string; reason: string }>) {
   const access = route.options.staticData?.access;
@@ -61,6 +61,28 @@ test("the E2E route walk equals the router's static paths", () => {
   expect(router.routesByPath).toHaveProperty("/access/review");
   expect(router.routesByPath).toHaveProperty("/audit");
   expect(router.routesByPath).toHaveProperty("/audit/access-log");
+});
+
+test("modules outside the product scope are absent from the router tree", () => {
+  for (const path of [
+    "/support",
+    "/work-orders",
+    "/inspections",
+    "/equipment",
+    "/sales/listings",
+    "/consulting",
+    "/evaluation",
+    "/compliance",
+    "/polls",
+    "/reports/kpi",
+    "/notices",
+    "/settings/mail",
+    "/calendar",
+    "/me/dispatch-offers",
+    "/me/evaluations",
+  ]) {
+    expect(router.routesByPath, path).not.toHaveProperty(path);
+  }
 });
 
 test("exception growth is refused against dev's upstream when local dev has no registry", () => {

@@ -1,24 +1,27 @@
 use crate::access_log;
 use crate::authz::directory_read_scope;
-use crate::context::principal_from_headers;
+use crate::context::{principal_from_headers, resolve_request_principal};
 use crate::directory::dto::DirectoryListRequest;
 use crate::directory::dto::DirectoryPage;
 use crate::directory::dto::VisibleDirectoryPerson;
 use crate::error::RestError;
 use crate::state::IdentityRestState;
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::Query;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use console_identity_application::DirectoryListQuery;
+use console_platform_authz::Principal;
 
 pub(crate) async fn list_directory_people(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(request): Query<DirectoryListRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let scope = directory_read_scope(&principal)?;
     let page = state
         .store

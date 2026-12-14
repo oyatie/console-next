@@ -252,6 +252,26 @@ test("on a phone My profile stays reachable while the menu loads, in the last of
   expect(await hitIn(held.x + held.width / 2, held.y + held.height / 2, 'nav a[href="/account"]')).toBe(true);
 }, 30_000);
 
+test("on a phone the self-service bar waits for the release toggles, since a released entry can make the menu a desk one", async () => {
+  const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
+  // The served destinations are the last read the menu sends besides the toggles; once it answers only they hold it.
+  const served = page.waitForResponse("**/api/v1/me/authz");
+  const opened = openPhoneShell("LINKED", { released: ["notification-center"], held: { path: "/api/v1/release-toggles", asked: asked.resolve, done: done.promise } });
+  opened.catch(() => {});
+  const nav = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
+  try {
+    await Promise.all([asked.promise, served]);
+    // The bar's code loads after the reads, so wait for the bar itself: it draws all its places at once.
+    await element(nav.locator('a[href="/account"]')).toBeVisible();
+    await frames(page);
+    // Without the notification center this employee's menu holds no desk link, so a bar decided now is self-service.
+    await element(nav.locator('a[href="/leave"]')).toHaveCount(0);
+  } finally { done.resolve(); }
+  await opened;
+  await element(nav.locator('a[href="/notifications"]')).toBeVisible();
+  await element(nav.locator('a[href="/leave"]')).toHaveCount(0);
+});
+
 test("on a phone a failed menu read leaves My profile in the place it held while the menu loaded", async () => {
   // The support read failing leaves the menu unread, as a failed access read does, when no earlier menu was kept.
   // A blank page, before any test here opened the shell, has no storage to clear.

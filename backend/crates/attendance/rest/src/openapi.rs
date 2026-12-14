@@ -37,6 +37,13 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/attendance/batches/import",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__attendance__batches__import.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/batches/{batch_id}/undo",
         operations: &[Operation {
             method: "post",
@@ -746,6 +753,22 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "RaiseAttendanceExceptionRequest",
         body: include_str!("../openapi/schemas/RaiseAttendanceExceptionRequest.yaml"),
+    },
+    NamedYaml {
+        name: "AttendancePlannedVsActual",
+        body: include_str!("../openapi/schemas/AttendancePlannedVsActual.yaml"),
+    },
+    NamedYaml {
+        name: "AttendancePunchBatchImportReceipt",
+        body: include_str!("../openapi/schemas/AttendancePunchBatchImportReceipt.yaml"),
+    },
+    NamedYaml {
+        name: "AttendancePunchBatchImportRequest",
+        body: include_str!("../openapi/schemas/AttendancePunchBatchImportRequest.yaml"),
+    },
+    NamedYaml {
+        name: "AttendancePunchImportRowError",
+        body: include_str!("../openapi/schemas/AttendancePunchImportRowError.yaml"),
     },
     NamedYaml {
         name: "ResolveAttendanceExceptionRequest",

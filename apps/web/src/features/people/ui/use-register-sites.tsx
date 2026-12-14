@@ -8,10 +8,10 @@ import { entityName } from "../../../reference/entity/domain/names";
 const WORKERS = ["ACTIVE", "ON_LEAVE"] as const;
 
 /** Every workplace by its company, and how many people each register holds: workers (active and on leave) and the exited. */
-export function useSites() {
+export function useSites(asOf?: string) {
   const entities = useQuery(entitiesRef).data?.items ?? [];
-  const workers = useQuery(workplaceCountsQuery(undefined, [...WORKERS])).data?.workplace;
-  const exited = useQuery(workplaceCountsQuery(undefined, ["EXITED"])).data?.workplace;
+  const workers = useQuery(workplaceCountsQuery(undefined, [...WORKERS], asOf)).data?.workplace;
+  const exited = useQuery(workplaceCountsQuery(undefined, ["EXITED"], asOf)).data?.workplace;
   const n = (rows: typeof workers, id: string) => (rows ? (rows.find((x) => x.value === id)?.count ?? 0) : undefined);
   return entities.map((e) => ({
     id: e.id,

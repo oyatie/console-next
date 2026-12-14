@@ -22,7 +22,9 @@ export function classifyWrite(result: WriteResult, control: WriteResult, selfSer
     && ![401, 403].includes(control.http_status);
   let status: "pass" | "fail" | "unknown" = "unknown", fault: string | null = null;
   if (selfServiceReason) {
-    if (http === 403) fault = `remove self-service exception (${result.code})`;
+    // A module the tenant is not enrolled in refuses both principals alike; backend tests own that admission.
+    const moduleOff = result.code === "module_disabled" && control.code === "module_disabled";
+    if (http === 403 && !moduleOff) fault = `remove self-service exception (${result.code})`;
   } else if (http === 401) {
     fault = "unauthenticated probe";
   } else if (http >= 200 && http < 300) {

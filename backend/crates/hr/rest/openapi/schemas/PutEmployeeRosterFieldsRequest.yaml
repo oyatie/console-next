@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+- values
+properties:
+  values:
+    type: array
+    items:
+      $ref: '#/components/schemas/PutEmployeeRosterFieldValue'

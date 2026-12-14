@@ -3,6 +3,9 @@ import { expect, test } from "@playwright/test";
 import { COMPANY, importPeople } from "../people-directory.fixture";
 import { tenantWithExecutive } from "../setup-flows";
 
+// A trace snapshots the page on its main thread at every step, which these timed paints would pay for.
+test.use({ trace: "off" });
+
 test("served directory paints its first rows within 2 seconds of the navigation response", { tag: ["@hr", "@performance"] }, async ({ browser }, info) => {
   test.skip(process.env.E2E_SERVED !== "1", "Performance tier requires the served CONSOLE_WEB_DIST build");
   test.setTimeout(600_000);

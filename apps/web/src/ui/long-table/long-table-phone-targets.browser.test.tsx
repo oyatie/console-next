@@ -56,9 +56,8 @@ type Table = "Cards" | "Compact";
  * The box a pointer can hit for each control of row A, as far as its cell shows it (a checkbox is hit through its
  * label), the header's and the row's heights, and how many of the row's cells clip what they hold.
  */
-async function targets(table: Table, style: string, width: number, layout: "cards" | "rows") {
+async function targets(table: Table, width: number, layout: "cards" | "rows") {
   const { page } = mounted;
-  await page.evaluate(s => { document.documentElement.dataset.experience = s; }, style);
   await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
   const grid = page.getByRole("grid", { name: table, exact: true });
   await expect.poll(() => grid.getAttribute("data-layout")).toBe(layout);
@@ -98,28 +97,28 @@ const DESK = { select: 24, selectAll: 24, link: 24, ghost: 24, action: 24 };
 const HEAD = { Cards: 40, Compact: 36 };
 
 test.each(["cards", "rows"] as const)("virtual row scroll bounds cover the cells in the %s layout", async layout => {
-  const { row, scrollTargetHeight } = await targets("Cards", "baseline", layout === "cards" ? 390 : 1440, layout);
+  const { row, scrollTargetHeight } = await targets("Cards", layout === "cards" ? 390 : 1440, layout);
   expect(scrollTargetHeight).toBeGreaterThanOrEqual(row);
 });
 
-test("in Console a phone card row keeps 44px touch targets for its checkbox, buttons and name link, as cards and as rows", async () => {
+test("a phone card row keeps 44px touch targets for its checkbox, buttons and name link, as cards and as rows", async () => {
   for (const [width, layout] of [[390, "cards"], [700, "rows"]] as const) {
-    const { boxes, clipped } = await targets("Cards", "console", width, layout);
+    const { boxes, clipped } = await targets("Cards", width, layout);
     expect(short(boxes), `${width}px`).toEqual([]);
     expect(clipped, `${width}px`).toBe(0);
   }
 }, 30_000);
 
-test("in Console a phone compact row keeps 44px touch targets for its checkbox and buttons within its 2-line height", async () => {
-  const { boxes, row, clipped } = await targets("Compact", "console", 390, "cards");
+test("a phone compact row keeps 44px touch targets for its checkbox and buttons within its 2-line height", async () => {
+  const { boxes, row, clipped } = await targets("Compact", 390, "cards");
   expect(short(boxes, ["link"])).toEqual([]);
   expect(row).toBeLessThanOrEqual(68);
   expect(clipped).toBe(0);
 }, 30_000);
 
-test("in Console a phone compact row keeps its fact line under the name, and a 1-line row keeps the name level with its actions", async () => {
+test("a phone compact row keeps its fact line under the name, and a 1-line row keeps the name level with its actions", async () => {
   const { page } = mounted;
-  await targets("Compact", "console", 390, "cards");
+  await targets("Compact", 390, "cards");
   const place = (table: string) => page.getByRole("grid", { name: table, exact: true }).evaluate(el => {
     const row = el.querySelector('[data-row-id="A"]')!;
     const rect = (selector: string) => {
@@ -138,9 +137,9 @@ test("in Console a phone compact row keeps its fact line under the name, and a 1
 }, 30_000);
 
 // The rows sit under the header, so a header that grows after its first frame moves every row and its controls.
-test("in Console a phone table draws its header at the select-all checkbox's height from its first frame", async () => {
+test("a phone table draws its header at the select-all checkbox's height from its first frame", async () => {
   const { page } = mounted;
-  await targets("Compact", "console", 390, "cards");
+  await targets("Compact", 390, "cards");
   const drawn = await page.evaluate(() => new Promise<number[]>(resolve => {
     const seen: number[] = [];
     const start = performance.now();
@@ -159,26 +158,17 @@ test("in Console a phone table draws its header at the select-all checkbox's hei
   expect(drawn).toEqual([45]);
 }, 30_000);
 
-test("in Console a phone compact-density row clips none of its controls", async () => {
-  const { clipped } = await targets("Compact", "console", 700, "rows");
+test("a phone compact-density row clips none of its controls", async () => {
+  const { clipped } = await targets("Compact", 700, "rows");
   expect(clipped).toBe(0);
 }, 30_000);
 
-test("in Console at the desk the row controls stay 24px tall and the checkbox 24px square", async () => {
+test("at the desk the row controls stay 24px tall and the checkbox 24px square", async () => {
   for (const table of ["Cards", "Compact"] as const) {
-    const { boxes, head } = await targets(table, "console", 1440, "rows");
+    const { boxes, head } = await targets(table, 1440, "rows");
     expect(heights(boxes), table).toEqual(DESK);
     expect(boxes.select.width, table).toBe(24);
     expect(head, table).toBe(HEAD[table]);
-  }
-}, 30_000);
-
-test("in Classic the row controls keep their sizes on a phone and at the desk", async () => {
-  for (const table of ["Cards", "Compact"] as const) for (const [width, layout] of [[390, "cards"], [1440, "rows"]] as const) {
-    const { boxes, head } = await targets(table, "baseline", width, layout);
-    expect(heights(boxes), `${table} ${width}px`).toEqual(DESK);
-    expect(boxes.select.width, `${table} ${width}px`).toBe(24);
-    expect(head, `${table} ${width}px`).toBe(HEAD[table]);
   }
 }, 30_000);
 

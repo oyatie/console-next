@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -24,7 +24,6 @@ import { Segmented } from "../../../ui/button/segmented";
 import { isDate } from "../../../ui/date/days";
 import { NO_SELECTION, type Selection } from "../../../ui/long-table/selection";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { SearchField } from "../../../ui/search/search-field";
 import { TabNav } from "../../../ui/tabs/tabs";
 import { tabClass } from "../../../ui/tabs/tab-class";
@@ -59,15 +58,7 @@ export function StatutorySections({ tab, site, date }: { tab: "insurance" | "reg
   );
 }
 
-export function StatutoryConsole({ baseline }: { baseline: () => ReactNode }) {
-  return (
-    <ExperienceSwitch baseline={baseline}>
-      {() => <StatutoryConsoleContent baseline={baseline} />}
-    </ExperienceSwitch>
-  );
-}
-
-function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
+export function StatutoryConsole() {
   const search = useSearch({ from: "/app/statutory" });
   const navigate = useNavigate({ from: "/statutory" });
   const tab = search.tab ?? "insurance";
@@ -205,7 +196,6 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
 
   return (
     <ListRecord
-      baseline={baseline}
       q={mainQuery}
       tabs={
         <div className={s.tabStrip}>

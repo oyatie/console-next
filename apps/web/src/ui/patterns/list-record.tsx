@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isValidElement, useContext } from "react";
-import { useActiveExperienceId } from "../../experience/dom";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView } from "../../lib/react/query-view";
 import { PageReadGate } from "../../reference/authz/ui/access-gate";
 import { Band } from "../band/band";
 import { Button } from "../button/button";
-import { FlexibleColumns } from "../flexible-columns/flexible-columns";
 import { PageHead } from "../page-head/page-head";
 import { PageHeadActions } from "../page-head/page-head-actions";
 import { PageHeadingLevel, PageScope } from "../page/page-scope";
@@ -26,7 +24,7 @@ function toSidePane(pane: ListRecordPane | false | "" | null | undefined): SideP
   };
 }
 
-/** Baseline keeps the roster's band, zero head-to-filter gap and existing record columns; Console uses `PaneGrid` with optional `stats`, `rail`, and `indexBar`. */
+/** Console ListRecord (`P-01`) uses `PaneGrid` with optional `stats`, `rail`, and `indexBar`. */
 export function ListRecord({
   q,
   head,
@@ -42,20 +40,14 @@ export function ListRecord({
   foot,
   overlays,
   statusSegments,
-  baseline,
   failedActions,
   facts: _facts,
   ...columns
 }: ListRecordProps) {
-  const experience = useActiveExperienceId();
-  const useBaseline = experience === "baseline";
-  const useBaselineFallback = Boolean(baseline && useBaseline);
-  useScreenStatusBar(useBaseline ? null : statusSegments);
+  useScreenStatusBar(statusSegments);
 
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
-
-  if (useBaselineFallback && baseline) return <>{baseline()}</>;
 
   const primary = head.primary && (isValidElement(head.primary)
     ? head.primary
@@ -64,31 +56,6 @@ export function ListRecord({
   const secondary = scope.embedded || level === 2;
   const Root = scope.landmark || secondary ? "div" : "main";
   const panes = columns;
-
-  if (useBaseline) {
-    return <PageScope value={{ landmark: true, embedded: true }}>
-      <Root className={`${s.frame}${secondary ? "" : ` ${s.standalone}`}`} data-pattern="list-record" data-floorplan="P-01" data-detail={Boolean(panes.record && q.data) || undefined}>
-        {tabs}
-        <PageReadGate q={q} head={available => available || !secondary ? <Band className={s.head}>
-          <PageHeadingLevel value={secondary ? 2 : 1}><PageHead title={head.title} titleId={head.titleId}
-            meta={available ? head.meta : undefined} asOf={available ? head.asOf : undefined}
-            primary={available && primary}
-            actions={available && <>{head.actions}{head.commands && <PageHeadActions {...head.commands} />}</>}
-            tabs={available && shown(views) ? views : undefined}
-          /></PageHeadingLevel>
-        </Band> : null}>
-          {shown(find) || shown(tools) ? <div className={s.controls}>{find}{tools}</div> : null}
-          {filters}
-          {overlays}
-          <PageHeadingLevel value={2}><QueryState q={q} layout="list" failedActions={failedActions}>{() => <>
-            {notes}
-            <FlexibleColumns {...panes} />
-            {foot}
-          </>}</QueryState></PageHeadingLevel>
-        </PageReadGate>
-      </Root>
-    </PageScope>;
-  }
 
   const hasFilters = shown(views) || shown(filters) || shown(find);
   const view = queryView(q);

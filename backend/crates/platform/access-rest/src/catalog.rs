@@ -2,16 +2,21 @@
 //! role editors and grant sheets. Any signed-in account may read it.
 
 use axum::Json;
-use axum::extract::Extension;
+use axum::extract::{Extension, State};
 use console_platform_authz::Principal;
 use console_platform_authz::access::{Domain, Level, NodeKind, action_group, tagged};
 use serde_json::{Value, json};
 
-pub(crate) async fn get_catalog(Extension(_principal): Extension<Principal>) -> Json<Value> {
-    Json(catalog())
+use crate::AccessRestState;
+
+pub(crate) async fn get_catalog(
+    State(state): State<AccessRestState>,
+    Extension(_principal): Extension<Principal>,
+) -> Json<Value> {
+    Json(catalog(state.service.held_domains()))
 }
 
-pub(crate) fn catalog() -> Value {
+pub(crate) fn catalog(held: &[Domain]) -> Value {
     let domains: Vec<Value> =
         Domain::ALL
             .into_iter()
@@ -26,7 +31,7 @@ pub(crate) fn catalog() -> Value {
                 ));
                 json!({
                     "domain": domain,
-                    "grantable": domain.grantable(),
+                    "grantable": domain.grantable() && !held.contains(&domain),
                     "levels": domain.offered(),
                     "operations": operations,
                 })
@@ -59,7 +64,7 @@ pub(crate) fn catalog() -> Value {
 mod tests {
     #[test]
     fn payroll_sensitive_and_evaluation_are_offered_without_unused_levels() {
-        let c = super::catalog();
+        let c = super::catalog(&[]);
         for (domain, operations) in [
             (
                 "pay",
@@ -98,7 +103,7 @@ mod tests {
 
     #[test]
     fn a_todo_request_line_offers_only_asking() {
-        let c = super::catalog();
+        let c = super::catalog(&[]);
         let row = c["domains"]
             .as_array()
             .unwrap()
@@ -115,7 +120,7 @@ mod tests {
 
     #[test]
     fn the_catalog_lists_every_domain_and_marks_every_scope_kind_enforceable() {
-        let c = super::catalog();
+        let c = super::catalog(&[]);
         assert_eq!(
             c["domains"].as_array().unwrap().len(),
             super::Domain::ALL.len()
@@ -150,6 +155,12 @@ mod tests {
             dept["enforceable"], true,
             "AX-5: a 부서 subtree is enforced"
         );
-        assert_eq!(c["domains"][8]["grantable"], false, "discipline");
+        let discipline = c["domains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|domain| domain["domain"] == super::Domain::Discipline.as_str())
+            .unwrap();
+        assert_eq!(discipline["grantable"], false, "discipline");
     }
 }

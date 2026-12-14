@@ -62,7 +62,7 @@ function Effectuate({ d, title, refetch, onNote }: { d: Detail; title: string; r
       <Composer open={open} title={t("orgChange.effectuate", { title })} onClose={() => setOpen(false)}
         error={effectuate.error} pending={effectuate.isPending} tone={danger ? "danger" : "primary"} action={{ kind: "orgChange", mode: "apply" }}
         consequence={consequence("effectuate-confirm")}
-        notice={refusalOf(effectuate.error, d.effectiveDate) === "frozen" ? <Frozen d={d} error={effectuate.error} /> : <CommandError error={effectuate.error} />}
+        notice={refusalOf(effectuate.error) === "frozen" ? <Frozen d={d} error={effectuate.error} /> : <CommandError error={effectuate.error} />}
         onSubmit={() => effectuate.mutate(undefined)}
       >{null}</Composer>
     </>
@@ -96,7 +96,7 @@ function Archive({ d, s, title, n, refetch, onNote }: { d: Detail; s: Extract<Ap
     unitId && children > 0 && t("orgChange.archive.children", { name, count: children }),
     openBranches > 0 && t("orgChange.archive.branches", { name, count: openBranches }),
   ].filter((r): r is string => Boolean(r));
-  const refusal = refusalOf(archive.error, d.effectiveDate);
+  const refusal = refusalOf(archive.error);
   return (
     <>
       {s.open.length > 0 && <p>{t("orgChange.settling.left", { count: s.open.length })}</p>}

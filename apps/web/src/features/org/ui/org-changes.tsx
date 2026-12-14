@@ -14,7 +14,6 @@ import { daysBetween } from "../../../ui/date/days";
 import { EmptyState } from "../../../ui/empty-state";
 import { Pager } from "../../../ui/pager";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { Table } from "../../../ui/table";
 import { CHANGES_PAGE, changesViewQuery, myChangesQuery, type ChangeView } from "../api";
 import { awaitingRedraft, changeTitle } from "../present";
@@ -76,21 +75,21 @@ export function OrgChanges({ history }: { history?: { chip: ReactNode; body: Rea
       actions={<Link to="/org" search={{}} className={buttonClass("primary")}>{t("orgChange.list.empty.action")}</Link>}
     />
   );
-  const renderTable = (d: NonNullable<typeof list.data>, compact: boolean) => (
+  const renderTable = (d: NonNullable<typeof list.data>) => (
     <Table
       label={t("orgChange.list.title")}
       rows={[...lead, ...d.items]}
       rowId={(c) => c.id}
-      mobileLayout={compact ? "compact" : undefined}
+      mobileLayout="compact"
       columns={[
         // Each change opens from its number: a real link, reachable by Tab like any other.
-        { header: t("orgChange.list.col.code"), cell: (c) => <Link to="/org/changes/$id" params={{ id: c.id }} className={`code ${css.nowrap}`}>{c.code}</Link>, fit: true, card: compact ? "action" : "title" },
-        { header: t("orgChange.list.col.change"), cell: (c) => changeTitle(c, n), card: compact ? "fact" : "title" },
+        { header: t("orgChange.list.col.code"), cell: (c) => <Link to="/org/changes/$id" params={{ id: c.id }} className={`code ${css.nowrap}`}>{c.code}</Link>, fit: true, card: "action" },
+        { header: t("orgChange.list.col.change"), cell: (c) => changeTitle(c, n), card: "fact" },
         { header: t("orgChange.list.col.status"), cell: (c) => { const s = labeled(ORG_CHANGE_STATUS, c.status); return <Chip tone={s.tone}>{s.label}</Chip>; }, fit: true, card: "status" },
         {
           header: t("orgChange.list.col.effective"),
           fit: true,
-          card: compact ? "title" : undefined,
+          card: "title",
           cell: (c) => {
             const days = daysBetween(today, c.effectiveDate);
             const ahead = days > 0 && (c.status === "DRAFT" || c.status === "PRECHECKED" || c.status === "IN_APPROVAL" || c.status === "APPROVED");
@@ -102,44 +101,20 @@ export function OrgChanges({ history }: { history?: { chip: ReactNode; body: Rea
       ]}
     />
   );
-  const baselineView = () => (
+  return showingHistory ? (
     <>
-      {rangeFilter && <div className="toolbar">{rangeFilter}</div>}
+      {rangeFilter}
       {viewsBar}
-      {countsNotice}
-      {showingHistory ? history?.body : <section className="card">
-        <QueryState
-          q={list} layout="list"
-          empty={(d) => d.items.length || lead.length ? null : renderEmpty()}
-        >
-          {(d) => (
-            <>
-              {renderTable(d, false)}
-              <Pager offset={offset} limit={CHANGES_PAGE} total={d.total} onPage={setOffset} />
-            </>
-          )}
-        </QueryState>
-      </section>}
+      {history?.body}
     </>
-  );
-  return (
-    <ExperienceSwitch baseline={baselineView}>
-      {() => showingHistory ? (
-        <>
-          {rangeFilter}
-          {viewsBar}
-          {history?.body}
-        </>
-      ) : (
-        <ListRecord
-          q={list}
-          head={{ title: t("orgChange.list.title"), asOf: rangeFilter }}
-          filters={viewsBar}
-          notes={countsNotice}
-          list={list.data ? (list.data.items.length || lead.length ? renderTable(list.data, true) : renderEmpty()) : null}
-          foot={list.data ? <Pager offset={offset} limit={CHANGES_PAGE} total={list.data.total} onPage={setOffset} /> : undefined}
-        />
-      )}
-    </ExperienceSwitch>
+  ) : (
+    <ListRecord
+      q={list}
+      head={{ title: t("orgChange.list.title"), asOf: rangeFilter }}
+      filters={viewsBar}
+      notes={countsNotice}
+      list={list.data ? (list.data.items.length || lead.length ? renderTable(list.data) : renderEmpty()) : null}
+      foot={list.data ? <Pager offset={offset} limit={CHANGES_PAGE} total={list.data.total} onPage={setOffset} /> : undefined}
+    />
   );
 }

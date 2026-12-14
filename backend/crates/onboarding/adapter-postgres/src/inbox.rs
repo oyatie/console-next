@@ -67,6 +67,10 @@ pub(crate) async fn read_checklist(
     .await?;
     let mut result = checklist(&facts);
     viewer::apply_permissions(subject, slice, &mut result)?;
+    let step_owners = owners::load_step_owners(tx, actor.org).await?;
+    for step in &mut result.steps {
+        step.owner = step_owners.get(step.key).cloned();
+    }
     let at: Option<time::OffsetDateTime> =
         sqlx::query_scalar("SELECT go_live_at FROM tenant_phase WHERE org_id = $1")
             .bind(actor.org.as_uuid())

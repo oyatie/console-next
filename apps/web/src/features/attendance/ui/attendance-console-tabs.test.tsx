@@ -19,7 +19,6 @@ import { ScheduleConsoleView } from "./schedule-console-view";
 
 const state = vi.hoisted(() => ({
   search: { date: "2026-11-16", month: "2026-11", person: "e1" } as Record<string, unknown>,
-  experience: "console" as "baseline" | "console",
   refuseDay: false,
 }));
 
@@ -30,20 +29,6 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </span>
   ),
-}));
-
-vi.mock("../../../ui/patterns/pattern-shell", async original => {
-  const actual = await original<typeof import("../../../ui/patterns/pattern-shell")>();
-  return {
-    ...actual,
-    ExperienceSwitch: ({ baseline, children }: { baseline: () => ReactNode; children: () => ReactNode }) => (
-      <>{state.experience === "baseline" ? baseline() : children()}</>
-    ),
-  };
-});
-
-vi.mock("../../../experience/dom", () => ({
-  useActiveExperienceId: () => state.experience,
 }));
 
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
@@ -226,7 +211,6 @@ vi.mock("@tanstack/react-query", async original => {
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   state.search = { date: "2026-11-16", month: "2026-11", person: "e1" };
-  state.experience = "console";
   state.refuseDay = false;
 });
 
@@ -236,7 +220,7 @@ function render(node: ReactNode) {
 }
 
 test("overtime console renders week52 rows without contrary approved-overtime legend", () => {
-  const html = render(<OvertimeConsoleView baseline={() => <div data-base />} />);
+  const html = render(<OvertimeConsoleView />);
   expect(html).toContain("Hajun Yun");
   expect(html).toContain(t("attendance.overtime.line"));
   expect(html).toContain(t("attendance.overtime.WARN"));
@@ -244,29 +228,22 @@ test("overtime console renders week52 rows without contrary approved-overtime le
 });
 
 test("issues, close, day, schedule console views and person card render without crashing", () => {
-  expect(render(<IssuesConsoleView baseline={() => <div />} />)).toContain("Hajun Yun");
-  expect(render(<CloseConsoleView baseline={() => <div />} />)).toContain(t("attendance.tab.close"));
-  expect(render(<DayConsoleView baseline={() => <div />} />)).toContain("Prod Team 1");
-  expect(render(<ScheduleConsoleView baseline={() => <div />} />)).toContain(t("attendance.view.calendar"));
-  expect(render(<PersonCard id="e1" month="2026-11" head={null} />)).toContain("Hajun Yun");
-});
-
-test("person card falls back cleanly to baseline when baseline experience is active", () => {
-  state.experience = "baseline";
-  const html = render(<PersonCard id="e1" month="2026-11" head={null} />);
-  expect(html).toContain("Hajun Yun");
-  expect(html).toContain(t("attendanceRecords.card.daysTitle"));
+  expect(render(<IssuesConsoleView />)).toContain("Hajun Yun");
+  expect(render(<CloseConsoleView />)).toContain(t("attendance.tab.close"));
+  expect(render(<DayConsoleView />)).toContain("Prod Team 1");
+  expect(render(<ScheduleConsoleView />)).toContain(t("attendance.view.calendar"));
+  expect(render(<PersonCard id="e1" month="2026-11" />)).toContain("Hajun Yun");
 });
 
 const tree = { date: "2026-11-16", people_total: 12, people_unscheduled: 0, holidays_loaded: true, nodes: [{ id: "wp-1", kind: "WORKPLACE", name: "Plant", people: 12, unscheduled: 0 }] } as never;
 const jump = (key: Parameters<typeof t>[0]) => `>${t(key)}</button>`;
 
-// A style never drops behaviour: Classic's steppers carry the jump back to the current period.
+// A style never drops behaviour: steppers carry the jump back to the current period.
 test.each([
-  ["issues", () => <IssuesConsoleView baseline={() => null} />, "attendance.period.thisMonth"],
-  ["close", () => <CloseConsoleView baseline={() => null} />, "attendance.period.thisMonth"],
-  ["day", () => <DayConsoleView baseline={() => null} />, "uiDate.today"],
-  ["overtime", () => <OvertimeConsoleView baseline={() => null} />, "attendance.period.thisWeek"],
+  ["issues", () => <IssuesConsoleView />, "attendance.period.thisMonth"],
+  ["close", () => <CloseConsoleView />, "attendance.period.thisMonth"],
+  ["day", () => <DayConsoleView />, "uiDate.today"],
+  ["overtime", () => <OvertimeConsoleView />, "attendance.period.thisWeek"],
   ["calendar", () => <CalendarView consoleMode tree={tree} search={{ month: "2026-11" }} onScope={vi.fn()} onMonth={vi.fn()} onAssign={vi.fn()} onCancel={vi.fn()} onAddPattern={vi.fn()} />, "attendance.period.thisMonth"],
   ["company holidays", () => <HolidaysView consoleMode tree={tree} onDone={vi.fn()} />, "attendance.period.thisYear"],
   ["public holidays", () => <PublicHolidaysView consoleMode />, "attendance.period.thisYear"],
@@ -275,7 +252,7 @@ test.each([
 });
 
 test("the Console month close grid opens a scope from its row, with no actions column or row button", () => {
-  const html = render(<CloseConsoleView baseline={() => null} />);
+  const html = render(<CloseConsoleView />);
   expect(html).toContain("wp-1");
   expect(html).not.toContain(t("settingsHub.reasons.actionsCol"));
   const grid = html.slice(html.indexOf('role="grid"'));
@@ -286,22 +263,22 @@ test("the Console month close grid opens a scope from its row, with no actions c
 
 test("a refused Console day board names the server's refusal inside its disclosure", () => {
   state.refuseDay = true;
-  const html = render(<DayConsoleView baseline={() => null} />);
+  const html = render(<DayConsoleView />);
   expect(html).toContain(t("common.denied.title.plain"));
   expect(html).toContain(refusalText("forbidden")!);
 });
 
 test("the Console person card says when the month has no record history", () => {
-  expect(render(<PersonCard id="e1" month="2026-11" head={null} />)).toContain(t("attendanceRecords.day.noHistory"));
+  expect(render(<PersonCard id="e1" month="2026-11" />)).toContain(t("attendanceRecords.day.noHistory"));
 });
 
 test.each([
-  ["issues", () => <IssuesConsoleView baseline={() => null} />],
-  ["close", () => <CloseConsoleView baseline={() => null} />],
-  ["day", () => <DayConsoleView baseline={() => null} />],
-  ["overtime", () => <OvertimeConsoleView baseline={() => null} />],
-  ["schedule", () => <ScheduleConsoleView baseline={() => null} />],
-] as const)("the Console %s head keeps the tenant phase line Classic draws beside the title", (_, view) => {
+  ["issues", () => <IssuesConsoleView />],
+  ["close", () => <CloseConsoleView />],
+  ["day", () => <DayConsoleView />],
+  ["overtime", () => <OvertimeConsoleView />],
+  ["schedule", () => <ScheduleConsoleView />],
+] as const)("the Console %s head keeps the tenant phase line beside the title", (_, view) => {
   expect(render(view())).toContain(t("attendance.phase.operating"));
 });
 

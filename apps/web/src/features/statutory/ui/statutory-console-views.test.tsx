@@ -26,7 +26,7 @@ beforeAll(() => loadCatalog("ko"));
 // The pending view keeps its count's room while the filings read is pending (on arrival, a linked filing included), so the
 // filters beside it never slide when the count lands.
 test("the pending view holds its count slot until the filings answer", () => {
-  const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><StatutoryConsole baseline={() => null} /></QueryClientProvider>);
+  const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><StatutoryConsole /></QueryClientProvider>);
   const views = [...html.matchAll(/<button[^>]*aria-pressed[^>]*>(.*?)<\/button>/g)].map(([, inner]) => inner!);
   expect(views).toHaveLength(2);
   expect(views[0]).toContain('class="btn__count"');
@@ -39,7 +39,7 @@ test("a linked filing's pane is open in the first render its read answers", asyn
   search.filing = task.filing_obligation_id;
   const client = new QueryClient();
   await client.fetchQuery({ ...filingsQuery({ filing_id: task.filing_obligation_id, search: "" }), queryFn: async () => ({ items: [task], pending: 1 }) });
-  const html = renderToStaticMarkup(<QueryClientProvider client={client}><StatutoryConsole baseline={() => null} /></QueryClientProvider>);
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><StatutoryConsole /></QueryClientProvider>);
   delete search.filing;
   expect(html).toContain("data-record");
 });
@@ -50,7 +50,7 @@ test("a linked filing under legal review opens no pane", async () => {
   search.filing = task.filing_obligation_id;
   const client = new QueryClient();
   await client.fetchQuery({ ...filingsQuery({ filing_id: task.filing_obligation_id, search: "" }), queryFn: async () => ({ items: [task], pending: 1 }) });
-  const html = renderToStaticMarkup(<QueryClientProvider client={client}><StatutoryConsole baseline={() => null} /></QueryClientProvider>);
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><StatutoryConsole /></QueryClientProvider>);
   delete search.filing;
   expect(html).not.toContain("data-record");
 });

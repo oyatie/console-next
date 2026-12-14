@@ -83,8 +83,8 @@ for (const [from, stored, system, theme] of starts) test(`sign-in is ${theme} fr
   release();
   await expect(page.getByRole("heading", { name: t("auth.login.title"), exact: true })).toBeVisible();
   await expect(html).toHaveAttribute("data-theme", theme);
-  // An unknown experience never applies: the shipped default does (no attribute draws Classic, as the stylesheets do).
-  expect(await html.getAttribute("data-experience") ?? "baseline").toBe(resolveExperience().id);
+  // An unknown experience never applies: the shipped default ("console") does.
+  expect(await html.getAttribute("data-experience")).toBe(resolveExperience().id);
   expect(await writes()).toEqual([theme]);
   expect(fixture.unexpected).toEqual([]);
 });
@@ -107,13 +107,11 @@ for (const from of ["a stored theme", "the system"] as const) test(`the shell ke
   expect(fixture.unexpected).toEqual([]);
 });
 
-// Pin the role values so the browser proves both boot registration and entry CSS delivery.
-const experiences = [
-  ["warm-clear", "#f6f1e9", "#1d1914", "#17694f", "#82d6b4"],
-  ["console", "#e9edf1", "#101820", "#0b6672", "#6fd3df"],
-] as const;
+// Pin the Console role values so the browser proves both boot registration and entry CSS delivery.
+const experience = "console" as const;
+const [light, dark, primaryLight, primaryDark] = ["#e9edf1", "#101820", "#0b6672", "#6fd3df"] as const;
 
-for (const [experience, light, dark, primaryLight, primaryDark] of experiences) for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light", "dark"] as const) {
   for (const width of [390, 360]) test(`${experience} ${theme} phone toolbar fits a four-digit task count at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(values => {
@@ -124,18 +122,12 @@ for (const [experience, light, dark, primaryLight, primaryDark] of experiences) 
     const queue = { ...inbox(1), counts: { turn: { total: 9999, total_is_exact: true } } };
     await mockRoute(page, "get", "/api/v1/me/action-inbox", { status: 200, json: queue });
     await page.goto("/people");
-    if (experience === "console") {
-      const phoneNav = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
-      await expect(phoneNav.locator('data[value="9999"]')).toHaveText(fmtNumber(9999), { timeout: 20_000 });
-      await expect(page.getByRole("banner")).toBeVisible();
-      const bannerControls = await page.getByRole("banner").locator("button, a, select").evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => ({ name: el.getAttribute("aria-label") || el.textContent, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
-      const navControls = await phoneNav.locator("button, a, select").evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => ({ name: el.getAttribute("aria-label") || el.textContent, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
-      expect([...bannerControls, ...navControls].filter(control => control.left < 0 || control.right > width)).toEqual([]);
-    } else {
-      await expect(page.locator("header [data-count]")).toHaveText("9999", { timeout: 20_000 });
-      const controls = await page.getByRole("banner").locator("button, a, select").evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => ({ name: el.getAttribute("aria-label") || el.textContent, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
-      expect(controls.filter(control => control.left < 0 || control.right > width)).toEqual([]);
-    }
+    const phoneNav = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
+    await expect(phoneNav.locator('data[value="9999"]')).toHaveText(fmtNumber(9999), { timeout: 20_000 });
+    await expect(page.getByRole("banner")).toBeVisible();
+    const bannerControls = await page.getByRole("banner").locator("button, a, select").evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => ({ name: el.getAttribute("aria-label") || el.textContent, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
+    const navControls = await phoneNav.locator("button, a, select").evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => ({ name: el.getAttribute("aria-label") || el.textContent, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
+    expect([...bannerControls, ...navControls].filter(control => control.left < 0 || control.right > width)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(fixture.unexpected).toEqual([]);
   });
@@ -180,33 +172,27 @@ for (const [experience, light, dark, primaryLight, primaryDark] of experiences) 
       expect(tokens).toEqual(theme === "light" ? [light, primaryLight] : [dark, primaryDark]);
       await expectRenderedFloors(page, floorOf(experience, width === 390 ? "phone" : "desk"));
       const banner = await page.getByRole("banner").boundingBox();
-      if (experience === "console") {
-        const accountBtn = page.getByRole("banner").getByRole("button", { name: user.display_name, exact: true });
-        await expect(accountBtn).toBeVisible();
-        const accountBox = await accountBtn.boundingBox();
-        expect(accountBox!.y).toBeGreaterThanOrEqual(banner!.y);
-        expect(accountBox!.y + accountBox!.height).toBeLessThanOrEqual(banner!.y + banner!.height);
-        await accountBtn.click();
-        const accountMenu = page.getByRole("group", { name: t("shell.account"), exact: true });
-        await expect(accountMenu).toBeVisible();
-        await expect(accountMenu.getByRole("combobox", { name: t("shell.locale"), exact: true })).toBeVisible();
-        for (const key of [theme === "dark" ? "shell.theme.toLight" : "shell.theme.toDark", "shell.logout"] as const) {
-          await expect(accountMenu.getByRole("button", { name: t(key), exact: true })).toBeVisible();
-        }
-        await fits(page, `${experience}/${theme}/${screen.key}/${width} account menu`);
-        // The menu hangs from the trigger's end edge, so it overflows the start edge, which adds no page scroll.
-        const menuBox = (await accountMenu.boundingBox())!;
-        expect(menuBox.x, "account menu stays on screen").toBeGreaterThanOrEqual(0);
-        expect(menuBox.x + menuBox.width, "account menu stays on screen").toBeLessThanOrEqual(width);
-        // The open menu covers page targets for a moment, which axe would count as undersized; the page is scanned closed below.
-        await expectAxe(page, `${experience}/${theme}/${screen.key}/${width} account menu`, { include: 'header[data-surface="chrome"]' });
-        await page.keyboard.press("Escape");
-        await expect(accountMenu).toBeHidden();
-      } else {
-        const locale = await page.getByRole("combobox", { name: t("shell.locale"), exact: true }).boundingBox();
-        expect(locale!.y).toBeGreaterThanOrEqual(banner!.y);
-        expect(locale!.y + locale!.height).toBeLessThanOrEqual(banner!.y + banner!.height);
+      const accountBtn = page.getByRole("banner").getByRole("button", { name: user.display_name, exact: true });
+      await expect(accountBtn).toBeVisible();
+      const accountBox = await accountBtn.boundingBox();
+      expect(accountBox!.y).toBeGreaterThanOrEqual(banner!.y);
+      expect(accountBox!.y + accountBox!.height).toBeLessThanOrEqual(banner!.y + banner!.height);
+      await accountBtn.click();
+      const accountMenu = page.getByRole("group", { name: t("shell.account"), exact: true });
+      await expect(accountMenu).toBeVisible();
+      await expect(accountMenu.getByRole("combobox", { name: t("shell.locale"), exact: true })).toBeVisible();
+      for (const key of [theme === "dark" ? "shell.theme.toLight" : "shell.theme.toDark", "shell.logout"] as const) {
+        await expect(accountMenu.getByRole("button", { name: t(key), exact: true })).toBeVisible();
       }
+      await fits(page, `${experience}/${theme}/${screen.key}/${width} account menu`);
+      // The menu hangs from the trigger's end edge, so it overflows the start edge, which adds no page scroll.
+      const menuBox = (await accountMenu.boundingBox())!;
+      expect(menuBox.x, "account menu stays on screen").toBeGreaterThanOrEqual(0);
+      expect(menuBox.x + menuBox.width, "account menu stays on screen").toBeLessThanOrEqual(width);
+      // The open menu covers page targets for a moment, which axe would count as undersized; the page is scanned closed below.
+      await expectAxe(page, `${experience}/${theme}/${screen.key}/${width} account menu`, { include: 'header[data-surface="chrome"]' });
+      await page.keyboard.press("Escape");
+      await expect(accountMenu).toBeHidden();
       if (screen.key === "people") {
         const find = await main.getByRole("searchbox", { name: t("roster.find"), exact: true }).boundingBox();
         expect(find!.x).toBeGreaterThanOrEqual(0);

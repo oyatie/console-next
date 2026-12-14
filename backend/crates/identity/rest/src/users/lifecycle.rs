@@ -2,7 +2,7 @@
 //! (governance-22), nor is the caller's own account.
 
 use crate::authz::authorize_org_manage;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::policy::step_up::verify_step_up;
 use crate::state::IdentityRestState;
@@ -10,6 +10,7 @@ use crate::users::authz::account_scope;
 use crate::users::authz::refuse_ops_target;
 use crate::users::dto::DeactivateUserRequest;
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -19,16 +20,17 @@ use console_identity_application::ActivateUserCommand;
 use console_identity_application::DeactivateUserCommand;
 use console_kernel_core::TraceContext;
 use console_kernel_core::UserId;
-use console_platform_authz::Feature;
+use console_platform_authz::{Feature, Principal};
 use time::OffsetDateTime;
 
 pub(crate) async fn deactivate_user(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<uuid::Uuid>,
     body: Option<Json<DeactivateUserRequest>>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let target_id = UserId::from_uuid(id);
     authorize_org_manage(&principal, Feature::UserManage)?;
     // Target must be within the caller's scope (IDOR).
@@ -70,10 +72,11 @@ pub(crate) async fn deactivate_user(
 
 pub(crate) async fn activate_user(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let target_id = UserId::from_uuid(id);
     if target_id == principal.user_id {
         return Err(RestError::bad_request("cannot activate your own account"));

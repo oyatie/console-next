@@ -2530,7 +2530,7 @@ async fn statutory_push_enforces_the_section_61_windows_as_runtime_role(owner_po
     .expect("a duplicate round-1 push is idempotent");
     assert_eq!(r1_again.id, r1.id);
 
-    // A push for a DIFFERENT use period collides on the per-employee unique key.
+    // A push for a DIFFERENT use period collides on the retained legacy unique key.
     // It must fail closed, never silently return last period's row.
     let other_period = push(
         PromotionKind::Promotion,
@@ -2541,7 +2541,7 @@ async fn statutory_push_enforces_the_section_61_windows_as_runtime_role(owner_po
         date!(2027 - 12 - 31),
     )
     .await
-    .expect_err("a second 사용기간 cannot be recorded on the current unique key");
+    .expect_err("a second leave period collides while the legacy unique key is retained");
     assert_eq!(other_period.kind(), ErrorKind::Conflict);
 
     // --- Round 2: the worker's 10-day reply window, then the 2-months-before deadline ----

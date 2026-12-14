@@ -156,7 +156,7 @@ test("an unregistered record kind stays readable without a guessed destination",
   const markup = html();
   expect(markup).toContain("future work");
   expect(markup).not.toContain("javascript:");
-  expect(markup).not.toContain('href="/people/');
+  expect(markup.split("<tbody")[1] ?? "").not.toContain('href="/people/');
 });
 
 test("each filter shows its server count and an inexact lower bound without inventing an all count on filtered views", () => {

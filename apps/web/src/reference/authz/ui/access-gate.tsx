@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Suspense, useLayoutEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useMatches } from "@tanstack/react-router";
+import { rootRouteId, useMatches, useRouter } from "@tanstack/react-router";
+import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
 import type { ReadBack } from "../../../lib/react/denied";
@@ -29,12 +30,27 @@ export function AccessGate({ children, layout = "form", ...need }: AccessRequire
   return <EffectiveAccessGate {...need} layout={layout}>{children}</EffectiveAccessGate>;
 }
 
+/** An unreleased screen is no page at all: the router's own not-found page, as an unknown path shows; nothing without a router. */
+function RouterNotFound() {
+  const NotFoundPage = useRouter({ warn: false })?.options.defaultNotFoundComponent;
+  return NotFoundPage ? <NotFoundPage isNotFound routeId={rootRouteId} /> : null;
+}
+
 function ServedAccessGate({ children, layout, feature }: { children: ReactNode; layout: ReadLayout; feature: ServedCapability }) {
-  const enabled = authzApplies();
+  const togglesReady = useReleaseTogglesReady();
+  const integrityFindingsReleased = useReleaseToggle("integrity-findings");
+  const isIntegrity = feature === "served_integrity_findings" || feature === "served_integrity_triage";
+  const awaitingToggles = isIntegrity && !togglesReady;
+  const unreleased = isIntegrity && togglesReady && !integrityFindingsReleased;
+  const enabled = authzApplies() && (!isIntegrity || (togglesReady && integrityFindingsReleased));
   const access = useQuery({ ...authzQuery, enabled });
-  const denied = !enabled || (access.isSuccess && !canUseServed(feature, access.data.capabilities));
-  const q = denied ? { ...access, error: new ApiError(403, "access_denied", "", [], undefined, false) }
-    : access.isError ? { ...access, data: undefined } : access;
+  const denied = !awaitingToggles && !unreleased && (!enabled || (access.isSuccess && !canUseServed(feature, access.data.capabilities)));
+  if (unreleased) return <RouterNotFound />;
+  const q = awaitingToggles
+    ? { ...access, isPending: true, data: undefined, error: null }
+    : denied
+      ? { ...access, error: new ApiError(403, "access_denied", "", [], undefined, false) }
+      : access.isError ? { ...access, data: undefined } : access;
   return <QueryState q={q} layout={layout} need={{ servedCapability: feature }}>{() => children}</QueryState>;
 }
 

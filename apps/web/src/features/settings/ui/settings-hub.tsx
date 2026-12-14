@@ -7,14 +7,17 @@ import { chunk } from "../../../lib/chunk-guard";
 import { codeText } from "../../../lib/code-text";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { ChevronRight } from "lucide-react";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { BenefitCatalogLink } from "../../../reference/benefits/ui/benefit-catalog-link";
 import { settingsQuery } from "../../../reference/settings/api";
 import { canOpenOvertimeSettings, settingsViews, type SettingsView } from "../../../shell/settings-views";
+import { useSettingsHostedLinks, type SettingsHostedLink } from "../../../shell/use-settings-views";
 import { QueryState } from "../../../lib/react/query-state";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { Button } from "../../../ui/button/button-base";
-import { Page } from "../../../ui/page/page";
+import { buttonClass } from "../../../ui/button/button-class";
+import { Card } from "../../../ui/card/card";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import {
   formatEntryLabel,
@@ -28,6 +31,7 @@ import {
 import type { SummaryCopy } from "../domain/summaries";
 import { ApprovalSettingsCard, ModuleOperationsCard, SettingsCard } from "./settings-cards";
 import s from "./settings-hub.module.css";
+import { joinLate } from "../../../lib/query";
 
 const settingsCopy: SummaryCopy = (id, values) => (isMessageId(id) ? t(id, values) : t("settingsHub.unknown"));
 
@@ -37,11 +41,11 @@ const PolicyCategoryPanel = lazy(() => chunk(import("./policy-sections")).then(m
 const WorkplaceScopePanel = lazy(() => chunk(import("./policy-sections")).then(m => ({ default: m.WorkplaceScopePanel })));
 const ReasonCodesPanel = lazy(() => chunk(import("./policy-reasons-panel")).then(m => ({ default: m.ReasonCodesPanel })));
 const PolicySavedReceipt = lazy(() => chunk(import("./policy-reasons-panel")).then(m => ({ default: m.PolicySavedReceipt })));
-const RolloutPanel = lazy(() => chunk(import("./rollout-panel")).then(m => ({ default: m.RolloutPanel })));
 const SettingsSummaryStrip = lazy(() => chunk(import("./settings-summary-strip")).then(m => ({ default: m.SettingsSummaryStrip })));
 
 export function SettingsHub() {
   const access = useQuery(myAccessQuery);
+  const hosted = useSettingsHostedLinks();
   const router = useRouter();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { section?: string };
@@ -51,6 +55,7 @@ export function SettingsHub() {
   return (
     <SettingsHubView
       rows={rows}
+      hosted={hosted}
       showOvertime={canOpenOvertimeSettings(routes, access.data)}
       interactive
       section={section}
@@ -69,19 +74,21 @@ type EditState = { entry: SettingEntry; scopeEntityId: string | null; scopeLabel
 
 export function SettingsHubView({
   rows,
+  hosted = [],
   showOvertime = false,
   interactive = false,
   section = "overview",
   onSelectSection,
 }: {
   rows: readonly SettingsView[];
+  hosted?: readonly SettingsHostedLink[];
   showOvertime?: boolean;
   interactive?: boolean;
   section?: SettingSectionId;
   onSelectSection?: (section: SettingSectionId) => void;
 }) {
   const isDesktop = useIsDesktop();
-  const settings = useQuery({ ...settingsQuery, enabled: interactive && section !== "overview" });
+  const settings = useQuery({ ...settingsQuery, enabled: joinLate(interactive && section !== "overview") });
   const [inspecting, setInspecting] = useState<InspectState | null>(null);
   const [dismissedSection, setDismissedSection] = useState<SettingSectionId | null>(null);
   const [editing, setEditing] = useState<EditState | null>(null);
@@ -91,6 +98,9 @@ export function SettingsHubView({
     <>
       {showOvertime && <Link to="/settings/overtime" className={s.link}>{t("setup.step.overtime")}</Link>}
       {rows.map(row => <SettingsCard key={row.to} row={row} />)}
+      {hosted.map(item => (
+        <Card key={item.to} title={<Link to={item.to} className={s.link}>{t(item.label)}<ChevronRight size={16} aria-hidden /></Link>} />
+      ))}
       <ApprovalSettingsCard onManage={interactive && onSelectSection ? () => onSelectSection("approvals") : undefined} />
       {interactive && onSelectSection && <ModuleOperationsCard onManage={() => onSelectSection("operations")} />}
     </>
@@ -135,13 +145,6 @@ export function SettingsHubView({
       return (
         <Suspense fallback={null}>
           <ReasonCodesPanel />
-        </Suspense>
-      );
-    }
-    if (section === "rollout") {
-      return (
-        <Suspense fallback={null}>
-          <RolloutPanel />
         </Suspense>
       );
     }
@@ -196,6 +199,11 @@ export function SettingsHubView({
               >
                 {t(`settingsHub.section.${id}`)}
               </Button>
+            ))}
+            {hosted.map((item) => (
+              <Link key={item.to} to={item.to} className={buttonClass("ghost")}>
+                {t(item.label)}
+              </Link>
             ))}
           </nav>
         ) : undefined
@@ -258,18 +266,6 @@ export function SettingsHubView({
           </Suspense>
         ) : undefined
       }
-      baseline={() => (
-        <Page floorplan="P-05" head={{ title: t("shell.link.settings"), actions: interactive ? <BenefitCatalogLink /> : undefined }}>
-          {interactive && onSelectSection && (
-            <Button variant="ghost" onClick={() => selectSection(section === "rollout" ? "overview" : "rollout")}>
-              {t(section === "rollout" ? "settingsHub.section.overview" : "settingsHub.section.rollout")}
-            </Button>
-          )}
-          <section className={s.grid} aria-label={t("shell.settings.basics")}>
-            {section === "rollout" ? renderPanel() : cards}
-          </section>
-        </Page>
-      )}
     />
   );
 }

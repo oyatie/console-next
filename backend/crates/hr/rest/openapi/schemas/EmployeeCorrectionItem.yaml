@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- id
+- employee_id
+- field
+- before
+- after
+- reason_code
+- actor_id
+- review_required
+- recorded_at
+properties:
+  id:
+    $ref: '#/components/schemas/Uuid'
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  field:
+    type: string
+  before: {}
+  after: {}
+  reason_code:
+    type: string
+  note:
+    type: string
+  actor_id:
+    $ref: '#/components/schemas/Uuid'
+  actor_name:
+    type: string
+  change_request_id:
+    $ref: '#/components/schemas/Uuid'
+  review_required:
+    type: boolean
+  batch_id:
+    $ref: '#/components/schemas/Uuid'
+  import_run_id:
+    $ref: '#/components/schemas/Uuid'
+  recorded_at:
+    type: string
+    format: date-time

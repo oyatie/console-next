@@ -6,6 +6,12 @@ ARG RUNTIME_IMAGE
 FROM ${NODE_IMAGE} AS web
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.json tsconfig.base.json postcss.config.mjs ./
+COPY apps/ops/package.json ./apps/ops/package.json
+COPY apps/web/package.json ./apps/web/package.json
+COPY packages/api/package.json ./packages/api/package.json
+COPY packages/i18n/package.json ./packages/i18n/package.json
+COPY packages/tokens/package.json ./packages/tokens/package.json
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY packages ./packages
 COPY apps/web ./apps/web
 COPY apps/ops ./apps/ops
@@ -14,7 +20,6 @@ COPY third-party/public-suffix-list ./third-party/public-suffix-list
 COPY scripts/font-subsets.mjs ./scripts/font-subsets.mjs
 COPY deploy/ci/api-probe.mjs ./deploy/ci/api-probe.mjs
 COPY backend/openapi/openapi.yaml ./backend/openapi/openapi.yaml
-RUN npm ci --ignore-scripts --no-audit --no-fund
 RUN --network=none npm run build -w @console/web -w @console/ops
 ARG SOURCE_REVISION
 RUN --network=none node deploy/ci/api-probe.mjs backend/openapi/openapi.yaml "${SOURCE_REVISION}" > /src/api-probe.json
@@ -23,6 +28,7 @@ FROM ${RUST_IMAGE} AS backend
 WORKDIR /src/backend
 COPY backend ./
 COPY packages/i18n/src/catalogs/approval-sources.json /src/packages/i18n/src/catalogs/approval-sources.json
+COPY packages/i18n/src/catalogs/employee-import-form.json /src/packages/i18n/src/catalogs/employee-import-form.json
 COPY packages/i18n/src/catalogs/payroll-reference-labels.json /src/packages/i18n/src/catalogs/payroll-reference-labels.json
 COPY packages/i18n/src/catalogs/privacy-errors.ko.json /src/packages/i18n/src/catalogs/privacy-errors.ko.json
 COPY third-party/rust/vendor /src/third-party/rust/vendor

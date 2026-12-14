@@ -3,7 +3,6 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api";
 import { expectAxe, fits } from "../a11y";
-import { expectClassic } from "../experience";
 import { attendanceDayBoard, attendancePerson } from "../mock/attendance-board";
 import { id } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
@@ -26,11 +25,10 @@ for (const state of ["populated", "empty", "failed", "refused", "loading"] as co
 }
 
 const monthScreen = attendanceBoardScreens.find(screen => screen.key === "attendance-month")!;
-// The baseline legs run in the baseline project, which seeds Classic. Console's leg is desk-only, as no board draws this screen
-// at 390; the board draws the month grid at 1440 but not how it scrolls, so its values are the render's.
-const monthLegs = [["baseline", [[1440, "light"], [390, "dark"]]], ["warm-clear", [[1440, "light"], [390, "dark"]]], ["console", [[1440, "light"]]]] as const;
-for (const [experience, sizes] of monthLegs) for (const [label, path] of [["tab=month", monthScreen.path], ["no-tab", "/attendance?month=2026-10"]] as const) for (const [width, colorScheme] of sizes) test(`the ${experience} month board (${label}) is the only vertical scroller and keeps 400 rows reachable at ${width}px ${colorScheme}${experience === "baseline" ? " @baseline" : ""}`, async ({ page }, testInfo) => {
-  if (experience !== "baseline") await page.addInitScript(value => localStorage.setItem("console.experience", value), experience);
+// Console's month board is desk-only, as no board draws this screen at 390; the board draws the month grid at 1440.
+for (const [label, path] of [["tab=month", monthScreen.path], ["no-tab", "/attendance?month=2026-10"]] as const) test(`the console month board (${label}) is the only vertical scroller and keeps 400 rows reachable at 1440px light`, async ({ page }, testInfo) => {
+  const width = 1440;
+  const colorScheme = "light" as const;
   await page.emulateMedia({ colorScheme });
   await page.setViewportSize({ width, height: 640 });
   const fixture = await mockScreen(page, monthScreen, "populated");
@@ -43,7 +41,6 @@ for (const [experience, sizes] of monthLegs) for (const [label, path] of [["tab=
   }));
   await mockRoute(page, "get", "/api/v1/attendance/month", { status: 200, json: { month: "2026-10", people_total: count, rows } });
   await page.goto(path);
-  if (experience === "baseline") await expectClassic(page);
 
   const grid = page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
   await expect(grid).toBeVisible();

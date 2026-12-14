@@ -3,30 +3,28 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
-import { failure, id } from "../mock/fixtures";
+import { failure } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
 import { saeonAdminToken, saeonAdminUser, saeonApprovalDocument, saeonApprovalsPage, saeonUniverse } from "../mock/saeon";
 import { mockScreen } from "../mock/screen";
 import { faultAttempts } from "./fault-clock";
-import { screens } from "./registry";
+import type { ApprovalsState } from "./approvals";
+import { approvalsScreens } from "./registry";
 
 test.beforeAll(() => loadCatalog("ko"));
 
-const routes = [
-  { key: "approvals", path: "/approvals", read: "/api/v1/approvals" },
-  { key: "approval-viewer", path: `/approvals/${id(1)}`, read: "/api/v1/approvals/{id}" },
-] as const;
-
-for (const route of routes) {
-  for (const state of ["loading", "empty", "failed", "refused"] as const) {
+for (const route of approvalsScreens) {
+  for (const state of Object.keys(route.states) as ApprovalsState[]) {
     for (const width of [1440, 390]) {
       test(`Console ${route.key}: ${state} at ${width}px @ui-state`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on("pageerror", error => errors.push(error.message));
         await page.setViewportSize({ width, height: 900 });
         await page.addInitScript(expKey => {
           localStorage.setItem(expKey, "console");
         }, EXPERIENCE_KEY);
 
-        const fixture = await mockScreen(page, screens[0], state === "failed" ? "failed" : "empty");
+        const fixture = await mockScreen(page, route, state === "failed" ? "failed" : "empty");
         await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: saeonAdminToken() });
         await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: saeonAdminUser() });
         await mockRoute(page, "get", "/api/v1/reason-codes", { status: 200, json: { domain: "org_change_reject", items: [] } });
@@ -38,7 +36,7 @@ for (const route of routes) {
         let attempts = 0;
 
         await mockRoute(page, "get", "/api/v1/approvals", async () => {
-          attempts++;
+          if (route.key === "approvals") attempts++;
           if (route.key !== "approvals") {
             return { status: 200, json: saeonApprovalsPage("pending") };
           }
@@ -57,7 +55,7 @@ for (const route of routes) {
         });
 
         await mockRoute(page, "get", "/api/v1/approvals/{id}", async () => {
-          attempts++;
+          if (route.key === "approval-viewer") attempts++;
           if (state === "loading") await heldRead;
           if (state === "failed") return { status: 503, json: failure("service_unavailable") };
           if (state === "refused") return { status: 403, json: failure("forbidden") };
@@ -100,6 +98,7 @@ for (const route of routes) {
             await expectAxe(page, `${route.key}/empty/${width}`);
           }
 
+          expect(errors).toEqual([]);
           expect(fixture.unexpected).toEqual([]);
         } finally {
           releaseRead();

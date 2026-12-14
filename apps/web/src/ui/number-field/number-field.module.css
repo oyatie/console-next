@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* ui/number-field: accessible enterprise numeric & KRW money input. Tokens only. */
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-width: 0;
+  height: var(--field-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.wrap:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.wrap:has(> .input[aria-invalid="true"]) {
+  border-color: var(--danger-solid);
+}
+
+.wrap[data-disabled] {
+  background: var(--muted);
+  color: var(--steel);
+}
+
+.wrap .input {
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.wrap .input[data-align="end"] {
+  text-align: end;
+}
+
+.wrap .input:disabled {
+  color: var(--steel);
+  cursor: not-allowed;
+}
+
+.affix {
+  flex: none;
+  color: var(--steel);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-body);
+  white-space: nowrap;
+  user-select: none;
+}
+
+@media (forced-colors: active) {
+  .wrap {
+    border: 1px solid ButtonBorder;
+    background: Canvas;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value */
+    color: CanvasText;
+  }
+
+  .wrap:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .wrap[data-disabled] {
+    border: 1px solid GrayText;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value */
+    color: GrayText;
+  }
+
+  .affix {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value */
+    color: CanvasText;
+  }
+}

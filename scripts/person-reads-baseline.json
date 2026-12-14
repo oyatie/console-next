@@ -28,7 +28,6 @@
   "backend/crates/hr/adapter-postgres/src/registration_void/list.rs:employees.name:c0014c3d327c8f982b5a": 1,
   "backend/crates/identity/adapter-postgres/src/users/rows.rs:employees.name:0e5495b5cf2c1e07996d": 1,
   "backend/crates/identity/adapter-postgres/src/users/rows.rs:employees.name:c32eced74066354bde6f": 1,
-  "backend/crates/leave/adapter-postgres/src/lib.rs:employees.name:18240ce4c3102bb083e8": 1,
   "backend/crates/leave/adapter-postgres/src/lib.rs:employees.name:1f08ef3e6d59736b7dad": 1,
   "backend/crates/messenger/adapter-postgres/src/lib.rs:users.display_name:736fa55b1e349d377d93": 1,
   "backend/crates/messenger/adapter-postgres/src/lib.rs:users.display_name:cea8f56e604e513a85c7": 1,

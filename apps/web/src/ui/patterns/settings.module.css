@@ -25,28 +25,28 @@
   min-width: 0;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel :is(select, input, textarea),
-:where([data-experience]:not([data-experience="baseline"])) .views :is(select, input, textarea) {
+.panel :is(select, input, textarea),
+.views :is(select, input, textarea) {
   min-width: 0;
   max-width: 100%;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel > section,
-:where([data-experience]:not([data-experience="baseline"])) .panel > div > section {
+.panel > section,
+.panel > div > section {
   border: 0;
   border-radius: 0;
   box-shadow: none;
   border-block-end: 1px solid var(--border);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .views > nav {
+.views > nav {
   display: flex;
   flex-direction: column;
   padding: 0;
   gap: 0;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .views > nav > button {
+.views > nav > button {
   width: 100%;
   justify-content: flex-start;
   padding: var(--space-2) var(--space-4);
@@ -57,74 +57,74 @@
   color: var(--steel);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .views > nav > button:hover {
+.views > nav > button:hover {
   background: var(--surface-hover);
   color: var(--ink);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .views > nav > button:is([aria-current="true"], [aria-current="page"]) {
+.views > nav > button:is([aria-current="true"], [aria-current="page"]) {
   background: var(--surface-selected);
   color: var(--ink);
   font-weight: var(--fw-semibold);
   box-shadow: var(--selected-bar);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [role="group"]:has(input[type="checkbox"]) {
+.panel [role="group"]:has(input[type="checkbox"]) {
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [role="radiogroup"][aria-orientation="vertical"] label:has(input[type="radio"]) {
+.panel [role="radiogroup"][aria-orientation="vertical"] label:has(input[type="radio"]) {
   padding: var(--space-1-5) 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [role="radiogroup"][aria-orientation="vertical"] label:has(input[type="radio"])[data-hovered] {
+.panel [role="radiogroup"][aria-orientation="vertical"] label:has(input[type="radio"])[data-hovered] {
   background: var(--surface-hover);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [role="radiogroup"][aria-orientation="vertical"] label:has(input[type="radio"])[data-selected] {
+.panel [role="radiogroup"][aria-orientation="vertical"] label:has(input[type="radio"])[data-selected] {
   padding-inline: var(--space-2);
   background: var(--primary-soft);
   outline: none;
   box-shadow: var(--selected-bar);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [data-settings-hub] > section {
+.panel [data-settings-hub] > section {
   display: grid;
   grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
   align-items: center;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [data-settings-hub] > section > :first-child {
+.panel [data-settings-hub] > section > :first-child {
   border-bottom: 0;
   min-height: var(--row-h);
   padding: var(--space-2) var(--space-4);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [data-settings-hub] > section > :nth-child(2) {
+.panel [data-settings-hub] > section > :nth-child(2) {
   padding: var(--space-2) var(--space-4);
   gap: var(--space-1);
   min-height: var(--row-h);
   justify-content: center;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [data-settings-hub] a {
+.panel [data-settings-hub] a {
   text-decoration: none;
   color: var(--ink);
   font-weight: var(--fw-semibold);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [data-settings-hub] a:is(:hover, :focus-visible) {
+.panel [data-settings-hub] a:is(:hover, :focus-visible) {
   color: var(--primary);
   text-decoration: none;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [data-settings-hub] ul {
+.panel [data-settings-hub] ul {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -135,7 +135,7 @@
   color: var(--steel);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .panel [data-settings-hub] li:not(:last-child)::after {
+.panel [data-settings-hub] li:not(:last-child)::after {
   content: "·";
   margin-inline-start: var(--space-3);
   color: var(--faint);
@@ -147,7 +147,7 @@
     min-height: var(--target-touch);
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .views > nav {
+  .views > nav {
     flex-direction: row;
     flex-wrap: wrap;
     gap: var(--space-1);
@@ -156,7 +156,7 @@
     border-block-end: 1px solid var(--border);
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .views > nav > button {
+  .views > nav > button {
     flex: 0 0 auto;
     width: auto;
     min-height: var(--target-touch);
@@ -166,13 +166,13 @@
     white-space: nowrap;
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .views > nav > button:is([aria-current="true"], [aria-current="page"]) {
+  .views > nav > button:is([aria-current="true"], [aria-current="page"]) {
     background: transparent;
     box-shadow: var(--tab-selected);
     color: var(--primary);
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .panel [data-settings-hub] > section {
+  .panel [data-settings-hub] > section {
     grid-template-columns: minmax(7.5rem, 42%) minmax(0, 1fr);
   }
 }

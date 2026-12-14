@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* The roster's web sheet: the row filter and a scrolling grid of the form's columns. Tokens only. */
+.filters { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.wrap { container-type: inline-size; max-height: calc(var(--row-h) * 16); overflow: auto; scroll-padding-top: calc(var(--row-h) + var(--space-3)); scroll-padding-bottom: var(--space-3); }

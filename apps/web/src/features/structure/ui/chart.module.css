@@ -19,7 +19,6 @@
 /* The view fills the list column; below 960 px the chart keeps its panel under it. */
 .view { display: flex; height: 100%; min-height: 0; gap: var(--space-3); }
 .side { width: var(--panel-w); flex: none; overflow: auto; }
-.skeleton, .chartWrap, .body:has(.chartWrap) { min-height: calc(var(--row-h) * 12); }
 .skeleton { flex: 1; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--canvas); }
 
 .chartWrap { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; gap: var(--space-2); }
@@ -63,8 +62,8 @@
 .dragGhost { position: fixed; left: 0; top: 0; z-index: 40; padding: var(--space-2) var(--space-3); font-weight: var(--fw-medium); box-shadow: var(--shadow-pop); pointer-events: none; }
 
 .nameBox { justify-content: flex-start; z-index: 6; gap: var(--space-1); }
-.nameKicker { font-size: var(--text-xs); color: var(--steel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nameInput { height: var(--target); padding: 0; border: 0; border-bottom: 1px solid var(--primary); border-radius: 0; font-weight: var(--fw-medium); }
+.nameKicker { flex-shrink: 0; font-size: var(--text-xs); color: var(--steel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nameInput { flex: 0 0 var(--target); height: var(--target); padding: 0; border: 0; border-bottom: 1px solid var(--primary); border-radius: 0; font-weight: var(--fw-medium); }
 .nameHint, .nameError { position: absolute; left: 0; top: calc(100% + var(--space-2)); white-space: nowrap; padding: calc(2 * 1px) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-xs); color: var(--steel); }
 .nameError { color: var(--danger-tx); border-color: var(--danger-bd); }
 .preview { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); font-size: var(--text-sm); box-shadow: var(--shadow-pop); pointer-events: none; }
@@ -134,13 +133,13 @@
   .toolbarFind { width: 100%; min-width: 0; max-width: 100%; }
   .crumbs { min-width: 0; max-width: 100%; overflow-x: auto; }
   .crumb { flex-shrink: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .toolbarFind { flex: 1 1 calc(var(--panel-w) / 2); width: auto; }
-  :where([data-experience]:not([data-experience="baseline"])) .chev:empty { display: none; }
-  :where([data-experience]:not([data-experience="baseline"])) [data-mobile-layout="compact"] .treeCell { padding-inline-start: 0 !important; }
+  .toolbarFind { flex: 1 1 calc(var(--panel-w) / 2); width: auto; }
+  .chev:empty { display: none; }
+  [data-mobile-layout="compact"] .treeCell { padding-inline-start: 0 !important; }
 }
-:where([data-experience]:not([data-experience="baseline"])) :is(.skeleton, .chartWrap, .body:has(.chartWrap)) { min-height: 0; flex: 1 1 0%; }
-:where([data-experience]:not([data-experience="baseline"])) .registry { min-height: 0; overflow: hidden; }
-:where([data-experience]:not([data-experience="baseline"])) .registry > section { flex: 1 1 0%; min-height: 0; }
-:where([data-experience]:not([data-experience="baseline"])) .registry > section > div:last-child { flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column; }
-:where([data-experience]:not([data-experience="baseline"])) .registry [role="grid"] { max-height: none; flex: 1 1 0%; min-height: 0; }
+:is(.skeleton, .chartWrap, .body:has(.chartWrap)) { min-height: 0; flex: 1 1 0%; }
+.registry { min-height: 0; overflow: hidden; }
+.registry > section { flex: 1 1 0%; min-height: 0; }
+.registry > section > div:last-child { flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column; }
+.registry [role="grid"] { max-height: none; flex: 1 1 0%; min-height: 0; }
 .importEntry[data-hidden] { visibility: hidden; }

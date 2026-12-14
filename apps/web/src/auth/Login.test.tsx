@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { Login } from "./Login";
 
-const state = vi.hoisted(() => ({ experience: "baseline" as "baseline" | "console" }));
 const search = vi.hoisted(() => ({ code: undefined as boolean | undefined }));
-vi.mock("../experience/dom", async (original) => ({
-  ...(await original<typeof import("../experience/dom")>()),
-  useActiveExperienceId: () => state.experience,
-}));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), getRouteApi: () => ({ useSearch: () => search }) }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(), useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot() }));
 beforeAll(() => loadCatalog("ko"));
-afterEach(() => { state.experience = "baseline"; });
 
 test.each([undefined, true])("code recovery opens the existing code form (code=%s)", code => {
   search.code = code;
@@ -28,14 +22,8 @@ test.each([undefined, true])("code recovery opens the existing code form (code=%
   }
 });
 
-test("Login renders SignInPattern in Console experience and legacy card in baseline", () => {
+test("Login renders SignInPattern in Console experience", () => {
   search.code = undefined;
-  state.experience = "baseline";
-  const baseHtml = renderToStaticMarkup(<Login />);
-  expect(baseHtml).toContain('class="auth"');
-  expect(baseHtml).not.toContain('data-pattern="sign-in"');
-
-  state.experience = "console";
   const consoleHtml = renderToStaticMarkup(<Login />);
   expect(consoleHtml).toContain('data-pattern="sign-in"');
   expect(consoleHtml).toContain('data-floorplan="sign-in"');

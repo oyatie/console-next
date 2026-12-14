@@ -4,8 +4,6 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
 import { BIZ_KIND, label } from "../../../lib/labels";
-import { QueryState } from "../../../lib/react/query-state";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
 import { LongTable } from "../../../ui/long-table/long-table";
@@ -48,7 +46,7 @@ export function EntityList() {
       actions={!readOnly && <Link to="/org/entities/new" className="btn btn--primary">{t("entity.empty.action")}</Link>}
     />
   );
-  const renderTable = (items: NonNullable<typeof list.data>["items"], compact: boolean) => (
+  const renderTable = (items: NonNullable<typeof list.data>["items"]) => (
     <LongTable
       label={t("entity.list.table")}
       rows={items}
@@ -57,12 +55,12 @@ export function EntityList() {
       hasMore={false}
       onLoadMore={() => undefined}
       empty={null}
-      mobileLayout={compact ? "compact" : "cards"}
+      mobileLayout="compact"
       onRowAction={(id) => void nav({ to: "/org/entities/$id", params: { id }, search: { as_of, known_at } })}
       columns={[
         { id: "name", rowHeader: true, card: "title", width: "3fr", header: t("entity.col.name"), cell: (e) => <><EntityName entity={e} /><NameProblems e={e} /></> },
-        { id: "kind", card: compact ? "omit" : "title", wide: compact ? true : undefined, width: 140, header: t("entity.col.kind"), cell: (e) => (e.biz_kind ? label(BIZ_KIND, e.biz_kind) : t("entity.kindUnset")) },
-        { id: "brn", card: compact ? "omit" : "fact", width: 160, header: t("entity.col.brn"), cell: (e) => <code>{primaryRegistration(e)?.brn?.display ?? t("entityOps.info.none")}</code> },
+        { id: "kind", card: "omit", wide: true, width: 140, header: t("entity.col.kind"), cell: (e) => (e.biz_kind ? label(BIZ_KIND, e.biz_kind) : t("entity.kindUnset")) },
+        { id: "brn", card: "omit", width: 160, header: t("entity.col.brn"), cell: (e) => <code>{primaryRegistration(e)?.brn?.display ?? t("entityOps.info.none")}</code> },
         { id: "workplaces", card: "fact", width: 120, header: t("entity.col.workplaces"), cell: (e) => <data className="num" value={e.workplaces.length}>{t("entity.count.workplaces", { count: e.workplaces.length })}</data> },
         { id: "people", card: "fact", width: 120, header: t("entity.col.people"), cell: (e) => <data className="num" value={headcount(e)}>{t("entity.count.people", { count: headcount(e) })}</data> },
         {
@@ -77,7 +75,7 @@ export function EntityList() {
             const attention = e.registrations.filter((x) => x.needs_confirmation).length + e.workplaces.filter((w) => w.needs_confirmation).length;
             return (
               <div className="row">
-                {v ? <Chip tone={v.tone}>{v.label}</Chip> : compact ? <Muted>{t("workplace.noRegistration")}</Muted> : <Chip tone="warn">{t("workplace.noRegistration")}</Chip>}
+                {v ? <Chip tone={v.tone}>{v.label}</Chip> : <Muted>{t("workplace.noRegistration")}</Muted>}
                 {e.needs_confirmation && <Chip tone="warn">{t("entity.needsConfirmation")}</Chip>}
                 {attention > 0 && <Chip tone="warn">{t("entity.attention", { count: attention })}</Chip>}
               </div>
@@ -87,10 +85,10 @@ export function EntityList() {
       ]}
     />
   );
-  const trailingSections = (flat: boolean) => list.data ? (
+  const trailingSections = list.data ? (
     <>
       {!readOnly && <CorrectionRegister correctionId={correction} onSelect={(id) => void navigate({ search: (s) => ({ ...s, correction: id ?? undefined }), hash: "identifier-corrections", replace: true })} />}
-      <UnattachedWorkplaces entities={list.data.items} flat={flat} />
+      <UnattachedWorkplaces entities={list.data.items} flat />
     </>
   ) : null;
   const quickAdd = list.data && !readOnly ? <QuickAdd open={add === true} onClose={() => void navigate({ search: (s) => ({ ...s, add: undefined }) })} /> : null;
@@ -108,26 +106,11 @@ export function EntityList() {
         list={
           list.data ? (
             <>
-              {list.data.items.length ? renderTable(list.data.items, true) : emptyNode}
-              {trailingSections(true)}
+              {list.data.items.length ? renderTable(list.data.items) : emptyNode}
+              {trailingSections}
             </>
           ) : null
         }
-        baseline={() => (
-          <PageReadGate q={list}>
-            <section className="card">
-              <div className="toolbar">
-                {setupChip}
-                {addLink}
-              </div>
-              {asOfBand}
-              <QueryState q={list} layout="list">{d => d.items.length ? renderTable(d.items, false) : emptyNode}</QueryState>
-            </section>
-            {/* The list above must settle before these controls can be aimed at. */}
-            {trailingSections(false)}
-            {quickAdd}
-          </PageReadGate>
-        )}
       />
     </section>
   );

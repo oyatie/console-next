@@ -12,7 +12,6 @@ import { fmtDate } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
-import { ExperienceSwitch } from "../../../ui/patterns/experience-switch";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { Composer } from "../../../ui/composer/composer";
 import { focusSoon } from "../../../lib/react/announce";
@@ -133,9 +132,7 @@ function OpenCase({ c, name, onAct }: { c: Case; name: string; onAct: (k: Key) =
         <Muted>
           {t("exit.next", { step })} ·{" "}
           {forward ? (
-            <ExperienceSwitch baseline={() => t("exit.next.mine")}>
-              {() => t("exit.next.current")}
-            </ExperienceSwitch>
+            t("exit.next.current")
           ) : next === "confirm_exit_hq" ? (
             t("exit.next.otherHq")
           ) : (

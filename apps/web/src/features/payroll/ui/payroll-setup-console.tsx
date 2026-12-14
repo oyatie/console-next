@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -12,7 +12,6 @@ import { commitLabel } from "../../../ui/composer/actions";
 import { EmptyState } from "../../../ui/empty-state";
 import { Field, FieldSet, TextInput } from "../../../ui/field/field";
 import { WizardPattern } from "../../../ui/patterns/wizard";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { RecordSection } from "../../../ui/record/record-section";
 import { StepLine } from "../../../ui/step-line/step-line";
@@ -30,15 +29,7 @@ const days = ({ minimum, maximum }: { minimum: number; maximum: number }) =>
 
 const EMPTY_DRAFT: PayGroupDraft = { pay_date_rule: {}, base_period: {}, variable_period: {} };
 
-export function PayrollSetupConsole({ baseline }: { baseline: () => ReactNode }) {
-  return (
-    <ExperienceSwitch baseline={baseline}>
-      {() => <PayrollSetupConsoleContent baseline={baseline} />}
-    </ExperienceSwitch>
-  );
-}
-
-function PayrollSetupConsoleContent({ baseline }: { baseline: () => ReactNode }) {
+export function PayrollSetupConsole() {
   const navigate = useNavigate();
   const groups = useQuery(payGroupsQuery);
   const [draft, setDraft] = useState<PayGroupDraft>(EMPTY_DRAFT);
@@ -288,7 +279,6 @@ function PayrollSetupConsoleContent({ baseline }: { baseline: () => ReactNode })
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

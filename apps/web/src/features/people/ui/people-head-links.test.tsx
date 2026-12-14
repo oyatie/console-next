@@ -13,8 +13,11 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, search, className }: { children: ReactNode; to: string; search?: Search | ((prev: Search) => Search); className?: string }) => (
     <span data-to={to} data-search={JSON.stringify(typeof search === "function" ? search({ tab: "appointments" }) : search)} className={className}>{children}</span>
   ),
-  getRouteApi: () => ({ useSearch: () => ({}), useNavigate: () => vi.fn(), useRouteContext: () => ({ peopleAccess: { appointments: { domain: "hr_basic", level: "edit" } } }) }),
+  useSearch: () => ({}),
+  useRouteContext: () => ({ peopleAccess: { appointments: { domain: "hr_basic", level: "edit" } } }),
   useNavigate: () => vi.fn(),
+  useRouter: () => ({ buildLocation: ({ to }: { to: string }) => ({ href: to }) }),
+  useRouterState: () => undefined,
 }));
 // One answered read serves every query on these heads: the reader's access, grants and the (empty) notices.
 const ALLOWED = { is_ops: true, entries: [], items: [], capabilities: [{ feature: "employee_directory_manage", permission: "allow", org_wide: true }] };
@@ -45,6 +48,11 @@ test("the appointments tab opens the paste sheet through a link that keeps the t
   const html = primaryOf(<AppointmentsContent />);
   const search = JSON.stringify({ tab: "appointments", bulk: "paste" }).replaceAll('"', "&quot;");
   expect(html).toMatch(new RegExp(`^<span data-to="/people" data-search="${search}"[^>]*class="[^"]*btn--primary[^"]*">${t("bulk.openPaste")}</span>$`));
+});
+
+test("the standalone /people/appointments route links the paste sheet to itself", () => {
+  const html = primaryOf(<AppointmentsContent routePath="/people/appointments" />);
+  expect(html).toMatch(new RegExp(`^<span data-to="/people/appointments"[^>]*class="[^"]*btn--primary[^"]*">${t("bulk.openPaste")}</span>$`));
 });
 
 test("a reader who may neither manage notices nor make appointments is offered neither link", () => {

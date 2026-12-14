@@ -2,7 +2,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { experienceState, seededExperience } from "../experience";
 import { screens } from "../states/registry";
 import { checklist, failure, inbox } from "./fixtures";
 import { mockRoute } from "./route";
@@ -24,7 +23,7 @@ const queueRows = (page: Page) => page.locator("[data-flexible-columns] [data-id
   .or(page.getByRole("grid", { name: t("home.inbox.title"), exact: true }).locator("[data-id]"));
 
 for (const path of ["/", "/inbox"]) {
-  test(`columns follow keyboard selection and survive reload on ${path}`, async ({ page, storageState }) => {
+  test(`columns follow keyboard selection and survive reload on ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const mock = await mockScreen(page, screens[0], "populated");
     const data = rows();
@@ -45,12 +44,8 @@ for (const path of ["/", "/inbox"]) {
     // 해야 할 일 is the inbox's first tab, so its address carries no tab.
     if (path === "/inbox") expect(new URL(page.url()).searchParams.get("tab")).toBeNull();
     await page.keyboard.press("/");
-    if (seededExperience(storageState) === "baseline") {
-      await expect(listRows.first()).toBeFocused();
-    } else {
-      await expect(page.getByRole("searchbox", { name: t("home.worklist.find"), exact: true })).toBeFocused();
-      await listRows.first().focus();
-    }
+    await expect(page.getByRole("searchbox", { name: t("home.worklist.find"), exact: true })).toBeFocused();
+    await listRows.first().focus();
     await page.keyboard.press("Enter");
     await expect.poll(() => pane.evaluate(el => el.contains(document.activeElement))).toBe(true);
     await page.keyboard.press("Escape");
@@ -72,7 +67,7 @@ for (const path of ["/", "/inbox"]) {
   });
 
   for (const width of [1440, 390]) for (const state of ["populated", "selected", "missing", "missing-empty", "empty", "failed", "refused", "loading"] as const) {
-    test(`columns ${state} on ${path} at ${width}px in both themes`, async ({ page, storageState }, info) => {
+    test(`columns ${state} on ${path} at ${width}px in both themes`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
       const mock = await mockScreen(page, screens[0], state === "missing-empty" ? "empty" : state === "selected" || state === "missing" ? "populated" : state);
       const data = rows();
@@ -94,9 +89,6 @@ for (const path of ["/", "/inbox"]) {
         await expect(pane.getByRole("heading", { name: t("home.inbox.activity.title"), exact: true })).toHaveCount(1);
         await expect(pane).toContainText(t("home.inbox.activity.empty"));
         if (width === 390) {
-          if (seededExperience(storageState) === "baseline") {
-            await expect(page.locator("[data-flexible-columns] > div").first()).toBeHidden();
-          }
           await expect(pane.getByRole("button", { name: t("common.back"), exact: true })).toBeVisible();
         }
       } else if (state === "missing" || state === "missing-empty") {
@@ -133,9 +125,9 @@ for (const path of ["/", "/inbox"]) {
   }
 }
 
-for (const path of ["/", "/inbox"]) for (const width of [1440, 390]) test(`a decision in the record stays on ${path} at ${width}px and row commands do not select`, async ({ page, storageState }, info) => {
+for (const path of ["/", "/inbox"]) for (const width of [1440, 390]) test(`a decision in the record stays on ${path} at ${width}px and row commands do not select`, async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const approveName = seededExperience(storageState) === "baseline" ? "조직 변경 승인" : t("uiWorklist.approve");
+  const approveName = t("uiWorklist.approve");
   const mock = await mockScreen(page, screens[0], "populated");
   const detail = orgChange("approval");
   const data = inbox(2);
@@ -287,40 +279,21 @@ for (const path of ["/", "/inbox"]) test(`folds expand in place and only their l
   expect(mock.unexpected).toEqual([]);
 });
 
-// Classic keeps an expanded fold as its own row above its leaves; Console heads the fold with its first leaf's row. No
-// board draws the queue's folds, so the Console value is the render's.
-for (const path of ["/", "/inbox"]) test(`Classic's expanded fold row selects nothing on ${path}`, { tag: "@baseline" }, async ({ page }) => {
+// Console heads an expanded fold with its first leaf's row.
+for (const path of ["/", "/inbox"]) test(`Console heads an expanded fold with its first leaf on ${path}`, async ({ page }) => {
   const { data } = await openFolds(page, path);
-  await page.locator(`[data-id="fold:${data.items[0]!.id}"]`).focus();
-  await page.keyboard.press("Enter");
-  expect(new URL(page.url()).searchParams.get("sel")).toBe(data.items[0]!.id);
+  await expect(page.locator(`[data-id="fold:${data.items[0]!.id}"]`)).toHaveCount(0);
+  await expect(page.locator(`[data-id="${data.items[0]!.id}"]`).getByRole("button", { expanded: true })).toHaveCount(1);
 });
 
-test.describe("console look", () => {
-  test.use({ storageState: experienceState("console") });
-  for (const path of ["/", "/inbox"]) test(`Console heads an expanded fold with its first leaf on ${path}`, async ({ page }) => {
-    const { data } = await openFolds(page, path);
-    await expect(page.locator(`[data-id="fold:${data.items[0]!.id}"]`)).toHaveCount(0);
-    await expect(page.locator(`[data-id="${data.items[0]!.id}"]`).getByRole("button", { expanded: true })).toHaveCount(1);
-  });
-});
-
-// Home previews the queue's first rows: five in Classic; ten in Console, as d-home draws them before its more button.
+// Home previews the queue's first ten rows before its more button.
 async function openHome(page: Page) {
   await mockScreen(page, screens[0], "populated");
   await mockRoute(page, "get", "/api/v1/me/action-inbox", { status: 200, json: inbox(12) });
   await page.goto("/");
 }
 
-test("Classic Home previews five queue rows", { tag: "@baseline" }, async ({ page }) => {
+test("Console Home lists ten queue rows", async ({ page }) => {
   await openHome(page);
-  await expect(page.getByRole("region", { name: t("home.inbox.title"), exact: true }).locator("[data-id]")).toHaveCount(5);
-});
-
-test.describe("console look", () => {
-  test.use({ storageState: experienceState("console") });
-  test("Console Home lists ten queue rows", async ({ page }) => {
-    await openHome(page);
-    await expect(page.getByRole("grid", { name: t("home.inbox.title"), exact: true }).locator("[data-id]")).toHaveCount(10);
-  });
+  await expect(page.getByRole("grid", { name: t("home.inbox.title"), exact: true }).locator("[data-id]")).toHaveCount(10);
 });

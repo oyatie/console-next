@@ -183,7 +183,7 @@ for (const width of [1440, 390] as const) {
   }
 }
 
-test("Console handles 403 refusal on tab=exits and preserves baseline on /people/run & /people/bulk", async ({ page }) => {
+test("Console handles 403 refusal on tab=exits", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const refused = await setupConsoleSaeonPeople(page, { experience: "console", canManage: false });
   await mockRoute(page, "get", "/api/v1/hr/exit-cases", { status: 403, json: failure("forbidden") });
@@ -195,21 +195,7 @@ test("Console handles 403 refusal on tab=exits and preserves baseline on /people
     await expect(main.getByRole("heading", { name: t("common.denied.title.plain"), exact: true })).toBeVisible();
     expect(refused.unexpected).toEqual([]);
   } finally {
-    refused.release();
-  }
-
-  await page.goto("about:blank");
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  const baseline = await setupConsoleSaeonPeople(page, { experience: "baseline", canManage: true });
-  try {
-    await page.goto("/people/run");
-    await expect(page.locator("[data-pattern]")).toHaveCount(0);
-    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
-    await page.goto("/people/bulk");
-    await expect(page.locator("[data-pattern]")).toHaveCount(0);
-    expect(baseline.unexpected).toEqual([]);
-  } finally {
     await page.close();
-    baseline.release();
+    refused.release();
   }
 });

@@ -26,23 +26,15 @@ afterAll(async () => {
   await mounted?.close();
 });
 
-const fills = (experience: string, theme: string) => mounted.page.evaluate(([style, mode]) => {
-  const root = document.documentElement;
-  if (style) root.dataset.experience = style;
-  else delete root.dataset.experience;
-  root.dataset.theme = mode;
+const fills = (theme: "light" | "dark") => mounted.page.evaluate(mode => {
+  document.documentElement.dataset.theme = mode;
   return {
     card: getComputedStyle(document.querySelector(".card")!).backgroundColor,
     highlighted: getComputedStyle(document.querySelector("li[data-highlight]")!).backgroundColor,
   };
-}, [experience, theme] as const);
+}, theme);
 
-test("on Console the record just recorded stands apart from its card in the selected fill, light and dark", async () => {
-  expect(await fills("console", "light")).toEqual({ card: "rgb(255, 255, 255)", highlighted: "rgb(216, 236, 239)" });
-  expect(await fills("console", "dark")).toEqual({ card: "rgb(24, 35, 46)", highlighted: "rgb(22, 56, 63)" });
-});
-
-test("today's look and warm-clear keep their info fill for the record just recorded", async () => {
-  expect((await fills("", "light")).highlighted).toBe("rgb(239, 246, 255)");
-  expect((await fills("warm-clear", "light")).highlighted).toBe("rgb(230, 238, 248)");
+test("the record just recorded stands apart from its card in the selected fill, light and dark", async () => {
+  expect(await fills("light")).toEqual({ card: "rgb(255, 255, 255)", highlighted: "rgb(216, 236, 239)" });
+  expect(await fills("dark")).toEqual({ card: "rgb(24, 35, 46)", highlighted: "rgb(22, 56, 63)" });
 });

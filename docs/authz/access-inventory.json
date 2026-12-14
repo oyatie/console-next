@@ -29,7 +29,7 @@
       "model": "BranchScope",
       "file": "backend/app/src/audit_api.rs",
       "kind": "reference",
-      "count": 9
+      "count": 4
     },
     {
       "model": "BranchScope",
@@ -89,7 +89,7 @@
       "model": "BranchScope",
       "file": "backend/crates/attendance/adapter-postgres/src/lib.rs",
       "kind": "reference",
-      "count": 8
+      "count": 3
     },
     {
       "model": "BranchScope",
@@ -1023,12 +1023,6 @@
     },
     {
       "model": "matrix",
-      "file": "backend/crates/compliance/integrity/src/rest.rs",
-      "kind": "reference",
-      "count": 4
-    },
-    {
-      "model": "matrix",
       "file": "backend/crates/compliance/rest/src/lib.rs",
       "kind": "reference",
       "count": 15
@@ -1428,12 +1422,6 @@
       "file": "apps/web/src/features/org/ui/use-freeze-check.ts",
       "kind": "control-guard",
       "count": 2
-    },
-    {
-      "model": "web-grants",
-      "file": "apps/web/src/features/people/People.tsx",
-      "kind": "control-guard",
-      "count": 5
     },
     {
       "model": "web-grants",

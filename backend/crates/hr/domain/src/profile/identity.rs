@@ -13,7 +13,9 @@ pub fn parse_id_type_import(raw: &str) -> Option<IdType> {
     if trimmed.is_empty() {
         return None;
     }
-    let upper = trimmed.to_ascii_uppercase();
+    // The import form's own list words (either language) read as their code.
+    let code = crate::import::form::form_option_code("id_type", trimmed);
+    let upper = code.map_or_else(|| trimmed.to_ascii_uppercase(), str::to_owned);
     if let Ok(parsed) = IdType::parse(&upper) {
         return Some(parsed);
     }

@@ -3,10 +3,44 @@
 //! Organization closes cover each workplace without creating another snapshot.
 use console_attendance_adapter_postgres::{AttendanceStoreError, PgAttendanceStore};
 use console_attendance_application::{CallerScope, CloseMonth};
-use console_kernel_core::OrgId;
+use console_kernel_core::{BranchId, OrgId, UserId};
 use console_platform_request_context::scope_org;
 use console_platform_test_support::{runtime_role_pool, seed_branch, seed_user};
 use sqlx::PgPool;
+use uuid::Uuid;
+
+async fn seed_employee(pool: &PgPool, branch: BranchId, actor: UserId, name: &str) -> Uuid {
+    let employee = Uuid::new_v4();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL ROLE console_leave_cmd")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT * FROM leave_api.create_employee($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0::numeric,$12,$13,$14,$15,$16)",
+    )
+    .bind(*OrgId::one().as_uuid())
+    .bind(employee)
+    .bind(format!("ATT-CLOSE-{employee}"))
+    .bind(name)
+    .bind("attendance-close")
+    .bind("REGULAR")
+    .bind("+821012345678")
+    .bind("Operations")
+    .bind("Operator")
+    .bind("Seoul depot")
+    .bind(*branch.as_uuid())
+    .bind(format!("attendance-close-{employee}"))
+    .bind("a".repeat(64))
+    .bind(*actor.as_uuid())
+    .bind("0123456789abcdef0123456789abcdef")
+    .bind("0123456789abcdef")
+    .fetch_one(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    employee
+}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn organization_close_prevents_a_second_close_for_any_workplace(pool: PgPool) {
@@ -72,3 +106,33 @@ async fn organization_close_prevents_a_second_close_for_any_workplace(pool: PgPo
     })
     .await;
 }
+
+async fn seed_entry(
+    pool: &PgPool,
+    org: Uuid,
+    employee: Uuid,
+    preparer: UserId,
+    work_date: &str,
+    key: &str,
+) {
+    let batch_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO attendance_batches \
+         (org_id,source,evidence_kind,cells,created_by,idempotency_key,request_fingerprint) \
+         VALUES ($1,'MANUAL','PAPER_SHEET',1,$2,$3,repeat('a',64)) RETURNING id",
+    )
+    .bind(org)
+    .bind(preparer.as_uuid())
+    .bind(key)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO attendance_entries (org_id,batch_id,employee_id,work_date,kind,segments,created_by) \
+         VALUES ($1,$2,$3,$4::date,'ABSENT','[]'::jsonb,$5)",
+    )
+    .bind(org).bind(batch_id).bind(employee).bind(work_date).bind(preparer.as_uuid())
+    .execute(pool).await.unwrap();
+}
+
+#[path = "close_scope/self_approval.rs"]
+mod self_approval;

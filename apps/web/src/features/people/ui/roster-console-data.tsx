@@ -7,10 +7,11 @@ import { type StatRowItem } from "../../../ui/key-value/key-value";
 import { selectionCount, type Selection } from "../../../ui/long-table/selection";
 import type { Review, StatusView } from "../domain/roster";
 import type { RosterOrder } from "../domain/roster-order";
+import type { EmploymentType } from "../domain/register";
 import { Widest } from "../../../ui/widest/widest";
 
 type Employee = components["schemas"]["Employee"];
-export type EmpType = "REGULAR" | "CONTRACT" | "PART_TIME";
+export type EmpType = EmploymentType;
 
 export const CHOSUNG = [0x3131, 0x3134, 0x3137, 0x3139, 0x3141, 0x3142, 0x3145, 0x3147, 0x3148, 0x314a, 0x314b, 0x314c, 0x314d, 0x314e].map(c =>
   String.fromCharCode(c),

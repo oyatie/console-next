@@ -40,7 +40,7 @@ const backendEnv = {
   // The run's throwaway database commits without waiting on the VM's disk (scripts/backend-dev.mjs).
   CONSOLE_DEV_ASYNC_COMMIT: "1",
   CONSOLE_EMAIL_STUB_MODE: "e2e",
-  CONSOLE_RELEASE_TOGGLES: "approvals",
+  CONSOLE_RELEASE_TOGGLES: "approvals,notification-center",
   // Paired release proofs may serve the shipped FE build while using this branch's test harness.
   ...(served
     ? { CONSOLE_WEB_DIST: path.resolve(process.env.CONSOLE_WEB_DIST ?? "apps/web/dist") }
@@ -87,7 +87,8 @@ export default defineConfig({
     baseURL: origin,
     locale: "ko-KR",
     timezoneId: "Asia/Seoul",
-    trace: process.env.E2E_PERF === "1" ? "off" : process.env.CI ? "on-first-retry" : { mode: "retain-on-failure", screenshots: false },
+    // CI keeps the first failing run's trace: a test that passes on its retry leaves the only record of the failure.
+    trace: process.env.E2E_PERF === "1" ? "off" : { mode: process.env.CI ? "retain-on-first-failure" : "retain-on-failure", screenshots: false },
   },
   webServer: [
     {

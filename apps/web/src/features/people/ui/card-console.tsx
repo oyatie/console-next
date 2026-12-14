@@ -32,16 +32,17 @@ export function CardConsole({
   detail,
   loading,
   opened,
-  baseline,
 }: {
   id: string;
   detail: ReadState<Detail>;
   loading: boolean;
   opened: string | null;
-  baseline: () => React.ReactNode;
 }) {
   const { act, back, tab: requestedTab = "card" } = route.useSearch();
   const navigate = route.useNavigate();
+  const [section, setSection] = useState({ id, sec: "s1" });
+  const current = section.id === id ? section.sec : "s1";
+  const setCurrent = (sec: string) => setSection({ id, sec });
   const documents = useDocumentsServed();
   const access = useQuery(myAccessQuery);
   const canCerts = Boolean(access.data && accessRefusal(access.data, operationAccess["GET /api/v1/hr/certificates"]) === null);
@@ -72,10 +73,11 @@ export function CardConsole({
       act={act}
       back={back}
       requestedTab={requestedTab}
+      current={current}
+      setCurrent={setCurrent}
       documents={documents}
       // null holds the documents tab's count slot while the access or certificates read is out: drawn late, it moved the tabs after it.
       certsCount={access.data && !canCerts ? undefined : canCerts && certs.data ? certs.data.items.length : null}
-      baseline={baseline}
     />
   );
 }
@@ -95,23 +97,24 @@ function ConsoleCardShell({
   act,
   back,
   requestedTab,
+  current,
+  setCurrent,
   documents,
   certsCount,
-  baseline,
 }: {
   d: Detail | undefined;
   q: ReadState;
   act?: string;
   back?: string;
   requestedTab: CardTab;
+  current: string;
+  setCurrent: (sec: string) => void;
   documents: boolean;
   certsCount?: number | null;
-  baseline: () => React.ReactNode;
 }) {
   const [actionsOpened, setActionsOpened] = useState(Boolean(act));
   if (act && !actionsOpened) setActionsOpened(true);
   const [done, setDone] = useState<Done | null>(null);
-  const [current, setCurrent] = useState("s1");
   const [contract, setContract] = useState<ContractEdit>(null);
   const navigate = route.useNavigate();
   const pageActive = usePageActive();
@@ -134,7 +137,6 @@ function ConsoleCardShell({
     return (
       <RecordPattern
         q={q}
-        baseline={baseline}
         head={{ title: t("empCard.denied.crumb"), titleId: "person" }}
         back={{ to: "/people", label: t("peopleJump.keys.group.roster") }}
         sections={null}
@@ -163,7 +165,6 @@ function ConsoleCardShell({
       go={go}
       jumpTo={jumpTo}
       pageActive={pageActive}
-      baseline={baseline}
     />
   );
 }

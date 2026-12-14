@@ -52,7 +52,7 @@ const dialogOutside = (el: HTMLElement | null) =>
  * With no dialog this is two frames, as before. A target not in the page yet is waited for, up to MAX_FRAMES.
  * The user's next key or pointer action cancels a pending restore: it must not steal their new focus.
  */
-const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ...ids: string[]) => {
+const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ids: readonly string[], options?: FocusOptions) => {
   let quiet = 0;
   let frames = 0;
   let cancelled = false;
@@ -80,7 +80,7 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ...ids: string[
           const keyboard = source?.matches(":focus-visible") && !source.hasAttribute("data-focus-managed");
           el.toggleAttribute("data-focus-managed", !keyboard);
         }
-        el.focus();
+        el.focus(options);
       }
       return;
     }
@@ -91,7 +91,7 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ...ids: string[
   return stop;
 };
 
-export const focusSoon = (...ids: string[]) => focusWhen(() => true, true, ...ids);
+export const focusSoon = (...ids: string[]) => focusWhen(() => true, true, ids);
 
 // The router remounts on locale changes; that must update the title without taking focus from the language picker.
 let presented: { pathname: string; title: string } | undefined;
@@ -113,7 +113,9 @@ export function useRoutePresentation(pathname: string, ready: boolean) {
         if (!document.activeElement?.closest("[data-side-panel]")) {
           heading.id ||= "route-heading";
           heading.tabIndex = -1;
-          cancelFocus = focusWhen(() => !document.activeElement?.closest("main"), false, heading.id);
+          // The heading marks where reading starts; the router owns where the page is. It takes focus frames after the
+          // page shows (later still behind the phase band's hold), so scrolling to it would undo the reader's own scroll.
+          cancelFocus = focusWhen(() => !document.activeElement?.closest("main"), false, [heading.id], { preventScroll: true });
         }
       }
       const scope = document.querySelector<HTMLElement>("[data-console-scope]")?.dataset.consoleScope;

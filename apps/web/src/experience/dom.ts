@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useSyncExternalStore } from "react";
 import { i18n } from "@console/i18n";
 import { hasUnsavedInput, installDirtyTracker } from "./dirty-guard";
-import { experiences, resolveExperience } from "./table";
+import { experiences } from "./table";
 
 export { hasUnsavedInput, installDirtyTracker };
-export type ExperienceId = (typeof experiences)[number]["id"];
+type ExperienceId = (typeof experiences)[number]["id"];
 type ExperienceSource = "personal" | "tenant";
 
 export const EXPERIENCE_SOURCE_KEY = "console.experience.source";
@@ -16,10 +15,9 @@ type MinimalStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const EXPERIENCE_EVENT = "console:experience";
 const EXPERIENCE_KEY = "console.experience";
 
-// Console is the only style a person or an organization lands on: a stored Classic choice opens Console. Only the
-// emergency kill switch (useExperienceSync) still forces Classic.
+// Console is the sole shipped experience; any retired id ("baseline", "control-room", "warm-clear") resolves to Console.
 function normalizeExperienceId(value: unknown): unknown {
-  return value === "control-room" || value === "baseline" ? "console" : value;
+  return value === "control-room" || value === "baseline" || value === "warm-clear" ? "console" : value;
 }
 
 function isKnownExperienceId(value: unknown): value is ExperienceId {
@@ -105,17 +103,14 @@ export function resolveEffectiveExperience({
   return { id, choice: "tenant", tenantId, source: "tenant" };
 }
 
-export function readDomExperienceId(): ExperienceId {
-  const raw = typeof document === "undefined" ? undefined : document.documentElement?.dataset.experience;
-  return raw ? resolveExperience(raw).id : "baseline";
-}
-
-// Read at each call, so a date drawn after a style switch takes the new style.
-i18n.dateStyle = () => (readDomExperienceId() === "console" ? "iso" : "locale");
+// Console draws business dates as ISO days by default.
+i18n.dateStyle = () => "iso";
+if (typeof document !== "undefined") installDirtyTracker(document);
 
 export function applyDomExperience(id: ExperienceId, source: ExperienceSource): void {
   void source;
   if (typeof document === "undefined") return;
+  installDirtyTracker(document);
   const root = document.documentElement;
   const previous = root.dataset.experience;
   if (previous !== id) {
@@ -124,20 +119,4 @@ export function applyDomExperience(id: ExperienceId, source: ExperienceSource): 
   if (root.dataset.experience !== previous && typeof window !== "undefined") {
     window.dispatchEvent(new Event(EXPERIENCE_EVENT));
   }
-}
-
-function subscribeDomExperience(onChange: () => void): () => void {
-  if (typeof window === "undefined" || typeof document === "undefined") return () => {};
-  installDirtyTracker(document);
-  window.addEventListener(EXPERIENCE_EVENT, onChange);
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-experience"] });
-  return () => {
-    window.removeEventListener(EXPERIENCE_EVENT, onChange);
-    observer.disconnect();
-  };
-}
-
-export function useActiveExperienceId(): ExperienceId {
-  return useSyncExternalStore(subscribeDomExperience, readDomExperienceId, () => "baseline");
 }

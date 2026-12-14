@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ComponentProps, ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../../reference/authz/api";
 import { loadCatalog, t } from "@console/i18n";
@@ -36,7 +36,11 @@ vi.mock("./chart-view", () => ({ ChartView: ({ dimmed, covered }: { dimmed: bool
   return <div data-dimmed={dimmed} data-covered={covered || undefined}>{label}</div>;
 } }));
 
-beforeAll(() => loadCatalog("ko"));
+beforeAll(async () => {
+  await loadCatalog("ko");
+  const stream = await renderToReadableStream(<StructurePage proposal={null} panel={() => null} sheets={null} />);
+  await stream.allReady;
+});
 beforeEach(() => {
   state.s = undefined;
   state.search = {};
@@ -78,8 +82,14 @@ test("a cold structure failure shares one reason for dependent actions", () => {
 
 test("a cold structure failure leaves the date field and recovery controls outside inert regions", () => {
   const html = render();
-  expect(html).toMatch(/<section[^>]*aria-label="기준일"/);
-  expect(html).not.toContain('inert=""');
+  expect(html.match(/inert=""/g) ?? []).toHaveLength(1);
+  expect(html).toContain('aria-hidden="true" inert=""');
+  const beforePlaceholder = html.slice(0, html.indexOf('aria-hidden="true" inert=""'));
+  const failure = html.slice(html.indexOf('role="alert"'));
+  expect(beforePlaceholder).toMatch(/<section[^>]*aria-label="기준일"/);
+  expect(beforePlaceholder).not.toContain('inert=""');
+  expect(failure).toContain(t("common.retry"));
+  expect(failure).not.toContain('inert=""');
 });
 
 test("cached change dates are not presented as a successful empty answer after a failed reread", () => {

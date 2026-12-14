@@ -4,22 +4,18 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { Button, ToggleButton } from "../../../ui/button/button";
+import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
-import { Count } from "../../../ui/count/count";
 import { EmptyState } from "../../../ui/empty-state";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { WorklistSearchField, WorklistSegmentBar, WorklistSubject } from "../../../ui/patterns/worklist-parts";
-import { QueryState } from "../../../lib/react/query-state";
 import { EXIT_CASE_STATUS, LIFECYCLE_STATE, actor, label, labeled } from "../../../lib/labels";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { exitCaseCountsQuery, exitCasesPagesQuery, OPEN_EXIT_STATUSES, type ExitFilter } from "../api";
-import { forwardStep, usableActions } from "../domain/exits";
+import { forwardStep } from "../domain/exits";
 import { RelDay } from "./exit-facts";
-import { PageHead } from "../../../ui/page-head/page-head";
 import s from "./exit.module.css";
 
 type Case = components["schemas"]["EmployeeExitCase"];
@@ -57,7 +53,6 @@ export function ExitCaseList() {
 
 export function ExitCaseListContent({ status, onStatus: pick, tabs }: { status?: ExitFilter; onStatus: (status?: ExitFilter) => void; tabs?: ReactNode }) {
   const [q, setQ] = useState("");
-  const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
   const can = useCan();
   const navigate = useNavigate();
   const trimmed = q.trim();
@@ -68,30 +63,29 @@ export function ExitCaseListContent({ status, onStatus: pick, tabs }: { status?:
   const total = list.data?.pages[0]?.total ?? 0;
   const onReset = () => (setQ(""), pick());
 
-  const makeColumns = (compact: boolean): LongColumn<Case>[] => [
+  const columns: LongColumn<Case>[] = [
     {
       id: "employee",
       header: t("exit.list.col.employee"),
       rowHeader: true,
       width: "2fr",
-      card: compact ? "title" : undefined,
-      cell: (c) => {
-        const inner = (
+      card: "title",
+      cell: (c) => (
+        <WorklistSubject title={c.employee_name}>
           <span className={s.cellStack}>
             <Link to="/people/exits/$id" params={{ id: c.id }} search={{}}>
               {c.employee_name}
             </Link>
             {c.employee_number && <span className="code muted">{c.employee_number}</span>}
           </span>
-        );
-        return compact ? <WorklistSubject title={c.employee_name}>{inner}</WorklistSubject> : inner;
-      },
+        </WorklistSubject>
+      ),
     },
     {
       id: "date",
       header: t("exit.field.date"),
       width: "2fr",
-      card: compact ? "fact" : undefined,
+      card: "fact",
       cell: (c) => {
         const ev = c.exit_event_state === "SCHEDULED" || c.exit_event_state === "APPLY_FAILED" ? labeled(LIFECYCLE_STATE, c.exit_event_state) : null;
         return (
@@ -103,25 +97,24 @@ export function ExitCaseListContent({ status, onStatus: pick, tabs }: { status?:
         );
       },
     },
-    { id: "reporter", header: t("exit.field.reporter"), card: compact ? "omit" : undefined, cell: (c) => actor(c.reported_by_name) },
-    { id: "status", header: t("exit.list.col.status"), card: compact ? "status" : undefined, cell: (c) => { const st = labeled(EXIT_CASE_STATUS, c.status); return <Chip tone={st.tone}>{st.label}</Chip>; } },
+    { id: "reporter", header: t("exit.field.reporter"), card: "omit", cell: (c) => actor(c.reported_by_name) },
+    { id: "status", header: t("exit.list.col.status"), card: "status", cell: (c) => { const st = labeled(EXIT_CASE_STATUS, c.status); return <Chip tone={st.tone}>{st.label}</Chip>; } },
     {
       id: "next",
       header: t("exit.list.col.next"),
       width: "1.5fr",
-      card: compact ? "omit" : undefined,
+      card: "omit",
       cell: (c) => {
         const next = c.exit_event_state === "APPLY_FAILED" ? null : forwardStep(c);
         if (!next) return "—";
         return (
           <bdi className={s.cellStack}>
             {t(`exit.step.${STEP_OF[next]}`)}
-            {!compact && usableActions(c, can).includes(next) && <Chip tone="info">{t("exit.next.mine")}</Chip>}
           </bdi>
         );
       },
     },
-    ...(compact ? [{
+    {
       id: "open",
       header: "",
       card: "action" as const,
@@ -130,7 +123,7 @@ export function ExitCaseListContent({ status, onStatus: pick, tabs }: { status?:
           {t("empDoc.certificate.open")}
         </Button>
       ),
-    }] : []),
+    },
   ];
 
   const emptyNode =
@@ -144,93 +137,54 @@ export function ExitCaseListContent({ status, onStatus: pick, tabs }: { status?:
       />
     );
 
-  const renderBaseline = () => (
-    <div className="page">
-      <PageHead title={t("exit.list.title")} />
-      <section className="card">
-        <div className={`tabs ${s.chips}`} role="group" aria-label={t("exit.list.chips")}>
-          {CHIPS.map((f) => (
-            <ToggleButton key={f ?? "all"} pressed={status === f} onClick={() => pick(f)}>
-              {chipLabel(f)} <Count n={countOf(counts.data, f)} failed={counts.isError ? t("exit.list.countFailed") : undefined} />
-            </ToggleButton>
-          ))}
-        </div>
-        <div ref={setFindSlot} />
-        <QueryState q={list} layout="list">
-          {() => (
-            <LongTable
-              label={t("exit.list.title")}
-              caption={t("exit.list.count", { count: total })}
-              columns={makeColumns(false)}
-              rows={rows}
-              rowId={(c) => c.id}
-              total={total}
-              hasMore={list.hasNextPage}
-              loadingMore={list.isFetchingNextPage}
-              onLoadMore={() => void list.fetchNextPage()}
-              find={{ label: t("exit.list.find"), defaultValue: q, onFind: (value) => setQ(value.trim()) }}
-              findSlot={findSlot}
-              onRowAction={(id) => void navigate({ to: "/people/exits/$id", params: { id }, search: {} })}
-              empty={emptyNode}
-            />
-          )}
-        </QueryState>
-      </section>
-    </div>
-  );
-
   return (
-    <ExperienceSwitch baseline={renderBaseline}>
-      {() => (
-        <ListRecord
-          tabs={tabs}
-          q={list}
-          head={{ title: t("exit.list.title") }}
-          views={
-            <WorklistSegmentBar
-              label={t("exit.list.chips")}
-              phoneSelect
-              size="sm"
-              value={status ?? "__all__"}
-              onChange={(id) => pick(id === "__all__" ? undefined : (id as ExitFilter))}
-              items={CHIPS.map((f) => ({
-                id: f ?? "__all__",
-                label: chipLabel(f),
-                // Pending (on arrival and after each search) keeps the slot, so the chips beside it never slide.
-                count: counts.isError ? t("exit.list.countFailed") : (countOf(counts.data, f) ?? ""),
-              }))}
-            />
-          }
-          find={<WorklistSearchField label={t("exit.list.find")} value={q} onChange={(value) => setQ(value.trimStart())} />}
-          list={
-            <div className={s.tableWrap}>
-              <LongTable
-                label={t("exit.list.title")}
-                columns={makeColumns(true)}
-                rows={rows}
-                rowId={(c) => c.id}
-                total={total}
-                hasMore={list.hasNextPage}
-                loadingMore={list.isFetchingNextPage}
-                onLoadMore={() => void list.fetchNextPage()}
-                density="compact"
-                mobileLayout="compact"
-                onRowAction={(id) => void navigate({ to: "/people/exits/$id", params: { id }, search: {} })}
-                empty={emptyNode}
-              />
-            </div>
-          }
-          statusSegments={
-            list.data
-              ? [
-                  { id: "scope", tone: "strong", content: t("exit.list.title") },
-                  { id: "filter", content: chipLabel(status) },
-                  { id: "count", content: t("exit.list.count", { count: total }) },
-                ]
-              : null
-          }
+    <ListRecord
+      tabs={tabs}
+      q={list}
+      head={{ title: t("exit.list.title") }}
+      views={
+        <WorklistSegmentBar
+          label={t("exit.list.chips")}
+          phoneSelect
+          size="sm"
+          value={status ?? "__all__"}
+          onChange={(id) => pick(id === "__all__" ? undefined : (id as ExitFilter))}
+          items={CHIPS.map((f) => ({
+            id: f ?? "__all__",
+            label: chipLabel(f),
+            // Pending (on arrival and after each search) keeps the slot, so the chips beside it never slide.
+            count: counts.isError ? t("exit.list.countFailed") : (countOf(counts.data, f) ?? ""),
+          }))}
         />
-      )}
-    </ExperienceSwitch>
+      }
+      find={<WorklistSearchField label={t("exit.list.find")} value={q} onChange={(value) => setQ(value.trimStart())} />}
+      list={
+        <div className={s.tableWrap}>
+          <LongTable
+            label={t("exit.list.title")}
+            columns={columns}
+            rows={rows}
+            rowId={(c) => c.id}
+            total={total}
+            hasMore={list.hasNextPage}
+            loadingMore={list.isFetchingNextPage}
+            onLoadMore={() => void list.fetchNextPage()}
+            density="compact"
+            mobileLayout="compact"
+            onRowAction={(id) => void navigate({ to: "/people/exits/$id", params: { id }, search: {} })}
+            empty={emptyNode}
+          />
+        </div>
+      }
+      statusSegments={
+        list.data
+          ? [
+              { id: "scope", tone: "strong", content: t("exit.list.title") },
+              { id: "filter", content: chipLabel(status) },
+              { id: "count", content: t("exit.list.count", { count: total }) },
+            ]
+          : null
+      }
+    />
   );
 }

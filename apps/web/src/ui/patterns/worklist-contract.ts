@@ -37,8 +37,6 @@ export type WorklistProps = Pick<
   viewportLock?: boolean;
   /** Status-bar segments published while the worklist is mounted in an experience with a status bar. */
   statusSegments?: Parameters<typeof useScreenStatusBar>[0];
-  /** Temporary Classic (`baseline`) fallback renderer kept until Phase 7 deletes `baseline`. */
-  baseline?: () => ReactNode;
 } & Partial<
     Record<"tabs" | "views" | "find" | "filters" | "tools" | "stats" | "notes" | "recovery" | "foot" | "facts" | "overlays", ReactNode>
   >;

@@ -1,5 +1,5 @@
 use crate::authz::authorize_org_manage;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::rollout::dto::ConsoleRolloutResponse;
 use crate::rollout::dto::UpdateConsoleRolloutOptInRequest;
@@ -7,14 +7,14 @@ use crate::rollout::status::CONSOLE_ROLLOUT_USER_FEATURE_KEY;
 use crate::rollout::status::fetch_console_rollout_status_tx;
 use crate::state::IdentityRestState;
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::HeaderMap;
 use axum::http::header;
 use axum::response::IntoResponse;
 use console_kernel_core::AuditAction;
 use console_kernel_core::AuditEvent;
 use console_kernel_core::TraceContext;
-use console_platform_authz::Feature;
+use console_platform_authz::{Feature, Principal};
 use console_platform_db::DbError;
 use console_platform_db::with_audits;
 use console_platform_db::with_org_conn;
@@ -27,9 +27,10 @@ use time::OffsetDateTime;
 
 pub(crate) async fn get_console_rollout(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage(&principal, Feature::Login)?;
     let org = current_org()?;
     let user_id = principal.user_id;
@@ -43,10 +44,11 @@ pub(crate) async fn get_console_rollout(
 
 pub(crate) async fn update_console_rollout_opt_in(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<UpdateConsoleRolloutOptInRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage(&principal, Feature::Login)?;
     let org = current_org()?;
     let actor = principal.user_id;

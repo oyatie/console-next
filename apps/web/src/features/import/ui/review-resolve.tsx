@@ -7,10 +7,10 @@ import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
-import type { ImportDryRun, ReviewItem } from "../domain/contract";
+import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf } from "../domain/review";
 import { withChoice, type Picks } from "../domain/steps";
-import { choiceLabel, fieldLabel, reviewReasonLabel, routeLabel } from "../present";
+import { choiceLabel, fieldLabel, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
 import s from "./import.module.css";
 
 const Identity = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.Identity })));
@@ -46,12 +46,12 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
   return (
     <section className={`${s.resolve} ${s.resolveCard}`} aria-labelledby="import-resolve" aria-busy={busy || undefined}>
       <div className="toolbar">
-        <h3 id="import-resolve" className="toolbar__title" tabIndex={-1}>{reviewReasonLabel(item)}</h3>
+        <h3 id="import-resolve" className="toolbar__title" tabIndex={-1}>{reviewReasonLabel(item, row)}</h3>
         {item.blocking ? <Chip tone="danger">{t("importReview.blocking")}</Chip> : <Chip tone="neutral">{t("importReview.notBlocking")}</Chip>}
       </div>
       <p className="muted">
         {item.reason === "remembered" ? t("importReview.remembered.why") : item.reason === "auto_mapped" ? t("importReview.autoWhy") : where}
-        {item.value != null && <> · {t("importReview.valueOf", { field: item.source_column ?? (item.field ? fieldLabel(item.field) : ""), value: item.value })}</>}
+        {item.value != null && !undatedOpening(item, row) && <> · {t("importReview.valueOf", { field: item.source_column ?? (item.field ? fieldLabel(item.field) : ""), value: item.value })}</>}
         {row && <> · {row.name}</>}
         {item.rows > 1 && <> · {t("importReview.rows", { count: item.rows })}</>}
       </p>
@@ -90,14 +90,16 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
           <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>
         </>
       )}
-      {kind === "info" && <p>{info(item, row?.deferred?.find((d) => d.field === item.field)?.route)}</p>}
+      {kind === "info" && <p>{info(item, row)}</p>}
     </section>
   );
 }
 
 /** What happens to an item with nothing to answer: a difference another flow makes, an RRN that is set aside. */
-function info(item: ReviewItem, route?: string) {
+function info(item: ReviewItem, row?: ImportRow) {
+  const route = row?.deferred?.find((d) => d.field === item.field)?.route;
+  if (undatedOpening(item, row)) return t("importReview.info.workplace_not_open_on_date_undated", { date: item.value ?? "" });
   if (item.reason === "workplace_not_open_on_date") return t("importReview.info.workplace_not_open_on_date", { date: item.value ?? "" });
-  if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route as Parameters<typeof routeLabel>[0]) });
+  if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route) });
   return t(item.reason === "rrn_unavailable" || item.reason === "rrn_invalid" ? `importReview.info.${item.reason}` : "importReview.info.other");
 }

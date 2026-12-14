@@ -13,6 +13,9 @@ use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+#[path = "../../../crates/hr/adapter-postgres/tests/support/mirror_vault.rs"]
+mod mirror_vault;
+
 pub(super) type Out<T> = Result<T, String>;
 
 pub(super) fn e<E: std::fmt::Display>(error: E) -> String {
@@ -42,6 +45,7 @@ pub(super) async fn planned(pool: &PgPool, org: Uuid, ops: UserId) -> Out<(Uuid,
                     (0, text("성명")),
                     (1, text("입사일")),
                     (2, text("고용형태")),
+                    (3, text("주민등록번호")),
                 ],
             },
             GridRow {
@@ -50,6 +54,8 @@ pub(super) async fn planned(pool: &PgPool, org: Uuid, ops: UserId) -> Out<(Uuid,
                     (0, text("김일")),
                     (1, text("2024-03-04")),
                     (2, text("정규직")),
+                    // Made up, with a failing check digit (citizen numbers are not held to one).
+                    (3, text("850315-2000029")),
                 ],
             },
         ],
@@ -57,13 +63,13 @@ pub(super) async fn planned(pool: &PgPool, org: Uuid, ops: UserId) -> Out<(Uuid,
     let ctx = SheetContext {
         filename: "a.xlsx",
         org,
-        vault: None,
+        vault: Some(&mirror_vault::MirrorVault),
     };
     let parsed = parse_workbook(
         &ctx,
         &[sheet],
         &BTreeMap::new(),
-        &serde_json::from_value::<WorkbookMappingRequest>(serde_json::json!({"sheets": {"명부": {"header_row": 1, "columns": {"A": "name", "B": "hire_date", "C": "employment_type"}}}})).unwrap(),
+        &serde_json::from_value::<WorkbookMappingRequest>(serde_json::json!({"sheets": {"명부": {"header_row": 1, "columns": {"A": "name", "B": "hire_date", "C": "employment_type", "D": "rrn"}}}})).unwrap(),
     )
     .map_err(|x| x.message)?;
     let upload = XlsxUpload {

@@ -4,6 +4,9 @@
 use crate::audit;
 #[path = "records_access.rs"]
 pub(crate) mod access;
+#[path = "records_query.rs"]
+mod query;
+use query::{DaysQuery, MonthQuery, PersonMonthQuery};
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -19,9 +22,7 @@ use console_attendance_application::records::{
 use console_attendance_application::records_read::{
     DayBoard, MonthGrid, PersonMonth, SavePreview, SaveReceipt,
 };
-use console_attendance_domain::records::Mark;
 use console_platform_authz::Principal;
-use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -101,26 +102,6 @@ fn written((v, fresh): (SaveReceipt, bool)) -> (StatusCode, Json<SaveReceipt>) {
     )
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Rows {
-    All,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct DaysQuery {
-    date: String,
-    workplace_id: Option<Uuid>,
-    unit_id: Option<Uuid>,
-    issues_only: Option<bool>,
-    no_schedule_only: Option<bool>,
-    rows: Option<Rows>,
-    mark: Option<Mark>,
-    cursor: Option<Uuid>,
-    limit: Option<usize>,
-}
-
 async fn days(
     State(s): State<AttendanceRestState>,
     h: HeaderMap,
@@ -130,6 +111,7 @@ async fn days(
     let c = read_scope(&p);
     let query = BoardQuery {
         date: Some(parse_date(&q.date, "date")?),
+        legal_entity_id: q.legal_entity_id,
         workplace_id: q.workplace_id,
         unit_id: q.unit_id,
         issues_only: q.issues_only.unwrap_or(false),
@@ -160,16 +142,6 @@ async fn days(
     Ok(Json(board))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct MonthQuery {
-    month: String,
-    workplace_id: Option<Uuid>,
-    unit_id: Option<Uuid>,
-    cursor: Option<Uuid>,
-    limit: Option<usize>,
-}
-
 async fn month(
     State(s): State<AttendanceRestState>,
     h: HeaderMap,
@@ -179,6 +151,7 @@ async fn month(
     let c = read_scope(&p);
     let query = GridQuery {
         month: q.month,
+        legal_entity_id: q.legal_entity_id,
         workplace_id: q.workplace_id,
         unit_id: q.unit_id,
         cursor: q.cursor,
@@ -210,12 +183,6 @@ async fn month(
     )
     .await?;
     Ok(Json(grid))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PersonMonthQuery {
-    month: String,
 }
 
 async fn person_month(

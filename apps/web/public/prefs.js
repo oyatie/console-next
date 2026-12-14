@@ -8,8 +8,7 @@
   // Per attribute (data-<name>): its storage key and the closed list of values. Anything else stored is no choice.
   var prefs = {
     theme: { key: "console.theme", values: ["light", "dark"] },
-    // An experience becomes known by adding its id to this list; a test holds the list to the experience token files.
-    experience: { key: "console.experience", values: ["baseline", "console", "warm-clear"] },
+    experience: { key: "console.experience", values: ["console"] },
   };
   // With no stored theme the shell follows the system (src/shell/theme.ts), so the first paint does too.
   function system() {
@@ -20,10 +19,6 @@
       return null;
     }
   }
-  function rollbackActive() {
-    try { return Boolean(sessionStorage.getItem("console.experience.rollback")); }
-    catch { return false; } // The authenticated workspace read resolves the tenant setting.
-  }
   for (var name in prefs) {
     var value = null;
     try {
@@ -32,13 +27,11 @@
       // Storage can refuse the read (private mode, blocked site data): that is no choice either.
     }
     if (name === "experience") {
-      // A stored Classic choice opens Console; only the emergency kill switch still paints Classic.
-      if (value === "control-room" || value === "baseline") value = "console";
-      if (rollbackActive()) value = "baseline";
+      value = "console";
     }
     if (prefs[name].values.indexOf(value) < 0) value = name === "theme" ? system() : name === "experience" ? "console" : null;
     if (value) document.documentElement.setAttribute("data-" + name, value);
   }
-  // Published so there is one list of each. Today only tests read them; choosing an experience will check against them.
+  // Published so there is one list of each.
   window.consolePrefs = prefs;
 })();

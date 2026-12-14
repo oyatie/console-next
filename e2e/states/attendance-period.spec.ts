@@ -6,7 +6,7 @@ import { addDays, nextMonday } from "../../apps/web/src/ui/date/days";
 import { shiftMonth } from "../../apps/web/src/features/attendance/domain/month";
 import { todayKst } from "../../apps/web/src/lib/pure/today";
 import { expectAxe, fits } from "../a11y";
-import { seededDateStyle, seededExperience } from "../experience";
+import { seededDateStyle } from "../experience";
 import { attendanceReads } from "../mock/attendance";
 import { mockRoute } from "../mock/route";
 import { screenAccess } from "../mock/fixtures";
@@ -53,7 +53,7 @@ for (const screen of periodScreens) for (const theme of ["light", "dark"]) {
       if (screen.key === "attendance-close") {
         await expect(page.getByRole("heading", { level: 2, name: /월 마감/ })).toHaveCount(0);
         const grid = await page.getByRole("grid", { name: t("attendance.tab.close"), exact: true }).boundingBox();
-        expect(grid!.y - after!.y - after!.height, "close rows follow the period control").toBeLessThan(seededExperience(storageState) === "baseline" ? 100 : 200);
+        expect(grid!.y - after!.y - after!.height, "close rows follow the period control").toBeLessThan(200);
       }
       await fits(page, `${screen.key}/period/${width}/${theme}`);
       if (theme === "light") await expectAxe(page, `${screen.key}/period/${width}/${theme}`);

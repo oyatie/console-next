@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { seededDateStyle } from "../experience";
-import { EXPERIENCE_KEY, THEME_KEY } from "../../apps/web/src/lib/prefs";
+import { THEME_KEY } from "../../apps/web/src/lib/prefs";
 import { mockRoute } from "../mock/route";
 import { expectAxe, fits } from "../a11y";
 import { failure, id } from "../mock/fixtures";
@@ -110,13 +110,12 @@ test("access-log keeps the stale-filter alert in place while choices load @ui-st
   } finally { choices.resolve(); fixture.release(); }
 });
 
-for (const experience of ["baseline", "console"] as const) for (const width of [390, 1440]) {
-  test(`access-log disabled review keeps its toolbar in place in ${experience} at ${width}px @ui-state`, async ({ page }) => {
+for (const width of [390, 1440]) {
+  test(`access-log disabled review keeps its toolbar in place in console at ${width}px @ui-state`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript(({ experienceKey, value, themeKey }) => {
-      localStorage.setItem(experienceKey, value);
+    await page.addInitScript(themeKey => {
       localStorage.setItem(themeKey, "dark");
-    }, { experienceKey: EXPERIENCE_KEY, value: experience, themeKey: THEME_KEY });
+    }, THEME_KEY);
     const fixture = await filtersFixture(page);
     await mockRoute(page, "get", "/api/v1/access/access-log", { status: 422, json: failure("search_invalid") });
     try {
@@ -124,7 +123,7 @@ for (const experience of ["baseline", "console"] as const) for (const width of [
       const alert = page.getByRole("alert").filter({ has: page.getByRole("heading", { name: t("common.loadFailed.title") }) });
       const reason = t("common.failed.code.search_invalid");
       await expect(alert.getByText(reason, { exact: true })).toBeVisible();
-      await expect(page.locator("html")).toHaveAttribute("data-experience", experience);
+      await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
       const filter = page.getByRole("button", { name: t("accessLog.chooseFilters"), exact: true });
       const review = page.getByRole("button", { name: t("accessLog.review.open"), exact: true });
       const clear = page.getByRole("button", { name: t("accessLog.clearSearch"), exact: true });

@@ -11,7 +11,8 @@ import { Button, Check } from "../../../ui/button/button";
 import { Banner } from "../../../ui/banner/banner";
 import { Card } from "../../../ui/card/card";
 import { EmptyState } from "../../../ui/empty-state";
-import { Field, TextInput } from "../../../ui/field/field";
+import { Field } from "../../../ui/field/field";
+import { NumberField } from "../../../ui/number-field/number-field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Page } from "../../../ui/page/page";
 import { Table } from "../../../ui/table";
@@ -141,7 +142,7 @@ function SessionDetails({ session: s, canApprove, onClose }: { session: SupportS
     {facts}
     {approval && <>
       <Field label={t("supportAccess.durationMinutes")} required hint={durationText(s.requested_duration_seconds)} error={tried && !validDuration ? t("supportAccess.durationInvalid") : undefined}>
-        {(p) => <TextInput {...p} type="number" min={0} max={s.requested_duration_seconds / 60} step="any" value={duration} onChange={(e) => setDuration(e.target.value)} />}
+        {(p) => <NumberField {...p} variant="decimal" min={0} max={s.requested_duration_seconds / 60} step="any" value={duration} onChange={setDuration} />}
       </Field>
       <Check checked={reveal} onChange={setReveal}>{t("supportAccess.revealPersonal")}</Check>
       <p className="muted">{t("supportAccess.revealHint")}</p>

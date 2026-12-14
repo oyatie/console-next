@@ -4,13 +4,12 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import type { Org, OpsRecoveryRead } from "../../apps/web/src/features/platform/api";
 import { MAX_RETRY_AFTER_MS } from "../../apps/web/src/lib/react/query-defaults";
-import { MOVES, VIEWS } from "../../apps/web/src/features/platform/domain/tenants";
+import { MOVES } from "../../apps/web/src/features/platform/domain/tenants";
 import { expectAxe, fits } from "../a11y";
 import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
 import { AT, failure, id, token } from "./fixtures";
 import { screens } from "../states/registry";
-import { experienceState } from "../experience";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -40,40 +39,8 @@ async function mockPlatform(page: Page) {
   return fixture;
 }
 
-test("closing the tenant inspector removes the overflow cue before the expanded directory paints @baseline", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  const fixture = await mockPlatform(page);
-  const org: Org = { id: id(5000), name: "Synthetic customer", slug: "customer", group_id: null, group_slug: null, group_name: null, status: "ACTIVE", created_at: AT, updated_at: AT };
-  await mockRoute(page, "get", "/api/platform/orgs", { status: 200, json: [org] });
-  await mockRoute(page, "get", "/api/platform/ops", { status: 200, json: { tenants: [], notices: [] } });
-  try {
-    await page.goto("/platform");
-    const directory = page.locator("#tenants-list");
-    const row = directory.getByRole("row").filter({ hasText: org.name });
-    await row.click();
-    await expect(directory.locator("[data-scroll-cue]")).toBeVisible();
-    const firstExpandedFrame = await directory.evaluateHandle(el => {
-      const narrow = el.clientWidth;
-      const result = { cueVisible: null as boolean | null };
-      const observer = new ResizeObserver(() => {
-        if (el.clientWidth <= narrow) return;
-        observer.disconnect();
-        result.cueVisible = Boolean(el.querySelector("[data-scroll-cue]"));
-      });
-      observer.observe(el);
-      return result;
-    });
-    const panel = page.getByRole("complementary", { name: org.name });
-    await panel.getByRole("button", { name: t("common.closePanel") }).click();
-    await expect.poll(() => firstExpandedFrame.evaluate(result => result.cueVisible)).toBe(false);
-    await row.press("Enter");
-    await expect(panel).toBeVisible();
-    expect(fixture.unexpected).toEqual([]);
-  } finally { fixture.release(); await page.close(); }
-});
-
-for (const count of [0, 48]) for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const classic of [false, true]) {
-  test(`tenant list settles into useful controls with ${count} customers at ${width}px ${theme}${classic ? " and status views @baseline" : ""}`, async ({ page }) => {
+for (const count of [0, 48]) for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
+  test(`tenant list settles into useful controls with ${count} customers at ${width}px ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(theme => localStorage.setItem("console.theme", theme), theme);
     const fixture = await mockPlatform(page);
@@ -91,28 +58,20 @@ for (const count of [0, 48]) for (const width of [1440, 390]) for (const theme o
       await page.goto("/platform");
       const main = page.getByRole("main");
       const search = main.getByLabel(t("tenants.search"), { exact: true });
-      const views = main.getByRole("group", { name: t("tenants.views"), exact: true });
       const create = main.getByRole("button", { name: t("tenants.create"), exact: true });
       await expect(search).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await expect.soft(create).toBeDisabled();
-      if (classic) await expect.soft(views.locator(".btn__count")).toHaveText(VIEWS.map(() => ""));
-      const positions = async () => Promise.all([search.boundingBox(), classic ? views.getByRole("button").evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON())) : []]);
-      const before = await positions();
+      const before = await search.boundingBox();
       held.resolve();
       await expect(main.locator("#tenants-list")).toBeVisible();
       await expect(main.locator("#tenants-list tbody tr")).toHaveCount(orgs.length);
       if (count === 0) {
         await expect(search).toHaveCount(0);
-        if (classic) await expect(views).toHaveCount(0);
         await expect(main.locator("#tenants-list").getByRole("button", { name: t("tenants.create"), exact: true })).toBeEnabled();
       } else {
         expect(await search.count()).toBe(1);
-        expect.soft(await positions()).toEqual(before);
-        if (classic) {
-          expect(await views.count()).toBe(1);
-          await expect(views.getByRole("button").first()).toContainText(fmtNumber(orgs.length));
-        }
+        expect.soft(await search.boundingBox()).toEqual(before);
       }
       await expect(create).toBeEnabled();
       await expect(create).toHaveCount(1);
@@ -128,29 +87,25 @@ for (const count of [0, 48]) for (const width of [1440, 390]) for (const theme o
   });
 }
 
-// /platform has no board, so this pins Console's render at 1440: its status views are a stat row over a filter rail. No
-// board draws an admin screen at 390.
-test.describe("console tenant stats", () => {
-  test.use({ storageState: experienceState("console") });
-  test("console tenant stats count the landed list at 1440px", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const fixture = await mockPlatform(page);
-    const orgs: Org[] = Array.from({ length: 48 }, (_, index) => ({
-      id: id(5000 + index), name: `Synthetic customer ${index + 1}`, slug: `customer-${index + 1}`,
-      group_id: null, group_slug: null, group_name: null, status: "ACTIVE", created_at: AT, updated_at: AT,
-    }));
-    await mockRoute(page, "get", "/api/platform/orgs", { status: 200, json: orgs });
-    await mockRoute(page, "get", "/api/platform/ops", { status: 200, json: { tenants: [], notices: [] } });
-    try {
-      await page.goto("/platform");
-      const stats = page.getByRole("main").getByLabel(t("tenants.stat.label"), { exact: true });
-      const all = stats.getByRole("button", { name: t("tenants.view.all"), exact: true });
-      await expect(all).toHaveAttribute("aria-pressed", "true");
-      // The stat's value stands beside its button, in the same item.
-      await expect(all.locator("xpath=ancestor::div[1]")).toContainText(fmtNumber(orgs.length));
-      expect(fixture.unexpected).toEqual([]);
-    } finally { fixture.release(); await page.close(); }
-  });
+// /platform has no board, so this pins Console's render at 1440: its status views are a stat row over a filter rail.
+test("console tenant stats count the landed list at 1440px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockPlatform(page);
+  const orgs: Org[] = Array.from({ length: 48 }, (_, index) => ({
+    id: id(5000 + index), name: `Synthetic customer ${index + 1}`, slug: `customer-${index + 1}`,
+    group_id: null, group_slug: null, group_name: null, status: "ACTIVE", created_at: AT, updated_at: AT,
+  }));
+  await mockRoute(page, "get", "/api/platform/orgs", { status: 200, json: orgs });
+  await mockRoute(page, "get", "/api/platform/ops", { status: 200, json: { tenants: [], notices: [] } });
+  try {
+    await page.goto("/platform");
+    const stats = page.getByRole("main").getByLabel(t("tenants.stat.label"), { exact: true });
+    const all = stats.getByRole("button", { name: t("tenants.view.all"), exact: true });
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    // The stat's value stands beside its button, in the same item.
+    await expect(all.locator("xpath=ancestor::div[1]")).toContainText(fmtNumber(orgs.length));
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); await page.close(); }
 });
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
@@ -384,8 +339,8 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
   }
 }
 
-for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const status of ["ACTIVE", "SUSPENDED", "ARCHIVED"] as const) for (const classic of [false, true]) {
-  test(classic ? `tenant read reservation follows ${status} content at ${width}px ${theme} @baseline` : `tenant deletion holds still while the ${status} recovery read fails and retries at ${width}px ${theme}`, async ({ page }) => {
+for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const status of ["ACTIVE", "SUSPENDED", "ARCHIVED"] as const) {
+  test(`tenant deletion holds still while the ${status} recovery read fails and retries at ${width}px ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1600 });
     await page.addInitScript(theme => localStorage.setItem("console.theme", theme), theme);
     const fixture = await mockPlatform(page);
@@ -405,14 +360,10 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (con
         : { status: 200, json: recovery };
     });
     try {
-      const open = async () => {
-        await page.goto("/platform?view=all");
-        await page.getByRole("row").filter({ has: page.getByRole("gridcell", { name: org.name, exact: true }) }).click();
-        await page.evaluate(() => document.fonts.ready);
-      };
-      await open();
+      await page.goto("/platform?view=all");
+      await page.getByRole("row").filter({ has: page.getByRole("gridcell", { name: org.name, exact: true }) }).click();
+      await page.evaluate(() => document.fonts.ready);
       const panel = page.getByRole("complementary", { name: org.name, exact: true });
-      const slot = panel.getByRole("region", { name: `${t("tenants.section.code")} · ${t("opsRecovery.title")}`, exact: true });
       const deletion = section(panel, t("tenants.section.remove"));
       const failure = failedRead(panel, t("tenants.recoveryFailed"));
       // A settled recovery read offers to open a recovery, here with the reason it cannot yet.
@@ -432,43 +383,6 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (con
       expect(await position()).toBe(before);
       expect((await sectionTitles(panel)).at(-1)).toBe(t("tenants.section.remove"));
       await expect(deletion.getByRole("button", { name: t("tenants.remove", { org: org.name }), exact: true })).toBeVisible();
-      if (!classic) {
-        expect(fixture.unexpected).toEqual([]);
-        return;
-      }
-      await expect(slot.locator("#tenant-ops-recovery")).toBeVisible();
-      const measure = () => slot.evaluate(el => {
-        const rect = el.getBoundingClientRect();
-        const last = el.querySelector("section:last-child")!;
-        const contentBottom = last.getBoundingClientRect().bottom;
-        return { height: rect.height, deadSpace: rect.bottom - contentBottom, overflow: getComputedStyle(el).overflowY,
-          scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
-      });
-      const settled = await measure();
-      expect(settled.deadSpace).toBeLessThan(80);
-      expect(settled.overflow).toBe("visible");
-      expect(settled.scrollHeight).toBeLessThanOrEqual(settled.clientHeight + 1);
-      await expect(panel.locator("section").last()).toHaveAttribute("aria-labelledby", "tenant-remove");
-      await expect(deletion.getByRole("button", { name: t("tenants.remove", { org: org.name }), exact: true })).toBeVisible();
-      await fits(page, `tenant-reservation/${status}/${width}/${theme}`);
-      await page.screenshot({ path: test.info().outputPath("settled.png"), fullPage: true });
-      recovery.state = "CANCELLED";
-      recovery.request = { id: id(6000), target_user_id: id(6001), requested_by: id(6002), requested_by_name: "Synthetic operator",
-        opened_at: AT, approved_by: null, hold_until: null, cancelled_by: id(6002), cancelled_by_name: "Synthetic operator",
-        cancelled_at: AT, cancel_reason: "Synthetic cancellation evidence with enough words to exercise wrapped recovery history. ".repeat(18), issued_at: null };
-      await open();
-      await expect(slot.locator("#tenant-ops-recovery")).toBeVisible();
-      const long = await measure();
-      expect(long.height).toBeGreaterThan(settled.height);
-      expect(long.deadSpace).toBeLessThan(1);
-      expect(long.overflow).toBe("visible");
-      expect(long.scrollHeight).toBeLessThanOrEqual(long.clientHeight + 1);
-      await expect(panel.locator("section").last()).toHaveAttribute("aria-labelledby", "tenant-remove");
-      await deletion.getByRole("button", { name: t("tenants.remove", { org: org.name }), exact: true }).scrollIntoViewIfNeeded();
-      await expect(deletion.getByRole("button", { name: t("tenants.remove", { org: org.name }), exact: true })).toBeInViewport();
-      await fits(page, `tenant-long-recovery/${status}/${width}/${theme}`);
-      await page.screenshot({ path: test.info().outputPath("long-recovery.png"), fullPage: true });
-      await test.info().attach("panel-geometry", { contentType: "application/json", body: JSON.stringify({ width, theme, status, deletionTop: before, settled, long }) });
       expect(fixture.unexpected).toEqual([]);
     } finally { held.resolve(); fixture.release(); await page.close(); }
   });

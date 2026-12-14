@@ -2,7 +2,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { experienceState } from "../experience";
 import { screens } from "../states/registry";
 import { inbox } from "./fixtures";
 import { mockRoute } from "./route";
@@ -50,25 +49,12 @@ for (const path of ["/", "/inbox"]) for (const width of [1440, 390]) for (const 
   });
 }
 
-// Classic writes the reason on the fold row and on each leaf it opens, at a phone's width too; no board draws the
-// queue's folds, so the Console counts are the render's (desk only: a phone's queue has no board).
-for (const path of ["/", "/inbox"]) for (const width of [1440, 390]) test(`Classic repeats an org-change reason per fold row and leaf on ${path} at ${width}px`, { tag: "@baseline" }, async ({ page }) => {
-  await page.setViewportSize({ width, height: 900 });
+// Console writes an org-change reason per row.
+for (const path of ["/", "/inbox"]) test(`Console writes an org-change reason per row on ${path}`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await openDrafts(page, path);
-  const region = page.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  await expect(region.getByText(reason(), { exact: true })).toHaveCount(2);
+  const grid = page.getByRole("grid", { name: t("home.inbox.title"), exact: true });
+  await expect(grid.getByText(reason(), { exact: true })).toHaveCount(2);
   await fold(page).click();
-  await expect(region.getByText(reason(), { exact: true })).toHaveCount(4);
-});
-
-test.describe("console look", () => {
-  test.use({ storageState: experienceState("console") });
-  for (const path of ["/", "/inbox"]) test(`Console writes an org-change reason per row on ${path}`, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openDrafts(page, path);
-    const grid = page.getByRole("grid", { name: t("home.inbox.title"), exact: true });
-    await expect(grid.getByText(reason(), { exact: true })).toHaveCount(2);
-    await fold(page).click();
-    await expect(grid.getByText(reason(), { exact: true })).toHaveCount(3);
-  });
+  await expect(grid.getByText(reason(), { exact: true })).toHaveCount(3);
 });

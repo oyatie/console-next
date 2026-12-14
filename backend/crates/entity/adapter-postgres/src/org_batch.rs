@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::closure::per_record;
 use crate::command::{Outcome, claim, command_id, finish};
 use crate::org_batch_undo::replay;
 use crate::org_tree::{self, Head};
@@ -150,13 +151,16 @@ impl Run<'_> {
             Some(id) if reparented => org_tree::workplace_of(tx, id).await?,
             _ => None,
         };
+        let base = command_id(self.actor)?;
+        let write_salt = Uuid::from_u128(((self.steps.len() as u128) + 1) << 1);
+        let write_cmd = per_record(base, id.map_or(write_salt, |u| per_record(u, write_salt)));
         let written = self
             .port
             .write(
                 tx,
                 self.actor.org,
                 self.actor.user,
-                Uuid::new_v4(),
+                write_cmd,
                 id,
                 attributes.clone(),
             )
@@ -167,7 +171,9 @@ impl Run<'_> {
             && to != from
         {
             let units = org_tree::subtree(tx, &[written]).await?;
-            org_tree::rebind_members(tx, self.actor, Uuid::new_v4(), &units, from, to).await?;
+            let rebind_salt = Uuid::from_u128((((self.steps.len() as u128) + 1) << 1) | 1);
+            let rebind_cmd = per_record(base, per_record(written, rebind_salt));
+            org_tree::rebind_members(tx, self.actor, rebind_cmd, &units, from, to).await?;
         }
         let after = org_tree::head(tx, written).await?.map_or(1, |h| h.version);
         self.events.push(audit(

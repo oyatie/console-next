@@ -2,7 +2,10 @@ type: object
 properties:
   legacy_kill_switch_enabled:
     type: boolean
-    description: On reads, whether the tenant currently requires Classic regardless of personal preferences.
+    description: >-
+      Deprecated. On reads, whether the tenant's retired Classic kill switch
+      flag is stored as set. Still reported for released clients; Classic is
+      retired and no screen acts on it.
   layout:
     type: object
     additionalProperties: true

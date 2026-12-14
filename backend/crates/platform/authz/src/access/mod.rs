@@ -9,6 +9,7 @@ mod cedar_schema;
 mod dept;
 pub mod exit;
 pub mod load;
+mod load_attach;
 pub mod model;
 pub mod project;
 pub mod tags;

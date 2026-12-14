@@ -17,15 +17,12 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
-import { ActionBar } from "../../../ui/action-bar/action-bar";
 import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { FormSection } from "../../../ui/patterns/form-section";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { goLive, goLivePreviewQuery, goLiveReceiptQuery, modulesQuery, SETUP_READS, type GoLiveFactsSnapshot } from "../api";
 import { Blockers, Warnings } from "./go-live-items";
@@ -83,7 +80,7 @@ export function GoLive() {
   const operating = q.data?.phase === "OPERATING";
   const effectiveQ = refreshFailed ? { ...q, error: null } : q;
 
-  const buildParts = (p: NonNullable<typeof q.data>, flat: boolean) => {
+  const buildParts = (p: NonNullable<typeof q.data>) => {
     const stats = (f: GoLiveFactsSnapshot) => [
       { key: "entities", label: t("setup.golive.details.legal_entity"), value: fmtNumber(f.entities) },
       { key: "workplaces", label: t("setup.golive.details.workplace"), value: fmtNumber(f.workplaces) },
@@ -101,7 +98,7 @@ export function GoLive() {
         })}</ul>
       </div>
     );
-    const governed = flat ? (
+    const governed = (
       <section aria-labelledby="governed">
         <FormSection>
           <div className={s.body}>
@@ -110,43 +107,30 @@ export function GoLive() {
           </div>
         </FormSection>
       </section>
-    ) : (
-      <Card title={t(operating ? "setup.receipt.governed" : "setup.golive.governed")} titleId="governed">
-        {governedList}
-      </Card>
     );
 
     if (p.phase === "OPERATING") {
       const receiptNode = (
         <QueryState q={receipt} own={onboardingError}>
-          {(record) => {
-            const inner = (
-              <div className={s.stack}>
-                <div className={s.receiptHead}>
-                  <Chip tone="ok">{t("setup.receipt.started.title")}</Chip>
-                  <time dateTime={record.go_live_at}>{fmtDateTime(record.go_live_at)}</time>
+          {(record) => (
+            <section>
+              <FormSection>
+                <h2>{t(record.facts_snapshot === null ? "setup.receipt.unrecorded" : record.facts_snapshot_version === 1 ? "setup.receipt.recorded" : "setup.receipt.unsupported")}</h2>
+                <div className={s.stack}>
+                  <div className={s.receiptHead}>
+                    <Chip tone="ok">{t("setup.receipt.started.title")}</Chip>
+                    <time dateTime={record.go_live_at}>{fmtDateTime(record.go_live_at)}</time>
+                  </div>
+                  {record.facts_snapshot !== null && record.facts_snapshot_version === 1 && (
+                    <div className={s.statsWrap}><StatRow items={stats(record.facts_snapshot)} /></div>
+                  )}
                 </div>
-                {record.facts_snapshot !== null && record.facts_snapshot_version === 1 && (
-                  <div className={s.statsWrap}><StatRow items={stats(record.facts_snapshot)} /></div>
-                )}
-              </div>
-            );
-            return flat ? (
-              <section>
-                <FormSection>
-                  <h2>{t(record.facts_snapshot === null ? "setup.receipt.unrecorded" : record.facts_snapshot_version === 1 ? "setup.receipt.recorded" : "setup.receipt.unsupported")}</h2>
-                  {inner}
-                </FormSection>
-              </section>
-            ) : (
-              <Card title={t(record.facts_snapshot === null ? "setup.receipt.unrecorded" : record.facts_snapshot_version === 1 ? "setup.receipt.recorded" : "setup.receipt.unsupported")}>
-                {inner}
-              </Card>
-            );
-          }}
+              </FormSection>
+            </section>
+          )}
         </QueryState>
       );
-      const detailsNode = flat ? (
+      const detailsNode = (
         <section>
           <FormSection>
             <div className={s.body}>
@@ -155,8 +139,6 @@ export function GoLive() {
             </div>
           </FormSection>
         </section>
-      ) : (
-        <Card title={t("setup.receipt.liveDetails")}><div className={s.body}><GoLiveDetails p={p} /></div></Card>
       );
       const operatingActions = (
         <>
@@ -213,76 +195,34 @@ export function GoLive() {
     };
   };
 
+  const p = q.data;
+  const parts = p ? buildParts(p) : null;
   return (
-    <ExperienceSwitch
-      baseline={() => (
-        <div className="page">
-          <div className="page__head">
-            <Link to="/" className={buttonClass("ghost")}>{t(operating ? "shell.link.todo" : "setup.title")}</Link>
-            <h1 className="page__title" tabIndex={-1}>{t("setup.golive.title")}</h1>
-          </div>
-          <QueryState q={effectiveQ}>
-            {(p) => {
-              const parts = buildParts(p, false);
-              if (p.phase === "OPERATING") {
-                return (
-                  <>
-                    {parts.receiptNode}
-                    <div className={s.layout}>
-                      {parts.detailsNode}
-                      {parts.governed}
-                    </div>
-                    <ActionBar sticky consequence={parts.consequence} actions={parts.operatingActions} />
-                  </>
-                );
-              }
-              return (
-                <>
-                  <Card>{parts.setupStats}</Card>
-                  <div className={s.layout}>
-                    <Card>{parts.setupDetails}</Card>
-                    {parts.governed}
-                  </div>
-                  <ActionBar sticky notice={parts.notice} consequence={parts.consequence} actions={parts.setupActions} />
-                </>
-              );
-            }}
-          </QueryState>
-        </div>
-      )}
-    >
-      {() => {
-        const p = q.data;
-        const parts = p ? buildParts(p, true) : null;
-        return (
-          <Suspense fallback={<ReadSkeleton layout="form" />}>
-            <GoLiveConsole
-              q={effectiveQ}
-              operating={Boolean(operating)}
-              body={
-                p && parts ? (
-                  p.phase === "OPERATING" ? (
-                    <>
-                      {parts.receiptNode}
-                      {parts.detailsNode}
-                    </>
-                  ) : (
-                    <>
-                      <section>{parts.setupStats}</section>
-                      <section><FormSection>{parts.setupDetails}</FormSection></section>
-                    </>
-                  )
-                ) : null
-              }
-              asideLabel={t(operating ? "setup.receipt.governed" : "setup.golive.governed")}
-              aside={parts ? parts.governed : null}
-              notice={parts && p?.phase !== "OPERATING" ? parts.notice : undefined}
-              consequence={parts ? parts.consequence : null}
-              actions={parts ? (p?.phase === "OPERATING" ? parts.operatingActions : parts.setupActions) : null}
-            />
-          </Suspense>
-        );
-      }}
-    </ExperienceSwitch>
+    <Suspense fallback={<ReadSkeleton layout="form" />}>
+      <GoLiveConsole
+        q={effectiveQ}
+        operating={Boolean(operating)}
+        body={
+          p && parts ? (
+            p.phase === "OPERATING" ? (
+              <>
+                {parts.receiptNode}
+                {parts.detailsNode}
+              </>
+            ) : (
+              <>
+                <section>{parts.setupStats}</section>
+                <section><FormSection>{parts.setupDetails}</FormSection></section>
+              </>
+            )
+          ) : null
+        }
+        asideLabel={t(operating ? "setup.receipt.governed" : "setup.golive.governed")}
+        aside={parts ? parts.governed : null}
+        notice={parts && p?.phase !== "OPERATING" ? parts.notice : undefined}
+        consequence={parts ? parts.consequence : null}
+        actions={parts ? (p?.phase === "OPERATING" ? parts.operatingActions : parts.setupActions) : null}
+      />
+    </Suspense>
   );
 }

@@ -24,9 +24,10 @@ fn rows() -> Vec<crate::import::plan::ImportRow> {
     let mut birth = row("birth", Some("E-7"), "김칠");
     birth.birth_date = Some("모름".into());
     rows.push(birth);
-    let mut none = row("none", Some("E-8"), "김팔");
-    none.hire_date = None;
-    rows.push(none);
+    let mut exited = row("exited", Some("E-8"), "Exited");
+    exited.status = Some("EXITED".into());
+    exited.exit_date = None;
+    rows.push(exited);
     rows
 }
 
@@ -84,7 +85,7 @@ fn a_bare_reason_covers_every_field_and_a_row_answer_wins() {
     assert!(plan[1..4].iter().all(|p| p.outcome == "excluded"));
     assert_eq!(
         (plan[4].outcome, plan[4].refusal_code),
-        ("refused", Some("hire_date_required"))
+        ("refused", Some("exit_date_required"))
     );
 }
 

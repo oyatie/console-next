@@ -90,7 +90,7 @@ test("a readiness command refreshes the shared modules cache once without a navi
     await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
     await rail.getByRole("link", { name: t("shell.link.people"), exact: true }).click();
     await element(rail.getByRole("link", { name: "근태", exact: true })).toBeVisible();
-    await rail.getByRole("link", { name: t("shell.link.todo"), exact: true }).click();
+    await rail.getByRole("link", { name: new RegExp(`^${t("shell.link.todo")}`) }).click();
     await element(page).toHaveURL(server.resolvedUrls!.local[0]!);
     expect(reads).toBe(2);
     expect(errors).toEqual([]);
@@ -106,17 +106,18 @@ for (const engine of [browserEngine()]) test.each(["503", "network"])(`a cold mo
     : route.fulfill({ json: [{ key: "people", ready: true, unblock: null }] satisfies components["schemas"]["OnboardingModules"] }));
   try {
     await page.goto(server.resolvedUrls!.local[0]!);
+    const banner = page.getByRole("banner");
     const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.requests"), t("shell.link.settings")]);
-    await element(rail.getByRole("alert")).toHaveCount(1);
-    await element(rail.getByRole("alert").getByRole("heading")).toHaveText(t("shell.nav.failed"));
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.settings")]);
+    await element(banner.getByRole("alert")).toHaveCount(1);
+    await element(banner.getByRole("alert").getByRole("heading")).toHaveText(t("shell.nav.failed"));
     await page.reload();
-    await element(rail.getByRole("alert")).toHaveCount(1);
+    await element(banner.getByRole("alert")).toHaveCount(1);
     const url = page.url();
     unavailable = false;
-    await rail.getByRole("button", { name: t("common.retry"), exact: true }).click();
+    await banner.getByRole("button", { name: t("common.retry"), exact: true }).click();
     await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
-    await element(rail.getByRole("alert")).toHaveCount(0);
+    await element(banner.getByRole("alert")).toHaveCount(0);
     expect(page.url()).toBe(url);
     await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
     unavailable = true;

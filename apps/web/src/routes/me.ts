@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { DISPATCH_OFFERS_MODULE } from "../reference/onboarding/domain/modules";
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import type { MeAttendanceSearch } from "../features/me/ui/me-attendance-page";
 import type { MeDeskSearch, MeDeskView } from "../features/me/ui/me-desk-page";
-import { app, screen, str } from "./app";
-import { calendarAccess, evaluationTasksAccess } from "./route-reads";
+import { app, screen } from "./app";
 
 const DESK_VIEWS: readonly MeDeskView[] = ["overview", "attendance", "requests", "documents"];
 
@@ -30,24 +28,4 @@ const meDesk = createRoute({
   component: lazyRouteComponent(screen(loadMeDesk), "MeDeskPage"),
 });
 
-const meDispatchOffers = createRoute({
-  getParentRoute: () => app,
-  path: "/me/dispatch-offers",
-  staticData: { access: "signed-in", module: DISPATCH_OFFERS_MODULE, floorplan: "P-03", pattern: "worklist" },
-  validateSearch: (s: Record<string, unknown>): { sel?: string } => ({ sel: str(s.sel) }),
-  component: lazyRouteComponent(screen(loadMeDesk), "MeDispatchOffers"),
-});
-
-const meEvaluations = createRoute({
-  getParentRoute: () => app,
-  path: "/me/evaluations",
-  staticData: { access: evaluationTasksAccess, floorplan: "P-01", pattern: "list-record" },
-  component: lazyRouteComponent(screen(() => import("../features/evaluation/ui/tasks")), "EvaluationTasks"),
-});
-
-const calendar = createRoute({
-  getParentRoute: () => app, path: "/calendar",
-  staticData: { access: calendarAccess, floorplan: "P-03", pattern: "month-grid" },
-  component: lazyRouteComponent(screen(() => import("../features/calendar/ui/calendar-page")), "CalendarPage"),
-});
-export const meRoutes = [meAttendance, meDesk, meDispatchOffers, meEvaluations, calendar];
+export const meRoutes = [meAttendance, meDesk];

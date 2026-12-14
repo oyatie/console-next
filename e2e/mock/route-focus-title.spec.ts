@@ -5,7 +5,6 @@ import { mockRoute } from "./route";
 import { screenAccess, user } from "./fixtures";
 import { screens } from "../states/registry";
 import { expectAxe } from "../a11y";
-import { seededExperience } from "../experience";
 import { accountEntry, setLocale, shell } from "../shell";
 import { routeReady } from "../flows";
 
@@ -65,7 +64,7 @@ test("route navigation focuses h1 and announces the page title with the current 
   await expect(heading).not.toBeFocused();
 });
 
-test("route chrome receives focus while its read is held, and locale changes refresh title without stealing focus", async ({ page, storageState }) => {
+test("route chrome receives focus while its read is held, and locale changes refresh title without stealing focus", async ({ page }) => {
   await mockScreen(page, screens[1], "loading");
   await page.goto("/people");
   // Page chrome stays available while the required data is held.
@@ -73,10 +72,8 @@ test("route chrome receives focus while its read is held, and locale changes ref
   await expect(heading).toBeFocused();
   await setLocale(page, "en");
   await expect(page).toHaveTitle(new RegExp(` · ${user.tenant!.name} · Console$`));
-  // Focus stays in the bar: on Classic's language select, or on Console's account trigger, where its menu hands focus
-  // back when it closes.
-  await expect(seededExperience(storageState) === "console" ? accountEntry(page)
-    : page.getByRole("banner").getByRole("combobox", { name: "Language", exact: true })).toBeFocused();
+  // Focus stays in the bar on Console's account trigger, where its menu hands focus back when it closes.
+  await expect(accountEntry(page)).toBeFocused();
 });
 
 test("scope in the title comes from the signed-in identity", async ({ page }) => {

@@ -18,6 +18,7 @@ pub struct DraftPatch {
     pub effective_date: Option<Date>,
     pub reason: Option<String>,
     pub proposal: Option<Vec<OrgProposalOp>>,
+    pub expected_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]

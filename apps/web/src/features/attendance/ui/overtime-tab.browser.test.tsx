@@ -64,11 +64,12 @@ test.each([1440, 390])("week52 preserves unknown totals and the server tone at %
   const page = pages[width === 1440 ? 0 : 1];
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}overtime-test`);
-    await expectElement(page.getByRole("grid")).toBeVisible();
-    await expectElement(page.getByText("37.25시간", { exact: true })).toBeVisible();
-    await expectElement(page.getByText("2.25시간", { exact: true })).toBeVisible();
-    await expectElement(page.getByText("위험", { exact: true })).toBeVisible();
-    await expectElement(page.getByText("미제공", { exact: true })).toHaveCount(2);
+    const grid = page.getByRole("grid");
+    await expectElement(grid).toBeVisible();
+    await expectElement(grid.getByText("37.25시간", { exact: true })).toBeVisible();
+    await expectElement(grid.getByText("2.25시간", { exact: true })).toBeVisible();
+    await expectElement(grid.getByText("위험", { exact: true })).toBeVisible();
+    await expectElement(grid.getByText("미제공", { exact: true })).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   } finally { await page.close(); }
 });

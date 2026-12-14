@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { ATTENDANCE_MONTH_STATE } from "../../../lib/labels";
-import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { QueryState } from "../../../lib/react/query-state";
 import { todayKst } from "../../../lib/pure/today";
-import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
-import { Crumbs } from "../../../ui/page-head/crumbs";
 import { ItemList } from "../../../ui/item-list/item-list";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { RecordPattern } from "../../../ui/patterns/record";
@@ -29,7 +25,7 @@ const route = getRouteApi("/app/attendance");
  * person card (A7-card): one person's month exactly as the close will take it (provisional until closed). Not a tab: it
  * opens from a name and its crumb goes back to the grid or board with the scope, month and selection as they were.
  */
-export function PersonCard({ id, month, head }: { id: string; month?: string; head?: ReactNode }) {
+export function PersonCard({ id, month }: { id: string; month?: string }) {
   const m = month ?? todayKst().slice(0, 7);
   const q = useQuery(personMonthQuery(id, m));
   const search = route.useSearch();
@@ -51,71 +47,6 @@ export function PersonCard({ id, month, head }: { id: string; month?: string; he
         { key: "dec", label: t("attendanceRecords.card.decisions"), value: decisions },
       ]
     : [];
-
-  const baseline = () => (
-    <>
-      {head}
-      <QueryState q={q} layout="record">
-        {person => (
-          <div className={s.dayPage}>
-            <Crumbs
-              items={[<Link key="b" to="/attendance" search={back}>{t(`attendance.tab.${search.tab ?? "month"}`)}</Link>]}
-              current={`${person.name} ${person.employee_number ?? ""}`}
-            />
-            <div className={s.inline}>
-              <h2>
-                {person.name} <span className="muted num">{person.employee_number}</span>
-              </h2>
-              {person.month_state.state === "OPEN" ? (
-                person.provisional && (
-                  <Chip tone={ATTENDANCE_MONTH_STATE.tone?.OPEN}>
-                    {t("attendanceRecords.card.provisional", { month: monthText(m) })}
-                  </Chip>
-                )
-              ) : (
-                <MonthStateChip state={pageState([person.month_state])} month={m} />
-              )}
-            </div>
-            <div className="muted">{t("attendanceRecords.card.payNote")}</div>
-            <StatRow label={t("attendanceRecords.card.strip")} items={stripItems} />
-            <Card title={t("attendanceRecords.card.daysTitle")} flush>
-              <DayBars days={person.days} labels={person.days.map(d => dateText(d.date))}>
-                <ItemList
-                  label={t("attendanceRecords.card.daysTitle")}
-                  items={person.days.map(d => ({ key: d.date, text: <DayLine day={d} /> }))}
-                />
-              </DayBars>
-            </Card>
-            <Card title={t("attendanceRecords.card.historyTitle")}>
-              {person.history.length ? (
-                <ItemList
-                  label={t("attendanceRecords.card.historyTitle")}
-                  items={person.history.map(h => ({
-                    key: h.entry.id,
-                    text: (
-                      <>
-                        {dateText(h.date)} ·{" "}
-                        {h.entry.kind === "VOID" || h.entry.undone ? (
-                          <s>{entryText(h.entry.kind, h.entry.segments)}</s>
-                        ) : (
-                          entryText(h.entry.kind, h.entry.segments)
-                        )}{" "}
-                        · <Chip>{t(`attendanceRecords.source.${h.entry.source}`)}</Chip>
-                        {h.entry.reason && <> · {h.entry.reason}</>}
-                      </>
-                    ),
-                    end: <bdi className="muted">{h.entry.created_by_name}</bdi>,
-                  }))}
-                />
-              ) : (
-                <div className="muted">{t("attendanceRecords.day.noHistory")}</div>
-              )}
-            </Card>
-          </div>
-        )}
-      </QueryState>
-    </>
-  );
 
   return (
     <RecordPattern
@@ -189,7 +120,6 @@ export function PersonCard({ id, month, head }: { id: string; month?: string; he
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

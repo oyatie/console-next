@@ -38,6 +38,7 @@ fn verifier() -> JwtVerifier {
 fn config(max_streams_per_user: usize) -> SseConfig {
     SseConfig {
         max_streams_per_user,
+        ..SseConfig::default()
     }
 }
 
@@ -242,4 +243,36 @@ async fn an_event_that_cannot_be_re_read_ends_the_body_without_a_frame() {
     .await
     .unwrap();
     assert_eq!(read_to_end(response).await, "retry: 3000\n\n");
+}
+
+#[tokio::test]
+async fn global_stream_cap_enforces_429_across_distinct_users_and_releases_on_drop() {
+    let hub = test_hub();
+    let sse = SseState::new(
+        RealtimeRestState::new(Arc::clone(&hub), Some(verifier()))
+            .with_intervals(Duration::from_secs(60), Duration::from_secs(60)),
+        SseConfig {
+            max_streams_per_user: 10,
+            max_streams_total: 2,
+        },
+    );
+    let first = sse
+        .stream_for_test(principal(UserId::new()), far(), StreamFrom::default())
+        .await;
+    let second = sse
+        .stream_for_test(principal(UserId::new()), far(), StreamFrom::default())
+        .await;
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(second.status(), StatusCode::OK);
+
+    let rejected = sse
+        .stream_for_test(principal(UserId::new()), far(), StreamFrom::default())
+        .await;
+    assert_eq!(rejected.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    drop(first);
+    let recovered = sse
+        .stream_for_test(principal(UserId::new()), far(), StreamFrom::default())
+        .await;
+    assert_eq!(recovered.status(), StatusCode::OK);
 }

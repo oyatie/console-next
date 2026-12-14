@@ -68,6 +68,7 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
             Some((D::Attendance, L::Edit))
         }
         F::AttendanceOvertimeDecide => Some((D::Attendance, L::Approve)),
+        F::LeaveApprove => Some((D::Leave, L::Approve)),
         F::PayrollRunRead => Some((D::Pay, L::View)),
         F::PayrollRunManage => Some((D::Pay, L::Edit)),
         F::EvaluationRead => Some((D::Evaluation, L::View)),
@@ -79,6 +80,8 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         F::AuditLogRead | F::AuditStreamRead | F::AuditStreamAccessLogRead => {
             Some((D::Audit, L::View))
         }
+        F::IntegrityFindingsRead => Some((D::Integrity, L::View)),
+        F::IntegrityFindingTriage => Some((D::Integrity, L::Approve)),
         F::SettingsManage | F::ReasonCodeManage | F::ApprovalRouteManage => {
             Some((D::Settings, L::Edit))
         }
@@ -122,8 +125,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         | F::ComplianceDomainManage
         | F::ComplianceEvidenceLink
         | F::AiAssist
-        | F::IntegrityFindingsRead
-        | F::IntegrityFindingTriage
         | F::MailAccountManage
         | F::MailUse
         | F::FacilitiesManage

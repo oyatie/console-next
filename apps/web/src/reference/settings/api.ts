@@ -40,5 +40,3 @@ export const overtimeAttestationsQuery = (scopeEntityId?: string | null) =>
 
 export const recordOvertimeAttestation = (body: components["schemas"]["CreateOvertimeAttestationRequest"]) =>
   unwrap(api.POST("/api/v1/settings/overtime-attestations", { body }));
-
-export const consoleRolloutQuery = { ...get("/api/v1/console/rollout"), retry: false };

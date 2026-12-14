@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* ui/date-range: accessible ISO start/end date range pair with presets. Tokens only. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-medium);
+  color: var(--ink);
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.preset {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.preset:hover {
+  background: var(--muted);
+}
+
+.preset:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.preset[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: var(--fw-semibold);
+}
+
+.preset[aria-disabled="true"],
+.preset[aria-disabled="true"]:hover {
+  background: var(--muted);
+  color: var(--steel);
+  cursor: not-allowed;
+}
+
+.inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.endpoint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  flex: 1 1 0%;
+  min-width: calc(var(--space-6) * 4);
+}
+
+.subLabel {
+  font-size: var(--text-xs);
+  font-weight: var(--fw-medium);
+  color: var(--steel);
+}
+
+.separator {
+  display: inline-flex;
+  align-items: center;
+  height: var(--field-h);
+  color: var(--steel);
+  font-size: var(--text-sm);
+  user-select: none;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--steel);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--danger-tx);
+}
+
+@media (forced-colors: active) {
+  .preset {
+    border: 1px solid ButtonBorder;
+    background: Canvas;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value */
+    color: ButtonText;
+  }
+
+  .preset[aria-pressed="true"] {
+    border: 2px solid Highlight;
+    background: Highlight;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value */
+    color: HighlightText;
+  }
+
+  .preset[aria-disabled="true"] {
+    border: 1px solid GrayText;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value */
+    color: GrayText;
+  }
+
+  .preset:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

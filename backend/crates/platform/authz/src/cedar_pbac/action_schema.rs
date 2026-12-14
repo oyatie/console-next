@@ -11,7 +11,9 @@
 //! by the server inside the decision transaction (D0.1 §4); thresholds arrive
 //! as resolved settings values, never as policy literals.
 
+use std::collections::HashMap;
 use std::panic::AssertUnwindSafe;
+use std::sync::OnceLock;
 
 use console_kernel_core::{KernelError, OrgId};
 
@@ -71,20 +73,39 @@ pub fn action_schema(feature: Feature) -> Option<&'static ActionSchema> {
         .find(|schema| schema.feature == feature)
 }
 
-/// Compile the Cedar-only bundle of an enrolled action from its own policies.
+static ACTION_BUNDLE_CACHE: OnceLock<HashMap<Feature, Result<CompiledBundle, String>>> =
+    OnceLock::new();
+
+fn cached_action_bundles() -> &'static HashMap<Feature, Result<CompiledBundle, String>> {
+    ACTION_BUNDLE_CACHE.get_or_init(|| {
+        ACTION_SCHEMAS
+            .iter()
+            .map(|schema| {
+                let compiled = schema
+                    .compile(OrgId::one(), 0, schema.policies)
+                    .map_err(|err| err.message);
+                (schema.feature, compiled)
+            })
+            .collect()
+    })
+}
+
+/// Return the strict-validated Cedar bundle of an enrolled action from the
+/// process-wide compiled cache, bound to `(org_id, policy_version)`.
 /// An action that is not enrolled has no bundle: `Err`, so callers fail closed.
 pub fn compile_action_bundle(
     org_id: OrgId,
     policy_version: u64,
     feature: Feature,
 ) -> Result<CompiledBundle, KernelError> {
-    let schema = action_schema(feature).ok_or_else(|| {
-        KernelError::validation(format!(
+    match cached_action_bundles().get(&feature) {
+        Some(Ok(template)) => Ok(template.for_scope(org_id, policy_version)),
+        Some(Err(message)) => Err(KernelError::validation(message.clone())),
+        None => Err(KernelError::validation(format!(
             "cedar action {} has no enrolled schema",
             feature.as_str()
-        ))
-    })?;
-    schema.compile(org_id, policy_version, schema.policies)
+        ))),
+    }
 }
 
 impl ActionSchema {
@@ -330,6 +351,20 @@ mod tests {
     #[test]
     fn an_unenrolled_action_has_no_bundle() {
         assert!(compile_action_bundle(OrgId::one(), 1, Feature::RoleManage).is_err());
+    }
+
+    #[test]
+    fn action_bundle_cache_reuses_compiled_material_across_orgs_and_versions() {
+        let org_a = OrgId::new();
+        let org_b = OrgId::new();
+        let first = compile_action_bundle(org_a, 1, Feature::SettingsManage).unwrap();
+        let second = compile_action_bundle(org_b, 9, Feature::SettingsManage).unwrap();
+        assert!(first.shares_compiled_material(&second));
+        assert_eq!(first.key.org_id, org_a);
+        assert_eq!(first.key.policy_version, 1);
+        assert_eq!(second.key.org_id, org_b);
+        assert_eq!(second.key.policy_version, 9);
+        assert_eq!(first.key.bundle_digest, second.key.bundle_digest);
     }
 
     #[test]

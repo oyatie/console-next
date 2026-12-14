@@ -10,7 +10,6 @@ import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { Page } from "../../../ui/page/page";
 import { RecordPattern } from "../../../ui/patterns/record";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { ApiError, privacyReceipt, privacyRequestPages } from "../api";
@@ -19,7 +18,6 @@ import type { IntakeQueueSelection } from "./privacy-intake-queue";
 import { PrivacyConsolePanel, PrivacySummary } from "./privacy-console-panel";
 import { PrivacyReceipt } from "./privacy-receipt";
 import { PrivacyRequest } from "./privacy-request";
-import { PrivacyRequestsView } from "./privacy-requests";
 import s from "./account.module.css";
 
 const PrivacyIntakeWorkbench = lazy(() =>
@@ -86,17 +84,6 @@ export function PrivacyIntake() {
           {workbench}
         </>
       }
-      baseline={() => (
-        <Page floorplan="P-01" head={head} q={q} layout="record">
-          {() => (
-            <>
-              {subjectStrip}
-              {receipt}
-              {workbench}
-            </>
-          )}
-        </Page>
-      )}
     />
   );
 }
@@ -134,7 +121,6 @@ export function PrivacyRequests() {
         q={{ isPending: false, error: null, data: true, refetch: () => q.refetch() }}
         head={head}
         panel={refused}
-        baseline={() => <Page floorplan="P-01" head={head}>{refused}</Page>}
       />
     );
   }
@@ -142,7 +128,6 @@ export function PrivacyRequests() {
   const items = q.data?.pages.flatMap(page => page.items) ?? [];
   const selected = items.find(item => item.id === selectedId) ?? (filed?.id === selectedId ? filed : undefined);
   const filingSection = <PrivacyRequest onFiled={setFiled} sectionLayout />;
-  const baselineFilingSection = <PrivacyRequest onFiled={setFiled} />;
   const loadMoreRequests = q.hasNextPage ? (
     <div className={s.pad}>
       <Button disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
@@ -266,17 +251,6 @@ export function PrivacyRequests() {
             }
           : null
       }
-      baseline={() => (
-        <Page floorplan="P-01" head={head} q={q} layout="list">
-          {data => (
-            <>
-              {baselineFilingSection}
-              <PrivacyRequestsView filed={filed} items={data.pages.flatMap(page => page.items)} />
-              {loadMoreRequests}
-            </>
-          )}
-        </Page>
-      )}
     />
   );
 }

@@ -16,9 +16,7 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.field.ops": "운영 계정(ops)",
   "account.field.platform": "플랫폼 운영",
   "account.field.theme": "화면",
-  "account.experience.baseline": "기존 화면",
   "account.experience.console": "콘솔",
-  "account.experience.warmClear": "따뜻하고 선명하게",
   "account.field.theme.where": "화면 밝기는 위쪽 막대의 버튼으로 변경합니다",
   // Single-key shortcuts (one character, no modifier) that act page-wide can be turned off per device.
   "account.field.shortcuts": "단축키",

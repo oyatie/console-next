@@ -10,16 +10,19 @@ import { EnumValue } from "../../../ui/enum-value";
 import { SectionHead } from "../../../ui/card/section-head";
 import { runQuery } from "../api";
 import { IMPORT_RUN_STATUS } from "../../../lib/labels";
-import type { ImportReport } from "../domain/contract";
+import type { ImportReport, ImportRow } from "../domain/contract";
 import { ReconcilePanel } from "./reconcile-panel";
 import { RegisterGaps } from "./register-gaps";
 import { JobStep } from "./job-step";
 import { RollbackPanel } from "./rollback-panel";
+import { HeldChanges } from "./held-changes";
 
 /** What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). */
-export function DoneStep({ report, runId, shellActions = false }: {
+export function DoneStep({ report, runId, planned = [], shellActions = false }: {
   report?: ImportReport;
   runId: string;
+  /** The dry run's rows this apply wrote from, when the screen still holds them: their held differences are listed. */
+  planned?: readonly ImportRow[];
   /** The Console wizard's action bar carries the restart and roster links, so the result does not repeat them. */
   shellActions?: boolean;
 }) {
@@ -71,6 +74,7 @@ export function DoneStep({ report, runId, shellActions = false }: {
         {!shellActions && <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>}
       </div>}
     </section>
+    {r.status === "APPLIED" && <HeldChanges rows={planned} />}
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}
     {["APPLIED", "ROLLBACK_REQUESTED", "ROLLBACK_RUNNING", "ROLLED_BACK"].includes(r.status) && (
       <RollbackPanel run={r} onChanged={completed}>

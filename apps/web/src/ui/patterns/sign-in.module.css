@@ -44,24 +44,24 @@
 }
 
 /* One panel whose top edge holds still: content that arrives grows it downward. */
-:where([data-experience]:not([data-experience="baseline"])) .root {
+.root {
   align-items: start;
   padding-block-start: var(--panel-top);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .card {
+.card {
   border-color: var(--border-strong);
   border-radius: var(--radius);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .card :is(select, input, textarea) {
+.card :is(select, input, textarea) {
   min-width: 0;
   max-width: 100%;
 }
 
 @media (--phone) {
   .root,
-  :where([data-experience]:not([data-experience="baseline"])) .root {
+  .root {
     padding: var(--space-3);
   }
 
@@ -70,7 +70,7 @@
   }
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .body [role="group"] {
+.body [role="group"] {
   padding: 0;
   border: 0;
   background: transparent;
@@ -85,7 +85,7 @@
   white-space: nowrap;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .secondary summary {
+.secondary summary {
   min-height: var(--target);
   line-height: var(--target);
 }

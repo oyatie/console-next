@@ -7,20 +7,18 @@ import { ReadReference } from "../../../lib/react/read-reference";
 import { QueryState } from "../../../lib/react/query-state";
 import { authzApplies, authzQuery } from "../../../reference/authz/api";
 import { useCan } from "../../../reference/authz/ui/use-can";
-import { Button, ToggleButton } from "../../../ui/button/button";
+import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
-import { Count } from "../../../ui/count/count";
 import { EmptyState } from "../../../ui/empty-state";
 import { Pager } from "../../../ui/pager";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { WorklistSegmentBar } from "../../../ui/patterns/worklist-parts";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { Table, type Column } from "../../../ui/table";
 import { tabClass } from "../../../ui/tabs/tab-class";
 import { TabCount, TabNav } from "../../../ui/tabs/tabs";
 import { changeRequestCountsQuery, mySub, REQUEST_PAGE, requestsQuery, selectedRequestQuery, type ChangeRequest, type Lane, type RequestStatus } from "../api";
-import { RequestPanel, RequestPanelBody, RequestPanelFrame } from "./request-panel";
+import { RequestPanelBody } from "./request-panel";
 import { kindText, reasonText, statusOf, subjectText } from "../present";
 import s from "./requests.module.css";
 
@@ -46,40 +44,36 @@ export function RequestsPage() {
   const filters = [t(hr || active === "me" ? `requests.lane.${active}` : "requests.mine"), status !== "ALL" && t(`requests.status.${status}`)].filter(Boolean).join(" · ");
   const list = useQuery({ ...requestsQuery({ lane: active, status: status === "ALL" ? undefined : status, offset: page * REQUEST_PAGE }), enabled: !authz.isLoading });
   const counts = useQuery({ ...changeRequestCountsQuery, enabled: !authz.isLoading && hr });
-  const makeColumns = (compact: boolean): Column<ChangeRequest>[] => [
-    { header: t("requests.col.kind"), cell: (r) => kindText(r.kind), fit: true, card: compact ? "fact" : undefined },
-    { header: t("requests.col.subject"), cell: (r) => subjectText(r), wide: compact ? undefined : true, card: compact ? "title" : undefined },
-    { header: t("requests.col.reason"), cell: (r) => reasonText(r.reason_code), wide: true, card: compact ? "omit" : undefined },
+  const columns: Column<ChangeRequest>[] = [
+    { header: t("requests.col.kind"), cell: (r) => kindText(r.kind), fit: true, card: "fact" },
+    { header: t("requests.col.subject"), cell: (r) => subjectText(r), card: "title" },
+    { header: t("requests.col.reason"), cell: (r) => reasonText(r.reason_code), wide: true, card: "omit" },
     {
       header: t("requests.col.at"),
       cell: (r) => (
         <>
-          {compact ? (
-            <time className={`num ${s.nowrap}`} dateTime={r.created_at}>{fmtDateTime(r.created_at)}</time>
-          ) : (
-            <span className="num">{fmtDateTime(r.created_at)}</span>
-          )}{" "}
+          <time className={`num ${s.nowrap}`} dateTime={r.created_at}>{fmtDateTime(r.created_at)}</time>{" "}
           {r.requested_by === mySub() && <Chip>{t("requests.mine")}</Chip>}
         </>
       ),
       fit: true,
-      wide: compact ? true : undefined,
-      card: compact ? "omit" : undefined,
+      wide: true,
+      card: "omit",
     },
-    { header: t("requests.col.status"), cell: (r) => <Chip className={compact ? s.nowrap : undefined} tone={statusOf(r.status).tone}>{statusOf(r.status).label}</Chip>, fit: true, card: compact ? "status" : undefined },
+    { header: t("requests.col.status"), cell: (r) => <Chip className={s.nowrap} tone={statusOf(r.status).tone}>{statusOf(r.status).label}</Chip>, fit: true, card: "status" },
     {
       header: t("requests.col.open"),
       cell: (r) => (
         <Button
-          size={compact ? "sm" : undefined}
-          variant={compact ? "secondary" : "ghost"}
-          onClick={compact ? (e) => { e.stopPropagation(); select(r.id); } : () => select(r.id)}
+          size="sm"
+          variant="secondary"
+          onClick={(e) => { e.stopPropagation(); select(r.id); }}
         >
           {t("requests.open")}
         </Button>
       ),
       fit: true,
-      card: compact ? "action" : undefined,
+      card: "action",
     },
   ];
   const listReady = !authz.isLoading && !!list.data && !list.isPlaceholderData && !list.isError;
@@ -104,141 +98,93 @@ export function RequestsPage() {
     />
   );
 
-  const renderBaseline = () => (
-    <div className="page">
-      <div className="page__head">
-        <h1 className="page__title">{t("requests.title")}</h1>
-      </div>
-      {decided && <Receipt state="recorded" message={t(`requests.done.${decided.status}`, { kind: kindText(decided.kind) })} />}
-      <div className={s.layout}>
-        <section className="card" aria-labelledby="rq-list">
-          <div className="toolbar">
-            <h2 id="rq-list" className="toolbar__title">{t("requests.list")}</h2>
-          </div>
-          {authz.isLoading ? <QueryState q={authz}>{() => null}</QueryState> : <>
-            {hr && <div className="tabs" role="group" aria-label={t("requests.lanes")}>
-              {LANES.map((l) => (
-                <ToggleButton key={l} pressed={active === l} onClick={() => set({ lane: l })}>
-                  {t(`requests.lane.${l}`)} {l !== "filed" && <Count n={counts.data?.[l]} />}
-                </ToggleButton>
-              ))}
-            </div>}
-            <div className="tabs" role="group" aria-label={t("requests.statuses")}>
-              {STATUSES.map((x) => (
-                <ToggleButton key={x ?? "ALL"} pressed={(status === "ALL" ? undefined : status) === x} onClick={() => set({ status: x ?? "ALL" })}>
-                  {t(`requests.status.${x ?? "ALL"}`)}
-                </ToggleButton>
-              ))}
-            </div>
-            <QueryState q={list} empty={(d) => (d.items.length ? null : emptyNode)}>
-              {(d) => (
-                <>
-                  <Table label={t("requests.list")} rows={d.items} rowId={(r) => r.id} columns={makeColumns(false)} selected={sel} onSelect={select} />
-                  <Pager offset={d.offset} limit={REQUEST_PAGE} total={d.total} onPage={(o) => set({ page: Math.floor(o / REQUEST_PAGE), sel })} />
-                </>
-              )}
-            </QueryState>
-          </>}
-        </section>
-        {selected ? <RequestPanel r={selected} onClose={() => select(undefined)} onDecided={(out) => { setDecided(out); select(undefined); }} /> :
-          selectionState && <RequestPanelFrame title={t("requests.panel")} onClose={() => select(undefined)}>
-            {selectionState}
-          </RequestPanelFrame>}
-      </div>
-    </div>
-  );
-
   const listQ = authz.isLoading ? { ...list, isPending: true, isLoading: true, data: undefined, error: null } : list;
   const hasPager = Boolean(list.data && (list.data.offset > 0 || list.data.offset + REQUEST_PAGE < list.data.total));
 
   return (
-    <ExperienceSwitch baseline={renderBaseline}>
-      {() => (
-        <ListRecord
-          q={listQ}
-          head={{ title: t("requests.title") }}
-          tabs={
-            !authz.isLoading && hr ? (
-              <TabNav label={t("requests.lanes")} overflow="scroll">
-                {LANES.map((l) => (
-                  <Link
-                    key={l}
-                    to="/people/requests"
-                    search={{ lane: l === "all" ? undefined : l, status: status === "OPEN" ? undefined : status, sel }}
-                    replace
-                    className={tabClass}
-                    aria-current={active === l ? "page" : undefined}
-                  >
-                    {t(`requests.lane.${l}`)}
-                    {l !== "filed" && <TabCount>{counts.data?.[l]}</TabCount>}
-                  </Link>
-                ))}
-              </TabNav>
-            ) : undefined
-          }
-          filters={
-            !authz.isLoading ? (
-              <WorklistSegmentBar<RequestStatus | "ALL">
-                label={t("requests.statuses")}
-                value={status}
-                onChange={(next) => set({ status: next })}
-                items={STATUSES.map((x) => ({ id: x ?? "ALL", label: t(`requests.status.${x ?? "ALL"}`) }))}
+    <ListRecord
+      q={listQ}
+      head={{ title: t("requests.title") }}
+      tabs={
+        !authz.isLoading && hr ? (
+          <TabNav label={t("requests.lanes")} overflow="scroll">
+            {LANES.map((l) => (
+              <Link
+                key={l}
+                to="/people/requests"
+                search={{ lane: l === "all" ? undefined : l, status: status === "OPEN" ? undefined : status, sel }}
+                replace
+                className={tabClass}
+                aria-current={active === l ? "page" : undefined}
+              >
+                {t(`requests.lane.${l}`)}
+                {l !== "filed" && <TabCount>{counts.data?.[l]}</TabCount>}
+              </Link>
+            ))}
+          </TabNav>
+        ) : undefined
+      }
+      filters={
+        !authz.isLoading ? (
+          <WorklistSegmentBar<RequestStatus | "ALL">
+            label={t("requests.statuses")}
+            value={status}
+            onChange={(next) => set({ status: next })}
+            items={STATUSES.map((x) => ({ id: x ?? "ALL", label: t(`requests.status.${x ?? "ALL"}`) }))}
+          />
+        ) : undefined
+      }
+      notes={decided ? <Receipt state="recorded" message={t(`requests.done.${decided.status}`, { kind: kindText(decided.kind) })} /> : undefined}
+      list={
+        list.data ? (
+          list.data.items.length ? (
+            <div ref={tableWrapRef}>
+              <Table
+                label={t("requests.list")}
+                rows={list.data.items}
+                rowId={(r) => r.id}
+                columns={columns}
+                mobileLayout="compact"
+                density="compact"
+                selected={sel}
+                onSelect={(id) => select(id)}
               />
-            ) : undefined
-          }
-          notes={decided ? <Receipt state="recorded" message={t(`requests.done.${decided.status}`, { kind: kindText(decided.kind) })} /> : undefined}
-          list={
-            list.data ? (
-              list.data.items.length ? (
-                <div ref={tableWrapRef}>
-                  <Table
-                    label={t("requests.list")}
-                    rows={list.data.items}
-                    rowId={(r) => r.id}
-                    columns={makeColumns(true)}
-                    mobileLayout="compact"
-                    density="compact"
-                    selected={sel}
-                    onSelect={(id) => select(id)}
-                  />
-                </div>
-              ) : (
-                emptyNode
-              )
-            ) : null
-          }
-          foot={
-            hasPager ? (
-              <Pager
-                offset={list.data!.offset}
-                limit={REQUEST_PAGE}
-                total={list.data!.total}
-                onPage={(o) => void navigate({ search: (x) => ({ ...x, page: Math.floor(o / REQUEST_PAGE), sel }), replace: true })}
-              />
-            ) : undefined
-          }
-          record={
-            sel && (selected || selectionState)
-              ? {
-                  id: sel,
-                  label: t("requests.panel"),
-                  title: selected ? kindText(selected.kind) : t("requests.panel"),
-                  meta: selected && <Chip tone={statusOf(selected.status).tone}>{statusOf(selected.status).label}</Chip>,
-                  closeLabel: t("requests.panel.close"),
-                  onClose: () => select(undefined),
-                  returnFocus: () => tableWrapRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(sel)}"]`),
-                  children: selected ? <RequestPanelBody r={selected} onDecided={(out) => { setDecided(out); select(undefined); }} /> : selectionState,
-                }
-              : null
-          }
-          statusSegments={[
-            { id: "scope", tone: "strong", content: t("requests.title") },
-            { id: "lane", content: t(hr || active === "me" ? `requests.lane.${active}` : "requests.mine") },
-            { id: "status", content: t(`requests.status.${status}`) },
-            ...(selected ? [{ id: "selected", content: subjectText(selected) }] : []),
-          ]}
-        />
-      )}
-    </ExperienceSwitch>
+            </div>
+          ) : (
+            emptyNode
+          )
+        ) : null
+      }
+      foot={
+        hasPager ? (
+          <Pager
+            offset={list.data!.offset}
+            limit={REQUEST_PAGE}
+            total={list.data!.total}
+            onPage={(o) => void navigate({ search: (x) => ({ ...x, page: Math.floor(o / REQUEST_PAGE), sel }), replace: true })}
+          />
+        ) : undefined
+      }
+      record={
+        sel && (selected || selectionState)
+          ? {
+              id: sel,
+              label: t("requests.panel"),
+              title: selected ? kindText(selected.kind) : t("requests.panel"),
+              meta: selected && <Chip tone={statusOf(selected.status).tone}>{statusOf(selected.status).label}</Chip>,
+              closeLabel: t("requests.panel.close"),
+              onClose: () => select(undefined),
+              returnFocus: () => tableWrapRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(sel)}"]`),
+              children: selected ? <RequestPanelBody r={selected} onDecided={(out) => { setDecided(out); select(undefined); }} /> : selectionState,
+            }
+          : null
+      }
+      statusSegments={[
+        { id: "scope", tone: "strong", content: t("requests.title") },
+        { id: "lane", content: t(hr || active === "me" ? `requests.lane.${active}` : "requests.mine") },
+        { id: "status", content: t(`requests.status.${status}`) },
+        ...(selected ? [{ id: "selected", content: subjectText(selected) }] : []),
+      ]}
+    />
   );
 }

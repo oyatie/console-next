@@ -1,16 +1,14 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Copy, Printer } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
-import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { entitiesRef } from "../../../reference/entity/api";
 import { Button } from "../../../ui/button/button";
 import { Crumbs } from "../../../ui/page-head/crumbs";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { FormSection } from "../../../ui/patterns/form-section";
 import { RecordPattern } from "../../../ui/patterns/record";
 import { Table } from "../../../ui/table";
@@ -55,21 +53,9 @@ export function NoticePage() {
   };
   const feedback = copyMessage && <span className={s.muted} role="status">{t(copyMessage)}</span>;
 
-  const renderBaseline = () => (
-    <div className="page">
-      <div className={s.noPrint}>
-        <PageHead crumbs={<Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>, <Link key="notices" to="/people/notices">{t("notice.crumb")}</Link>]} />} title={t("notice.title")} />
-      </div>
-      <QueryState q={q} back={{ to: "/people/notices", label: t("notice.crumb") }} layout="record">
-        {(loaded) => <Doc n={loaded} entity={entity} feedback={feedback} onCopy={copy} />}
-      </QueryState>
-    </div>
-  );
-
   return (
     <RecordPattern
       q={q}
-      baseline={renderBaseline}
       back={{ to: "/people/notices", label: t("notice.crumb") }}
       head={{
         title: t("notice.title"),
@@ -124,21 +110,5 @@ function NoticeArticle({ n, parts, entity }: { n: Notice; parts: ReturnType<type
       {n.note && <p className={s.docNote}>{n.note}</p>}
       <p className={s.docFoot}>{t("notice.doc.foot", { date: day(n.notice_date), entity })}</p>
     </article>
-  );
-}
-
-function Doc({ n, entity, feedback, onCopy }: { n: Notice; entity: string; feedback: ReactNode; onCopy: () => void }) {
-  const parts = sections(n.lines);
-  return (
-    <>
-      <div className={`${s.bar} ${s.noPrint}`}>
-        <span className={s.muted}>{t("notice.doc.issued", { name: n.issued_by_name ?? "—", at: fmtDateTime(n.issued_at) })}</span>
-        <span className={s.grow} />
-        <Button onClick={onCopy}><Copy size={16} aria-hidden />{t("notice.copy")}</Button>
-        <Button variant="primary" onClick={() => window.print()}><Printer size={16} aria-hidden />{t("notice.print")}</Button>
-        {feedback}
-      </div>
-      <NoticeArticle n={n} parts={parts} entity={entity} />
-    </>
   );
 }

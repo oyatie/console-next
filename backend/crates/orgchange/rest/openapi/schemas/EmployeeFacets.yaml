@@ -58,3 +58,11 @@ properties:
         - type: integer
           format: int64
         - type: 'null'
+      in_probation:
+        type: integer
+        format: int64
+        description: Employees in an active, unconfirmed probation window, ignoring review filters.
+      address_missing:
+        type: integer
+        format: int64
+        description: Employees without a recorded statutory register address, ignoring review filters.

@@ -37,6 +37,8 @@ export const koSettingLabels: Record<keyof typeof enSettingLabels, string> = {
   "settingsHub.key.module.calendar.enabled": "내부 일정",
   "settingsHub.key.module.compliance.enabled": "준법 카탈로그 및 증빙",
   "settingsHub.key.module.evaluation.enabled": "평가 모듈 사용",
+  "settingsHub.key.module.integrity.enabled": "무결성 검토 모듈 사용",
+  "settingsHub.key.module.notifications.enabled": "알림 센터 사용",
   "settingsHub.key.module.payroll.enabled": "급여 모듈 사용",
   "settingsHub.key.attendance.week52.warn_hours": "주 52시간 경고 기준",
   "settingsHub.key.attendance.excess.notice_minutes": "초과근무 알림 기준",

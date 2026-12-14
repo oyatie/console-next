@@ -14,6 +14,7 @@ pub mod identity;
 pub mod merge;
 pub mod patch;
 mod profile;
+pub mod read;
 mod write;
 
 use console_hr_domain::corrections::{

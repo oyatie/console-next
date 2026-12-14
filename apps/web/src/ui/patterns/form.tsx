@@ -31,7 +31,6 @@ export function FormPattern({
   keepOnLoss,
   back,
   own,
-  baseline,
 }: FormPatternProps) {
   return (
     <PatternShell
@@ -47,7 +46,6 @@ export function FormPattern({
       keepOnLoss={keepOnLoss}
       back={back}
       own={own}
-      baseline={baseline}
     >
       {() => (
         <div className={s.column}>

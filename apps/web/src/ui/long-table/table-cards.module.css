@@ -37,10 +37,10 @@
   .short:global(.table) td { position: static; display: flex; flex-direction: column; align-items: start; min-width: 0; height: auto; padding: var(--space-2); border: 0; white-space: normal; overflow-wrap: anywhere; }
   .short [data-card="title"] { grid-column: 1 / -1; font-weight: var(--fw-medium); }
   .short [data-card="status"], .short [data-card="action"] { grid-column: 1 / -1; }
-  :where([data-experience]:not([data-experience="baseline"])) .short:global(.table) [data-card="action"] { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); width: auto; }
-  :where([data-experience]:not([data-experience="baseline"])) .short:global(.table) [data-card="action"] :is(button, a) { white-space: nowrap; flex-shrink: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .short tbody > tr { border: 0; border-bottom: 1px solid var(--border-soft); border-radius: 0; margin-bottom: 0; padding: var(--space-2) 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .short:global(.table) td { padding: var(--space-half) var(--space-1); }
+  .short:global(.table) [data-card="action"] { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); width: auto; }
+  .short:global(.table) [data-card="action"] :is(button, a) { white-space: nowrap; flex-shrink: 0; }
+  .short tbody > tr { border: 0; border-bottom: 1px solid var(--border-soft); border-radius: 0; margin-bottom: 0; padding: var(--space-2) 0; }
+  .short:global(.table) td { padding: var(--space-half) var(--space-1); }
   .short:global(.table) [data-card="omit"] { display: none; }
   .short [data-card="fact"]::before { content: attr(data-label); color: var(--steel); font-size: var(--text-xs); }
   .short :global(.table__detail) { grid-template-columns: minmax(0, 1fr); }
@@ -79,14 +79,14 @@
   .compact tbody > tr:not(:has(> [data-card="status"])) [data-card="title"] { grid-column: 1; }
   .compact tbody > tr:not(:has(> [data-card="status"])) [data-card="action"] { grid-column: 2; }
   .compact :global(.table__detail) { grid-template-columns: minmax(0, 1fr); }
-  :where([data-experience]:not([data-experience="baseline"])) .compact:global(.table) tbody > tr[aria-selected="true"] { box-shadow: var(--selected-bar); }
-  :where([data-experience]:not([data-experience="baseline"])) .compact:global(.table) tbody > tr[aria-selected="true"] td:first-child { box-shadow: none; }
+  .compact:global(.table) tbody > tr[aria-selected="true"] { box-shadow: var(--selected-bar); }
+  .compact:global(.table) tbody > tr[aria-selected="true"] td:first-child { box-shadow: none; }
 }
 /* On a phone a 2-line compact row's status and actions stand across both lines, so its 44px targets fit the row. The
    name link keeps its line height, so the row stays two lines. */
 @media (--phone) {
-  :where([data-experience]:not([data-experience="baseline"])) .compactRow:has(> .compactLine2):has(.compactTail) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: var(--space-2); }
-  :where([data-experience]:not([data-experience="baseline"])) .compactRow:has(> .compactLine2):has(.compactTail) .compactLine1 { display: contents; }
-  :where([data-experience]:not([data-experience="baseline"])) .compactRow:has(> .compactLine2) .compactTail { grid-column: 2; grid-row: 1 / span 2; }
-  :where([data-experience]:not([data-experience="baseline"])) .compactRow .compactLead a[href] { min-width: var(--space-5); min-height: var(--space-5); }
+  .compactRow:has(> .compactLine2):has(.compactTail) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: var(--space-2); }
+  .compactRow:has(> .compactLine2):has(.compactTail) .compactLine1 { display: contents; }
+  .compactRow:has(> .compactLine2) .compactTail { grid-column: 2; grid-row: 1 / span 2; }
+  .compactRow .compactLead a[href] { min-width: var(--space-5); min-height: var(--space-5); }
 }

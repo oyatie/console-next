@@ -85,3 +85,5 @@ properties:
     type: boolean
   needs:
     type: string
+  owner:
+    $ref: '#/components/schemas/SetupStepOwner'

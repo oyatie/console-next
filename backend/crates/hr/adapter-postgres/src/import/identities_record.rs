@@ -104,6 +104,17 @@ pub async fn record(
                 planned_id_types.insert(k.to_owned(), t.to_owned());
             }
         }
+        // One locked read of everyone recorded: a new person the run inserted already carries
+        // the planned type, so only a person on file whose type changes is written (and audited).
+        let current: BTreeMap<Uuid, Option<String>> = sqlx::query_as::<_, (Uuid, Option<String>)>(
+            "SELECT id, id_type FROM employees WHERE org_id = $1 AND id = ANY($2) FOR UPDATE",
+        )
+        .bind(org)
+        .bind(recorded_set.iter().copied().collect::<Vec<_>>())
+        .fetch_all(tx.as_mut())
+        .await?
+        .into_iter()
+        .collect();
         for (source_key, employee_id, staged_id_type, masked) in staged_meta {
             if !recorded_set.contains(&employee_id) {
                 continue;
@@ -120,7 +131,12 @@ pub async fn record(
                         .and_then(infer_id_type_from_seventh)
                         .map(IdType::as_str)
                 });
-            if let Some(new_id_type) = effective.filter(|t| *t != "NOT_ISSUED") {
+            if let Some(new_id_type) = effective.filter(|t| {
+                *t != "NOT_ISSUED"
+                    && current
+                        .get(&employee_id)
+                        .is_some_and(|was| was.as_deref() != Some(*t))
+            }) {
                 set_employee_id_type_in_tx(
                     tx,
                     IdRegisteredWrite {

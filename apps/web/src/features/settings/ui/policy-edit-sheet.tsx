@@ -15,6 +15,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { TextInput } from "../../../ui/field/text-input";
+import { NumberField } from "../../../ui/number-field/number-field";
 import { formatEntryLabel, formatEntryValue, parseSettingInput, type SettingEntry } from "../domain/catalog";
 import { type SummaryCopy } from "../domain/summaries";
 import { PolicyConsentCheck } from "./overtime-attestation-panel";
@@ -190,14 +191,15 @@ export function PolicyEditSheet({
           ].filter(Boolean).join(" · ") || undefined}
         >
           {(props) => (
-            <TextInput
+            <NumberField
               {...props}
-              type="number"
+              variant="integer"
               min={entry.kind.min ?? undefined}
               max={entry.kind.max ?? undefined}
+              step={1}
               value={rawValue}
-              onChange={(event) => {
-                setRawValue(event.target.value);
+              onChange={(next) => {
+                setRawValue(next);
                 setPlan(null);
               }}
             />

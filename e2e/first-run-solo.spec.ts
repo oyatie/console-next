@@ -271,7 +271,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
 
 });
 
-// fixme: owner=@jason931225; reason=governed self-binding for a sole administrator requires an owner decision and backend implementation; expires=2026-12-17
+// fixme: owner=@jason931225; reason=decided as the sole-holder fallback (passkey step-up, acknowledgement, a record and a self-approval finding), built with the org and approvals change; expires=2026-12-21
 test.fixme("a solo administrator decides a governed change through the sole-holder fallback", async () => {});
 
 // The roster import placing each person at a 법인 and 사업장 (by their 부서, MR-7) is proven in

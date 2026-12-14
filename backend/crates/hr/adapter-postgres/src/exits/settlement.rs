@@ -379,3 +379,7 @@ pub fn missing_wage_source_fields() -> Vec<String> {
         "pre_exit_three_month_wage_sources".to_owned(),
     ]
 }
+
+#[cfg(test)]
+#[path = "settlement_tests.rs"]
+mod tests;

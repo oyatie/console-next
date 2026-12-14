@@ -8,7 +8,6 @@ import { enPrivacyRefusals } from "./en/privacy";
 import { enLeave } from "./en/leave";
 import { enOrgChangeRefusals } from "./en/org_change";
 import { enPayroll } from "./en/payroll";
-import { enPayrollOutlook } from "./en/payroll-outlook";
 import { enPayrollReview } from "./en/payroll-review";
 import { enPayrollRun } from "./en/payroll-run";
 import { enPayslip } from "./en/payslip";
@@ -61,6 +60,7 @@ import { enNotice } from "./en/notice";
 import { enRenew } from "./en/renew";
 import { enImportChanges } from "./en/import-changes";
 import { enImportValues } from "./en/import-values";
+import { enImportEntry } from "./en/import-entry";
 import { enImportJob } from "./en/import-job";
 import { enImportReconcile } from "./en/import-reconcile";
 import { enIdentifiers } from "./en/identifiers";
@@ -195,6 +195,7 @@ export const en = {
   ...enRenew,
   ...enImportChanges,
   ...enImportValues,
+  ...enImportEntry,
   ...enImportJob,
   ...enImportReconcile,
   ...enIdentifiers,
@@ -281,7 +282,7 @@ export const en = {
   ...enEmpDoc,
   ...enPeopleJump,
   ...enOpsRecovery,
-  ...enNts, ...enPayroll, ...enPayrollOutlook, ...enPayrollRun, ...enPayrollReview, ...enPayslip,
+  ...enNts, ...enPayroll, ...enPayrollRun, ...enPayrollReview, ...enPayslip,
   ...enCommon,
   ...enSupport,
   ...enSupportAccess,

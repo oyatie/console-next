@@ -55,15 +55,9 @@ export async function registerCommit(page: Page) {
 export async function pressRegister(page: Page, next = false, c: C = plain) {
   await loadCatalog("ko");
   const sheet = registerSheet(page);
-  if (await page.locator("html").getAttribute("data-experience") === "console") {
-    const createMore = sheet.getByRole("switch", { name: t("register.createMore"), exact: true });
-    if (await createMore.isChecked() !== next) await c.click(createMore);
-    await c.click(await registerCommit(page));
-    return;
-  }
-  const label = t("composer.commit.count", { action: t("composer.action.registration"), count: 1, unit: t("composer.unit.people"), verb: t("composer.verb.apply") });
-  // The plain commit's name is part of the next-person commit's, so it is matched whole.
-  await c.click(sheet.getByRole("button", next ? { name: t("composer.commit.next", { label }) } : { name: label, exact: true }));
+  const createMore = sheet.getByRole("switch", { name: t("register.createMore"), exact: true });
+  if (await createMore.isChecked() !== next) await c.click(createMore);
+  await c.click(await registerCommit(page));
 }
 
 /** The receipt a registration leaves (in the sheet while it stays open, on the roster once it closes). */

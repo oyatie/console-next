@@ -22,6 +22,8 @@ Object.assign(window, { hasUnsavedInput });
 /** A committed plan value that only a button beside it changes, as in a sheet that moves people in bulk. */
 export function Fixture() {
   const [plan, setPlan] = useState("keep");
+  const [lateMounted, setLateMounted] = useState(false);
+  const [latePlan, setLatePlan] = useState("parent");
   const draft = useDraft({ route: "/plan", record: "new", form: "plan", initial: { note: "" }, text: value => value.note });
   return (
     <main>
@@ -30,6 +32,15 @@ export function Fixture() {
         <Button onClick={() => setPlan("move")}>Move everyone</Button>
         <Button>Preview</Button>
       </form>
+      <Button onClick={() => setPlan("move")}>External move</Button>
+      <Button onClick={() => setPlan("keep")}>External restore</Button>
+      <Button onClick={() => setLateMounted(true)}>Mount late form</Button>
+      <Button onClick={() => setLatePlan("other")}>External late change</Button>
+      {lateMounted && (
+        <form aria-label="Late plan">
+          <p id="late-plan" data-form-value={latePlan} data-form-initial="parent">{latePlan}</p>
+        </form>
+      )}
       <Button onClick={() => draft.set({ note: "Half a sentence" })}>Keep a draft</Button>
     </main>
   );

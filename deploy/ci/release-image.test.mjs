@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -221,6 +221,35 @@ test('the probe refuses an invalid revision, missing candidates, and unsupported
     assert.notEqual(result.status, 0);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, new RegExp(code));
+  }
+});
+
+test('the web build stage copies every workspace manifest before npm ci and source trees after', () => {
+  const dockerfile = read('deploy/images/console.Dockerfile');
+  const rootPkg = JSON.parse(read('package.json'));
+  const workspaceManifests = rootPkg.workspaces
+    .flatMap(pattern => globSync(`${pattern}/package.json`, { cwd: root }))
+    .map(file => file.replace(/\\/g, '/'))
+    .sort();
+  assert.ok(workspaceManifests.length >= 5, 'expected workspace package.json manifests');
+
+  const lines = dockerfile.split('\n');
+  const npmCiIndex = lines.findIndex(line => /^\s*RUN\s+npm\s+ci\b/.test(line));
+  assert.ok(npmCiIndex >= 0, 'console.Dockerfile must run npm ci in the web stage');
+  const beforeNpmCi = lines.slice(0, npmCiIndex).join('\n');
+  const afterNpmCi = lines.slice(npmCiIndex + 1).join('\n');
+
+  assert.match(beforeNpmCi, /^\s*COPY\b.*\bpackage\.json\b/m);
+  assert.match(beforeNpmCi, /^\s*COPY\b.*\bpackage-lock\.json\b/m);
+  for (const manifest of workspaceManifests) {
+    assert.ok(
+      beforeNpmCi.includes(`COPY ${manifest} ./${manifest}`),
+      `console.Dockerfile must copy ${manifest} before npm ci`,
+    );
+  }
+  for (const dir of ['packages', 'apps/web', 'apps/ops']) {
+    assert.ok(!beforeNpmCi.includes(`COPY ${dir} `), `source tree ${dir} must not be copied before npm ci`);
+    assert.ok(afterNpmCi.includes(`COPY ${dir} `), `source tree ${dir} must be copied after npm ci`);
   }
 });
 

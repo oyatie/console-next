@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { useActiveExperienceId } from "../../experience/dom";
 import type { CardColumn } from "../long-table/card-columns";
 import s from "./record.module.css";
 
@@ -11,8 +10,7 @@ export type RowColumn<R> = Pick<CardColumn, "card"> & { header?: ReactNode; cell
  * Without any header the head row is left out.
  */
 export function RecordRows<R>({ label, rows, columns, rowId, isVoid, mobileLayout }: { label: string; rows: R[]; columns: RowColumn<R>[]; rowId: (r: R) => string; isVoid?: (r: R) => boolean; mobileLayout?: "cards" | "console-cards" }) {
-  const experience = useActiveExperienceId();
-  const activeLayout = mobileLayout === "cards" ? "cards" : mobileLayout === "console-cards" && experience !== "baseline" ? "cards" : undefined;
+  const activeLayout = mobileLayout === "cards" || mobileLayout === "console-cards" ? "cards" : undefined;
   const table = (
     <table className={activeLayout ? `${s.rows} table ${s.cards}` : s.rows} aria-label={label}>
       {columns.some((c) => c.header) && (

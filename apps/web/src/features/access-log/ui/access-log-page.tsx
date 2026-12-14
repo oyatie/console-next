@@ -11,7 +11,7 @@ import { todayKst } from "../../../lib/pure/today";
 import { announce } from "../../../lib/react/announce";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
-import { Button, type ButtonSize } from "../../../ui/button/button";
+import { Button } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
@@ -23,7 +23,6 @@ import { SearchField } from "../../../ui/search/search-field";
 import { AuditTabs } from "../../../reference/audit/ui/audit-tabs";
 import accessLogStyles from "./access-log.module.css";
 import { ApiError, accessLogPages, type AccessLogEvent, type AccessLogFlag } from "../api";
-import { AccessLogBaselineView } from "./access-log-baseline";
 import { AccessLogFilterSheet } from "./access-log-filter-sheet";
 
 const AccessLogReviewSheet = lazy(() =>
@@ -101,58 +100,12 @@ export function AccessLogPage() {
     reason={[readFailureText(q.error), reviewReason].filter(Boolean).join(" ")}
     meta={<ReadReference error={q.error} />}
   />;
-  const renderReviewButton = (size?: ButtonSize) => {
-    const label = t("accessLog.review.open");
-    return reviewReason
-      ? <DisabledReason reason={reviewReason} control={props => <Button size={size} title={reviewReason} {...props}>{label}</Button>}>
-          {({ control, reason }) => <>{control}<div className="sr-only">{reason}</div></>}
-        </DisabledReason>
-      : <Button size={size} disabled={reviewDisabled} onClick={() => openReview(null)}>{label}</Button>;
-  };
-  const renderBaseline = () => (
-    <AccessLogBaselineView
-      q={q}
-      first={first}
-      filterAlert={filterAlert}
-      filtered={filtered}
-      all={all}
-      period={period}
-      search={search}
-      searchText={searchText}
-      appliedFilters={appliedFilters}
-      selected={selected}
-      onSearchChange={setSearchText}
-      onCompositionStart={() => setComposing(true)}
-      onCompositionEnd={() => setComposing(false)}
-      onNavigate={patch => void navigate({ search: s => ({ ...s, ...patch }), replace: true })}
-      onOpenFilter={filtersDisabled ? undefined : () => setFilterOpen(true)}
-      reviewButton={renderReviewButton()}
-      onOpenReview={openReview}
-      onClear={clear}
-      onSelect={setSelected}
-      sheetNode={
-        filterOpen ? (
-          <AccessLogFilterSheet
-            key={JSON.stringify({ ...filters, period: search.period })}
-            source={first}
-            choices={choices}
-            value={filters}
-            onClose={() => setFilterOpen(false)}
-            onApply={next => {
-              setFilterOpen(false);
-              void navigate({ search: s => ({ period: s.period, view: s.view, search: s.search, ...next }), replace: true, resetScroll: false });
-            }}
-          />
-        ) : reviewOpen && period ? (
-          <AccessLogReviewSheet
-            period={period}
-            initialEventId={reviewEventId}
-            onClose={() => { setReviewOpen(false); setReviewEventId(null); }}
-          />
-        ) : null
-      }
-    />
-  );
+  const reviewLabel = t("accessLog.review.open");
+  const reviewButton = reviewReason
+    ? <DisabledReason reason={reviewReason} control={props => <Button size="sm" title={reviewReason} {...props}>{reviewLabel}</Button>}>
+        {({ control, reason }) => <>{control}<div className="sr-only">{reason}</div></>}
+      </DisabledReason>
+    : <Button size="sm" disabled={reviewDisabled} onClick={() => openReview(null)}>{reviewLabel}</Button>;
 
   const consoleQuery = filterInvalid
     ? { isPending: false, isError: false, error: null, data: first ?? { period: { from: `${todayKst().slice(0, 7)}-01`, to: todayKst(), time_zone: "Asia/Seoul", closed: false }, totals: { events: 0, flagged: 0, by_flag: {} }, items: [], next_cursor: null }, refetch: q.refetch }
@@ -170,7 +123,7 @@ export function AccessLogPage() {
             <Button size="sm" variant="secondary" disabled={filtersDisabled} onClick={() => setFilterOpen(true)}>
               {t("accessLog.chooseFilters")}
             </Button>
-            {renderReviewButton("sm")}
+            {reviewButton}
             {filtered && (
               <Button size="sm" variant="ghost" onClick={clear}>
                 {t("accessLog.clearSearch")}
@@ -294,7 +247,6 @@ export function AccessLogPage() {
           </Suspense>
         ) : undefined
       }
-      baseline={renderBaseline}
     />
   );
 }

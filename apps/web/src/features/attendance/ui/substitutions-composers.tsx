@@ -8,6 +8,8 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { TextInput } from "../../../ui/field/text-input";
+import { TimeField } from "../../../ui/time-field/time-field";
+import { timeToMinutes } from "../../../ui/time-field/time-format";
 import { SelectField, type SelectOption } from "../../../ui/select/select-field";
 import { branchesQuery } from "../../../reference/org/api";
 import { assignSubstitution, cancelSubstitution, peopleQuery, substitutionCandidatesQuery } from "../api";
@@ -28,16 +30,16 @@ export function AssignSubstitutionComposer({
   const [site, setSite] = useState("");
   const [role, setRole] = useState("");
   const [reasonKind, setReasonKind] = useState("LEAVE");
-  const [fromMinutes, setFromMinutes] = useState("540");
-  const [toMinutes, setToMinutes] = useState("1080");
+  const [fromTime, setFromTime] = useState("09:00");
+  const [toTime, setToTime] = useState("18:00");
 
   const branches = useQuery({ ...branchesQuery, enabled: !branchId });
   const activeBranches = (branches.data ?? []).filter((b) => !b.deactivated_at);
   const effectiveBranchId = branchId ?? selectedBranchId ?? activeBranches[0]?.id ?? "";
 
   const coveredPeople = useQuery({ ...peopleQuery(coveredSearch.trim()), enabled: coveredSearch.trim().length > 0 });
-  const fromNum = Number(fromMinutes);
-  const toNum = Number(toMinutes);
+  const fromNum = timeToMinutes(fromTime, true) ?? Number.NaN;
+  const toNum = timeToMinutes(toTime, true) ?? Number.NaN;
   const candidates = useQuery({
     ...substitutionCandidatesQuery({
       branch_id: effectiveBranchId,
@@ -141,10 +143,10 @@ export function AssignSubstitutionComposer({
         {(props) => <TextInput {...props} value={reasonKind} onChange={(e) => setReasonKind(e.target.value)} />}
       </Field>
       <Field label={t("attendance.sub.fromTime")} required>
-        {(props) => <TextInput {...props} type="number" value={fromMinutes} onChange={(e) => setFromMinutes(e.target.value)} />}
+        {(props) => <TimeField {...props} allow24 step={15} value={fromTime} onChange={(next) => setFromTime(next)} />}
       </Field>
       <Field label={t("attendance.sub.toTime")} required>
-        {(props) => <TextInput {...props} type="number" value={toMinutes} onChange={(e) => setToMinutes(e.target.value)} />}
+        {(props) => <TimeField {...props} allow24 step={15} value={toTime} onChange={(next) => setToTime(next)} />}
       </Field>
     </Composer>
   );

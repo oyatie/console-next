@@ -2,12 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { EMPLOYEE_STATUS, labeled } from "../../../lib/labels";
-import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { Chip } from "../../../ui/chip";
 import { Crumbs } from "../../../ui/page-head/crumbs";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { RecordPattern } from "../../../ui/patterns/record";
 import { employeeRef } from "../api";
 import { NumberCard } from "./number-card";
@@ -28,33 +25,10 @@ export function IdentifiersPage() {
   const d = refused || person.isPlaceholderData ? undefined : person.data;
   const status = d ? labeled(EMPLOYEE_STATUS, d.employee.status ?? "UNKNOWN") : null;
 
-  const renderBaseline = () => (
-    <div className="page">
-      <PageReadGate q={person} title={t("identifiers.title", { name: "" }).trim()} back={{ to: "/people", label: t("peopleJump.keys.group.roster") }}>
-        {d && (
-          <PageHead
-            titleId="identifiers-title"
-            title={t("identifiers.title", { name: d.employee.name })}
-            crumbs={<Crumbs items={[<Link key="person" to="/people/$id" params={{ id }} search={{}}>{d.employee.name}</Link>]} />}
-          />
-        )}
-        <QueryState q={person} back={{ to: "/people", label: t("peopleJump.keys.group.roster") }} layout="record">
-          {(loaded) => (
-            <>
-              <NumberCard employee={loaded.employee} />
-              <RrnCard employeeId={loaded.employee.id} employeeStatus={loaded.employee.status} who={[loaded.employee.name, loaded.employee.employee_number].filter(Boolean).join(" ")} />
-            </>
-          )}
-        </QueryState>
-      </PageReadGate>
-    </div>
-  );
-
   return (
     <RecordPattern
       q={person}
       back={{ to: "/people", label: t("peopleJump.keys.group.roster") }}
-      baseline={renderBaseline}
       head={{
         title: t("identifiers.title", { name: "" }).trim(),
         recordTitle: d && t("identifiers.title", { name: d.employee.name }),

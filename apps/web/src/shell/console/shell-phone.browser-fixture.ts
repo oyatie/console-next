@@ -15,7 +15,7 @@ const TOKEN = {
 const OPERATOR = { ...TOKEN, access_token: `h.${Buffer.from(JSON.stringify({ sub: "operator", org: "platform", platform: true })).toString("base64url")}.s` };
 
 export type Held = { asked: () => void; done: Promise<void> };
-type PhoneShellOptions = { restore?: Held; held?: Held & { path: string }; refused?: string; width?: number; operator?: boolean; inspections?: boolean; inbox?: { total: number; exact: boolean }; profile?: Record<string, unknown> };
+type PhoneShellOptions = { restore?: Held; held?: Held & { path: string }; refused?: string; width?: number; operator?: boolean; inbox?: { total: number; exact: boolean }; profile?: Record<string, unknown>; released?: readonly string[] };
 
 /** Serves the Console shell over a stub screen and opens it in one browser page, which every test of a file shares. */
 export async function phoneShellFixture() {
@@ -50,8 +50,12 @@ export async function phoneShellFixture() {
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         // ?cold opens with no session, as a reload does, so the shell restores it through the refresh the test answers.
-        // ?operator opens as a platform operator.
-        if (location.search.includes('cold')) configure(webPlatform); else session.set(location.search.includes('operator') ? ${JSON.stringify(OPERATOR)} : ${JSON.stringify(TOKEN)});
+        // ?operator opens as a platform operator, through the web adapter as the app does: a tenant request the client
+        // refuses unsent goes to the page's error beacon, which records it in refusedTenantReads.
+        const operator = location.search.includes('operator');
+        if (operator) window.consoleErrorBeacon = { refused: (name, path) => (window.refusedTenantReads ??= []).push(path) };
+        if (operator || location.search.includes('cold')) configure(webPlatform);
+        if (!location.search.includes('cold')) session.set(operator ? ${JSON.stringify(OPERATOR)} : ${JSON.stringify(TOKEN)});
         const h = React.createElement;
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         function Screen({ title }) {
@@ -67,7 +71,7 @@ export async function phoneShellFixture() {
             h('button', { type: 'button', onClick: () => router.history.back() }, 'go-back'),
             h('button', { type: 'button', onClick: () => void navigate({ href: '/people/p1' }) }, 'go-person'),
             // The employee's own pages beside My profile, which the desk bar's My desk entry stands for.
-            ['/leave', '/payslips', '/me/attendance', '/account/privacy', '/me/inspections'].map(href => h('button', { key: href, type: 'button', onClick: () => void navigate({ href }) }, 'go-' + href)),
+            ['/leave', '/payslips', '/me/attendance', '/account/privacy'].map(href => h('button', { key: href, type: 'button', onClick: () => void navigate({ href }) }, 'go-' + href)),
           );
         }
         // A record screen: its tab shows a stand-in title until the record's own read names it.
@@ -80,9 +84,7 @@ export async function phoneShellFixture() {
         const mk = (path, title) => createRoute({ getParentRoute: () => root, path, staticData: { access: 'signed-in' }, component: () => h(Screen, { title }) });
         const router = createRouter({
           routeTree: root.addChildren([mk('/', 'Home'), mk('/account', 'Account'), mk('/leave', 'Leave'), mk('/payslips', 'Payslips'),
-            mk('/me/attendance', 'MyAttendance'), mk('/account/privacy', 'Privacy'),
-            // ?inspections serves the employee's own inspections, which the menu then links itself.
-            ...(location.search.includes('inspections') ? [mk('/me/inspections', 'MyInspections')] : []),
+            mk('/me/attendance', 'MyAttendance'), mk('/account/privacy', 'Privacy'), mk('/notifications', 'Notifications'),
             createRoute({ getParentRoute: () => root, path: '/people/$id', staticData: { access: 'signed-in' }, component: Person })]),
           history: createMemoryHistory({ initialEntries: ['/account'] }),
         });
@@ -97,9 +99,8 @@ export async function phoneShellFixture() {
   /**
    * `restore` opens cold: the page starts with no session, and the refresh that restores it waits for `restore.done`.
    * `held` holds the read at `held.path` until `held.done`; `refused` refuses the read at that path, once its hold ends.
-   * `inspections` serves the employee's own inspections page, which puts its link in the menu.
    */
-  async function open(link: "LINKED" | "UNLINKED" = "LINKED", { restore, held, refused, width = 390, operator = false, inspections = false, inbox, profile }: PhoneShellOptions = {}) {
+  async function open(link: "LINKED" | "UNLINKED" = "LINKED", { restore, held, refused, width = 390, operator = false, inbox, profile, released = [] }: PhoneShellOptions = {}) {
     const apiMocks: Record<string, unknown> = {
       "/api/v1/users/me": {
         id: "u1", display_name: "Hajun", employee_name: "Hajun", employee_id: link === "LINKED" ? "e1" : null,
@@ -112,6 +113,7 @@ export async function phoneShellFixture() {
       "/api/v1/onboarding/checklist": { phase: "OPERATING", steps: [] },
       "/api/v1/me/action-inbox": { items: [], next_cursor: null, counts: { turn: { total: inbox?.total ?? 0, total_is_exact: inbox?.exact ?? true } }, attention_filters: [] },
       "/api/v1/auth/passkeys": [],
+      "/api/v1/release-toggles": { enabled: released },
       "/api/v1/employees/p1": { employee: { name: "Minji Kim" } },
       // The reader's own choice keeps the page in Console once the shell syncs the style.
       "/api/v1/me/workspace": { layout: { experience: "console" } },
@@ -129,7 +131,7 @@ export async function phoneShellFixture() {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(apiMocks[path] ?? { items: [] }) });
     });
 
-    await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}console-phone-nav-test${restore ? "?cold" : operator ? "?operator" : inspections ? "?inspections" : ""}`, page.locator('[data-phone-screen="Account"]'));
+    await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}console-phone-nav-test${restore ? "?cold" : operator ? "?operator" : ""}`, page.locator('[data-phone-screen="Account"]'));
     return page.getByRole("navigation", { name: t("shell.nav"), exact: true });
   }
 

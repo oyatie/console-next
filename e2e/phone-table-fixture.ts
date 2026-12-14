@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs";
 import { chromium, firefox, webkit } from "@playwright/test";
 import { e2eBrowser } from "./browser";
 import { createServer } from "vite";
+import { browserTestOptimizeDeps } from "../apps/web/src/lib/browser-test";
 
 export const columnWidths = { name: 120, status: 100, fact: 160, action: 120 };
 
@@ -20,7 +21,7 @@ export async function phoneTableTest() {
     configFile: false, cacheDir: ".cache/phone-tables", logLevel: "error",
     define: { "process.env.VIRT_ON": JSON.stringify("1") },
     resolve: { dedupe: ["react", "react-dom"] },
-    optimizeDeps: { include: ["react", "react/jsx-runtime", "react-dom/client", "react-aria-components", "intl-messageformat", "@tanstack/react-query"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{
       name: "phone-tables-test",

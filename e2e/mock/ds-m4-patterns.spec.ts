@@ -256,7 +256,7 @@ test("pattern sign-in renders standalone outside the shell across 1440/390 light
   await expectAxe(page, "sign-in loading 390");
 });
 
-test("patterns P8-P11 support keyboard journeys and preserve baseline parity", async ({ page }) => {
+test("patterns P8-P11 support keyboard journeys", async ({ page }) => {
   await page.addInitScript(
     ({ expKey }) => {
       localStorage.setItem(expKey, "console");
@@ -301,23 +301,6 @@ test("patterns P8-P11 support keyboard journeys and preserve baseline parity", a
     await expect(page.locator('[data-pane="record"]')).toHaveCount(0);
     await expect(page.locator("#node-entity")).toBeFocused();
 
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    fixture.release();
-  }
-});
-
-test("patterns P8-P11 preserve baseline layout and axe cleanliness when Console is off", { tag: "@baseline" }, async ({ page }) => {
-  const fixture = await mockScreen(page, screens.find(screen => screen.key === "people")!, "populated");
-  try {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    for (const id of ["wizard", "settings", "canvas", "sign-in"] as const) {
-      await page.goto(`/_review/patterns/${id}`);
-      await expect(page.locator(`[data-pattern="${id}"]`)).toBeVisible();
-      await expect(page.locator("html")).not.toHaveAttribute("data-experience", "console");
-      await fits(page, `${id} baseline 1440`);
-      await expectAxe(page, `${id} baseline 1440`);
-    }
     expect(fixture.unexpected).toEqual([]);
   } finally {
     fixture.release();

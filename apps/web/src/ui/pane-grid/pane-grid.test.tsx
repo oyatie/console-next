@@ -36,4 +36,10 @@ test("PaneGrid renders start, main, bottom, splitter, record with open-in-tab an
   expect(closedHtml).toContain('data-depth="0"');
   expect(closedHtml).not.toContain("<aside");
   expect(closedHtml).not.toContain('role="separator"');
+
+  const customStartHtml = renderToStaticMarkup(
+    <PaneGrid start={<PaneHead title="Rail" level={3} />} startWidth="280px" main={<div>{listText}</div>} />,
+  );
+  expect(customStartHtml).toContain('data-pane-grid=""');
+  expect(customStartHtml).toContain("Rail");
 });

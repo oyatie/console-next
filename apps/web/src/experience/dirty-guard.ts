@@ -53,40 +53,74 @@ function shouldIgnore(control: Element, exclude?: Element | null): boolean {
   return false;
 }
 
-function snapshot(control: Element) {
+function startingValue(control: Element): string {
+  const initial = control.getAttribute("data-form-initial");
+  return initial !== null ? initial : controlValue(control);
+}
+
+function snapshot(control: Element, initialOverride?: string) {
   if (shouldIgnore(control)) return;
-  for (const baselines of [initialValues, openingValues]) if (!baselines.has(control)) baselines.set(control, controlValue(control));
+  const value = initialOverride ?? startingValue(control);
+  for (const baselines of [initialValues, openingValues]) if (!baselines.has(control)) baselines.set(control, value);
 }
 
-function snapshotTarget(target: EventTarget | null) {
-  if (!(target instanceof Element)) return;
-  const control = target.closest(TRACKED_SELECTOR);
-  if (control) snapshot(control);
-  // A press can set a value elsewhere in its form or sheet, so every control there is recorded before it lands.
-  for (const each of target.closest(CONTAINER_SELECTOR)?.querySelectorAll(TRACKED_SELECTOR) ?? []) snapshot(each);
+function snapshotTree(root: Document | Element) {
+  if (root instanceof Element) {
+    if (root.matches(TRACKED_SELECTOR) && root.closest(CONTAINER_SELECTOR)) snapshot(root);
+    if (root.matches(STANDALONE_TEXT_SELECTOR)) snapshot(root);
+    if (root.matches(CONTAINER_SELECTOR) || root.closest(CONTAINER_SELECTOR)) {
+      for (const control of root.querySelectorAll(TRACKED_SELECTOR)) snapshot(control);
+    }
+  }
+  for (const container of root.querySelectorAll(CONTAINER_SELECTOR)) {
+    for (const control of container.querySelectorAll(TRACKED_SELECTOR)) snapshot(control);
+  }
+  for (const control of root.querySelectorAll(STANDALONE_TEXT_SELECTOR)) snapshot(control);
 }
 
-function clearFormBaselines(target: EventTarget | null, ...maps: WeakMap<Element, string>[]) {
+function rebaselineForm(target: EventTarget | null, ...maps: WeakMap<Element, string>[]) {
   if (!(target instanceof Element)) return;
   const form = target.matches("form, .form") ? target : target.closest("form, .form");
   if (!form) return;
   for (const control of form.querySelectorAll(TRACKED_SELECTOR)) {
-    for (const baselines of maps) baselines.delete(control);
+    if (shouldIgnore(control)) continue;
+    const current = controlValue(control);
+    for (const baselines of maps) baselines.set(control, current);
   }
 }
 
-/** Capture clean values before user input mutates any mounted form or sheet control. */
+/** Capture clean starting values from each mounted form or control's first render. */
 export function installDirtyTracker(doc: Document | undefined = typeof document === "undefined" ? undefined : document) {
   if (!doc || installedDocuments.has(doc)) return;
   installedDocuments.add(doc);
-  const capture = (event: Event) => snapshotTarget(event.target);
-  doc.addEventListener("focusin", capture, true);
-  doc.addEventListener("pointerdown", capture, true);
-  doc.addEventListener("keydown", capture, true);
-  doc.addEventListener("submit", event => clearFormBaselines(event.target, initialValues), true);
+  snapshotTree(doc);
+  if (typeof MutationObserver !== "undefined" && doc.documentElement) {
+    const observer = new MutationObserver(mutations => {
+      for (const mutation of mutations) {
+        if (mutation.type === "childList") {
+          for (const node of mutation.addedNodes) {
+            if (node instanceof Element) snapshotTree(node);
+          }
+        } else if (mutation.type === "attributes" && mutation.target instanceof Element) {
+          const target = mutation.target;
+          if (target.closest(CONTAINER_SELECTOR) || target.matches(STANDALONE_TEXT_SELECTOR)) {
+            snapshot(target, mutation.oldValue ?? undefined);
+          }
+        }
+      }
+    });
+    observer.observe(doc.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-form-value"],
+      attributeOldValue: true,
+    });
+  }
+  doc.addEventListener("submit", event => rebaselineForm(event.target, initialValues), true);
   doc.addEventListener("reset", event => {
     const target = event.target;
-    queueMicrotask(() => clearFormBaselines(target, initialValues, openingValues));
+    queueMicrotask(() => rebaselineForm(target, initialValues, openingValues));
   }, true);
 }
 
@@ -127,6 +161,8 @@ export function hasUnsavedInput(
     if (shouldIgnore(control, exclude)) continue;
     if (baselines.has(control)) {
       if (controlValue(control) !== baselines.get(control)) return true;
+    } else if (control.hasAttribute("data-form-initial")) {
+      if (controlValue(control) !== control.getAttribute("data-form-initial")) return true;
     } else if (defaultDomDirty(control)) {
       return true;
     }

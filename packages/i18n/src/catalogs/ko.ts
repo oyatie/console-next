@@ -12,7 +12,6 @@ import { koPrivacyRefusals } from "./ko/privacy";
 import { koLeave } from "./ko/leave";
 import { koOrgChangeRefusals } from "./ko/org_change";
 import { koPayroll } from "./ko/payroll";
-import { koPayrollOutlook } from "./ko/payroll-outlook";
 import { koPayrollReview } from "./ko/payroll-review";
 import { koPayrollRun } from "./ko/payroll-run";
 import { koPayslip } from "./ko/payslip";
@@ -67,6 +66,7 @@ import { koNotice } from "./ko/notice";
 import { koRenew } from "./ko/renew";
 import { koImportChanges } from "./ko/import-changes";
 import { koImportValues } from "./ko/import-values";
+import { koImportEntry } from "./ko/import-entry";
 import { koImportJob } from "./ko/import-job";
 import { koImportReconcile } from "./ko/import-reconcile";
 import { koIdentifiers } from "./ko/identifiers";
@@ -198,6 +198,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koRenew,
   ...koImportChanges,
   ...koImportValues,
+  ...koImportEntry,
   ...koImportJob,
   ...koImportReconcile,
   ...koIdentifiers,
@@ -284,7 +285,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koEmpDoc,
   ...koPeopleJump,
   ...koOpsRecovery,
-  ...koNts, ...koPayroll, ...koPayrollOutlook, ...koPayrollRun, ...koPayrollReview, ...koPayslip,
+  ...koNts, ...koPayroll, ...koPayrollRun, ...koPayrollReview, ...koPayslip,
   ...koCommon,
   ...koSupport,
   ...koSupportAccess,
