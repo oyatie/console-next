@@ -143,13 +143,9 @@ async fn hours_are_stored_as_typed_and_the_plan_classifies_them(owner: PgPool) {
             (
                 "DECLARED".into(),
                 json!([]),
-                Some(json!({"work": 480, "overtime": 120, "holiday": 0, "night": 60}))
+                Some(json!({"plain": 480, "overtime": 60, "overtime_night": 60}))
             ),
-            (
-                "DECLARED".into(),
-                json!([]),
-                Some(json!({"work": 0, "overtime": 0, "holiday": 300, "night": 0}))
-            ),
+            ("DECLARED".into(), json!([]), Some(json!({"holiday": 300}))),
         ]
     );
 
