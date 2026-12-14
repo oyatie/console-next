@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use std::collections::HashMap;
+
 use console_attendance_application::CallerScope;
 use console_attendance_application::overtime::{
     DeclaredOvertimeDecisionInput, OvertimeAction, OvertimeDecision, OvertimeDecisionInput,
@@ -13,7 +15,7 @@ use uuid::Uuid;
 
 use super::day::evaluate_day;
 use super::decisions::DayRecords;
-use super::roster::{load_members, own_employee};
+use super::roster::{Member, load_members, own_employee};
 use super::{BoardAccessFuture, BoardReadAccess, BoardReadTarget};
 use crate::PgAttendanceStore;
 use crate::schedule::org::{Person, load_org};
@@ -173,23 +175,22 @@ pub(crate) struct MinutesApproval<'a> {
 }
 
 /// Approves, in minutes, the overtime still open on a declared day, for the entry named;
-/// the one writer of minutes approvals. `None` when nothing is open.
+/// the one writer of minutes approvals. `None` when the entry is no longer the day's
+/// declared record or nothing on it is open.
 pub(crate) async fn approve_declared(
     tx: &mut Transaction<'_, Postgres>,
     caller: &CallerScope,
+    (u, records): (&Universe, &DayRecords),
     p: &Person,
     date: Date,
     a: &MinutesApproval<'_>,
 ) -> Result<Option<(Uuid, AuditEvent)>, Error> {
-    let org_model = load_org(tx).await?;
-    let u = Universe::load(tx, org_model, (date.year(), date.year())).await?;
-    let records = DayRecords::load(tx, caller.org_id, date, date, &[p.id]).await?;
     let entry = records.entries.get(&(p.id, date));
     if entry.is_none_or(|e| e.id != a.entry || e.kind != EntryKind::Declared) {
-        return Err(Error::Conflict("overtime_entry_not_current"));
+        return Ok(None);
     }
     let today = crate::schedule::universe::today_kst();
-    let open = evaluate_day(&u, p, date, entry, &records, today, Thresholds::default())
+    let open = evaluate_day(u, p, date, entry, records, today, Thresholds::default())
         .recognition
         .excess_open;
     if open == 0 {
@@ -246,14 +247,36 @@ where
         Err(Error::Forbidden) => return Ok(vec![]),
         access => access?,
     };
+    let days: Vec<_> = days.iter().copied().filter(|(e, _)| *e != actor).collect();
+    let (Some(first), Some(last)) = (
+        days.iter().map(|d| d.1).min(),
+        days.iter().map(|d| d.1).max(),
+    ) else {
+        return Ok(vec![]);
+    };
+    // One load for the whole batch: a save may carry thousands of cells.
+    let mut people: Vec<Uuid> = days.iter().map(|d| d.0).collect();
+    people.sort_unstable();
+    people.dedup();
+    let members: HashMap<Uuid, Member> = load_members(tx, first, last, Some(&people))
+        .await?
+        .into_iter()
+        .map(|m| (m.id, m))
+        .collect();
+    let org_model = load_org(tx).await?;
+    let u = Universe::load(tx, org_model, (first.year(), last.year())).await?;
+    let records = DayRecords::load(tx, caller.org_id, first, last, &people).await?;
     let mut events = vec![];
-    for &(employee, date) in days.iter().filter(|(employee, _)| *employee != actor) {
-        let p = match person(tx, employee, date, &access).await {
-            Err(Error::Forbidden) => continue,
-            p => p?,
+    for (employee, date) in days {
+        let Some(p) = members.get(&employee).and_then(|m| m.on(date)) else {
+            continue;
         };
-        let entries = super::entries::current(tx, date, date, Some(&[employee])).await?;
-        let Some(entry) = entries.get(&(employee, date)).map(|e| e.id) else {
+        if !access(BoardReadTarget::Person {
+            workplace: p.workplace_id,
+        })? {
+            continue;
+        }
+        let Some(entry) = records.entries.get(&(employee, date)).map(|e| e.id) else {
             continue;
         };
         let key = format!("declared-entry:{entry}");
@@ -266,7 +289,7 @@ where
             print: &print,
         };
         events.extend(
-            approve_declared(tx, caller, &p, date, &approval)
+            approve_declared(tx, caller, (&u, &records), &p, date, &approval)
                 .await?
                 .map(|(_, e)| e),
         );
@@ -424,9 +447,13 @@ impl PgAttendanceStore {
                         key: &key,
                         print: &print,
                     };
-                    let (id, event) = approve_declared(tx, &caller, &p, cmd.work_date, &approval)
+                    let d = cmd.work_date;
+                    let org_model = load_org(tx).await?;
+                    let u = Universe::load(tx, org_model, (d.year(), d.year())).await?;
+                    let records = DayRecords::load(tx, caller.org_id, d, d, &[p.id]).await?;
+                    let (id, event) = approve_declared(tx, &caller, (&u, &records), &p, d, &approval)
                         .await?
-                        .ok_or(Error::Conflict("overtime_window_not_open_work"))?;
+                        .ok_or(Error::Conflict("overtime_declared_not_open"))?;
                     return Ok(((id, true), vec![event]));
                 };
                 let id: Uuid = sqlx::query_scalar(

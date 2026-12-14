@@ -6,6 +6,7 @@ export const enOvertimeDecisions = {
   "attendance.refusal.overtime_decision_overlap": "An active decision already covers part of this interval. Review its history before changing it.",
   "attendance.refusal.overtime_window_not_open_work": "The full interval must be recorded as open overtime or holiday work. Check the work record and decision history.",
   "attendance.refusal.overtime_decision_not_active": "This decision has changed. Select an active decision from its history.",
+  "attendance.refusal.overtime_declared_not_open": "This record has no open typed overtime any more. Reopen the day to see its current record.",
   "attendance.refusal.overtime_decision_invalid": "Enter a valid work interval and a reason.",
   "attendance.overtime.decision.export": "Export recognition CSV",
   "attendance.overtime.decision.sources": "Recorded intervals",

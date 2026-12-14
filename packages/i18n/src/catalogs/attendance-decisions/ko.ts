@@ -7,6 +7,7 @@ export const koOvertimeDecisions: Record<keyof typeof enOvertimeDecisions, strin
   "attendance.refusal.overtime_decision_overlap": "해당 구간에 유효한 결정이 있습니다. 변경 전 결정 내역을 확인하십시오.",
   "attendance.refusal.overtime_window_not_open_work": "전체 구간에 미결정 연장근로 또는 휴일근로 기록이 필요합니다. 근무 기록과 결정 내역을 확인하십시오.",
   "attendance.refusal.overtime_decision_not_active": "결정 상태가 변경되었습니다. 내역에서 유효한 결정을 선택하십시오.",
+  "attendance.refusal.overtime_declared_not_open": "이 기록에는 승인할 입력 연장근로가 더 이상 없습니다. 근무일을 다시 열어 현재 기록을 확인하십시오.",
   "attendance.refusal.overtime_decision_invalid": "근무 구간과 결정 사유를 입력하십시오.",
   "attendance.overtime.decision.export": "인정 근로 CSV 내려받기",
   "attendance.overtime.decision.sources": "기록된 근로 구간",

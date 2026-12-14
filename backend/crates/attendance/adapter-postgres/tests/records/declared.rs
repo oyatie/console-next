@@ -413,9 +413,7 @@ async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it
         w.store
             .decide_declared_overtime(&w.hr(), w.people[0], &key(), decide(entry, None), allow)
             .await,
-        Err(ScheduleStoreError::Conflict(
-            "overtime_window_not_open_work"
-        ))
+        Err(ScheduleStoreError::Conflict("overtime_declared_not_open"))
     ));
     w.store
         .decide_declared_overtime(
@@ -441,13 +439,26 @@ async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it
         Err(ScheduleStoreError::Conflict("overtime_decision_not_active"))
     ));
 
-    // A later entry for the day leaves the earlier approval unused.
+    // A later entry for the day leaves the earlier approval unused, and a decision naming the
+    // replaced entry approves nothing.
+    let replaced = day(&w, 0, TUE).await.3;
     let mut again = cell(&w, 0, TUE, "8h+3");
-    again.base_entry_id = Some(day(&w, 0, TUE).await.3);
+    again.base_entry_id = Some(replaced);
     w.store
         .save_entries(&w.hr(), &key(), save(vec![again]))
         .await
         .unwrap();
+    assert_eq!(day(&w, 0, TUE).await.0, 180);
+    let stale = DeclaredOvertimeDecisionInput {
+        work_date: TUE,
+        ..decide(replaced, None)
+    };
+    assert!(matches!(
+        w.store
+            .decide_declared_overtime(&w.hr(), w.people[0], &key(), stale, allow)
+            .await,
+        Err(ScheduleStoreError::Conflict("overtime_declared_not_open"))
+    ));
     assert_eq!(day(&w, 0, TUE).await.0, 180);
 }
 
