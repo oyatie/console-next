@@ -116,3 +116,50 @@ test("a record section's scroll margin clears its sticky nav only while the nav 
     await record.close();
   }
 }, 60_000);
+
+// A first read's skeleton fills its page, so the frame holds more than the shell's main: the route tabs above the head
+// keep their row through it, and the head does not drop under a pointer when the record lands.
+test("route tabs keep their row while the record's first read is out", async () => {
+  const record = await mountBrowserModule({
+    slug: "record-tabs-pending-test",
+    readySelector: '[data-pattern="record"]',
+    viewport: { width: 1280, height: 720 },
+    moduleCode: `
+      import '/apps/web/src/app.css';
+      import { RecordPattern } from '/apps/web/src/ui/patterns/record.tsx';
+      import { TabNav } from '/apps/web/src/ui/tabs/tabs.tsx';
+      import { tabClass } from '/apps/web/src/ui/tabs/tab-class.ts';
+      import { createElement as h, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { loadCatalog } from '@console/i18n';
+      await loadCatalog('ko');
+      document.documentElement.dataset.experience = 'console';
+      function Example() {
+        const [landed, setLanded] = useState(false);
+        const q = landed ? { isPending: false, error: null, data: { id: '1' }, refetch() {} }
+          : { isPending: true, fetchStatus: 'fetching', error: null, data: undefined, refetch() {} };
+        // The console shell's main: a column with its own height, under a top bar.
+        return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100dvh' } },
+          h('button', { id: 'land', onClick: () => setLanded(true) }, 'land'),
+          h('main', { style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } },
+            h(RecordPattern, { q, head: { title: 'Record' },
+              tabs: h(TabNav, { label: 'Views', overflow: 'scroll' }, h('a', { href: '#a', className: tabClass, 'aria-current': 'page' }, 'A'), h('a', { href: '#b', className: tabClass }, 'B')),
+              sections: h('p', null, 'a') })));
+      }
+      createRoot(document.getElementById('root')).render(h(Example));
+    `,
+  });
+  try {
+    const { page } = record;
+    const row = () => page.evaluate(() => {
+      const nav = document.querySelector('[data-pattern="record"] > nav')!.getBoundingClientRect();
+      return { nav: Math.round(nav.height), head: Math.round(document.querySelector('[data-pattern="record"] > [data-edge]')!.getBoundingClientRect().top) };
+    });
+    const pending = await row();
+    await page.locator("#land").click();
+    await page.locator('[data-pattern="record"] p').waitFor();
+    expect(pending).toEqual(await row());
+  } finally {
+    await record.close();
+  }
+}, 60_000);
