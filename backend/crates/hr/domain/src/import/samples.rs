@@ -30,21 +30,27 @@ const HIDDEN_HEADERS: [&str; 7] = [
 ];
 /// Header words that make a column's samples a birth-date mask.
 const BIRTH_HEADERS: [&str; 4] = ["birth", "dob", "생년월일", "생일"];
-/// Digits in a value made only of digits and separators that make it account-like (a date has 8).
-const ACCOUNT_DIGITS: usize = 10;
+/// Digits in one run of digits and phone separators that make it a phone, account or card
+/// number (the shortest landline has 9; a date has 8).
+const NUMBER_DIGITS: usize = 9;
 
-/// An email address, or a number of [`ACCOUNT_DIGITS`] or more digits written with only
-/// hyphens or spaces between them (an account, card or phone number).
+/// An email address, or a run of [`NUMBER_DIGITS`] or more digits written with only phone
+/// separators between them, anywhere in the text.
 fn personal_shape(text: &str) -> bool {
-    let email = text
-        .split_once('@')
-        .is_some_and(|(user, host)| !user.is_empty() && host.contains('.'));
-    let digits = text.chars().filter(char::is_ascii_digit).count();
+    let email = text.split_whitespace().any(|word| {
+        word.split_once('@')
+            .is_some_and(|(user, host)| !user.is_empty() && host.contains('.'))
+    });
+    let mut run = 0;
     email
-        || (digits >= ACCOUNT_DIGITS
-            && text
-                .chars()
-                .all(|c| c.is_ascii_digit() || c == '-' || c == ' '))
+        || text.chars().any(|c| {
+            if c.is_ascii_digit() {
+                run += 1;
+            } else if !" -.()+".contains(c) {
+                run = 0;
+            }
+            run >= NUMBER_DIGITS
+        })
 }
 
 /// One cell as a sample, `None` when it is empty.
@@ -135,17 +141,23 @@ mod tests {
             sample_text("DOB", None, "1990-01-01").as_deref(),
             Some("••••-••-••")
         );
-        // By shape, whatever the column: an email, an account number, a phone with no mobile prefix.
-        assert_eq!(
-            sample_text("Contact", None, "kim@example.test").as_deref(),
-            hidden
-        );
+        // By shape, whatever the column and wherever in the cell: an email, an account or
+        // card number, a landline.
+        for text in [
+            "kim@example.test",
+            "Write to kim@example.test today",
+            "000-000000-00000",
+            "Bank 000-000000-00000",
+            "0000 0000 0000",
+            "02-000-0000",
+            "(02) 000-0000",
+            "+82-2-000-0000",
+            "Call 02-000-0000 after six",
+        ] {
+            assert_eq!(sample_text("Note", None, text).as_deref(), hidden, "{text}");
+        }
         assert_eq!(
             sample_text("Acct", None, "000-000000-00000").as_deref(),
-            hidden
-        );
-        assert_eq!(
-            sample_text("Note", None, "0000 0000 0000").as_deref(),
             hidden
         );
         // Dates, amounts, short codes and plain text are still shown as typed.
