@@ -39,12 +39,12 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 // The server classifies 10h on a 8h day as 8h regular and 2h overtime, and its receipt says so.
 const buckets = { plain: 480, night: 0, overtime: 120, overtime_night: 0, holiday: 0, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 0 };
 const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 }, adjusted: [{ employee_id: PERSON, work_date: "2026-10-06", split_minutes: 120, break_added_minutes: 60 }] };
-async function serve() {
+async function serve(refusal?: string) {
   const sent: { path: string; body: unknown }[] = [];
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
   await page.route("**/api/v1/attendance/entries/preview", (route: Route) => route.fulfill({ json: {
-    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: "OK", after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets } } }],
+    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: refusal ? "REFUSED" : "OK", code: refusal, after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets } } }],
     ok: 1, unchanged: 0, refused: 0, conflicts: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 },
   } }));
   await page.route(/\/api\/v1\/attendance\/entries(\/[^/]+\/correct)?$/, (route: Route) => {
@@ -91,4 +91,15 @@ test("a day's entry is corrected with its hours, a reason and the evidence", asy
   expect(sent).toEqual([{ path: `/api/v1/attendance/entries/${ENTRY}/correct`, body: {
     value: "", hours: { plain: 600 }, reason: "Paper sheet read again", evidence: { kind: "WORK_OUTPUT" },
   } }]);
+});
+
+test("the server's refusal of the lines is the commit's reason", async () => {
+  await serve("declared_contradicts_plan");
+  await openBrowserTestPage(page, url, amount());
+  await amount().fill("8h");
+  await page.getByRole("list", { name: t("attendance.hours.line.chips", { n: 1 }) }).getByRole("button", { name: t("attendance.hours.flag.holiday") }).click();
+  await fillEvidence();
+  await commit("record").focus();
+  await expect(page.getByText(t("attendanceRecords.refusal.declared_contradicts_plan"))).toBeVisible();
+  await expect(commit("record")).toHaveAttribute("aria-disabled", "true");
 });

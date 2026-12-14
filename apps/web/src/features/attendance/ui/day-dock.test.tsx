@@ -165,6 +165,9 @@ test("hours as work lines are offered only while hours entry is released, and th
   expect(hoursMode(false)).not.toContain("data-hours-form");
   state.closed = false;
   expect(hoursMode(false)).toContain('data-hours-form="new"');
+  state.hours = false;
+  expect(hoursMode(false)).not.toContain("data-hours-form");
+  state.hours = true;
   const pva = { scheduled_minutes: 0, actual_worked_minutes: 600, overtime_minutes: 120, night_minutes: 120, holiday_minutes: 600, variance_minutes: 600, source_provenance: "MANUAL:PAPER_SHEET",
     buckets: { plain: 0, night: 0, overtime: 0, overtime_night: 0, holiday: 480, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 120 } };
   Object.assign(day, { planned_vs_actual: pva });
