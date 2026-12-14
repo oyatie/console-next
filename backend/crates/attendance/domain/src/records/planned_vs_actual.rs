@@ -5,6 +5,9 @@
 //! minutes, statutory night-work minutes (LSA §56③: 22:00..06:00 KST),
 //! holiday work minutes, and signed variance minutes with zero floating point.
 
+use crate::records::declared::{
+    HOLIDAY, NIGHT, OVERTIME, UNSCHEDULED_REGULAR_MINUTES, holiday_kind, sum_flag,
+};
 use crate::records::{IntervalCategory, Minutes, Recognition, RecognitionInterval, scheduled};
 use crate::schedule::{DayKind, DayPlan, Window};
 
@@ -16,6 +19,9 @@ pub struct PlannedVsActual {
     pub night_minutes: u32,
     pub holiday_minutes: u32,
     pub variance_minutes: i32,
+    /// Worked minutes by the flags each carries (`NIGHT | OVERTIME | HOLIDAY`); the
+    /// overtime, night and holiday minutes are the sums of the buckets carrying each.
+    pub buckets: [u32; 8],
 }
 
 /// Statutory night-work bitmask in minutes of the work date (`22:00..06:00` KST):
@@ -52,26 +58,7 @@ pub fn compute_planned_vs_actual(
     };
     let actual_worked_minutes = recognition.recognised;
 
-    let mut overtime_minutes = 0u32;
-    let mut holiday_minutes = 0u32;
-    let mut recognised_windows = Vec::new();
-    for interval in intervals {
-        if !interval.recognised {
-            continue;
-        }
-        recognised_windows.push(Window {
-            start: interval.start,
-            end: interval.end,
-        });
-        match interval.category {
-            IntervalCategory::Overtime => overtime_minutes += interval.minutes,
-            IntervalCategory::Holiday => holiday_minutes += interval.minutes,
-            _ => {}
-        }
-    }
-    let night_minutes = Minutes::of(&recognised_windows)
-        .and(night_work_mask())
-        .count();
+    let buckets = buckets(plan.kind, intervals);
     let actual_i32 = i32::try_from(actual_worked_minutes).unwrap_or(i32::MAX);
     let scheduled_i32 = i32::try_from(scheduled_minutes).unwrap_or(i32::MAX);
     let variance_minutes = actual_i32.saturating_sub(scheduled_i32);
@@ -79,11 +66,42 @@ pub fn compute_planned_vs_actual(
     PlannedVsActual {
         scheduled_minutes,
         actual_worked_minutes,
-        overtime_minutes,
-        night_minutes,
-        holiday_minutes,
+        overtime_minutes: sum_flag(&buckets, OVERTIME),
+        night_minutes: sum_flag(&buckets, NIGHT),
+        holiday_minutes: sum_flag(&buckets, HOLIDAY),
         variance_minutes,
+        buckets,
     }
+}
+
+/// Clock times classified minute by minute, in order: night from the clock; overtime
+/// from the schedule; holiday work only on a weekly, public or contractual holiday, and
+/// overtime past its first 8 hours; any other work, on a rest day or with no schedule
+/// included, overtime past 8 hours of it.
+fn buckets(kind: DayKind, intervals: &[RecognitionInterval]) -> [u32; 8] {
+    let night = night_work_mask();
+    let holiday_day = holiday_kind(kind);
+    let (mut holiday, mut plain) = (0u32, 0u32);
+    let mut out = [0u32; 8];
+    for interval in intervals.iter().filter(|i| i.recognised) {
+        for minute in interval.start..interval.end {
+            let mut flags = if night.contains(minute) { NIGHT } else { 0 };
+            let (count, flag) = match interval.category {
+                IntervalCategory::Overtime => (None, OVERTIME),
+                IntervalCategory::Holiday if holiday_day => (Some(&mut holiday), HOLIDAY),
+                _ => (Some(&mut plain), 0),
+            };
+            flags |= flag;
+            if let Some(count) = count {
+                if *count >= UNSCHEDULED_REGULAR_MINUTES {
+                    flags |= OVERTIME;
+                }
+                *count += 1;
+            }
+            out[flags] += 1;
+        }
+    }
+    out
 }
 
 #[cfg(test)]

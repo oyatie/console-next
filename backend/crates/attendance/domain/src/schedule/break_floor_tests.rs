@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use time::{Date, macros::date};
 
-use super::break_floor::{BreakFloorFinding, deducted_break_minutes};
+use super::break_floor::{BreakFloorFinding, break_to_add, deducted_break_minutes};
 use super::{BreakFloorRow, Shift, Window};
 
 pub(super) fn floor_on() -> Date {
@@ -141,4 +141,20 @@ fn nothing_recorded_deducts_planned_breaks_and_nothing_beyond_them() {
         deducted_break_minutes(540, 1080, &planned, Some(&crossing)),
         80
     );
+}
+
+#[test]
+fn clock_times_with_no_break_get_the_least_break_the_bands_ask_for() {
+    let floors = korea_floors();
+    let on = date!(2026 - 12 - 01);
+    // 09-18: an hour; 09-17: 30 minutes leaves 7h30 worked; 09-13: 30 minutes.
+    assert_eq!(break_to_add(540, 0, &floors, on), Some(60));
+    assert_eq!(break_to_add(480, 0, &floors, on), Some(30));
+    assert_eq!(break_to_add(240, 0, &floors, on), Some(30));
+    assert_eq!(break_to_add(239, 0, &floors, on), Some(0));
+    // 09-12,13-18 already steps out an hour between its spans.
+    assert_eq!(break_to_add(480, 60, &floors, on), Some(0));
+    assert_eq!(break_to_add(510, 30, &floors, on), Some(30));
+    // No band in force: nothing is guessed.
+    assert_eq!(break_to_add(540, 0, &[], on), None);
 }

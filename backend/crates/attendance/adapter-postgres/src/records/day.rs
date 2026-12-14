@@ -7,8 +7,8 @@ use console_attendance_application::records_read::{
     RecognitionRead,
 };
 use console_attendance_domain::records::{
-    EntryKind, IntervalCategory, Mark, PlannedVsActual, RecognitionInterval, Thresholds, Tone,
-    compute_planned_vs_actual, declared_planned_vs_actual, evaluate_declared,
+    BUCKET_KEYS, EntryKind, IntervalCategory, Mark, PlannedVsActual, RecognitionInterval,
+    Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual, evaluate_declared,
     evaluate_with_decisions, marks,
 };
 use console_attendance_domain::schedule::{DayPlan, Window};
@@ -64,9 +64,8 @@ pub(crate) fn evaluate_day(
             &plan,
             kind,
             segments,
-            &decisions.prior,
-            &decisions.post,
-            &decisions.not_work,
+            (&decisions.prior, &decisions.post, &decisions.not_work),
+            entry.is_some_and(|e| e.break_minutes.is_some()),
         ),
     };
     rec.over_cap = if declared.is_some() {
@@ -137,6 +136,10 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         holiday_minutes: e.planned_vs_actual.holiday_minutes,
         variance_minutes: e.planned_vs_actual.variance_minutes,
         source_provenance: source_provenance(entry.as_ref()),
+        buckets: BUCKET_KEYS
+            .into_iter()
+            .zip(e.planned_vs_actual.buckets)
+            .collect(),
     };
     DayRead {
         date,
@@ -159,6 +162,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         entry_kind: live.map(|x| x.kind),
         segments: live.map(|x| x.segments.clone()).unwrap_or_default(),
         declared: live.and_then(|x| x.declared),
+        break_minutes: live.and_then(|x| x.break_minutes),
         source: live.map(|x| x.source.clone()),
         recognised: r.recognised,
         unrecognised: r.excess_open,

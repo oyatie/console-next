@@ -42,6 +42,7 @@ async fn typed_june(w: &attendance::World, cells: &[(time::Date, &str)]) -> Vec<
                 value: value.into(),
                 long_span_confirmed: false,
                 base_entry_id: None,
+                hours: None,
             })
             .collect(),
         source: EntrySource::Manual,

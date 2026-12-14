@@ -206,6 +206,7 @@ pub(super) fn build_cells(
                     value,
                     base_entry_id: current.get(&(employee_id, work_date)).map(|e| e.id),
                     long_span_confirmed: confirmed_long_spans.contains(&(employee_id, work_date)),
+                    hours: None,
                 },
                 employee_number: group.employee_number,
                 source_rows,
@@ -339,14 +340,15 @@ mod tests {
                     outcome: if is_long {
                         Outcome::Refused("span_too_long")
                     } else {
-                        Outcome::Write(
-                            EntryKind::Times,
-                            vec![Window {
+                        Outcome::Write(crate::records::cells::Write {
+                            kind: EntryKind::Times,
+                            segments: vec![Window {
                                 start: 540,
                                 end: 1080,
                             }],
-                            None,
-                        )
+                            declared: None,
+                            break_minutes: None,
+                        })
                     },
                     preview: CellPreview {
                         employee_id: b.cell.employee_id,
@@ -358,6 +360,7 @@ mod tests {
                     },
                     before: MarkCounts::default(),
                     after: MarkCounts::default(),
+                    adjusted: None,
                 }
             })
             .collect();

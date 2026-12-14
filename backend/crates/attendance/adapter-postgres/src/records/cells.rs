@@ -6,9 +6,14 @@ use std::collections::{HashMap, HashSet};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::CellInput;
-use console_attendance_application::records_read::{CellPreview, Conflict, EntryRead, MarkCounts};
-use console_attendance_domain::records::{Declared, EntryKind, resolve_value};
-use console_attendance_domain::schedule::Window;
+use console_attendance_application::records_read::{
+    CellPreview, Conflict, EntryRead, MarkCounts, SaveAdjustment,
+};
+use console_attendance_domain::records::{
+    CellRefusal, Declared, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
+    with_break,
+};
+use console_attendance_domain::schedule::{DayKind, DayPlan, Window, break_to_add};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -21,8 +26,16 @@ use crate::schedule::preview::{branch_of, visible};
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes, lock_months};
 
+/// What a judged cell writes.
+pub(crate) struct Write {
+    pub kind: EntryKind,
+    pub segments: Vec<Window>,
+    pub declared: Option<Declared>,
+    pub break_minutes: Option<u16>,
+}
+
 pub(crate) enum Outcome {
-    Write(EntryKind, Vec<Window>, Option<Declared>),
+    Write(Write),
     Unchanged,
     Refused(&'static str),
     Conflict(Option<EntryRead>),
@@ -34,6 +47,36 @@ pub(crate) struct Judged {
     pub preview: CellPreview,
     pub before: MarkCounts,
     pub after: MarkCounts,
+    /// What the server changed in a written day, if anything.
+    pub adjusted: Option<SaveAdjustment>,
+}
+
+/// Clock times entered with no break on a day with no work schedule take the least break
+/// the dated register asks for, as a typed break in the middle of the longest span.
+/// Returns the segments, the break and the minutes added.
+fn floor_break(
+    plan: &DayPlan,
+    kind: EntryKind,
+    segments: Vec<Window>,
+    u: &Universe,
+    date: time::Date,
+) -> (Vec<Window>, Option<u16>) {
+    if kind != EntryKind::Times || plan.kind != DayKind::NoSchedule {
+        return (segments, None);
+    }
+    let worked: u32 = segments.iter().map(|w| u32::from(w.end - w.start)).sum();
+    let gaps: u32 = segments
+        .windows(2)
+        .map(|p| u32::from(p[1].start.saturating_sub(p[0].end)))
+        .sum();
+    match break_to_add(worked, gaps, &u.floors, date).and_then(|m| u16::try_from(m).ok()) {
+        Some(added) if added > 0 => {
+            let placed = with_break(&segments, added);
+            let taken = placed.len() > segments.len();
+            (placed, taken.then_some(added))
+        }
+        _ => (segments, None),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +136,7 @@ pub(crate) async fn judge(
         let refused = |code| (Outcome::Refused(code), None);
         let person = members.get(&id).and_then(|m| m.on(date));
         let mut long_span_minutes = None;
+        let mut adjusted = None;
         let (outcome, after) = match &person {
             None => refused(codes::NOT_ON_ROSTER),
             Some(p) if !visible(caller, &u, p) => return Err(ScheduleStoreError::Forbidden),
@@ -110,6 +154,12 @@ pub(crate) async fn judge(
                 let (_, plan) = u.day(p, &refs, date);
                 let resolved = if void {
                     Ok((EntryKind::Void, Vec::new(), None))
+                } else if let Some(d) = cell.hours {
+                    if hours {
+                        resolve_hours(&plan, date > today, d)
+                    } else {
+                        Err(CellRefusal::Parse(ParseRefusal::HoursWithoutTimes))
+                    }
                 } else {
                     resolve_value(
                         &cell.value,
@@ -120,22 +170,42 @@ pub(crate) async fn judge(
                         hours,
                     )
                 };
+                let resolved = resolved.map(|(kind, segments, declared)| {
+                    let (segments, break_minutes) = if hours {
+                        floor_break(&plan, kind, segments, &u, date)
+                    } else {
+                        (segments, None)
+                    };
+                    (kind, segments, declared, break_minutes)
+                });
                 match resolved {
                     Err(r) => refused(r.code()),
-                    Ok((kind, segments, declared))
+                    Ok((kind, segments, declared, break_minutes))
                         if now.is_some_and(|e| {
-                            e.kind == kind && e.segments == segments && e.declared == declared
+                            e.kind == kind
+                                && e.segments == segments
+                                && e.declared == declared
+                                && e.break_minutes == break_minutes
                         }) =>
                     {
                         (Outcome::Unchanged, None)
                     }
-                    Ok((kind, segments, declared)) => {
+                    Ok((kind, segments, declared, break_minutes)) => {
+                        let split = declared.map_or(0, |d| classify(&plan, d).split);
+                        let added = u32::from(break_minutes.unwrap_or(0));
+                        adjusted = (split > 0 || added > 0).then_some(SaveAdjustment {
+                            employee_id: id,
+                            work_date: date,
+                            split_minutes: split,
+                            break_added_minutes: added,
+                        });
                         let draft = EntryRead {
                             id: Uuid::nil(),
                             batch_id: Uuid::nil(),
                             kind,
                             segments: segments.clone(),
                             declared,
+                            break_minutes,
                             source: String::new(),
                             evidence_kind: String::new(),
                             reason: None,
@@ -153,7 +223,13 @@ pub(crate) async fn judge(
                             today,
                             settings.for_entity(p.legal_entity_id)?,
                         );
-                        (Outcome::Write(kind, segments, declared), Some((e, draft)))
+                        let write = Write {
+                            kind,
+                            segments,
+                            declared,
+                            break_minutes,
+                        };
+                        (Outcome::Write(write), Some((e, draft)))
                     }
                 }
             }
@@ -202,6 +278,7 @@ pub(crate) async fn judge(
             outcome,
             before,
             after: after_counts,
+            adjusted,
         });
     }
     closes.report();

@@ -5,6 +5,7 @@ use console_attendance_application::records::{
     CellInput, CorrectInput, Evidence, UndoInput, VoidInput,
 };
 use console_attendance_application::records_read::{MarkCounts, SaveReceipt};
+use console_attendance_domain::records::Declared;
 use console_kernel_core::OrgId;
 use console_platform_db::with_audits;
 use serde_json::json;
@@ -56,7 +57,7 @@ impl PgAttendanceStore {
         caller: &CallerScope,
         key: &str,
         id: Uuid,
-        value: Option<(String, bool)>,
+        value: Option<(String, bool, Option<Declared>)>,
         reason: String,
         evidence: Evidence,
         approve: F,
@@ -69,6 +70,12 @@ impl PgAttendanceStore {
         check_evidence(&evidence)?;
         let reason = reason_of(&reason)?;
         let mut intent = json!([id, value.as_ref().map(|v| &v.0), reason, evidence]);
+        if let Some(hours) = value.as_ref().and_then(|v| v.2) {
+            intent
+                .as_array_mut()
+                .ok_or(ScheduleStoreError::Corrupt("amend intent"))?
+                .push(json!(hours));
+        }
         if value.as_ref().is_some_and(|v| v.1) {
             intent
                 .as_array_mut()
@@ -89,12 +96,12 @@ impl PgAttendanceStore {
                     if f != print {
                         return Err(ScheduleStoreError::Conflict(codes::IDEMPOTENCY_KEY_REUSED));
                     }
-                    let receipt = SaveReceipt { batch_id: batch, saved: 1, unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default() };
+                    let receipt = SaveReceipt { batch_id: batch, saved: 1, unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default(), adjusted: Vec::new() };
                     return Ok(((receipt, false), vec![]));
                 }
                 sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
                 let (employee, date) = current_entry(tx, id).await?;
-                let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id) };
+                let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2) };
                 let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }, hours).await?;
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);
@@ -104,7 +111,8 @@ impl PgAttendanceStore {
                 let source = if value.is_some() { "CORRECTION" } else { "VOID" };
                 let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (source, &evidence), &judged, Some((id, reason.as_str()))).await?;
                 events.extend(super::overtime::approve_typed(tx, &caller, &super::save::declared_days(&judged), approve).await?);
-                Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens }, true), events))
+                let adjusted = judged.iter().filter_map(|j| j.adjusted).collect();
+                Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens, adjusted }, true), events))
             })
         })
         .await
@@ -142,7 +150,7 @@ impl PgAttendanceStore {
             caller,
             key,
             id,
-            Some((input.value, input.long_span_confirmed)),
+            Some((input.value, input.long_span_confirmed, input.hours)),
             input.reason,
             input.evidence,
             approve,
@@ -214,7 +222,7 @@ impl PgAttendanceStore {
                     .execute(tx.as_mut())
                     .await?;
                 let event = audit(&caller, "attendance.entries.undo", "attendance_batch", batch, json!({"reason": reason}))?;
-                let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default() };
+                let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default(), adjusted: Vec::new() };
                 Ok((receipt, vec![event]))
             })
         })

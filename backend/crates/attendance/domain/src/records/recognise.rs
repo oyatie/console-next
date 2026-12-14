@@ -61,7 +61,7 @@ impl Minutes {
     pub fn count(self) -> u32 {
         self.0.iter().map(|w| w.count_ones()).sum()
     }
-    fn contains(self, minute: u16) -> bool {
+    pub(crate) fn contains(self, minute: u16) -> bool {
         let minute = usize::from(minute);
         minute < SPAN && self.0[minute / 64] & (1 << (minute % 64)) != 0
     }
@@ -159,9 +159,8 @@ fn intervals(
     recorded: &[Window],
     shift: Option<&Shift>,
     day: DayKind,
-    prior_windows: &[Window],
-    post_windows: &[Window],
-    not_work_windows: &[Window],
+    (prior_windows, post_windows, not_work_windows): (&[Window], &[Window], &[Window]),
+    breaks: Minutes,
 ) -> Vec<RecognitionInterval> {
     use IntervalCategory as C;
     use IntervalReason as R;
@@ -176,7 +175,6 @@ fn intervals(
         .filter(|_| day == DayKind::Work)
         .map(scheduled)
         .unwrap_or_default();
-    let breaks = shift.map(|x| Minutes::of(&x.breaks)).unwrap_or_default();
     let excluded = r.minus(breaks).and(Minutes::of(not_work_windows));
     let mut out: Vec<RecognitionInterval> = Vec::new();
     for start in 0..SPAN as u16 {
@@ -229,6 +227,26 @@ pub fn recognise(
     post_approved: &[Window],
     not_work: &[Window],
 ) -> Recognition {
+    recognise_with_break(
+        recorded,
+        shift,
+        day,
+        (prior_approved, post_approved, not_work),
+        false,
+    )
+}
+
+/// As [`recognise`]. `typed_break`: the entry carries its own break, already left out of
+/// the recorded times, so the schedule's breaks are not taken off again; they still shape
+/// the contractual minutes, and work in them is outside the schedule.
+#[must_use]
+pub fn recognise_with_break(
+    recorded: &[Window],
+    shift: Option<&Shift>,
+    day: DayKind,
+    (prior_approved, post_approved, not_work): (&[Window], &[Window], &[Window]),
+    typed_break: bool,
+) -> Recognition {
     let shift = shift.filter(|_| day != DayKind::NoSchedule);
     let r = Minutes::of(recorded);
     let prior = Minutes::of(prior_approved);
@@ -238,7 +256,10 @@ pub fn recognise(
         .filter(|_| day == DayKind::Work)
         .map(scheduled)
         .unwrap_or_default();
-    let breaks = shift.map(|x| Minutes::of(&x.breaks)).unwrap_or_default();
+    let breaks = shift
+        .filter(|_| !typed_break)
+        .map(|x| Minutes::of(&x.breaks))
+        .unwrap_or_default();
     let excluded = r.minus(breaks).and(Minutes::of(not_work));
     let recognised = r.minus(breaks).minus(excluded);
     // A missing plan leaves paid time unclassified until a schedule is assigned.
@@ -296,9 +317,8 @@ pub fn recognise(
             recorded,
             shift,
             day,
-            prior_approved,
-            post_approved,
-            not_work,
+            (prior_approved, post_approved, not_work),
+            breaks,
         ),
     }
 }

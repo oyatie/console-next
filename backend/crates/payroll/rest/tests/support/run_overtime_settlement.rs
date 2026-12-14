@@ -61,6 +61,7 @@ async fn recorded_day(w: &attendance::World, employee: Uuid, date: time::Date) -
             value: "9-19".into(),
             long_span_confirmed: false,
             base_entry_id: None,
+            hours: None,
         }],
         source: EntrySource::Manual,
         evidence: Evidence {

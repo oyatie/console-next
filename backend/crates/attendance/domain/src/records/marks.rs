@@ -105,12 +105,17 @@ pub fn marks(
         Recorded::Nothing if past && work_day => out.push(Mark::NoRecord),
         Recorded::ClockInOnly => out.push(Mark::MissingOut),
         Recorded::Absent if work_day => out.push(Mark::Absent),
-        // Hours have no clock times to be late, early or missing.
-        Recorded::Declared { holiday } if rec.excess_open > 0 => out.push(if holiday {
-            Mark::WorkOnRestDay
-        } else {
-            Mark::UnapprovedExcess
-        }),
+        // Hours carry the minutes late, early and away as entered, never a clock-in.
+        Recorded::Declared { holiday } => {
+            if rec.excess_open > 0 {
+                out.push(if holiday {
+                    Mark::WorkOnRestDay
+                } else {
+                    Mark::UnapprovedExcess
+                });
+            }
+            shortfall_marks(&mut out, rec, t);
+        }
         Recorded::Times if day == DayKind::NoSchedule => {}
         // Paid rest-day work still requires a recorded disposition.
         Recorded::Times if day != DayKind::Work && rec.excess_open > 0 => {
@@ -120,19 +125,23 @@ pub fn marks(
             if rec.excess_open > 0 {
                 out.push(Mark::UnapprovedExcess);
             }
-            for (minutes, mark) in [
-                (rec.late_in, Mark::Late),
-                (rec.early_out, Mark::EarlyOut),
-                (rec.away, Mark::Away),
-            ] {
-                if minutes > t.grace_minutes {
-                    out.push(mark);
-                }
-            }
+            shortfall_marks(&mut out, rec, t);
         }
         _ => {}
     }
     out
+}
+
+fn shortfall_marks(out: &mut Vec<Mark>, rec: &Recognition, t: Thresholds) {
+    for (minutes, mark) in [
+        (rec.late_in, Mark::Late),
+        (rec.early_out, Mark::EarlyOut),
+        (rec.away, Mark::Away),
+    ] {
+        if minutes > t.grace_minutes {
+            out.push(mark);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -260,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn declared_hours_are_never_late_early_or_missing_and_no_schedule_only_informs() {
+    fn declared_hours_are_late_early_or_away_as_entered_and_no_schedule_only_informs() {
         let declared = |holiday| Recorded::Declared { holiday };
         let short = rec(|r| {
             r.recorded = 360;
@@ -268,7 +277,10 @@ mod tests {
             r.late_in = 30;
             r.early_out = 30;
         });
-        assert!(marks(DayKind::Work, false, declared(false), &short, true, T).is_empty());
+        assert_eq!(
+            marks(DayKind::Work, false, declared(false), &short, true, T),
+            vec![Mark::Late, Mark::EarlyOut, Mark::Away]
+        );
         let over = rec(|r| r.excess_open = 120);
         assert_eq!(
             marks(DayKind::Work, false, declared(false), &over, true, T),

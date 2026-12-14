@@ -41,7 +41,7 @@ pub(crate) fn check_evidence(e: &Evidence) -> Result<(), ScheduleStoreError> {
 pub(crate) fn declared_days(judged: &[Judged]) -> Vec<(Uuid, time::Date)> {
     judged
         .iter()
-        .filter(|j| matches!(j.outcome, Outcome::Write(EntryKind::Declared, ..)))
+        .filter(|j| matches!(&j.outcome, Outcome::Write(w) if w.kind == EntryKind::Declared))
         .map(|j| (j.cell.employee_id, j.cell.work_date))
         .collect()
 }
@@ -73,7 +73,7 @@ pub(crate) async fn write_batch(
     let writes: Vec<_> = judged
         .iter()
         .filter_map(|j| match &j.outcome {
-            Outcome::Write(kind, segments, declared) => Some((j, *kind, segments, *declared)),
+            Outcome::Write(w) => Some((j, w.kind, &w.segments, w.declared, w.break_minutes)),
             _ => None,
         })
         .collect();
@@ -97,7 +97,7 @@ pub(crate) async fn write_batch(
     .bind(print)
     .execute(tx.as_mut())
     .await?;
-    for (j, kind, segments, declared) in &writes {
+    for (j, kind, segments, declared, break_minutes) in &writes {
         let segments =
             serde_json::to_value(segments).map_err(|_| ScheduleStoreError::Corrupt("segments"))?;
         let declared = declared
@@ -105,8 +105,8 @@ pub(crate) async fn write_batch(
             .transpose()
             .map_err(|_| ScheduleStoreError::Corrupt("declared"))?;
         sqlx::query(
-            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by, declared) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by, declared, break_minutes) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(caller.org_id)
         .bind(batch)
@@ -118,6 +118,7 @@ pub(crate) async fn write_batch(
         .bind(supersede.map(|s| s.1))
         .bind(caller.user_id)
         .bind(declared)
+        .bind(break_minutes.map(i16::try_from).transpose().map_err(|_| ScheduleStoreError::Corrupt("break_minutes"))?)
         .execute(tx.as_mut())
         .await?;
     }
@@ -134,8 +135,8 @@ pub(crate) async fn write_batch(
     let id = supersede.map_or(batch, |s| s.0);
     let confirmed_long_spans: Vec<_> = writes
         .iter()
-        .filter(|(j, _, segments, _)| is_confirmed_long_span(j, segments))
-        .map(|(j, _, _, _)| {
+        .filter(|(j, _, segments, _, _)| is_confirmed_long_span(j, segments))
+        .map(|(j, _, _, _, _)| {
             json!({
                 "employee_id": j.cell.employee_id,
                 "work_date": j.cell.work_date.to_string(),
@@ -249,7 +250,7 @@ impl PgAttendanceStore {
                     if f != print {
                         return Err(ScheduleStoreError::Conflict(codes::IDEMPOTENCY_KEY_REUSED));
                     }
-                    let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: Default::default(), opens: Default::default() };
+                    let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: Default::default(), opens: Default::default(), adjusted: Vec::new() };
                     return Ok(((receipt, false), vec![]));
                 }
                 // one tenant-wide lock serialises saves so the If-Match
@@ -264,7 +265,8 @@ impl PgAttendanceStore {
                 let (closes, opens) = deltas(&judged);
                 let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (input.source.as_str(), &input.evidence), &judged, None).await?;
                 events.extend(super::overtime::approve_typed(tx, &caller, &declared_days(&judged), approve).await?);
-                Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens }, true), events))
+                let adjusted = judged.iter().filter_map(|j| j.adjusted).collect();
+                Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens, adjusted }, true), events))
             })
         })
         .await

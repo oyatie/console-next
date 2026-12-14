@@ -10,15 +10,16 @@ mod recognition_interval;
 mod words;
 
 pub use declared::{
-    DAY_MINUTES, Declared, Split, UNSCHEDULED_REGULAR_MINUTES, declared_planned_vs_actual,
-    evaluate_declared, split,
+    BUCKET_KEYS, Classified, DAY_MINUTES, Declared, HOLIDAY, NIGHT, OVERTIME,
+    UNSCHEDULED_REGULAR_MINUTES, classify, declared_planned_vs_actual, evaluate_declared,
+    holiday_kind, sum_flag,
 };
 pub use grammar::{Entry, Hours, ParseRefusal, parse, without_hours};
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
 pub use recognise::{
     IntervalCategory, IntervalReason, Minutes, RECOGNITION_RULE_VERSION, Recognition,
-    RecognitionInterval, recognise, scheduled,
+    RecognitionInterval, recognise, recognise_with_break, scheduled,
 };
 
 use serde::{Deserialize, Serialize};
@@ -208,25 +209,77 @@ pub fn resolve_value(
         Entry::OutsideWork => Ok((EntryKind::OutsideWork, vec![], None)),
         Entry::BusinessTrip => Ok((EntryKind::BusinessTrip, vec![], None)),
         Entry::Hours(_) if future => Err(CellRefusal::FutureDate),
-        Entry::Hours(h) if h.holiday && plan.kind == DayKind::Work => {
-            Err(CellRefusal::DeclaredContradictsPlan)
-        }
         Entry::Hours(h) => {
             let work = match (h.work, shift) {
                 (Some(work), _) => work,
                 (None, Some(s)) => s.minutes(),
                 (None, None) => return Err(CellRefusal::NoShiftToCopy),
             };
-            let declared = Declared::of(h, work);
-            if declared.total() > DAY_MINUTES {
+            if u32::from(work) + u32::from(h.overtime) > DAY_MINUTES {
                 return Err(CellRefusal::Parse(ParseRefusal::HoursOverDay));
             }
-            if !declared.is_valid() {
+            if h.night > work + h.overtime {
                 return Err(CellRefusal::Parse(ParseRefusal::NightExceedsHours));
             }
-            Ok((EntryKind::Declared, vec![], Some(declared)))
+            resolve_hours(plan, false, Declared::of(h, work))
         }
     }
+}
+
+/// Clock times with a break of `minutes` taken in the middle of their longest span, as the
+/// grammar places a break typed with the times. Unchanged when no span is long enough.
+#[must_use]
+pub fn with_break(segments: &[Window], minutes: u16) -> Vec<Window> {
+    let longest = segments
+        .iter()
+        .enumerate()
+        .max_by_key(|(i, w)| (w.end - w.start, std::cmp::Reverse(*i)));
+    match longest {
+        Some((i, w)) if minutes > 0 && w.end - w.start > minutes => {
+            let mid = w.start + (w.end - w.start - minutes) / 2;
+            let mut out = segments.to_vec();
+            out.splice(
+                i..=i,
+                [
+                    Window {
+                        start: w.start,
+                        end: mid,
+                    },
+                    Window {
+                        start: mid + minutes,
+                        end: w.end,
+                    },
+                ],
+            );
+            out
+        }
+        _ => segments.to_vec(),
+    }
+}
+
+/// The entry hours entered by field store. A planned work day refuses holiday work.
+///
+/// # Errors
+/// A future record, holiday work on a planned work day, more than a day or no hours.
+pub fn resolve_hours(plan: &DayPlan, future: bool, d: Declared) -> Result<Resolved, CellRefusal> {
+    if future {
+        return Err(CellRefusal::FutureDate);
+    }
+    if plan.kind == DayKind::Work
+        && d.work
+            .iter()
+            .enumerate()
+            .any(|(i, m)| i & HOLIDAY != 0 && *m > 0)
+    {
+        return Err(CellRefusal::DeclaredContradictsPlan);
+    }
+    if d.total() > DAY_MINUTES {
+        return Err(CellRefusal::Parse(ParseRefusal::HoursOverDay));
+    }
+    if !d.is_valid() {
+        return Err(CellRefusal::Parse(ParseRefusal::Unreadable));
+    }
+    Ok((EntryKind::Declared, vec![], Some(d)))
 }
 
 /// Recognition of a stored entry on its planned day. Field work · business trip count
@@ -240,7 +293,7 @@ pub fn evaluate(
     segments: &[Window],
     approved: &[Window],
 ) -> (Recorded, Recognition) {
-    evaluate_with_decisions(plan, kind, segments, approved, &[], &[])
+    evaluate_with_decisions(plan, kind, segments, (approved, &[], &[]), false)
 }
 
 /// Evaluate only the portions of a decision covered by the current recorded entry.
@@ -251,9 +304,8 @@ pub fn evaluate_with_decisions(
     plan: &DayPlan,
     kind: Option<EntryKind>,
     segments: &[Window],
-    prior: &[Window],
-    post: &[Window],
-    not_work: &[Window],
+    (prior, post, not_work): (&[Window], &[Window], &[Window]),
+    typed_break: bool,
 ) -> (Recorded, Recognition) {
     let regular_day = plan.kind == DayKind::Work;
     let shift = plan
@@ -286,7 +338,13 @@ pub fn evaluate_with_decisions(
         }
         Some(EntryKind::Times) => (
             Recorded::Times,
-            recognise(segments, shift, plan.kind, prior, post, not_work),
+            recognise_with_break(
+                segments,
+                shift,
+                plan.kind,
+                (prior, post, not_work),
+                typed_break,
+            ),
         ),
     }
 }
@@ -522,11 +580,15 @@ mod value_tests {
         let day = plan();
         let declared =
             |raw: &str, plan: &DayPlan| resolve_value(raw, plan, false, 960, false, true);
-        let hours = |work, overtime, holiday, night| Declared {
-            work,
-            overtime,
-            holiday,
-            night,
+        // The entered minutes as the old fields read: work, overtime, holiday, night.
+        let hours = |work: u16, overtime: u16, holiday: u16, night: u16| {
+            let typed = Hours {
+                work: Some(work.max(holiday)),
+                overtime,
+                holiday: holiday > 0,
+                night,
+            };
+            Declared::of(typed, work.max(holiday))
         };
         assert_eq!(
             declared("8h+2", &day),

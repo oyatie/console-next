@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::schedule::ScheduleStoreError;
 
-const COLUMNS: &str = "e.id, e.batch_id, e.employee_id, e.work_date, e.kind, e.segments, e.declared, e.reason, e.supersedes_id, \
+const COLUMNS: &str = "e.id, e.batch_id, e.employee_id, e.work_date, e.kind, e.segments, e.declared, e.break_minutes, e.reason, e.supersedes_id, \
      e.created_at, b.source, b.evidence_kind, b.undone_at IS NOT NULL AS undone, COALESCE(u.display_name, '') AS created_by_name \
      FROM attendance_entries e JOIN attendance_batches b ON b.id = e.batch_id AND b.org_id = e.org_id \
      LEFT JOIN person_accounts_current u ON u.id = e.created_by AND u.org_id = e.org_id";
@@ -33,6 +33,11 @@ pub(crate) fn entry_from(
     if (kind == EntryKind::Declared) != declared.is_some_and(Declared::is_valid) {
         return Err(ScheduleStoreError::Corrupt("declared"));
     }
+    let break_minutes = row
+        .try_get::<Option<i16>, _>("break_minutes")?
+        .map(u16::try_from)
+        .transpose()
+        .map_err(|_| ScheduleStoreError::Corrupt("break_minutes"))?;
     Ok((
         row.try_get("employee_id")?,
         row.try_get("work_date")?,
@@ -42,6 +47,7 @@ pub(crate) fn entry_from(
             kind,
             segments,
             declared,
+            break_minutes,
             source: row.try_get("source")?,
             evidence_kind: row.try_get("evidence_kind")?,
             reason: row.try_get("reason")?,

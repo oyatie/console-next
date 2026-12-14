@@ -8,7 +8,7 @@ use console_attendance_adapter_postgres::{
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
 use console_attendance_application::punch_import::ParsedPunchRow;
 use console_attendance_application::records::{CorrectInput, PreviewInput};
-use console_attendance_domain::records::{Declared, EntryKind, Mark};
+use console_attendance_domain::records::{Declared, EntryKind, Hours, Mark};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use time::macros::date;
@@ -67,13 +67,15 @@ fn word(reading: &str, i: usize) -> String {
     words["words"][reading][i].as_str().unwrap().to_owned()
 }
 
+/// Typed hours as the quick entry stores them: work, overtime, holiday, night.
 fn hours(work: u16, overtime: u16, holiday: u16, night: u16) -> Declared {
-    Declared {
-        work,
+    let typed = Hours {
+        work: Some(work.max(holiday)),
         overtime,
-        holiday,
+        holiday: holiday > 0,
         night,
-    }
+    };
+    Declared::of(typed, work.max(holiday))
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -688,6 +690,7 @@ async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_a
         long_span_confirmed: false,
         reason: "Checked against the paper sheet".into(),
         evidence: paper(),
+        hours: None,
     };
     let tue = day(&w, 0, TUE).await.3;
     w.store

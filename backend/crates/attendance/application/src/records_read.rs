@@ -7,6 +7,7 @@ use console_attendance_domain::records::{
 };
 use console_attendance_domain::schedule::{DayKind, Window};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -33,6 +34,9 @@ pub struct EntryRead {
     /// Hours recorded without clock times, as typed (`kind` DECLARED only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declared: Option<Declared>,
+    /// A break entered or added on save for clock times, in place of the schedule's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub break_minutes: Option<u16>,
     pub source: String,
     pub evidence_kind: String,
     pub reason: Option<String>,
@@ -98,6 +102,8 @@ pub struct PlannedVsActualRead {
     pub holiday_minutes: u32,
     pub variance_minutes: i32,
     pub source_provenance: String,
+    /// Every bucket by its key, zeros included.
+    pub buckets: BTreeMap<&'static str, u32>,
 }
 
 /// One person-day in full (board rows, the day sheet, the person card).
@@ -199,6 +205,8 @@ pub struct GridCell {
     pub segments: Vec<Window>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declared: Option<Declared>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub break_minutes: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub recognised: u32,
@@ -333,6 +341,17 @@ pub struct SaveReceipt {
     pub unchanged: i64,
     pub closes: MarkCounts,
     pub opens: MarkCounts,
+    /// The saved days the server changed: a split past the limit or a break added.
+    pub adjusted: Vec<SaveAdjustment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct SaveAdjustment {
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub split_minutes: u32,
+    pub break_added_minutes: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
