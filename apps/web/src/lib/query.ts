@@ -10,6 +10,13 @@ type Gettable = { [P in keyof paths]: paths[P] extends { get: { parameters: unkn
 type Params<P extends Gettable> = paths[P]["get"]["parameters"];
 type Data<P extends Gettable> = paths[P]["get"] extends { responses: { 200: { content: { "application/json": infer D } } } } ? D : never;
 
+// The query's signal ends a first read nobody waits for any more (a date since replaced, a screen left) at the network.
+// A re-read of an answered key never takes it: a taken signal has the last reader's leaving revert the cache to its copy
+// from before a write. A bare `{ signal }` is a caller's own and is passed on.
+type ReadContext = { client?: QueryClient; queryKey?: readonly unknown[]; signal?: AbortSignal };
+const firstReadSignal = (context?: ReadContext) =>
+  context?.client && context.queryKey && context.client.getQueryData(context.queryKey) !== undefined ? undefined : context?.signal;
+
 /**
  * A GET as a query: the key is the path template and its params.
  * `init` is optional even where the path needs params (the server answers 4xx); type it per
@@ -17,8 +24,8 @@ type Data<P extends Gettable> = paths[P]["get"] extends { responses: { 200: { co
  */
 export const get = <P extends Gettable>(path: P, init?: { params: Params<P> }) => ({
   queryKey: [path, init?.params ?? null] as const,
-  // The query's signal ends a read nobody waits for any more (a date since replaced, a screen left) at the network.
-  queryFn: (context?: { signal?: AbortSignal }) => unwrap(api.GET(path, { ...init, signal: context?.signal } as never)) as Promise<Data<P>>,
+  queryFn: (context?: ReadContext) =>
+    unwrap(api.GET(path, { ...init, signal: firstReadSignal(context) } as never)) as Promise<Data<P>>,
 });
 
 /** A read the API client wraps (not a plain GET), keyed by its path all the same. */

@@ -7,9 +7,11 @@ use uuid::Uuid;
 use crate::AuthError;
 use crate::refresh_audit::{insert_audit_in_tx, insert_refusal_audit_in_tx};
 
+mod grace;
 mod revocation;
 mod token;
 
+pub use grace::{REFRESH_REUSE_GRACE, RefreshSuccessorKey};
 pub use token::RefreshToken;
 use token::{generate_refresh_token, hash_token_v2, resolve_presented_token};
 
@@ -247,6 +249,7 @@ impl RefreshTokenStore {
     pub async fn rotate(
         &self,
         pool: &PgPool,
+        successor_key: &RefreshSuccessorKey,
         presented_token: &str,
         now: OffsetDateTime,
         ttl: Duration,
@@ -257,7 +260,14 @@ impl RefreshTokenStore {
             .await
             .map_err(|_| RefreshTokenUseError::Storage)?;
         let outcome = self
-            .rotate_in_tx(&mut tx, presented_token, now, ttl, absolute_ttl)
+            .rotate_in_tx(
+                &mut tx,
+                successor_key,
+                presented_token,
+                now,
+                ttl,
+                absolute_ttl,
+            )
             .await
             .map_err(|err| match err {
                 AuthError::Refresh(refresh) => refresh,
@@ -278,6 +288,7 @@ impl RefreshTokenStore {
     pub async fn rotate_in_tx(
         &self,
         tx: &mut Transaction<'_, Postgres>,
+        successor_key: &RefreshSuccessorKey,
         presented_token: &str,
         now: OffsetDateTime,
         ttl: Duration,
@@ -409,27 +420,22 @@ impl RefreshTokenStore {
             ));
         }
 
-        if used_at.is_some() || token_revoked_at.is_some() {
-            revoke_family_for_reuse(tx, family_id, token_id, now).await?;
-            insert_refusal_audit_in_tx(
-                tx,
-                OrgId::from_uuid(org_uuid),
-                user_id,
-                family_id,
-                "auth.refresh.reuse_detected",
-                now,
-                serde_json::json!({
-                    "family_id": family_id,
-                    "revoked_reason": "reuse_detected",
-                    "reused_token_id": token_id,
-                }),
-            )
-            .await?;
-            return Ok(RefreshRotation::Terminal(
-                RefreshTokenUseError::ReuseDetected,
-            ));
-        }
+        // A token spent moments ago may hand out its committed successor again;
+        // any other reuse revokes the family. Expiry and idle still apply below.
+        let org = OrgId::from_uuid(org_uuid);
+        let replay = if used_at.is_some() || token_revoked_at.is_some() {
+            let Some(successor) =
+                grace::replayable(tx, successor_key, presented_token, token_id, used_at, now)
+                    .await?
+            else {
+                return grace::revoke_for_reuse(tx, org, user_id, family_id, token_id, now).await;
+            };
+            Some(successor)
+        } else {
+            None
+        };
 
+        // A spent token that expired inside the grace ends here too, its successor withheld.
         if expires_at <= now {
             sqlx::query("UPDATE auth_refresh_tokens SET revoked_at = $1 WHERE id = $2")
                 .bind(now)
@@ -442,7 +448,6 @@ impl RefreshTokenStore {
         // INF-03: refresh keeps the request boundary's idle check, after reuse
         // and expiry so neither security signal is masked.
         let last_activity_at: OffsetDateTime = row.try_get("last_activity_at")?;
-        let org = OrgId::from_uuid(org_uuid);
         if !crate::idle::check_refresh_in_tx(tx, org, family_id, last_activity_at, now).await? {
             let after = serde_json::json!({ "family_id": family_id, "revoked_reason": crate::idle::IDLE_TIMEOUT_REASON, "last_activity_at": last_activity_at });
             insert_refusal_audit_in_tx(
@@ -458,8 +463,31 @@ impl RefreshTokenStore {
             return Ok(RefreshRotation::Terminal(RefreshTokenUseError::IdleExpired));
         }
 
+        if let Some(successor) = replay {
+            let after = serde_json::json!({ "family_id": family_id, "replayed_token_id": token_id, "replacement_token_id": successor.id });
+            insert_audit_in_tx(
+                tx,
+                org,
+                user_id,
+                family_id,
+                "auth.refresh.grace_replay",
+                now,
+                after,
+            )
+            .await?;
+            return Ok(RefreshRotation::Issued(RefreshTokenIssue {
+                token: successor.token,
+                family_id,
+                token_id: successor.id,
+                user_id,
+                org_id: org,
+                expires_at: successor.expires_at,
+                family_created_at,
+            }));
+        }
+
         let replacement_id = Uuid::new_v4();
-        let replacement = generate_refresh_token()?;
+        let (replacement, seed) = grace::new_successor(successor_key, presented_token)?;
         let replacement_hash = hash_token_v2(replacement.as_str());
         let replacement_expires_at = now + ttl;
 
@@ -480,18 +508,7 @@ impl RefreshTokenStore {
         .execute(tx.as_mut())
         .await?;
 
-        sqlx::query(
-            r#"
-            UPDATE auth_refresh_tokens
-            SET used_at = $1, replaced_by = $2
-            WHERE id = $3
-            "#,
-        )
-        .bind(now)
-        .bind(replacement_id)
-        .bind(token_id)
-        .execute(tx.as_mut())
-        .await?;
+        grace::spend(tx, family_id, token_id, replacement_id, &seed).await?;
 
         insert_audit_in_tx(
             tx,
@@ -663,39 +680,4 @@ async fn resolve_token_org(
         .bind(token_hash)
         .fetch_one(tx.as_mut())
         .await?)
-}
-
-async fn revoke_family_for_reuse(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    family_id: Uuid,
-    reused_token_id: Uuid,
-    now: OffsetDateTime,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        r#"
-        UPDATE auth_refresh_token_families
-        SET revoked_at = $1, revoked_reason = 'reuse_detected'
-        WHERE id = $2 AND revoked_at IS NULL
-        "#,
-    )
-    .bind(now)
-    .bind(family_id)
-    .execute(tx.as_mut())
-    .await?;
-
-    sqlx::query(
-        r#"
-        UPDATE auth_refresh_tokens
-        SET revoked_at = COALESCE(revoked_at, $1),
-            reuse_detected_at = CASE WHEN id = $2 THEN $1 ELSE reuse_detected_at END
-        WHERE family_id = $3
-        "#,
-    )
-    .bind(now)
-    .bind(reused_token_id)
-    .bind(family_id)
-    .execute(tx.as_mut())
-    .await?;
-
-    Ok(())
 }

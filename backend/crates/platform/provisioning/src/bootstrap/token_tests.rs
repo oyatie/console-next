@@ -105,3 +105,24 @@ fn platform_invite_token_is_256_bit_domain_separated_and_redacted() {
     );
     assert_eq!(hash_platform_invite_token(a.as_str()).len(), 32);
 }
+
+#[test]
+fn every_message_keyed_by_the_otp_pepper_starts_with_its_own_domain() {
+    use crate::ops_self_recovery::codes::{RECOVERY_CHALLENGE_DOMAIN, RECOVERY_CODE_DOMAIN};
+    let domains: [&[u8]; 4] = [
+        BOOTSTRAP_OTP_HASH_DOMAIN,
+        RECOVERY_CODE_DOMAIN,
+        RECOVERY_CHALLENGE_DOMAIN,
+        console_platform_auth::RefreshSuccessorKey::MASTER_MESSAGE,
+    ];
+    for (i, a) in domains.iter().enumerate() {
+        for (j, b) in domains.iter().enumerate() {
+            assert!(
+                i == j || !b.starts_with(a),
+                "{} is a prefix of {}",
+                String::from_utf8_lossy(a),
+                String::from_utf8_lossy(b)
+            );
+        }
+    }
+}

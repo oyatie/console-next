@@ -18,7 +18,7 @@ const LOOPS: &[(&str, &str)] = &[
     ),
     (
         "app/src/workflow_schedules.rs",
-        "UNIQUE(org_id, idempotency_key) per fire; guarded advance",
+        "per-schedule fire claim; UNIQUE(org_id, idempotency_key) per fire; guarded advance",
     ),
     (
         "app/src/workflow_drain.rs",

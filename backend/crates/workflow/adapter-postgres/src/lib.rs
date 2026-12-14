@@ -12,6 +12,9 @@
 mod inbox;
 mod node_commit;
 mod node_replay;
+mod schedule_claim;
+
+pub use schedule_claim::ScheduleFireClaim;
 
 use std::collections::BTreeSet;
 
@@ -446,17 +449,9 @@ fn receipt_node_after_finalize(definition: &serde_json::Value) -> Option<Receipt
 }
 
 /// Postgres-backed workflow runtime store.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct PgWorkflowRuntimeStore {
     pool: PgPool,
-}
-
-impl std::fmt::Debug for PgWorkflowRuntimeStore {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PgWorkflowRuntimeStore")
-            .field("pool", &self.pool)
-            .finish()
-    }
 }
 
 impl PgWorkflowRuntimeStore {

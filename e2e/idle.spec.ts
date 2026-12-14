@@ -337,9 +337,12 @@ test("replaying a rotated refresh token commits a denied audit row for its sessi
   await settled(page);
   const cookie = (await page.context().cookies()).find((entry) => entry.name === "__Host-console_refresh");
   expect(cookie).toBeDefined();
-  const rotation = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/auth/token/refresh");
-  await page.reload();
-  expect((await rotation).status()).toBe(200);
+  // Two rotations put the first token two behind: reuse even inside the reuse grace.
+  for (let rotations = 0; rotations < 2; rotations++) {
+    const rotation = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/auth/token/refresh");
+    await page.reload();
+    expect((await rotation).status()).toBe(200);
+  }
   const refused = await request.post(new URL("/api/v1/auth/token/refresh", page.url()).href, { data: { refresh_token: cookie!.value } });
   expect(refused.status()).toBe(401);
   const rows = refreshAuditRows(slug);

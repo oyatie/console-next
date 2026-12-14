@@ -48,11 +48,15 @@ pub(super) fn generate_refresh_token() -> Result<RefreshToken, AuthError> {
     let rng = SystemRandom::new();
     let mut bytes = Zeroizing::new([0u8; REFRESH_TOKEN_RANDOM_BYTES]);
     rng.fill(&mut *bytes).map_err(|_| AuthError::Csprng)?;
-    let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(*bytes));
+    Ok(encode_refresh_token(&*bytes))
+}
+
+pub(super) fn encode_refresh_token(bytes: &[u8]) -> RefreshToken {
+    let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(bytes));
     let mut out = String::with_capacity(REFRESH_TOKEN_PREFIX.len() + encoded.len());
     out.push_str(REFRESH_TOKEN_PREFIX);
     out.push_str(&encoded);
-    Ok(RefreshToken(SecretString::from(out)))
+    RefreshToken(SecretString::from(out))
 }
 
 pub(super) fn hash_token_v2(token: &str) -> Vec<u8> {

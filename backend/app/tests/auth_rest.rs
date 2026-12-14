@@ -239,27 +239,21 @@ async fn otp_first_signin_then_passkey_enrollment_then_usernameless_login(pool: 
     assert_eq!(work_order["status"], "RECEIVED");
 
     // Refresh rotation + reuse-detection still holds (mobile/body transport).
-    let first_refresh = first_tokens
-        .refresh_token
-        .clone()
-        .expect("body-transport login must return a refresh token");
-    let rotated: TokenPairResponse = post_json(
-        service.clone(),
-        "/api/v1/auth/token/refresh",
-        None,
-        json!({ "refresh_token": first_refresh }),
-        StatusCode::OK,
-    )
-    .await;
+    let refresh = |token: &Option<String>| {
+        let body = json!({ "refresh_token": token });
+        post_raw(service.clone(), "/api/v1/auth/token/refresh", None, body)
+    };
+    let rotated = refresh(&first_tokens.refresh_token).await;
+    let rotated: TokenPairResponse = rotated.into_json(StatusCode::OK).await;
     assert_ne!(rotated.refresh_token, first_tokens.refresh_token);
-
-    let reuse = post_raw(
-        service.clone(),
-        "/api/v1/auth/token/refresh",
-        None,
-        json!({ "refresh_token": first_refresh }),
-    )
-    .await;
+    // A replay right after the rotation (a lost response) gets the same successor back.
+    let replayed = refresh(&first_tokens.refresh_token).await;
+    let replayed: TokenPairResponse = replayed.into_json(StatusCode::OK).await;
+    assert_eq!(replayed.refresh_token, rotated.refresh_token);
+    // Once that successor is spent, the first token is reuse and ends the family.
+    let spent = refresh(&rotated.refresh_token).await;
+    assert_eq!(spent.status(), StatusCode::OK);
+    let reuse = refresh(&first_tokens.refresh_token).await;
     assert_eq!(reuse.status(), StatusCode::UNAUTHORIZED);
 
     assert_audit_count(&pool, "auth.otp.signin", 2).await; // admin + new user
@@ -270,7 +264,8 @@ async fn otp_first_signin_then_passkey_enrollment_then_usernameless_login(pool: 
 
 /// If the family deadline passes after rotation starts, JWT signing must fail
 /// before the replacement is committed. Otherwise a 500 hides the only usable
-/// refresh token and retrying the old one revokes the family as reuse.
+/// refresh token, and retrying the old one after the reuse grace revokes the
+/// family as reuse.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn refresh_signing_failure_does_not_commit_undelivered_replacement(pool: PgPool) {
     let signing_key = SigningKey::generate();
@@ -3761,23 +3756,29 @@ async fn cookie_mode_login_then_refresh_reads_and_rotates_cookie(pool: PgPool) {
     assert!(login_body["refresh_token"].is_null());
 
     // Refresh reading the token from the cookie (NO body token) rotates and sets
-    // a fresh cookie whose value differs from the one presented.
-    let refreshed = post_cookie_mode(
-        service.clone(),
-        "/api/v1/auth/token/refresh",
-        Some(&cookie_value),
-        json!({}),
-    )
-    .await;
-    assert_eq!(refreshed.status(), StatusCode::OK);
-    let rotated_cookie = console_refresh_set_cookie(&refreshed)
-        .expect("cookie-mode refresh must rotate the __Host-console_refresh cookie");
-    let rotated_value = cookie_token(&rotated_cookie).to_owned();
+    // a fresh cookie whose value differs from the one presented. The same cookie
+    // again inside the reuse grace (its response lost) sets that same successor.
+    let mut rotated = Vec::new();
+    for _ in 0..2 {
+        let refreshed = post_cookie_mode(
+            service.clone(),
+            "/api/v1/auth/token/refresh",
+            Some(&cookie_value),
+            json!({}),
+        )
+        .await;
+        assert_eq!(refreshed.status(), StatusCode::OK);
+        let rotated_cookie = console_refresh_set_cookie(&refreshed)
+            .expect("cookie-mode refresh must rotate the __Host-console_refresh cookie");
+        rotated.push(cookie_token(&rotated_cookie).to_owned());
+        assert!(body_json(refreshed).await["refresh_token"].is_null());
+    }
+    assert_eq!(rotated[0], rotated[1], "a replay sets the same successor");
+    let rotated_value = rotated.remove(0);
     assert_ne!(
         rotated_value, cookie_value,
         "the refresh token cookie must rotate on use"
     );
-    assert!(body_json(refreshed).await["refresh_token"].is_null());
 
     // Logout in cookie mode clears the cookie (Max-Age=0) and revokes the family,
     // so the rotated cookie can no longer refresh. (Reuse-detection of the old

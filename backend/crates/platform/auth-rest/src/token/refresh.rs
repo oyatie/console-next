@@ -40,11 +40,16 @@ pub(crate) async fn refresh_token(
         &services.rp_origin.origin().ascii_serialization(),
     )?
     .ok_or_else(|| RestError::unauthorized("missing refresh token"))?;
+    let successor_key = services
+        .bootstrap_credentials
+        .refresh_successor_key()
+        .map_err(|err| RestError::internal(err.to_string()))?;
     let mut tx = state.pool.begin().await.map_err(DbError::Sqlx)?;
     let outcome = services
         .refresh_tokens
         .rotate_in_tx(
             &mut tx,
+            &successor_key,
             &refresh,
             now,
             services.refresh_token_ttl,

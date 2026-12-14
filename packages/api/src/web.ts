@@ -53,8 +53,10 @@ export const webPlatform: Platform = {
   },
   // The lock is held until the rotated Set-Cookie has landed, so a waiting tab sends the new cookie.
   // A tab frozen mid-refresh can hold it indefinitely, so a waiter gives up after REFRESH_LOCK_WAIT_MS and refreshes
-  // unguarded. Only when the lock was never granted: request() also rejects with fn's own error, and re-running a
-  // refresh that already rotated server-side trips reuse detection. No branch on the error name (Chromium 103–123
+  // unguarded. Only when the lock was never granted: request() also rejects with fn's own error. A re-run of a refresh
+  // that already rotated server-side gets the same successor back only within the server's REFRESH_REUSE_GRACE (10 s)
+  // of the rotation while that successor is unused; any later re-run, or one after the successor has been used,
+  // revokes the family. No branch on the error name (Chromium 103–123
   // reject a timed-out request with AbortError, later versions with TimeoutError).
   // without Web Locks (insecure origin, pre-2022 browser), or after the wait, tabs refresh unguarded; add a BroadcastChannel fallback if such a deployment appears.
   withRefreshLock: async (fn) => {
