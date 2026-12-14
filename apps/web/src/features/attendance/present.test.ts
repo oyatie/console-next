@@ -60,16 +60,30 @@ test("a day recorded as hours names its hours, words and missing clock times, an
   expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
 });
 
-test("a save receipt names each day the server split, gave a break or read holiday work on a rest day as work", async () => {
+test("a save receipt names the person and day the server split, gave a break or read holiday work on a rest day as work", async () => {
   await loadCatalog("ko");
-  expect(adjustedText(undefined)).toEqual([]);
-  const day = (work_date: string, kind: string, minutes: number) => ({ work_date, kind, minutes });
+  const KIM = "00000000-0000-4000-8000-000000000001";
+  const LEE = "00000000-0000-4000-8000-000000000002";
+  const nameOf = (id: string) => ({ [KIM]: "Kim" })[id];
+  const on = (name: string | undefined, d: string) => (name ? t("attendance.hours.adjusted.whose", { name, date: dateText(d) }) : dateText(d));
+  expect(adjustedText(undefined, nameOf)).toEqual([]);
+  const day = (employee_id: string, work_date: string, kind: string, minutes: number) => ({ employee_id, work_date, kind, minutes });
   expect(
-    adjustedText([day("2026-10-06", "SPLIT", 120), day("2026-10-06", "BREAK_ADDED", 60), day("2026-10-10", "REST_DAY_NOT_HOLIDAY", 600), day("2026-10-07", "LATER_KIND", 30)]),
+    adjustedText([day(KIM, "2026-10-06", "SPLIT", 120), day(KIM, "2026-10-06", "BREAK_ADDED", 60), day(LEE, "2026-10-10", "REST_DAY_NOT_HOLIDAY", 600), day(KIM, "2026-10-07", "LATER_KIND", 30)], nameOf),
   ).toEqual([
-    t("attendance.hours.adjusted.split", { date: dateText("2026-10-06"), minutes: "2:00" }),
-    t("attendance.hours.adjusted.break", { date: dateText("2026-10-06"), minutes: "1:00" }),
-    t("attendance.hours.adjusted.restDay", { date: dateText("2026-10-10"), minutes: "10:00" }),
+    t("attendance.hours.adjusted.split", { date: on("Kim", "2026-10-06"), minutes: "2:00" }),
+    t("attendance.hours.adjusted.break", { date: on("Kim", "2026-10-06"), minutes: "1:00" }),
+    // A person the screen cannot name is left unnamed, never shown as an id.
+    t("attendance.hours.adjusted.restDay", { date: on(undefined, "2026-10-10"), minutes: "10:00" }),
   ]);
+  expect(on("Kim", "2026-10-06")).toContain("Kim");
   expect(t("attendance.hours.adjusted.restDay", { date: "10/10", minutes: "10:00" })).not.toBe("attendance.hours.adjusted.restDay");
+  // A large save names five changes and counts the rest.
+  const many = ["01", "02", "03", "04", "05", "06", "07"].map((d) => day(KIM, `2026-10-${d}`, "SPLIT", 60));
+  const note = adjustedText(many, nameOf);
+  expect(note).toHaveLength(6);
+  expect(note[4]).toBe(t("attendance.hours.adjusted.split", { date: on("Kim", "2026-10-05"), minutes: "1:00" }));
+  expect(note[5]).toBe(t("attendance.hours.adjusted.more", { n: 2 }));
+  expect(note[5]).toContain("2");
+  expect(adjustedText(many.slice(0, 5), nameOf)).toHaveLength(5);
 });

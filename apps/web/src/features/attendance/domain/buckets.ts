@@ -12,8 +12,8 @@ export const EXTRAS = ["break", "late", "early", "away"] as const;
 type Extra = (typeof EXTRAS)[number];
 export type Line = Flags & { id: number; amount: string };
 
-/** Minutes in the form the timesheet takes them back: "8h", "8h30m". */
-export const typedHours = (min: number) => `${Math.floor(min / 60)}h${min % 60 ? `${min % 60}m` : ""}`;
+/** Minutes in the form the timesheet takes them back: "8h", "8h30m", "30m". */
+export const typedHours = (min: number) => (min < 60 ? `${min}m` : `${Math.floor(min / 60)}h${min % 60 ? `${min % 60}m` : ""}`);
 
 const bucketOf = (f: Flags): BucketKey => BUCKETS[(f.holiday ? 4 : 0) + (f.overtime ? 2 : 0) + (f.night ? 1 : 0)]!;
 const flagsOf = (k: BucketKey): Flags => {
@@ -37,14 +37,17 @@ export function totals(b: Buckets) {
 
 const NIGHT = [{ start: 0, end: 360 }, { start: 1320, end: 1800 }, { start: 2760, end: 2880 }];
 
+// A line reads as the grid reads a cell, so 9-6 is refused there and here alike; 22-07+ crosses midnight.
+const readLine = (raw: string) => parseEntry(raw, undefined, false, { hours: true });
+
 /**
- * A line's amount through the entry grammar: a duration (2h, 2:00, 2h30m, 150m) or a clock range (19-21, 19:00~21:00, 22-07
+ * A line's amount through the entry grammar: a duration (2h, 2:00, 2h30m, 150m) or a clock range (19-21, 19:00~21:00, 22-07+
  * across midnight). A range fixes where the minutes fall, so it brings its own night minutes (22:00–06:00); a duration
  * brings none (`night` null, the chip says). Null when unreadable.
  */
 export function amountOf(raw: string): { minutes: number; night: number | null } | null {
   if (!raw.trim()) return null;
-  const read = parseEntry(raw, undefined, false, { overnight: true, hours: true });
+  const read = readLine(raw);
   if (!read.ok) return null;
   const e = read.entry;
   if (e.kind === "DECLARED") return e.work !== null && e.work > 0 && !e.overtime && !e.holiday && !e.night ? { minutes: e.work, night: null } : null;
@@ -56,8 +59,21 @@ export function amountOf(raw: string): { minutes: number; night: number | null }
   };
 }
 
-/** A duration only (break, late, early, away): null when unreadable or a clock range. */
+/** The grammar's refusal of a line, so a backwards range says what the grid says; null when it reads. */
+export const lineRefusal = (raw: string) => {
+  const read = readLine(raw);
+  return read.ok ? null : read.code;
+};
+
+/** Minutes not worked (break, late, early, away): a bare number is minutes, else a duration; null when unreadable or a clock range. */
 export const durationOf = (raw: string) => {
+  if (/^\d+$/.test(raw.trim())) {
+    // Nothing not worked is left blank, and no day holds more than its minutes.
+    const m = Number(raw.trim());
+    return m > 0 && m <= 1440 ? m : null;
+  }
+  // A bare decimal would be hours beside whole numbers that are minutes: refused rather than guessed.
+  if (/^\d*\.\d+$/.test(raw.trim())) return null;
   const a = amountOf(raw);
   return a && a.night === null ? a.minutes : null;
 };
@@ -77,18 +93,6 @@ export function bucketsOf(lines: readonly Line[]): Buckets | null {
       add(bucketOf({ ...line, night: true }), a.night);
       add(bucketOf({ ...line, night: false }), a.minutes - a.night);
     }
-  }
-  return out;
-}
-
-/** Lines with the same chips become one with their durations summed; a range keeps its line (it fixes a clock position). */
-export function merged(lines: readonly Line[]): Line[] {
-  const out: Line[] = [];
-  for (const line of lines) {
-    const a = amountOf(line.amount);
-    const same = a?.night === null ? out.find((o) => bucketOf(o) === bucketOf(line) && amountOf(o.amount)?.night === null) : undefined;
-    if (same && a) same.amount = typedHours(amountOf(same.amount)!.minutes + a.minutes);
-    else out.push({ ...line });
   }
   return out;
 }

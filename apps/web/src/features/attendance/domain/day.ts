@@ -41,9 +41,10 @@ export const hours = (min: number) => (min % 60 === 0 ? String(min / 60) : durat
 /** Hours recorded without clock times as the month cell shows them: "8h", "8h+2", "8h30m+1h30m" (entered overtime after the +). */
 export function declaredText(d: Buckets): string {
   const { worked, overtime } = totals(d);
-  const plain = typedHours(worked - overtime);
-  if (!overtime) return plain;
-  return `${plain}+${overtime % 60 ? typedHours(overtime) : String(overtime / 60)}`;
+  const plain = worked - overtime;
+  if (!overtime) return typedHours(plain);
+  // Overtime alone is "+2": the grammar reads no zero before the +.
+  return `${plain ? typedHours(plain) : ""}+${overtime % 60 ? typedHours(overtime) : String(overtime / 60)}`;
 }
 
 /** The words a grid cell shows for a saved entry (the catalog renders the one-letter codes). */

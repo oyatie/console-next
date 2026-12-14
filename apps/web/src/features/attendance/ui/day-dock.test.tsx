@@ -17,7 +17,11 @@ const day: Day = {
   date: "2026-10-06", plan: { kind: "REST_DAY", holiday_work: false }, marks: [],
   recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 },
 };
-vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q).startsWith("/api/v1/access/") ? (state.approver ? { isPending: false, error: null, data: { is_ops: true } } : { isPending: true, error: null, data: undefined }) : {
+// Someone who may not approve has their access loaded, without the attendance approval grant.
+const access = () => (state.approver
+  ? { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }
+  : { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] });
+vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me" ? { isPending: false, error: null, data: access() } : queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
   data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: { state: state.closed ? "CLOSED" : "OPEN" } } : undefined,
 } }));
@@ -30,6 +34,13 @@ vi.mock("@tanstack/react-router", async original => ({
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; day.marks = []; });
 const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
+/** The reason a verb itself carries: the text its button's aria-describedby names; undefined while it can be pressed. */
+function reasonOf(html: string, label: string) {
+  const button = [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].find((m) => m[2]!.replace(/<[^>]+>/g, "") === label);
+  expect(button, label).toBeDefined();
+  const id = button![1]!.match(/aria-describedby="([^"]+)"/)?.[1];
+  return id === undefined ? undefined : html.match(new RegExp(`id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">([^<]*)<`))?.[1];
+}
 
 test("open overtime on a day of typed hours is offered for approval only to an approver of someone else's row", () => {
   day.entry = { id: "entry", batch_id: "batch", kind: "DECLARED", segments: [], declared: { plain: 600 }, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
@@ -156,12 +167,13 @@ test("hours as work lines are offered only while hours entry is released, and th
   expect(render()).not.toContain(verb);
   state.hours = true;
   expect(render()).toContain(verb);
-  // A locked day keeps the verb with its reason and never opens the form, even with the mode already set.
+  // A locked day keeps the verb with its own reason and never opens the form, even with the mode already set.
   const hoursMode = (own: boolean) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} mode="hours" onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
-  expect(render(true)).toContain(t("attendanceRecords.grid.ownRow"));
+  expect(reasonOf(render(), verb)).toBeUndefined();
+  expect(reasonOf(render(true), verb)).toBe(t("attendanceRecords.grid.ownRow"));
   expect(hoursMode(true)).not.toContain("data-hours-form");
   state.closed = true;
-  expect(render()).toContain(t("attendanceRecords.grid.closedRow"));
+  expect(reasonOf(render(), verb)).toBe(t("attendanceRecords.grid.closedRow"));
   expect(hoursMode(false)).not.toContain("data-hours-form");
   state.closed = false;
   expect(hoursMode(false)).toContain('data-hours-form="new"');

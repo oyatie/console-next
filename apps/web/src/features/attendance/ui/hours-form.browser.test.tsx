@@ -39,12 +39,15 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 // The server classifies 10h on a 8h day as 8h regular and 2h overtime, and its receipt says so.
 const buckets = { plain: 480, night: 0, overtime: 120, overtime_night: 0, holiday: 0, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 0 };
 const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 }, adjusted: [{ employee_id: PERSON, work_date: "2026-10-06", kind: "SPLIT", minutes: 120 }, { employee_id: PERSON, work_date: "2026-10-06", kind: "BREAK_ADDED", minutes: 60 }] };
-async function serve(refusal?: string) {
+// An approver of the person holds attendance approval; anyone else's access loads without it.
+const access = (approves: boolean) => ({ is_ops: false, entries: approves ? [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] : [] });
+async function serve(refusal?: string, { approves = false, open = 0 } = {}) {
   const sent: { path: string; body: unknown }[] = [];
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
+  await page.route("**/api/v1/access/me", (route) => route.fulfill({ json: access(approves) }));
   await page.route("**/api/v1/attendance/entries/preview", (route: Route) => route.fulfill({ json: {
-    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: refusal ? "REFUSED" : "OK", code: refusal, after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets } } }],
+    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: refusal ? "REFUSED" : "OK", code: refusal, after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets }, recognition: { excess_open: open } } }],
     ok: 1, unchanged: 0, refused: 0, conflicts: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 },
   } }));
   await page.route(/\/api\/v1\/attendance\/entries(\/[^/]+\/correct)?$/, (route: Route) => {
@@ -71,7 +74,8 @@ test("an empty day saves its hours as a manual record, shows the server's split 
   await fillEvidence();
   await commit("record").click();
   const date = dateText("2026-10-06");
-  const adjusted = [t("attendance.hours.adjusted.split", { date, minutes: "2:00" }), t("attendance.hours.adjusted.break", { date, minutes: "1:00" })];
+  const on = t("attendance.hours.adjusted.whose", { name: "Kim", date });
+  const adjusted = [t("attendance.hours.adjusted.split", { date: on, minutes: "2:00" }), t("attendance.hours.adjusted.break", { date: on, minutes: "1:00" })];
   await expect(page.locator("#done")).toHaveText([t("attendance.hours.done", { name: "Kim", date }), ...adjusted].join(" · "));
   expect(sent).toEqual([{ path: "/api/v1/attendance/entries", body: {
     cells: [{ employee_id: PERSON, work_date: "2026-10-06", value: "", hours: { plain: 600 } }], source: "MANUAL", evidence: { kind: "WORK_OUTPUT" },
@@ -84,6 +88,10 @@ test("a day's entry is corrected with its hours, a reason and the evidence", asy
   await expect(amount()).toHaveValue("8h");
   await amount().fill("10h");
   await fillEvidence();
+  // Once the preview has answered, the missing reason alone holds the commit.
+  await expect(page.getByText(t("attendance.hours.split"))).toBeVisible();
+  await commit("correct").focus();
+  await expect(page.getByText(t("attendanceRecords.correct.needsReason"))).toBeVisible();
   await expect(commit("correct")).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.reason")}`) }).fill("Paper sheet read again");
   await commit("correct").click();
@@ -102,4 +110,44 @@ test("the server's refusal of the lines is the commit's reason", async () => {
   await commit("record").focus();
   await expect(page.getByText(t("attendanceRecords.refusal.declared_contradicts_plan"))).toBeVisible();
   await expect(commit("record")).toHaveAttribute("aria-disabled", "true");
+});
+
+test("an approver is told before saving that the save approves the overtime still open", async () => {
+  await serve(undefined, { approves: true, open: 120 });
+  await openBrowserTestPage(page, url, amount());
+  await amount().fill("10h");
+  await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toBeVisible();
+});
+
+test("someone who may not approve for the person is not told of an approval the save does not make", async () => {
+  await serve(undefined, { approves: false, open: 120 });
+  const accessRead = page.waitForResponse("**/api/v1/access/me");
+  await openBrowserTestPage(page, url, amount());
+  await accessRead;
+  await amount().fill("10h");
+  await expect(page.getByText(t("attendance.hours.split"))).toBeVisible();
+  await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toHaveCount(0);
+});
+
+test("while a newer preview is on its way the totals and the approval line are marked pending and keep what they had", async () => {
+  await serve(undefined, { approves: true, open: 120 });
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  let asks = 0;
+  await page.route("**/api/v1/attendance/entries/preview", async (route) => {
+    if (++asks > 1) await held;
+    await route.fallback();
+  });
+  await openBrowserTestPage(page, url, amount());
+  await amount().fill("10h");
+  const split = page.getByText(t("attendance.hours.split"));
+  await expect(split).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  // Marked overtime, the line no longer differs from the old answer's overtime: the old answer must not decide the row.
+  await page.getByRole("list", { name: t("attendance.hours.line.chips", { n: 1 }) }).getByRole("button", { name: t("attendance.hours.flag.overtime") }).click();
+  await expect.poll(() => asks).toBe(2);
+  await expect(page.locator('[aria-busy="true"]').getByText(t("attendance.hours.split"))).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]').getByText(t("attendance.hours.approves", { open: "2:00" }))).toBeVisible();
+  release();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 });

@@ -209,7 +209,7 @@ export function DayConsoleBody({
                     onSaved={(r, keys) => {
                       store.saved(keys);
                       onSetSave(false);
-                      onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted)].join(" · "));
+                      onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted, (id) => rows.find((row) => row.employee_id === id)?.name)].join(" · "));
                     }}
                   />
                 ),
