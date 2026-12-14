@@ -10,7 +10,7 @@ import { CancelDialog } from "./cancel-dialog";
 const session = vi.hoisted(() => ({ me: "u-maker" }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), me: () => session.me }));
-vi.mock("./sole-holder-decision", () => ({ SoleHolderDecisionCard: () => <section>sole-holder decision</section> }));
+vi.mock("./sole-holder-decision", () => ({ SoleHolderDecisionCard: () => <section data-card="sole-holder" /> }));
 vi.mock("../../../ui/sheet/sheet", () => ({
   Sheet: (p: { title: React.ReactNode; consequence?: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode }) => <>{p.title}{p.consequence}{p.children}{p.actions}</>,
 }));
@@ -40,7 +40,7 @@ test("a lone administrator deciding through the sole-holder card can still withd
     <ChangeNextStep d={solo} s={{ kind: "awaitDecision", step, drafter: true, withdraw: true }} title="Sales team merge" n={{ unit: () => undefined, region: () => undefined, branch: () => undefined }} today="2026-12-11" hold={false} editor={null}
       refetch={async () => ({})} onNote={() => {}} onReopen={() => {}} onEdit={() => {}} onPreflight={() => {}} />,
   );
-  expect(html).toContain("sole-holder decision");
+  expect(html).toContain('data-card="sole-holder"');
   expect(html).toContain(`>${t("orgChange.withdraw")}<`);
 });
 
