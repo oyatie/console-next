@@ -5,10 +5,12 @@ import { koAttendanceRefusals } from "../attendance-refusals/ko";
 // Rules: the header of ../ko.ts and packages/i18n/GUIDE.md; words per docs/design/copy-conventions.md.
 import type { enAttendance } from "../en/attendance";
 import { koOvertimeDecisions } from "../attendance-decisions/ko";
+import { koAttendanceHours } from "../attendance-hours/ko";
 export const koAttendance: Record<keyof typeof enAttendance, string> = {
   ...koAttendanceEnterprise,
   ...koAttendanceLeave,
   ...koOvertimeDecisions,
+  ...koAttendanceHours,
   ...koAttendanceRefusals,
   "attendance.period.label": "기간 이동",
   "attendance.period.thisMonth": "이번 달",

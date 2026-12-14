@@ -10,7 +10,7 @@ import type { BoardRow, DayBoard, ScheduleTree } from "../api";
 import type { ATTENDANCE_MARK } from "../../../lib/labels";
 import { baseOf, ledgerParts } from "../domain/grid";
 import { pageState } from "../domain/month-state";
-import { dayPaneHead, monthText, useDeclaredHours, type DayDockMode } from "../present";
+import { adjustedText, dayPaneHead, monthText, useDeclaredHours, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { DayBars } from "./day-bar";
 import { DayConsoleRail, DayGroupSections, DayLedgerStats, DayOpenPaneBody, DaySavePaneBody } from "./day-console-rail";
@@ -209,7 +209,7 @@ export function DayConsoleBody({
                     onSaved={(r, keys) => {
                       store.saved(keys);
                       onSetSave(false);
-                      onSetNote(t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }));
+                      onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted)].join(" · "));
                     }}
                   />
                 ),

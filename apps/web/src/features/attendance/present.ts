@@ -7,6 +7,7 @@ import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, DeclaredHours, Entry, Pattern } from "./api";
 import { declaredText, markTone } from "./domain/day";
+import { BUCKETS, totals, typedHours, type BucketKey } from "./domain/buckets";
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
 export function toneCounts(marks: readonly string[], declared = false) {
@@ -28,12 +29,12 @@ export const dayText = (d: string) => fmtDate(d);
 export const weekdayText = (d: string) => fmtWeekday(d);
 export const dateText = (d: string) => fmtDate(d, { weekday: "short" });
 
-/** What the day sheet is doing to one person-day: reading it, correcting it, or voiding it. */
-export type DayDockMode = "view" | "correct" | "void";
+/** What the day sheet is doing to one person-day: reading it, correcting it, voiding it, or entering its hours as work lines. */
+export type DayDockMode = "view" | "correct" | "void" | "hours";
 
 /** The record pane head of a person-day in each mode: its title (also the pane's name) and whose day it is. */
 export function dayPaneHead(mode: DayDockMode, date: string, person?: { name: string; employee_number?: string | null }) {
-  const title = mode === "correct" ? t("attendanceRecords.correct.title") : mode === "void" ? t("attendanceRecords.void.title") : t("attendanceRecords.day.title", { date: dateText(date) });
+  const title = mode === "correct" ? t("attendanceRecords.correct.title") : mode === "void" ? t("attendanceRecords.void.title") : mode === "hours" ? t("attendance.hours.title") : t("attendanceRecords.day.title", { date: dateText(date) });
   return { label: title, title, meta: person && (mode === "view" ? `${person.name} ${person.employee_number ?? ""}`.trim() : `${person.name} · ${dateText(date)}`) };
 }
 
@@ -68,18 +69,34 @@ export const refusalText = (code: string) => {
 };
 
 /** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
-export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours): string {
-  if (kind === "TIMES") return segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
+export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours, breakMinutes?: number): string {
+  if (kind === "TIMES") {
+    const spans = segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
+    return breakMinutes ? t("attendance.hours.entry.withBreak", { value: spans, break: duration(breakMinutes) }) : spans;
+  }
   if (kind === "CLOCK_IN_ONLY") return t("attendanceRecords.entry.inOnly", { time: clockText(segments[0]?.start ?? 0) });
   if (kind === "DECLARED" && declared) {
+    const sum = totals(declared);
     const words = [declaredText(declared)];
-    if (declared.holiday) words.push(t("attendanceRecords.entry.declaredHoliday"));
-    if (declared.night) words.push(t("attendanceRecords.entry.declaredNight", { hours: declaredText({ work: declared.night, overtime: 0, holiday: 0 }) }));
+    if (sum.holiday) words.push(t("attendanceRecords.entry.declaredHoliday"));
+    if (sum.night) words.push(t("attendanceRecords.entry.declaredNight", { hours: typedHours(sum.night) }));
     return t("attendanceRecords.entry.declared", { hours: words.join(" ") });
   }
   const id = `attendanceRecords.entry.${kind}`;
   return isMessageId(id) ? t(id) : kind;
 }
+
+/** What the server changed in saved days, a sentence each: minutes split past the day's limit, a break it gave. */
+export function adjustedText(adjusted: readonly { work_date: string; split_minutes: number; break_added_minutes: number }[] | undefined): string[] {
+  return (adjusted ?? []).flatMap((a) => [
+    ...(a.split_minutes > 0 ? [t("attendance.hours.adjusted.split", { date: dateText(a.work_date), minutes: duration(a.split_minutes) })] : []),
+    ...(a.break_added_minutes > 0 ? [t("attendance.hours.adjusted.break", { date: dateText(a.work_date), minutes: duration(a.break_added_minutes) })] : []),
+  ]);
+}
+
+/** A day's classified minutes, the buckets above zero: "Regular 8:00 · Holiday · overtime · night 2:00"; "" when none. */
+export const bucketsText = (b: Partial<Record<BucketKey, number>>) =>
+  BUCKETS.filter((k) => (b[k] ?? 0) > 0).map((k) => `${t(`attendance.hours.bucket.${k}`)} ${duration(b[k]!)}`).join(" · ");
 
 /** Hours without clock times are taken (the `attendance-declared-hours` release toggle); reads always show them. */
 export const useDeclaredHours = () => useReleaseToggle("attendance-declared-hours");

@@ -18,9 +18,10 @@ import { Tabs } from "../../../ui/tabs/tabs";
 import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } from "../api";
 import { duration } from "../domain/minutes";
 import { closed } from "../domain/month-state";
-import { clockText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, type DayDockMode } from "../present";
+import { bucketsText, clockText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
+import { HoursForm } from "./hours-form";
 import { DeclaredOvertimeApproval } from "./declared-overtime-approval";
 import { MarkChip } from "./mark-chip";
 import s from "./records.module.css";
@@ -29,7 +30,8 @@ import s from "./records.module.css";
  * One person-day (A3 day sheet), docked beside the grid: day (plan, record, recognition and what it means), source (the
  * entries behind it and where each came from), and history (every change, voids struck through).
  * Its verbs: correction (a new value with a reason), void (back to empty, kept as history),
- * and record again after a void (type in the grid again). The own row and a closed month are read-only.
+ * record again after a void (type in the grid again), and, while hours entry is released, the day's hours as work lines.
+ * The own row and a closed month are read-only.
  */
 export function DayDock({ employeeId, date, own, variant = "dock", mode: controlledMode, onModeChange, onClose, onRewrite, onDone }: {
   employeeId: string;
@@ -44,6 +46,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
 }) {
   useLiveHold(variant === "pane");
   const month = useQuery(personMonthQuery(employeeId, date.slice(0, 7)));
+  const declaredHours = useDeclaredHours();
   const [tab, setTab] = useState("day");
   const [uncontrolledMode, setUncontrolledMode] = useState<DayDockMode>("view");
   const mode = controlledMode ?? uncontrolledMode;
@@ -55,6 +58,9 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   const history = (month.data?.history ?? []).filter((h) => h.date === date);
   const entry = day?.entry ?? null;
   const sources = entry && !entry.undone && entry.kind !== "VOID" ? [entry] : [];
+  if (mode === "hours") {
+    return <HoursForm entry={entry} employeeId={employeeId} name={month.data?.name ?? ""} date={date} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
+  }
   if (mode !== "view" && entry) {
     return <EntryForm employeeId={employeeId} mode={mode} entry={entry} name={month.data?.name ?? ""} date={date} planKind={day?.plan.kind} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
   }
@@ -68,6 +74,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         {entry && entry.kind !== "VOID" && verb(t("attendanceRecords.day.correct"), () => setMode("correct"))}
         {entry && entry.kind !== "VOID" && verb(t("attendanceRecords.day.void"), () => setMode("void"))}
         {month.data && (!entry || entry.kind === "VOID") && verb(t("attendanceRecords.day.rewrite"), onRewrite)}
+        {month.data && declaredHours && verb(t("attendance.hours.open"), () => setMode("hours"))}
         {/* A closed month still takes approvals: they settle what payroll carried. */}
         {!own && entry?.kind === "DECLARED" && (day?.recognition.excess_open ?? 0) > 0 && (
           <DeclaredOvertimeApproval employee={employeeId} date={date} entryId={entry.id} open={day?.recognition.excess_open ?? 0} />
@@ -128,8 +135,9 @@ function DayPanel({ day }: { day: Day }) {
       <KeyValue
         items={[
           { key: "plan", label: t("attendanceRecords.day.plan"), value: day.plan.shift ? shiftText(day.plan.shift) : t(`attendance.dayKind.${day.plan.kind}`) },
-          { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments, day.entry.declared) : t("attendanceRecords.day.none") },
+          { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments, day.entry.declared, day.entry.break_minutes) : t("attendanceRecords.day.none") },
           ...(pva ? [{ key: "pva", label: t("attendance.pva.label"), value: plannedVsActualSummaryText(pva) }] : []),
+          ...(pva?.buckets && bucketsText(pva.buckets) ? [{ key: "classified", label: t("attendance.hours.classified"), value: bucketsText(pva.buckets) }] : []),
           { key: "recognised", label: t("attendanceRecords.day.recognised"), value: day.entry ? t("attendanceOverview.day.sourceBasis", { source: t(`attendanceRecords.source.${day.entry.source}`), recognised: duration(r.recognised), regular: duration(r.regular) }) : t("attendanceRecords.day.recognisedValue", { recognised: duration(r.recognised), regular: duration(r.regular) }) },
           { key: "outside", label: t("attendanceRecords.day.outside"), value: t("attendanceRecords.day.outsideValue", { outside: duration(r.outside_scheduled ?? r.approved + r.early_unrecognised + r.late_unrecognised), open: duration(r.excess_open ?? r.early_unrecognised + r.late_unrecognised) }) },
           { key: "notWorked", label: t("attendanceRecords.day.notWorked"), value: t("attendanceRecords.day.notWorkedValue", { late: r.late_in, early: r.early_out, away: r.away }) },

@@ -2,10 +2,12 @@ import { enAttendanceEnterprise } from "../attendance-enterprise/en";
 import { enAttendanceLeave } from "../attendance-leave/en";
 import { enAttendanceRefusals } from "../attendance-refusals/en";
 import { enOvertimeDecisions } from "../attendance-decisions/en";
+import { enAttendanceHours } from "../attendance-hours/en";
 export const enAttendance = {
   ...enAttendanceEnterprise,
   ...enAttendanceLeave,
   ...enOvertimeDecisions,
+  ...enAttendanceHours,
   ...enAttendanceRefusals,
   "attendance.period.label": "Period navigation",
   "attendance.period.thisMonth": "This month",
