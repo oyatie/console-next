@@ -97,7 +97,11 @@ async fn the_drafter_or_an_org_change_administrator_withdraws_and_nobody_else(po
     }
     assert_eq!(org_change::snapshot(&pool, id).await, before);
     let (status, body) = ctx
-        .call("POST", &path, Some(json!({"reason":"조직 개편으로 회수"})))
+        .call(
+            "POST",
+            &path,
+            Some(json!({"reason":"Withdrawn for the reorganisation"})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["status"], "CANCELLED");
@@ -123,7 +127,7 @@ async fn the_drafter_or_an_org_change_administrator_withdraws_and_nobody_else(po
     assert!(
         notices[0]["text"]
             .as_str()
-            .is_some_and(|t| t.contains("조직 개편으로 회수")),
+            .is_some_and(|t| t.contains("Withdrawn for the reorganisation")),
         "{listed}"
     );
     assert_eq!(

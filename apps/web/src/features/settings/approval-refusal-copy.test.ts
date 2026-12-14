@@ -19,7 +19,7 @@ const settingsCodes = [
   "approval_delegation_no_authority",
 ];
 const decisionCodes = ["feature_not_released", "approval_return_not_allowed", "approval_step_assigned_elsewhere", "acknowledge_sole_holder", "approval_step_undecidable"];
-const hangul = /[가-힣]/;
+const hangul = /\p{Script=Hangul}/u;
 
 for (const locale of ["ko", "en"] as const) {
   test.each(settingsCodes)("%s has settings copy in " + locale, async code => {

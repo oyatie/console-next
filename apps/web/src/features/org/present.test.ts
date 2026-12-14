@@ -66,7 +66,7 @@ test("the rail has no precheck step and counts approvals (D6), and fails where t
   expect(rejected).toMatchObject({ current: "approval", failed: true });
   expect(rejected.steps[1]!.label).toBe("결재 1/4 · 반려됨");
   expect(changeRail(change({ status: "PRECHECKED" })).current).toBe("draft");
-  // A change withdrawn from approval stopped at 결재, not at its draft; a cancelled draft stopped at its draft.
+  // A change withdrawn from approval stopped at its approval, not at its draft; a cancelled draft stopped at its draft.
   const cancel = (fromStatus: string) => ({ at: "2026-10-03T00:00:00Z", actor: "u", actorName: "Kim", action: "cancel", fromStatus, toStatus: "CANCELLED", reason: "Reorganised" });
   const withdrawn = changeRail(change({ status: "CANCELLED", approvalSteps: [step(1, "APPROVED"), step(2), step(3), step(4)], events: [cancel("IN_APPROVAL")] }));
   expect(withdrawn).toMatchObject({ current: "approval", failed: true });

@@ -129,11 +129,9 @@ async fn a_released_client_without_the_acknowledgement_reads_why_it_was_refused(
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
     assert_eq!(refused["error"]["code"], "acknowledge_sole_holder");
     // That client has no copy for the code and shows the message: a specific one.
-    assert!(
-        refused["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("새로 고친"),
+    assert_eq!(
+        refused["error"]["message"],
+        console_platform_request_context::error_i18n::korean_message("acknowledge_sole_holder", ""),
         "{refused}"
     );
     assert_eq!(business_snapshot(&pool, &w).await, before);

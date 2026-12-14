@@ -195,7 +195,7 @@ async fn a_rejection_keeps_only_a_catalog_rejection_reason(pool: PgPool) {
     }
     // The approvals console keeps the decider's opinion with the note in the memo.
     let mut long = rejecting(Some("WRONG_TARGET"));
-    long.memo = Some("의견".repeat(700));
+    long.memo = Some("opinion ".repeat(175));
     let rejected = scope_org(w.org, w.store.decide_step_command(approver, id, step, long))
         .await
         .unwrap();
