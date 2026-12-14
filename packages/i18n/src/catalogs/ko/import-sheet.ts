@@ -16,7 +16,7 @@ export const koImportSheet: Record<keyof typeof enImportSheet, string> = {
   "importSheet.col.column": "열",
   "importSheet.col.label": "머리글",
   "importSheet.col.noHeader": "머리글 없음",
-  "importSheet.map.twoDigitYears": "입사일·퇴사일의 2자리 연도(YY.MM.DD)를 아래 날짜까지의 가장 가까운 날짜로 읽기",
+  "importSheet.map.twoDigitYears": "입사일·퇴직일의 2자리 연도(YY.MM.DD)를 아래 날짜까지의 가장 가까운 날짜로 읽기",
   "importSheet.map.twoDigitYearBase": "기준일",
   "importSheet.col.hidden": "숨김",
   "importSheet.col.target": "직원 항목",
