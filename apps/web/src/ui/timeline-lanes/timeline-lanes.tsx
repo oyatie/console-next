@@ -5,12 +5,15 @@ import { TimelineRow } from "./timeline-row";
 
 type Tone = "ok" | "warn" | "danger" | "info" | "neutral";
 
-/** One record on the ribbon. `date` is the business date as shown in the gutter (preformatted, never wrapping). */
+/** One record on the ribbon, dated by `date` or `at`. */
 export type LaneItem = {
   key: string;
   /** DOM id: the row takes focus by it (after a commit, or from a link to it). */
   id?: string;
-  date: string;
+  /** A business date as shown in the gutter (preformatted, never wrapping). */
+  date?: string;
+  /** When the record was made (RFC 3339): the gutter shows it short, today's time or its date, and whole in its title. */
+  at?: string;
   /** The type dot's colour; never the only signal, the title names the act. */
   tone?: Tone;
   title: ReactNode;

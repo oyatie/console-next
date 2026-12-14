@@ -33,7 +33,7 @@ export function OrgChangeReceiptDock({ code, receipt }: { code: string; receipt:
 export function OrgChangeHistoryTimeline({ events }: { events: Detail["events"] }) {
   return (
     <TimelineLanes
-      items={events.map((e, i) => ({ key: `${i}`, date: fmtDateTime(e.at), ...eventTitle(e) })).reverse()}
+      items={events.map((e, i) => ({ key: `${i}`, at: e.at, ...eventTitle(e) })).reverse()}
       empty={t("orgChange.history.empty")}
     />
   );
