@@ -28,7 +28,6 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
   const withoutDepartment = () => onResolve(items.reduce((c, i) => withValue(c, "unit_map", i.resolution?.key ?? i.value!, null), picks));
   return (
     <Card titleId="import-new-departments" title={t("importReview.newUnits.title", { count: items.length })}>
-      <p className="muted">{t("importReview.newUnits.why")}</p>
       <ul aria-label={t("importReview.newUnits.list")}>
         {items.map((i) => <li key={i.id}>{t("importReview.newUnits.item", { name: i.value!, count: i.rows })}</li>)}
       </ul>
@@ -42,7 +41,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
         {afterGoLive && <Button disabled={busy} onClick={() => onResolve(picks)}>{t("importReview.checkAgain")}</Button>}
         <Button disabled={busy} onClick={withoutDepartment}>{t("importReview.newUnits.without")}</Button>
       </Toolbar>
-      {afterGoLive ? <p className="muted">{t("importReview.newUnits.afterGoLive")}</p> : <CommandError error={create.error} />}
+      <CommandError error={create.error} />
     </Card>
   );
 }

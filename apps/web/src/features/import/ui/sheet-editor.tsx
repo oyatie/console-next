@@ -10,7 +10,8 @@ import type { ImportSheet } from "../domain/contract";
 import { DATED, draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn, type SheetMapping } from "../domain/mapping";
 import { allowedTargetsForHeader, restrictedKind } from "../domain/restricted";
 import { fieldLabel } from "../present";
-import { DateField } from "../../../ui/date/date-field";
+import { DateInput } from "../../../ui/date/date-input";
+import { Field } from "../../../ui/field/field";
 import { todayKst } from "../../../lib/pure/today";
 import { ColumnLabel } from "./column-label";
 
@@ -84,15 +85,10 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
             {t("importSheet.map.twoDigitYears")}
           </Check>
           {d.two_digit_year_base != null && (
-            <DateField
-              label={t("importSheet.map.twoDigitYearBase")}
-              required
-              today={todayKst()}
-              max={todayKst()}
-              value={d.two_digit_year_base}
-              onChange={(v) => setD({ ...d, two_digit_year_base: v })}
-              note={t("importSheet.map.twoDigitYearNote")}
-            />
+            <Field label={t("importSheet.map.twoDigitYearBase")} required>
+              {(p) => <DateInput {...p} label={t("importSheet.map.twoDigitYearBase")} required today={todayKst()} max={todayKst()}
+                value={d.two_digit_year_base!} onChange={(v) => setD({ ...d, two_digit_year_base: v })} />}
+            </Field>
           )}
         </>
       )}

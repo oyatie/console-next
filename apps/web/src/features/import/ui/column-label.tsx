@@ -6,7 +6,7 @@ import { Chip } from "../../../ui/chip";
 export function ColumnLabel({ label, hidden }: { label: string; hidden?: boolean }) {
   return (
     <>
-      {label || <span className="muted">{t("importSheet.col.noHeader")}</span>}
+      {label || <Chip tone="neutral">{t("importSheet.col.noHeader")}</Chip>}
       {hidden && <> <Chip tone="neutral">{t("importSheet.col.hidden")}</Chip></>}
     </>
   );

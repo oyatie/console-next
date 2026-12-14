@@ -29,8 +29,7 @@ export function ImportCrews({ runId }: { runId: string }) {
   const joining = shown.crews.reduce((n, c) => n + c.joined, 0);
   const held: Person[] = [...shown.crews.flatMap((c) => c.held), ...shown.held];
   return (
-    <Card titleId="import-crews" title={t("importReview.crews.title", { count: shown.crews.length })}>
-      <p className="muted">{t(shown.applied ? "importReview.crews.applied" : "importReview.crews.why")}</p>
+    <Card titleId="import-crews" title={t(shown.applied ? "importReview.crews.assigned" : "importReview.crews.title", { count: shown.crews.length })}>
       <ul aria-label={t("importReview.crews.list")}>
         {shown.crews.map((c) => (
           <li key={`${c.workplace_id}:${c.name}`}>
@@ -40,12 +39,9 @@ export function ImportCrews({ runId }: { runId: string }) {
         ))}
       </ul>
       {held.length > 0 && (
-        <>
-          <p>{t("importReview.crews.held", { count: held.length })}</p>
-          <ul aria-label={t("importReview.crews.heldList")}>
-            {held.map((p) => <li key={`${p.employee_id}:${p.reason}`}>{p.name} · {t(`importReview.crews.reason.${p.reason as "crew_unplaced"}`)}</li>)}
-          </ul>
-        </>
+        <ul aria-label={t("importReview.crews.heldList")}>
+          {held.map((p) => <li key={`${p.employee_id}:${p.reason}`}>{p.name} · {t(`importReview.crews.reason.${p.reason as "crew_unplaced"}`)}</li>)}
+        </ul>
       )}
       {!shown.applied && (
         <Button variant="primary" disabled={joining === 0 || assign.isPending} onClick={() => assign.mutate(undefined)}>

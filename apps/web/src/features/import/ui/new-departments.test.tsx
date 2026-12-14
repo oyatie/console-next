@@ -9,7 +9,7 @@ import { NewDepartments } from "./new-departments";
 
 const command = vi.hoisted(() => ({ options: {} as { run?: (input: undefined, key: string) => unknown; onSuccess?: () => void }, error: null as unknown }));
 const batches = vi.hoisted(() => ({ calls: [] as unknown[][] }));
-vi.mock("../../../lib/react/command", () => ({ useCommand: (options: typeof command.options) => {
+vi.mock("../../../lib/react/command", async (actual) => ({ ...(await actual<object>()), useCommand: (options: typeof command.options) => {
   command.options = options;
   return { isPending: false, error: command.error, mutate: vi.fn() };
 } }));
@@ -44,7 +44,6 @@ test("after go-live the list links to the org chart and still lets the people in
   expect(html).toContain('data-to="/org"');
   expect(html).toContain(t("importReview.newUnits.without"));
   expect(html).toContain(t("importReview.checkAgain"));
-  expect(html).toContain(t("importReview.newUnits.afterGoLive"));
 });
 
 test("nothing shows when the file names no department to create", () => {
