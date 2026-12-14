@@ -250,6 +250,11 @@ pub fn sheet_report(
                             "label": c.label,
                             "target": c.target,
                             "source": c.source,
+                            // A count of the cells under the header that hold a value, never a value.
+                            "filled": sheet.rows.iter().filter(|r| {
+                                r.index > *header_row
+                                    && !crate::import::sheet::cell_json(r.get(c.column)).is_null()
+                            }).count(),
                         });
                         if sheet.hidden_columns.binary_search(&c.column).is_ok() {
                             report["hidden"] = true.into();

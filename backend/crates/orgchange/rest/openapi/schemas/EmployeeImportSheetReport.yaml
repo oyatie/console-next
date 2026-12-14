@@ -36,6 +36,11 @@ properties:
         hidden:
           type: boolean
           description: The workbook hides the column. Absent when it does not.
+        filled:
+          type: integer
+          minimum: 0
+          description: How many cells under the header hold a value (a count, never the values). Absent on runs read
+            before columns carried it.
         target:
           type: [string, 'null']
         source:

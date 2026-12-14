@@ -247,3 +247,56 @@ fn every_column_is_reported_by_its_own_letter_with_hidden_ones_marked() {
         ]
     );
 }
+
+#[test]
+fn each_reported_column_counts_the_cells_under_its_header_that_hold_a_value() {
+    let rows = [
+        ["name", "Locker", "Note"],
+        ["Synthetic person", "L-1", "  "],
+        ["", "", ""],
+        ["Synthetic other", "", ""],
+        ["Synthetic third", "L-3", ""],
+    ];
+    let sheet = GridSheet {
+        hidden_columns: Vec::new(),
+        name: "Synthetic".into(),
+        rows: rows
+            .iter()
+            .enumerate()
+            .map(|(r, cells)| GridRow {
+                index: r as u32,
+                cells: cells
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, text)| !text.is_empty())
+                    .map(|(c, text)| (c as u32, Cell::Text((*text).into())))
+                    .collect(),
+            })
+            .collect(),
+    };
+    let ctx = SheetContext {
+        filename: "synthetic.xlsx",
+        org: Uuid::nil(),
+        vault: None,
+    };
+    let mapping: WorkbookMappingRequest = serde_json::from_value(json!({"sheets": {"Synthetic": {
+        "header_row": 1, "columns": {"A": "name", "B": null, "C": null}
+    }}}))
+    .unwrap();
+    let parsed = parse_workbook(
+        &ctx,
+        std::slice::from_ref(&sheet),
+        &BTreeMap::new(),
+        &mapping,
+    )
+    .unwrap();
+    for report in [&parsed.shown[0], &parsed.sheets[0]] {
+        let filled: Vec<(&str, u64)> = report["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| (c["column"].as_str().unwrap(), c["filled"].as_u64().unwrap()))
+            .collect();
+        assert_eq!(filled, [("A", 3), ("B", 2), ("C", 0)]);
+    }
+}
