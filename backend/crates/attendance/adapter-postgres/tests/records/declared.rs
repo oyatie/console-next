@@ -173,7 +173,12 @@ async fn hours_are_stored_as_typed_and_the_plan_classifies_them(owner: PgPool) {
     );
     let sat = month.days.iter().find(|d| d.date == SAT).unwrap();
     assert_eq!(sat.marks, vec![Mark::WorkOnRestDay]);
-    assert_eq!(sat.planned_vs_actual.as_ref().unwrap().holiday_minutes, 300);
+    // A rest day is not a holiday: the hours typed as holiday work count as plain work.
+    let sat_pva = sat.planned_vs_actual.as_ref().unwrap();
+    assert_eq!(
+        (sat_pva.holiday_minutes, sat_pva.buckets["plain"]),
+        (0, 300)
+    );
 
     // `+30m` alone is the planned 8 hours and half an hour more.
     let other = store
