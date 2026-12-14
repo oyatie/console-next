@@ -63,8 +63,9 @@ export function CloseConsoleActions({
                 key: `${c.key}-${i}`,
                 label: closeCheckLabel(c),
                 value: (
-                  <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
-                    {t(c.ok ? "attendance.close.readyChip" : c.warn ? "attendance.close.warningChip" : "attendance.close.blockerChip")}
+                  // A warning passes yet is shown as one: pending leave with a count reads "warning", not "pass".
+                  <Chip tone={c.warn ? "warn" : c.ok ? "ok" : "danger"}>
+                    {t(c.warn ? "attendance.close.warningChip" : c.ok ? "attendance.close.readyChip" : "attendance.close.blockerChip")}
                   </Chip>
                 ),
               }))}
