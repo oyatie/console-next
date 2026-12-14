@@ -38,7 +38,7 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 // The server classifies 10h on a 8h day as 8h regular and 2h overtime, and its receipt says so.
 const buckets = { plain: 480, night: 0, overtime: 120, overtime_night: 0, holiday: 0, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 0 };
-const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 }, adjusted: [{ employee_id: PERSON, work_date: "2026-10-06", split_minutes: 120, break_added_minutes: 60 }] };
+const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 }, adjusted: [{ employee_id: PERSON, work_date: "2026-10-06", kind: "SPLIT", minutes: 120 }, { employee_id: PERSON, work_date: "2026-10-06", kind: "BREAK_ADDED", minutes: 60 }] };
 async function serve(refusal?: string) {
   const sent: { path: string; body: unknown }[] = [];
   await page.unrouteAll({ behavior: "ignoreErrors" });

@@ -60,11 +60,16 @@ test("a day recorded as hours names its hours, words and missing clock times, an
   expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
 });
 
-test("a save receipt names each day the server split past the day's limit or gave a break", async () => {
+test("a save receipt names each day the server split, gave a break or read holiday work on a rest day as work", async () => {
   await loadCatalog("ko");
   expect(adjustedText(undefined)).toEqual([]);
-  expect(adjustedText([{ work_date: "2026-10-06", split_minutes: 120, break_added_minutes: 60 }, { work_date: "2026-10-07", split_minutes: 0, break_added_minutes: 0 }])).toEqual([
+  const day = (work_date: string, kind: string, minutes: number) => ({ work_date, kind, minutes });
+  expect(
+    adjustedText([day("2026-10-06", "SPLIT", 120), day("2026-10-06", "BREAK_ADDED", 60), day("2026-10-10", "REST_DAY_NOT_HOLIDAY", 600), day("2026-10-07", "LATER_KIND", 30)]),
+  ).toEqual([
     t("attendance.hours.adjusted.split", { date: dateText("2026-10-06"), minutes: "2:00" }),
     t("attendance.hours.adjusted.break", { date: dateText("2026-10-06"), minutes: "1:00" }),
+    t("attendance.hours.adjusted.restDay", { date: dateText("2026-10-10"), minutes: "10:00" }),
   ]);
+  expect(t("attendance.hours.adjusted.restDay", { date: "10/10", minutes: "10:00" })).not.toBe("attendance.hours.adjusted.restDay");
 });

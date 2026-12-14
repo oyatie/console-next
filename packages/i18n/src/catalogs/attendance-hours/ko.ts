@@ -32,6 +32,7 @@ export const koAttendanceHours: Record<keyof typeof enAttendanceHours, string> =
   "attendance.hours.done": "{name}님의 {date} 시간을 기록했습니다",
   "attendance.hours.adjusted.split": "{date}: 하루 한도를 넘은 {minutes}을 연장으로 계산했습니다",
   "attendance.hours.adjusted.break": "{date}: 일정이 없고 휴게를 입력하지 않아 휴게 {minutes}을 넣었습니다",
+  "attendance.hours.adjusted.restDay": "{date}: 휴무일은 휴일이 아니어서 휴일근무로 입력한 {minutes}을 근무로 계산했습니다. 약정휴일은 근무 일정에서 지정합니다",
   "attendance.hours.entry.withBreak": "{value} · 휴게 {break}",
   "attendance.hours.classified": "분류",
   "attendance.hours.bucket.plain": "일반",

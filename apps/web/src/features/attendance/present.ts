@@ -86,12 +86,14 @@ export function entryText(kind: Entry["kind"], segments: readonly { start: numbe
   return isMessageId(id) ? t(id) : kind;
 }
 
-/** What the server changed in saved days, a sentence each: minutes split past the day's limit, a break it gave. */
-export function adjustedText(adjusted: readonly { work_date: string; split_minutes: number; break_added_minutes: number }[] | undefined): string[] {
-  return (adjusted ?? []).flatMap((a) => [
-    ...(a.split_minutes > 0 ? [t("attendance.hours.adjusted.split", { date: dateText(a.work_date), minutes: duration(a.split_minutes) })] : []),
-    ...(a.break_added_minutes > 0 ? [t("attendance.hours.adjusted.break", { date: dateText(a.work_date), minutes: duration(a.break_added_minutes) })] : []),
-  ]);
+const ADJUSTED = { SPLIT: "attendance.hours.adjusted.split", BREAK_ADDED: "attendance.hours.adjusted.break", REST_DAY_NOT_HOLIDAY: "attendance.hours.adjusted.restDay" } as const;
+
+/** What the server changed or read differently in saved days, a sentence each; a kind this console does not know is left out. */
+export function adjustedText(adjusted: readonly { work_date: string; kind: string; minutes: number }[] | undefined): string[] {
+  return (adjusted ?? []).flatMap((a) => {
+    const id = ADJUSTED[a.kind as keyof typeof ADJUSTED];
+    return id ? [t(id, { date: dateText(a.work_date), minutes: duration(a.minutes) })] : [];
+  });
 }
 
 /** A day's classified minutes, the buckets above zero: "Regular 8:00 · Holiday · overtime · night 2:00"; "" when none. */

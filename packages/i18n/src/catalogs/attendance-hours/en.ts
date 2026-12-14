@@ -30,6 +30,7 @@ export const enAttendanceHours = {
   "attendance.hours.done": "Recorded {name}'s hours for {date}",
   "attendance.hours.adjusted.split": "{date}: {minutes} past the day's limit counted as overtime",
   "attendance.hours.adjusted.break": "{date}: a {minutes} break added, as the day has no schedule and none was entered",
+  "attendance.hours.adjusted.restDay": "{date}: {minutes} typed as holiday work counted as work, as a rest day is not a holiday; a contractual holiday is set in the work schedule",
   "attendance.hours.entry.withBreak": "{value} · break {break}",
   "attendance.hours.classified": "Classified",
   "attendance.hours.bucket.plain": "Regular",
