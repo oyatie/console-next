@@ -14,6 +14,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
+use tracing::instrument::WithSubscriber;
 use uuid::Uuid;
 
 const ISSUER: &str = "console-platform-auth";
@@ -57,11 +58,17 @@ impl Caller {
             .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
             .unwrap();
         // Each request runs as its own task, off the test's stack: polled under the sqlx test
-        // harness, the router's debug-build frames could overflow a test thread's stack.
-        let response = tokio::spawn(self.service.clone().oneshot(request))
-            .await
-            .unwrap()
-            .unwrap();
+        // harness, the router's debug-build frames could overflow a test thread's stack. The
+        // task keeps the caller's subscriber, so a test still reads the request's logs.
+        let response = tokio::spawn(
+            self.service
+                .clone()
+                .oneshot(request)
+                .with_current_subscriber(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         let status = response.status();
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         (
