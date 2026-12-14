@@ -21,6 +21,7 @@ import { closed } from "../domain/month-state";
 import { clockText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
+import { DeclaredOvertimeApproval } from "./declared-overtime-approval";
 import { MarkChip } from "./mark-chip";
 import s from "./records.module.css";
 
@@ -67,6 +68,9 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         {entry && entry.kind !== "VOID" && verb(t("attendanceRecords.day.correct"), () => setMode("correct"))}
         {entry && entry.kind !== "VOID" && verb(t("attendanceRecords.day.void"), () => setMode("void"))}
         {month.data && (!entry || entry.kind === "VOID") && verb(t("attendanceRecords.day.rewrite"), onRewrite)}
+        {!locked && entry?.kind === "DECLARED" && (day?.recognition.excess_open ?? 0) > 0 && (
+          <DeclaredOvertimeApproval employee={employeeId} date={date} entryId={entry.id} open={day?.recognition.excess_open ?? 0} />
+        )}
       </div>
     </div>
   );

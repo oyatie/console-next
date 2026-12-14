@@ -2262,6 +2262,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval */
+        post: operations["decideAttendanceDeclaredOvertime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/people/{employee_id}/month": {
         parameters: {
             query?: never;
@@ -18160,6 +18177,19 @@ export interface components {
             holiday: number;
             night: number;
         };
+        /** @description After-work approval of the overtime still open on a declared entry (hours without clock times), in the minutes the server counts, or the cancellation of one such approval named in cancels_id. */
+        AttendanceDeclaredOvertimeDecisionInput: {
+            /** Format: date */
+            work_date: string;
+            /**
+             * Format: uuid
+             * @description The declared entry the approval is for; it must be the day's current entry.
+             */
+            entry_id: string;
+            reason: string;
+            /** Format: uuid */
+            cancels_id?: string | null;
+        };
         AttendanceEntry: {
             id: components["schemas"]["Uuid"];
             batch_id: components["schemas"]["Uuid"];
@@ -18740,6 +18770,15 @@ export interface components {
                 threshold_minutes: number;
                 source_rows: number[];
                 confirmed: boolean;
+            }[];
+            /** @description Days recorded as hours without clock times that the import leaves as they are; punches never replace typed hours. Absent when there are none. */
+            declared_kept?: {
+                employee_id: components["schemas"]["Uuid"];
+                employee_number?: string | null;
+                /** Format: date */
+                work_date: string;
+                value: string;
+                source_rows: number[];
             }[];
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
@@ -39658,6 +39697,56 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    decideAttendanceDeclaredOvertime: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                employee_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceDeclaredOvertimeDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of the same intent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uuid"];
+                };
+            };
+            /** @description Permanent decision identifier */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uuid"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The entry is no longer the day's */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
         };
     };
     readAttendancePersonMonth: {

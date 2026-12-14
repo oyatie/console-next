@@ -12,12 +12,12 @@ import { refusalText } from "../present";
 import { DayOpenPaneBody } from "./day-console-rail";
 import { DayDock } from "./day-dock";
 
-const state = vi.hoisted(() => ({ load: "ready" as "ready" | "loading" | "error" | "refused", missingDay: false }));
+const state = vi.hoisted(() => ({ load: "ready" as "ready" | "loading" | "error" | "refused", missingDay: false, approver: false }));
 const day: Day = {
   date: "2026-10-06", plan: { kind: "REST_DAY", holiday_work: false }, marks: [],
   recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 },
 };
-vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
+vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q).startsWith("/api/v1/access/") ? (state.approver ? { isPending: false, error: null, data: { is_ops: true } } : { isPending: true, error: null, data: undefined }) : {
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
   data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: { state: "OPEN" } } : undefined,
 } }));
@@ -26,8 +26,20 @@ vi.mock("@tanstack/react-router", async original => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.load = "ready"; state.missingDay = false; delete day.entry; delete day.intervals; day.marks = []; });
-const render = () => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={false} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
+beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; delete day.entry; delete day.intervals; day.marks = []; });
+const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
+
+test("open overtime on a day of typed hours is offered for approval only to an approver of someone else's row", () => {
+  day.entry = { id: "entry", batch_id: "batch", kind: "DECLARED", segments: [], declared: { work: 600, overtime: 120, holiday: 0, night: 0 }, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
+  day.recognition = { ...day.recognition, recognised: 600, regular: 480, outside_scheduled: 120, excess_open: 120 };
+  const approve = t("attendance.overtime.declared.approve");
+  expect(render()).not.toContain(approve);
+  state.approver = true;
+  expect(render()).toContain(approve);
+  expect(render(true)).not.toContain(approve);
+  day.recognition = { ...day.recognition, excess_open: 0 };
+  expect(render()).not.toContain(approve);
+});
 
 test("the person-day dock offers exactly the three served tabs", () => {
   const html = render();

@@ -127,6 +127,7 @@ export function PunchImportSheet({
   const pending = previewCmd.isPending || commitCmd.isPending;
   const error = commitCmd.error ?? previewCmd.error;
   const previewLongSpans = preview?.long_spans ?? [];
+  const declaredKept = active?.declared_kept ?? [];
   const unconfirmedLongSpans = previewLongSpans.filter((item) => !confirmedLongSpans.has(longSpanKey(item)));
   const onlyLongSpanErrors =
     Boolean(preview && preview.error_count > 0) &&
@@ -280,6 +281,8 @@ export function PunchImportSheet({
               { key: "matched", label: t("attendance.punchImport.matchedCells"), value: active.imported_cells + active.unchanged_cells, tone: "ok" },
               { key: "saved", label: t("attendance.punchImport.savedCells"), value: active.imported_cells, tone: active.imported_cells > 0 ? "ok" : undefined },
               { key: "skipped", label: t("attendance.punchImport.skippedRows"), value: active.error_count, tone: active.error_count > 0 ? "warn" : undefined },
+              // Punches never replace hours someone typed: those days keep them.
+              ...(declaredKept.length > 0 ? [{ key: "kept", label: t("attendance.punchImport.declaredKept"), value: declaredKept.length }] : []),
             ]}
           />
         )}

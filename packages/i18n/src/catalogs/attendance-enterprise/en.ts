@@ -24,6 +24,7 @@ export const enAttendanceEnterprise = {
   "attendance.punchImport.confirmLongSpansFirst": "Confirm {count, number} unusual long shift(s) and re-preview before applying.",
   "attendance.punchImport.repreviewLongSpans": "Re-preview punches to validate your long-shift confirmations before applying.",
   "attendance.punchImport.longSpansTitle": "Confirm unusual long shifts",
+  "attendance.punchImport.declaredKept": "Days kept as typed hours",
   "attendance.punchImport.longSpanItem": "{employee} · {date} · {value} ({span} min > {threshold} min threshold, rows {rows})",
   "attendance.punchImport.refusedReceipt": "Import refused ({errors, number} issue(s)); no attendance entries were written.",
   "attendance.punchImport.noChangesApplied": "No attendance entries changed; nothing was written.",

@@ -172,6 +172,20 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
   });
   const readyHtml = renderSheet();
   expect(readyHtml).toContain('data-tone="info"');
+  expect(readyHtml).not.toContain(t("attendance.punchImport.declaredKept"));
+
+  postMock.mockResolvedValueOnce({
+    data: makeReceipt({ imported_cells: 1, declared_kept: [{ employee_id: empId, employee_number: "E-101", work_date: "2026-10-16", value: "09:00-18:00", source_rows: [9] }] }),
+    response: new Response(),
+  });
+  await h.commands[0]!.run(undefined, "preview-key-kept");
+  expect(renderSheet()).toContain(t("attendance.punchImport.declaredKept"));
+  postMock.mockResolvedValueOnce({
+    data: makeReceipt({ imported_cells: 1, error_count: 0, long_spans: [{ ...longItem, confirmed: true }] }),
+    response: new Response(),
+  });
+  await h.commands[0]!.run(undefined, "preview-key-4");
+  renderSheet();
   expect(readyHtml).not.toContain(t("uiReceipt.recorded"));
   expect(h.blocked).toBeUndefined();
 
