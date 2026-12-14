@@ -168,3 +168,13 @@ test("each citation group has its own accessible name and eligible daily wages r
   expect(html).toContain("평균임금 (1일)"); expect(html).toContain("100,000원");
   expect(html).toContain("통상임금 (1일)"); expect(html).toContain("110,000원");
 });
+
+test("an ordinary daily wage that assumed the standard week says so; one from the contract does not", () => {
+  const p = pkg();
+  p.statutory_basis = { severance_eligibility: { outcome: "ELIGIBLE" } };
+  p.average_daily_wage_milliwon = 100_000_000; p.ordinary_daily_wage_won = 114_832;
+  p.daily_wage_basis = "STANDARD_WEEK_ASSUMED";
+  expect(renderToStaticMarkup(<SettlementFigures pkg={p} />)).toContain("계약에 근무 일정이 기록되지 않아 주 40시간 근무를 가정한 일급입니다");
+  p.daily_wage_basis = "CONTRACT";
+  expect(renderToStaticMarkup(<SettlementFigures pkg={p} />)).not.toContain("주 40시간");
+});

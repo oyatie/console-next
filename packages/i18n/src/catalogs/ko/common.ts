@@ -2,6 +2,8 @@
 // Screen-only copy loads with the locale catalog, after sign-in.
 import type { enCommon } from "../en/common";
 export const koCommon: Record<keyof typeof enCommon, string> = {
+  "common.failed.code.contract_schedule_incomplete": "퇴직일에 적용되는 계약에 근무 일정이 일부만 기록되어 있습니다. 1일 소정근로시간, 주 소정근로일수, 주 유급 처리 시간을 기록한 뒤 다시 계산하십시오.",
+  "common.failed.code.contract_terms_ambiguous": "퇴직일에 적용되는 계약이 둘 이상입니다. 계약 이력을 정정한 뒤 다시 계산하십시오.",
   "common.failed.code.membership_changed": "급여 그룹이 변경됐습니다. 직원을 다시 선택해 배정을 확인하십시오.",
   "common.failed.code.pay_group_membership_frozen": "동결된 급여 기간이나 마감한 급여 계산과 겹칩니다. 다른 적용일을 선택하십시오.",
   "common.failed.code.pay_group_roster_ambiguous": "이 법인에는 급여 그룹이 둘 이상이라 그룹별 대상자를 아직 정할 수 없습니다.",

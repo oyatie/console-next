@@ -22322,6 +22322,8 @@ export interface components {
             ordinary_daily_wage_won?: number;
             /** Format: int64 */
             statutory_daily_wage_milliwon?: number;
+            /** @description How ordinary_daily_wage_won was derived. CONTRACT uses the daily minutes and monthly standard hours the contract records; STANDARD_WEEK_ASSUMED assumes 8 hours a day and 209 monthly standard hours because the contract records no schedule. Absent when there is no ordinary daily wage, and when figures are withheld. */
+            daily_wage_basis?: string;
             missing_source_fields: string[];
             statutory_basis: {
                 [key: string]: unknown;

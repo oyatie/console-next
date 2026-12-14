@@ -194,6 +194,7 @@ export const enExit = {
   "exit.group.rescind": "Rescind the group transfer in the history",
   "exit.settlement.averageDaily": "Average wage (per day)",
   "exit.settlement.ordinaryDaily": "Ordinary wage (per day)",
+  "exit.settlement.standardWeekAssumed": "Daily wage assumes a standard 40-hour week because the contract has no recorded schedule",
   "exit.settlement.computed": "Computed · {at}",
   "exit.settlement.uncertified": "Unverified draft",
   "exit.settlement.basis": "Calculation basis",
