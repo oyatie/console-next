@@ -66,6 +66,35 @@ async fn punches_never_replace_hours_someone_typed(owner: PgPool) {
         typed,
         "the typed hours stay the day's entry"
     );
+    // A punch the import would hold for confirmation leaves the typed day alone too.
+    let long = ParsedPunchRow {
+        clock_in_minutes: 300,
+        clock_out_minutes: Some(1380),
+        ..punch(4, TUE)
+    };
+    let (receipt, _) = w
+        .store
+        .import_punch_batch(
+            &w.hr(),
+            &key(),
+            "device.csv".into(),
+            None,
+            true,
+            vec![long],
+            Vec::new(),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!((receipt.error_count, receipt.long_spans.len()), (0, 0));
+    assert_eq!(
+        receipt
+            .declared_kept
+            .iter()
+            .map(|k| k.source_rows.clone())
+            .collect::<Vec<_>>(),
+        vec![vec![4]]
+    );
     // Another branch's typed day is refused as any of its rows is, and never listed.
     for dry_run in [true, false] {
         let refused = w
