@@ -17,7 +17,11 @@ const day: Day = {
   date: "2026-10-06", plan: { kind: "REST_DAY", holiday_work: false }, marks: [],
   recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 },
 };
-vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q).startsWith("/api/v1/access/") ? (state.approver ? { isPending: false, error: null, data: { is_ops: true } } : { isPending: true, error: null, data: undefined }) : {
+// Someone who may not approve has their access loaded, without the attendance approval grant.
+const access = () => (state.approver
+  ? { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }
+  : { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] });
+vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me" ? { isPending: false, error: null, data: access() } : queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
   data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: { state: state.closed ? "CLOSED" : "OPEN" } } : undefined,
 } }));
