@@ -18214,7 +18214,7 @@ export interface components {
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break a save added to the clock times of a day with no work schedule, in place of the schedule's breaks. */
+            /** @description The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day's reads leave this out. */
             break_minutes?: number;
             /** @enum {string} */
             source: "MANUAL" | "BULK" | "PASTE" | "SCHEDULE" | "IMPORT" | "CORRECTION" | "VOID";
@@ -18304,7 +18304,7 @@ export interface components {
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break a save added to the clock times of a day with no work schedule, in place of the schedule's breaks. */
+            /** @description The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day's reads leave this out. */
             break_minutes?: number;
             source?: string;
             recognised: number;
@@ -18694,6 +18694,19 @@ export interface components {
                 /** Format: uuid */
                 prior_rejection_id: string | null;
                 prior_rejection_reason: string | null;
+            }[];
+            /** @description Approvals in minutes of overtime typed as hours, and their cancellations, most recent first. An approval's id is what a cancellation names in cancels_id. */
+            minutes_approvals: {
+                id: components["schemas"]["Uuid"];
+                entry_id: components["schemas"]["Uuid"];
+                minutes: number;
+                approver_employee_id: components["schemas"]["Uuid"];
+                reason: string;
+                /** Format: date-time */
+                recorded_at: string;
+                /** Format: uuid */
+                cancels_id: string | null;
+                cancelled: boolean;
             }[];
         };
         AttendancePattern: {
