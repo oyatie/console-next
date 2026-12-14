@@ -1,9 +1,9 @@
-import { ApiError } from "@console/api";
 import { t } from "@console/i18n";
 import { Link } from "@tanstack/react-router";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
+import { ApiError } from "../api";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
 import { Toolbar } from "../../../ui/toolbar/toolbar";

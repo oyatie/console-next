@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import type { ImportDryRun, ReviewItem } from "../domain/contract";
 import { initialPicks } from "../domain/steps";
+import { ApiError } from "../api";
 import { NewDepartments } from "./new-departments";
 
 const command = vi.hoisted(() => ({ options: {} as { run?: (input: undefined, key: string) => unknown; onSuccess?: () => void }, error: null as unknown }));
@@ -14,7 +14,7 @@ vi.mock("../../../lib/react/command", () => ({ useCommand: (options: typeof comm
   return { isPending: false, error: command.error, mutate: vi.fn() };
 } }));
 vi.mock("../../../reference/org/api", () => ({ STRUCTURE_READS: [], applySetup: (...args: unknown[]) => batches.calls.push(args) }));
-vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: unknown }) => <a data-to={to}>{children as string}</a> }));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: unknown }) => <span data-to={to}>{children as string}</span> }));
 beforeAll(() => loadCatalog("en"));
 beforeEach(() => { command.error = null; batches.calls = []; });
 
