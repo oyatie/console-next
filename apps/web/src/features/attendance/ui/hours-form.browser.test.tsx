@@ -88,6 +88,10 @@ test("a day's entry is corrected with its hours, a reason and the evidence", asy
   await expect(amount()).toHaveValue("8h");
   await amount().fill("10h");
   await fillEvidence();
+  // Once the preview has answered, the missing reason alone holds the commit.
+  await expect(page.getByText(t("attendance.hours.split"))).toBeVisible();
+  await commit("correct").focus();
+  await expect(page.getByText(t("attendanceRecords.correct.needsReason"))).toBeVisible();
   await expect(commit("correct")).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.reason")}`) }).fill("Paper sheet read again");
   await commit("correct").click();
