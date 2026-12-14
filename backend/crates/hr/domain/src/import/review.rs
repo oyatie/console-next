@@ -292,7 +292,7 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
-        // W12: a phone is stored with the employment profile, which needs an employment type;
+        // A phone is stored with the employment profile, which needs an employment type;
         // a person on file keeps theirs (changed on their card). Said per person, never blocking.
         let unstored = match (row.has_phone, plan.outcome, &plan.new_person) {
             (true, "insert", Some(p)) if p.employment_type.is_none() => Some("employment_type"),
