@@ -18153,11 +18153,19 @@ export interface components {
             kind: "WORK" | "WEEKLY_HOLIDAY" | "REST_DAY";
             shift?: components["schemas"]["AttendanceShift"];
         };
+        /** @description Hours recorded without clock times, in minutes as typed (entry kind DECLARED). work, overtime and holiday add up to the hours worked, at most one day; night is the share of them worked at night, never more hours. An entry is plain hours or holiday hours, so work and holiday are never both above zero. The day's work schedule classifies them on every read. */
+        AttendanceDeclaredHours: {
+            work: number;
+            overtime: number;
+            holiday: number;
+            night: number;
+        };
         AttendanceEntry: {
             id: components["schemas"]["Uuid"];
             batch_id: components["schemas"]["Uuid"];
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
+            declared?: components["schemas"]["AttendanceDeclaredHours"];
             /** @enum {string} */
             source: "MANUAL" | "BULK" | "PASTE" | "SCHEDULE" | "IMPORT" | "CORRECTION" | "VOID";
             /** @description Known evidence kinds; a client must tolerate kinds it does not know. */
@@ -18180,8 +18188,8 @@ export interface components {
                 };
             };
         };
-        /** @enum {string} */
-        AttendanceEntryKind: "TIMES" | "CLOCK_IN_ONLY" | "ABSENT" | "OUTSIDE_WORK" | "BUSINESS_TRIP" | "VOID";
+        /** @description Known entry kinds; a client must tolerate kinds it does not know. */
+        AttendanceEntryKind: string;
         AttendanceEvidence: {
             /** @enum {string} */
             kind: "PAPER_SHEET" | "SUPERVISOR_CONFIRM" | "DEVICE_FILE" | "EMPLOYEE_STATEMENT" | "WORK_OUTPUT" | "OTHER";
@@ -18245,6 +18253,7 @@ export interface components {
             entry_id?: components["schemas"]["Uuid"];
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
+            declared?: components["schemas"]["AttendanceDeclaredHours"];
             source?: string;
             recognised: number;
             unrecognised: number;

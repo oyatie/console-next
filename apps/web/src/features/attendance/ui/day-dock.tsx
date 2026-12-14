@@ -123,7 +123,7 @@ function DayPanel({ day }: { day: Day }) {
       <KeyValue
         items={[
           { key: "plan", label: t("attendanceRecords.day.plan"), value: day.plan.shift ? shiftText(day.plan.shift) : t(`attendance.dayKind.${day.plan.kind}`) },
-          { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments) : t("attendanceRecords.day.none") },
+          { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments, day.entry.declared) : t("attendanceRecords.day.none") },
           ...(pva ? [{ key: "pva", label: t("attendance.pva.label"), value: plannedVsActualSummaryText(pva) }] : []),
           { key: "recognised", label: t("attendanceRecords.day.recognised"), value: day.entry ? t("attendanceOverview.day.sourceBasis", { source: t(`attendanceRecords.source.${day.entry.source}`), recognised: duration(r.recognised), regular: duration(r.regular) }) : t("attendanceRecords.day.recognisedValue", { recognised: duration(r.recognised), regular: duration(r.regular) }) },
           { key: "outside", label: t("attendanceRecords.day.outside"), value: t("attendanceRecords.day.outsideValue", { outside: duration(r.outside_scheduled ?? r.approved + r.early_unrecognised + r.late_unrecognised), open: duration(r.excess_open ?? r.early_unrecognised + r.late_unrecognised) }) },
@@ -151,7 +151,7 @@ function History({ rows }: { rows: Entry[] }) {
         key: e.id,
         text: (
           <>
-            {e.kind === "VOID" || e.undone ? <s>{entryText(e.kind, e.segments)}</s> : entryText(e.kind, e.segments)} · <Chip>{t(`attendanceRecords.source.${e.source}`)}</Chip> · {label(ATTENDANCE_EVIDENCE, e.evidence_kind)}
+            {e.kind === "VOID" || e.undone ? <s>{entryText(e.kind, e.segments, e.declared)}</s> : entryText(e.kind, e.segments, e.declared)} · <Chip>{t(`attendanceRecords.source.${e.source}`)}</Chip> · {label(ATTENDANCE_EVIDENCE, e.evidence_kind)}
             {e.reason && <> · {e.reason}</>}
             {e.undone && <> · {t("attendanceRecords.day.undone")}</>}
           </>

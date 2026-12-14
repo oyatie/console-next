@@ -14,8 +14,9 @@ export const splitKey = (key: string) => {
 export type Draft = { value: string; base: string | null };
 export type Drafts = Readonly<Record<string, Draft>>;
 type DraftState = { ok: true } | { ok: false; code: DraftCode; at?: number };
-export const draftState = (d: Draft, planKind: string | undefined): DraftState => {
-  const p = parseDraft(d.value, undefined, false, { kind: planKind });
+/** `hours`: hours without clock times are taken (released); otherwise they are refused as before. */
+export const draftState = (d: Draft, planKind: string | undefined, hours = false): DraftState => {
+  const p = parseDraft(d.value, undefined, false, { kind: planKind, hours });
   return p.ok ? { ok: true } : { ok: false, code: p.code, at: p.at };
 };
 

@@ -10,7 +10,7 @@ import type { BoardRow, DayBoard, ScheduleTree } from "../api";
 import type { ATTENDANCE_MARK } from "../../../lib/labels";
 import { baseOf, ledgerParts } from "../domain/grid";
 import { pageState } from "../domain/month-state";
-import { dayPaneHead, monthText, type DayDockMode } from "../present";
+import { dayPaneHead, monthText, useDeclaredHours, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { DayBars } from "./day-bar";
 import { DayConsoleRail, DayGroupSections, DayLedgerStats, DayOpenPaneBody, DaySavePaneBody } from "./day-console-rail";
@@ -80,6 +80,7 @@ export function DayConsoleBody({
   onSetOpen,
 }: Props) {
   const ledger = ledgerParts(b.ledger);
+  const declaredHours = useDeclaredHours();
   const openCount = b.marks.blocking + b.marks.decision;
   const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
   return (
@@ -118,7 +119,7 @@ export function DayConsoleBody({
             ) : null}
             {b.groups.length > 0 ? (
               <div className="muted t-xs">
-                <strong>{t("attendanceRecords.grammar.label")}</strong> · <bdi id={grammarHintId}>{t("attendanceRecords.grammar.hint")}</bdi>
+                <strong>{t("attendanceRecords.grammar.label")}</strong> · <bdi id={grammarHintId}>{t("attendanceRecords.grammar.hint")}{declaredHours && <> · {t("attendanceRecords.grammar.hoursHint")}</>}</bdi>
               </div>
             ) : null}
             {!b.groups.length ? (

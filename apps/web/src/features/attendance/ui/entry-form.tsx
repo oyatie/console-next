@@ -12,7 +12,7 @@ import { TextArea } from "../../../ui/field/text-area";
 import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { correctEntry, previewEntries, voidEntry, type Entry } from "../api";
 import { parseDraft, recordedMinutes } from "../domain/grammar";
-import { dateText, entryText, refusalText } from "../present";
+import { dateText, entryText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { usePreview } from "./use-preview";
 import { EvidenceField } from "./evidence-field";
@@ -36,16 +36,17 @@ export function EntryForm({ mode, entry, employeeId, name, date, planKind, varia
 }) {
   useLiveHold(variant === "pane");
   const [confirmed, setConfirmed] = useState(false);
+  const declaredHours = useDeclaredHours();
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
-  const syntax = value.trim() ? parseDraft(value, undefined, false, { kind: planKind }) : null;
+  const syntax = value.trim() ? parseDraft(value, undefined, false, { kind: planKind, hours: declaredHours }) : null;
   const preview = usePreview(mode === "correct" && syntax?.ok ? [{ employee_id: employeeId, work_date: date, value: value.trim(), base_entry_id: entry.id, long_span_confirmed: confirmed || undefined }] : null, previewEntries);
   const cell = preview.data?.cells[0] ?? preview.stale?.cells[0];
-  const parsed = value.trim() ? parseDraft(value, cell?.long_span_minutes, confirmed, { kind: planKind }) : null;
-  const unconfirmed = cell?.long_span_minutes === undefined ? null : parseDraft(value, cell.long_span_minutes, false, { kind: planKind });
+  const parsed = value.trim() ? parseDraft(value, cell?.long_span_minutes, confirmed, { kind: planKind, hours: declaredHours }) : null;
+  const unconfirmed = cell?.long_span_minutes === undefined ? null : parseDraft(value, cell.long_span_minutes, false, { kind: planKind, hours: declaredHours });
   const needsConfirmation = unconfirmed && !unconfirmed.ok && unconfirmed.code === "span_too_long";
-  const before = entryText(entry.kind, entry.segments);
+  const before = entryText(entry.kind, entry.segments, entry.declared);
   const ev = evidenceOf(evidence);
   const lowers = parsed?.ok && entry.kind === "TIMES" && recordedMinutes(parsed.entry) < entry.segments.reduce((n, w) => n + w.end - w.start, 0);
   const run = useCommand({
@@ -77,7 +78,7 @@ export function EntryForm({ mode, entry, employeeId, name, date, planKind, varia
     <>
       <p>{t("attendanceRecords.correct.before", { value: before })}</p>
       {mode === "correct" && (
-        <Field label={t("attendanceRecords.correct.after")} required hint={t("attendanceRecords.grammar.hint")} error={parsed && !parsed.ok ? refusalText(parsed.code) : undefined}>
+        <Field label={t("attendanceRecords.correct.after")} required hint={declaredHours ? `${t("attendanceRecords.grammar.hint")} · ${t("attendanceRecords.grammar.hoursHint")}` : t("attendanceRecords.grammar.hint")} error={parsed && !parsed.ok ? refusalText(parsed.code) : undefined}>
           {(p) => <TextInput {...p} value={value} maxLength={40} onChange={(e) => { setValue(e.target.value); setConfirmed(false); }} />}
         </Field>
       )}

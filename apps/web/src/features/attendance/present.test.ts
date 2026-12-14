@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/ko/attendance-records";
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
-import { dateText, dayPaneHead, refusalText } from "./present";
+import { dateText, dayPaneHead, entryText, refusalText, toneCounts } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
@@ -15,6 +15,7 @@ test("every parser and cell refusal has its own copy in both locales", async () 
     activity_not_stored: true,
     schedule_change_needed: true, already_day_off: true, no_shift_to_copy: true,
     clock_out_only_not_stored: true, leave_not_stored: true,
+    clock_without_end: true, hours_over_day: true, night_exceeds_hours: true, declared_contradicts_plan: true,
   } satisfies Record<DraftCode, true>;
   const codes = new Set(Object.keys(parseCodes));
   for (const file of ["grammar.rs", "mod.rs"]) {
@@ -45,4 +46,16 @@ test("the person-day pane head names the mode and whose day it is", async () => 
   expect(dayPaneHead("view", "2026-10-06", person)).toEqual({ label: view, title: view, meta: "Person E-1" });
   expect(dayPaneHead("correct", "2026-10-06", person)).toEqual({ label: t("attendanceRecords.correct.title"), title: t("attendanceRecords.correct.title"), meta: `Person · ${dateText("2026-10-06")}` });
   expect(dayPaneHead("void", "2026-10-06")).toEqual({ label: t("attendanceRecords.void.title"), title: t("attendanceRecords.void.title"), meta: undefined });
+});
+
+test("a day recorded as hours names its hours, words and missing clock times, and a missing schedule only informs", async () => {
+  await loadCatalog("ko");
+  const declared = (hours: string) => t("attendanceRecords.entry.declared", { hours });
+  expect(entryText("DECLARED", [], { work: 480, overtime: 120, holiday: 0, night: 60 }))
+    .toBe(declared(`8h+2 ${t("attendanceRecords.entry.declaredNight", { hours: "1h" })}`));
+  expect(entryText("DECLARED", [], { work: 0, overtime: 0, holiday: 300, night: 0 }))
+    .toBe(declared(`5h ${t("attendanceRecords.entry.declaredHoliday")}`));
+  expect(entryText("SOMETHING_NEW", [])).toBe("SOMETHING_NEW");
+  expect(toneCounts(["NO_SCHEDULE", "UNAPPROVED_EXCESS"], true)).toEqual({ blocking: 0, decision: 1, info: 1 });
+  expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
 });

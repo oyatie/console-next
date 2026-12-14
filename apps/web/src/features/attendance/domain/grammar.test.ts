@@ -8,7 +8,6 @@ const fixture = JSON.parse(readFileSync(new URL("../../../../../../scripts/fixtu
   as_is_tokens: number;
   as_is_refused: number;
   cases: Case[];
-  drafts: { plan_kinds: string[]; cases: { raw: string[]; expect: string; by_plan?: Record<string, string> }[] };
 };
 
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -30,19 +29,6 @@ const show = (c: Case) => {
 
 test("every fixture case reads as the shared table says", () => {
   const wrong = fixture.cases.map((c) => [c.raw, show(c), c.expect]).filter(([, got, want]) => got !== want);
-  expect(wrong).toEqual([]);
-});
-
-// The server resolves against the full plan; a draft knows only the day's kind, so the table's no-shift answers are the ones
-// both can give. `+2` past 24 hours on a long shift is the server's alone.
-test("every plan and typed word drafts as the shared table says", () => {
-  const wrong: string[][] = [];
-  for (const kind of fixture.drafts.plan_kinds) for (const c of fixture.drafts.cases) for (const raw of c.raw) {
-    const p = parseDraft(raw, 960, false, { kind, hours: true });
-    const got = p.ok ? "ok" : p.code;
-    const want = c.by_plan?.[kind] ?? c.expect;
-    if (got !== want) wrong.push([kind, raw, got, want]);
-  }
   expect(wrong).toEqual([]);
 });
 

@@ -83,6 +83,7 @@ export type BoardRow = S["AttendanceBoardRow"];
 export type DayBoard = S["AttendanceDayBoard"];
 export type IssueGroup = NonNullable<DayBoard["issue_groups"]>[number];
 export type Entry = S["AttendanceEntry"];
+export type DeclaredHours = S["AttendanceDeclaredHours"];
 export type Mark = S["AttendanceMark"];
 export type GridRow = S["AttendanceGridRow"];
 export type CellInput = S["AttendanceCellInput"];

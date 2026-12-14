@@ -32,16 +32,28 @@ export function withoutBreaks(recorded: readonly Window[], breaks: readonly Wind
 /** Hours as the grid prints them: "8" for whole hours, else "7:39". */
 export const hours = (min: number) => (min % 60 === 0 ? String(min / 60) : duration(min));
 
+/** Minutes in the form the timesheet takes them back: "8h", "8h30m". */
+const typedHours = (min: number) => `${Math.floor(min / 60)}h${min % 60 ? `${min % 60}m` : ""}`;
+
+/** Hours recorded without clock times as the month cell shows them: "8h", "8h+2", "8h30m+1h30m". */
+export function declaredText(d: { work: number; overtime: number; holiday: number }): string {
+  const plain = typedHours(d.work + d.holiday);
+  if (!d.overtime) return plain;
+  return `${plain}+${d.overtime % 60 ? typedHours(d.overtime) : String(d.overtime / 60)}`;
+}
+
 /** The words a grid cell shows for a saved entry (the catalog renders the one-letter codes). */
 type CellShape =
   | { kind: "hours"; text: string }
   | { kind: "code"; code: "ABSENT" | "OUTSIDE_WORK" | "BUSINESS_TRIP" | "CLOCK_IN_ONLY" | "REST" }
   | { kind: "empty" };
 
-export function cellShape(c: { plan_kind: string; entry_kind?: string; recognised: number; segments?: readonly Window[] }): CellShape {
+export function cellShape(c: { plan_kind: string; entry_kind?: string; recognised: number; segments?: readonly Window[]; declared?: { work: number; overtime: number; holiday: number } }): CellShape {
   switch (c.entry_kind) {
     case "TIMES":
       return { kind: "hours", text: hours(c.recognised) };
+    case "DECLARED":
+      return c.declared ? { kind: "hours", text: declaredText(c.declared) } : { kind: "empty" };
     case "ABSENT":
     case "OUTSIDE_WORK":
     case "BUSINESS_TRIP":

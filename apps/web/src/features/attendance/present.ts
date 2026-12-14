@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
 import { ATTENDANCE_MARK } from "../../lib/labels";
+import { useReleaseToggle } from "../../lib/release-toggles";
 import { fmtDate, fmtDateTime, fmtMonth, fmtWeekday } from "@console/i18n/format";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, Entry, Mark, Pattern } from "./api";
+import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, DeclaredHours, Entry, Mark, Pattern } from "./api";
+import { declaredText } from "./domain/day";
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
-export function toneCounts(marks: readonly string[]) {
+export function toneCounts(marks: readonly string[], declared = false) {
   const n = { blocking: 0, decision: 0, info: 0 };
   for (const mark of marks) {
-    const tone = ATTENDANCE_MARK.tone?.[mark as Mark];
+    // Hours without clock times classify themselves: a missing schedule only informs on them.
+    const tone = declared && mark === "NO_SCHEDULE" ? "info" : ATTENDANCE_MARK.tone?.[mark as Mark];
     if (tone === "danger") n.blocking += 1;
     else if (tone === "warn") n.decision += 1;
     else if (tone === "info") n.info += 1;
@@ -66,12 +69,22 @@ export const refusalText = (code: string) => {
   return id ? t(id) : undefined;
 };
 
-/** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", or its kind (absent, outside work …). */
-export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[]): string {
+/** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
+export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours): string {
   if (kind === "TIMES") return segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
   if (kind === "CLOCK_IN_ONLY") return t("attendanceRecords.entry.inOnly", { time: clockText(segments[0]?.start ?? 0) });
-  return t(`attendanceRecords.entry.${kind}`);
+  if (kind === "DECLARED" && declared) {
+    const words = [declaredText(declared)];
+    if (declared.holiday) words.push(t("attendanceRecords.entry.declaredHoliday"));
+    if (declared.night) words.push(t("attendanceRecords.entry.declaredNight", { hours: declaredText({ work: declared.night, overtime: 0, holiday: 0 }) }));
+    return t("attendanceRecords.entry.declared", { hours: words.join(" ") });
+  }
+  const id = `attendanceRecords.entry.${kind}`;
+  return isMessageId(id) ? t(id) : kind;
 }
+
+/** Hours without clock times are taken (the `attendance-declared-hours` release toggle); reads always show them. */
+export const useDeclaredHours = () => useReleaseToggle("attendance-declared-hours");
 
 /** People as a count: "28 people". */
 export const peopleText = (n: number) => t("attendance.people", { count: n });

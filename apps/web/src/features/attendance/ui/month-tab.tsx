@@ -16,7 +16,7 @@ import { shiftMonth } from "../domain/month";
 import { cellKey, draftState, splitKey } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
 import { pageState } from "../domain/month-state";
-import { dayPaneHead, monthText, refusalText, type DayDockMode } from "../present";
+import { dayPaneHead, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { MonthConsoleView } from "./month-console-view";
 import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
@@ -65,6 +65,7 @@ export function MonthTab() {
   const monthState = useMemo(() => pageState(rows.map((r) => r.month_state)), [rows]);
   const store = useDrafts(`${shown}:${entityId ?? ""}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
   const online = useOnline();
+  const declaredHours = useDeclaredHours();
   const narrow = useNarrow();
   // Keep hook indices 0..5 stable for unit-test mocks.
   const [range, setRange] = useState<Range | null>(null);
@@ -80,11 +81,11 @@ export function MonthTab() {
 
   const drafts = Object.entries(store.drafts);
   const kindOf = usePlanKinds(rows, days);
-  const bad = drafts.filter(([k, d]) => !draftState(d, kindOf(k)).ok);
+  const bad = drafts.filter(([k, d]) => !draftState(d, kindOf(k), declaredHours).ok);
   const size = rectSize(rectIn(range, { rows: rows.map((r) => r.employee_id), cols: days }));
   const focusKey = range ? cellKey(range.focus.row, range.focus.col) : null;
   const focusDraft = focusKey ? store.drafts[focusKey] : undefined;
-  const focusState = focusDraft ? draftState(focusDraft, kindOf(focusKey!)) : null;
+  const focusState = focusDraft ? draftState(focusDraft, kindOf(focusKey!), declaredHours) : null;
   const fix = focusDraft && focusState && !focusState.ok ? suggestFix(focusDraft.value) : null;
   const openDayDock = (employeeId: string, date: string, own: boolean) => {
     setDayMode("view");

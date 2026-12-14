@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cellShape, hours, withoutBreaks, scheduledSpans } from "./day";
+import { cellShape, declaredText, hours, withoutBreaks, scheduledSpans } from "./day";
 
 test("recorded work outside the shift stays on the recognised bar", () => {
   const plan = scheduledSpans({ start: 480, end: 1020, breaks: [{ start: 720, end: 780 }] });
@@ -17,4 +17,14 @@ test("a grid cell prints whole hours, h:mm, a code, a rest day or nothing", () =
   expect(cellShape({ plan_kind: "WORK", entry_kind: "ABSENT", recognised: 0 })).toEqual({ kind: "code", code: "ABSENT" });
   expect(cellShape({ plan_kind: "WEEKLY_HOLIDAY", recognised: 0 })).toEqual({ kind: "code", code: "REST" });
   expect(cellShape({ plan_kind: "WORK", recognised: 0 })).toEqual({ kind: "empty" });
+});
+
+test("hours without clock times print as they can be typed back", () => {
+  const d = (work: number, overtime = 0, holiday = 0) => ({ work, overtime, holiday });
+  expect(declaredText(d(480))).toBe("8h");
+  expect(declaredText(d(480, 120))).toBe("8h+2");
+  expect(declaredText(d(510, 90))).toBe("8h30m+1h30m");
+  expect(declaredText(d(0, 60, 300))).toBe("5h+1");
+  expect(declaredText(d(0, 30))).toBe("0h+0h30m");
+  expect(cellShape({ plan_kind: "NO_SCHEDULE", entry_kind: "DECLARED", recognised: 600, declared: d(480, 120) })).toEqual({ kind: "hours", text: "8h+2" });
 });

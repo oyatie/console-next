@@ -90,9 +90,9 @@ export function PersonCard({ id, month }: { id: string; month?: string }) {
                     <>
                       {dateText(h.date)} ·{" "}
                       {h.entry.kind === "VOID" || h.entry.undone ? (
-                        <s>{entryText(h.entry.kind, h.entry.segments)}</s>
+                        <s>{entryText(h.entry.kind, h.entry.segments, h.entry.declared)}</s>
                       ) : (
-                        entryText(h.entry.kind, h.entry.segments)
+                        entryText(h.entry.kind, h.entry.segments, h.entry.declared)
                       )}{" "}
                       · <Chip>{t(`attendanceRecords.source.${h.entry.source}`)}</Chip>
                       {h.entry.reason && <> · {h.entry.reason}</>}
@@ -133,7 +133,7 @@ function DayLine({ day }: { day: Day }) {
       <DayBar day={day} />
       <bdi>
         {day.entry
-          ? t("attendanceRecords.card.pair", { recorded: entryText(day.entry.kind, day.entry.segments), recognised: duration(r.recognised) })
+          ? t("attendanceRecords.card.pair", { recorded: entryText(day.entry.kind, day.entry.segments, day.entry.declared), recognised: duration(r.recognised) })
           : t("attendanceRecords.day.none")}
       </bdi>
       <div>
