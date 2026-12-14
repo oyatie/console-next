@@ -21,7 +21,7 @@ import { WizardPattern } from "../../../ui/patterns/wizard";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import { ReasonField } from "../../../ui/reason/reason-field";
 import { Tabs } from "../../../ui/tabs/tabs";
-import { ACCESS_READS, accountsQuery, catalogQuery, createRole, grantsQuery, meQuery, roleQuery, roleVersionsQuery, updateRole, type AccessCatalog, type AccessGrant, type AccessRole } from "../api";
+import { ACCESS_READS, accountsQuery, catalogQuery, createRole, grantsQuery, meQuery, opsQuery, roleQuery, roleVersionsQuery, rolesQuery, updateRole, type AccessCatalog, type AccessGrant, type AccessRole } from "../api";
 import { fromLines, isEmpty, toLines, type Chosen } from "../domain/grid";
 import { accessRefusal, accountLabel, grantPerson } from "../present";
 import { AccessNavTabs } from "./access-head";
@@ -214,6 +214,11 @@ function Editor({
 export function RoleEditorPage({ roleId, copy, tab, onTab }: { roleId?: string; copy?: string; tab?: RoleEditorTab; onTab?: (next: RoleEditorTab) => void }) {
   const cat = useQuery(catalogQuery);
   const me = useQuery(meQuery);
+  // The pending frame and the editor each draw the access tabs: the page holds the tabs' reads across that swap, so
+  // the reads the first frame started are neither cancelled nor sent again.
+  useQuery(rolesQuery);
+  useQuery(grantsQuery());
+  useQuery(opsQuery);
   const source = roleId ?? copy;
   const role = useQuery({ ...roleQuery(source ?? ""), enabled: !!source });
   const title = roleId ? t("access.role.title.edit") : copy ? t("access.role.title.copy") : t("access.role.title.new");
