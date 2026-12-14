@@ -18882,13 +18882,14 @@ export interface components {
             code: string;
             day: components["schemas"]["AttendanceDaySpec"];
         };
-        /** @description What the server changed in a saved day. split_minutes moved into overtime because they ran past the day's limit; break_added_minutes is the break taken from the legal minimum because clock times on a day with no work schedule came with none. */
+        /** @description What the server changed or read differently in a saved day, one entry per kind. SPLIT is the minutes past the day's limit counted as overtime; BREAK_ADDED is the break taken from the legal minimum because clock times on a day with no work schedule came with none; REST_DAY_NOT_HOLIDAY is the minutes typed as holiday work on a rest day, kept as typed and counted as work, as a rest day is not a holiday (a contractual holiday is set in the work schedule). */
         AttendanceSaveAdjustment: {
             employee_id: components["schemas"]["Uuid"];
             /** Format: date */
             work_date: string;
-            split_minutes: number;
-            break_added_minutes: number;
+            /** @description Known kinds; a client must tolerate kinds it does not know. */
+            kind: string;
+            minutes: number;
         };
         AttendanceSaveInput: {
             cells: components["schemas"]["AttendanceCellInput"][];
