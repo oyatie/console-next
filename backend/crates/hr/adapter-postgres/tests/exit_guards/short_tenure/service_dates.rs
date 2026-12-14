@@ -136,6 +136,7 @@ async fn continuous_service_qualifies_after_a_recent_severance_reset(pool: PgPoo
         &context,
         Some(&input),
         Some(1),
+        None,
     )
     .unwrap_err();
     assert_eq!(error.code, "validation");

@@ -1,6 +1,7 @@
 //! Settlement maths, certification digest and wage-basis payloads (moved
 //! from `app/src/hr.rs`, R2-exits).
 
+use console_hr_domain::contract::{ContractTerms, OrdinaryDay, ordinary_day};
 use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_payroll_domain::{
@@ -25,41 +26,69 @@ pub type SettlementCalculation = (
     Vec<String>,
     // Ordinary-wage statutory basis (0093 review HIGH #2), all `None`
     // until the wage source arrives: monthly ordinary wage, derived ordinary
-    // daily wage, and the daily wage that actually governed severance.
+    // daily wage with the working day it came from, and the daily wage that
+    // actually governed severance.
     Option<i64>,
-    Option<i64>,
+    Option<OrdinaryDailyWage>,
     Option<i64>,
 );
 
-/// Monthly contractual working hours (statutory monthly standard hours) for a
-/// 40-hour-week worker.
-pub const MONTHLY_STANDARD_HOURS: i64 = 209;
+/// The 40-hour week (8 hours a day, 209 monthly standard hours) a contract with no recorded
+/// schedule is assumed to work. The package names it as an assumption, never as the contract.
+pub const STANDARD_WEEK: OrdinaryDay = OrdinaryDay {
+    daily_minutes: 480,
+    monthly_standard_hours: 209,
+};
 
-/// Daily contractual working hours.
-pub const DAILY_CONTRACTUAL_HOURS: i64 = 8;
+/// An ordinary daily wage and the working day it was derived from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrdinaryDailyWage {
+    pub won: i64,
+    /// `CONTRACT` or `STANDARD_WEEK_ASSUMED`.
+    pub basis: &'static str,
+    pub daily_minutes: i32,
+    pub monthly_standard_hours: i64,
+}
 
-/// Ordinary daily wage (1-day ordinary wage) from the monthly ordinary wage via
-/// the statutory reference-hours rule: ordinary hourly wage = monthly ordinary
-/// wage / 209h, ordinary daily wage = ordinary hourly wage × 8h.
-///
-/// STANDARD-WORKER ASSUMPTION (explicit, v1 scope): 209h/month and 8h/day are the
-/// 40-hour-week, 8-hour-day standard-worker convention (the official Minimum Wage
-/// Commission tables publish hourly, 8-hour daily, and "monthly (209h basis)"
-/// figures on exactly this basis). This derivation is valid ONLY for standard
-/// 40h-week / 8h-day workers; non-standard schedules (shorter contractual hours,
-/// shift patterns) need schedule-specific monthly standard hours and are OUT OF
-/// v1 SCOPE.
-///
-/// 0093 review HIGH #3 (money bug): multiply BEFORE dividing —
-/// `(monthly * 8) / 209`, not `(monthly / 209) * 8` — in checked i128 wide
-/// arithmetic. Flooring `monthly / 209` first understated the daily figure by up
-/// to 7 won/day, which under-paid severance whenever the ordinary floor governed.
-pub fn ordinary_daily_wage_won_from_monthly(
+impl OrdinaryDailyWage {
+    /// The record kept in the package's statutory basis.
+    #[must_use]
+    pub fn basis_json(&self) -> Value {
+        json!({
+            "basis": self.basis,
+            "daily_minutes": self.daily_minutes,
+            "monthly_standard_hours": self.monthly_standard_hours,
+        })
+    }
+}
+
+/// Ordinary daily wage: the ordinary hourly wage (monthly ordinary wage ÷ the contract's monthly
+/// standard hours) times the contract's daily hours, multiplied before dividing in i128 and floored
+/// to the won. Flooring the hourly wage first understated a 209-hour month by up to 7 won a day.
+/// A contract that records no schedule is taken to work the standard week, and the result says so.
+/// # Errors
+/// Refuses a partly recorded or unusable contract schedule, and an overflowing result.
+pub fn ordinary_daily_wage(
     monthly_ordinary_wage_won: i64,
-) -> Result<i64, HrError> {
-    let daily = i128::from(monthly_ordinary_wage_won) * i128::from(DAILY_CONTRACTUAL_HOURS)
-        / i128::from(MONTHLY_STANDARD_HOURS);
-    i64::try_from(daily).map_err(|_| HrError::validation("ordinary daily wage overflow"))
+    terms: Option<&ContractTerms>,
+) -> Result<OrdinaryDailyWage, HrError> {
+    let recorded = terms
+        .map(ordinary_day)
+        .transpose()
+        .map_err(HrError::from_kernel)?
+        .flatten();
+    let (basis, day) = match recorded {
+        Some(day) => ("CONTRACT", day),
+        None => ("STANDARD_WEEK_ASSUMED", STANDARD_WEEK),
+    };
+    let won = i128::from(monthly_ordinary_wage_won) * i128::from(day.daily_minutes)
+        / (60 * i128::from(day.monthly_standard_hours));
+    Ok(OrdinaryDailyWage {
+        won: i64::try_from(won).map_err(|_| HrError::validation("ordinary daily wage overflow"))?,
+        basis,
+        daily_minutes: day.daily_minutes,
+        monthly_standard_hours: day.monthly_standard_hours,
+    })
 }
 
 /// Deterministic SHA-256 that binds a settlement package's CERTIFIED state to
@@ -222,10 +251,12 @@ pub fn certification_artifact_json(validation: &ProfessionalValidation) -> Value
     })
 }
 
+/// `terms` is the contract in force on the exit date; only a payable severance reads it.
 pub fn build_settlement_calculation(
     context: &ExitCaseContext,
     input: Option<&ExitSettlementInput>,
     minimum_service_years: Option<i32>,
+    terms: Option<&ContractTerms>,
 ) -> Result<SettlementCalculation, HrError> {
     let mut missing = Vec::new();
     let (Some(hire_date_text), Some(service_start_text)) = (
@@ -318,11 +349,9 @@ pub fn build_settlement_calculation(
     };
     let period_start = parse_yyyy_mm_dd(&input.average_wage_period_start)?;
     let period_end = parse_yyyy_mm_dd(&input.average_wage_period_end)?;
-    // Ordinary daily wage (1-day ordinary wage) derived from the monthly ordinary
-    // wage via the reference-hours 209h/8h rule (see
-    // `ordinary_daily_wage_won_from_monthly`). This derivation policy lives in
-    // the app layer, not the payroll kernel (which only enforces the
-    // max(average, ordinary) floor). Fail loud rather than default so the
+    // The ordinary daily wage comes from the contract's own working day (see
+    // `ordinary_daily_wage`); the payroll kernel only enforces the
+    // max(average, ordinary) floor. Fail loud rather than default so the
     // depressed-window population is never under-calculated by silently
     // skipping the floor.
     if input.monthly_ordinary_wage_won <= 0 {
@@ -330,8 +359,7 @@ pub fn build_settlement_calculation(
             "monthly ordinary wage (월 통상임금) is required and must be positive for the 통상임금 floor",
         ));
     }
-    let ordinary_daily_wage_won =
-        ordinary_daily_wage_won_from_monthly(input.monthly_ordinary_wage_won)?;
+    let ordinary = ordinary_daily_wage(input.monthly_ordinary_wage_won, terms)?;
     let draft = build_severance_pay_draft(
         SeverancePayInput {
             hire_date,
@@ -341,7 +369,7 @@ pub fn build_settlement_calculation(
             average_wage_period_end: period_end,
             average_wage_calendar_days: input.average_wage_calendar_days,
             average_wage_total_won: input.average_wage_total_won,
-            ordinary_daily_wage_won,
+            ordinary_daily_wage_won: ordinary.won,
         },
         years,
     )
@@ -365,7 +393,7 @@ pub fn build_settlement_calculation(
         // Ordinary-wage basis (0093 review HIGH #2): monthly input, derived daily, and
         // the daily wage that actually governed = max(average, ordinary).
         Some(input.monthly_ordinary_wage_won),
-        Some(draft.ordinary_daily_wage_won),
+        Some(ordinary),
         Some(draft.statutory_daily_wage_milliwon),
     ))
 }

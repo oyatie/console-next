@@ -65,6 +65,21 @@ pub struct MonthlyStandardHours {
     pub denominator: i64,
 }
 
+impl MonthlyStandardHours {
+    /// Payroll states monthly standard hours in whole hours, rounded half up (208.57… is 209).
+    #[must_use]
+    pub const fn whole_hours(self) -> i64 {
+        (self.numerator + self.denominator / 2) / self.denominator
+    }
+}
+
+/// The contractual working day an ordinary daily wage is derived from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrdinaryDay {
+    pub daily_minutes: i32,
+    pub monthly_standard_hours: i64,
+}
+
 /// 근로기준법 시행령 §6②3·4: (weekly scheduled + paid minutes) × 365 / (7 × 12 × 60).
 /// https://www.law.go.kr/LSW/lsLinkCommonInfo.do?lsJoLnkSeq=1031431415
 /// Missing schedule facts never imply full-time hours or a paid holiday.
@@ -76,6 +91,37 @@ pub fn monthly_standard_hours(terms: &ContractTerms) -> Option<MonthlyStandardHo
         numerator: (i64::from(terms.weekly_minutes?) + i64::from(terms.weekly_paid_minutes?)) * 365,
         denominator: 7 * 12 * 60,
     })
+}
+
+/// The recorded working day, or `None` when the contract records no schedule at all.
+/// # Errors
+/// Refuses a schedule recorded only in part, or one too short to make an hour a month: each
+/// would derive a daily wage from facts the contract does not state.
+pub fn ordinary_day(terms: &ContractTerms) -> Result<Option<OrdinaryDay>, KernelError> {
+    if terms.daily_minutes.is_none()
+        && terms.scheduled_days_per_week.is_none()
+        && terms.weekly_paid_minutes.is_none()
+    {
+        return Ok(None);
+    }
+    let (Some(daily_minutes), Some(hours)) = (terms.daily_minutes, monthly_standard_hours(terms))
+    else {
+        return Err(KernelError::conflict(
+            "the contract records its working schedule only in part: daily minutes, scheduled days per week, weekly paid minutes and weekly minutes are all required",
+        )
+        .with_code("contract_schedule_incomplete"));
+    };
+    let monthly_standard_hours = hours.whole_hours();
+    if monthly_standard_hours < 1 {
+        return Err(KernelError::validation(
+            "the contract schedule makes less than an hour a month",
+        )
+        .with_code("contract_schedule_invalid"));
+    }
+    Ok(Some(OrdinaryDay {
+        daily_minutes,
+        monthly_standard_hours,
+    }))
 }
 
 #[cfg(test)]

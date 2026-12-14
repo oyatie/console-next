@@ -44,6 +44,10 @@ properties:
   statutory_daily_wage_milliwon:
     type: integer
     format: int64
+  daily_wage_basis:
+    type: string
+    x-extensible-enum: [CONTRACT, STANDARD_WEEK_ASSUMED]
+    description: How ordinary_daily_wage_won was derived. CONTRACT uses the daily minutes and monthly standard hours the contract records; STANDARD_WEEK_ASSUMED assumes 8 hours a day and 209 monthly standard hours because the contract records no schedule. Absent when there is no ordinary daily wage, and when figures are withheld.
   missing_source_fields:
     type: array
     items:

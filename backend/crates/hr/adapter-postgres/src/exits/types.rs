@@ -219,7 +219,7 @@ pub struct EmployeeExitSettlementPackageResponse {
     pub severance_pay_won: Option<i64>,
     /// Ordinary-wage statutory basis (0093 review HIGH #2): the monthly
     /// ordinary wage a reviewer signs, the ordinary daily wage derived from it
-    /// via the 209h/8h rule, and the daily wage that actually governed
+    /// with the contract's working day, and the daily wage that actually governed
     /// severance = max(average, ordinary). Persisted, digest-covered, and
     /// exposed so the money trail is auditable.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -228,6 +228,10 @@ pub struct EmployeeExitSettlementPackageResponse {
     pub ordinary_daily_wage_won: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub statutory_daily_wage_milliwon: Option<i64>,
+    /// Whether the ordinary daily wage used the contract's recorded schedule (`CONTRACT`) or
+    /// assumed the standard 40-hour week (`STANDARD_WEEK_ASSUMED`); absent when there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub daily_wage_basis: Option<String>,
     pub missing_source_fields: Vec<String>,
     pub statutory_basis: Value,
     /// The generated MOEL/NHIS insurance-loss document. Also carries a
@@ -268,6 +272,7 @@ impl EmployeeExitSettlementPackageResponse {
         self.monthly_ordinary_wage_won = None;
         self.ordinary_daily_wage_won = None;
         self.statutory_daily_wage_milliwon = None;
+        self.daily_wage_basis = None;
         self.statutory_basis = json!({});
         let marker = json!({ "certification_status": &self.certification_status });
         self.insurance_loss_payload = marker.clone();

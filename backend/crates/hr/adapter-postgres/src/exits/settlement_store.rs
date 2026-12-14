@@ -1,5 +1,6 @@
 //! The settlement package upsert (moved from `app/src/hr.rs`, R2-exits).
 
+use console_hr_application::contract::employee_terms_on;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_payroll_domain::severance_window::completes_service_years;
@@ -9,6 +10,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HrError;
+use crate::contract::ContractRows;
 use crate::exits::payloads::{build_insurance_loss_payload, exit_statutory_basis};
 use crate::exits::settlement::{build_settlement_calculation, with_ordinary_wage_basis};
 use crate::exits::store::load_exit_case_context;
@@ -47,6 +49,14 @@ pub async fn upsert_exit_settlement_package(
         }
         _ => false,
     };
+    // Only wage sources make a daily wage to derive from the contract in force on the exit date.
+    let terms = if settlement_input.is_some() {
+        employee_terms_on(&ContractRows, tx, org_uuid, context.employee_id, exit)
+            .await?
+            .map(|row| row.terms)
+    } else {
+        None
+    };
     let (
         package_status,
         service_days,
@@ -58,10 +68,14 @@ pub async fn upsert_exit_settlement_package(
         severance_pay_won,
         missing_source_fields,
         monthly_ordinary_wage_won,
-        ordinary_daily_wage_won,
+        ordinary_daily_wage,
         statutory_daily_wage_milliwon,
-    ) = build_settlement_calculation(&context, settlement_input.as_ref(), years)?;
+    ) = build_settlement_calculation(&context, settlement_input.as_ref(), years, terms.as_ref())?;
+    let ordinary_daily_wage_won = ordinary_daily_wage.map(|ordinary| ordinary.won);
     let mut statutory_basis = exit_statutory_basis();
+    if let Some(ordinary) = ordinary_daily_wage {
+        statutory_basis["ordinary_daily_wage"] = ordinary.basis_json();
+    }
     statutory_basis["calculation_references"] = json!({"rules": [{
         "code": rule.code, "effective_from": rule.effective_from,
         "citation": {"instrument_ko": rule.instrument, "article_ko": rule.article},

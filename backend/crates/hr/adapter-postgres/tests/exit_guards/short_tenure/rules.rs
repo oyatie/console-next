@@ -27,6 +27,7 @@ async fn missing_service_rule_refuses_even_with_full_wages_without_writes(pool: 
         &context,
         Some(&input),
         Some(1),
+        None,
     )
     .unwrap();
     assert_eq!(payable.0, "READY_FOR_APPROVAL");
@@ -34,6 +35,7 @@ async fn missing_service_rule_refuses_even_with_full_wages_without_writes(pool: 
     let calculation = console_hr_adapter_postgres::exits::settlement::build_settlement_calculation(
         &context,
         Some(&input),
+        None,
         None,
     )
     .unwrap();

@@ -152,12 +152,9 @@ fn hours_are_exact_without_defaults_and_allow_explicit_zero_paid_time() {
             denominator: 5040
         }
     );
-    // 208.571428… hours; the whole-hour payroll convention is 209, applied by the consumer.
+    // 208.571428… hours; payroll rounds half up to whole hours.
     assert_eq!(ratio.numerator * 100 / ratio.denominator, 20_857);
-    assert_eq!(
-        (ratio.numerator + ratio.denominator / 2) / ratio.denominator,
-        209
-    );
+    assert_eq!(ratio.whole_hours(), 209);
     for missing in 0..4 {
         let mut absent = terms.clone();
         match missing {
@@ -206,5 +203,59 @@ fn invalid_schedule_and_effective_date_have_stable_reason_codes() {
     assert_eq!(
         validate_terms(&invalid).unwrap_err().code,
         Some("contract_terms_effective_date_invalid")
+    );
+}
+
+#[test]
+fn ordinary_day_reads_the_recorded_schedule_and_refuses_a_partial_one() {
+    let day = |weekly, daily, days, paid| {
+        let mut terms = row(1, None, None).terms;
+        terms.weekly_minutes = weekly;
+        terms.daily_minutes = daily;
+        terms.scheduled_days_per_week = days;
+        terms.weekly_paid_minutes = paid;
+        ordinary_day(&terms)
+    };
+    let full_time = OrdinaryDay {
+        daily_minutes: 480,
+        monthly_standard_hours: 209,
+    };
+    assert_eq!(
+        day(Some(2400), Some(480), Some(5), Some(480)).unwrap(),
+        Some(full_time)
+    );
+    // Four 8-hour days and an 8-hour paid weekly holiday: 2400 × 365 / 5040 = 173.8, so 174 hours.
+    assert_eq!(
+        day(Some(1920), Some(480), Some(4), Some(480))
+            .unwrap()
+            .unwrap()
+            .monthly_standard_hours,
+        174
+    );
+    // Five 6-hour days with a 6-hour paid weekly holiday: 2160 × 365 / 5040 = 156.4, so 156 hours.
+    assert_eq!(
+        day(Some(1800), Some(360), Some(5), Some(360)).unwrap(),
+        Some(OrdinaryDay {
+            daily_minutes: 360,
+            monthly_standard_hours: 156
+        })
+    );
+    // No recorded schedule is not a schedule: the caller decides what to assume and says so.
+    assert_eq!(day(Some(2400), None, None, None).unwrap(), None);
+    for partial in [
+        day(Some(2400), Some(480), None, None),
+        day(Some(2400), None, Some(5), Some(480)),
+        day(Some(2400), Some(480), Some(5), None),
+        day(None, Some(480), Some(5), Some(480)),
+    ] {
+        assert_eq!(
+            partial.unwrap_err().code,
+            Some("contract_schedule_incomplete")
+        );
+    }
+    // Under half an hour a month rounds to no hours, which cannot divide a monthly wage.
+    assert_eq!(
+        day(Some(1), Some(1), Some(1), Some(0)).unwrap_err().code,
+        Some("contract_schedule_invalid")
     );
 }

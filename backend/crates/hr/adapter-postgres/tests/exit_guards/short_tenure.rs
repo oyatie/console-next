@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+#[path = "short_tenure/ordinary_day.rs"]
+mod ordinary_day;
 #[path = "short_tenure/rules.rs"]
 mod rules;
 #[path = "short_tenure/service_dates.rs"]
