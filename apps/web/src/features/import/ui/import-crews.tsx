@@ -5,6 +5,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { assignCrews, crewsQuery } from "../api";
 import type { ImportCrews as Crews } from "../domain/contract";
 
@@ -44,9 +45,11 @@ export function ImportCrews({ runId }: { runId: string }) {
         </ul>
       )}
       {!shown.applied && (
-        <Button variant="primary" disabled={joining === 0 || assign.isPending} onClick={() => assign.mutate(undefined)}>
-          {t("importReview.crews.assign", { count: joining })}
-        </Button>
+        <Toolbar>
+          <Button variant="primary" disabled={joining === 0 || assign.isPending} onClick={() => assign.mutate(undefined)}>
+            {t("importReview.crews.assign", { count: joining })}
+          </Button>
+        </Toolbar>
       )}
       <CommandError error={assign.error} />
     </Card>
