@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
 import { useLiveHold } from "../../../lib/live/hold";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -15,6 +18,7 @@ import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { correctEntry, previewEntries, saveEntries, type DayWithPlannedVsActual, type Entry } from "../api";
 import { draftOf, hoursBody, unreadable } from "../domain/buckets";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
+import { duration } from "../domain/minutes";
 import { adjustedText, dateText, entryText, refusalText } from "../present";
 import { EvidenceField } from "./evidence-field";
 import { HoursEditor } from "./hours-editor";
@@ -44,7 +48,12 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const cellInput = hours ? { employee_id: employeeId, work_date: date, value: "", hours, base_entry_id: entry?.id } : null;
   const preview = usePreview(cellInput ? [cellInput] : null, previewEntries);
   const cell = preview.data?.cells[0] ?? preview.stale?.cells[0];
-  const classified = (cell?.after as DayWithPlannedVsActual | undefined)?.planned_vs_actual?.buckets;
+  const after = cell?.after as DayWithPlannedVsActual | undefined;
+  const classified = after?.planned_vs_actual?.buckets;
+  // The server approves an approver's typed overtime as saved (as DeclaredOvertimeApproval would): say so before the commit.
+  const access = useQuery(myAccessQuery);
+  const approves = access.data !== undefined && accessRefusal(access.data, { domain: "attendance", level: "approve" }) === null;
+  const open = approves ? (after?.recognition.excess_open ?? 0) : 0;
   const ev = evidenceOf(evidence);
   const run = useCommand({
     run: (_: void, key: string) =>
@@ -66,7 +75,10 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const action = { kind: "attendanceHours", mode: correcting ? "correct" : "record" } as const;
   const label = commitLabel(action);
   const notice = <CommandError error={preview.error ?? run.error} own={refusalText} />;
-  const consequence = t("attendance.hours.consequence");
+  const consequence = <>
+    <div>{t("attendance.hours.consequence")}</div>
+    {open > 0 && <div>{t("attendance.hours.approves", { open: duration(open) })}</div>}
+  </>;
   const actions = (
     <>
       <Button onClick={onClose}>{t("composer.dismiss")}</Button>

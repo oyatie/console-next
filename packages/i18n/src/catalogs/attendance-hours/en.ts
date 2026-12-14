@@ -27,6 +27,7 @@ export const enAttendanceHours = {
   "attendance.hours.noun": "hours",
   "attendance.hours.before": "Now",
   "attendance.hours.consequence": "Recorded as hours without clock times; the work schedule classifies them and the history keeps every change",
+  "attendance.hours.approves": "Saving also approves the {open} of overtime still open, in your name",
   "attendance.hours.done": "Recorded {name}'s hours for {date}",
   "attendance.hours.adjusted.split": "{date}: {minutes} past the day's limit counted as overtime",
   "attendance.hours.adjusted.break": "{date}: a {minutes} break added, as the day has no schedule and none was entered",

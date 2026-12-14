@@ -29,6 +29,7 @@ export const koAttendanceHours: Record<keyof typeof enAttendanceHours, string> =
   "attendance.hours.noun": "근무 시간",
   "attendance.hours.before": "현재",
   "attendance.hours.consequence": "시각 없이 시간으로 기록합니다. 근무 일정이 분류하고, 모든 변경은 이력에 남습니다",
+  "attendance.hours.approves": "저장하면 승인되지 않은 연장 {open}도 본인 이름으로 승인합니다",
   "attendance.hours.done": "{name}님의 {date} 시간을 기록했습니다",
   "attendance.hours.adjusted.split": "{date}: 하루 한도를 넘은 {minutes}을 연장으로 계산했습니다",
   "attendance.hours.adjusted.break": "{date}: 일정이 없고 휴게를 입력하지 않아 휴게 {minutes}을 넣었습니다",
