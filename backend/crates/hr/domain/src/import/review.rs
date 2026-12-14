@@ -286,21 +286,6 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
-        // Never blocking: a date whose century the plan read is shown before apply, to change in place.
-        if plan.outcome == "insert" {
-            for field in &plan.century_read {
-                b.row(
-                    plan,
-                    "two_digit_year_read",
-                    false,
-                    Some(field),
-                    resolution("cells", &plan.source_key, Vec::new()),
-                );
-                if let Some(last) = b.items.last_mut() {
-                    last.expected_format = Some("YYYY-MM-DD");
-                }
-            }
-        }
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan
             .new_person

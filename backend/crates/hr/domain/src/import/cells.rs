@@ -71,59 +71,6 @@ pub fn parse_import_date_checked(raw: &str) -> Result<Date, DateParseError> {
     }
 }
 
-/// How far ahead of today an employment date written with a two-digit year still
-/// reads as this century: a pending hire starting soon.
-const TWO_DIGIT_YEAR_AHEAD_DAYS: i64 = 31;
-/// How far back the last century reaches for an employment date; an older read
-/// is a question, never a guess.
-const TWO_DIGIT_YEAR_BACK_YEARS: i32 = 80;
-
-/// An employment date (hire, exit) as [`parse_import_date_checked`] reads it,
-/// except that `YY.MM.DD`, `YY-MM-DD` and `YY/MM/DD` read in the nearest past
-/// century: the latest year ending in `YY` that puts the day no more than a
-/// month after `today`, if that is no more than 80 years back. The `bool` is
-/// whether the century was read rather than written, for the review to show.
-///
-/// # Errors
-/// As [`parse_import_date_checked`]; [`DateParseError::TwoDigitYear`] when no
-/// century fits, and for the compact `YYMMDD` and Korean-marker spellings.
-pub fn parse_employment_date(raw: &str, today: Date) -> Result<(Date, bool), DateParseError> {
-    match parse_import_date_checked(raw) {
-        Err(DateParseError::TwoDigitYear) => {}
-        written => return written.map(|date| (date, false)),
-    }
-    let text = half_width(raw.trim());
-    let parts: Vec<&str> = text
-        .split(['-', '.', '/'])
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .collect();
-    // Any other spelling of a two-digit year (`YYMMDD`, a time part) stays a question.
-    let [yy, m, d] = parts.as_slice() else {
-        return Err(DateParseError::TwoDigitYear);
-    };
-    let Some(yy) = (yy.len() == 2 && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit())))
-        .then(|| yy.parse::<i32>().ok())
-        .flatten()
-    else {
-        return Err(DateParseError::TwoDigitYear);
-    };
-    let latest = today.saturating_add(Duration::days(TWO_DIGIT_YEAR_AHEAD_DAYS));
-    let newest = latest.year() - (latest.year() - yy).rem_euclid(100);
-    let days: Vec<Date> = [newest, newest - 100]
-        .iter()
-        .filter_map(|year| ymd(&year.to_string(), m, d))
-        .collect();
-    if days.is_empty() {
-        return Err(DateParseError::InvalidFormat);
-    }
-    days.into_iter()
-        .find(|day| *day <= latest)
-        .filter(|day| day.year() >= today.year() - TWO_DIGIT_YEAR_BACK_YEARS)
-        .map(|day| (day, true))
-        .ok_or(DateParseError::TwoDigitYear)
-}
-
 /// A date cell as Korean HR workbooks write it. `None` for anything invalid (including a
 /// two-digit year); never a guess.
 #[must_use]

@@ -31,7 +31,6 @@ fn plan(
         candidates: Vec::new(),
         exclusion_code: None,
         matched_by: None,
-        century_read: Vec::new(),
     }
 }
 

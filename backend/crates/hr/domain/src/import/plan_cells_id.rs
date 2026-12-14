@@ -10,7 +10,7 @@ use crate::profile::identity::{
     parse_id_type_import, validate_id_pair, validate_id_type_for_status,
 };
 
-use super::cells::{DateParseError, parse_employment_date, parse_import_date_checked};
+use super::cells::{DateParseError, parse_import_date_checked};
 use super::normalize::employee_number;
 use super::plan::{Decisions, ImportRow, PlanFacts};
 use super::sex::sex_of_text;
@@ -20,24 +20,10 @@ pub(super) fn parse_plan_date(
     raw: &str,
     field: &'static str,
 ) -> Result<Date, (&'static str, &'static str)> {
-    parse_import_date_checked(raw).map_err(|e| date_refusal(e, field))
-}
-
-/// A hire or exit date of the file, a two-digit year read in the nearest past
-/// century (`true`: the review shows the date read). Every other date stays
-/// [`parse_plan_date`].
-pub(super) fn parse_employment_plan_date(
-    raw: &str,
-    field: &'static str,
-    today: Date,
-) -> Result<(Date, bool), (&'static str, &'static str)> {
-    parse_employment_date(raw, today).map_err(|e| date_refusal(e, field))
-}
-
-fn date_refusal(e: DateParseError, field: &'static str) -> (&'static str, &'static str) {
-    match e {
-        DateParseError::TwoDigitYear => ("two_digit_year", field),
-        DateParseError::InvalidFormat => ("invalid_date", field),
+    match parse_import_date_checked(raw) {
+        Ok(date) => Ok(date),
+        Err(DateParseError::TwoDigitYear) => Err(("two_digit_year", field)),
+        Err(DateParseError::InvalidFormat) => Err(("invalid_date", field)),
     }
 }
 
@@ -182,15 +168,15 @@ pub(super) fn is_pre_hire_not_issued_candidate(
         return false;
     }
     let hire = match row.hire_date.as_deref() {
-        Some(raw) => match parse_employment_plan_date(raw, "hire_date", facts.today) {
-            Ok((date, _)) => Some(date),
+        Some(raw) => match parse_plan_date(raw, "hire_date") {
+            Ok(date) => Some(date),
             Err(_) => return false,
         },
         None => None,
     };
     let exit = match row.exit_date.as_deref() {
-        Some(raw) => match parse_employment_plan_date(raw, "exit_date", facts.today) {
-            Ok((date, _)) => Some(date),
+        Some(raw) => match parse_plan_date(raw, "exit_date") {
+            Ok(date) => Some(date),
             Err(_) => return false,
         },
         None => None,
