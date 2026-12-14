@@ -198,3 +198,17 @@ test("figures whose contract or wage figures changed after they were computed ar
   expect(held).not.toContain("server words");
 });
 
+
+test("figures computed before their inputs were kept are held for a recalculation without saying anything changed", () => {
+  const p = pkg();
+  p.statutory_basis = { severance_eligibility: { outcome: "ELIGIBLE" } }; p.severance_pay_won = 4_567_890;
+  Object.assign(p, { average_wage_period_start: "2026-07-21", average_wage_period_end: "2026-10-20", average_wage_calendar_days: 92, average_wage_total_won: 9_000_000, monthly_ordinary_wage_won: 3_000_000 });
+  submitted.error = new ApiError(409, "settlement_inputs_unverified", "server words");
+  const held = form(p);
+  expect(held).toContain(t("common.failed.code.settlement_inputs_unverified"));
+  expect(held).toContain(t("exit.settlement.why.unverified"));
+  expect(held).not.toContain(t("common.failed.code.settlement_inputs_changed"));
+  expect(held).not.toContain(t("exit.settlement.why.changed"));
+  expect(held).toContain('aria-disabled="true"');
+  expect(held).not.toContain("4,567,890");
+});

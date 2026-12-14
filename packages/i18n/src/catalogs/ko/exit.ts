@@ -202,6 +202,7 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.settlement.missing": "이 값이 있어야 계산합니다",
   "exit.settlement.why.notComputed": "초안을 저장해 계산한 뒤 상신할 수 있습니다",
   "exit.settlement.why.changed": "입력이 바뀌었습니다 · 다시 저장해 계산하십시오",
+  "exit.settlement.why.unverified": "입력값 확인 전에 계산된 금액입니다 · 다시 저장해 계산하십시오",
   "exit.settlement.why.scheduled": "{date} 퇴직 뒤에 상신할 수 있습니다",
   "exit.settlement.why.failed": "퇴직 처리가 실패했습니다 · 퇴직 건을 반려하고 다시 보고하십시오",
   "exit.settlement.drafted": "{name}의 퇴직 정산 결재 초안을 저장했습니다",

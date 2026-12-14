@@ -4,6 +4,7 @@ export const enCommon = {
   "common.failed.code.contract_schedule_incomplete": "The contract records only part of its working day. Record its daily hours, working days a week and paid hours off together, then try again.",
   "common.failed.code.contract_terms_ambiguous": "More than one contract covers the exit date. Correct the contract history, then calculate again.",
   "common.failed.code.settlement_inputs_changed": "The contract or the wage figures changed after this settlement was calculated. Calculate it again, then submit.",
+  "common.failed.code.settlement_inputs_unverified": "This settlement was calculated before its inputs could be checked. Calculate it again.",
   "common.failed.code.contract_terms_date_lost": "A replacement contract in the history moves its effective date earlier than the contract it replaces. Correct the contract history, then calculate again.",
   "common.failed.code.contract_schedule_invalid": "The contract's working day does not fit its week, or its paid hours off are more than its weekly hours. Correct its daily hours, working days a week and paid hours off, then try again.",
   "common.failed.code.membership_changed": "The pay group changed. Select the employee again to confirm the new assignment.",

@@ -86,14 +86,16 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     run: () => draftExitApproval(c.id, { submit: true }),
     onSuccess: () => onDone(t("exit.settlement.submitted", { name }), c.id),
   });
-  // Submit refused because the contract or wage figures changed after these figures were computed: they are not
-  // shown as current, and saving computes them again.
-  const outdated = problemOf(submit.error)?.code === "settlement_inputs_changed";
+  // Submit refused because these figures' inputs changed, or were not kept, after they were computed: they are
+  // not shown as current, and saving computes them again.
+  const refusal = problemOf(submit.error)?.code;
+  const unverified = refusal === "settlement_inputs_unverified";
+  const outdated = unverified || refusal === "settlement_inputs_changed";
   const same = !outdated && (Boolean(ineligible) || KEYS.every((k) => f[k] === stored[k]));
   const computed = p && (ineligible || ((outcome === undefined || outcome === "ELIGIBLE") && p.severance_pay_won != null)) && p.missing_source_fields.length === 0;
   const why =
     !computed ? t("exit.settlement.why.notComputed")
-    : !same ? t("exit.settlement.why.changed")
+    : !same ? t(unverified ? "exit.settlement.why.unverified" : "exit.settlement.why.changed")
     : c.exit_event_state === "SCHEDULED" ? t("exit.settlement.why.scheduled", { date: fmtDate(retirementDate(c.effective_exit_date)) })
     : c.exit_event_state === "APPLY_FAILED" ? t("exit.settlement.why.failed")
     : null;

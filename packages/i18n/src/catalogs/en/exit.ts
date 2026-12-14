@@ -208,6 +208,7 @@ export const enExit = {
   "exit.settlement.missing": "Needed for the calculation",
   "exit.settlement.why.notComputed": "Save the draft to compute it before submitting",
   "exit.settlement.why.changed": "Inputs changed; save to recompute",
+  "exit.settlement.why.unverified": "Calculated before its inputs could be checked; save to recompute",
   "exit.settlement.why.scheduled": "Can be submitted after the exit on {date}",
   "exit.settlement.why.failed": "The exit failed to apply; reject this case and report it again",
   "exit.rejected": "Rejected {name}’s exit",
