@@ -145,9 +145,12 @@ pub struct BoardGroup {
     /// Issue rows first; clean rows only when the group is opened.
     pub rows: Vec<BoardRow>,
     pub hidden: i64,
+    /// People on a leave of absence with nothing recorded: left out of the head count and of every part.
+    pub on_leave: i64,
 }
 
-/// The day's partition (G8): every person in scope lands in exactly one.
+/// The day's partition (G8): every person in scope lands in exactly one part, except a person on a leave of
+/// absence with nothing recorded, who is not an attendance subject that day and is counted in `on_leave` alone.
 #[derive(Debug, Clone, Copy, Serialize, Default)]
 pub struct Ledger {
     pub people: i64,
@@ -161,6 +164,7 @@ pub struct Ledger {
     pub late_or_early: i64,
     pub normal: i64,
     pub pending: i64,
+    pub on_leave: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]

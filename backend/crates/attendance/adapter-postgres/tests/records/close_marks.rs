@@ -155,8 +155,8 @@ async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_boa
         .save_entries(&w.hr(), &key(), save(open))
         .await
         .unwrap();
-    // The day board counts the person off work as a day off, not as a missing record.
-    for day in [leave, away] {
+    // On the day board a day of annual leave is a day off, and a person on a leave of absence is not counted at all.
+    for (day, rest, on_leave) in [(leave, 1, 0), (away, 0, 1)] {
         let board = w
             .store
             .day_board(
@@ -169,9 +169,30 @@ async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_boa
             .await
             .unwrap();
         assert_eq!(
-            (board.ledger.rest, board.ledger.no_record),
-            (1, 0),
+            (
+                board.ledger.rest,
+                board.ledger.no_record,
+                board.ledger.on_leave
+            ),
+            (rest, 0, on_leave),
             "the day board on {day}"
+        );
+        assert_eq!(
+            board.ledger.people,
+            w.people.len() as i64 - on_leave,
+            "the head count on {day}"
+        );
+        let groups = |f: fn(&console_attendance_application::records_read::BoardGroup) -> i64| {
+            board.groups.iter().map(f).sum::<i64>()
+        };
+        assert_eq!(
+            (
+                groups(|g| g.people),
+                groups(|g| g.normal),
+                groups(|g| g.on_leave)
+            ),
+            (board.ledger.people, board.ledger.people - rest, on_leave),
+            "the groups on {day}"
         );
     }
     let close = CloseMonth {
