@@ -85,7 +85,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.crews.reason.crew_unplaced": "오늘 배치된 사업장이 없음",
   "importReview.crews.assign": "{count, number}명 오늘부터 근무조 배정",
   "importReview.crews.done": "{count, number}명을 근무조에 배정했습니다.",
-  "importReview.crews.noGrant": "파일에 근무조가 있지만 근무조를 배정할 권한이 없어 배정하지 않았습니다. 근태를 관리하는 사람이 이 가져오기 결과에서 배정할 수 있습니다.",
+  "importReview.crews.noGrant": "파일에 근무조가 있지만 이 사업장들의 근무조를 배정할 권한이 없어 배정하지 않았습니다.",
   "importReview.checkAgain": "다시 확인",
   "importReview.setup.workplace": "사업장 추가",
   "importReview.newUnits.title": "추가할 부서 {count, number}개",
