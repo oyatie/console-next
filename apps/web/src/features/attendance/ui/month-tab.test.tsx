@@ -37,12 +37,10 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(),
   // The head's phase line reads the access answer the page waits for; the other reads (the user's own among them) stay pending.
   useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me"
-    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [] } }
-    : queryPath(q) === "/api/v1/me/authz"
-      ? { isPending: false, isError: false, error: null, data: { capabilities: [{ feature: "attendance_exception_manage", permission: "allow", org_wide: state.orgWide, scoped: true }] } }
-      : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
-        ? { isPending: false, error: null, data: state.tree }
-        : { isPending: true, error: null, data: undefined },
+    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [{ domain: "attendance", level: "edit", enforcement: "ENFORCED", grant_id: "g-attendance", scope: { kind: state.orgWide ? "TENANT" : "WORKPLACE" } }] } }
+    : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
+      ? { isPending: false, error: null, data: state.tree }
+      : { isPending: true, error: null, data: undefined },
   useInfiniteQuery: () => ({
   isPending: state.load === "loading", isSuccess: state.load === "ready", isError: state.load === "error" || state.load === "refused",
   error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "ref-month") : null,

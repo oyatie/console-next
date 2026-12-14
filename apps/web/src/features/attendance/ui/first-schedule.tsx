@@ -7,7 +7,8 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { commitLabel } from "../../../ui/composer/actions";
-import { useCan } from "../../../reference/authz/ui/use-can";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
 import { listPatterns, treeQuery } from "../api";
 import { monthDates } from "../domain/month";
 import { monthText } from "../present";
@@ -19,7 +20,8 @@ import { applyStandardSchedule } from "../api/standard-week";
  * applies by the month's last day; anyone else, and a partly scheduled tenant, is sent to the schedule tab instead.
  */
 export function FirstSchedule({ month, onDone }: { month: string; onDone: (message: string) => void }) {
-  const tenantWide = useCan()("attendance_exception_manage", "tenant");
+  const access = useQuery(myAccessQuery).data;
+  const tenantWide = Boolean(access && accessRefusal(access, { domain: "attendance", level: "edit", tenant: true }) === null);
   const tr = useQuery(treeQuery(monthDates(month).at(-1))).data;
   const entities = tenantWide && tr && tr.people_total > 0 && tr.people_unscheduled === tr.people_total && !tr.nodes.some(n => n.layer)
     ? tr.nodes.filter(n => n.kind === "LEGAL_ENTITY").map(n => n.id)
