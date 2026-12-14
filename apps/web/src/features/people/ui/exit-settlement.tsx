@@ -11,7 +11,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { CommandError } from "../../../lib/react/command-error";
 import { useCommand } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
-import { draftExitApproval } from "../api";
+import { draftExitApproval, problemOf } from "../api";
 import type { Effect } from "../domain/exits";
 import { ineligibleSeverance, settlementOutcome } from "../domain/severance";
 import { SettlementFigures } from "./exit-facts";
@@ -69,11 +69,15 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     average_wage_total_won: Number(f.total),
     monthly_ordinary_wage_won: Number(f.ordinary),
   };
-  // A saved draft keeps the form open: the refreshed package brings its figures here for review.
+  // A saved draft keeps the form open: the refreshed package brings its figures here for review. It also answers
+  // a submit refused because the contract or wage figures changed after the figures were computed.
   const save = useCommand({
     run: () => draftExitApproval(c.id, { submit: false, ...(ineligible ? {} : { settlement_input: input }) }),
     invalidates: EXIT_INVALIDATES,
-    onSuccess: onSaved,
+    onSuccess: () => {
+      submit.reset();
+      onSaved?.();
+    },
     announce: () => t("exit.settlement.drafted", { name }),
   });
   const submit = useExitCommand({
@@ -82,7 +86,10 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     run: () => draftExitApproval(c.id, { submit: true }),
     onSuccess: () => onDone(t("exit.settlement.submitted", { name }), c.id),
   });
-  const same = Boolean(ineligible) || KEYS.every((k) => f[k] === stored[k]);
+  // Submit refused because the contract or wage figures changed after these figures were computed: they are not
+  // shown as current, and saving computes them again.
+  const outdated = problemOf(submit.error)?.code === "settlement_inputs_changed";
+  const same = !outdated && (Boolean(ineligible) || KEYS.every((k) => f[k] === stored[k]));
   const computed = p && (ineligible || ((outcome === undefined || outcome === "ELIGIBLE") && p.severance_pay_won != null)) && p.missing_source_fields.length === 0;
   const why =
     !computed ? t("exit.settlement.why.notComputed")
