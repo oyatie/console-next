@@ -28,8 +28,10 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
   onReopen: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  // The server refuses a sole-holder decision until the decider confirms what it means.
-  const [acknowledged, setAcknowledged] = useState(false);
+  // The server refuses a sole-holder decision until the decider confirms what it means. The
+  // confirmation holds for the offer it was given on: an offer refreshed after a refusal asks again.
+  const [acknowledgedFor, setAcknowledgedFor] = useState<string>();
+  const acknowledged = acknowledgedFor === offer.payload_hash;
   const run = useCommand({
     run: (_: void, key: string) => decideSoleHolder(d.id, offer, key),
     invalidates: ORG_READS,
@@ -41,7 +43,7 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
   });
   const cancelled = run.error instanceof Error && run.error.message === "passkey_cancelled";
   return <Card label={t("orgChange.next.title")}>
-    <Button variant="primary" onClick={() => { setAcknowledged(false); setOpen(true); }}>{t("orgChange.sole.open")}</Button>
+    <Button variant="primary" onClick={() => { setAcknowledgedFor(undefined); setOpen(true); }}>{t("orgChange.sole.open")}</Button>
     <OverrideSheet open={open} title={t("orgChange.sole.open")} risk="high"
       rule={{ title: t("orgChange.sole.rule"), detail: t("orgChange.sole.review", { count: offer.notice_count, at: fmtDateTime(offer.review_due_at) }) }}
       route={{ kind: "sole-holder", binding: { action: "EXCEPTION_DECIDE", hash: offer.payload_hash.slice(0, 12) }, notified: offer.notice_count }}
@@ -52,7 +54,7 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
           { key: "date", label: t("orgChange.date"), value: fmtDate(d.effectiveDate) },
           { key: "people", label: t("orgChange.headcount"), value: t("orgChange.headcount.value", { count: d.headcount }) },
         ]} />
-        <Check checked={acknowledged} onChange={setAcknowledged}>{t("orgChange.sole.acknowledge", { count: offer.notice_count })}</Check>
+        <Check checked={acknowledged} onChange={on => setAcknowledgedFor(on ? offer.payload_hash : undefined)}>{t("orgChange.sole.acknowledge", { count: offer.notice_count })}</Check>
         {cancelled ? <Banner tone="info" live="polite">{t("orgChange.sole.cancelled")}</Banner>
           : <CommandError focusOnRefusal error={run.error} own={code => code === "step_up_failed" ? t("orgChange.sole.stepUpFailed")
             : code === "lifecycle.refuse.stale_version" ? t("orgChange.sole.offerChanged")
