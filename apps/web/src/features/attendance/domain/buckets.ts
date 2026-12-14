@@ -90,18 +90,6 @@ export function bucketsOf(lines: readonly Line[]): Buckets | null {
   return out;
 }
 
-/** Lines with the same chips become one with their durations summed; a range keeps its line (it fixes a clock position). */
-export function merged(lines: readonly Line[]): Line[] {
-  const out: Line[] = [];
-  for (const line of lines) {
-    const a = amountOf(line.amount);
-    const same = a?.night === null ? out.find((o) => bucketOf(o) === bucketOf(line) && amountOf(o.amount)?.night === null) : undefined;
-    if (same && a) same.amount = typedHours(amountOf(same.amount)!.minutes + a.minutes);
-    else out.push({ ...line });
-  }
-  return out;
-}
-
 /** The lines an entry's buckets open with: one per bucket entered, or one plain blank line. */
 export function linesOf(b: Buckets | undefined): Line[] {
   const lines = BUCKETS.filter((k) => (b?.[k] ?? 0) > 0).map((k, id) => ({ id, amount: typedHours(b![k]!), ...flagsOf(k) }));

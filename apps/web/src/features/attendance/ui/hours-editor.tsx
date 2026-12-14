@@ -5,7 +5,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { TagGroup } from "../../../ui/tag-group/tag-group";
-import { EXTRAS, amountOf, bucketsOf, durationOf, lineRefusal, merged, totals, type Buckets, type HoursDraft, type Line } from "../domain/buckets";
+import { EXTRAS, amountOf, bucketsOf, durationOf, lineRefusal, totals, type Buckets, type HoursDraft, type Line } from "../domain/buckets";
 import { duration } from "../domain/minutes";
 import { refusalText } from "../present";
 
@@ -13,7 +13,7 @@ const FLAGS = ["overtime", "night", "holiday"] as const;
 
 /**
  * Hours without clock times as work lines: each line an amount (a duration, or the times, which bring their own night
- * minutes) with its overtime, night and holiday chips; lines with the same chips merge. Below, the totals per kind, from
+ * minutes) with its overtime, night and holiday chips; lines with the same chips add up in what is sent. Below, the totals per kind, from
  * the server's classification once its preview answers (`classified`), with what it moves past the day's limit into
  * overtime; then the minutes not worked.
  */
@@ -49,7 +49,7 @@ export function HoursEditor({ draft, onChange, classified, disabled }: {
                 items={FLAGS.map((f) => ({ id: f, label: t(`attendance.hours.flag.${f}`), disabled: disabled || (f === "night" && range) }))}
                 selectedIds={FLAGS.filter((f) => (f === "night" && range ? (a?.night ?? 0) > 0 : line[f]))}
                 onSelectionChange={(ids) =>
-                  setLines(merged(draft.lines.map((l) => (l.id === line.id ? { ...l, overtime: ids.includes("overtime"), night: !range && ids.includes("night"), holiday: ids.includes("holiday") } : l))))
+                  setLines(draft.lines.map((l) => (l.id === line.id ? { ...l, overtime: ids.includes("overtime"), night: !range && ids.includes("night"), holiday: ids.includes("holiday") } : l)))
                 }
               />
               {draft.lines.length > 1 && (

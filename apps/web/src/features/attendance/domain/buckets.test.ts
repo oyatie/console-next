@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { amountOf, bucketsOf, durationOf, lineRefusal, linesOf, merged, totals, type Line } from "./buckets";
+import { amountOf, bucketsOf, durationOf, lineRefusal, linesOf, totals, type Line } from "./buckets";
 
 const line = (id: number, amount: string, flags: Partial<Pick<Line, "overtime" | "night" | "holiday">> = {}): Line =>
   ({ id, amount, overtime: false, night: false, holiday: false, ...flags });
@@ -34,16 +34,13 @@ test("lines become buckets by their chips, and a range splits its night minutes 
   expect(bucketsOf([line(0, "14-24", { holiday: true })])).toEqual({ holiday: 480, holiday_night: 120 });
   expect(bucketsOf([line(0, "8h", { holiday: true }), line(1, "2h", { holiday: true, night: true })])).toEqual({ holiday: 480, holiday_night: 120 });
   expect(bucketsOf([line(0, "8h"), line(1, "")])).toEqual({ plain: 480 });
+  // Lines with the same chips add up, a duration and a range alike.
+  expect(bucketsOf([line(0, "6h"), line(1, "1h30m"), line(2, "19-21", { overtime: true }), line(3, "2h", { overtime: true })])).toEqual({ plain: 450, overtime: 240 });
   expect(bucketsOf([line(0, "8h"), line(1, "nope")])).toBeNull();
 });
 
 test("totals count every line carrying a flag, so overtime at night counts as both", () => {
   expect(totals({ plain: 360, overtime: 60, overtime_night: 60, holiday_overtime_night: 30 })).toEqual({ worked: 510, overtime: 150, night: 90, holiday: 30 });
-});
-
-test("lines with the same chips merge into one, and a range keeps its own line", () => {
-  const out = merged([line(0, "6h"), line(1, "2h", { overtime: true }), line(2, "1h30m"), line(3, "19-21", { overtime: true })]);
-  expect(out.map((l) => [l.id, l.amount, l.overtime])).toEqual([[0, "7h30m", false], [1, "2h", true], [3, "19-21", true]]);
 });
 
 test("an entry opens as one line per bucket entered, or one blank plain line", () => {

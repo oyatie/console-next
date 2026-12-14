@@ -38,7 +38,7 @@ const field = (k: "break" | "late") => page.getByRole("textbox", { name: new Reg
 const flag = (n: number, f: "overtime" | "night") => chips(n).getByRole("button", { name: t(`attendance.hours.flag.${f}`) });
 const addLine = () => page.getByRole("button", { name: t("attendance.hours.line.add") }).click();
 
-test("work lines send minute buckets, merge when their chips match, and take night from the times", async () => {
+test("work lines send minute buckets, add up when their chips match, and take night from the times", async () => {
   await expect(wire()).toHaveText("null");
   await line(1).fill("8h");
   await expect(wire()).toHaveText(JSON.stringify({ plain: 480 }));
@@ -49,22 +49,31 @@ test("work lines send minute buckets, merge when their chips match, and take nig
   await expect(wire()).toHaveText(JSON.stringify({ plain: 480, overtime: 120 }));
   await expect(page.getByRole("definition").filter({ hasText: "10:00" })).toHaveCount(1);
 
-  // Dropping the chip makes the line plain again: it merges into the first.
-  await flag(2, "overtime").click();
-  await expect(line(2)).toHaveCount(0);
-  await expect(line(1)).toHaveValue("10h");
+  // A chip pressed by mistake is undone by pressing it again: the line stays where it was and keeps the focus.
+  await flag(2, "overtime").focus();
+  await page.keyboard.press("Space");
+  await expect(flag(2, "overtime")).toHaveAttribute("aria-pressed", "false");
+  await expect(flag(2, "overtime")).toBeFocused();
+  await expect(line(2)).toHaveValue("2h");
+  // Plain lines add up in what is sent, each still its own line.
   await expect(wire()).toHaveText(JSON.stringify({ plain: 600 }));
+  await page.keyboard.press("Space");
+  await expect(flag(2, "overtime")).toHaveAttribute("aria-pressed", "true");
+  await expect(flag(2, "overtime")).toBeFocused();
+  await expect(wire()).toHaveText(JSON.stringify({ plain: 480, overtime: 120 }));
+  await flag(2, "overtime").click();
+  await expect(line(2)).toHaveValue("2h");
 
   // Times fix where the minutes fall: night comes from them, so its chip is not a choice on that line.
   await addLine();
   // A range ending before it starts is refused as the grid refuses it; the + marks the next day.
-  await line(2).fill("22-07");
+  await line(3).fill("22-07");
   await expect(page.getByText(t("attendanceRecords.refusal.overnight_without_marker"))).toBeVisible();
   await expect(wire()).toHaveText("null");
-  await line(2).fill("22-07+");
-  await expect(flag(2, "night")).toBeDisabled();
-  await expect(flag(2, "night")).toHaveAttribute("aria-pressed", "true");
-  await flag(2, "overtime").click();
+  await line(3).fill("22-07+");
+  await expect(flag(3, "night")).toBeDisabled();
+  await expect(flag(3, "night")).toHaveAttribute("aria-pressed", "true");
+  await flag(3, "overtime").click();
   await expect(wire()).toHaveText(JSON.stringify({ plain: 600, overtime_night: 480, overtime: 60 }));
 
   await field("break").fill("1h");
