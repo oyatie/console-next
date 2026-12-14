@@ -5,26 +5,26 @@
 
 use std::collections::BTreeMap;
 
-use console_attendance_application::records::CellInput;
+use console_attendance_application::records::{CellInput, CorrectInput};
 use console_attendance_application::records_read::{DayRead, SaveAdjustment};
 use console_attendance_domain::records::{BUCKET_KEYS, Declared, HOLIDAY, NIGHT, OVERTIME};
-use console_attendance_domain::schedule::{DayKind, Level, Window};
+use console_attendance_domain::schedule::{DayKind, Window};
 use sqlx::PgPool;
 use time::macros::date;
 
-use super::closed_month::{cells_refused, lock_september};
-use super::save::{cell, save, scheduled};
-use super::support::{TestReads, World, assign, code, key, office};
+use super::closed_month::cells_refused;
+use super::save::{cell, paper, save, scheduled};
+use super::support::{TestReads, World, key};
 
 const SAT: time::Date = date!(2026 - 10 - 10);
 const SUN: time::Date = date!(2026 - 10 - 11);
-const TUE: time::Date = date!(2026 - 10 - 13);
+pub(super) const TUE: time::Date = date!(2026 - 10 - 13);
 const WED: time::Date = date!(2026 - 10 - 14);
 const THU: time::Date = date!(2026 - 10 - 15);
-const SEPT: time::Date = date!(2026 - 09 - 15);
+pub(super) const SEPT: time::Date = date!(2026 - 09 - 15);
 
 /// Buckets as entered: `(flags, minutes)` pairs.
-fn entered(lines: &[(usize, u16)]) -> Declared {
+pub(super) fn entered(lines: &[(usize, u16)]) -> Declared {
     let mut d = Declared::default();
     for (flags, minutes) in lines {
         d.work[*flags] += minutes;
@@ -32,14 +32,14 @@ fn entered(lines: &[(usize, u16)]) -> Declared {
     d
 }
 
-fn by_field(w: &World, who: usize, date: time::Date, d: Declared) -> CellInput {
+pub(super) fn by_field(w: &World, who: usize, date: time::Date, d: Declared) -> CellInput {
     CellInput {
         hours: Some(d),
         ..cell(w, who, date, "")
     }
 }
 
-async fn read(w: &World, who: usize, date: time::Date) -> DayRead {
+pub(super) async fn read(w: &World, who: usize, date: time::Date) -> DayRead {
     let month = format!("{:04}-{:02}", date.year(), u8::from(date.month()));
     w.store
         .person_month(&w.hr(), w.people[who], month)
@@ -52,7 +52,7 @@ async fn read(w: &World, who: usize, date: time::Date) -> DayRead {
 }
 
 /// The day's non-zero classified buckets, by key.
-fn buckets(d: &DayRead) -> BTreeMap<&'static str, u32> {
+pub(super) fn buckets(d: &DayRead) -> BTreeMap<&'static str, u32> {
     let pva = d.planned_vs_actual.as_ref().unwrap();
     assert_eq!(pva.buckets.len(), BUCKET_KEYS.len(), "every bucket is read");
     pva.buckets
@@ -217,55 +217,46 @@ async fn clock_times_with_no_schedule_and_no_break_take_the_least_legal_break(ow
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_closed_month_keeps_its_typed_days_when_the_schedule_changes(owner: PgPool) {
+async fn a_correction_by_hours_is_classified_and_its_receipt_names_the_split(owner: PgPool) {
     let w = scheduled(owner).await;
     let store = w.store.clone().with_declared_hours(true);
-    let holiday = entered(&[(HOLIDAY, 480)]);
     store
-        .save_entries(
-            &w.hr(),
-            &key(),
-            save(vec![
-                by_field(&w, 2, SEPT, holiday),
-                by_field(&w, 2, TUE, holiday),
-            ]),
-        )
+        .save_entries(&w.hr(), &key(), save(vec![cell(&w, 0, TUE, "9-18")]))
         .await
         .unwrap();
-    let lock = lock_september(&w).await;
-    sqlx::query("INSERT INTO attendance_month_closes (org_id, month, checks, attested_by, period_lock_id) VALUES ($1, '2026-09-01', '{}', $2, $3)")
-        .bind(w.org).bind(w.admin).bind(lock).execute(&w.owner).await.unwrap();
-    let (pattern, _) = store
-        .create_pattern(&w.hr(), &key(), office("Seoul office"))
-        .await
-        .unwrap();
-    // A schedule reaching the closed month is refused, so its days stay as closed.
-    let into_closed = store
-        .assign_schedule(
+    let id = read(&w, 0, TUE).await.entry.unwrap().id;
+    let fix = |hours| CorrectInput {
+        value: String::new(),
+        long_span_confirmed: false,
+        reason: "timesheet checked".into(),
+        evidence: paper(),
+        hours: Some(hours),
+    };
+    // Each bucket fits its field, yet together they pass a day.
+    let refused = store
+        .correct_entry(
             &w.hr(),
             &key(),
-            assign(Level::Workplace, w.workplaces[1], pattern.id, SEPT),
+            id,
+            fix(entered(&[(0, 1440), (NIGHT, 1440)])),
         )
         .await;
-    assert_eq!(code(into_closed), "schedule_month_closed");
-    // From the open month on, the planned work day reclassifies the typed holiday.
-    store
-        .assign_schedule(
-            &w.hr(),
-            &key(),
-            assign(
-                Level::Workplace,
-                w.workplaces[1],
-                pattern.id,
-                date!(2026 - 10 - 01),
-            ),
-        )
+    assert_eq!(cells_refused(refused), vec!["hours_over_day"]);
+    // Ten hours on a planned eight-hour day: two of them past the contract, the last at night.
+    let (receipt, _) = store
+        .correct_entry(&w.hr(), &key(), id, fix(entered(&[(0, 540), (NIGHT, 60)])))
         .await
         .unwrap();
-    let sept = read(&w, 2, SEPT).await;
-    assert_eq!(sept.plan.kind, DayKind::NoSchedule);
-    assert_eq!(buckets(&sept), BTreeMap::from([("holiday", 480)]));
-    let oct = read(&w, 2, TUE).await;
-    assert_eq!(oct.plan.kind, DayKind::Work);
-    assert_eq!(buckets(&oct), BTreeMap::from([("plain", 480)]));
+    assert_eq!(receipt.adjusted, vec![adjusted(&w, 0, TUE, 120, 0)]);
+    let tue = read(&w, 0, TUE).await;
+    let entry = tue.entry.as_ref().unwrap();
+    assert_eq!(
+        (entry.kind, entry.segments.len()),
+        (console_attendance_domain::records::EntryKind::Declared, 0)
+    );
+    assert_eq!(
+        buckets(&tue),
+        BTreeMap::from([("plain", 480), ("overtime", 60), ("overtime_night", 60)])
+    );
+    assert_eq!(tue.recognition.excess_open, 120);
 }

@@ -4,6 +4,7 @@
 mod closed_month;
 mod closed_month_db_guard;
 mod closed_month_order;
+mod closed_month_plans;
 mod conflict;
 mod decision_reads;
 mod declared;
