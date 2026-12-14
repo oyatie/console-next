@@ -9,7 +9,7 @@ import { Table } from "../../../ui/table";
 import type { Classification, ImportSheet } from "../domain/contract";
 import { DATED, draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn, type SheetMapping } from "../domain/mapping";
 import { allowedTargetsForHeader, restrictedKind } from "../domain/restricted";
-import { classLabel, fieldLabel } from "../present";
+import { classLabel, fieldLabel, sourceLabel } from "../present";
 import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
 import { DateInput } from "../../../ui/date/date-input";
 import { Field } from "../../../ui/field/field";
@@ -35,6 +35,8 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
     const shown = cells.slice(0, PREVIEW_LABELS).map((c) => c.label).join(", ");
     return cells.length > PREVIEW_LABELS ? `${shown}, …` : shown;
   };
+  // Samples are read under the served header row only; another row's columns have none.
+  const sampleRows = d.header_row === sheet.header_row ? (sheet.sample_rows ?? []) : [];
   const reread = rereadsSkipped(sheet, d);
   const problem = reread ? null : draftProblem(d);
   const save = t("importSheet.map.save", { name: sheet.name });
@@ -65,10 +67,12 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
               columns={[
                 { header: t("importSheet.col.column"), cell: (c) => <span className="code">{c.column}</span>, fit: true },
                 { header: t("importSheet.col.label"), cell: (c) => <ColumnLabel label={c.label} hidden={c.hidden} /> },
+                { header: t("importSheet.col.samples", { count: sampleRows.length, first: sampleRows[0], last: sampleRows.at(-1) }), cell: (c) => c.samples?.map((v) => v ?? t("importSheet.sample.empty")).join(" · ") },
                 { header: t("importSheet.col.target"), card: "action", cell: (c) => <Target c={c} sheet={sheet.name} targets={targets} onChange={(v) => setD(withTarget(d, c.column, v))} /> },
+                { header: t("importSheet.col.source"), fit: true, cell: (c) => c.source && sourceLabel(c.source) },
                 { header: t("importSheet.col.how"), fit: true, cell: (c) => <How c={c} /> },
               ]}
-              footerRow={{ cells: [{ key: "tally", span: 4, card: "value", content: t("importSheet.map.tally", {
+              footerRow={{ cells: [{ key: "tally", span: 6, card: "value", content: t("importSheet.map.tally", {
                 total: d.columns.length, mapped: d.columns.filter((c) => c.target).length, dropped: d.columns.filter((c) => !c.target).length,
               }) }] }}
             />

@@ -100,8 +100,8 @@ test("draftOf normalizes legacy disallowed restricted targets to null while keep
   };
   const d = draftOf(legacy);
   expect(d.columns).toEqual([
-    { column: "A", label: "name", target: "name" },
-    { column: "B", label: "rrn", target: "rrn" },
+    { column: "A", label: "name", target: "name", source: "catalog" },
+    { column: "B", label: "rrn", target: "rrn", source: "catalog" },
     { column: "G", label: "BaseSalary", target: null },
   ]);
   expect(draftProblem(d)).toBeNull();
@@ -154,4 +154,14 @@ test("a held base date survives reopening the sheet and confirming saved mapping
   expect(draftOf(sheet, held).two_digit_year_base).toBe("2026-12-14");
   expect(savedMappingSheets([sheet]).map((s) => s.name)).toEqual(["Roster"]);
   expect(confirmingSaved({ Roster: held }, [sheet]).Roster).toEqual(held);
+});
+
+test("a column the operator maps reads as their pick, and the samples never leave with the mapping", () => {
+  const s: ImportSheet = {
+    name: "Synthetic", status: "mapped", rows: 1, header_row: 1, sample_rows: [2],
+    columns: [{ column: "A", label: "Synthetic name", target: null, source: "catalog", samples: ["Synthetic sample"] }],
+  };
+  const d = withTarget(draftOf(s), "A", "name");
+  expect(d.columns[0]).toMatchObject({ target: "name", source: "operator", samples: ["Synthetic sample"] });
+  expect(JSON.stringify(sheetMapping(d))).not.toContain("Synthetic sample");
 });

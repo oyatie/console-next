@@ -23092,6 +23092,8 @@ export interface components {
              */
             source?: "remembered";
             header_row?: number;
+            /** @description In the response only (never stored) — the rows (1-based) of the first data rows under the header, at most three, that each column's samples are read from. */
+            sample_rows?: number[];
             columns?: {
                 /** @description Column letter. */
                 column: string;
@@ -23101,6 +23103,8 @@ export interface components {
                 hidden?: boolean;
                 /** @description How many cells under the header hold a value (a count, never the values). Absent on runs read before columns carried it. */
                 filled?: number;
+                /** @description In the response only (never stored or logged) — the column's cell in each of sample_rows, null when empty. A registration number or a mobile number in any column, and every restricted, birth-date or address column, are the card's masks (never a full registration number); other text is as typed, cut at 40 characters. */
+                samples?: (string | null)[];
                 target?: string | null;
                 /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
                 source: string;

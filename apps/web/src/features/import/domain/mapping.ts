@@ -6,8 +6,12 @@ import { isAllowedTargetForHeader } from "./restricted";
 export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string };
 export type Mapping = Record<string, SheetMapping>;
 /** A column of the header row the operator maps: its letter, the label in the cell, and the target chosen (null: not imported). */
-/** `filled`: how many cells under the header hold a value, when the server counted them. */
-export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean; filled?: number };
+/**
+ * `filled`: how many cells under the header hold a value, when the server counted them. `source`: why the column has its
+ * target (the server's word, or `operator` once picked here). `samples`: its first values as the preview served them
+ * (masked there), for display only: `sheetMapping` never sends them.
+ */
+export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean; filled?: number; source?: string; samples?: (string | null)[] };
 /** `two_digit_year_base`: the base date the operator approved for reading the sheet's two-digit-year dates, or null. */
 export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean; two_digit_year_base?: string | null };
 
@@ -18,13 +22,11 @@ export const mappingJson = (m: Mapping) => (Object.keys(m).length ? JSON.stringi
 export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
   if (row == null) return [];
   if (row === s.header_row && s.columns?.length) {
-    return s.columns.map((c) => ({
-      column: c.column,
-      label: c.label,
-      target: c.target && isAllowedTargetForHeader(c.label, c.target) ? c.target : null,
-      hidden: c.hidden,
-      filled: c.filled,
-    }));
+    return s.columns.map((c) => {
+      const target = c.target && isAllowedTargetForHeader(c.label, c.target) ? c.target : null;
+      // A target set aside here no longer has the served reason.
+      return { column: c.column, label: c.label, target, hidden: c.hidden, filled: c.filled, source: target === c.target ? c.source : undefined, samples: c.samples };
+    });
   }
   const cand = s.header_candidates?.find((c) => c.row === row);
   return (cand?.cells ?? []).map((c) => ({ column: c.column, label: c.label, target: null }));
@@ -43,7 +45,7 @@ export function draftOf(s: ImportSheet, held?: SheetMapping): Draft {
 export const withHeaderRow = (s: ImportSheet, d: Draft, row: number): Draft => ({ ...d, header_row: row, columns: columnsAt(s, row) });
 export const withTarget = (d: Draft, column: string, target: string | null): Draft => ({
   ...d,
-  columns: d.columns.map((c) => (c.column === column ? { ...c, target } : c)),
+  columns: d.columns.map((c) => (c.column === column ? { ...c, target, source: "operator" } : c)),
 });
 
 export type DraftProblem = "header" | "name" | "duplicate" | "restricted";

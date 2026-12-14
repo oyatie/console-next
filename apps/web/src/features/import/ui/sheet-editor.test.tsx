@@ -37,3 +37,25 @@ test("a run read before columns carried a count says only that the column is not
   const html = renderToStaticMarkup(<SheetEditor sheet={old} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
   expect(row(html, "C")).toContain(`>${t("import.class.restricted")}</span>`);
 });
+
+test("each column shows its first values as served (masks included) and why it was mapped", () => {
+  const served: ImportSheet = {
+    ...sheet, sample_rows: [2, 3, 4],
+    columns: [
+      { ...sheet.columns![0]!, samples: ["Synthetic one", "Synthetic two", null] },
+      { ...sheet.columns![1]!, samples: ["••••••-•••••••", "••••••-•••••••", "••••••-•••••••"] },
+      { ...sheet.columns![2]!, source: "remembered", samples: ["••••", null, "••••"] },
+      { ...sheet.columns![3]!, samples: [null, null, null] },
+    ],
+  };
+  const html = renderToStaticMarkup(<SheetEditor sheet={served} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
+  expect(html).toContain(`>${t("importSheet.col.samples", { count: 3, first: 2, last: 4 })}</th>`);
+  expect(html).toContain(`>${t("importSheet.col.source")}</th>`);
+  const empty = t("importSheet.sample.empty");
+  expect(row(html, "A")).toContain(`Synthetic one · Synthetic two · ${empty}`);
+  expect(row(html, "B")).toContain("••••••-•••••••");
+  expect(row(html, "A")).toContain(t("importSheet.source.catalog"));
+  expect(row(html, "B")).toContain(t("importSheet.source.values"));
+  expect(row(html, "C")).toContain(t("importSheet.source.remembered"));
+  expect(html).toContain('colSpan="6"');
+});

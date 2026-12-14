@@ -15,6 +15,8 @@ export const koImportSheet: Record<keyof typeof enImportSheet, string> = {
   "importSheet.empty": "빈 시트입니다. 가져올 행이 없습니다.",
   "importSheet.col.column": "열",
   "importSheet.col.label": "머리글",
+  "importSheet.col.samples": "{count, plural, =0 {표본 값} =1 {표본 값 · {first, number}행} other {표본 값 · {first, number}–{last, number}행}}",
+  "importSheet.sample.empty": "(빈 값)",
   "importSheet.col.noHeader": "머리글 없음",
   "importSheet.map.twoDigitYears": "입사일·퇴직일의 2자리 연도(YY.MM.DD)를 아래 날짜까지의 가장 가까운 날짜로 읽기",
   "importSheet.map.twoDigitYearBase": "기준일",

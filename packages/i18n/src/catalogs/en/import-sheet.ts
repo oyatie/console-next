@@ -12,6 +12,8 @@ export const enImportSheet = {
   "importSheet.empty": "An empty sheet: nothing to import.",
   "importSheet.col.column": "Column",
   "importSheet.col.label": "Header",
+  "importSheet.col.samples": "{count, plural, =0 {Sample values} =1 {Sample values · row {first, number}} other {Sample values · rows {first, number}–{last, number}}}",
+  "importSheet.sample.empty": "(blank)",
   "importSheet.col.noHeader": "No header",
   "importSheet.map.twoDigitYears": "Read two-digit years in hire and exit dates (YY.MM.DD) as the latest such date up to the day below",
   "importSheet.map.twoDigitYearBase": "Up to this day",
