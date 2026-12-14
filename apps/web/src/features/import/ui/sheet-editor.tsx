@@ -99,12 +99,12 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
   );
 }
 
-/** What the import does with the column under its chosen field, as the server classes it; a column left out says how many values it drops. */
+/** What the import does with the column under its chosen field, as the server classes it; a column left out says how many values it drops (an empty one is plain). */
 function How({ c }: { c: DraftColumn }) {
   const kind: Classification = !c.target || SEALED.has(c.target) ? "restricted" : c.target === "worksite_address" ? "location" : "canonical";
   const label = kind === "restricted" && c.target ? t("import.class.restrictedKept")
     : !c.target && restrictedKind(c.label) === "unmapped" ? t("importSheet.restricted.none") : classLabel(kind);
-  return <Chip tone={labeled(IMPORT_CLASSIFICATION, kind).tone}>{!c.target && c.filled != null ? t("importSheet.map.dropped", { how: label, count: c.filled }) : label}</Chip>;
+  return <Chip tone={!c.target && c.filled === 0 ? "neutral" : labeled(IMPORT_CLASSIFICATION, kind).tone}>{!c.target && c.filled != null ? t("importSheet.map.dropped", { how: label, count: c.filled }) : label}</Chip>;
 }
 
 function Target({ c, sheet, targets, onChange }: { c: DraftColumn; sheet: string; targets: readonly string[]; onChange: (v: string | null) => void }) {

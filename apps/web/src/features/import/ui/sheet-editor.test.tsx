@@ -25,6 +25,9 @@ test("each column says what the import does with it, and a column left out says 
   expect(row(html, "B")).toContain(t("import.class.restrictedKept"));
   expect(row(html, "C")).toContain(t("importSheet.map.dropped", { how: t("import.class.restricted"), count: 2 }));
   expect(row(html, "D")).toContain(t("importSheet.map.dropped", { how: t("import.class.restricted"), count: 0 }));
+  // Only a column whose values are dropped asks for attention; an empty one is plain.
+  expect(row(html, "C")).toContain("chip--warn");
+  expect(row(html, "D")).toContain("chip--neutral");
   expect(t("importSheet.map.dropped", { how: t("import.class.restricted"), count: 2 })).not.toBe(t("importSheet.map.dropped", { how: t("import.class.restricted"), count: 0 }));
   expect(html).toContain(t("importSheet.map.tally", { total: 4, mapped: 2, dropped: 2 }));
 });
