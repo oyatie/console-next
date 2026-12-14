@@ -76,7 +76,7 @@ export function HoursEditor({ draft, onChange, classified, disabled }: {
       <RecordPaneSection title={t("attendance.hours.extra.title")}>
         <div className="row">
           {EXTRAS.map((k) => (
-            <Field key={k} label={t(`attendance.hours.extra.${k}`)} required={false} error={draft.extras[k].trim() && durationOf(draft.extras[k]) === null ? t("attendance.hours.extra.unreadable") : undefined}>
+            <Field key={k} label={t(`attendance.hours.extra.${k}`)} unit={t("attendance.hours.extra.unit")} required={false} error={draft.extras[k].trim() && durationOf(draft.extras[k]) === null ? t("attendance.hours.extra.unreadable") : undefined}>
               {(p) => <TextInput {...p} value={draft.extras[k]} maxLength={20} disabled={disabled} onChange={(e) => onChange({ ...draft, extras: { ...draft.extras, [k]: e.target.value } })} />}
             </Field>
           ))}

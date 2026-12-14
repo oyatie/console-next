@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { amountOf, bucketsOf, durationOf, lineRefusal, linesOf, totals, type Line } from "./buckets";
+import { amountOf, bucketsOf, hoursBody, durationOf, lineRefusal, linesOf, totals, type Line } from "./buckets";
 
 const line = (id: number, amount: string, flags: Partial<Pick<Line, "overtime" | "night" | "holiday">> = {}): Line =>
   ({ id, amount, overtime: false, night: false, holiday: false, ...flags });
@@ -16,6 +16,14 @@ test("an amount is a duration or the times, and only the times bring night minut
   expect(amountOf("21-23")).toEqual({ minutes: 120, night: 60 });
   for (const bad of ["", "abc", "0", "8h+2", "x"]) expect(amountOf(bad)).toBeNull();
   expect(durationOf("30m")).toBe(30);
+  expect(durationOf("19-21")).toBeNull();
+});
+
+test("a minutes-not-worked field reads a bare number as minutes, and a unit as written", () => {
+  expect(["10", "90", " 45 ", "1h", "1h30m", "30m", "1:30"].map(durationOf)).toEqual([10, 90, 45, 60, 90, 30, 90]);
+  expect(["1.5", "10-11", "abc"].map(durationOf)).toEqual([null, null, null]);
+  const lines = [line(0, "8h")];
+  expect(hoursBody({ lines, extras: { break: "10", late: "1h", early: "", away: "5" } })).toEqual({ plain: 480, break: 10, late: 60, away: 5 });
 });
 
 test("a range that ends before it starts is refused as the grid refuses it, unless the + marks the next day", () => {
@@ -26,7 +34,6 @@ test("a range that ends before it starts is refused as the grid refuses it, unle
   }
   expect(lineRefusal("abc")).toBe("entry_unreadable");
   expect(lineRefusal("9-18")).toBeNull();
-  expect(durationOf("19-21")).toBeNull();
 });
 
 test("lines become buckets by their chips, and a range splits its night minutes off", () => {

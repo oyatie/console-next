@@ -76,6 +76,9 @@ test("work lines send minute buckets, add up when their chips match, and take ni
   await flag(3, "overtime").click();
   await expect(wire()).toHaveText(JSON.stringify({ plain: 600, overtime_night: 480, overtime: 60 }));
 
+  // A bare number in a not-worked field is minutes, as the field's unit says.
+  await field("break").fill("10");
+  await expect(wire()).toHaveText(JSON.stringify({ plain: 600, overtime_night: 480, overtime: 60, break: 10 }));
   await field("break").fill("1h");
   await field("late").fill("abc");
   await expect(wire()).toHaveText("null");
