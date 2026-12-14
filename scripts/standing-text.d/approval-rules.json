@@ -2,7 +2,7 @@
   "baseline": {
     "apps/web/src/features/approvals/ui/bulk-outcome.tsx#BulkOutcome": 8,
     "apps/web/src/features/settings/ui/approval-delegations-panel.tsx#ApprovalDelegationsPanel": 28,
-    "apps/web/src/features/settings/ui/approval-policies-panel.tsx#ApprovalPoliciesPanel": 18
+    "apps/web/src/features/settings/ui/approval-policies-panel.tsx#ApprovalPoliciesPanel": 19
   },
   "newScreens": {
     "apps/web/src/features/approvals/ui/bulk-outcome.tsx#BulkOutcome": {
@@ -22,7 +22,7 @@
       "EXPLANATION": 0
     },
     "apps/web/src/features/settings/ui/approval-policies-panel.tsx#ApprovalPoliciesPanel": {
-      "FACT": 15,
+      "FACT": 16,
       "REFUSAL": 2,
       "EMPTY": 1,
       "LEGAL": 0,
