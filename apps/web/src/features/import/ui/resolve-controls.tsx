@@ -187,6 +187,8 @@ export function CellRepairControl({
   const [value, setValue] = useState(() => {
     if (field === "id_type") return row.new_person?.id_type ?? "";
     if (field === "employment_status") return row.new_person?.status ?? "";
+    // A date whose century the plan read starts as the date read, so the century shows.
+    if (item.reason === "two_digit_year_read" && (field === "hire_date" || field === "exit_date")) return row.new_person?.[field] ?? "";
     return item.value ?? "";
   });
   const cmd = useCellRepairCommand(onDryRun);
