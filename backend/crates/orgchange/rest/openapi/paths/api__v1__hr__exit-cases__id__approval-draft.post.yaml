@@ -11,8 +11,11 @@ description: Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APP
   computed before what it was computed from was kept is 409 settlement_inputs_unverified, and is computed anew
   the same way. A settlement that keeps no wage figures (severance not payable) is computed anew by a draft
   (submit=false) instead; a draft without settlement_input whose settlement then needs wage figures keeps it
-  (NEEDS_SOURCE, listing them in missing_source_fields) and returns the case at HQ_CONFIRMED. No contract is
-  recorded for the employee while the settlement is computed or filed.
+  (NEEDS_SOURCE, listing them in missing_source_fields) and returns the case at HQ_CONFIRMED, recorded as
+  employee.exit.settlement_recomputed rather than a draft. No contract is recorded for the employee while the
+  settlement is computed or filed. The case's severance items (calculation, payment, withholding receipt) open
+  once the figures show severance owed, and close as not applicable only once a settlement showing none is
+  submitted.
   403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
 security:
 - bearerAuth: []
