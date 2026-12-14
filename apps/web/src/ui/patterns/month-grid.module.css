@@ -39,7 +39,7 @@
 
 :global([data-pattern="month-grid"]) :global([data-pane-grid]) > div > div:has(> .gridWrap) {
   flex: 1 1 0%;
-  /* Notes above the grid never squeeze it under its head: the bottom panel gives way instead. */
+  /* Notes above the grid never squeeze it under its head. */
   min-height: min-content;
   min-width: 0;
   overflow: hidden;
@@ -59,17 +59,7 @@
   overflow: auto;
 }
 
-:global([data-pattern="month-grid"]) :global([data-pane-grid]) > div:has(.gridWrap) > div:has(> .bottom) {
-  flex: 0 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
 :global([data-pattern="month-grid"]) .bottom {
-  flex: 1 1 auto;
-  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
