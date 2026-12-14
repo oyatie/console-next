@@ -69,7 +69,7 @@ pub(crate) fn evaluate_day(
     // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
     let off_work = records.off_work.get(&(p.id, date)).copied();
     let owed = date < today && off_work.is_none();
-    let marks = marks(
+    let mut marks = marks(
         plan.kind,
         plan.holiday_work,
         recorded,
@@ -77,6 +77,10 @@ pub(crate) fn evaluate_day(
         owed,
         thresholds,
     );
+    // A person on a leave of absence owes no schedule either.
+    if off_work == Some(OffWork::LeaveOfAbsence) {
+        marks.retain(|m| *m != Mark::NoSchedule);
+    }
     let intervals = std::mem::take(&mut rec.intervals);
     let planned_vs_actual = compute_planned_vs_actual(&plan, &rec, &intervals);
     Evaluated {

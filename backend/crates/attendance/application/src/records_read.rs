@@ -139,8 +139,11 @@ pub struct BoardGroup {
     /// Workplace › department path.
     pub name: String,
     pub people: i64,
+    /// People without a mark who are not on a day off.
     pub normal: i64,
     pub no_schedule: i64,
+    /// People on a day off: a rest day or approved annual leave, with nothing recorded.
+    pub rest: i64,
     pub marks: MarkCounts,
     /// Issue rows first; clean rows only when the group is opened.
     pub rows: Vec<BoardRow>,

@@ -94,6 +94,81 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_leave_of_absence_owes_no_schedule_on_the_grid_the_board_or_the_close(owner: PgPool) {
+    let w = world(owner).await;
+    let (away, back) = (date!(2026 - 09 - 11), date!(2026 - 09 - 21));
+    let (org, admin, kim) = (w.org, w.admin, w.people[0]);
+    // Nobody has a schedule in September; the first person is on a leave of absence for ten of its days.
+    seed(
+        &w.owner,
+        format!(
+            "INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,from_status,to_status,effective_date,leave_type,comment,created_by,state) VALUES \
+             ('{org}','{kim}','LEAVE_OF_ABSENCE','ACTIVE','ON_LEAVE','{away}','PERSONAL','leave','{admin}','APPLIED'), \
+             ('{org}','{kim}','RETURN_FROM_LEAVE','ON_LEAVE','ACTIVE','{back}',NULL,'return','{admin}','APPLIED');"
+        ),
+    )
+    .await;
+    let grid = w
+        .store
+        .month_grid(
+            &w.hr(),
+            GridQuery {
+                month: "2026-09".into(),
+                limit: 100,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    for row in &grid.rows {
+        for c in &row.cells {
+            let on_leave = row.employee_id == kim && away <= c.date && c.date < back;
+            assert_eq!(
+                c.marks.contains(&Mark::NoSchedule),
+                !on_leave,
+                "the grid on {}",
+                c.date
+            );
+        }
+    }
+    let board = w
+        .store
+        .day_board(
+            &w.hr(),
+            BoardQuery {
+                date: Some(date!(2026 - 09 - 15)),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            board.ledger.people,
+            board.ledger.no_schedule,
+            board.ledger.on_leave
+        ),
+        (2, 2, 1)
+    );
+    assert_eq!(
+        board.groups.iter().map(|g| g.on_leave).sum::<i64>(),
+        1,
+        "the groups set the person apart too"
+    );
+    let close = CloseMonth {
+        month: "2026-09".into(),
+        branch_scope: None,
+        attest: true,
+    };
+    let preflight = w.store.close_checks(&w.hr(), &close).await.unwrap();
+    assert_eq!(
+        marks(&preflight.checks),
+        [(Some(Mark::NoSchedule), false, Some("80".into()))],
+        "the ten days of the leave of absence do not hold the close"
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_board_or_the_close(
     owner: PgPool,
 ) {
@@ -185,17 +260,18 @@ async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_boa
         let groups = |f: fn(&console_attendance_application::records_read::BoardGroup) -> i64| {
             board.groups.iter().map(f).sum::<i64>()
         };
-        // A group's normal count is everyone without a mark, a day off included; a person on a leave of absence is
-        // in neither count.
+        // A group counts its days off apart from its normal count; a person on a leave of absence is in neither.
         assert_eq!(
             (
                 groups(|g| g.people),
                 groups(|g| g.normal),
+                groups(|g| g.rest),
                 groups(|g| g.on_leave)
             ),
             (
                 board.ledger.people,
-                board.ledger.normal + board.ledger.rest,
+                board.ledger.normal,
+                board.ledger.rest,
                 on_leave
             ),
             "the groups on {day}"

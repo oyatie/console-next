@@ -70,9 +70,19 @@ pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
     path.join(" › ")
 }
 
-/// Puts the person-day in its part of the ledger; false for a person on a leave of absence with nothing recorded,
-/// who is not an attendance subject that day and is counted in `on_leave` alone.
-fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> bool {
+/// Where `classify` put a person-day, for the group lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    /// On a leave of absence with nothing recorded: not an attendance subject that day, counted in `on_leave` alone.
+    OnLeave,
+    /// A day off, counted in `rest`.
+    DayOff,
+    /// In any other part.
+    Subject,
+}
+
+/// Puts the person-day in its part of the ledger.
+fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
     let work = d.plan.kind == DayKind::Work || d.plan.holiday_work;
     let kind = d
         .entry
@@ -80,13 +90,18 @@ fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> bool {
         .map(|e| e.kind)
         .filter(|k| *k != EntryKind::Void);
     let slot = match (d.plan.kind, kind) {
-        (DayKind::NoSchedule, _) => &mut l.no_schedule,
+        // A person on a leave of absence owes neither a record nor a schedule.
         (_, None) if d.off_work == Some(OffWork::LeaveOfAbsence) => {
             l.on_leave += 1;
-            return false;
+            return Counted::OnLeave;
         }
+        (DayKind::NoSchedule, _) => &mut l.no_schedule,
         // A day of annual leave owes nothing, so it is counted with the days off.
-        (_, None) if !work || d.off_work.is_some() => &mut l.rest,
+        (_, None) if !work || d.off_work.is_some() => {
+            l.rest += 1;
+            l.people += 1;
+            return Counted::DayOff;
+        }
         (_, None) if !judged => &mut l.pending,
         (_, None) => &mut l.no_record,
         (_, Some(EntryKind::ClockInOnly)) => &mut l.missing_out,
@@ -100,7 +115,7 @@ fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> bool {
     };
     *slot += 1;
     l.people += 1;
-    true
+    Counted::Subject
 }
 
 impl PgAttendanceStore {
@@ -230,12 +245,13 @@ impl PgAttendanceStore {
                                 people: 0,
                                 normal: 0,
                                 no_schedule: 0,
+                                rest: 0,
                                 marks: MarkCounts::default(),
                                 rows: Vec::new(),
                                 hidden: 0,
                                 on_leave: 0,
                             });
-                        if !counted {
+                        if counted == Counted::OnLeave {
                             g.on_leave += 1;
                             continue;
                         }
@@ -243,7 +259,9 @@ impl PgAttendanceStore {
                         g.no_schedule += i64::from(row.day.plan.kind == DayKind::NoSchedule);
                         count(&mut g.marks, &row.day.marks);
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
-                        if row.day.marks.is_empty() {
+                        if counted == Counted::DayOff {
+                            g.rest += 1;
+                        } else if row.day.marks.is_empty() {
                             g.normal += 1;
                         }
                         if (q.all_rows && !q.issues_only) || open || !row.day.marks.is_empty() {
@@ -336,7 +354,7 @@ mod tests {
         }
     }
 
-    fn ledger(judged: bool, d: &DayRead) -> (Ledger, bool) {
+    fn ledger(judged: bool, d: &DayRead) -> (Ledger, Counted) {
         let mut l = Ledger::default();
         let counted = classify(&mut l, judged, d);
         (l, counted)
@@ -347,17 +365,17 @@ mod tests {
         // Nothing is pending on a day nobody owes a record for, even before it ends.
         for judged in [true, false] {
             let (l, counted) = ledger(judged, &day(None, Some(OffWork::AnnualLeave)));
-            assert!(counted);
+            assert_eq!(counted, Counted::DayOff);
             assert_eq!(
                 (l.rest, l.no_record, l.pending, l.people, l.on_leave),
                 (1, 0, 0, 1, 0),
                 "judged={judged}"
             );
         }
-        let (l, _) = ledger(true, &day(None, None));
+        let (l, counted) = ledger(true, &day(None, None));
         assert_eq!(
-            (l.rest, l.no_record),
-            (0, 1),
+            (l.rest, l.no_record, counted),
+            (0, 1, Counted::Subject),
             "an unrecorded work day stays a gap"
         );
     }
@@ -366,26 +384,26 @@ mod tests {
     fn a_person_on_a_leave_of_absence_is_left_out_of_the_head_count() {
         for judged in [true, false] {
             let (l, counted) = ledger(judged, &day(None, Some(OffWork::LeaveOfAbsence)));
-            assert!(!counted);
+            assert_eq!(counted, Counted::OnLeave);
             assert_eq!(
                 (l.people, l.rest, l.no_record, l.pending, l.on_leave),
                 (0, 0, 0, 0, 1),
                 "judged={judged}"
             );
         }
-        // A missing schedule is still a gap to show, so that person stays counted.
+        // A person on a leave of absence owes no schedule either.
         let mut unscheduled = day(None, Some(OffWork::LeaveOfAbsence));
         unscheduled.plan.kind = DayKind::NoSchedule;
         let (l, counted) = ledger(true, &unscheduled);
-        assert!(counted);
-        assert_eq!((l.people, l.no_schedule, l.on_leave), (1, 1, 0));
+        assert_eq!(counted, Counted::OnLeave);
+        assert_eq!((l.people, l.no_schedule, l.on_leave), (0, 0, 1));
     }
 
     #[test]
     fn a_record_made_on_a_day_of_leave_is_counted_as_recorded() {
         for why in [OffWork::AnnualLeave, OffWork::LeaveOfAbsence] {
             let (l, counted) = ledger(true, &day(Some(EntryKind::Times), Some(why)));
-            assert!(counted);
+            assert_eq!(counted, Counted::Subject);
             assert_eq!((l.normal, l.rest, l.on_leave), (1, 0, 0), "{why:?}");
         }
     }
