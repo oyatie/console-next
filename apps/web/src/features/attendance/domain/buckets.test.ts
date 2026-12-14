@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { amountOf, bucketsOf, durationOf, linesOf, merged, totals, type Line } from "./buckets";
+import { amountOf, bucketsOf, durationOf, lineRefusal, linesOf, merged, totals, type Line } from "./buckets";
 
 const line = (id: number, amount: string, flags: Partial<Pick<Line, "overtime" | "night" | "holiday">> = {}): Line =>
   ({ id, amount, overtime: false, night: false, holiday: false, ...flags });
@@ -11,11 +11,21 @@ test("an amount is a duration or the times, and only the times bring night minut
   ]);
   expect(amountOf("19-21")).toEqual({ minutes: 120, night: 0 });
   expect(amountOf("19:00~21:00")).toEqual({ minutes: 120, night: 0 });
-  // 22:00 to 07:00 the next day: 9 hours, 8 of them between 22:00 and 06:00.
-  expect(amountOf("22-07")).toEqual({ minutes: 540, night: 480 });
+  // 22:00 to 07:00 the next day, marked with the +: 9 hours, 8 of them between 22:00 and 06:00.
+  expect(amountOf("22-07+")).toEqual({ minutes: 540, night: 480 });
   expect(amountOf("21-23")).toEqual({ minutes: 120, night: 60 });
   for (const bad of ["", "abc", "0", "8h+2", "x"]) expect(amountOf(bad)).toBeNull();
   expect(durationOf("30m")).toBe(30);
+});
+
+test("a range that ends before it starts is refused as the grid refuses it, unless the + marks the next day", () => {
+  // 9-6 is the shorthand for 09:00-18:00, never 21 hours across midnight.
+  for (const raw of ["9-6", "9-5", "8-5", "22-07"]) {
+    expect(amountOf(raw)).toBeNull();
+    expect(lineRefusal(raw)).toBe("overnight_without_marker");
+  }
+  expect(lineRefusal("abc")).toBe("entry_unreadable");
+  expect(lineRefusal("9-18")).toBeNull();
   expect(durationOf("19-21")).toBeNull();
 });
 

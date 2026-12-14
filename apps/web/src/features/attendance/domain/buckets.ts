@@ -37,14 +37,17 @@ export function totals(b: Buckets) {
 
 const NIGHT = [{ start: 0, end: 360 }, { start: 1320, end: 1800 }, { start: 2760, end: 2880 }];
 
+// A line reads as the grid reads a cell, so 9-6 is refused there and here alike; 22-07+ crosses midnight.
+const readLine = (raw: string) => parseEntry(raw, undefined, false, { hours: true });
+
 /**
- * A line's amount through the entry grammar: a duration (2h, 2:00, 2h30m, 150m) or a clock range (19-21, 19:00~21:00, 22-07
+ * A line's amount through the entry grammar: a duration (2h, 2:00, 2h30m, 150m) or a clock range (19-21, 19:00~21:00, 22-07+
  * across midnight). A range fixes where the minutes fall, so it brings its own night minutes (22:00–06:00); a duration
  * brings none (`night` null, the chip says). Null when unreadable.
  */
 export function amountOf(raw: string): { minutes: number; night: number | null } | null {
   if (!raw.trim()) return null;
-  const read = parseEntry(raw, undefined, false, { overnight: true, hours: true });
+  const read = readLine(raw);
   if (!read.ok) return null;
   const e = read.entry;
   if (e.kind === "DECLARED") return e.work !== null && e.work > 0 && !e.overtime && !e.holiday && !e.night ? { minutes: e.work, night: null } : null;
@@ -55,6 +58,12 @@ export function amountOf(raw: string): { minutes: number; night: number | null }
     night: e.spans.reduce((n, w) => n + NIGHT.reduce((m, x) => m + overlap(w, x), 0), 0),
   };
 }
+
+/** The grammar's refusal of a line, so a backwards range says what the grid says; null when it reads. */
+export const lineRefusal = (raw: string) => {
+  const read = readLine(raw);
+  return read.ok ? null : read.code;
+};
 
 /** A duration only (break, late, early, away): null when unreadable or a clock range. */
 export const durationOf = (raw: string) => {

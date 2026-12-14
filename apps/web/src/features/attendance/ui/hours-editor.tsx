@@ -5,8 +5,9 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { TagGroup } from "../../../ui/tag-group/tag-group";
-import { EXTRAS, amountOf, bucketsOf, durationOf, merged, totals, type Buckets, type HoursDraft, type Line } from "../domain/buckets";
+import { EXTRAS, amountOf, bucketsOf, durationOf, lineRefusal, merged, totals, type Buckets, type HoursDraft, type Line } from "../domain/buckets";
 import { duration } from "../domain/minutes";
+import { refusalText } from "../present";
 
 const FLAGS = ["overtime", "night", "holiday"] as const;
 
@@ -38,7 +39,7 @@ export function HoursEditor({ draft, onChange, classified, disabled }: {
               <Field
                 label={t("attendance.hours.line.label", { n: i + 1 })}
                 required={i === 0}
-                error={line.amount.trim() && !a ? t("attendance.hours.line.unreadable") : undefined}
+                error={line.amount.trim() && !a ? (lineRefusal(line.amount) === "overnight_without_marker" ? refusalText("overnight_without_marker") : t("attendance.hours.line.unreadable")) : undefined}
               >
                 {(p) => <TextInput {...p} value={line.amount} maxLength={40} placeholder={t("attendance.hours.line.placeholder")} disabled={disabled} onChange={(e) => setLines(draft.lines.map((l) => (l.id === line.id ? { ...l, amount: e.target.value } : l)))} />}
               </Field>

@@ -57,7 +57,11 @@ test("work lines send minute buckets, merge when their chips match, and take nig
 
   // Times fix where the minutes fall: night comes from them, so its chip is not a choice on that line.
   await addLine();
+  // A range ending before it starts is refused as the grid refuses it; the + marks the next day.
   await line(2).fill("22-07");
+  await expect(page.getByText(t("attendanceRecords.refusal.overnight_without_marker"))).toBeVisible();
+  await expect(wire()).toHaveText("null");
+  await line(2).fill("22-07+");
   await expect(flag(2, "night")).toBeDisabled();
   await expect(flag(2, "night")).toHaveAttribute("aria-pressed", "true");
   await flag(2, "overtime").click();
