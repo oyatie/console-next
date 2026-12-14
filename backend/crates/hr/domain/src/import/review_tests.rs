@@ -196,3 +196,56 @@ fn missing_hire_date_produces_non_blocking_review_finding() {
     assert_eq!(queue.items[0].field, Some("hire_date"));
     assert_eq!(queue.items[0].expected_format, Some("YYYY-MM-DD"));
 }
+
+#[test]
+fn a_phone_that_cannot_be_stored_is_sent_back_for_that_person_in_words() {
+    let mut untyped = plan("new", "insert", None, None);
+    untyped.new_person = Some(new_person(Some("E-1")));
+    let mut typed = plan("typed", "insert", None, None);
+    typed.new_person = Some(NewPerson {
+        employment_type: Some("REGULAR".into()),
+        ..new_person(Some("E-2"))
+    });
+    let on_file = plan("on_file", "update", None, None);
+    let rows: Vec<ImportRow> = ["new", "typed", "on_file", "no_phone"]
+        .iter()
+        .map(|key| ImportRow {
+            source_key: (*key).into(),
+            has_phone: *key != "no_phone",
+            ..ImportRow::default()
+        })
+        .collect();
+    let mut no_phone = plan("no_phone", "insert", None, None);
+    no_phone.new_person = Some(new_person(Some("E-3")));
+    let queue = review_queue(
+        &rows,
+        &[untyped, typed, on_file, no_phone],
+        &[],
+        &|key, field| Some(format!("{key}:{field}")),
+    );
+    let sent: Vec<_> = queue
+        .items
+        .iter()
+        .filter(|i| i.reason == "phone_unstored")
+        .map(|i| {
+            (
+                i.id.as_str(),
+                i.blocking,
+                i.field,
+                i.resolution.as_ref().map(|r| r.decision),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            (
+                "new#phone_unstored:employment_type",
+                false,
+                Some("employment_type"),
+                Some("cells")
+            ),
+            ("on_file#phone_unstored:phone", false, Some("phone"), None),
+        ]
+    );
+}
