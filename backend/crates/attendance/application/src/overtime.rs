@@ -108,6 +108,21 @@ pub struct OvertimeWorkSource {
 pub struct OvertimeRegister {
     pub decisions: Vec<OvertimeDecision>,
     pub sources: Vec<OvertimeSourceRow>,
+    pub minutes_approvals: Vec<MinutesApprovalRead>,
+}
+
+/// An approval, in minutes, of overtime typed as hours, or the cancellation of one.
+#[derive(Debug, Serialize)]
+pub struct MinutesApprovalRead {
+    pub id: Uuid,
+    pub entry_id: Uuid,
+    pub minutes: i32,
+    pub approver_employee_id: Uuid,
+    pub reason: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub recorded_at: OffsetDateTime,
+    pub cancels_id: Option<Uuid>,
+    pub cancelled: bool,
 }
 
 /// Overtime typed as hours that payroll holds: the minutes still open on the day's declared

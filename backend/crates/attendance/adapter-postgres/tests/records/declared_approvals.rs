@@ -134,6 +134,22 @@ async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it
     );
     let (open, approved, marks, _) = day(&w, 0, WED).await;
     assert_eq!((open, approved), (0, 120));
+    // The day's register names each approval, so a client can cancel it by id.
+    let listed = |w: &World| {
+        let (store, hr, who) = (w.store.clone(), w.hr(), w.people[0]);
+        async move {
+            let register = store
+                .overtime_decisions(&hr, who, WED, allow)
+                .await
+                .unwrap();
+            register
+                .minutes_approvals
+                .iter()
+                .map(|a| (a.minutes, a.cancels_id.is_some(), a.cancelled))
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(listed(&w).await, vec![(120, false, false)]);
     assert!(!marks.contains(&Mark::UnapprovedExcess));
     assert!(matches!(
         w.store
@@ -152,6 +168,10 @@ async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it
         .await
         .unwrap();
     assert_eq!(day(&w, 0, WED).await.0, 120);
+    assert_eq!(
+        listed(&w).await,
+        vec![(120, true, false), (120, false, true)]
+    );
     assert!(matches!(
         w.store
             .decide_declared_overtime(
@@ -227,6 +247,16 @@ async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_a
         .await
         .unwrap();
     assert_eq!(approved(&w, 0).await, vec![(TUE, 120), (WED, 60)]);
+    let typed = w
+        .store
+        .overtime_decisions(&w.hr(), w.people[0], TUE, allow)
+        .await
+        .unwrap()
+        .minutes_approvals;
+    assert_eq!(
+        typed.iter().map(|a| a.minutes).collect::<Vec<_>>(),
+        vec![120]
+    );
     assert!(approved(&w, 2).await.is_empty());
     let seoul = w
         .store
