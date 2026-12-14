@@ -42,6 +42,8 @@ export const enFacts = {
   "facts.contracts.openEnd": "Open-ended",
   "facts.contracts.wage": "{unit} KRW {amount}",
   "facts.contracts.weekly": "{hours} h a week",
+  "facts.contracts.day": "{daily} h a day · {days} days a week · {paid} h paid off",
+  "facts.contracts.dayNotRecorded": "Working day not recorded: a daily wage assumes a standard 40-hour week",
   "facts.contracts.supersedes": "Correction",
   "facts.contracts.superseded": "Corrected",
   "facts.contracts.showSuperseded": "Show {count} corrected rows",

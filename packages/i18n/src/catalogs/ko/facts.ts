@@ -44,6 +44,8 @@ export const koFacts: Record<keyof typeof enFacts, string> = {
   "facts.contracts.openEnd": "기간 정함 없음",
   "facts.contracts.wage": "{unit} {amount}원",
   "facts.contracts.weekly": "주 {hours}시간",
+  "facts.contracts.day": "1일 {daily}시간 · 주 {days}일 · 주휴 등 유급 {paid}시간",
+  "facts.contracts.dayNotRecorded": "근무 일정 미기록: 일급은 주 40시간 근무를 가정합니다",
   "facts.contracts.supersedes": "정정 기록",
   "facts.contracts.superseded": "정정됨",
   "facts.contracts.showSuperseded": "정정된 기록 {count}건 보기",
