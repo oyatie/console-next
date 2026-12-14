@@ -20,6 +20,9 @@ mod harness;
 
 use harness::{Caller, keys, router, token, user};
 
+#[path = "support/driver_slots.rs"]
+mod driver_slots;
+
 #[path = "import_job_routes/inline_outlives.rs"]
 mod inline_outlives;
 
@@ -49,6 +52,7 @@ async fn completed_job(ops: &Caller, apply: &str) -> Value {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_import_job_and_the_unplaced_queue_answer_on_the_wire(pool: PgPool) -> Out<()> {
+    let _slots = driver_slots::every_driver_slot().await;
     let org = Uuid::new_v4();
     sqlx::query("INSERT INTO organizations (id, slug, name) VALUES ($1, $2, 'BE-MIG HTTP')")
         .bind(org)
