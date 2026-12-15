@@ -251,7 +251,7 @@ impl PgEntityStore {
                     return Ok(((), vec![]));
                 }
                 let admitted = admit(tx, WriteClass::SetupVoid).await?;
-                let reason = void_reason(cmd.reason_code.as_deref())?;
+                let reason = void_reason(cmd.reason_code.as_deref(), admitted)?;
                 let entity = registration_entity(tx, id).await?;
                 // Workplace creation takes this parent lock before checking its registration.
                 sqlx::query("SELECT id FROM legal_entities WHERE id = $1 FOR UPDATE")

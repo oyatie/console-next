@@ -5,7 +5,7 @@ use console_entity_application::{
 };
 use console_entity_domain::Refusal;
 use console_entity_domain::legal_entity::LegalEntityInput;
-use console_kernel_core::WriteClass;
+use console_kernel_core::{ChangeMode, WriteClass};
 use console_platform_db::{with_audits, with_org_conn};
 use serde_json::json;
 use uuid::Uuid;
@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::command::{Outcome, claim, finish};
 use crate::legal_entity_tx::{create_entity_in_tx, revise_entity_in_tx, void_entity_in_tx};
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::{PgEntityError, PgEntityStore, Tx, admit, audit, read};
+use crate::{Admitted, PgEntityError, PgEntityStore, Tx, admit, audit, read};
 use std::sync::Arc;
 
 impl PgEntityStore {
@@ -234,7 +234,7 @@ impl PgEntityStore {
                     return Ok(((), vec![]));
                 }
                 let admitted = crate::record_end::admit_void(tx, "legal_entity_id", id).await?;
-                let reason = void_reason(cmd.reason_code.as_deref())?;
+                let reason = void_reason(cmd.reason_code.as_deref(), admitted)?;
                 let event =
                     void_entity_in_tx(tx, &actor, admitted, id, &reason, port.as_ref()).await?;
                 finish(tx, &actor, &Outcome::default()).await?;
@@ -245,7 +245,15 @@ impl PgEntityStore {
     }
 }
 
-pub(crate) fn void_reason(raw: Option<&str>) -> Result<String, PgEntityError> {
+/// A void's reason as given; in SETUP, when none is given, the setup-delete marker.
+pub(crate) fn void_reason(raw: Option<&str>, admitted: Admitted) -> Result<String, PgEntityError> {
+    if admitted.mode == ChangeMode::Setup && raw.is_none_or(|r| r.trim().is_empty()) {
+        return Ok(
+            console_entity_domain::revision_reason::SystemReason::SetupDelete
+                .as_str()
+                .to_owned(),
+        );
+    }
     let mut is = console_entity_domain::Issues::default();
     let reason = console_entity_domain::revision_reason::person_reason(&mut is, raw);
     Ok(is.finish_opt(|| reason)?.as_str().to_owned())

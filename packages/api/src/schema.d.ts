@@ -25464,7 +25464,7 @@ export interface components {
             own_passkeys: number;
             /**
              * Format: int64
-             * @description People employed today without a live department; counted from blocker records.
+             * @description People employed today without a live department; counted from their go-live reminder's records.
              */
             people_without_department?: number;
             /** Format: int64 */
@@ -25822,10 +25822,11 @@ export interface components {
             value: string;
             /**
              * Format: uuid
-             * @description The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept.
+             * @description The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept. Required after go-live; during setup it may be left out.
              */
-            document_id: string;
-            reason_code: components["schemas"]["IdentifierCorrectionReason"];
+            document_id?: string;
+            /** @description Required after go-live; during setup it may be left out and is recorded as TYPO_AT_ENTRY. */
+            reason_code?: components["schemas"]["IdentifierCorrectionReason"];
             /**
              * Format: uuid
              * @description After go-live, the approved or sole-holder recorded governed exception for exactly this correction.
@@ -33100,7 +33101,7 @@ export interface components {
             own_passkeys: number;
             /**
              * Format: int64
-             * @description People employed today without a live department; counted from blocker records.
+             * @description People employed today without a live department; counted from their go-live reminder's records.
              */
             people_without_department?: number;
             /** Format: int64 */
@@ -34476,7 +34477,8 @@ export interface components {
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         VoidRecordRequest: {
-            reason_code: string;
+            /** @description Why the record is deleted. Required after go-live; during setup it may be left out and is recorded as SETUP_DELETE. */
+            reason_code?: string;
         };
         VoidSettlementRequest: {
             reason: string;

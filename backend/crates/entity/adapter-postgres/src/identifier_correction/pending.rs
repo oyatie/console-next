@@ -2,12 +2,14 @@
 //! Persist and replay the pending receipt without applying the correction.
 use super::*;
 
+/// A SETUP correction may come without evidence (`None`): nothing to check.
 pub(super) async fn validate_evidence(
     tx: &mut Tx<'_>,
-    id: Uuid,
+    id: Option<Uuid>,
     entity: Uuid,
     registration: Option<Uuid>,
 ) -> Result<(), PgEntityError> {
+    let Some(id) = id else { return Ok(()) };
     let doc = match crate::documents::one(tx, id, true).await {
         Err(PgEntityError::Refused(r)) if r.code == "document_not_found" => {
             return Err(Refusal::field("document_id", "document_not_found").into());
@@ -27,7 +29,11 @@ pub(super) async fn pending<T>(
     exception_id: Uuid,
     input: &IdentifierCorrectionInput,
 ) -> Result<CorrectionOutcome<T>, PgEntityError> {
-    let c = validate_correction(input, input.field.as_deref() == Some("brn"))?;
+    let c = validate_correction(
+        input,
+        input.field.as_deref() == Some("brn"),
+        TenantPhase::Operating,
+    )?;
     let payload_hash =
         sqlx::query_scalar("SELECT governed_exception_fingerprint($1, ARRAY[]::daterange[])")
             .bind(serde_json::to_value(c.governed_payload())?)
@@ -45,7 +51,11 @@ pub(super) async fn save_pending<T>(
     exception_id: Uuid,
     input: &IdentifierCorrectionInput,
 ) -> Result<(CorrectionOutcome<T>, Vec<AuditEvent>), PgEntityError> {
-    let c = validate_correction(input, input.field.as_deref() == Some("brn"))?;
+    let c = validate_correction(
+        input,
+        input.field.as_deref() == Some("brn"),
+        TenantPhase::Operating,
+    )?;
     let mut proposal = serde_json::to_value(c.governed_payload())?;
     proposal["reason_code"] = json!(c.reason.as_str());
     finish(

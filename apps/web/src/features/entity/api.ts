@@ -75,7 +75,8 @@ export const settleNameReview = (key: string, entityId: string, reviewId: string
 export const setRoles = (key: string, entityId: string, body: { primary_workplace_id?: string | null; head_office_workplace_id?: string | null; head_office_has_no_workplace?: boolean }) =>
   unwrap(api.POST("/api/v1/legal-entities/{entityId}/roles", { params: { path: { entityId }, header: once(key) }, body }));
 type OpsStepUp = components["schemas"]["IdentifierCorrectionRequest"]["step_up"];
-type CorrectionBody = { value: string; document_id: string; reason_code: IdentifierCorrectionReason; exception_id?: string };
+/** Evidence and reason are asked after go-live only: a setup correction sends the value alone. */
+type CorrectionBody = { value: string; document_id?: string; reason_code?: IdentifierCorrectionReason; exception_id?: string };
 
 /**
  * After go-live the tenant ops account covers a correction itself (decisions #26 item d): the server answers 428
@@ -95,11 +96,11 @@ async function withOpsStepUp<T>(key: string, subject: string, line: string, send
 
 /** Corrects a locked identifier on evidence (a registry extract or a newer certificate): biz_kind or crn of the entity. */
 export const correctIdentifier = (key: string, entityId: string, body: CorrectionBody & { field: "biz_kind" | "crn" }) =>
-  withOpsStepUp(key, entityId, opsCorrectionLine(body.field, body.value, body.document_id), (intent, step_up) =>
+  withOpsStepUp(key, entityId, opsCorrectionLine(body.field, body.value, body.document_id ?? ""), (intent, step_up) =>
     unwrap(api.POST("/api/v1/legal-entities/{entityId}/identifier-corrections", { params: { path: { entityId }, header: once(intent) }, body: { ...body, step_up } })));
 /** Corrects a certificate's registration number on evidence. */
 export const correctRegistrationNumber = (key: string, registrationId: string, body: CorrectionBody) =>
-  withOpsStepUp(key, registrationId, opsCorrectionLine("brn", body.value, body.document_id), (intent, step_up) =>
+  withOpsStepUp(key, registrationId, opsCorrectionLine("brn", body.value, body.document_id ?? ""), (intent, step_up) =>
     unwrap(api.POST("/api/v1/business-registrations/{registrationId}/identifier-corrections", { params: { path: { registrationId }, header: once(intent) }, body: { field: "brn", ...body, step_up } })));
 /** A second person decides the exact fingerprint they reviewed; only approval needs their passkey. */
 export const decideCorrection = async (id: string, decision: "APPROVE" | "DECLINE", note: string, payloadHash: string) => {
@@ -120,7 +121,8 @@ export const withdrawClose = (key: string, entityId: string, why: string) =>
 /** Removes a mistaken record during setup only (the server refuses it once operations start or anything depends on it). */
 export const voidEntity = (key: string, entityId: string, reason_code: string) =>
   unwrap(api.POST("/api/v1/legal-entities/{entityId}/void", { params: { path: { entityId }, header: once(key) }, body: { reason_code } }));
-export const voidWorkplace = (key: string, workplaceId: string, reason_code: string) =>
+/** `reason_code` is asked after go-live only. */
+export const voidWorkplace = (key: string, workplaceId: string, reason_code?: string) =>
   unwrap(api.POST("/api/v1/workplaces/{workplaceId}/void", { params: { path: { workplaceId }, header: once(key) }, body: { reason_code } }));
 export const voidRegistration = (key: string, registrationId: string, reason_code: string) =>
   unwrap(api.POST("/api/v1/business-registrations/{registrationId}/void", { params: { path: { registrationId }, header: once(key) }, body: { reason_code } }));
