@@ -23978,14 +23978,11 @@ export interface components {
              */
             id_type?: "RRN" | "ARC" | "DOMESTIC_RESIDENCE";
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
-            /**
-             * @description Replace the number on record. The replaced number stays in history as its mask and blind index only; a number another person holds now is refused (409 rrn_in_use), the same number again is 422 rrn_unchanged.
-             * @default false
-             */
-            correct: boolean;
-            /** @description The correction's reason. During setup none is needed (recorded as SETUP_ENTRY); after go-live it is required. */
+            /** @description Sent only to replace the number on record (absent is a first recording), and only during setup (409 rrn_correction_setup_only after go-live; 409 rrn_not_recorded with no number on record). The replaced number stays in history as its mask only; a number another person holds now is refused (409 rrn_in_use), the same number again is 422 rrn_unchanged. Nobody corrects their own record (403 own_record_forbidden). */
+            correct?: boolean;
+            /** @description The correction's reason, one of SETUP_ENTRY, INPUT_ERROR, SOURCE_MISMATCH, IMPORTED_WRONG, SELF_REQUEST or OTHER (422 reason_code_invalid); blank records SETUP_ENTRY. */
             reason_code?: string;
-            /** @description A note given with the correction. */
+            /** @description A note given with the correction; one holding a registration number is refused (422 note_holds_rrn). */
             note?: string;
         };
         EmployeeRrnRevealRequest: {
@@ -24005,7 +24002,7 @@ export interface components {
             recorded: boolean;
             /** @description Cedar permits org-wide recording; false when a number already exists. */
             can_record?: boolean;
-            /** @description Cedar permits org-wide recording and a number exists, so it can be corrected (correct=true). */
+            /** @description Cedar permits org-wide recording, a number exists and the tenant is in setup, so it can be corrected (correct=true). */
             can_correct?: boolean;
             /**
              * @description Policy-controlled display mask; fully masked by default.

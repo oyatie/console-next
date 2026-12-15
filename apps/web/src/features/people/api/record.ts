@@ -82,7 +82,7 @@ export const recordRrn = async (id: string, rrn: string, idType?: RecordableIdTy
   return unwrap(
     api.PUT("/api/v1/employees/{id}/rrn", {
       params: { path: { id } },
-      body: { rrn, ...(idType ? { id_type: idType } : {}), correct: Boolean(correction), ...correction, step_up },
+      body: { rrn, ...(idType ? { id_type: idType } : {}), ...(correction ? { correct: true, ...correction } : {}), step_up },
     }),
   );
 };
