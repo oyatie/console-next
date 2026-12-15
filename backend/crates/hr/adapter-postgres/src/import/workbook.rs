@@ -12,7 +12,7 @@ use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::sheet_memory_key;
-use console_hr_domain::import::samples::{SAMPLE_ROWS, sample_text};
+use console_hr_domain::import::samples::{SAMPLE_ROWS, SampleColumn};
 
 use serde_json::{Value, json};
 
@@ -273,9 +273,10 @@ pub fn sheet_report(
                             report["hidden"] = true.into();
                         }
                         if shown {
+                            let column = SampleColumn::new(&c.label, c.target);
                             report["samples"] = json!(samples
                                 .iter()
-                                .map(|r| sample_text(&c.label, c.target, &r.text(c.column)))
+                                .map(|r| column.sample(&r.text(c.column)))
                                 .collect::<Vec<_>>());
                         }
                         report
@@ -285,9 +286,9 @@ pub fn sheet_report(
         }
         SheetDetection::NeedsMapping { candidates } if shown => {
             // A candidate row may be data, so its cells are shown as samples are.
-            let mut candidates = candidates.clone();
+            let (mut candidates, column) = (candidates.clone(), SampleColumn::new("", None));
             for cell in candidates.iter_mut().flat_map(|c| c.cells.iter_mut()) {
-                cell.label = sample_text("", None, &cell.label).unwrap_or_default();
+                cell.label = column.sample(&cell.label).unwrap_or_default();
             }
             report["header_candidates"] = json!(candidates);
         }

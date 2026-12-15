@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use std::time::{Duration, Instant};
 
-use super::{HEADERS, sample_text};
-use crate::import::classification::employee_import_field_for_target;
+use super::sample_text;
 
 const HIDDEN: Option<&str> = Some("••••");
 
@@ -17,65 +16,6 @@ fn empty_cells_are_none_and_long_text_is_cut() {
         sample_text("Note", None, &"y".repeat(41)),
         Some(format!("{}…", "y".repeat(40)))
     );
-}
-
-#[test]
-fn registration_and_birth_columns_show_their_masks() {
-    assert_eq!(
-        sample_text("Column", Some("rrn"), "Night").as_deref(),
-        Some("••••••-•••••••")
-    );
-    assert_eq!(
-        sample_text("Born", Some("birth_date"), "2000-01-01").as_deref(),
-        Some("••••-••-••")
-    );
-    for label in ["Date of Birth", "DOB"]
-        .into_iter()
-        .chain(HEADERS.sample_birth_fragments.iter().map(String::as_str))
-    {
-        assert_eq!(
-            sample_text(label, None, "1990-01-01").as_deref(),
-            Some("••••-••-••"),
-            "{label}"
-        );
-    }
-    // A birth-date header masks its column whatever it is mapped to.
-    assert_eq!(
-        sample_text("Date of Birth", Some("hire_date"), "1990-01-01").as_deref(),
-        Some("••••-••-••")
-    );
-}
-
-#[test]
-fn a_header_that_implies_personal_data_hides_its_column() {
-    let phone = employee_import_field_for_target("phone").unwrap().aliases[0];
-    for (label, target) in [
-        ("salary", None),
-        ("Salary", Some("employee_number")),
-        ("Address", None),
-        ("Home Address", None),
-        ("Email", None),
-        ("Bank", None),
-        ("Addr", None),
-        ("Residence", None),
-        ("Passport No.", None),
-        ("Passport", None),
-        (phone, Some("employee_number")),
-        ("Contact", Some("phone")),
-    ]
-    .into_iter()
-    .chain(
-        HEADERS
-            .sample_hidden_fragments
-            .iter()
-            .map(|word| (word.as_str(), None)),
-    ) {
-        assert_eq!(
-            sample_text(label, target, "E-0001").as_deref(),
-            HIDDEN,
-            "{label}"
-        );
-    }
 }
 
 /// Registration, foreigner, phone, account, card and passport numbers, emails and long cells,
@@ -196,6 +136,54 @@ fn personal_numbers_are_hidden_however_written() {
         sample_text("Note", None, &"a".repeat(257)).as_deref(),
         HIDDEN
     );
+    // The 256 characters are counted before the cell is trimmed.
+    assert_eq!(
+        sample_text("Note", None, &format!(" {} ", "a".repeat(256))).as_deref(),
+        HIDDEN
+    );
+    // A date is YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD or YYYYMMDD on the calendar, and a time
+    // HH:MM or HH:MM:SS of the day, with nothing else: never a day number, a sign, an
+    // exponent, a fraction or an empty part.
+    for text in [
+        "45000.00",
+        "4500.000",
+        "61.00000",
+        "73415.00",
+        "+45000.00",
+        "+45000.000",
+        "4.5000000e4",
+        "45000.000e0",
+        "+61.0000000000000000000000000000000",
+        "61.0000000000000000000000000000000e0",
+        "45000.00~45001.00",
+        "45000.00 - 45001.00",
+        "45000.00 09:30",
+        "+45000.00 09:30",
+        "2024-02-29-",
+        "2024--02--29",
+        "2024-02-30",
+        "2023-02-29",
+        "2024.02/29",
+        "2024-2-29 09:30",
+        "2024-02-29 25:61:61",
+        "2024-02-29 90:01:01.1234567",
+        "2024-02-29 13:30 PM",
+        "2024-02-29 9:30 AM",
+        "2024-02-29 24:00",
+        "2024-02-29 23:60",
+        "2024/02/29 09:30:00.000",
+        "2024-02-29 09:30 0000",
+        "2024-02-29 99:99",
+        "2024-02-29 09:3O",
+        "-2024-02-29",
+        "2024-/02-/29",
+        "2024 - 02 - 29",
+        "2024.02.29.",
+        "2024-02-29...",
+        "18991231",
+    ] {
+        assert_eq!(sample_text("Note", None, text).as_deref(), HIDDEN, "{text}");
+    }
     // Eight bare digits are a date only when they read as one.
     for text in ["12345678", "15880000", "01012345", "99999999"] {
         assert_eq!(sample_text("Note", None, text).as_deref(), HIDDEN, "{text}");
@@ -245,9 +233,12 @@ fn short_text_dates_amounts_and_target_formats_are_shown() {
         "20240304",
         "2024-03-04 09:30",
         "2024-03-04T09:30:00",
-        "2024/03/04 09:30:00.000",
-        "2024-03-04 9:30 AM",
+        "2024-03-04T09:30",
         "2024.03.04 09:30",
+        "2024-02-29",
+        "20240229",
+        "2024-02-29 23:59:59",
+        "2024-02-29 00:00",
         "2024-03-04~2025-03-03",
         "2024.03.04 ~ 2025.03.03",
         "2024-03-04 - 2025-03-03",

@@ -1,6 +1,8 @@
 //! The employee number identifies, and so does a registration number one person
 //! on file holds; contradictions block import.
 
+use console_hr_domain::import::classification::employee_import_field_for_target;
+use console_hr_domain::import::detect::WorkbookMappingRequest;
 use sqlx::PgPool;
 
 use crate::harness::{decisions, importer, table};
@@ -177,4 +179,39 @@ async fn import_writer_refuses_intra_batch_duplicate_rrn_across_two_employees(po
     .await
     .unwrap_err();
     assert_eq!((error.status.as_u16(), error.code), (409, "rrn_in_use"));
+}
+
+/// A foreign resident's number under any registration header, the foreigner ones included,
+/// is a foreigner registration: its seventh digit decides, with no identity type column.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_foreign_number_under_any_registration_header_is_a_foreigner_registration(pool: PgPool) {
+    let i = importer(pool).await;
+    let aliases = &employee_import_field_for_target("rrn").unwrap().aliases;
+    assert!(aliases.contains(&"Alien Registration No."), "{aliases:?}");
+    for header in aliases {
+        let run = i
+            .preview(
+                "foreign.xlsx",
+                &[table(
+                    "Sheet1",
+                    0,
+                    &[
+                        &["employee_number", "name", "hire_date", header],
+                        &["F-1", "Park Foreign", "2025-02-01", "900101-5000014"],
+                    ],
+                )],
+                &WorkbookMappingRequest::default(),
+            )
+            .await
+            .unwrap()
+            .run_id;
+        let plan = i.dry_run(run, decisions()).await;
+        let person = plan.rows[0].new_person.as_ref();
+        assert_eq!(
+            person.and_then(|p| p.id_type.as_deref()),
+            Some("ARC"),
+            "{header}: {:?}",
+            plan.rows[0]
+        );
+    }
 }

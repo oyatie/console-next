@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A column's first values as the column editor shows them, in the preview
-//! response only (never stored). A registration-number or birth-date column
-//! shows its mask, and a cell is hidden when its header is on the personal list,
-//! it is longer than [`MAX_CHARS`], or it holds an at sign. Otherwise, read in its
-//! NFKC form, a cell with fewer than [`DIGITS`] digits (mask characters counted)
-//! is shown, free text under an unrecognised header included; one with more is
-//! shown only when it is whole a date, a date with a time of day, a range of two
-//! dates, a thousands-grouped amount or its mapped target's own format. Shown
-//! text is as typed, cut short.
+//! response only (never stored). A column's header is read once, as NFKC,
+//! lowercase, without spaces or punctuation: a registration-number or birth-date
+//! column shows its mask, and a column whose header is on the personal list is
+//! hidden. Otherwise a cell is hidden when it is longer than [`MAX_CHARS`] before
+//! trimming or holds an at sign; read in its NFKC form, one with fewer than
+//! [`DIGITS`] digits (mask characters counted) is shown, free text under an
+//! unrecognised header included; one with more is shown only when it is whole a
+//! date (`YYYY-MM-DD`, `YYYY.MM.DD`, `YYYY/MM/DD` or `YYYYMMDD` on the calendar),
+//! that date and a time of day (`HH:MM` or `HH:MM:SS`), a range of two dates, a
+//! thousands-grouped amount or its mapped target's own format. Shown text is as
+//! typed, cut short.
 
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::cells::parse_import_date;
 use super::classification::{
     employee_import_field_for_header, is_dropped_employee_import_header, is_location_header,
     is_restricted_employee_import_header,
 };
+use super::pii::days_in_month;
 use crate::profile::mask;
 
 /// Data rows below the header a column's samples are read from.
@@ -44,56 +47,110 @@ struct SampleHeaders {
 static HEADERS: LazyLock<SampleHeaders> = LazyLock::new(|| {
     // A corrupt built-in rule file must fail closed; the tests below read it.
     #[expect(clippy::expect_used)]
-    serde_json::from_str(include_str!(
+    let mut headers: SampleHeaders = serde_json::from_str(include_str!(
         "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json"
     ))
-    .expect("embedded import header rules must hold the sample header words")
+    .expect("embedded import header rules must hold the sample header words");
+    for word in headers
+        .sample_hidden_fragments
+        .iter_mut()
+        .chain(&mut headers.sample_birth_fragments)
+    {
+        *word = header_key(word);
+    }
+    headers
 });
 
-/// One cell as a sample, `None` when it is empty.
+/// A header as the sample rules match it: NFKC (which also composes decomposed Hangul),
+/// lowercase, without spaces or punctuation.
+fn header_key(header: &str) -> String {
+    header
+        .nfkc()
+        .flat_map(char::to_lowercase)
+        .filter(|c| c.is_alphanumeric())
+        .collect()
+}
+
+/// How a column's cells are shown, decided once from its header and mapped target.
+#[derive(Clone, Copy, Debug)]
+pub enum SampleColumn<'a> {
+    Registration,
+    Birth,
+    Hidden,
+    /// Each cell is read on its own; the mapped target's own format is shown.
+    Open(Option<&'a str>),
+}
+
+impl<'a> SampleColumn<'a> {
+    #[must_use]
+    pub fn new(label: &str, target: Option<&'a str>) -> Self {
+        let key = header_key(label);
+        // A column mapped to nothing, or to another field, keeps the masking its header implies.
+        let implied = employee_import_field_for_header(label)
+            .or_else(|| employee_import_field_for_header(&key))
+            .map(|field| field.target);
+        let is = |field: &str| target == Some(field) || implied == Some(field);
+        let says = |words: &[String]| words.iter().any(|word| key.contains(word.as_str()));
+        let personal = |header: &str| {
+            is_dropped_employee_import_header(header)
+                || is_restricted_employee_import_header(header)
+                || is_location_header(header)
+        };
+        if is("rrn") {
+            Self::Registration
+        } else if is("birth_date") || says(&HEADERS.sample_birth_fragments) {
+            Self::Birth
+        } else if is("phone")
+            || is("worksite_address")
+            || personal(label)
+            || personal(&key)
+            || says(&HEADERS.sample_hidden_fragments)
+        {
+            Self::Hidden
+        } else {
+            Self::Open(target)
+        }
+    }
+
+    /// One cell as a sample, `None` when it is empty.
+    #[must_use]
+    pub fn sample(self, text: &str) -> Option<String> {
+        let typed = text.trim();
+        if typed.is_empty() {
+            return None;
+        }
+        let target = match self {
+            Self::Registration => return Some(mask::rrn()),
+            Self::Birth => return Some(mask::birth().to_owned()),
+            Self::Hidden => return Some(HIDDEN.to_owned()),
+            Self::Open(target) => target,
+        };
+        if text.chars().nth(MAX_CHARS).is_some() {
+            return Some(HIDDEN.to_owned());
+        }
+        let folded: String = typed.nfkc().collect();
+        let text = folded.trim();
+        let digits = text
+            .chars()
+            .filter(|c| c.is_numeric() || MASKS.contains(*c))
+            .count();
+        let allowed = !text.contains('@')
+            && (digits < DIGITS || dated(text) || grouped_amount(text) || own_format(target, text));
+        Some(if allowed {
+            match typed.char_indices().nth(SAMPLE_CHARS) {
+                Some((at, _)) => format!("{}…", &typed[..at]),
+                None => typed.to_owned(),
+            }
+        } else {
+            HIDDEN.to_owned()
+        })
+    }
+}
+
+/// One cell as a sample, its column read from `label` and `target`; `None` when it is empty.
 #[must_use]
 pub fn sample_text(label: &str, target: Option<&str>, text: &str) -> Option<String> {
-    let typed = text.trim();
-    if typed.is_empty() {
-        return None;
-    }
-    // A column mapped to nothing, or to another field, keeps the masking its header implies.
-    let implied = employee_import_field_for_header(label).map(|field| field.target);
-    let is = |field: &str| target == Some(field) || implied == Some(field);
-    let lower = label.to_lowercase();
-    let header_says = |words: &[String]| words.iter().any(|word| lower.contains(word.as_str()));
-    if is("rrn") {
-        return Some(mask::rrn());
-    }
-    if is("birth_date") || header_says(&HEADERS.sample_birth_fragments) {
-        return Some(mask::birth().to_owned());
-    }
-    if is("phone")
-        || is("worksite_address")
-        || is_dropped_employee_import_header(label)
-        || is_restricted_employee_import_header(label)
-        || is_location_header(label)
-        || header_says(&HEADERS.sample_hidden_fragments)
-        || typed.chars().nth(MAX_CHARS).is_some()
-    {
-        return Some(HIDDEN.to_owned());
-    }
-    let folded: String = typed.nfkc().collect();
-    let text = folded.trim();
-    let digits = text
-        .chars()
-        .filter(|c| c.is_numeric() || MASKS.contains(*c))
-        .count();
-    let allowed = !text.contains('@')
-        && (digits < DIGITS || dated(text) || grouped_amount(text) || own_format(target, text));
-    Some(if allowed {
-        match typed.char_indices().nth(SAMPLE_CHARS) {
-            Some((at, _)) => format!("{}…", &typed[..at]),
-            None => typed.to_owned(),
-        }
-    } else {
-        HIDDEN.to_owned()
-    })
+    SampleColumn::new(label, target).sample(text)
 }
 
 /// Whole a date, a date with a time of day, or a range of two dates.
@@ -115,30 +172,34 @@ fn dated(text: &str) -> bool {
             }))
 }
 
-/// Whole a calendar date as the import reads one, never an Excel day number.
+/// Whole `YYYY-MM-DD`, `YYYY.MM.DD`, `YYYY/MM/DD` or `YYYYMMDD`, a day on the calendar from 1900.
 fn calendar_date(text: &str) -> bool {
-    let serial = text.len() != 8
-        && text.matches('.').count() < 2
-        && text.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-    !serial && !text.contains(':') && parse_import_date(text).is_some()
+    let b = text.as_bytes();
+    let (year, month, day) = match b.len() {
+        8 => (&b[..4], &b[4..6], &b[6..]),
+        10 if matches!(b[4], b'-' | b'.' | b'/') && b[7] == b[4] => (&b[..4], &b[5..7], &b[8..]),
+        _ => return false,
+    };
+    let (Some(year), Some(month), Some(day)) = (number(year), number(month), number(day)) else {
+        return false;
+    };
+    year >= 1900 && (1..=12).contains(&month) && (1..=days_in_month(year, month)).contains(&day)
 }
 
-/// A time of day: `9:30`, `09:30:00` or `09:30:00.000`, with an optional AM or PM.
+/// Whole `HH:MM` or `HH:MM:SS`, a time of the day.
 fn clock(time: &str) -> bool {
-    let upper = time.to_ascii_uppercase();
-    let time = upper
-        .strip_suffix("AM")
-        .or_else(|| upper.strip_suffix("PM"))
-        .unwrap_or(&upper)
-        .trim_end();
-    let (time, fraction) = time.split_once('.').unwrap_or((time, "0"));
-    let parts: Vec<&str> = time.split(':').collect();
-    (2..=3).contains(&parts.len())
-        && parts
-            .iter()
-            .enumerate()
-            .all(|(at, part)| digits(part, if at == 0 { 1..=2 } else { 2..=2 }))
-        && digits(fraction, 1..=9)
+    let parts: Vec<&[u8]> = time.as_bytes().split(|b| *b == b':').collect();
+    matches!(parts.len(), 2 | 3)
+        && parts.iter().enumerate().all(|(at, part)| {
+            part.len() == 2 && number(part).is_some_and(|n| n <= if at == 0 { 23 } else { 59 })
+        })
+}
+
+/// ASCII digits only, as a number.
+fn number(digits: &[u8]) -> Option<u32> {
+    digits.iter().try_fold(0_u32, |n, b| {
+        b.is_ascii_digit().then(|| n * 10 + u32::from(b - b'0'))
+    })
 }
 
 /// Whole a thousands-grouped amount: `3,500,000`, `-1,200.50`.
@@ -198,3 +259,7 @@ fn digits(text: &str, count: RangeInclusive<usize>) -> bool {
 #[cfg(test)]
 #[path = "samples_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "samples_header_tests.rs"]
+mod header_tests;
