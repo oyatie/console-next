@@ -21041,7 +21041,8 @@ export interface components {
                  */
                 group_service_start_date?: string | null;
             };
-            reason_code: string;
+            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: string;
             note?: string;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
@@ -32424,7 +32425,8 @@ export interface components {
             /** @enum {string} */
             verdict: "SAME" | "DIFFERENT";
             keep_employee_id?: components["schemas"]["Uuid"];
-            reason_code: string;
+            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: string;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         ResolvePayrollExceptionRequest: {
@@ -32919,7 +32921,8 @@ export interface components {
             value: components["schemas"]["SettingValue"];
             effective_from?: components["schemas"]["Timestamp"];
             scope_entity_id?: components["schemas"]["Uuid"];
-            reason_code: components["schemas"]["ReasonCode"];
+            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: components["schemas"]["ReasonCode"];
             reason_note?: string;
             step_up_assertion_id?: components["schemas"]["Uuid"];
             /** @description Version read at the request scope now; a mismatch returns 409 setting_version_stale. Omit to retain unconditional writes. */
@@ -33083,7 +33086,8 @@ export interface components {
              * @description The employee's updated_at as last read.
              */
             expected_updated_at: string;
-            reason_code: string;
+            /** @description Optional; a setup delete asks no reason and records SETUP_DELETE. */
+            reason_code?: string;
             /**
              * @description An EXITED person within the worker register period — the tenant keeps its original register.
              * @default false
