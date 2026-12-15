@@ -38,7 +38,7 @@ export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, onCl
   const ready = mode !== null && changed && (mode === "CORRECTION" || on !== "") && base !== null;
   const save = useCommand({
     run: (_: undefined, key: string) =>
-      reviseWorkplace(key, w.id, { ...moveChange(base!, next!, mode!, on, w.current?.effective_from ?? today), expected_version: readVersion(w) }),
+      reviseWorkplace(key, w.id, { ...moveChange((mode === "MOVE" && workplaceInput(e, w, on)) || base!, next!, mode!, on, w.current?.effective_from ?? today), expected_version: readVersion(w) }),
     invalidates: ENTITY_READS,
     settle: true,
     announce: () => t(mode === "MOVE" ? "entityOps.move.done" : "entityOps.move.fixed", { name }),

@@ -208,6 +208,8 @@ pub struct WorkplaceView {
     #[serde(with = "crate::iso_date::option")]
     pub closed_on: Option<time::Date>,
     pub current: Option<WorkplaceState>,
+    /// Revisions dated after today (KST), oldest first.
+    pub scheduled: Vec<WorkplaceState>,
     pub insurance: Vec<InsuranceView>,
     pub withholding: WithholdingTarget,
     /// Active people assigned here today (KST).

@@ -42,3 +42,12 @@ export function moveChange(base: WorkplaceInput, address: KrAddress, mode: "MOVE
     reason_code: mode === "MOVE" ? "RELOCATION" : "CORRECTION",
   };
 }
+
+/**
+ * A one-fact edit's full state: the state in force on its date (`on`) with only what the form changed against the state it
+ * opened on, so a change scheduled by that date is carried, never undone.
+ */
+export function editedState(on: WorkplaceInput | null, opened: WorkplaceInput, edited: WorkplaceInput): WorkplaceInput {
+  const changed = Object.entries(edited).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(opened[k as keyof WorkplaceInput] ?? null));
+  return { ...(on ?? opened), ...Object.fromEntries(changed) };
+}

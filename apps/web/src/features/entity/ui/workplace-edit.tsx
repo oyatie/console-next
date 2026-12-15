@@ -10,13 +10,14 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Dialog } from "../../../ui/dialog";
-import { ENTITY_READS, reviseInsurance, reviseWorkplace, stepKey, unserved } from "../api";
+import { ENTITY_READS, readVersion, reviseInsurance, reviseWorkplace, stepKey, unserved } from "../api";
 import { workplaceInput } from "../domain/view";
 import { toAddr, toKr } from "../domain/record-values";
 import { InfoField, type InfoDraft, type InfoKey } from "./workplace-edit-fields";
 import { INFO_LABEL } from "../present";
 import { PathNote } from "../../../ui/record-actions/record-actions";
 import { emptyWorkplace, insuranceProblems, insurers, type WorkplaceDraft } from "../domain/workplace";
+import { editedState } from "../domain/workplace-change";
 import { InsuranceFields } from "./insurance-fields";
 
 const REASONS = ["RENAME", "CONTACT_CHANGE", "INSURANCE_ESTABLISHED", "INSURANCE_NUMBER", "ENTRY_CORRECTION"] as const;
@@ -75,7 +76,8 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
       const dated = {
         effective_from: asEntered ? (c?.effective_from ?? today) : from,
         reason_code: asEntered ? "ENTRY_CORRECTION" : reason!,
-        expected_version: c?.version ?? 0,
+        // The newest revision read: a change already scheduled is built on below, not refused as stale.
+        expected_version: readVersion(w),
       };
       // Insurance first: when it cannot be recorded, nothing else is half-saved.
       if (insured)
@@ -83,7 +85,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
           if (unserved(x)) setInsuranceUnserved(true);
           throw x;
         });
-      if (contact && info) await reviseWorkplace(key, w.id, { ...info, ...dated });
+      if (contact && info && base) await reviseWorkplace(key, w.id, { ...editedState(workplaceInput(e, w, dated.effective_from), base, info), ...dated });
     },
     invalidates: ENTITY_READS,
     // Closes once the record has re-read (as the suspend and move sheets do): each fact is its own sheet, so the next one is
