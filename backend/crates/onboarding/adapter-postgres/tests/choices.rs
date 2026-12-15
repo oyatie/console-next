@@ -215,8 +215,9 @@ async fn two_thousand_unplaced_people_have_a_named_setup_blocker_and_consistent_
     assert_eq!(reminder.records.len(), 2000);
     assert_eq!(reminder.remedy, Some("assign_department"));
     assert!(!p.warnings.iter().any(|w| w.code == "unplaced_people"));
+    // Payroll would leave them out: a blocker, not a reminder.
     let warning = p
-        .warnings
+        .blockers
         .iter()
         .find(|w| w.code == "entity_unknown_people")
         .unwrap();
