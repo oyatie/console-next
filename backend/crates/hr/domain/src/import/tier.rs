@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! When the console needs a field. The import refuses or holds a row without a required
-//! one; go-live refuses while a current employee lacks one needed before go-live; nothing
-//! refuses without an optional one. The field catalogue (`employee.json`) gives each
-//! field its tier, and the import form shows it.
+//! one; one needed before go-live is a payroll essential, as payroll's roster leaves out a
+//! person with no assignment in the pay group's legal entity; nothing refuses without an
+//! optional one. The field catalogue (`employee.json`) gives each field its tier, and the
+//! import form shows it.
 
 use serde::{Deserialize, Serialize};
 

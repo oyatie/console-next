@@ -28,7 +28,7 @@ const form: Form = {
     { key: "hire_date", label: "Hire date", header: "Hire date *", required: true, tier: "required", kind: "date", format: "iso_date" },
     { key: "employment_status", label: "Employment status", header: "Employment status", required: false, tier: "optional" as const, kind: "choice", format: "text", options: options("ACTIVE", "PRE_HIRE") },
     { key: "employment_type", label: "Employment type", header: "Employment type", required: false, tier: "optional" as const, kind: "choice", format: "text", options: options("REGULAR") },
-    { key: "org_unit", label: "Department", header: "Department", required: false, tier: "before_go_live", kind: "unit", format: "text" },
+    { key: "org_unit", label: "Department", header: "Department", required: false, tier: "optional", kind: "unit", format: "text" },
   ],
 };
 const at = (s: Sheet, i: number) => s.rows[i]!;

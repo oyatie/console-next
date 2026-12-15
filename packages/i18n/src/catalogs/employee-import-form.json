@@ -370,8 +370,8 @@
         "ko": "운영 시작 전 필요"
       },
       "note": {
-        "en": "The row is imported without it, but the console cannot go live while a current employee has none.",
-        "ko": "비어 있어도 가져오지만, 재직자에게 없으면 운영을 시작할 수 없습니다."
+        "en": "The row is imported without it, but a current employee with neither a legal entity nor a workplace is left out of payroll.",
+        "ko": "비어 있어도 가져오지만, 법인과 사업장이 모두 없는 재직자는 급여 대상에서 빠집니다."
       }
     },
     "optional": {

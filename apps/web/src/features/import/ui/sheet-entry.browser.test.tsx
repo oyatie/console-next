@@ -42,8 +42,8 @@ beforeAll(async () => {
           { key: 'employee_number', label: 'Employee number', header: 'Employee number', required: false, tier: 'optional', kind: 'text', format: 'text' },
           { key: 'hire_date', label: 'Hire date', header: 'Hire date *', required: true, tier: 'required', kind: 'date', format: 'iso_date' },
           { key: 'employment_type', label: 'Employment type', header: 'Employment type', required: false, tier: 'optional', kind: 'choice', format: 'text', options: choice('REGULAR', 'CONTRACT') },
-          { key: 'company', label: 'Legal entity', header: 'Legal entity', required: false, tier: 'optional', kind: 'company', format: 'text' },
-          { key: 'workplace', label: 'Workplace', header: 'Workplace', required: false, tier: 'optional', kind: 'workplace', format: 'text' },
+          { key: 'company', label: 'Legal entity', header: 'Legal entity', required: false, tier: 'before_go_live', kind: 'company', format: 'text' },
+          { key: 'workplace', label: 'Workplace', header: 'Workplace', required: false, tier: 'before_go_live', kind: 'workplace', format: 'text' },
         ],
       };
       window.fetch = async (input) => new URL(typeof input === 'string' ? input : input.url).pathname === '/api/v1/employees/import/form'

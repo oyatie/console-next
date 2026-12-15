@@ -87,7 +87,7 @@
       ],
       "classification": "canonical",
       "required": false,
-      "tier": "before_go_live",
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.org_unit",
         "en": "import.target.org_unit"
@@ -166,7 +166,7 @@
       ],
       "classification": "canonical",
       "required": false,
-      "tier": "optional",
+      "tier": "before_go_live",
       "label_ids": {
         "ko": "import.target.workplace",
         "en": "import.target.workplace"
@@ -612,7 +612,7 @@
       ],
       "classification": "canonical",
       "required": false,
-      "tier": "optional",
+      "tier": "before_go_live",
       "label_ids": {
         "ko": "import.target.company",
         "en": "import.target.company"

@@ -21,7 +21,7 @@ fn every_form_column_takes_its_tier_from_the_field_catalogue() {
             keys.collect()
         };
         assert_eq!(of(Tier::Required), ["name", "rrn", "hire_date"]);
-        assert_eq!(of(Tier::BeforeGoLive), ["org_unit"]);
+        assert_eq!(of(Tier::BeforeGoLive), ["company", "workplace"]);
     }
 }
 
