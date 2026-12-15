@@ -14,7 +14,7 @@ use crate::harness::{decisions, importer, table};
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_placement_line_counts_its_people_whose_department_bound_none(pool: PgPool) {
     let i = importer(pool).await;
-    let registered = ("Synthetic Co", "000211-0006241", "000-81-00009");
+    let registered = (crate::file_place::ENTITY, "000211-0006241", "000-81-00009");
     let (head, _) = crate::file_place::entity(&i, registered, "Head Office").await;
     let header: &[&str] = &[
         "name",
@@ -33,7 +33,7 @@ async fn a_placement_line_counts_its_people_whose_department_bound_none(pool: Pg
                 "Avery Stone",
                 "900101-1234567",
                 "2024-03-04",
-                "Synthetic Co",
+                crate::file_place::ENTITY,
                 "Head Office",
                 "Unknown Team",
             ],
@@ -41,7 +41,7 @@ async fn a_placement_line_counts_its_people_whose_department_bound_none(pool: Pg
                 "Blair Moss",
                 "850505-2345671",
                 "2023-01-02",
-                "Synthetic Co",
+                crate::file_place::ENTITY,
                 "Head Office",
                 "",
             ],
