@@ -19,7 +19,7 @@ export const koNotice: Record<keyof typeof enNotice, string> = {
   "notice.doc.section": "{n, number}. {kind} ({count, number}명)",
   "notice.doc.col.name": "성명",
   "notice.doc.col.number": "사번",
-  "notice.doc.col.before": "현 소속 · 직급",
+  "notice.doc.col.before": "현 소속 · 직위",
   "notice.doc.col.after": "발령 사항",
   "notice.doc.foot": "{date} · {entity} 대표이사",
   "notice.doc.issued": "{name}님이 {at}에 작성했습니다",

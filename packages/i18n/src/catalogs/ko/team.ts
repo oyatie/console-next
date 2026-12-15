@@ -31,7 +31,7 @@ export const koTeam: Record<keyof typeof enTeam, string> = {
   "team.empty.reason": "선택한 범위와 조건에 맞는 직원이 없습니다.",
   "team.empty.reset": "필터 초기화",
   "team.col.person": "직원",
-  "team.col.position": "직책",
+  "team.col.position": "직위",
   "team.col.type": "근로형태",
   "team.col.workplace": "근무지 · 소속",
   "team.col.status": "상태",

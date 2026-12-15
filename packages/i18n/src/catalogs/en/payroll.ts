@@ -224,7 +224,7 @@ export const enPayroll = {
   "payroll.run.col.name": "Name",
   "payroll.run.col.empNo": "Employee ID",
   "payroll.run.col.unit": "Organization",
-  "payroll.run.col.grade": "Grade",
+  "payroll.run.col.grade": "Title",
   "payroll.run.col.basePay": "Base pay",
   "payroll.run.col.overtimePay": "Overtime pay",
   "payroll.run.col.mealAllowance": "Meal allowance",

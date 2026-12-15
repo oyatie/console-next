@@ -199,7 +199,7 @@ export const koPeople: Record<keyof typeof enPeople, string> = {
   "people.index.prev": "이전 범위",
   "people.index.next": "다음 범위",
   "people.col.seq": "순번",
-  "people.col.grade": "직급",
+  "people.col.grade": "직위",
   "people.col.role": "직책",
   "people.col.missing": "누락",
   "people.tools.columns": "열 설정",
