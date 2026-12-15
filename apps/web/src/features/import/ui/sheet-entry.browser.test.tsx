@@ -36,14 +36,14 @@ beforeAll(async () => {
         version: 2, locale: 'ko', filename: 'synthetic-form.xlsx', units: [],
         companies: ['Entity Alpha Ltd.', 'Entity Beta Ltd.'], workplaces: ['Head Office'],
         columns: [
-          { key: 'name', label: 'Name', header: 'Name *', required: true, kind: 'text', format: 'text' },
-          { key: 'rrn', label: 'Registration no.', header: 'Registration no. *', required: true, kind: 'identity', format: 'resident_registration_number' },
-          { key: 'id_type', label: 'Identity type', header: 'Identity type', required: false, kind: 'choice', format: 'text', options: choice('RRN', 'ARC', 'NOT_ISSUED') },
-          { key: 'employee_number', label: 'Employee number', header: 'Employee number', required: false, kind: 'text', format: 'text' },
-          { key: 'hire_date', label: 'Hire date', header: 'Hire date *', required: true, kind: 'date', format: 'iso_date' },
-          { key: 'employment_type', label: 'Employment type', header: 'Employment type', required: false, kind: 'choice', format: 'text', options: choice('REGULAR', 'CONTRACT') },
-          { key: 'company', label: 'Legal entity', header: 'Legal entity', required: false, kind: 'company', format: 'text' },
-          { key: 'workplace', label: 'Workplace', header: 'Workplace', required: false, kind: 'workplace', format: 'text' },
+          { key: 'name', label: 'Name', header: 'Name *', required: true, tier: 'required', kind: 'text', format: 'text' },
+          { key: 'rrn', label: 'Registration no.', header: 'Registration no. *', required: true, tier: 'required', kind: 'identity', format: 'resident_registration_number' },
+          { key: 'id_type', label: 'Identity type', header: 'Identity type', required: false, tier: 'optional', kind: 'choice', format: 'text', options: choice('RRN', 'ARC', 'NOT_ISSUED') },
+          { key: 'employee_number', label: 'Employee number', header: 'Employee number', required: false, tier: 'optional', kind: 'text', format: 'text' },
+          { key: 'hire_date', label: 'Hire date', header: 'Hire date *', required: true, tier: 'required', kind: 'date', format: 'iso_date' },
+          { key: 'employment_type', label: 'Employment type', header: 'Employment type', required: false, tier: 'optional', kind: 'choice', format: 'text', options: choice('REGULAR', 'CONTRACT') },
+          { key: 'company', label: 'Legal entity', header: 'Legal entity', required: false, tier: 'optional', kind: 'company', format: 'text' },
+          { key: 'workplace', label: 'Workplace', header: 'Workplace', required: false, tier: 'optional', kind: 'workplace', format: 'text' },
         ],
       };
       window.fetch = async (input) => new URL(typeof input === 'string' ? input : input.url).pathname === '/api/v1/employees/import/form'

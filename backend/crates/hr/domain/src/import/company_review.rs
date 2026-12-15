@@ -182,6 +182,7 @@ mod tests {
             company_workplaces: &std::collections::BTreeMap::new(),
             people: &[],
             units: &empty,
+            unit_paths: &empty,
             unit_workplaces: &std::collections::BTreeMap::new(),
             workplaces: &empty,
             today: time::macros::date!(2026 - 10 - 13),

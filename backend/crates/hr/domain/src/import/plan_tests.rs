@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use time::macros::date;
 use uuid::Uuid;
 
-use super::plan_rows;
-use crate::import::plan::{Decisions, Exclusion, IdentityPick, ImportRow, OnFile, PlanFacts};
+use crate::import::plan::{Decisions, Exclusion, IdentityPick, ImportRow, OnFile};
 
 pub(super) fn row(key: &str, number: Option<&str>, name: &str) -> ImportRow {
     ImportRow {
@@ -40,43 +39,9 @@ pub(super) fn person(number: &str, name: &str, status: &str) -> OnFile {
     }
 }
 
-pub(super) struct World {
-    pub company_workplaces: BTreeMap<String, Vec<Uuid>>,
-    pub people: Vec<OnFile>,
-    pub units: BTreeMap<String, Vec<Uuid>>,
-    pub unit_workplaces: BTreeMap<Uuid, Uuid>,
-    pub workplaces: BTreeMap<String, Vec<Uuid>>,
-    pub former_load_open: bool,
-    pub numbering: crate::import::numbering::Numbering,
-}
-
-impl World {
-    pub fn new(people: Vec<OnFile>) -> Self {
-        Self {
-            company_workplaces: BTreeMap::new(),
-            people,
-            units: BTreeMap::from([("인사팀".into(), vec![Uuid::new_v4()])]),
-            unit_workplaces: BTreeMap::new(),
-            workplaces: BTreeMap::new(),
-            former_load_open: true,
-            numbering: crate::import::numbering::Numbering::default(),
-        }
-    }
-
-    pub fn plan(&self, rows: &[ImportRow], decisions: &Decisions) -> Vec<super::PlannedRow> {
-        let facts = PlanFacts {
-            company_workplaces: &self.company_workplaces,
-            people: &self.people,
-            units: &self.units,
-            unit_workplaces: &self.unit_workplaces,
-            workplaces: &self.workplaces,
-            today: date!(2026 - 10 - 05),
-            former_load_open: self.former_load_open,
-            numbering: &self.numbering,
-        };
-        plan_rows(rows, &facts, decisions)
-    }
-}
+#[path = "plan_world_tests.rs"]
+mod world;
+pub(super) use world::World;
 
 #[test]
 fn a_known_number_is_that_person_whatever_its_place_in_the_file() {

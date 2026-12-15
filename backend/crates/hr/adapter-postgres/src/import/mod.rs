@@ -52,6 +52,7 @@ pub mod reconcile_rows;
 pub mod reconcile_write;
 
 // --- lane: BE-MIG (E8) ---
+pub mod unit_paths;
 pub mod unplaced;
 
 // --- lane: UX-R3 IMPORT ---

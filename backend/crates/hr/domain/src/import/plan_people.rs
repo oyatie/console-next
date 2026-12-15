@@ -139,7 +139,12 @@ pub(super) fn existing(
         });
     }
     if let Some(unit) = &row.org_unit
-        && Some(super::unit_path::unit_name(unit, facts.units)) != person.org_unit.as_deref()
+        && Some(unit) != person.org_unit.as_ref()
+        // Compared by legal entity and full path: the cell, read in the row's entity,
+        // still names the department on file.
+        && !(person.org_unit_id).is_some_and(|on_file| {
+            super::plan_place::in_scope(row, None, facts, decisions).contains(&on_file)
+        })
     {
         deferred.push(Deferred {
             field: "org_unit",

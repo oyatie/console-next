@@ -37,6 +37,7 @@ pub struct OnFile {
     pub period_starts: Vec<Date>,
     pub exit_date: Option<Date>,
     pub org_unit: Option<String>,
+    pub org_unit_id: Option<Uuid>,
     pub job: Option<String>,
     pub position: Option<String>,
     pub worksite_name: Option<String>,
@@ -249,6 +250,9 @@ pub struct PlanFacts<'a> {
     pub people: &'a [OnFile],
     /// Unit name → ids of the ACTIVE units with that name.
     pub units: &'a BTreeMap<String, Vec<Uuid>>,
+    /// Department path → ids of the ACTIVE units it leads to: each chain of two or more
+    /// departments, outermost first and joined with ` > `, that ends at a unit.
+    pub unit_paths: &'a BTreeMap<String, Vec<Uuid>>,
     /// Unit id → the open workplace it sits in (itself or an ancestor).
     pub unit_workplaces: &'a BTreeMap<Uuid, Uuid>,
     /// Workplace name → ids of the open workplaces with that name.

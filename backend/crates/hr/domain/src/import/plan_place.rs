@@ -5,7 +5,7 @@
 
 use uuid::Uuid;
 
-use super::unit_path::unit_name;
+use super::unit_path::unit_ids;
 
 use super::normalize::employment_type_code;
 use super::plan::{Decisions, Deferred, ImportRow, PlanFacts};
@@ -23,10 +23,7 @@ pub(super) fn unit(
     };
     let id = match decisions.unit_map.get(name) {
         Some(answer) => *answer,
-        None => facts
-            .units
-            .get(unit_name(name, facts.units))
-            .and_then(|ids| (ids.len() == 1).then(|| ids[0])),
+        None => unit_ids(name, facts).and_then(|ids| (ids.len() == 1).then(|| ids[0])),
     };
     (id, id.is_none().then(|| name.clone()))
 }
@@ -48,16 +45,13 @@ fn unit_at(
     let id = match decisions.unit_map.get(name) {
         Some(None) => None,
         Some(Some(answer)) if here(answer) => Some(*answer),
-        _ => facts
-            .units
-            .get(unit_name(name, facts.units))
-            .and_then(|ids| {
-                let mut found = ids.iter().filter(|id| here(id));
-                match (found.next(), found.next()) {
-                    (Some(id), None) => Some(*id),
-                    _ => None,
-                }
-            }),
+        _ => unit_ids(name, facts).and_then(|ids| {
+            let mut found = ids.iter().filter(|id| here(id));
+            match (found.next(), found.next()) {
+                (Some(id), None) => Some(*id),
+                _ => None,
+            }
+        }),
     };
     (id, id.is_none().then(|| name.clone()))
 }
@@ -133,7 +127,18 @@ pub(super) fn current_place(
             left: false,
         }
     } else {
-        let (unit, unresolved) = unit(row.org_unit.as_ref(), facts, decisions);
+        let at = workplace(None, text, scoped, decisions).map_or(None, |(at, _)| at);
+        let (unit, unresolved) = match &row.org_unit {
+            None => (None, None),
+            Some(name) => match (
+                decisions.unit_map.get(name),
+                &in_scope(row, at, facts, decisions)[..],
+            ) {
+                (Some(answer), _) => (*answer, answer.is_none().then(|| name.clone())),
+                (None, [id]) => (Some(*id), None),
+                (None, _) => (None, Some(name.clone())),
+            },
+        };
         placed(row, unit, unresolved, company, scoped, decisions)?
     };
     if company.is_some()
@@ -144,6 +149,39 @@ pub(super) fn current_place(
         return Err(());
     }
     Ok(place)
+}
+
+/// The departments a row's cell may mean. A name or path never reaches across legal
+/// entities: with the row's entity confirmed, only those placed in its workplaces (or
+/// placed nowhere, so in no entity) count. Of those, the ones at the row's workplace
+/// `at`, when any are there.
+pub(super) fn in_scope(
+    row: &ImportRow,
+    at: Option<Uuid>,
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> Vec<Uuid> {
+    let key = super::company_review::company_key(row);
+    let entity = (decisions.company_map.get(&key).copied().flatten()).map(|_| {
+        facts
+            .company_workplaces
+            .get(&key)
+            .map_or(&[][..], Vec::as_slice)
+    });
+    let ids = row
+        .org_unit
+        .as_deref()
+        .and_then(|name| unit_ids(name, facts));
+    let place = |id: &Uuid| facts.unit_workplaces.get(id);
+    let ours: Vec<Uuid> = (ids.map_or(&[][..], Vec::as_slice).iter())
+        .filter(|id| entity.is_none_or(|places| place(id).is_none_or(|w| places.contains(w))))
+        .copied()
+        .collect();
+    let here: Vec<Uuid> = (ours.iter())
+        .filter(|id| at.is_some() && place(id) == at.as_ref())
+        .copied()
+        .collect();
+    if here.is_empty() { ours } else { here }
 }
 
 /// A row naming an employer that is not confirmed: nothing in it is placed until it is.
@@ -263,10 +301,11 @@ pub(super) fn unplaced_reason(
     };
     Some(match decisions.unit_map.get(name) {
         Some(None) => "unit_left_unplaced",
-        _ if facts
-            .units
-            .get(unit_name(name, facts.units))
-            .is_some_and(|ids| ids.iter().filter(counted).count() > 1) =>
+        _ if in_scope(row, workplace, facts, decisions)
+            .iter()
+            .filter(counted)
+            .count()
+            > 1 =>
         {
             "unit_ambiguous"
         }

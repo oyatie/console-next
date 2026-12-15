@@ -35,3 +35,11 @@ fn every_tier_is_named_and_explained_in_both_languages() {
         }
     }
 }
+
+#[test]
+fn a_field_the_mapping_must_map_is_a_required_field() {
+    let catalogue = crate::import::fields::employee_import_catalogue();
+    for field in catalogue.fields.iter().filter(|f| f.required) {
+        assert_eq!(field.tier, Tier::Required, "{}", field.target);
+    }
+}

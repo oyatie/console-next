@@ -97,6 +97,7 @@ struct PersonRow {
     hire_date: Option<String>,
     exit_date: Option<String>,
     org_unit: Option<String>,
+    org_unit_id: Option<Uuid>,
     job: Option<String>,
     position: Option<String>,
     worksite_name: Option<String>,
@@ -155,7 +156,7 @@ pub async fn people_for_rows(
     hashes_v1_no_v2.dedup();
     let found: Vec<PersonRow> = sqlx::query_as(concat!(
         "SELECT e.id, e.employee_number, e.name, lower(regexp_replace(e.name, '\\s', '', 'g')) AS name_key, e.employment_status, e.company, e.birth_date, \
-                e.hire_date::TEXT AS hire_date, e.exit_date::TEXT AS exit_date, e.org_unit, e.job, \
+                e.hire_date::TEXT AS hire_date, e.exit_date::TEXT AS exit_date, e.org_unit, e.org_unit_id, e.job, \
                 e.position, e.worksite_name, e.worksite_address, e.id_type, e.updated_at, \
                 ARRAY(SELECT l.effective_date::TEXT FROM employee_lifecycle_events l \
                       WHERE l.org_id = e.org_id AND l.employee_id = e.id \
@@ -212,6 +213,7 @@ pub async fn people_for_rows(
                 period_starts,
                 exit_date: p.exit_date.as_deref().and_then(parse_import_date),
                 org_unit: p.org_unit,
+                org_unit_id: p.org_unit_id,
                 job: p.job,
                 position: p.position,
                 worksite_name: p.worksite_name,

@@ -50243,7 +50243,7 @@ components:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       description: One column of the employee import form.
-      required: [key, label, header, required, kind, format]
+      required: [key, label, header, required, tier, kind, format]
       properties:
         key:
           type: string
@@ -50422,7 +50422,7 @@ components:
               type: array
               items:
                 type: string
-              description: 'The departments the file''s department cell names, outermost first (one for a plain name; absent with no department). A cell may state a path with > (or ›); the department at its end is the one bound.'
+              description: 'The departments the file''s department cell names, outermost first (one for a plain name; absent with no department). A cell may state a path with >, › or ＞; a path that leads to exactly one department of the row''s legal entity (and, among several, of its workplace) binds it; otherwise the department is asked about once per distinct value and the path is carried for the setup that creates departments.'
             unplaced_reason:
               type: string
               enum: [unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place]

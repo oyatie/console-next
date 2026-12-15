@@ -66,11 +66,12 @@ pub async fn plan_run(
         .collect();
     let people = people_for_rows(tx, org_uuid, &mut rows).await?;
     let units = units_named(active_org_units_by_name(tx).await?, &rows);
-    let bindable = units
-        .values()
-        .flatten()
-        .chain(decisions.unit_map.values().flatten());
-    let (unit_workplaces, workplaces) = placement_facts(tx, org_uuid, bindable.copied()).await?;
+    let unit_paths = crate::import::unit_paths::unit_paths_named(tx, &rows).await?;
+    let bindable: Vec<Uuid> = (units.values().chain(unit_paths.values()).flatten())
+        .chain(decisions.unit_map.values().flatten())
+        .copied()
+        .collect();
+    let (unit_workplaces, workplaces) = placement_facts(tx, org_uuid, bindable.into_iter()).await?;
     let numbering = numbering(tx, org_uuid).await?;
     let company_workplaces =
         crate::import::company::company_places(tx, org_uuid, decisions).await?;
@@ -78,6 +79,7 @@ pub async fn plan_run(
         company_workplaces: &company_workplaces,
         people: &people,
         units: &units,
+        unit_paths: &unit_paths,
         unit_workplaces: &unit_workplaces,
         workplaces: &workplaces,
         today: today_kst(),
