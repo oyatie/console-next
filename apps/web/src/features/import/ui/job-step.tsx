@@ -38,23 +38,27 @@ export function JobStep({ runId, onDone, onFailed }: { runId: string; onDone: (r
   const missing = isAnswer(q.error) && ![408, 429].includes(q.error.status);
   useEffect(() => void (missing && (keepJob(null), onFailed())), [missing, onFailed]);
   const pct = Math.round((job ? share(job) : 0) * 100);
+  const failed = job?.state === "failed";
+  // A failed job goes back to the dry run; a fault reading the job says so over its progress and reads it again.
+  const fault = q.isError && !missing;
   return (
-    <Card titleId="import-job" title={job?.state === "failed" ? undefined : t("importJob.title")} label={t("importJob.failed")}>
-      {job?.state === "failed" ? (
-        <Banner tone="danger" live="assertive" title={t("importJob.failed")} actions={<Button variant="primary" onClick={onFailed}>{t("importJob.back")}</Button>}>
-          {failedWhy(job.error?.code)}
+    <Card titleId="import-job" title={failed ? undefined : t("importJob.title")} label={t("importJob.failed")}>
+      {(failed || fault) && (
+        <Banner
+          tone={failed ? "danger" : "warn"}
+          live={failed ? "assertive" : "polite"}
+          title={failed ? t("importJob.failed") : undefined}
+          actions={failed ? <Button variant="primary" onClick={onFailed}>{t("importJob.back")}</Button> : <Button onClick={() => void q.refetch()}>{t("common.retry")}</Button>}
+        >
+          {failed ? failedWhy(job?.error?.code) : readFailureText(q.error)}
         </Banner>
-      ) : (
+      )}
+      {!failed && (
         <>
           <p>{t(`importJob.state.${job?.state === "applying" || job?.state === "settling" ? job.state : "queued"}`)}</p>
           <p className="muted num" role="progressbar" aria-label={t("importJob.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             {t("importJob.rows", { done: fmtNumber(job?.done ?? 0), total: fmtNumber(job?.total ?? 0) })}
           </p>
-          {q.isError && !missing && (
-            <Banner tone="warn" live="polite" actions={<Button onClick={() => void q.refetch()}>{t("common.retry")}</Button>}>
-              {readFailureText(q.error)}
-            </Banner>
-          )}
           <p className="muted">{t("importJob.leave")}</p>
           <div className="form__actions">
             <Link to="/people" search={{}} className={buttonClass("ghost")}>{t("importJob.toRoster")}</Link>
