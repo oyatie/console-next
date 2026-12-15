@@ -285,7 +285,10 @@ fn new_person(
         };
         left = at.left;
         (
-            row.org_unit.clone().filter(|_| at.unit.is_some()),
+            // The department as the console names it, the last of a path the file gives.
+            (row.org_unit.as_deref())
+                .filter(|_| at.unit.is_some())
+                .map(|text| super::unit_path::unit_leaf(text).to_owned()),
             at.unit,
             at.unresolved,
             at.workplace,
@@ -312,6 +315,9 @@ fn new_person(
             workplace_id: workplace,
             employment_type: kind,
             unresolved_org_unit: unresolved.clone(),
+            org_unit_path: (row.org_unit.as_deref())
+                .map(super::unit_path::unit_path)
+                .unwrap_or_default(),
             leave,
             unplaced_reason: if left {
                 Some("unit_left_unplaced")

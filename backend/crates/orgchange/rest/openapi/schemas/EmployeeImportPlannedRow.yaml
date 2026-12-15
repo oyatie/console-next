@@ -118,6 +118,11 @@ properties:
       unresolved_org_unit:
         type: [string, 'null']
         description: 'MR-7: the unit name that bound no unit, kept on the person (source_metadata).'
+      org_unit_path:
+        type: array
+        items:
+          type: string
+        description: 'The departments the file''s department cell names, outermost first (one for a plain name; absent with no department). A cell may state a path with > (or ›); the department at its end is the one bound.'
       unplaced_reason:
         type: string
         enum: [unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place]

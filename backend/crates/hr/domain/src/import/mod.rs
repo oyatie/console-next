@@ -40,6 +40,7 @@ pub mod plan_group;
 pub mod roster_cells;
 pub mod samples;
 pub mod summary;
+pub mod unit_path;
 
 // --- lane: UX-R3 IMPORT ---
 pub mod sex;

@@ -5,6 +5,8 @@
 
 use uuid::Uuid;
 
+use super::unit_path::unit_leaf;
+
 use super::normalize::employment_type_code;
 use super::plan::{Decisions, Deferred, ImportRow, PlanFacts};
 
@@ -23,7 +25,7 @@ pub(super) fn unit(
         Some(answer) => *answer,
         None => facts
             .units
-            .get(name)
+            .get(unit_leaf(name))
             .and_then(|ids| (ids.len() == 1).then(|| ids[0])),
     };
     (id, id.is_none().then(|| name.clone()))
@@ -46,7 +48,7 @@ fn unit_at(
     let id = match decisions.unit_map.get(name) {
         Some(None) => None,
         Some(Some(answer)) if here(answer) => Some(*answer),
-        _ => facts.units.get(name).and_then(|ids| {
+        _ => facts.units.get(unit_leaf(name)).and_then(|ids| {
             let mut found = ids.iter().filter(|id| here(id));
             match (found.next(), found.next()) {
                 (Some(id), None) => Some(*id),
@@ -260,7 +262,7 @@ pub(super) fn unplaced_reason(
         Some(None) => "unit_left_unplaced",
         _ if facts
             .units
-            .get(name)
+            .get(unit_leaf(name))
             .is_some_and(|ids| ids.iter().filter(counted).count() > 1) =>
         {
             "unit_ambiguous"

@@ -47,6 +47,7 @@ fn new_person(number: Option<&str>) -> NewPerson {
         workplace_id: None,
         employment_type: None,
         unresolved_org_unit: None,
+        org_unit_path: Vec::new(),
         employee_number_source: None,
         leave: None,
         unplaced_reason: None,

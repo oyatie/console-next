@@ -157,6 +157,10 @@ pub struct NewPerson {
     /// A unit name that resolved to no unit: kept as the person's source
     /// value ("unplaced · source department").
     pub unresolved_org_unit: Option<String>,
+    /// The departments the file's department cell names, outermost first (one for a
+    /// plain name), for the setup that creates the ones the console lacks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub org_unit_path: Vec<String>,
     /// IMPORT-2: where the employee number came from (`file`, `rule`, `manual`);
     /// `None` with no number: "no employee number assigned".
     #[serde(skip_serializing_if = "Option::is_none")]
