@@ -320,7 +320,8 @@ async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_boa
             "the groups on {day}"
         );
     }
-    // A plain weekend day is a day off for everyone, counted in each group's days off.
+    // A plain weekend day is a day off for the two scheduled people, counted in their group's days off; the person
+    // without a schedule is short of one, so nobody is normal.
     let sunday = w
         .store
         .day_board(
@@ -335,10 +336,10 @@ async fn approved_leave_and_a_leave_of_absence_owe_no_record_on_the_grid_the_boa
     assert_eq!(
         (
             sunday.ledger.rest,
-            sunday.ledger.people,
+            sunday.ledger.no_schedule,
             sunday.ledger.on_leave
         ),
-        (2, 2, 1)
+        (2, 1, 0)
     );
     assert_eq!(
         (
