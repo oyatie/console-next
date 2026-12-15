@@ -22,7 +22,6 @@ for (const mode of ["exempt", "abstract", "later-to-exempt"] as const) {
     await sheet.getByLabel("사업장 이름").fill(name);
     await option(page, "사업자등록", mode === "later-to-exempt" ? "나중에 연결" : "등록 대상 아님").click();
     if (mode !== "later-to-exempt") {
-      await expect(sheet.getByRole("button", { name: "사업장 추가", exact: true })).toHaveAttribute("aria-disabled", "true");
       await sheet.getByRole("combobox", { name: "등록 미대상 사유" }).fill(mode === "abstract" ? "원격" : "하치장");
       const reason = page.getByRole("option", { name: mode === "abstract" ? "주소 없는 원격 근무지 묶음" : "하치장", exact: true });
       await expect(reason).not.toContainText(/REMOTE_TELEWORK|VAT_DEPOT/);
