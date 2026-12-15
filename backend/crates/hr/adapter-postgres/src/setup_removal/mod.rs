@@ -141,14 +141,9 @@ impl HrService {
                 let units = removal_units_in_tx(tx, place).await.map_err(entity_error)?;
                 let ids: Vec<Uuid> = units.iter().map(|(id, _)| *id).collect();
                 let touched = people::touched(tx, org, place, &ids, false).await?;
-                let today = crate::registration_void::today_kst_in(tx).await?;
-                let years = crate::registration_void::register_years(tx, org).await?;
-                let held = touched.iter().filter(|p| {
-                    p.placed && check_setup_delete(p.exit_on, today, years, false).is_err()
-                });
                 Ok(SetupRemovalPeople {
                     people: count(touched.len()),
-                    former_in_register: count(held.count()),
+                    former_in_register: inside_register(tx, org, &touched).await?,
                     scheduled_in: people::scheduled_in(tx, org, &ids).await?,
                 })
             })
@@ -210,6 +205,7 @@ impl HrService {
                 }
                 let who = actor(&principal);
                 let mut done = SetupRemovalReceipt::default();
+                let mut done_inside = 0;
                 let mut events = Vec::new();
                 let unit = matches!(place, RemovedPlace::Unit(_));
                 // Moving or cancelling a registration is a change to that person's record.
@@ -245,10 +241,11 @@ impl HrService {
                                 )
                             });
                         }
+                        done_inside = inside_register(tx, org, &touched).await?;
                         for person in touched.iter().filter(|p| p.placed) {
-                            let why = (body.register_kept, SETUP_DELETE);
                             let (_, event) =
-                                setup_delete_in_tx(tx, &principal, person.id, why, None).await?;
+                                setup_delete_in_tx(tx, &principal, person.id, SETUP_DELETE, None)
+                                    .await?;
                             events.push(event);
                             done.cancelled += 1;
                         }
@@ -264,12 +261,28 @@ impl HrService {
                 let unplaced = unplace_from_units_in_tx(tx, org, &ids, &names).await?;
                 done.unplaced = count(unplaced.len());
                 events.extend(end_place(tx, &who, place, body.expected_version, port.as_ref()).await?);
-                events.push(event(&principal, place, &body, &done)?);
+                events.push(event(&principal, place, &body, &done, done_inside)?);
                 Ok((done, events))
             })
         })
         .await
     }
+}
+
+/// Former people placed there still inside the worker register period. Before go-live the
+/// company's own register is the register of record, so they go without a question; the count
+/// is shown and audited.
+async fn inside_register(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: Uuid,
+    touched: &[people::Touched],
+) -> Result<i64, HrError> {
+    let today = crate::registration_void::today_kst_in(tx).await?;
+    let years = crate::registration_void::register_years(tx, org).await?;
+    let inside = touched
+        .iter()
+        .filter(|p| p.placed && check_setup_delete(p.exit_on, today, years, false).is_err());
+    Ok(count(inside.count()))
 }
 
 /// The people there changed since the dialog read them.
@@ -315,6 +328,7 @@ fn event(
     place: RemovedPlace,
     body: &SetupRemovalRequest,
     done: &SetupRemovalReceipt,
+    inside_register_period: i64,
 ) -> Result<AuditEvent, HrError> {
     let (kind, id) = match place {
         RemovedPlace::Unit(id) => ("org_unit", id),
@@ -335,7 +349,8 @@ fn event(
         Some(json!({
             "people": body.people, "unplaced": done.unplaced, "moved": done.moved,
             "cancelled": done.cancelled, "move_to_workplace_id": body.move_to_workplace_id,
-            "register_kept": body.register_kept,
+            "register_kept": done.cancelled > 0, "register_kept_basis": "setup_phase",
+            "inside_register_period": inside_register_period,
         })),
     ))
 }

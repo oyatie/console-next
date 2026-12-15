@@ -60,8 +60,8 @@ pub struct SetupDeleteRequest {
     /// Setup asks no reason (owner): blank records [`SETUP_DELETE`].
     #[serde(default)]
     pub reason_code: String,
-    /// An EXITED person inside the worker register period: the actor confirms
-    /// the tenant keeps its original register (onboarding design §7.3).
+    /// Ignored, and accepted for older clients: before go-live the company's own register is
+    /// the register of record, so nothing is asked about it.
     #[serde(default)]
     pub register_kept: bool,
 }

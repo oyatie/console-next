@@ -39,8 +39,10 @@ responses:
     $ref: '#/components/responses/NotFound'
   '409':
     description: >-
-      phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves,
-      exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace.
+      phase_not_setup, import_applying, import_rollback_queued, removal_people_changed,
+      org_unit_scheduled_moves, removal_person_placed_elsewhere, entity_removal_person_transferred,
+      removal_needs_group_transfer, removal_placement_unmapped, account_linked,
+      employee_merged_into, stale_revision, record_in_use or site_is_a_workplace.
     content:
       application/json:
         schema:

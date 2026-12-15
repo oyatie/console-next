@@ -206,6 +206,16 @@ async fn a_legal_entity_goes_with_its_registrations_cancelled(pool: PgPool) {
         legal_entity_id: Some(entity),
         ..SetupRemovalPlace::default()
     };
+    // One left a month ago, inside the register period: in setup nothing asks about the register.
+    sqlx::query(
+        "UPDATE employees SET employment_status = 'EXITED', \
+         exit_date = to_char((now() AT TIME ZONE 'Asia/Seoul')::date - 30, 'YYYY-MM-DD') \
+          WHERE org_id = $1 AND name = 'Blair Hart'",
+    )
+    .bind(i.org())
+    .execute(&i.owner)
+    .await
+    .unwrap();
     let cancel = SetupRemovalRequest {
         cancel_registrations: true,
         ..removal(at, 3)
@@ -216,6 +226,15 @@ async fn a_legal_entity_goes_with_its_registrations_cancelled(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!((done.cancelled, done.moved), (3, 0));
+    let after: serde_json::Value = sqlx::query_scalar(
+        "SELECT after_snap FROM audit_events WHERE org_id = $1 AND action = 'org.setup_removal'",
+    )
+    .bind(i.org())
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    assert_eq!(after["register_kept_basis"], "setup_phase");
+    assert_eq!(after["inside_register_period"], 1);
     let left = i
         .count("SELECT count(*) FROM employees WHERE org_id = $1 AND employment_status <> 'VOIDED'")
         .await;

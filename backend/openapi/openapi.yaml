@@ -11592,8 +11592,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: >-
-            phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves,
-            exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace.
+            phase_not_setup, import_applying, import_rollback_queued, removal_people_changed,
+            org_unit_scheduled_moves, removal_person_placed_elsewhere, entity_removal_person_transferred,
+            removal_needs_group_transfer, removal_placement_unmapped, account_linked,
+            employee_merged_into, stale_revision, record_in_use or site_is_a_workplace.
           content:
             application/json:
               schema:
@@ -11637,11 +11639,10 @@ paths:
         correction ledger's values, the person's name history) is destroyed,
         and the ids, dates and void facts stay as the tombstone listed by
         GET /api/v1/employees/voided. Scheduled personnel orders are cancelled and the
-        legal entity · workplace assignment is withdrawn. An EXITED person within the
-        worker register period (exit date + retention.labor.employee_register years,
-        Labor Standards Act §42, Enforcement Decree §22②1) needs register_kept = true (409
-        exited_register_confirmation_required). Audited as
-        employee.setup_delete with ids, employee number and the reason only.
+        legal entity · workplace assignment is withdrawn. Before go-live the company's own
+        register is the register of record, so an EXITED person within the worker register
+        period goes without a question. Audited as employee.setup_delete with ids, employee
+        number, the reason, and the register basis (setup_phase, inside_register_period).
       security:
       - bearerAuth: []
       parameters:
@@ -11668,7 +11669,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: phase_not_setup, exited_register_confirmation_required, or a stale expected_updated_at.
+          description: phase_not_setup, account_linked, employee_merged_into, or a stale expected_updated_at.
           content:
             application/json:
               schema:
@@ -49511,6 +49512,8 @@ components:
           description: Recorded first day, shown when the operator attests a mistaken historical registration.
         register_confirmation_required:
           type: boolean
+          deprecated: true
+          description: Always false. Before go-live the company's own register is the register of record, so the setup delete asks nothing about it.
         exit:
           $ref: '#/components/schemas/EndOffer'
         open_exit_case_id:
@@ -71197,8 +71200,8 @@ components:
           description: Optional; a setup delete asks no reason and records SETUP_DELETE.
         register_kept:
           type: boolean
-          default: false
-          description: An EXITED person within the worker register period — the tenant keeps its original register.
+          deprecated: true
+          description: Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.
     SetupFacts:
       type: object
       required:
@@ -71455,7 +71458,8 @@ components:
           description: Cancel the registrations of the people placed there instead of moving them.
         register_kept:
           type: boolean
-          description: The tenant keeps the original register of the former people still inside its period.
+          deprecated: true
+          description: Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.
     SetupStep:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

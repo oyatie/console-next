@@ -13,5 +13,5 @@ properties:
     description: Optional; a setup delete asks no reason and records SETUP_DELETE.
   register_kept:
     type: boolean
-    default: false
-    description: An EXITED person within the worker register period — the tenant keeps its original register.
+    deprecated: true
+    description: Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.

@@ -195,7 +195,9 @@ async fn a_setup_delete_tombstones_at_once_and_frees_the_number(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_exited_person_inside_the_register_period_needs_the_register_kept(pool: PgPool) {
+async fn an_exited_person_inside_the_register_period_goes_with_the_register_kept_by_the_phase(
+    pool: PgPool,
+) {
     let f = fixture(pool.clone()).await;
     let id = register(&f, "ex-1", "2025-01-02", "X-001").await;
     sqlx::query(
@@ -206,22 +208,22 @@ async fn an_exited_person_inside_the_register_period_needs_the_register_kept(poo
     .execute(&pool)
     .await
     .unwrap();
-    assert_eq!(
-        code(
-            f.hr.setup_delete_employee(
-                f.principal.clone(),
-                id,
-                delete_body(version(&pool, id).await, false),
-            )
-            .await
-        ),
-        (409, "exited_register_confirmation_required")
-    );
+    // Before go-live the company's own register is the register of record: nothing is asked.
     f.hr.setup_delete_employee(
         f.principal.clone(),
         id,
-        delete_body(version(&pool, id).await, true),
+        delete_body(version(&pool, id).await, false),
     )
     .await
     .unwrap();
+    let after: serde_json::Value = sqlx::query_scalar(
+        "SELECT after_snap FROM audit_events WHERE action = 'employee.setup_delete' AND target_id = $1",
+    )
+    .bind(id.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(after["register_kept"], true);
+    assert_eq!(after["register_kept_basis"], "setup_phase");
+    assert_eq!(after["inside_register_period"], 1);
 }
