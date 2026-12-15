@@ -17,7 +17,6 @@ import { AcceptTerms } from "./terms";
 import { AddPasskey } from "./add-passkey";
 import { FixLink } from "./fix-link";
 import { AssignEntity } from "./go-live-assign";
-import { RegisterInPlace } from "./go-live-register";
 import s from "./go-live.module.css";
 
 const itemText = (x: GoLiveItem) => codeText(`setup.golive.item.${x.code}`, x.code, { count: x.count ?? 0 });
@@ -40,7 +39,6 @@ function RecordFixes({ x }: { x: GoLiveItem }) {
   return (
     <>
       {(x.records as GoLiveRecord[]).map((r) => {
-        if (x.remedy === "add_registration" && r.kind === "legal_entity") return <RegisterInPlace key={r.id} r={r} fix={fix} />;
         const target = recordFix(r, x.remedy ?? undefined);
         return target ? <Link key={r.id} {...target} className={buttonClass()}>{t("setup.golive.fixOf", { fix, name: r.name })}</Link> : <KeyValue key={r.id} items={[{ key: r.id, label: t("setup.golive.details.place"), value: r.name }]} />;
       })}
