@@ -41,7 +41,7 @@ type RegisterSheetProps = {
 };
 
 function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheetProps) {
-  const [createMore, setCreateMore] = useState(false);
+  const [chosen, setCreateMore] = useState<boolean | null>(null);
   const today = todayKst();
   const unitsQ = useQuery({ ...unitsQuery, refetchOnMount: "always" });
   const units = unitsQ.data?.items ?? [];
@@ -52,6 +52,8 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheet
   const roots = rootsQ.data?.entities ?? [];
   const placesRead = unitsRead && !entitiesQ.isPending && !entitiesQ.isFetching && !rootsQ.isPending && !rootsQ.isFetching;
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
+  // Setup registers many people in a row, so the sheet goes on to the next one until the person turns that off.
+  const createMore = chosen ?? setup;
   const body = useRef<HTMLDivElement>(null);
   const [d, setD] = useState<Draft>(() => ({ ...EMPTY, unitId: preset ?? "" }));
   useEffect(() => void requestAnimationFrame(() => body.current?.querySelector<HTMLElement>("input")?.focus()), []);
