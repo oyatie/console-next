@@ -90,12 +90,7 @@ pub(crate) async fn judge(
         .collect();
     let records = DayRecords::load(tx, caller.org_id, first, last, &ids).await?;
     // A person-day sent twice has no one value to save: every cell for it is refused.
-    let mut seen = HashSet::new();
-    let twice: HashSet<(Uuid, time::Date)> = cells
-        .iter()
-        .map(|c| (c.employee_id, c.work_date))
-        .filter(|d| !seen.insert(*d))
-        .collect();
+    let twice = super::save_rules::sent_twice(&cells);
     let settings = RecordSettings::load(
         tx,
         caller.org_id,

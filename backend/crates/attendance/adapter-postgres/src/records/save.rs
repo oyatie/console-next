@@ -1,14 +1,11 @@
 //! Preview and save: one batch, one transaction, at most 10,000 cells. A
 //! refused cell or a changed base saves nothing (A3-save, A12-conflict).
 
-use std::collections::BTreeMap;
-
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
     CellInput, Evidence, MAX_CELLS, PreviewInput, SaveInput,
 };
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
-use console_attendance_domain::records::EntryKind;
 use console_attendance_domain::schedule::Window;
 use console_kernel_core::{AuditEvent, OrgId};
 use console_platform_db::{with_audits, with_org_snapshot};
@@ -18,6 +15,7 @@ use uuid::Uuid;
 
 use super::BoardAccessFuture;
 use super::cells::{Judged, Judging, Outcome, deltas, judge, refusal_of};
+use super::save_rules::{approve_as_shown, show_approvals};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
 
@@ -37,50 +35,6 @@ pub(crate) fn check_evidence(e: &Evidence) -> Result<(), ScheduleStoreError> {
         ));
     }
     Ok(())
-}
-
-/// The person-days a batch writes as declared hours.
-fn is_declared_write(j: &Judged) -> bool {
-    matches!(&j.outcome, Outcome::Write(w) if w.kind == EntryKind::Declared)
-}
-
-fn declared_days(judged: &[Judged]) -> Vec<(Uuid, time::Date)> {
-    judged
-        .iter()
-        .filter(|j| is_declared_write(j))
-        .map(|j| (j.cell.employee_id, j.cell.work_date))
-        .collect()
-}
-
-/// Approves the typed overtime a save leaves open where the caller may approve it, and only
-/// as the preview showed: each cell carries the minutes it was shown, and a save that would
-/// approve another amount is refused whole.
-pub(crate) async fn approve_as_shown<F>(
-    tx: &mut Transaction<'_, Postgres>,
-    caller: &CallerScope,
-    judged: &[Judged],
-    approve: F,
-) -> Result<Vec<AuditEvent>, ScheduleStoreError>
-where
-    F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a> + Send,
-{
-    let (events, approved) =
-        super::overtime_declared::approve_typed(tx, caller, &declared_days(judged), approve)
-            .await?;
-    let shown: BTreeMap<_, _> = judged
-        .iter()
-        .filter(|j| j.cell.approves_minutes > 0)
-        .map(|j| {
-            (
-                (j.cell.employee_id, j.cell.work_date),
-                j.cell.approves_minutes,
-            )
-        })
-        .collect();
-    if shown != approved {
-        return Err(ScheduleStoreError::Conflict(codes::APPROVAL_CHANGED));
-    }
-    Ok(events)
 }
 
 pub(crate) fn tally(judged: &[Judged]) -> (i64, i64) {
@@ -241,22 +195,7 @@ impl PgAttendanceStore {
                 Box::pin(async move {
                     let mut judged =
                         judge(tx, &caller, input.cells, Judging::Preview, hours).await?;
-                    let days = declared_days(&judged);
-                    if let Some((_, days)) =
-                        super::overtime_declared::approvable(tx, &caller, &days, approve).await?
-                    {
-                        for j in &mut judged {
-                            let key = (j.cell.employee_id, j.cell.work_date);
-                            if is_declared_write(j) && days.iter().any(|(e, d, _)| (*e, *d) == key)
-                            {
-                                j.preview.approves_minutes = j
-                                    .preview
-                                    .after
-                                    .as_ref()
-                                    .map_or(0, |a| a.recognition.excess_open);
-                            }
-                        }
-                    }
+                    show_approvals(tx, &caller, &mut judged, approve).await?;
                     let (ok, unchanged) = tally(&judged);
                     let (closes, opens) = deltas(&judged);
                     let refused = judged

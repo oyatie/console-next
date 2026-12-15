@@ -27,6 +27,7 @@ pub use overtime_source::{verify_overtime_component, verify_overtime_source};
 mod punch_import;
 pub(crate) mod roster;
 mod save;
+mod save_rules;
 pub(crate) mod thresholds;
 
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
