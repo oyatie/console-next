@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Scope defaults and actual unscheduled populations share the ledger's resolver.
 
-use super::support::{TestReads, assign, key, office, seed, today, world};
+use super::support::{TestReads, assign, future, key, office, seed, today, world};
 use console_attendance_adapter_postgres::BoardQuery;
 use console_attendance_domain::schedule::Level;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use time::Duration;
 use time::macros::date;
 use uuid::Uuid;
 
@@ -304,4 +305,56 @@ async fn a_person_on_a_leave_of_absence_with_nothing_recorded_owes_no_schedule_i
         .await
         .unwrap();
     assert_eq!((preview.people_changed, preview.unscheduled_after), (2, 0));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_leave_of_absence_or_a_return_still_ahead_moves_the_trees_unscheduled_count_on_its_day(
+    owner: PgPool,
+) {
+    let w = world(owner).await;
+    // Nobody has a schedule. The person at Seoul has been on a leave of absence since January and returns on a day
+    // still ahead; the second person starts one before that.
+    let first = future();
+    let (away, back) = (first + Duration::days(5), first + Duration::days(10));
+    let (org, admin, lee, seoul, returning) =
+        (w.org, w.admin, w.people[1], w.people[2], Uuid::new_v4());
+    seed(
+        &w.owner,
+        format!(
+            "INSERT INTO employee_lifecycle_events (id,org_id,employee_id,event_type,from_status,to_status,effective_date,leave_type,comment,created_by,state) VALUES \
+             (gen_random_uuid(),'{org}','{seoul}','LEAVE_OF_ABSENCE','ACTIVE','ON_LEAVE','2026-01-01','PERSONAL','leave','{admin}','APPLIED'), \
+             ('{returning}','{org}','{seoul}','RETURN_FROM_LEAVE','ON_LEAVE','ACTIVE','{back}',NULL,'return','{admin}','SCHEDULED'), \
+             (gen_random_uuid(),'{org}','{lee}','LEAVE_OF_ABSENCE','ACTIVE','ON_LEAVE','{away}','PERSONAL','leave','{admin}','SCHEDULED');"
+        ),
+    )
+    .await;
+    let unscheduled = async |day| {
+        w.store
+            .schedule_tree(&w.hr(), Some(day))
+            .await
+            .unwrap()
+            .people_unscheduled
+    };
+    assert_eq!(
+        (
+            unscheduled(first).await,
+            unscheduled(away).await,
+            unscheduled(back).await
+        ),
+        (2, 1, 2),
+        "the planned start and the planned return each move the count on their day"
+    );
+    seed(
+        &w.owner,
+        format!(
+            "UPDATE employee_lifecycle_events SET state = 'CANCELLED', cancelled_by = '{admin}', cancelled_at = now(), \
+             cancel_reason = 'withdrawn' WHERE id = '{returning}';"
+        ),
+    )
+    .await;
+    assert_eq!(
+        unscheduled(back).await,
+        1,
+        "a cancelled return leaves the leave of absence open"
+    );
 }

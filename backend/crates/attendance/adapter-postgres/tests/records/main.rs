@@ -20,6 +20,7 @@ mod overtime_source;
 mod punch_import;
 mod recognition_reads;
 mod save;
+mod scheduled_leave;
 mod security;
 mod security_support;
 #[path = "../schedule/support.rs"]
