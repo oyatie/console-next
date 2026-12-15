@@ -131,9 +131,17 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
     let admin = invite_second_admin(&owner, &mut passkey, &pool).await;
 
     // The founder loosens a setting: it applies at once, with no step-up and no notice period.
-    let loosen = json!({ "value": 60, "reason_code": "POLICY_REVIEW" });
-    let (status, loosened) = owner.call("POST", IDLE_TIMEOUT, Some(loosen.clone())).await;
-    assert_eq!(status, StatusCode::OK, "{loosened}");
+    let loosen = json!({ "value": 45, "reason_code": "POLICY_REVIEW" });
+    let (status, loosened) = owner.call("POST", IDLE_TIMEOUT, Some(loosen)).await;
+    assert_eq!(status, StatusCode::CREATED, "{loosened}");
+    let in_force: bool = sqlx::query_scalar(
+        "SELECT effective_from <= clock_timestamp() FROM tenant_setting_overrides WHERE id = $1::uuid",
+    )
+    .bind(loosened["id"].as_str().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(in_force, "{loosened}");
 
     // The invited admin builds the org: a department, an org change applied at submit (no route).
     let (status, unit) = admin
@@ -274,7 +282,7 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
         .call(
             "POST",
             IDLE_TIMEOUT,
-            Some(json!({ "value": 90, "reason_code": "POLICY_REVIEW" })),
+            Some(json!({ "value": 60, "reason_code": "POLICY_REVIEW" })),
         )
         .await;
     assert_eq!(
@@ -282,14 +290,24 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
         (StatusCode::CONFLICT, "setting_loosening_too_soon"),
         "{too_soon}"
     );
+    // A day after the earliest the refusal named, so the clock moving on cannot make it too soon.
+    let later: String = sqlx::query_scalar(
+        "SELECT to_char(($1::timestamptz + interval '1 day') AT TIME ZONE 'UTC', \
+           'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",
+    )
+    .bind(
+        too_soon["error"]["earliest_effective_from"]
+            .as_str()
+            .unwrap(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let (status, refused) = owner
         .call(
             "POST",
             IDLE_TIMEOUT,
-            Some(json!({
-                "value": 90, "reason_code": "POLICY_REVIEW",
-                "effective_from": too_soon["error"]["earliest_effective_from"],
-            })),
+            Some(json!({ "value": 60, "reason_code": "POLICY_REVIEW", "effective_from": later })),
         )
         .await;
     assert_eq!(
