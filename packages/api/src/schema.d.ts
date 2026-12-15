@@ -23390,6 +23390,7 @@ export interface components {
         };
         /** @description IMPORT-2 (decisions #25): the "needs checking" queue, counted. Blocking items keep apply closed (422 import_unresolved); the rest are imported as the plan says (unplaced, no employee number assigned) and stay listed. */
         EmployeeImportReviewQueue: {
+            /** @description The questions to answer, every item but a department offered for creation (unit_to_create), which the offer answers. */
             count: number;
             blocking: number;
             items: components["schemas"]["EmployeeImportReviewItem"][];
@@ -23575,7 +23576,7 @@ export interface components {
             unchecked: number;
             note: string | null;
         };
-        /** @description W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place): everyone the unplaced list shows, with no workplace or with a department text that bound no department, even at a workplace. */
+        /** @description W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place): everyone the unplaced list shows, with no workplace or with a department text that bound no department, even at a workplace. In a dry run, people whose department is offered for creation (unit_to_create) are not counted: the offer places them once the department is created. The apply report counts them when it was not. */
         EmployeeImportUnplaced: {
             rows: number;
             by_reason: {
