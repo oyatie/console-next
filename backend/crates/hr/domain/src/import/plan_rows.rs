@@ -292,6 +292,8 @@ fn new_person(
             at.named,
         )
     };
+    // Read within the employer once it is confirmed: not unknown yet, so not asked about.
+    let waiting = plan_place::awaits_employer(row, decisions);
     let mut data_health_flags = Vec::new();
     if hire.is_none() {
         data_health_flags.push("missing_hire_date");
@@ -326,8 +328,8 @@ fn new_person(
             id_type,
             data_health_flags,
         }),
-        unit_name: if left { None } else { unresolved },
-        workplace_name,
+        unit_name: unresolved.filter(|_| !left && !waiting),
+        workplace_name: workplace_name.filter(|_| !waiting),
         deferred: unmapped.into_iter().collect(),
         ..base
     }

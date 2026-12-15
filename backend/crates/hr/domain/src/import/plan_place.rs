@@ -94,7 +94,7 @@ pub(super) fn current_place(
 ) -> Result<Place, ()> {
     let key = super::company_review::company_key(row);
     let company = decisions.company_map.get(&key).copied().flatten();
-    if (!row.company.is_empty() || row.company_brn.is_some()) && company.is_none() {
+    if awaits_employer(row, decisions) {
         return Ok(Place {
             unit: None,
             unresolved: row.org_unit.clone(),
@@ -139,6 +139,13 @@ pub(super) fn current_place(
         return Err(());
     }
     Ok(place)
+}
+
+/// A row naming an employer that is not confirmed: nothing in it is placed until it is.
+pub(super) fn awaits_employer(row: &ImportRow, decisions: &Decisions) -> bool {
+    let key = super::company_review::company_key(row);
+    (!row.company.is_empty() || row.company_brn.is_some())
+        && decisions.company_map.get(&key).copied().flatten().is_none()
 }
 
 /// The workplace names a row is read against once its legal entity is confirmed: a name
