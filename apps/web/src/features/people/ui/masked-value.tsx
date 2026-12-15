@@ -85,7 +85,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
       <output role={shown ? "timer" : undefined} data-hidden={!shown || undefined} aria-hidden={!shown}>{t("empCard.reveal.remaining", { seconds })}</output>
       {shown ? <Button variant="ghost" onClick={hide}>{label(true)}</Button> : (
       <PopoverButton wide label={t("empCard.reveal.open", { field })} trigger={label(false)} title={<><Eye size={14} aria-hidden />{t("empCard.reveal.title", { field, who })}</>}>
-        {/* The reasons and the actions draw together: drawn before the codes answer, the chips would push 보기 down under the pointer. */}
+        {/* The reasons and the actions draw together: drawn before the codes answer, the chips would push the reveal button down under the pointer. */}
         {(close) => reasons.isPending ? <Skeleton bones={["line", "line"]} label={t("common.loading")} /> : <>
           <ReasonCodeField domain="rrn_reveal" label={t("empCard.rrn.why")} value={why} onChange={setWhy} look="chips" />
           {picked?.requiresNote && <TextInput aria-label={t("empCard.rrn.note")} placeholder={t("empCard.rrn.note")} value={note} onChange={(e) => setNote(e.target.value)} />}
