@@ -113,6 +113,8 @@ async fn void_registration_rejects_reused_key_and_fresh_void_without_a_second_wr
     .await;
 }
 
+/// A void is setup-only, so a missing reason is never refused: a reason that
+/// is given is still checked, and none at all is recorded as SETUP_DELETE.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn void_registration_rejects_invalid_reasons_and_missing_key(pool: PgPool) {
     let (org, owner) = tenant(&pool, ADMIN).await;
@@ -120,8 +122,6 @@ async fn void_registration_rejects_invalid_reasons_and_missing_key(pool: PgPool)
     let reg = create_unattached_registration(&admin, "000-81-00071").await;
     let uri = format!("/api/v1/business-registrations/{reg}/void");
     for (body, want) in [
-        (json!({}), "required"),
-        (json!({"reason_code": "  "}), "required"),
         (json!({"reason_code": "CREATE"}), "reason_code_reserved"),
         (json!({"reason_code": "x".repeat(101)}), "too_long"),
     ] {
@@ -160,4 +160,13 @@ async fn void_registration_rejects_invalid_reasons_and_missing_key(pool: PgPool)
         );
         assert_eq!(refusals::audit_rows(&pool, org).await, audits + 2 * attempt);
     }
+    let (status, body) = admin.call("POST", &uri, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let reason: Option<String> =
+        sqlx::query_scalar("SELECT void_reason_code FROM business_registrations WHERE id = $1")
+            .bind(Uuid::parse_str(&reg).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(reason.as_deref(), Some("SETUP_DELETE"));
 }
