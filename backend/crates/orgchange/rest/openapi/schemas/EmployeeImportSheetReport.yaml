@@ -75,7 +75,8 @@ properties:
   header_candidates:
     type: array
     description: needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like
-      cells only.
+      cells only. A row may be data, so each cell's label follows the samples rule with no header, "••••" where
+      that rule hides it.
     items:
       type: object
       required: [row, cells]
