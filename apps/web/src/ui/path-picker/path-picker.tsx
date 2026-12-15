@@ -15,7 +15,7 @@ export type PathOption = { id: string; text: string; content?: ReactNode; count?
  * label). Lists only `options`, so an invalid place is never offered. Typing opens the list even before the options
  * have loaded (they appear in it as they land) or when nothing matches (it says so).
  */
-export function PathPicker({ options, value, onChange, placeholder, label, invalid, icon, openLabel }: {
+export function PathPicker({ options, value, onChange, placeholder, label, invalid, icon, openLabel, empty }: {
   options: readonly PathOption[];
   value: string;
   onChange: (id: string) => void;
@@ -24,6 +24,8 @@ export function PathPicker({ options, value, onChange, placeholder, label, inval
   invalid?: boolean;
   icon?: ReactNode;
   openLabel: string;
+  /** What an empty list says, when the caller knows why it is short (default: nothing matches the search). */
+  empty?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -38,7 +40,7 @@ export function PathPicker({ options, value, onChange, placeholder, label, inval
         <Button className={s.button} aria-label={openLabel}><ChevronDown size={16} aria-hidden /></Button>
       </div>
       <Popover ref={popover} className="popover">
-        <ListBox className="listbox" renderEmptyState={() => <p className={s.empty}>{t("uiChoice.noMatch")}</p>}>
+        <ListBox className="listbox" renderEmptyState={() => <p className={s.empty}>{empty ?? t("uiChoice.noMatch")}</p>}>
           {(o: PathOption) => (
             <ListBoxItem id={o.id} textValue={o.text} className="listbox__item">
               <span className="grow">{o.content ?? o.text}</span>

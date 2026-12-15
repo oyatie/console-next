@@ -1,5 +1,6 @@
 // English for `groupTransfer.` ids (apps/web/src/features/people/ui/group-transfer-*.tsx): the group transfer sheet.
 export const enGroupTransfer = {
+  "groupTransfer.onlyOwnEntity": "Nothing matches · only places in {entity} are offered; another legal entity is a group transfer",
   "groupTransfer.title": "Group transfer",
   "groupTransfer.placeholder": "the receiving legal entity",
   "groupTransfer.blocked.solo": "There is no other legal entity to transfer to",
