@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // The dated chart: before a department's first appointment its head is the one its own record
-// held on the date; from that appointment on, the appointments decide.
+// held on the date; from that appointment on, the appointments decide. A workplace keeps no dated
+// head of its own, so before its first appointment it has none.
 
 impl Unit {
     /// The department's head on the chart as of `on`.
@@ -24,6 +25,21 @@ impl Unit {
             .head
             .as_ref()
             .map(|h| h.employee_id)
+    }
+
+    /// The workplace's head in the entity read as of `on`.
+    async fn workplace_head_on(&self, on: Date) -> Option<Uuid> {
+        let read = ReadOptions {
+            as_of: Some(on),
+            known_at: None,
+        };
+        let entity = self
+            .store
+            .get_entity_at(&self.actor, self.entity, true, read)
+            .await
+            .unwrap();
+        let workplace = entity.workplaces.iter().find(|w| w.id == self.workplace);
+        workplace.unwrap().head.as_ref().map(|h| h.employee_id)
     }
 
     /// Records a revision of the department dated `from`: its latest attributes with `patch`.
@@ -80,4 +96,22 @@ async fn a_head_whose_appointment_a_rename_dated_still_heads_the_chart_before_it
         .await;
     assert_eq!(u.chart_head_on(t + d(20)).await, Some(x));
     assert_eq!(u.chart_head_on(t + d(50)).await, Some(x));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_workplace_shows_no_head_before_its_first_appointment(owner: PgPool) {
+    let u = unit(&owner, "heads-workplace-before-first").await;
+    let b = u.person("b").await;
+    // A workplace with no head gets B through the old head screen today.
+    let head = SetWorkplaceHead {
+        head_employee_id: Some(b),
+    };
+    u.store
+        .set_workplace_head(&cmd(&u.actor), u.workplace, head)
+        .await
+        .unwrap();
+    assert_eq!(u.workplace_head_on(u.today).await, Some(b));
+    // A workplace keeps no dated head of its own, so earlier dates show none, not today's head.
+    let earlier = Date::from_calendar_date(2025, time::Month::June, 1).unwrap();
+    assert_eq!(u.workplace_head_on(earlier).await, None);
 }

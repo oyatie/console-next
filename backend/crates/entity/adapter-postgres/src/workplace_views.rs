@@ -232,7 +232,9 @@ pub(crate) async fn views_at(
             default_branch_id: r.try_get("default_branch_id")?,
             kind_code: r.try_get("kind_code")?,
             code: r.try_get("code")?,
-            head: if recorded.get(&id).is_some_and(|first| *first <= point.as_of) {
+            // The legacy column is today's head, undated: a workplace with appointments never
+            // falls back to it, so before its first appointment it has no head.
+            head: if recorded.contains_key(&id) {
                 crate::head_appointments::primary_head(&appointed)
             } else {
                 legacy_head
