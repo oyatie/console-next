@@ -15,6 +15,7 @@ use crate::HrError;
 use crate::clock::today_kst;
 use crate::lifecycle::title_reason::coded;
 
+use console_hr_domain::import::company_review::SOLE_ENTITY_KEY;
 /// The text of a person whose legal entity nobody decided (the column is NOT
 /// NULL and non-blank; the unplaced queue and the roster show them as "legal
 /// entity undetermined").
@@ -113,6 +114,13 @@ pub async fn company_places(
                 )
             })?;
         places.insert(key.clone(), candidate.workplaces.clone());
+    }
+    // A row naming no legal entity is the tenant's one legal entity's, if it has one.
+    let sole = console_entity_adapter_postgres::name_evidence::sole_entity_workplaces(tx)
+        .await
+        .map_err(|e| HrError::internal(e.to_string()))?;
+    if let Some(workplaces) = sole {
+        places.insert(SOLE_ENTITY_KEY.to_owned(), workplaces);
     }
     // A row naming no legal entity is read within the one its workplace belongs to.
     for candidate in &confirmed {

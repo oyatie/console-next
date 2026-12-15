@@ -188,7 +188,7 @@ fn a_department_cell_naming_the_rows_workplace_places_the_person_there_without_a
     let Org {
         mut world,
         decisions,
-        heads: [a_head, _],
+        heads: [a_head, b_head],
         ..
     } = org();
     let annex = Uuid::new_v4();
@@ -219,6 +219,7 @@ fn a_department_cell_naming_the_rows_workplace_places_the_person_there_without_a
         placed(&plan[3]),
         (None, None, Some("unit_unknown"), Some("Head Office".into()))
     );
-    assert_eq!(placed(&plan[4]).1, None);
+    // B's own one workplace, never A's Annex.
+    assert_eq!(placed(&plan[4]).1, Some(b_head));
     assert_eq!(plan[4].unit_name.as_deref(), Some("Annex"));
 }

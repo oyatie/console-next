@@ -7,6 +7,8 @@ use uuid::Uuid;
 
 use super::names::answer_key;
 use super::plan::{Decisions, ImportRow, PlanFacts};
+pub(super) use super::plan_employer::employer;
+use super::plan_employer::entity_places;
 use super::unit_path::unit_ids;
 
 /// The department a current person is bound to, and the file's department text when it
@@ -86,27 +88,6 @@ pub(super) fn namesakes(
     }
 }
 
-/// The workplaces of the row's legal entity once it is confirmed; for a row naming no legal
-/// entity, of the one its workplace (answered, or the one of that name) belongs to.
-fn entity_places<'a>(
-    row: &ImportRow,
-    facts: &PlanFacts<'a>,
-    decisions: &Decisions,
-) -> Option<&'a Vec<Uuid>> {
-    use super::company_review::{company_key, workplace_entity_key};
-    if !row.company.is_empty() || row.company_brn.is_some() {
-        let key = company_key(row);
-        decisions.company_map.get(&key).copied().flatten()?;
-        return facts.company_workplaces.get(&key);
-    }
-    let text = row.workplace.as_ref()?;
-    let at = match decisions.workplace_map.get(&answer_key(row, text, false)) {
-        Some(answer) => *answer,
-        None => super::names::bound_name(text, facts.workplaces),
-    }?;
-    facts.company_workplaces.get(&workplace_entity_key(at))
-}
-
 /// The workplace of a current person: the one the unit sits in, else the one
 /// the workplace text names (the operator's answer when it is one of the row's
 /// legal entity's, else the one open workplace of that exact name). `Err` when the two disagree; the second
@@ -149,8 +130,7 @@ pub(super) fn current_place(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> Result<Place, ()> {
-    let key = super::company_review::company_key(row);
-    let company = decisions.company_map.get(&key).copied().flatten();
+    let (company, company_places) = employer(row, facts, decisions);
     if awaits_employer(row, decisions) {
         return Ok(Place {
             unit: None,
@@ -161,7 +141,6 @@ pub(super) fn current_place(
         });
     }
     let text = row.workplace.as_ref();
-    let company_places = facts.company_workplaces.get(&key);
     // Only a labelled workplace is the sheet's one place; an entity labelled alone places as a column does.
     let file_place = row.file_place && text.is_some();
     // A labelled workplace is the entity's own only; a column's name is the entity's own first.
@@ -198,6 +177,15 @@ pub(super) fn current_place(
     {
         place.unresolved = None;
         place.workplace = Some(at);
+    }
+    // A legal entity with one workplace places there a row that names no workplace.
+    if place.workplace.is_none()
+        && text.is_none()
+        && let Some([only]) = company_places
+            .filter(|_| company.is_some())
+            .map(Vec::as_slice)
+    {
+        place.workplace = Some(*only);
     }
     if company.is_some()
         && place

@@ -296,3 +296,6 @@ mod unit_path;
 
 #[path = "plan_scope_tests.rs"]
 mod scope;
+
+#[path = "plan_sole_entity_tests.rs"]
+mod sole_entity;

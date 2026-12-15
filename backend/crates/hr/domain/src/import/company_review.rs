@@ -56,6 +56,11 @@ pub fn validate_confirmation(
 /// The `company_workplaces` key under which an open workplace's legal entity's workplaces
 /// are kept: a row naming no legal entity is read within its workplace's. A company key
 /// starts with a digit, so the two never meet.
+/// The `company_workplaces` key of the open workplaces of the tenant's one legal entity,
+/// its primary first, kept only when the tenant has exactly one: a row naming no legal
+/// entity is that entity's.
+pub const SOLE_ENTITY_KEY: &str = "entity:sole";
+
 #[must_use]
 pub fn workplace_entity_key(workplace: uuid::Uuid) -> String {
     format!("workplace:{workplace}")

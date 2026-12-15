@@ -8,32 +8,6 @@ use super::{World, person, row};
 use crate::import::plan::Decisions;
 
 #[test]
-fn a_reviewed_employer_never_hides_an_unresolved_department() {
-    let mut world = World::new(vec![]);
-    let home = Uuid::new_v4();
-    let mut input = row("company", Some("E-1"), "김직원");
-    input.company = "GANATECH".into();
-    input.org_unit = None;
-    let key = crate::import::company_review::company_key(&input);
-    world.company_workplaces.insert(key.clone(), vec![home]);
-    let mut decisions = Decisions::default();
-    decisions.company_map.insert(key, Some(home));
-    assert_eq!(
-        world.plan(&[input.clone()], &decisions)[0]
-            .new_person
-            .as_ref()
-            .unwrap()
-            .workplace_id,
-        Some(home)
-    );
-    input.org_unit = Some("찾지 못한 부서".into());
-    let planned = world.plan(&[input], &decisions);
-    let person = planned[0].new_person.as_ref().unwrap();
-    assert_eq!((person.org_unit_id, person.workplace_id), (None, None));
-    assert_eq!(person.unplaced_reason, Some("unit_unknown"));
-}
-
-#[test]
 fn company_evidence_contains_placement_and_unknown_aliases_stay_unplaced() {
     let mut world = World::new(vec![]);
     let home = Uuid::new_v4();
@@ -65,13 +39,17 @@ fn company_evidence_contains_placement_and_unknown_aliases_stay_unplaced() {
                 .group_answers
                 .insert("workplace_conflict".into(), answer.into());
         }
-        // Another entity's department of that name is never taken: unplaced, and asked about.
+        // Another entity's department of that name is never taken: the department is asked
+        // about, at the employer's one workplace.
         let plan = &world.plan(std::slice::from_ref(&input), &decisions)[0];
         let at = plan
             .new_person
             .as_ref()
             .map(|p| (p.org_unit_id, p.workplace_id));
-        assert_eq!((at, &plan.unit_name), (Some((None, None)), &input.org_unit));
+        assert_eq!(
+            (at, &plan.unit_name),
+            (Some((None, Some(home))), &input.org_unit)
+        );
     }
     input.org_unit = None;
     input.workplace = Some("다른법인".into());

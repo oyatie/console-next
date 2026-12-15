@@ -248,7 +248,7 @@ fn a_path_resolves_within_the_rows_legal_entity_and_without_one_is_asked_once() 
 /// A former employee's workplace at exit is never another legal entity's, whatever
 /// department path the row gives.
 #[test]
-fn a_former_employees_path_in_another_legal_entity_gives_no_workplace_at_exit() {
+fn a_former_employees_path_in_another_legal_entity_never_gives_that_entitys_workplace() {
     let mut world = World::new(Vec::new());
     let (team_a, site_a, site_b) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
     world
@@ -267,5 +267,9 @@ fn a_former_employees_path_in_another_legal_entity_gives_no_workplace_at_exit() 
     confirmed.company_map.insert(key, Some(Uuid::new_v4()));
     let plan = world.plan(&[row], &confirmed);
     let person = plan[0].new_person.as_ref().unwrap();
-    assert_eq!((person.org_unit_id, person.workplace_id), (None, None));
+    // Their own legal entity's one workplace.
+    assert_eq!(
+        (person.org_unit_id, person.workplace_id),
+        (None, Some(site_b))
+    );
 }

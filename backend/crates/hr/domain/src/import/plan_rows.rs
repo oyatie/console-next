@@ -279,6 +279,12 @@ fn new_person(
                         .company_workplaces
                         .get(&super::company_review::company_key(row))
                         .is_some_and(|places| places.contains(w))
+            })
+            // Naming no workplace, their employer's: its one workplace, else its primary.
+            .or_else(|| {
+                let (primary, places) = super::plan_employer::employer(row, facts, decisions);
+                let one = places.and_then(|p| (p.len() == 1).then(|| p[0]));
+                row.workplace.is_none().then(|| one.or(primary)).flatten()
             });
         (row.org_unit.clone(), None, None, at_exit, None)
     } else {

@@ -60,5 +60,6 @@ mod settle_statements;
 #[allow(dead_code)]
 #[path = "../import_home_branch/shared.rs"]
 mod shared;
+mod sole_entity;
 mod statistics;
 mod unit_path;
