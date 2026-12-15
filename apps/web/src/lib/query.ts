@@ -110,6 +110,30 @@ const invalidatePath = (qc: QueryClient, prefix: PathPrefix, done: readonly Path
 /** Each command's reads once, by the first of `prefixes` that covers it; one promise per prefix, in order. */
 export const invalidatePaths = (qc: QueryClient, prefixes: readonly PathPrefix[]) => prefixes.map((p, i) => invalidatePath(qc, p, prefixes.slice(0, i)));
 
+let railRevision = 0;
+const railListeners = new Set<() => void>();
+/** Counts commands that re-read a read the menu is drawn from (`meta.rail`): the shell redraws its menu with each one. */
+export const railRefreshed = {
+  get: () => railRevision,
+  subscribe(l: () => void) {
+    railListeners.add(l);
+    return () => void railListeners.delete(l);
+  },
+};
+/**
+ * Waits for the menu's reads this command's invalidation is re-reading, then has the shell redraw its menu, so an entry
+ * the command made ready lands with its result instead of moving the menu at a later screen.
+ */
+export async function landRail(qc: QueryClient, prefixes: readonly PathPrefix[]) {
+  const rail = qc.getQueryCache().findAll({ type: "active", fetchStatus: "fetching",
+    predicate: (q) => q.meta?.rail === true && prefixes.some((prefix) => underPath(prefix)(q.queryKey)) });
+  if (!rail.length) return;
+  // A failed re-read keeps the menu as drawn: the shell's fault fallback is for a cold load, not a mid-page redraw.
+  if (!(await Promise.allSettled(rail.map((q) => q.promise))).some((r) => r.status === "fulfilled")) return;
+  railRevision++;
+  railListeners.forEach((l) => l());
+}
+
 /**
  * Marks stale (and, unless `refetch` is false, refetches if shown) every query whose derived key passes `match`:
  * the live stream's invalidations (lib/live), which speak in `(path template, params)` and never touch the cache.

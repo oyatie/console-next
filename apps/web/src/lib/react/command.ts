@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, unwrap } from "@console/api";
-import { invalidatePaths, invalidateWhere, underPath, type PathPrefix } from "../query";
+import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
 import { announce } from "./announce";
 
 /**
@@ -98,8 +98,10 @@ export function useCommand<I, O>(opts: {
       key.current = null;
       checking.current = undefined;
       const reads = invalidatePaths(qc, opts.invalidates ?? []);
+      const rail = landRail(qc, opts.invalidates ?? []);
       if (opts.settle) await Promise.all(reads);
       else if (opts.awaitFirstRead) await reads[0]?.catch(() => undefined);
+      await rail;
       opts.onSuccess?.(out, input);
       if (opts.announce) announce(opts.announce(out, input));
     },
