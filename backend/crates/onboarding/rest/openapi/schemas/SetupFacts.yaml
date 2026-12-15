@@ -131,7 +131,7 @@ properties:
   people_without_department:
     type: integer
     format: int64
-    description: People employed today without a live department; counted from blocker records.
+    description: People employed today without a live department; counted from their go-live reminder's records.
   unresolved_departments:
     type: integer
     format: int64

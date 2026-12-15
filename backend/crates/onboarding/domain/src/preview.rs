@@ -129,13 +129,6 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
     if f.org_units == 0 {
         blockers.push(item("no_department", 0, "add_department"));
     }
-    if f.phase_is_setup && f.people_without_department > 0 {
-        blockers.push(item(
-            "people_without_department",
-            f.people_without_department,
-            "assign_department",
-        ));
-    }
     if !f.org_change_route_resolvable() {
         blockers.push(item("no_org_change_approver", 0, "invite_executive"));
     }
@@ -207,6 +200,13 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
         "review_org_changes",
     );
     warn(f.employees == 0, "no_employees_yet", 0, "register_employee");
+    // A department is a backfill (owner): go-live lists the people and never waits on them.
+    warn(
+        f.phase_is_setup && f.people_without_department > 0,
+        "people_without_department",
+        f.people_without_department,
+        "assign_department",
+    );
     warn(
         f.unplaced_people > 0 && (!f.phase_is_setup || f.people_without_department == 0),
         "unplaced_people",
@@ -277,10 +277,6 @@ pub fn backstop(
         ),
         (f.primary_workplaces_ready(), "primary_workplaces_ready"),
         (f.org_units > 0, "org_units"),
-        (
-            f.people_without_department == 0,
-            "people_without_department",
-        ),
         (
             f.org_change_route_resolvable(),
             "org_change_route_resolvable",
