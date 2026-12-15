@@ -8,8 +8,8 @@ import { Blockers } from "./go-live-items";
 import { GoLiveDetails } from "./go-live-details";
 
 beforeAll(() => loadCatalog("ko"));
-const read = vi.hoisted(() => ({ items: [] as unknown[] }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: read.items } }) }));
+const read = vi.hoisted(() => ({ items: [] as unknown[], placed: 2 }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: read.items, placed: read.placed } }) }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: false, error: null, mutate: vi.fn() }) }));
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
 const entity = (id: string, name: string) => ({ id, closed_on: null, current: { name }, workplaces: [], registrations: [] });
@@ -28,6 +28,21 @@ test("with one legal entity the blocker places everyone in one click, with nothi
   expect(html).toContain(t("setup.golive.assign.run", { count: 2 }));
   expect(html).not.toContain(t("setup.golive.assign.placeholder"));
   expect(html).not.toContain('aria-disabled="true"');
+});
+
+test("the button promises only whom the click places, from the server's count, not the blocker's", () => {
+  read.placed = 1;
+  const html = render([entity("e1", "Entity A")]);
+  read.placed = 2;
+  expect(html).toContain(t("setup.golive.assign.run", { count: 1 }));
+  expect(html).not.toContain(t("setup.golive.assign.run", { count: 2 }));
+});
+
+test("with nobody the click would place the button stays shut", () => {
+  read.placed = 0;
+  const html = render([entity("e1", "Entity A")]);
+  read.placed = 2;
+  expect(html).toContain('aria-disabled="true"');
 });
 
 test("with several legal entities the blocker asks which one before placing", () => {
