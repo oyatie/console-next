@@ -62,6 +62,8 @@ mod setup_holds;
 mod setup_org;
 mod setup_org_guards;
 mod setup_org_values;
+mod setup_removal;
+mod setup_removal_rollback;
 #[allow(dead_code)]
 #[path = "../import_home_branch/shared.rs"]
 mod shared;

@@ -562,6 +562,19 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/setup-removals",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__v1__employees__setup-removals.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__v1__employees__setup-removals.post.yaml"),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/employees/{id}",
         operations: &[
             Operation {
@@ -2153,6 +2166,18 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "SetupDeleteEmployeeRequest",
         body: include_str!("../openapi/schemas/SetupDeleteEmployeeRequest.yaml"),
+    },
+    NamedYaml {
+        name: "SetupRemovalPeople",
+        body: include_str!("../openapi/schemas/SetupRemovalPeople.yaml"),
+    },
+    NamedYaml {
+        name: "SetupRemovalReceipt",
+        body: include_str!("../openapi/schemas/SetupRemovalReceipt.yaml"),
+    },
+    NamedYaml {
+        name: "SetupRemovalRequest",
+        body: include_str!("../openapi/schemas/SetupRemovalRequest.yaml"),
     },
     NamedYaml {
         name: "SignOffEmployeeImportRequest",

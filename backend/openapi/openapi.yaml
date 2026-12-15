@@ -11495,6 +11495,109 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/employees/setup-removals:
+    get:
+      tags:
+        - employees
+      operationId: setupRemovalPeople
+      summary: Who removing a department, workplace or legal entity during SETUP touches
+      description: >-
+        Before go-live only (409 phase_not_setup), and not while an import is applying (409
+        import_applying). Org-wide employee_directory_manage. Name exactly one of org_unit_id,
+        workplace_id and legal_entity_id (422 removal_place_invalid). people counts everyone not
+        exited in a department the removal ends and, for a workplace or legal entity, everyone placed
+        there, former people too; send it back with the removal. former_in_register counts the former
+        people placed there who are still inside the worker register period: cancelling their
+        registrations needs register_kept. scheduled_in counts transfers scheduled into a department the
+        removal ends; the removal is refused while any.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: org_unit_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: workplace_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: legal_entity_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The people the removal touches.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupRemovalPeople'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: phase_not_setup, import_applying, or site_is_a_workplace (an org_unit_id naming a workplace's own unit).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags:
+        - employees
+      operationId: setupRemovePlace
+      summary: Remove a department, workplace or legal entity with its people during SETUP
+      description: >-
+        Before go-live only (409 phase_not_setup), and not while an import is applying (409
+        import_applying). Org-wide employee_directory_manage. One transaction; nothing is written when
+        any step is refused. people must equal the count GET /api/v1/employees/setup-removals gives now
+        (409 removal_people_changed). Refused while a transfer is scheduled into a department the
+        removal ends (409 org_unit_scheduled_moves). Everyone not exited in a department the removal
+        ends keeps their workplace and loses the department, the old department's name kept for the
+        unplaced queue. A department (with those under it) is then dissolved as a setup batch, which can
+        be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open
+        workplace outside the removed place; their placements are corrected, periods kept) or have
+        their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id}
+        does; with people there, exactly one of the two is required (422 removal_choice_required). The
+        workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupRemovalRequest'
+      responses:
+        '200':
+          description: The place is removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupRemovalReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves,
+            exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/employees/voided:
     get:
       tags:
@@ -71285,6 +71388,69 @@ components:
           description: The batch to undo (POST /api/v1/org-structure/batches/{batchId}/undo).
         change_mode:
           type: string
+    SetupRemovalPeople:
+      type: object
+      additionalProperties: false
+      required: [people, former_in_register, scheduled_in]
+      properties:
+        people:
+          type: integer
+          format: int64
+          description: Everyone the removal touches.
+        former_in_register:
+          type: integer
+          format: int64
+          description: Former people placed there still inside the worker register period.
+        scheduled_in:
+          type: integer
+          format: int64
+          description: Transfers scheduled into a department the removal ends.
+    SetupRemovalReceipt:
+      type: object
+      additionalProperties: false
+      required: [unplaced, moved, cancelled]
+      properties:
+        unplaced:
+          type: integer
+          format: int64
+          description: People who lost their department and wait in the unplaced queue.
+        moved:
+          type: integer
+          format: int64
+          description: People moved to another workplace.
+        cancelled:
+          type: integer
+          format: int64
+          description: Registrations cancelled.
+    SetupRemovalRequest:
+      type: object
+      additionalProperties: false
+      required: [people]
+      description: Exactly one of org_unit_id, workplace_id and legal_entity_id.
+      properties:
+        org_unit_id:
+          $ref: '#/components/schemas/Uuid'
+        workplace_id:
+          $ref: '#/components/schemas/Uuid'
+        legal_entity_id:
+          $ref: '#/components/schemas/Uuid'
+        expected_version:
+          type: integer
+          format: int32
+          description: The department's version as read (a department only).
+        people:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The people count the dialog showed, from GET /api/v1/employees/setup-removals.
+        move_to_workplace_id:
+          $ref: '#/components/schemas/Uuid'
+        cancel_registrations:
+          type: boolean
+          description: Cancel the registrations of the people placed there instead of moving them.
+        register_kept:
+          type: boolean
+          description: The tenant keeps the original register of the former people still inside its period.
     SetupStep:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

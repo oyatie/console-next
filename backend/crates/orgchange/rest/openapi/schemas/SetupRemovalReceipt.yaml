@@ -1,0 +1,16 @@
+type: object
+additionalProperties: false
+required: [unplaced, moved, cancelled]
+properties:
+  unplaced:
+    type: integer
+    format: int64
+    description: People who lost their department and wait in the unplaced queue.
+  moved:
+    type: integer
+    format: int64
+    description: People moved to another workplace.
+  cancelled:
+    type: integer
+    format: int64
+    description: Registrations cancelled.

@@ -1,0 +1,16 @@
+type: object
+additionalProperties: false
+required: [people, former_in_register, scheduled_in]
+properties:
+  people:
+    type: integer
+    format: int64
+    description: Everyone the removal touches.
+  former_in_register:
+    type: integer
+    format: int64
+    description: Former people placed there still inside the worker register period.
+  scheduled_in:
+    type: integer
+    format: int64
+    description: Transfers scheduled into a department the removal ends.

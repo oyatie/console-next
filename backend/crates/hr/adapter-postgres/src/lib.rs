@@ -42,6 +42,7 @@ pub mod personal_facts;
 // --- lane: IMPORT-2 ---
 pub mod employee_number;
 pub mod rrn;
+pub mod setup_removal;
 
 // --- lane: BE-EMP-UI ---
 pub mod notices;

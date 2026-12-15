@@ -1,0 +1,52 @@
+tags:
+  - employees
+operationId: setupRemovalPeople
+summary: Who removing a department, workplace or legal entity during SETUP touches
+description: >-
+  Before go-live only (409 phase_not_setup), and not while an import is applying (409
+  import_applying). Org-wide employee_directory_manage. Name exactly one of org_unit_id,
+  workplace_id and legal_entity_id (422 removal_place_invalid). people counts everyone not
+  exited in a department the removal ends and, for a workplace or legal entity, everyone placed
+  there, former people too; send it back with the removal. former_in_register counts the former
+  people placed there who are still inside the worker register period: cancelling their
+  registrations needs register_kept. scheduled_in counts transfers scheduled into a department the
+  removal ends; the removal is refused while any.
+security:
+- bearerAuth: []
+parameters:
+- name: org_unit_id
+  in: query
+  required: false
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: workplace_id
+  in: query
+  required: false
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: legal_entity_id
+  in: query
+  required: false
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '200':
+    description: The people the removal touches.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SetupRemovalPeople'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: phase_not_setup, import_applying, or site_is_a_workplace (an org_unit_id naming a workplace's own unit).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    $ref: '#/components/responses/ValidationError'

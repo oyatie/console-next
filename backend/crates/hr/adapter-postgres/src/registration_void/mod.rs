@@ -24,6 +24,23 @@ mod void;
 
 pub use apply::apply_requested_void_in_tx;
 pub(crate) use apply::{void_event, void_in_tx};
+pub(crate) use facts::today_kst as today_kst_in;
+pub(crate) use setup_delete::setup_delete_in_tx;
+
+/// The worker register period in years (`retention.labor.employee_register`).
+pub(crate) async fn register_years(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: uuid::Uuid,
+) -> Result<i32, crate::HrError> {
+    let years = facts::int_setting(
+        tx,
+        org,
+        console_settings_domain::SettingKey::RetentionLaborEmployeeRegister,
+    )
+    .await?;
+    i32::try_from(years)
+        .map_err(|_| crate::HrError::internal("retention.labor.employee_register is out of range"))
+}
 
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
