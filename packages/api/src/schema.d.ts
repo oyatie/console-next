@@ -23099,8 +23099,13 @@ export interface components {
             label: string;
             /** @description The header cell as the workbook writes it; a required column ends with " *". */
             header: string;
-            /** @description The name, the registration number and the hire date are required. A row without a hire date is still imported and held for the date. */
+            /** @description The column's tier is required. A row without a hire date is still imported and held for the date. */
             required: boolean;
+            /**
+             * @description When the console needs the column, from the field catalogue. required — the import refuses the row, or holds it until filled in; before_go_live — the row is imported, but go-live is refused while a current employee has none; optional — nothing is refused without it.
+             * @enum {string}
+             */
+            tier?: "required" | "before_go_live" | "optional";
             /** @description identity — a resident or alien registration number; choice — one of options; unit, company and workplace — one of the form's units, legal entities or workplaces when the tenant has any, else free text. */
             kind: string;
             format: string;
