@@ -220,6 +220,7 @@ export const enImport = {
   "import.error.apply_interrupted": "The apply stopped before writing. Nothing was written; apply again.",
   "import.error.import_apply_forbidden": "Your access no longer allows this import to be applied. Ask an administrator to check your access.",
   "import.apply.emptyType": "{count, number} without an employment type",
+  "import.apply.noDepartment": "{count, number} without a department",
   "import.apply.unplaced": "{count, number} unplaced",
   "import.apply.phoneUnstored": "{count, number} phones not changed: already on file (listed for review)",
   "import.unplaced.unit_unknown": "Unit not found",

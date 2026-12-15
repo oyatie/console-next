@@ -12,6 +12,7 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { apply, changedRows, dryRun, importCode, lostAnswer, OTHER, readJob, retryAfterOf } from "../api";
 import type { ApplyJob, ImportDryRun, ImportPreview, ImportReport, ImportRow, ReviewItem } from "../domain/contract";
+import { withoutDepartment } from "../domain/changes";
 import { keepJob } from "../domain/job";
 
 const BUSY_WAIT_MS = 15_000;
@@ -154,6 +155,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
     ?? (dry.rows.find((r) => r.source_key === firstActionableRowKey(dry)))
     ?? dry.rows[0];
 
+  const noDepartment = withoutDepartment(dry.rows);
   const consequenceBlock = (
     <>
       <p className={s.consequence}>{t("import.apply.consequence", { insert: dry.insert_candidates, update: dry.update_candidates, held })}</p>
@@ -170,6 +172,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
           {dry.phone_unstored_rows > 0 && <Chip tone="neutral">{t("import.apply.phoneUnstored", { count: dry.phone_unstored_rows })}</Chip>}
         </div>
       )}
+      {noDepartment > 0 && <div className={s.filters}><Chip tone="neutral">{t("import.apply.noDepartment", { count: noDepartment })}</Chip></div>}
       {block.canSkip && (
         <Checks
           label={t("import.apply.skipUnresolvedLabel")}
