@@ -186,17 +186,18 @@ pub(crate) async fn tenant_people_writer(
     writer(s, headers, Need::People).await
 }
 
-/// Whether `principal` holds `feature` over the whole tenant: tenant ops, a legacy holder role,
-/// or a grant naming the tenant.
+/// Whether `principal` holds `feature` over the whole tenant: tenant ops, or over all branches a
+/// legacy holder role or a grant naming the tenant.
 fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
     principal.is_tenant_ops
-        || principal
-            .roles
-            .iter()
-            .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
-        || principal
-            .scopes_for(feature)
-            .any(|g| g.kind == NodeKind::Tenant)
+        || (principal.branch_scope.is_all()
+            && (principal
+                .roles
+                .iter()
+                .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
+                || principal
+                    .scopes_for(feature)
+                    .any(|g| g.kind == NodeKind::Tenant)))
 }
 
 /// A legal entity, business registration or workplace writer:
