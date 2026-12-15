@@ -7,6 +7,7 @@ import { bulkBlock, type Row } from "../domain/bulk";
 import type { Button, Form } from "../../../ui/button/button";
 import type { Sheet } from "../../../ui/sheet/sheet";
 import { BulkSheet } from "./bulk-sheet";
+import { todayKst } from "../../../lib/pure/today";
 
 const view = vi.hoisted(() => ({
   cursor: 0, draft: {}, ready: true, rows: [] as Row[],
@@ -98,4 +99,12 @@ test("a header-only paste names the absence of people without inventing an empty
   expect(html).toContain(t("bulk.noTargets"));
   expect(html).not.toContain(t("bulk.missing", { count: 1 }));
   expect(html).not.toContain(t("bulk.paste.checking", { done: 0, total: 1 }));
+});
+
+// A routine transfer or promotion applied today is not destructive: it commits in the primary tone.
+test("a bulk appointment applied today commits in the primary tone", () => {
+  view.draft = { ...view.draft, date: todayKst() };
+  renderToStaticMarkup(<BulkSheet source={{ paste: "" }} onClose={vi.fn()} onDone={vi.fn()} />);
+  expect(view.forms.length + view.buttons.length).toBeGreaterThan(0);
+  expect(view.buttons.filter((b) => b.variant === "danger")).toEqual([]);
 });

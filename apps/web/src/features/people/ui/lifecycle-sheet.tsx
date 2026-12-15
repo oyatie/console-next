@@ -277,7 +277,8 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
         missing: show("acks"),
       }}
       action={{ kind: kind === "PROMOTE" && demotion ? "demotion" : actionKind ?? "appointment", mode: correcting ? "correct" : locked ? "change" : when === "future" || when === "none" ? "schedule" : "apply", count: 1 }}
-      tone={locked || when === "future" || when === "none" ? "primary" : "danger"}
+      // A routine change is not destructive, whenever it applies; only a disciplinary demotion reads as one.
+      tone={kind === "PROMOTE" && demotion ? "danger" : "primary"}
       missing={tried ? count : 0}
       recovery={
         checking ? (

@@ -164,7 +164,6 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
     return d.kind === "TRANSFER" ? (all.find((u) => u.id === only)?.name ?? only) : only;
   })();
   const date = fmtDate(d.date);
-  const danger = when === "today" || when === "past";
   const presets = [
     { label: t("bulk.preset.nextMonthFirst"), date: nextMonthFirst(today) },
     ...(monthEnd(today) === today ? [] : [{ label: t("bulk.preset.monthEnd"), date: monthEnd(today) }]),
@@ -214,7 +213,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
         </>
       }
       action={{ kind: d.kind === "PROMOTE" && demotion ? "demotion" : d.kind ?? "appointment", mode: when === "future" ? "schedule" : "apply", count }}
-      tone={danger ? "danger" : "primary"}
+      tone="primary"
       onSubmit={submit}
       blocked={blockedWhy ? { reason: blockedWhy, press: submit } : undefined}
       recovery={cmd.lost ? <><Button onClick={onClose}>{t("composer.dismiss")}</Button><Button variant="primary" onClick={() => void cmd.send(batches(rows))}>{t("bulk.lost.check")}</Button></> : undefined}
