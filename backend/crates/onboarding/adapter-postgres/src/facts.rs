@@ -47,12 +47,13 @@ macro_rules! base {
 /// workplace is listed once per line however many of its four social insurances are
 /// short. Each line lists its records in the stored order (legal entity, then its
 /// workplaces), as the
-/// breakdown and the chart do.
+/// breakdown and the chart do. A legal entity whose registration leaves its kind open
+/// (classes 80 and 82) is not held for the kind: payroll setup asks it.
 const RECORDS: &str = concat!(
     base!(),
     "SELECT x.code, x.kind, x.id::text AS id, COALESCE(x.label, '') AS name, x.entity::text AS entity FROM ( \
        SELECT 'entity_needs_confirmation' AS code, 'legal_entity' AS kind, id, label, id AS entity FROM ent \
-         WHERE needs_confirmation AND biz_kind IS NULL \
+         WHERE needs_confirmation AND biz_kind IS NULL AND NOT EXISTS (SELECT 1 FROM reg WHERE reg.legal_entity_id = ent.id) \
        UNION ALL SELECT 'entity_without_registration', 'legal_entity', id, label, id FROM ent \
          WHERE NOT EXISTS (SELECT 1 FROM reg WHERE reg.legal_entity_id = ent.id) \
        UNION ALL SELECT 'no_primary_workplace', 'legal_entity', id, label, id FROM ent \
