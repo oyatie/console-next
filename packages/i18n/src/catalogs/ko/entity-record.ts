@@ -141,7 +141,7 @@ export const koEntityRecord: Record<keyof typeof enEntityRecord, string> = {
   "entityRecord.history.corrected": "정정",
   "entityRecord.close.title": "법인 종료",
   "entityRecord.close.delete": "삭제",
-  "entityRecord.close.deleteWhat": "· 쓰인 적 없는 법인 · 사업장 {workplaces, number}곳, 부서 {depts, number}개가 함께 삭제되고 직원 {people}명은 「법인 미정」이 됩니다. 직원은 삭제되지 않습니다.",
+  "entityRecord.close.deleteWhat": "· 사업장 {workplaces, number}곳, 부서 {depts, number}개가 함께 삭제됩니다{people, plural, =0 {} other { · 직원 #명은 다른 법인의 사업장으로 이동하거나 등록을 취소하며, 어느 쪽인지 선택합니다}}",
   "entityRecord.close.deletePreview": "법인 삭제 미리보기",
   "entityRecord.close.end": "법인 종료",
   "entityRecord.close.endWhat": "· 재직자와 부서를 먼저 정리합니다",

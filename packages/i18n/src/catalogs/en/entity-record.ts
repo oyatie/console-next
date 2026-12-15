@@ -140,7 +140,7 @@ export const enEntityRecord = {
   "entityRecord.history.corrected": "Correction",
   "entityRecord.close.title": "Close legal entity",
   "entityRecord.close.delete": "Delete",
-  "entityRecord.close.deleteWhat": "· never used · its {workplaces, number} workplaces and {depts, number} departments are deleted with it and its {people} employees become “no entity”. Employees are not deleted.",
+  "entityRecord.close.deleteWhat": "· its {workplaces, number} workplaces and {depts, number} departments are deleted with it{people, plural, =0 {} other { · its # employees move to another entity's workplace or have their registrations cancelled, as you choose}}",
   "entityRecord.close.deletePreview": "Preview deleting the entity",
   "entityRecord.close.end": "Close the entity",
   "entityRecord.close.endWhat": "· settle its people and departments first",

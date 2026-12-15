@@ -5385,6 +5385,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/setup-removals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who removing a department, workplace or legal entity during SETUP touches
+         * @description Before go-live only (409 phase_not_setup), and not while an import is applying (409 import_applying). Org-wide employee_directory_manage. Name exactly one of org_unit_id, workplace_id and legal_entity_id (422 removal_place_invalid). people counts everyone not exited in a department the removal ends and, for a workplace or legal entity, everyone placed there, former people too; send it back with the removal. former_in_register counts the former people placed there who are still inside the worker register period: cancelling their registrations needs register_kept. scheduled_in counts transfers scheduled into a department the removal ends; the removal is refused while any.
+         */
+        get: operations["setupRemovalPeople"];
+        put?: never;
+        /**
+         * Remove a department, workplace or legal entity with its people during SETUP
+         * @description Before go-live only (409 phase_not_setup), and not while an import is applying (409 import_applying). Org-wide employee_directory_manage. One transaction; nothing is written when any step is refused. people must equal the count GET /api/v1/employees/setup-removals gives now (409 removal_people_changed). Refused while a transfer is scheduled into a department the removal ends (409 org_unit_scheduled_moves). Everyone not exited in a department the removal ends keeps their workplace and loses the department, the old department's name kept for the unplaced queue. A department (with those under it) is then dissolved as a setup batch, which can be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open workplace outside the removed place; their placements are corrected, periods kept) or have their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id} does; with people there, exactly one of the two is required (422 removal_choice_required). The workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
+         */
+        post: operations["setupRemovePlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/voided": {
         parameters: {
             query?: never;
@@ -33259,6 +33283,61 @@ export interface components {
             batch_id: string;
             change_mode: string;
         };
+        SetupRemovalPeople: {
+            /**
+             * Format: int64
+             * @description Everyone the removal touches.
+             */
+            people: number;
+            /**
+             * Format: int64
+             * @description Former people placed there still inside the worker register period.
+             */
+            former_in_register: number;
+            /**
+             * Format: int64
+             * @description Transfers scheduled into a department the removal ends.
+             */
+            scheduled_in: number;
+        };
+        SetupRemovalReceipt: {
+            /**
+             * Format: int64
+             * @description People who lost their department and wait in the unplaced queue.
+             */
+            unplaced: number;
+            /**
+             * Format: int64
+             * @description People moved to another workplace.
+             */
+            moved: number;
+            /**
+             * Format: int64
+             * @description Registrations cancelled.
+             */
+            cancelled: number;
+        };
+        /** @description Exactly one of org_unit_id, workplace_id and legal_entity_id. */
+        SetupRemovalRequest: {
+            org_unit_id?: components["schemas"]["Uuid"];
+            workplace_id?: components["schemas"]["Uuid"];
+            legal_entity_id?: components["schemas"]["Uuid"];
+            /**
+             * Format: int32
+             * @description The department's version as read (a department only).
+             */
+            expected_version?: number;
+            /**
+             * Format: int64
+             * @description The people count the dialog showed, from GET /api/v1/employees/setup-removals.
+             */
+            people: number;
+            move_to_workplace_id?: components["schemas"]["Uuid"];
+            /** @description Cancel the registrations of the people placed there instead of moving them. */
+            cancel_registrations?: boolean;
+            /** @description The tenant keeps the original register of the former people still inside its period. */
+            register_kept?: boolean;
+        };
         SetupStep: {
             key: string;
             /** @enum {string} */
@@ -46228,6 +46307,80 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    setupRemovalPeople: {
+        parameters: {
+            query?: {
+                org_unit_id?: components["schemas"]["Uuid"];
+                workplace_id?: components["schemas"]["Uuid"];
+                legal_entity_id?: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people the removal touches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRemovalPeople"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description phase_not_setup, import_applying, or site_is_a_workplace (an org_unit_id naming a workplace's own unit). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    setupRemovePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRemovalRequest"];
+            };
+        };
+        responses: {
+            /** @description The place is removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRemovalReceipt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves, exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
         };
     };
     listVoidedEmployees: {

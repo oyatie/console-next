@@ -79,10 +79,10 @@ test("사업장: add with no defaults, the panel, change the representative work
   const practice = await openUnit(admin, "연습사업장");
   await practice.getByRole("button", { name: "삭제" }).click();
   const del = sheet(admin, "연습사업장 삭제");
-  await expect(del.getByRole("button", { name: "연습사업장 삭제" })).not.toHaveAttribute("aria-disabled", "true");
+  await expect(del.getByRole("button", { name: "삭제", exact: true })).not.toHaveAttribute("aria-disabled", "true");
   await expect(del.getByRole("radiogroup", { name: /삭제 사유/ })).toHaveCount(0);
   await expectAccessible(admin, "delete workplace (setup)");
-  await del.getByRole("button", { name: "연습사업장 삭제" }).click();
+  await del.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(del).toBeHidden();
   await expect(practice).toBeHidden();
   await expect(box(admin, "연습사업장")).toHaveCount(0);
