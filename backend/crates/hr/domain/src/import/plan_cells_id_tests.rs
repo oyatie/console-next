@@ -14,6 +14,31 @@ fn day(y: i32, m: u8, d: u8) -> Date {
     Date::from_calendar_date(y, Month::try_from(m).unwrap(), d).unwrap()
 }
 
+type Maps = (
+    BTreeMap<String, Vec<uuid::Uuid>>,
+    BTreeMap<uuid::Uuid, uuid::Uuid>,
+);
+
+/// A tenant with no departments or workplaces, planned on 2026-11-22.
+fn facts<'a>(
+    (names, sites): &'a Maps,
+    numbering: &'a Numbering,
+    people: &'a [OnFile],
+) -> PlanFacts<'a> {
+    PlanFacts {
+        company_workplaces: names,
+        people,
+        units: names,
+        unit_paths: names,
+        unit_workplaces: sites,
+        workplaces: names,
+        today: day(2026, 11, 22),
+        former_load_open: true,
+        numbering,
+        setup: false,
+    }
+}
+
 fn empty_row(key: &str) -> ImportRow {
     ImportRow {
         source_key: key.into(),
@@ -45,11 +70,7 @@ fn parse_import_date_checked_distinguishes_two_digit_years() {
 
 #[test]
 fn pre_hire_not_issued_enforces_status_secondary_key_and_uniqueness() {
-    let company_workplaces = BTreeMap::new();
-    let units = BTreeMap::new();
-    let unit_workplaces = BTreeMap::new();
-    let workplaces = BTreeMap::new();
-    let numbering = Numbering::default();
+    let (maps, numbering) = (Maps::default(), Numbering::default());
     let existing = [OnFile {
         id: uuid::Uuid::new_v4(),
         name: "Sam Park".into(),
@@ -59,17 +80,7 @@ fn pre_hire_not_issued_enforces_status_secondary_key_and_uniqueness() {
         id_type: Some("NOT_ISSUED".into()),
         ..OnFile::default()
     }];
-    let facts = PlanFacts {
-        company_workplaces: &company_workplaces,
-        people: &existing,
-        units: &units,
-        unit_paths: &BTreeMap::new(),
-        unit_workplaces: &unit_workplaces,
-        workplaces: &workplaces,
-        today: day(2026, 11, 22),
-        former_load_open: true,
-        numbering: &numbering,
-    };
+    let facts = facts(&maps, &numbering, &existing);
 
     // Valid PRE_HIRE + NOT_ISSUED with birth_date
     let mut prehire = empty_row("r1");
@@ -121,22 +132,8 @@ fn pre_hire_not_issued_enforces_status_secondary_key_and_uniqueness() {
 
 #[test]
 fn two_digit_year_surfaces_inline_cell_repair_and_resolves() {
-    let company_workplaces = BTreeMap::new();
-    let units = BTreeMap::new();
-    let unit_workplaces = BTreeMap::new();
-    let workplaces = BTreeMap::new();
-    let numbering = Numbering::default();
-    let facts = PlanFacts {
-        company_workplaces: &company_workplaces,
-        people: &[],
-        units: &units,
-        unit_paths: &BTreeMap::new(),
-        unit_workplaces: &unit_workplaces,
-        workplaces: &workplaces,
-        today: day(2026, 11, 22),
-        former_load_open: true,
-        numbering: &numbering,
-    };
+    let (maps, numbering) = (Maps::default(), Numbering::default());
+    let facts = facts(&maps, &numbering, &[]);
 
     let mut row = empty_row("r1");
     row.has_rrn = true;
@@ -174,22 +171,8 @@ fn two_digit_year_surfaces_inline_cell_repair_and_resolves() {
 
 #[test]
 fn domestic_residence_and_foreigner_reg_pairs_validate_cleanly() {
-    let company_workplaces = BTreeMap::new();
-    let units = BTreeMap::new();
-    let unit_workplaces = BTreeMap::new();
-    let workplaces = BTreeMap::new();
-    let numbering = Numbering::default();
-    let facts = PlanFacts {
-        company_workplaces: &company_workplaces,
-        people: &[],
-        units: &units,
-        unit_paths: &BTreeMap::new(),
-        unit_workplaces: &unit_workplaces,
-        workplaces: &workplaces,
-        today: day(2026, 11, 22),
-        former_load_open: true,
-        numbering: &numbering,
-    };
+    let (maps, numbering) = (Maps::default(), Numbering::default());
+    let facts = facts(&maps, &numbering, &[]);
 
     let mut ok_row = empty_row("r1");
     ok_row.has_rrn = true;
@@ -230,22 +213,8 @@ fn domestic_residence_and_foreigner_reg_pairs_validate_cleanly() {
 
 #[test]
 fn regression_yymmdd_and_pre_1900_dates_refused_in_dry_run_plan() {
-    let company_workplaces = BTreeMap::new();
-    let units = BTreeMap::new();
-    let unit_workplaces = BTreeMap::new();
-    let workplaces = BTreeMap::new();
-    let numbering = Numbering::default();
-    let facts = PlanFacts {
-        company_workplaces: &company_workplaces,
-        people: &[],
-        units: &units,
-        unit_paths: &BTreeMap::new(),
-        unit_workplaces: &unit_workplaces,
-        workplaces: &workplaces,
-        today: day(2026, 11, 22),
-        former_load_open: true,
-        numbering: &numbering,
-    };
+    let (maps, numbering) = (Maps::default(), Numbering::default());
+    let facts = facts(&maps, &numbering, &[]);
 
     let mut yymmdd_row = empty_row("r_yymmdd");
     yymmdd_row.hire_date = Some("240304".into());
@@ -264,11 +233,7 @@ fn regression_yymmdd_and_pre_1900_dates_refused_in_dry_run_plan() {
 
 #[test]
 fn regression_case_insensitive_not_issued_uniqueness_and_no_active_poisoning() {
-    let company_workplaces = BTreeMap::new();
-    let units = BTreeMap::new();
-    let unit_workplaces = BTreeMap::new();
-    let workplaces = BTreeMap::new();
-    let numbering = Numbering::default();
+    let (maps, numbering) = (Maps::default(), Numbering::default());
     let existing = [OnFile {
         id: uuid::Uuid::new_v4(),
         name: "Alex Kim".into(),
@@ -278,17 +243,7 @@ fn regression_case_insensitive_not_issued_uniqueness_and_no_active_poisoning() {
         id_type: Some("NOT_ISSUED".into()),
         ..OnFile::default()
     }];
-    let facts = PlanFacts {
-        company_workplaces: &company_workplaces,
-        people: &existing,
-        units: &units,
-        unit_paths: &BTreeMap::new(),
-        unit_workplaces: &unit_workplaces,
-        workplaces: &workplaces,
-        today: day(2026, 11, 22),
-        former_load_open: true,
-        numbering: &numbering,
-    };
+    let facts = facts(&maps, &numbering, &existing);
 
     // Case-insensitive conflict against on-file PRE_HIRE NOT_ISSUED
     let mut lower_on_file = empty_row("r_case_on_file");

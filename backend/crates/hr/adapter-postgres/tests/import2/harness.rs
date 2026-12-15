@@ -298,6 +298,16 @@ impl Importer {
         id
     }
 
+    /// The tenant has gone live: an unsettled row is asked about first and keeps the apply
+    /// closed, where in setup it is held and the rest apply.
+    pub async fn operating(&self) {
+        sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+            .bind(self.org())
+            .execute(&self.owner)
+            .await
+            .unwrap();
+    }
+
     pub async fn count(&self, sql: &str) -> i64 {
         sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned()))
             .bind(self.org())

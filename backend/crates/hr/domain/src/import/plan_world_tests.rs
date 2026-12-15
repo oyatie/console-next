@@ -18,6 +18,7 @@ pub(in super::super) struct World {
     pub workplaces: BTreeMap<String, Vec<Uuid>>,
     pub former_load_open: bool,
     pub numbering: crate::import::numbering::Numbering,
+    pub setup: bool,
 }
 
 impl World {
@@ -31,6 +32,7 @@ impl World {
             workplaces: BTreeMap::new(),
             former_load_open: true,
             numbering: crate::import::numbering::Numbering::default(),
+            setup: false,
         }
     }
 
@@ -49,6 +51,7 @@ impl World {
             today: date!(2026 - 10 - 05),
             former_load_open: self.former_load_open,
             numbering: &self.numbering,
+            setup: self.setup,
         };
         plan_rows(rows, &facts, decisions)
     }

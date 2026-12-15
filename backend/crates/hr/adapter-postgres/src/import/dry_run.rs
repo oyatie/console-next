@@ -12,7 +12,7 @@ use crate::import::apply_drive::refuse_while_running;
 use crate::import::apply_job::require_row_limit;
 use crate::import::identities;
 use crate::import::plan_facts::{
-    former_load_open, import_row, people_for_rows, placement_facts, units_named,
+    former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
 };
 use crate::import::review::{check_import2_decisions, remembered_for_run, review_of};
 use crate::import::store::{import_run_for_update, load_candidate_import_rows};
@@ -85,6 +85,7 @@ pub async fn plan_run(
         today: today_kst(),
         former_load_open: former_load_open(tx, org_uuid).await?,
         numbering: &numbering,
+        setup: in_setup(tx, org_uuid).await?,
     };
     let planned = plan_rows(&rows, &facts, decisions);
     Ok((stored, rows, planned))

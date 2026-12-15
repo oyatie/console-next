@@ -209,6 +209,7 @@ mod tests {
             today: time::macros::date!(2026 - 10 - 13),
             former_load_open: true,
             numbering: &numbering,
+            setup: false,
         };
         let plan = crate::import::plan_rows::plan_rows(
             std::slice::from_ref(&row),

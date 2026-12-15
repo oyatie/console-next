@@ -243,6 +243,9 @@ pub(crate) async fn check_and_build(
         .flatten()
         .filter(|row| matches!(row["outcome"].as_str(), Some("insert" | "update")))
         .count();
+    // Before go-live the apply takes what is settled and holds the rest: no skip to ask for.
+    let skip_unresolved =
+        skip_unresolved || crate::import::plan_facts::in_setup(tx, org_uuid).await?;
     let must_refuse = !sheet_blockers.is_empty()
         || (!skip_unresolved && !row_unsettled.is_empty())
         || (skip_unresolved && actionable_rows == 0 && !row_unsettled.is_empty());

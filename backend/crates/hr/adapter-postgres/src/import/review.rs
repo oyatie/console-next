@@ -233,6 +233,19 @@ pub async fn review_of(
     for (name, id) in open_workplaces(tx.as_mut(), org).await.map_err(coded)? {
         workplaces.entry(name).or_default().push(id);
     }
+    // Before go-live a row nobody settled is held and the rest apply: it keeps nothing closed,
+    // unless nothing would apply, which is asked about as after go-live.
+    let applies = plans
+        .iter()
+        .any(|p| matches!(p.outcome, "insert" | "update"));
+    if applies && crate::import::plan_facts::in_setup(tx, org).await? {
+        for item in queue.items.iter_mut().filter(|item| item.row.is_some()) {
+            item.blocking = false;
+        }
+        for group in &mut queue.groups {
+            group.blocking = false;
+        }
+    }
     super::review_place::place_review(
         &mut queue,
         (rows, plans),
