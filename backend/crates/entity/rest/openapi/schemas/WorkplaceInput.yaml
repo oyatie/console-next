@@ -1,7 +1,10 @@
 type: object
+description: A workplace's full state. Create and the revise of a complete workplace require opened_on, and an address
+  unless the workplace is abstract (422 required). The revise of a workplace the import drafted that is not complete yet,
+  during setup or while it awaits confirmation, may leave out the address and opened_on and stays a draft until both are
+  known.
 required:
 - name
-- opened_on
 properties:
   name:
     type: string

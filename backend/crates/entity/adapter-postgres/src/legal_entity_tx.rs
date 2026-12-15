@@ -3,10 +3,12 @@
 //! share them.
 
 use console_entity_application::{Actor, LegalEntityRevision};
-use console_entity_domain::codes::VatUnitMode;
-use console_entity_domain::legal_entity::{LegalEntityInput, validate_legal_entity};
+use console_entity_domain::codes::{BizKind, VatUnitMode};
+use console_entity_domain::legal_entity::{
+    LegalEntityInput, validate_legal_entity, validate_legal_entity_draft,
+};
 use console_entity_domain::{Refusal, Warning};
-use console_kernel_core::AuditEvent;
+use console_kernel_core::{AuditEvent, TenantPhase};
 use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
@@ -31,7 +33,7 @@ pub(crate) async fn create_entity_in_tx(
         "INSERT INTO legal_entities (org_id, biz_kind, crn, created_change_mode, created_by, founding) \
          VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5) RETURNING id",
     )
-    .bind(draft.biz_kind.as_str())
+    .bind(draft.biz_kind.map(BizKind::as_str))
     .bind(draft.crn.as_ref().map(|c| c.as_str().to_owned()))
     .bind(admitted.mode.as_str())
     .bind(*actor.user.as_uuid())
@@ -58,7 +60,7 @@ pub(crate) async fn create_entity_in_tx(
         "legal_entity",
         id,
         admitted,
-        json!({ "biz_kind": draft.biz_kind.as_str(), "name": draft.name }),
+        json!({ "biz_kind": draft.biz_kind.map(BizKind::as_str), "name": draft.name }),
     )?;
     Ok((id, warnings, event))
 }
@@ -74,7 +76,10 @@ pub(crate) async fn revise_entity_in_tx(
     let env = crate::revision_envelope(rev)?;
     let (effective_from, reason) = (env.effective_from, env.reason);
     let head = sqlx::query(
-        "SELECT h.biz_kind, h.crn, h.founding, h.voided_at IS NOT NULL AS voided, h.closed_on IS NOT NULL AS closed, \
+        "SELECT h.biz_kind, h.crn, h.founding, h.needs_confirmation, h.voided_at IS NOT NULL AS voided, \
+                h.closed_on IS NOT NULL AS closed, \
+                h.biz_kind IS NULL OR (SELECT r.representation_mode IS NULL FROM legal_entity_revisions r \
+                  WHERE r.legal_entity_id = h.id ORDER BY r.version DESC LIMIT 1) AS incomplete, \
                 (SELECT COALESCE(max(version), 0) FROM legal_entity_revisions r WHERE r.legal_entity_id = h.id) AS version, \
                 (SELECT r.name FROM legal_entity_revisions r WHERE r.legal_entity_id = h.id \
                   ORDER BY r.effective_from DESC, r.version DESC LIMIT 1) AS name, \
@@ -103,7 +108,19 @@ pub(crate) async fn revise_entity_in_tx(
         opened_on: None,
         ..rev.input.clone()
     };
-    let (draft, warnings) = validate_legal_entity(&input, today)?;
+    // A draft (setup, or a record awaiting confirmation) is revised one fact at a time: what
+    // is not known yet is left out and the record keeps the draft shape until it is complete.
+    // A complete record is never revised back into a draft.
+    let drafting = head.try_get::<bool, _>("incomplete")?
+        && (admitted.phase == TenantPhase::Setup || head.try_get("needs_confirmation")?);
+    let (draft, warnings, complete) = match validate_legal_entity(&input, today) {
+        Ok((draft, warnings)) => (draft, warnings, true),
+        Err(_) if drafting => {
+            let (draft, warnings) = validate_legal_entity_draft(&input, today)?;
+            (draft, warnings, false)
+        }
+        Err(refusal) => return Err(refusal.into()),
+    };
     let old_kind: Option<String> = head.try_get("biz_kind")?;
     let old_crn: Option<String> = head.try_get("crn")?;
     let new_crn = draft.crn.as_ref().map(|c| c.as_str().to_owned());
@@ -112,21 +129,26 @@ pub(crate) async fn revise_entity_in_tx(
         (
             "biz_kind",
             old_kind.as_deref(),
-            Some(draft.biz_kind.as_str()),
+            draft.biz_kind.map(BizKind::as_str),
         ),
         ("crn", old_crn.as_deref(), new_crn.as_deref()),
     ] {
-        if old.is_some() && old != new {
+        // An incomplete draft leaves out what it does not know: the record's value stays.
+        if old.is_some() && old != new && (complete || new.is_some()) {
             return Err(Refusal::field(field, "use_identifier_correction")
                 .with_remedy("request_identifier_correction")
                 .into());
         }
     }
-    sqlx::query("UPDATE legal_entities SET biz_kind = $2, crn = $3, founding = $4, needs_confirmation = false WHERE id = $1")
-        .bind(id)
-        .bind(draft.biz_kind.as_str())
-        .bind(&new_crn)
-        .bind(draft.founding)
+    sqlx::query(
+        "UPDATE legal_entities SET biz_kind = COALESCE($2, biz_kind), crn = COALESCE($3, crn), founding = $4, \
+           needs_confirmation = $5 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(draft.biz_kind.map(BizKind::as_str))
+    .bind(&new_crn)
+    .bind(draft.founding)
+    .bind(!complete)
         .execute(tx.as_mut())
         .await?;
     let previous_vat: Option<String> = head.try_get("vat")?;
@@ -142,7 +164,8 @@ pub(crate) async fn revise_entity_in_tx(
         version,
         effective_from,
         reason_code: reason.clone().into(),
-        admitted,
+        // An incomplete draft's record keeps the migration shape the schema relaxes for drafts.
+        admitted: admitted.drafted(complete),
         actor,
         payload: serde_json::to_value(&draft)?,
     };

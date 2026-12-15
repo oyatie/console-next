@@ -21,6 +21,7 @@ pub(super) const CREATE: WorkplaceContext = WorkplaceContext {
     biz_kind: Some(BizKind::Corporation),
     registration_is_unit_taxation_of_other: false,
     creating: true,
+    draft: false,
 };
 
 #[test]
@@ -157,5 +158,41 @@ fn withholding_follows_statute_for_a_corporation() {
         WithholdingTarget::Undecided {
             remedy: "choose_withholding_mode"
         }
+    );
+}
+
+/// A draft (setup, or awaiting confirmation): a name alone is a valid revise; what is sent is
+/// still checked.
+#[test]
+fn a_draft_revise_needs_neither_an_address_nor_an_opening_date() {
+    let named = WorkplaceInput {
+        name: Some("Example Site".into()),
+        status: Some("CONTINUING".into()),
+        ..WorkplaceInput::default()
+    };
+    let ctx = WorkplaceContext {
+        creating: false,
+        ..CREATE
+    };
+    let refused = validate_workplace(&named, ctx, date!(2026 - 10 - 02)).unwrap_err();
+    let codes: Vec<_> = refused
+        .fields
+        .iter()
+        .map(|f| (f.field.as_str(), f.code))
+        .collect();
+    assert!(codes.contains(&("address", "required")) && codes.contains(&("opened_on", "required")));
+    let draft = WorkplaceContext { draft: true, ..ctx };
+    let ok = validate_workplace(&named, draft, date!(2026 - 10 - 02)).unwrap();
+    assert_eq!((ok.address, ok.opened_on), (WorkplaceAddress::None, None));
+    let bad = WorkplaceInput {
+        opened_on: Some("2026-02-30".into()),
+        ..named
+    };
+    assert_eq!(
+        validate_workplace(&bad, draft, date!(2026 - 10 - 02))
+            .unwrap_err()
+            .fields[0]
+            .field,
+        "opened_on"
     );
 }

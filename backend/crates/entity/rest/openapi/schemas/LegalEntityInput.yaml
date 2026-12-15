@@ -1,9 +1,11 @@
 type: object
 description: Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address.
+  Create and the revise of a complete record also require biz_kind and representation_mode, and a representative (422
+  required). The revise of a record the import drafted that is not complete yet, during setup or while it awaits
+  confirmation, may leave out what is not known yet (the record keeps its kind and number) and stays a draft until the
+  state sent is complete.
 required:
-- biz_kind
 - name
-- representation_mode
 - representatives
 properties:
   english_name:

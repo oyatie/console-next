@@ -61,7 +61,8 @@ pub struct WorkplaceDraft {
     pub is_abstract: bool,
     pub address: WorkplaceAddress,
     pub mail_address: Option<KrAddress>,
-    pub opened_on: time::Date,
+    /// `None` only in a draft revise ([`WorkplaceContext::draft`]), which records the migration shape.
+    pub opened_on: Option<time::Date>,
     pub representative_name: Option<String>,
     pub main_product: Option<String>,
     pub phone: Option<PhoneE164>,
@@ -87,6 +88,9 @@ pub struct WorkplaceContext {
     /// The chosen registration is a business-unit taxation one held by another workplace.
     pub registration_is_unit_taxation_of_other: bool,
     pub creating: bool,
+    /// A draft revise (during setup, or while the workplace awaits confirmation): what is
+    /// sent is checked as always, but the address and the opening date may be left out.
+    pub draft: bool,
 }
 
 /// # Errors
@@ -141,6 +145,7 @@ pub fn validate_workplace_resolved(
                 is.push("address", NOT_APPLICABLE);
                 None
             }
+            (None, false) if ctx.draft => Some(WorkplaceAddress::None),
             (None, false) => {
                 is.push("address", REQUIRED);
                 None
@@ -151,7 +156,7 @@ pub fn validate_workplace_resolved(
         .mail_address
         .as_ref()
         .and_then(|a| validate_address(&mut is, "mail_address", a));
-    let opened_on = is.date("opened_on", input.opened_on.as_deref(), true, None);
+    let opened_on = is.date("opened_on", input.opened_on.as_deref(), !ctx.draft, None);
     let phone = |is: &mut Issues, f: &str, v: &Option<String>| {
         is.parsed(f, v.as_deref(), false, PhoneE164::parse)
     };
@@ -224,7 +229,7 @@ pub fn validate_workplace_resolved(
             is_abstract,
             address: address?,
             mail_address,
-            opened_on: opened_on?,
+            opened_on,
             representative_name: input
                 .representative_name
                 .as_deref()

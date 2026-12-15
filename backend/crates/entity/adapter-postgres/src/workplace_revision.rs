@@ -4,6 +4,7 @@ use console_entity_domain::Refusal;
 use console_entity_domain::codes::WithholdingMode;
 use console_entity_domain::insurance::InsuranceDraft;
 use console_entity_domain::workplace::{WorkplaceAddress, WorkplaceDraft};
+use console_kernel_core::ChangeMode;
 use console_kernel_core::kr::InsuranceMgmtNo;
 use uuid::Uuid;
 
@@ -22,7 +23,8 @@ pub(crate) async fn insert_revision(
         WorkplaceAddress::SameAsRegistration => registration_address,
         WorkplaceAddress::None => None,
     };
-    if !d.is_abstract && address.is_none() {
+    // A draft's record (the migration shape) may have no address yet.
+    if !d.is_abstract && address.is_none() && m.admitted.mode != ChangeMode::Migration {
         return Err(Refusal::field("address", "registration_has_no_address").into());
     }
     let mail = insert_optional(tx, d.mail_address.as_ref()).await?;

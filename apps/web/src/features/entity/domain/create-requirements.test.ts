@@ -5,7 +5,9 @@ import { createRequirements, entityGaps, registrationReady } from "./create";
 import { emptyDraft, type Draft } from "./draft";
 
 const schema = (name: string) => readFileSync(new URL(`../../../../../../backend/crates/entity/rest/openapi/schemas/${name}.yaml`, import.meta.url), "utf8");
-const required = (name: string) => [...schema(name).match(/^required:\n((?:- [^\n]+\n)+)/m)![1]!.matchAll(/^- (.+)$/gm)].map((m) => m[1]!);
+const listed = (name: string) => [...schema(name).match(/^required:\n((?:- [^\n]+\n)+)/m)![1]!.matchAll(/^- (.+)$/gm)].map((m) => m[1]!);
+// A draft's revise may leave out the kind and representation mode; create still requires them, as the schema says.
+const required = (name: string) => [...listed(name), ...(name === "LegalEntityInput" ? schema(name).match(/complete record also require (\w+) and (\w+)/)!.slice(1) : [])];
 const fields = { biz_kind: "kind", name: "name", representatives: "representatives", representation_mode: "representationMode", crn: "crn", head_office_address: "headOffice", opened_on: "openedOn", business_address: "businessAddress", business_types: "businessTypes", unit_taxation: "unitTaxation", tax_office_label: "taxOfficePrinted", tax_type: "taxType" };
 const mapped = (names: string[]) => names.map((name) => fields[name as keyof typeof fields]).sort();
 const draft = (over: Partial<Draft> = {}): Draft => ({ ...emptyDraft(), bizKind: "CORPORATION", representatives: ["첫 대표", "다른 대표"], ...over });

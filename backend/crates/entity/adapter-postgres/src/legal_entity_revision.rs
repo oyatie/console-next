@@ -31,7 +31,7 @@ pub(crate) async fn insert_revision(
     .bind(m.effective_from)
     .bind(&d.name)
     .bind(&d.display_name)
-    .bind(d.representation_mode.as_str())
+    .bind(d.representation_mode.map(|m| m.as_str()))
     .bind(d.additional_representatives)
     .bind(address)
     .bind(d.incorporated_on)

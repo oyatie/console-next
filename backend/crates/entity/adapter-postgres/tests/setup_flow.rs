@@ -8,6 +8,8 @@ mod assign_count;
 #[path = "setup_flow/assign_entity.rs"]
 mod assign_entity;
 mod common;
+#[path = "setup_flow/draft_revise.rs"]
+mod draft_revise;
 #[path = "setup_flow/go_live_from_import.rs"]
 mod go_live_from_import;
 #[path = "setup_flow/import_drafts.rs"]

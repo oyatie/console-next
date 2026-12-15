@@ -162,6 +162,19 @@ impl Admitted {
     pub fn snapshot(self) -> Value {
         json!({ "phase": self.phase.as_str(), "change_mode": self.mode.as_str() })
     }
+
+    /// The admission a record is written under: an incomplete draft's record (a fact at a
+    /// time, during setup or while it awaits confirmation) takes the migration shape the
+    /// schema relaxes for drafts, as the record it revises did.
+    pub fn drafted(self, complete: bool) -> Self {
+        match complete {
+            true => self,
+            false => Self {
+                mode: ChangeMode::Migration,
+                ..self
+            },
+        }
+    }
 }
 
 /// Read the phase under `FOR SHARE` and admit `class` (missing row ⇒ OPERATING).

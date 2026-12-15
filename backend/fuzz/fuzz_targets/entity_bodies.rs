@@ -71,6 +71,7 @@ fuzz_target!(|bytes: &[u8]| {
                 biz_kind: kind,
                 registration_is_unit_taxation_of_other: flag,
                 creating: !flag,
+                draft: false,
             };
             check(validate_workplace(&input, ctx, TODAY));
         }
