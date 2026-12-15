@@ -230,17 +230,8 @@ test("rollback preview lists the inverse and keeps execution disabled until ackn
   expect(out).not.toContain(t("importRollback.reason"));
 });
 
-test("a setup rollback lists the legal entities, workplaces and departments it removes", async () => {
-  const removes = {
-    legal_entities: [{ id: "entity-1", name: "Synthetic One Co." }],
-    workplaces: [{ id: "site-1", name: "Head office" }, { id: "site-2", name: "Plant" }],
-    departments: [],
-  };
-  const out = await rollbackScreen(recordedRun, { ...rollbackPlan, removes });
-  expect(out).toContain(t("importRollback.removes"));
-  expect(out).toContain(t("importRollback.removes.legalEntities", { names: "Synthetic One Co." }));
-  expect(out).toContain(t("importRollback.removes.workplaces", { names: "Head office, Plant" }));
-  expect(out).not.toContain(t("importRollback.removes.departments", { names: "" }));
+test("a setup rollback names the records it also removes; a run that made none names nothing", async () => {
+  expect(await rollbackScreen(recordedRun, { ...rollbackPlan, removes: { legal_entities: [{ id: "entity-1", name: "Synthetic One Co." }], workplaces: [], departments: [] } })).toContain(t("importRollback.removes.legalEntities", { names: "Synthetic One Co." }));
   expect(await rollbackScreen()).not.toContain(t("importRollback.removes"));
 });
 

@@ -74,7 +74,7 @@ const REMOVED = [
 ] as const;
 
 /** During setup, the organisation the import created goes with its people. */
-function Removes({ removes }: { removes: NonNullable<RollbackPreview["removes"]> }) {
+export function Removes({ removes }: { removes: NonNullable<RollbackPreview["removes"]> }) {
   const lines = REMOVED.filter(([kind]) => removes[kind].length > 0);
   if (lines.length === 0) return null;
   return <section aria-labelledby="import-rollback-removes">
