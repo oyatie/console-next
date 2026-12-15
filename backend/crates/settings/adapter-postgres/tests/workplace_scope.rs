@@ -85,6 +85,7 @@ async fn workplace_loader_and_plan_inherit_parent_and_entity_callers_are_unchang
     assert_eq!(plan.in_force.value, Some(SettingValue::Int(20)));
     assert_eq!(plan.in_force.scope_entity_id, Some(entity));
     hire_someone(&pool, actor.org).await;
+    go_live(&pool, actor).await;
     assert_eq!(
         code(store.plan_setting(actor, cmd.clone(), |_| Ok(())).await),
         "setting_loosening_too_soon"
@@ -122,6 +123,7 @@ async fn trigger_compares_workplace_against_parent_and_rejects_unknown_scope(poo
         .await
         .unwrap();
     hire_someone(&pool, actor.org).await;
+    go_live(&pool, actor).await;
     for (scope, expected) in [
         (workplace, "setting_loosening_delay"),
         (Uuid::new_v4(), "setting_scope_unknown"),
@@ -234,6 +236,7 @@ async fn trigger_prefers_older_workplace_value_over_newer_parent_value(pool: PgP
             .bind(actor.org.as_uuid()).bind(scope).bind(KEY).bind(json!(value)).bind(actor.user.as_uuid()).execute(&pool).await.unwrap();
     }
     hire_someone(&pool, actor.org).await;
+    go_live(&pool, actor).await;
     let error = sqlx::query("INSERT INTO tenant_setting_overrides(org_id,scope_entity_id,key,value,effective_from,set_by,reason_code) VALUES($1,$2,$3,'15',clock_timestamp(),$4,'X')")
         .bind(actor.org.as_uuid()).bind(workplace).bind(KEY).bind(actor.user.as_uuid()).execute(&pool).await.unwrap_err();
     assert!(
