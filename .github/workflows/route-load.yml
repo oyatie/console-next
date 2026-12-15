@@ -100,7 +100,12 @@ jobs:
         env:
           CONSOLE_DEV_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
           PERF_EVIDENCE_DIR: ${{ runner.temp }}/route-load
-        run: npx playwright test --config=playwright.perf.config.ts --project=parallel --retries=0
+          E2E_BACKEND_LOG: "1"
+        # The backend's log rides in the run's output: the step shows the run without it, and a failure keeps it whole.
+        run: |
+          set -o pipefail
+          npx playwright test --config=playwright.perf.config.ts --project=parallel --retries=0 2>&1 \
+            | tee "$RUNNER_TEMP/route-load-run.log" | grep --line-buffered -v '^\[WebServer\] {'
       - name: Cold LCP measurements for the job summary
         if: ${{ always() }}
         env:
@@ -112,3 +117,14 @@ jobs:
           name: route-load-evidence
           path: ${{ runner.temp }}/route-load/route-load.json
           if-no-files-found: error
+      # The page at the failure (error context; traces stay off so they do not weigh on the measurements) and the run's
+      # whole output with the backend's log.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: route-load-failure
+          path: |
+            test-results
+            ${{ runner.temp }}/route-load-run.log
+          retention-days: 7
+          if-no-files-found: ignore

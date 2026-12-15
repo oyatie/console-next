@@ -131,8 +131,13 @@ async fn in_window_hydration_never_exceeds_the_keyset_page(pool: PgPool) {
         q = q.bind(bounds);
     }
     let ids: Vec<_> = page.items.iter().map(|item| item.inbox_id()).collect();
+    // The read binds the selected tasks' event ids, then the task keys.
+    let events: Vec<uuid::Uuid> = ids
+        .iter()
+        .map(|id| id.split(':').nth(1).unwrap().parse().unwrap())
+        .collect();
     let plan: Value = q
-        .bind(&ids)
+        .bind(&events)
         .bind(&ids)
         .bind(None::<time::OffsetDateTime>)
         .fetch_one(&mut *conn)
