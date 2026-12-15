@@ -130,16 +130,24 @@ fn unit_reasons(queue: &crate::import::review::ReviewQueue) -> Vec<&'static str>
         .collect()
 }
 
-/// A company-level department is joined even where another workplace has one of that name.
+/// A company-level department carries no legal entity, so where the row's entity has a department
+/// of that name under another workplace, the entity's own structure comes first: setup creates
+/// one at the row's workplace rather than joining a company-level namesake another entity may own.
 #[test]
-fn in_setup_a_company_level_department_wins_over_another_workplaces_namesake() {
+fn in_setup_the_entitys_own_namesake_keeps_a_company_level_one_out() {
     let (console, _, _) = Console::default().with("Synthetic One Co.", "North office", "HR");
     let (console, hr) = console.with_company_team("HR");
     let rows = vec![row(0, "Synthetic One Co.", Some("South plant"), Some("HR"))];
     let (plan, setup, queue) = console.plan(&rows, Uuid::new_v4());
     let south = site(&setup, "South plant");
-    assert_eq!(placed(&plan), [(Some(south), Some(hr))]);
-    assert!(setup.departments.iter().all(|d| d.name != "HR"));
+    let at = placed(&plan);
+    assert_eq!(at[0].0, Some(south));
+    assert_ne!(at[0].1, Some(hr));
+    let team = setup.departments.iter().find(|d| Some(d.id) == at[0].1);
+    assert_eq!(
+        team.map(|d| (d.workplace_id, d.name.as_str())),
+        Some((south, "HR"))
+    );
     assert!(unit_reasons(&queue).is_empty(), "{:?}", queue.items);
 }
 

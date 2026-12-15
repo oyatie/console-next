@@ -63,11 +63,12 @@ pub(super) fn unit_in_place(
     let strict = facts.setup && at.is_some();
     let read = unit(row, (at, strict), facts, decisions);
     if let (true, None, Some(name)) = (strict, read.0, row.org_unit.as_ref()) {
-        let company = company_level(name, facts);
+        let company = company_level(row, name, facts, decisions);
+        // An answer that does not apply here (another workplace's department) counts as none.
         let picked = match decisions.unit_map.get(&answer_key(row, name, true)) {
-            Some(Some(answer)) => company.contains(answer).then_some(*answer),
             Some(None) => None,
-            None => match company[..] {
+            Some(Some(answer)) if company.contains(answer) => Some(*answer),
+            _ => match company[..] {
                 [only] => Some(only),
                 _ => None,
             },

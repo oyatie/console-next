@@ -6,13 +6,30 @@ use uuid::Uuid;
 
 use super::super::names::answer_key;
 use super::super::plan::{Decisions, ImportRow, PlanFacts};
+use super::super::plan_employer::entity_places;
 use super::super::unit_path::unit_ids;
 use super::{entity_workplaces, namesakes, workplace};
 
-/// The departments named `name` placed under no workplace (company-level).
-pub(super) fn company_level(name: &str, facts: &PlanFacts<'_>) -> Vec<Uuid> {
-    (unit_ids(name, facts).map_or(&[][..], Vec::as_slice).iter())
-        .filter(|id| !facts.unit_workplaces.contains_key(id))
+/// The departments named `name` placed under no workplace (company-level), read only when the
+/// row's legal entity has none of that name under a workplace: a company-level department
+/// carries no legal entity here, so the entity's own structure comes first.
+pub(super) fn company_level(
+    row: &ImportRow,
+    name: &str,
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> Vec<Uuid> {
+    let ids = unit_ids(name, facts).map_or(&[][..], Vec::as_slice);
+    let places = entity_places(row, facts, decisions);
+    let sits = |id: &Uuid| facts.unit_workplaces.get(id);
+    if ids
+        .iter()
+        .any(|id| sits(id).is_some_and(|w| places.is_none_or(|own| own.contains(w))))
+    {
+        return Vec::new();
+    }
+    ids.iter()
+        .filter(|id| sits(id).is_none())
         .copied()
         .collect()
 }
@@ -83,7 +100,9 @@ pub(in crate::import) fn unplaced_reason(
         Some(None) => "unit_left_unplaced",
         _ if namesakes(row, name, at, facts, decisions).len() > 1 => "unit_ambiguous",
         // In setup, two company-level namesakes are asked about, never created again.
-        _ if facts.setup && at.1 && company_level(name, facts).len() > 1 => "unit_ambiguous",
+        _ if facts.setup && at.1 && company_level(row, name, facts, decisions).len() > 1 => {
+            "unit_ambiguous"
+        }
         _ => "unit_unknown",
     })
 }
