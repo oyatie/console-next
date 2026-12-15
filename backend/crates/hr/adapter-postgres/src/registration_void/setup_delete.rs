@@ -36,7 +36,11 @@ impl HrService {
         body: SetupDeleteRequest,
     ) -> Result<VoidOutcome, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
-        let reason = reason_code(&body.reason_code, "reason_code")?;
+        let reason = if body.reason_code.trim().is_empty() {
+            super::SETUP_DELETE.to_owned()
+        } else {
+            reason_code(&body.reason_code, "reason_code")?
+        };
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
         let me = *principal.user_id.as_uuid();

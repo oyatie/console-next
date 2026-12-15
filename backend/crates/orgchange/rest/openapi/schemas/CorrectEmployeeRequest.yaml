@@ -1,6 +1,6 @@
 type: object
 additionalProperties: false
-required: [expected_updated_at, changes, reason_code]
+required: [expected_updated_at, changes]
 properties:
   expected_updated_at:
     type: string
@@ -158,6 +158,7 @@ properties:
     type: string
     minLength: 1
     maxLength: 100
+    description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
   note:
     type: string
     maxLength: 1000

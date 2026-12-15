@@ -3,6 +3,8 @@
 //! high-risk correction or an identity merge only after a step-up bound to that
 //! exact payload; Cedar `change_request_decide` admits the self-decision.
 
+#[path = "sole_holder_step_up/setup_merge.rs"]
+mod setup_merge;
 mod support;
 
 use console_hr_adapter_postgres::corrections::identity::ResolveIdentityRequest;

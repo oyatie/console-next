@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The apply's half of a setup import's organisation. The legal entities, workplaces and
-//! departments the dry run planned are created in the apply's transaction, before its
+//! A setup import's organisation. The dry run plans the legal entities, workplaces and
+//! departments the file names against every legal entity on file; the apply creates what it
+//! planned in its own transaction, before its
 //! people: drafts under the ids the plan names, departments as one setup batch. A batch's
 //! departments take ids of their own, which replace the planned ones in the rows and in the
 //! stored plan the settle reads. The run keeps what it created, so its rollback removes it.
 
 use std::collections::BTreeMap;
 
+use crate::import::types::StoredEmployeeImportRow;
+use console_entity_adapter_postgres::name_evidence::entities_on_file;
 use console_entity_adapter_postgres::{
     Draft, OrgUnitSetupWritePort, create_drafts_in_tx, org_setup_batch_in_tx,
     undo_org_setup_batch_in_tx, void_drafts_in_tx,
 };
 use console_entity_application::{Actor, EntityScope, OrgParent, OrgSetupOp};
-use console_hr_domain::import::setup_org::SetupOrg;
+use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
+use console_hr_domain::import::setup_org::{EntityOnFile, SetupOrg, setup_plan};
 use console_kernel_core::{AuditEvent, OrgId, TraceContext, UserId};
 use serde_json::{Value, json};
 use sqlx::{Acquire, Postgres};
@@ -38,6 +42,48 @@ fn entity_error(error: console_entity_adapter_postgres::PgEntityError) -> HrErro
 
 fn day(text: Option<&String>) -> Option<time::Date> {
     text.and_then(|d| console_hr_domain::text::parse_yyyy_mm_dd(d).ok())
+}
+
+/// During setup a row is read under the registered name a second legal entity column gives
+/// beside its short one, so the legal entity is created once, under that name. An operator's
+/// repair of the company cell stands.
+pub(crate) fn formal_names(stored: &[StoredEmployeeImportRow], rows: &mut [ImportRow]) {
+    for (source, row) in stored.iter().zip(rows) {
+        let formal = &source.source_metadata["company_formal"];
+        let short = formal["short"].as_str().unwrap_or_default();
+        if let Some(text) = formal["text"].as_str()
+            && row.company.trim() == short.trim()
+        {
+            text.clone_into(&mut row.company);
+        }
+    }
+}
+
+/// The rows planned during setup, against the legal entities on file as the legal entity
+/// screens compare their names, with what the apply creates.
+///
+/// # Errors
+/// A database fault.
+pub(crate) async fn plan_setup(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    rows: &[ImportRow],
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+    run: Uuid,
+) -> Result<(Vec<PlannedRow>, Decisions, SetupOrg), HrError> {
+    let entities: Vec<EntityOnFile> = (entities_on_file(tx).await)
+        .map_err(|e| HrError::internal(e.to_string()))?
+        .into_iter()
+        .map(|e| EntityOnFile {
+            id: e.id,
+            name: e.name,
+            registration_numbers: e.registration_numbers,
+            closed: e.closed,
+            workplaces: e.workplaces,
+        })
+        .collect();
+    let names = console_entity_domain::names::name_key as fn(&str) -> String;
+    Ok(setup_plan(rows, facts, decisions, (&entities, names), run))
 }
 
 /// Creates `setup` and returns `rows` with each planned department id replaced by the

@@ -5,7 +5,7 @@ import { apiAs, soloTenant } from "./chaos";
 import { go, kstDate, option } from "./flows";
 import { reviseFact } from "./helpers/entity";
 import { addDepartments, box, revealUnit } from "./structure-flows";
-import { registerEntity, SECOND, setupCompany } from "./setup-flows";
+import { registerEntity, SECOND, setupCompany, startOperations } from "./setup-flows";
 
 // The update and void half of the company structure in setup (decisions #21), on the screens that serve it today:
 // a workplace's dated changes, a department renamed in place, and a mistaken legal entity removed.
@@ -18,13 +18,14 @@ test("setup edits: a workplace changed twice, a department renamed, a duplicate 
   await setupCompany(admin, "설정변경", "본사");
 
   // 1. Two 사업장 facts, each from its own row's 수정, twice today: the second save carries the revision the first recorded, and keeps its name.
+  // In setup a fact is fixed as entered: no 적용일 and no 변경 사유 are asked.
   await admin.getByRole("tab", { name: /^사업장 \d/ }).click();
-  for (const [field, value, reason, now] of [["사업장 이름", "서울본사", "이름 변경", "본사"], ["전화", "02-555-0177", "연락처 변경", "서울본사"]] as const) {
+  for (const [field, value, now] of [["사업장 이름", "서울본사", "본사"], ["전화", "02-555-0177", "서울본사"]] as const) {
     await admin.getByRole("complementary", { name: now }).getByRole("button", { name: `${field} 수정` }).click();
     const edit = admin.getByRole("dialog", { name: `${field} 수정` });
     await edit.getByLabel(field).fill(value);
-    await edit.getByLabel("적용일").fill(kstDate());
-    await option(admin, "변경 사유", reason).click();
+    await expect(edit.getByLabel("적용일")).toHaveCount(0);
+    await expect(edit.getByRole("radiogroup", { name: /변경 사유/ })).toHaveCount(0);
     await edit.getByRole("button", { name: "변경 저장" }).click();
     await expect(edit).toBeHidden();
   }
@@ -98,10 +99,14 @@ test("a 법인 changed twice ahead of its date keeps both changes", { tag: "@fir
 // Backend bug (entity crate, found 2026-10-06): a workplace read carries no scheduled revisions (a 법인 read does), and
 // a revision must name the newest version, so once a change is scheduled for a later date every further change of
 // that workplace is refused as stale until the date passes. Expected to fail until the read carries `scheduled`.
+// Only an operating tenant dates a workplace change (setup fixes it as entered), so this one goes live first.
 test("a workplace change scheduled ahead does not block the next change", { tag: "@first-run" }, async ({ browser }) => {
   test.fail(true, "backend: the workplace read has no scheduled revisions, so the next save is stale");
   const admin = await soloTenant(browser, "setupsched", "예약변경");
   await setupCompany(admin, "예약변경", "본사");
+  const entityPage = new URL(admin.url()).pathname;
+  await startOperations(admin);
+  await go(admin, entityPage);
   await admin.getByRole("tab", { name: /^사업장 \d/ }).click();
   const panel = admin.getByRole("complementary", { name: "본사" });
   for (const [field, value, reason] of [["사업장 이름", "서울본사", "이름 변경"], ["전화", "02-555-0178", "연락처 변경"]] as const) {

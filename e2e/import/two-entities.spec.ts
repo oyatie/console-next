@@ -145,10 +145,10 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await expect(await openRow(admin, g2[1]!.number)).toContainText("발령으로 처리합니다");
   await expect(await openRow(admin, g2[2]!.number)).toContainText("같은 사번의 직원과 다릅니다");
   await expect(await openRow(admin, g2[3]!.number)).toContainText("날짜로 읽을 수 없습니다");
-  await expect(button(admin, /^명부 반영/)).toHaveAttribute("aria-disabled", "true");
-  await expect(admin.getByText(/반영을 막는 확인 필요 항목 2개를 처리하십시오/)).toBeVisible();
+  // During setup the two refused rows are held, not blocking: the apply opens for the rest. Each is still settled here.
+  await expect(button(admin, /^명부 반영/)).toBeEnabled();
   await expect(queue(admin).getByText("누구인지 확인(동명이인)")).toHaveCount(0);
-  await expectAccessible(admin, "import: second dry run, items that block");
+  await expectAccessible(admin, "import: second dry run, held rows");
 
   for (const [what, why] of [["같은 사번의 직원과 다릅니다", "중복"], ["날짜로 읽을 수 없습니다", "형식 오류"]] as const) {
     await openItem(admin, what);

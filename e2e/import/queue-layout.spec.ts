@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { go } from "../flows";
-import { tenantInSetup } from "../setup-flows";
+import { startOperations, tenantInSetup } from "../setup-flows";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "../helpers/import";
 import { plain, workbook } from "../helpers/import-layouts";
 import { openItem, panel, queue } from "../helpers/import-queue";
@@ -28,9 +28,10 @@ async function expectInsideQueue(page: Page) {
 test("import queue: the grid stays inside its card when the page scrolls to the open item", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
   test.setTimeout(180_000);
   const { admin } = await tenantInSetup(browser, "queuelayout", "한결", false, "한결 본점");
+  await startOperations(admin);
   await admin.setViewportSize({ width: 1440, height: 900 });
   await go(admin, "/people/import");
-  // 품질팀 is no unit of this company: the dry run asks where it goes.
+  // 품질팀 is no unit of this company: after go-live the dry run asks where it goes (setup would plan it instead).
   const rows = Array.from({ length: 6 }, (_, i) => ({ number: `HJ-01${i}`, name: `사람${i}`, unit: i === 5 ? "품질팀" : "", position: "사원", hired: "2020-01-02" }));
   await chooseWorkbook(admin, "인사기록.xlsx", await workbook([plain("본사", rows)]));
   await payPeriod(admin);

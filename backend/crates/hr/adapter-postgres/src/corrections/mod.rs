@@ -28,7 +28,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HrError;
-use crate::requests::ChangeRequestResponse;
+use crate::requests::{ChangeRequestResponse, reason_code};
 
 pub use apply::apply_requested_correction_in_tx;
 pub(crate) use fields::normalize_value;
@@ -53,6 +53,18 @@ pub(crate) async fn in_setup(
         == console_kernel_core::TenantPhase::Setup)
 }
 
+/// The reason the server records for an edit sent without one during SETUP (owner: setup asks
+/// no reason). After go-live a reason is still required.
+pub const SETUP_REASON: &str = "SETUP_ENTRY";
+
+/// The reason as sent; blank only during SETUP, which records [`SETUP_REASON`].
+pub(crate) fn reason_in_phase(raw: &str, setup: bool) -> Result<String, HrError> {
+    if setup && raw.trim().is_empty() {
+        return Ok(SETUP_REASON.to_owned());
+    }
+    reason_code(raw, "reason_code")
+}
+
 impl crate::HrService {
     /// The pool, for the REST caller that computes the [`SecondPersonContext`]
     /// this module takes as input (identity's fact, resolved settings).
@@ -70,7 +82,8 @@ pub struct SecondPersonContext {
     pub other_eligible_holders: u64,
     /// `authz.sole_holder.mode = refuse`.
     pub sole_holder_refuse: bool,
-    /// `approval.policy.<class> = route` for this act (decisions #26).
+    /// `approval.policy.<class> = route` for this act, as configured: the write
+    /// reads the setup phase itself ([`Self::as_of_write`] or `in_setup`).
     /// `false` (`none`): no second person; the actor applies it after the
     /// sole holder's step-up, flagged for review.
     pub routed: bool,
@@ -86,6 +99,23 @@ impl SecondPersonContext {
             self.routed,
         )
     }
+    /// These facts as of the write's own transaction. Setup has no approvals, so nothing routes:
+    /// the act applies after its step-up, flagged for review. The phase is read under a share
+    /// lock, so a go-live racing the write waits for it.
+    pub(crate) async fn as_of_write(
+        self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        org: Uuid,
+    ) -> Result<Self, HrError> {
+        Ok(if in_setup(tx, org).await? {
+            Self {
+                routed: false,
+                ..self
+            }
+        } else {
+            self
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,6 +124,8 @@ pub struct CorrectEmployeeRequest {
     /// The employee's `updated_at` as last read (RFC 3339).
     pub expected_updated_at: String,
     pub changes: Map<String, Value>,
+    /// Required after go-live; during SETUP it may be left out ([`SETUP_REASON`]).
+    #[serde(default)]
     pub reason_code: String,
     #[serde(default)]
     pub note: Option<String>,

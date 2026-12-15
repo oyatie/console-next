@@ -25,6 +25,9 @@ use crate::lifecycle::title_reason::coded;
 
 type Tx<'a, 'b> = &'a mut sqlx::Transaction<'b, Postgres>;
 
+/// A workplace's opening day, unless it is a draft whose opening day nobody confirmed.
+const OPENS_UNLESS_DRAFT: &str = "SELECT entity_workplace_opens_on(w.id) FROM workplaces w WHERE w.id = $1 AND NOT w.needs_confirmation";
+
 /// The status, leave-type and employee number answers name known codes and
 /// rows.
 ///
@@ -182,14 +185,11 @@ pub async fn review_of(
             continue;
         }
         // A workplace whose opening date nobody has confirmed yet (a draft) has none to note.
-        let opened: Option<time::Date> = sqlx::query_scalar(
-            "SELECT entity_workplace_opens_on(w.id) FROM workplaces w \
-             WHERE w.id = $1 AND NOT w.needs_confirmation",
-        )
-        .bind(workplace)
-        .fetch_optional(tx.as_mut())
-        .await?
-        .flatten();
+        let opened: Option<time::Date> = sqlx::query_scalar(OPENS_UNLESS_DRAFT)
+            .bind(workplace)
+            .fetch_optional(tx.as_mut())
+            .await?
+            .flatten();
         // An undated person is placed from the day of the apply, as the settle does.
         let hire = person
             .hire_date
@@ -247,9 +247,7 @@ pub async fn review_of(
     }
     // Before go-live a row nobody settled is held and the rest apply: it keeps nothing closed,
     // unless nothing would apply, which is asked about as after go-live.
-    let applies = plans
-        .iter()
-        .any(|p| matches!(p.outcome, "insert" | "update"));
+    let applies = plans.iter().any(writes);
     if applies && crate::import::plan_facts::in_setup(tx, org).await? {
         for item in queue.items.iter_mut().filter(|item| item.row.is_some()) {
             item.blocking = false;
@@ -268,4 +266,9 @@ pub async fn review_of(
     );
     with_candidates(&mut queue, &units, &workplaces);
     Ok(queue)
+}
+
+/// A row the apply writes (a new person or a change to one on file).
+fn writes(plan: &PlannedRow) -> bool {
+    matches!(plan.outcome, "insert" | "update")
 }
