@@ -1634,7 +1634,7 @@ export interface paths {
         /**
          * Edit a role; every edit is a new version, enforced at once
          * @description Changing `lines` of a role that has enforced holders is an access change: it needs `reason_code`
-         *     (domain `role_change`) and a fresh passkey `step_up`, and the response lists `holders_affected`.
+         *     (domain `role_change`; during setup it may be left out and is recorded as SETUP_ENTRY) and a fresh passkey `step_up`, and the response lists `holders_affected`.
          *     (The versioned rollout lane with simulate and review, AX-7, comes after the pilot.)
          */
         patch: operations["updateAccessRole"];
@@ -1651,7 +1651,7 @@ export interface paths {
         put?: never;
         /**
          * Activate a draft, or retire an active role
-         * @description DRAFT → ACTIVE, ACTIVE → RETIRED. Retiring needs `reason_code`; it is refused with 409
+         * @description DRAFT → ACTIVE, ACTIVE → RETIRED. Retiring needs `reason_code` after go-live (during setup it may be left out and is recorded as SETUP_ENTRY); it is refused with 409
          *     `role_has_active_grants` while any grant of the role is not revoked and not expired — revoke
          *     them first (the grant preview lists them).
          */
