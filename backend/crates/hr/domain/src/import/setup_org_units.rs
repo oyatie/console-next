@@ -6,7 +6,9 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use super::{NewDepartment, Org, SetupOrg, stable_id};
+use sha2::{Digest, Sha256};
+
+use super::{NewDepartment, Org, SetupOrg};
 use crate::import::plan::PlannedRow;
 
 /// A department a placed person names that their workplace lacks, created there with the
@@ -49,6 +51,7 @@ pub(super) fn add_departments(plan: &[PlannedRow], run: Uuid, org: &mut Org, set
             });
             org.units.entry(name.clone()).or_default().push(id);
             org.unit_workplaces.insert(id, at);
+            org.planned.insert(id);
             if depth > 0 {
                 org.unit_paths.entry(key).or_default().push(id);
             }
@@ -96,4 +99,17 @@ pub(super) fn prune(setup: &mut SetupOrg, plan: &[PlannedRow]) {
             .filter_map(|w| w.opened.clone())
             .min();
     }
+}
+
+/// A planned record's id, stable for one run and key.
+pub(super) fn stable_id(run: Uuid, kind: &str, key: &str) -> Uuid {
+    let digest = Sha256::new()
+        .chain_update(run.as_bytes())
+        .chain_update(kind.as_bytes())
+        .chain_update([0])
+        .chain_update(key.as_bytes())
+        .finalize();
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    uuid::Builder::from_custom_bytes(bytes).into_uuid()
 }

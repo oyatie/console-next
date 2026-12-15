@@ -11,6 +11,11 @@ pub(super) use super::plan_employer::employer;
 use super::plan_employer::entity_places;
 use super::unit_path::unit_ids;
 
+#[path = "plan_place_cell.rs"]
+mod cell;
+use cell::company_level;
+pub(super) use cell::{named_workplace, unplaced_reason};
+
 /// The department a current person is bound to, and the file's department text when it
 /// binds none (the operator's "unplaced", an unknown or an ambiguous name). `at`: the
 /// workplace the row is read in; with `only_at`, a name only another workplace has is a
@@ -44,7 +49,9 @@ pub(super) fn unit(
 
 /// The row's department, read within the workplace its text names (if it names one). In
 /// setup the file builds the organisation: only that workplace's departments are read, and
-/// a name only another workplace has is a department to create at the row's own.
+/// a name only another workplace has is a department to create at the row's own. A
+/// department placed under no workplace (company-level) is no other workplace's: it stays
+/// the row's when that workplace has none of the name.
 pub(super) fn unit_in_place(
     row: &ImportRow,
     facts: &PlanFacts<'_>,
@@ -53,7 +60,29 @@ pub(super) fn unit_in_place(
     let at = workplace(row, None, facts, decisions)
         .ok()
         .and_then(|(at, _)| at);
-    unit(row, (at, facts.setup && at.is_some()), facts, decisions)
+    let strict = facts.setup && at.is_some();
+    let name = row.org_unit.as_ref();
+    let answer = name.and_then(|name| decisions.unit_map.get(&answer_key(row, name, true)));
+    // In setup an answer picking a company-level namesake is kept: it settles whose it is.
+    if let (true, Some(name), Some(Some(answer))) = (strict, name, answer)
+        && !facts.unit_workplaces.contains_key(answer)
+        && unit_ids(name, facts).is_some_and(|ids| ids.contains(answer))
+    {
+        return (Some(*answer), None);
+    }
+    let read = unit(row, (at, strict), facts, decisions);
+    if let (true, None, Some(name)) = (strict, read.0, name) {
+        // "Leave unplaced" stays; an answer that does not apply here counts as none.
+        let picked = match (answer, &company_level(row, name, facts, decisions)[..]) {
+            (Some(None), _) => None,
+            (_, [only]) => Some(*only),
+            _ => None,
+        };
+        if picked.is_some() {
+            return (picked, None);
+        }
+    }
+    read
 }
 
 /// The departments named `name` a row may mean: those of its confirmed legal entity (any
@@ -74,8 +103,17 @@ pub(super) fn namesakes(
     let mut theirs: Vec<Uuid> = ids.to_vec();
     if let Some(places) = entity_places(row, facts, decisions) {
         theirs = pick(&|id| sits(id).is_some_and(|w| places.contains(w)));
-        if theirs.is_empty() {
-            theirs = pick(&|id| sits(id).is_none());
+        // A department this setup run plans for another workplace does not hide a company-level
+        // one: the second pass reads what the first did.
+        let elsewhere = |id: &Uuid| {
+            facts
+                .planned_units
+                .is_some_and(|planned| planned.contains(id))
+                && sits(id) != at.as_ref()
+        };
+        let company = pick(&|id| sits(id).is_none());
+        if theirs.iter().all(elsewhere) && !company.is_empty() {
+            theirs = company;
         }
     }
     let here: Vec<Uuid> = theirs
@@ -152,11 +190,12 @@ pub(super) fn current_place(
         ..*facts
     });
     let scoped = scoped.as_ref().unwrap_or(facts);
-    // A department cell naming the row's own workplace is that workplace (the site level): a
-    // department of that name at another workplace (another workplace's rows may plan one) is
-    // never read into it.
+    // In setup, a department cell naming the row's own workplace is that workplace (the site
+    // level): a department of that name at another workplace (another workplace's rows may plan
+    // one) is never read into it. After go-live such a row is answered as before.
     let own_site = named_workplace(row, facts, decisions).filter(|site| {
-        workplace(row, None, scoped, decisions).is_ok_and(|(at, _)| at == Some(*site))
+        facts.setup
+            && workplace(row, None, scoped, decisions).is_ok_and(|(at, _)| at == Some(*site))
     });
     let place = if let Some(site) = own_site {
         Place {
@@ -211,34 +250,6 @@ pub(super) fn current_place(
         return Err(());
     }
     Ok(place)
-}
-
-/// The workplace a department cell names when the row's legal entity has no department of
-/// that name: one of that entity's workplaces (any, for a row naming no entity) whose name
-/// it is, unless the operator answered the cell. For a row whose workplace is that very
-/// workplace, only a department of that name sitting there counts.
-pub(super) fn named_workplace(
-    row: &ImportRow,
-    facts: &PlanFacts<'_>,
-    decisions: &Decisions,
-) -> Option<Uuid> {
-    let name = row.org_unit.as_ref()?;
-    if decisions
-        .unit_map
-        .contains_key(&answer_key(row, name, true))
-    {
-        return None;
-    }
-    let site = match entity_workplaces(row, facts, decisions, false) {
-        Some(own) => super::names::bound_name(name, &own),
-        None => super::names::bound_name(name, facts.workplaces),
-    }?;
-    let own = row.workplace.as_ref().is_some_and(|_| {
-        workplace(row, None, facts, decisions).is_ok_and(|(at, _)| at == Some(site))
-    });
-    namesakes(row, name, (own.then_some(site), own), facts, decisions)
-        .is_empty()
-        .then_some(site)
 }
 
 /// A row naming an employer that is not confirmed: nothing in it is placed until it is.
@@ -332,32 +343,4 @@ pub(super) struct Place {
     pub workplace: Option<Uuid>,
     pub named: Option<String>,
     pub left: bool,
-}
-
-/// W03: why a current person comes in unplaced, counted by the dry run. A
-/// person with no department text at a workplace is placed (directly under
-/// the workplace).
-pub(super) fn unplaced_reason(
-    row: &ImportRow,
-    unit: Option<Uuid>,
-    workplace: Option<Uuid>,
-    facts: &PlanFacts<'_>,
-    decisions: &Decisions,
-) -> Option<&'static str> {
-    if unit.is_some() {
-        return workplace.is_none().then_some("workplace_unknown");
-    }
-    if workplace.is_some() && workplace == named_workplace(row, facts, decisions) {
-        return None;
-    }
-    let Some(name) = &row.org_unit else {
-        return workplace.is_none().then_some("no_place");
-    };
-    // A sheet with one place counts the departments of that workplace only.
-    let at = (workplace, row.file_place && workplace.is_some());
-    Some(match decisions.unit_map.get(&answer_key(row, name, true)) {
-        Some(None) => "unit_left_unplaced",
-        _ if namesakes(row, name, at, facts, decisions).len() > 1 => "unit_ambiguous",
-        _ => "unit_unknown",
-    })
 }
