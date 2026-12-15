@@ -35,7 +35,7 @@ function EmployeeRecords({ x }: { x: GoLiveItem }) {
 /** The fix of each record a line counts, opened on that record (company-53), e.g. attach a registration for one named workplace. */
 function RecordFixes({ x }: { x: GoLiveItem }) {
   const fix = codeText(`setup.fix.${x.remedy}`, t("setup.fix.open"));
-  // Two records of one line under the same name (each legal entity's 본사) are told apart by their legal entity.
+  // Two records of one line under the same name (each legal entity's head office) are told apart by their legal entity.
   const entities = useQuery(entitiesRef).data?.items ?? [];
   const records = x.records as GoLiveRecord[];
   const named = (r: GoLiveRecord) => {

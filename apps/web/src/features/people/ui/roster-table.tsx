@@ -128,7 +128,7 @@ function useColumns(
       header: t("people.col.number"),
       cell: (e) => <bdi className="code">{e.employee_number ?? t("people.number.none")}</bdi>,
       rowHeader: true,
-      // Wide enough for a whole 사번 such as E-000003: a clipped one reads as another number.
+      // Wide enough for a whole employee number such as E-000003: a clipped one reads as another number.
       width: 84,
       minWidth: 72,
     };
