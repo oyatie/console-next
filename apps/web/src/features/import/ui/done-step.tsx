@@ -8,7 +8,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
 import { EnumValue } from "../../../ui/enum-value";
 import { SectionHead } from "../../../ui/card/section-head";
-import { runQuery } from "../api";
+import { crewsQuery, runQuery } from "../api";
 import { IMPORT_RUN_STATUS } from "../../../lib/labels";
 import type { ImportReport, ImportRow } from "../domain/contract";
 import { ImportCrews } from "./import-crews";
@@ -28,6 +28,8 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
   shellActions?: boolean;
 }) {
   const run = useQuery({ ...runQuery(runId), refetchOnMount: "always" });
+  // The crews card sits above the gaps and the rollback: they draw with its answer, so it never pushes them down.
+  const crews = useQuery({ ...crewsQuery(runId), enabled: run.data?.status === "APPLIED" });
   const navigate = useNavigate();
   const { refetch } = run;
   const completed = useCallback(() => void refetch(), [refetch]);
@@ -76,6 +78,7 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
       </div>}
     </section>
     {r.status === "APPLIED" && <HeldChanges rows={planned} />}
+    {(r.status !== "APPLIED" || !crews.isPending) && <>
     {r.status === "APPLIED" && <ImportCrews runId={runId} />}
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}
     {["APPLIED", "ROLLBACK_REQUESTED", "ROLLBACK_RUNNING", "ROLLED_BACK"].includes(r.status) && (
@@ -83,6 +86,7 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
         {r.status === "APPLIED" && <ReconcilePanel runId={runId} />}
       </RollbackPanel>
     )}
+    </>}
     </>;
     }}
     </QueryState>

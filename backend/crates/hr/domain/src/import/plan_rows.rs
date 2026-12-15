@@ -253,7 +253,8 @@ fn new_person(
         Ok(id_type) => id_type.map(|t| t.as_str().to_owned()),
         Err((code, field)) => return refused(base, code, field),
     };
-    let (kind, unmapped) = plan_place::employment_type(row.employment_type.as_ref(), decisions);
+    let (kind, unmapped) =
+        super::plan_people::employment_type(row.employment_type.as_ref(), decisions);
     // A former employee keeps the unit text of the file and is bound to no
     // unit; r3:hire-22: the workplace of their work location (or unit) is their
     // workplace at exit, so their legal entity is known (none when the two
@@ -261,16 +262,17 @@ fn new_person(
     // A current one is bound and placed (MR-7).
     let mut left = false;
     let (org_unit, org_unit_id, unresolved, workplace, workplace_name) = if status == "EXITED" {
-        let (unit, _) = plan_place::unit(row.org_unit.as_ref(), facts, decisions);
         let theirs = plan_place::entity_workplaces(row, facts, decisions, true);
         let read = theirs.as_ref().map(|workplaces| PlanFacts {
             workplaces,
             ..*facts
         });
         let read = read.as_ref().unwrap_or(facts);
-        let at_exit = plan_place::workplace(unit, row.workplace.as_ref(), read, decisions)
+        let (unit, _) = plan_place::unit_in_place(row, read, decisions);
+        let at_exit = plan_place::workplace(row, unit, read, decisions)
             .ok()
             .and_then(|(workplace, _)| workplace)
+            .or_else(|| plan_place::named_workplace(row, facts, decisions))
             .filter(|w| {
                 row.company.is_empty() && row.company_brn.is_none()
                     || facts

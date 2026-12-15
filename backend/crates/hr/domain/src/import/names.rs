@@ -50,6 +50,26 @@ pub fn org_name_key(text: &str) -> String {
         .collect()
 }
 
+/// The key an answer for a department (`unit`) or workplace text of `row` is kept under in
+/// `unit_map` / `workplace_map`: the text alone on a row that names no legal entity and (for
+/// a department) no workplace, else the text within them, so an answer given for one legal
+/// entity's or workplace's people never places another's.
+#[must_use]
+pub fn answer_key(row: &super::plan::ImportRow, text: &str, unit: bool) -> String {
+    let named = !row.company.is_empty() || row.company_brn.is_some();
+    let place = row.workplace.as_deref().filter(|_| unit);
+    if !named && place.is_none() {
+        return text.to_owned();
+    }
+    let entity = if named {
+        super::company_review::company_key(row)
+    } else {
+        String::new()
+    };
+    let place = place.map_or(String::new(), |p| format!("{}:{p}", p.len()));
+    format!("{entity}/{place}/{text}")
+}
+
 /// A unique exact or normalized association; suffix/path similarities need an operator.
 #[must_use]
 pub fn bound_name(text: &str, index: &BTreeMap<String, Vec<Uuid>>) -> Option<Uuid> {

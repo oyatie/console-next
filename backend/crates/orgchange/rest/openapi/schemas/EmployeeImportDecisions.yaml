@@ -10,14 +10,14 @@ properties:
       - type: 'null'
   unit_map:
     type: object
-    description: 'Unit name in the file → an ACTIVE Site/Department/Team id, or null: unplaced.'
+    description: 'The resolution.key of a department question (its text, within its legal entity and workplace when the row names them) → an ACTIVE department or team id, or null: unplaced.'
     additionalProperties:
       oneOf:
       - $ref: '#/components/schemas/Uuid'
       - type: 'null'
   workplace_map:
     type: object
-    description: 'MR-7: workplace text in the file → an open workplace id, or null: not a workplace (a site name).'
+    description: 'The resolution.key of a workplace question (its text, within its legal entity when the row names one) → an open workplace id, or null: not a workplace (a site name).'
     additionalProperties:
       oneOf:
       - $ref: '#/components/schemas/Uuid'

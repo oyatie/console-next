@@ -18,6 +18,7 @@
       "company name",
       "entity",
       "소속회사",
+      "소속법인",
       "계열사",
       "조직회사",
       "company",
@@ -92,6 +93,7 @@
       "사업장명",
       "사업소",
       "근무사업장",
+      "소속사업장",
       "workplace",
       "workplace_name"
     ]

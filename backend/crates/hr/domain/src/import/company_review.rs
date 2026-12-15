@@ -53,6 +53,14 @@ pub fn validate_confirmation(
     Ok(())
 }
 
+/// The `company_workplaces` key under which an open workplace's legal entity's workplaces
+/// are kept: a row naming no legal entity is read within its workplace's. A company key
+/// starts with a digit, so the two never meet.
+#[must_use]
+pub fn workplace_entity_key(workplace: uuid::Uuid) -> String {
+    format!("workplace:{workplace}")
+}
+
 #[must_use]
 pub fn company_key(row: &ImportRow) -> String {
     let number = row

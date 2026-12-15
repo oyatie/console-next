@@ -293,3 +293,6 @@ mod answers;
 
 #[path = "plan_unit_path_tests.rs"]
 mod unit_path;
+
+#[path = "plan_scope_tests.rs"]
+mod scope;

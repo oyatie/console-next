@@ -6,7 +6,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 import { loadCatalog, t } from "@console/i18n";
 import { DoneStep } from "./done-step";
 import { JobStep } from "./job-step";
-import { applyJobQuery } from "../api";
+import { applyJobQuery, crewsQuery, runQuery } from "../api";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -18,6 +18,20 @@ test("completion actions wait for the stored result so loading metadata cannot m
   expect(out).not.toContain(t("import.again"));
   expect(out).not.toContain(t("import.viewEmployees"));
   expect(out).not.toContain(t("importRollback.run.title"));
+});
+
+test("an applied run draws its gaps and rollback only with the crews' answer, so a late crews card never pushes them", async () => {
+  const client = new QueryClient();
+  await client.prefetchQuery({ ...runQuery("synthetic-run"), queryFn: async () => ({
+    id: "synthetic-run", allowed: [], rollback: { pending_request: null, refusal_code: null, job: null, window_days: 7, window_until: null }, status: "APPLIED", source_filename: "synthetic.xlsx", apply_job_state: null, applied_at: null, applied_by: null, apply_summary: null,
+  }) });
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  const render = () => renderToStaticMarkup(<RouterContextProvider router={router}><QueryClientProvider client={client}><DoneStep runId="synthetic-run" /></QueryClientProvider></RouterContextProvider>);
+  const pending = render();
+  expect(pending).toContain(t("import.done.title"));
+  expect(pending).not.toContain(t("importRollback.title"));
+  await client.prefetchQuery({ ...crewsQuery("synthetic-run"), queryFn: async () => ({ run_id: "synthetic-run", applied: false, crews: [], held: [] }) });
+  expect(render()).toContain(t("importRollback.title"));
 });
 
 test("a failed atomic apply promises no saved rows and drops the running heading", async () => {
