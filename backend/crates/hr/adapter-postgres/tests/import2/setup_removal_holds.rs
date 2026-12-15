@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::entity_fixture;
-use crate::file_place::actor;
+use crate::file_place::{ENTITY, actor, entity};
 use crate::harness::{Importer, importer};
 use crate::setup_removal::{removal, staffed};
 
@@ -131,5 +131,37 @@ async fn a_person_with_a_sign_in_account_is_not_cancelled(pool: PgPool) {
         .setup_delete_employee(i.f.principal.clone(), person, one)
         .await;
     assert_eq!(refused.unwrap_err().code, "account_linked");
+    assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
+}
+
+/// An employment belongs to its legal entity: a removal moves people only within it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn people_never_move_to_another_legal_entity_with_a_removal(pool: PgPool) {
+    let i = importer(pool).await;
+    let (w, team) = staffed(&i).await;
+    let person = avery(&i, team).await;
+    let name = format!("{ENTITY} 2");
+    let (other, _) = entity(&i, (&name, "000211-0006259", "000-81-00071"), "Second Site").await;
+    let entity_of_w: Uuid =
+        sqlx::query_scalar("SELECT legal_entity_id FROM workplaces WHERE id = $1")
+            .bind(w)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+    let whole = SetupRemovalPlace {
+        legal_entity_id: Some(entity_of_w),
+        ..SetupRemovalPlace::default()
+    };
+    for at in [workplace(w), whole] {
+        let moving = SetupRemovalRequest {
+            move_to_workplace_id: Some(other),
+            ..removal(at, 3)
+        };
+        let refused =
+            i.f.hr
+                .setup_remove_place(i.f.principal.clone(), moving)
+                .await;
+        assert_eq!(refused.unwrap_err().code, "removal_needs_group_transfer");
+    }
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
 }

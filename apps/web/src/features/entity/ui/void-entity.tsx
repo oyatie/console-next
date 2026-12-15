@@ -44,7 +44,7 @@ export function VoidEntity({ e, operating, onClose }: { e: LegalEntity; operatin
   return (
     <Dialog open title={t("entity.void.title")} onClose={onClose}>
       <p>{t("entity.void.consequence", { name, workplaces: e.workplaces.length, registrations: e.registrations.length })}</p>
-      {crowded && <RemovalChoice people={crowded} outside={(_, entity) => entity !== e.id} value={removal} onChange={setRemoval} />}
+      {crowded && <RemovalChoice people={crowded} target={() => false} value={removal} onChange={setRemoval} />}
       {operating && <ChoiceField label={t("entity.void.reason")} required options={REASONS.map((r) => ({ value: r, label: t(`entity.void.reason.${r}`) }))} value={reason} onChange={setReason} />}
       <EntityError error={run.error} own={ownRefusal} />
       <div className="form__actions">

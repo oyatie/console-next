@@ -10,7 +10,7 @@ use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::file_place::{ENTITY, SITE, department, entity, roster, set_up};
+use crate::file_place::{ENTITY, SITE, department, roster, set_up};
 use crate::harness::{Importer, importer};
 
 /// The entity and its workplace with "Synthetic Team", and the labelled roster applied: Avery
@@ -116,8 +116,7 @@ async fn a_department_goes_and_its_people_wait_unplaced_under_its_name(pool: PgP
 async fn a_workplaces_people_move_to_another_and_arrive_unplaced(pool: PgPool) {
     let i = importer(pool).await;
     let (workplace, _) = staffed(&i).await;
-    let name = format!("{ENTITY} 2");
-    let (elsewhere, _) = entity(&i, (&name, "000211-0006259", "000-81-00071"), "Second Site").await;
+    let elsewhere = crate::setup_removal_holds::sibling(&i, workplace, "Synthetic Annex").await;
     let at = SetupRemovalPlace {
         workplace_id: Some(workplace),
         ..SetupRemovalPlace::default()

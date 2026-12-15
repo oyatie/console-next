@@ -10,15 +10,16 @@ import { entityName } from "../../../reference/entity/domain/names";
 
 /**
  * In setup a workplace or legal entity goes with the people still placed there (owner: history never blocks a setup delete):
- * they move to another open workplace, or their registrations are cancelled. Asked only when someone is there. `outside`
- * says which workplaces are not part of what is removed.
+ * they move to another open workplace, or their registrations are cancelled. Asked only when someone is there. `target`
+ * says which workplaces can take them: outside what is removed, and of the same legal entity (moving people to another
+ * legal entity is a group transfer, not a correction).
  */
-export function RemovalChoice({ people, outside, value, onChange }: { people: People; outside: (workplaceId: string, entityId: string) => boolean; value: Removal; onChange: (r: Removal) => void }) {
+export function RemovalChoice({ people, target, value, onChange }: { people: People; target: (workplaceId: string, entityId: string) => boolean; value: Removal; onChange: (r: Removal) => void }) {
   const entities = useQuery(entitiesRef).data?.items ?? [];
   if (people.people === 0) return null;
   const options = entities
     .filter((e) => !e.closed_on)
-    .flatMap((e) => e.workplaces.filter((w) => !w.closed_on && outside(w.id, e.id)).map((w) => ({ id: w.id, label: `${w.current?.name ?? ""} · ${entityName(e)}` })));
+    .flatMap((e) => e.workplaces.filter((w) => !w.closed_on && target(w.id, e.id)).map((w) => ({ id: w.id, label: `${w.current?.name ?? ""} · ${entityName(e)}` })));
   return (
     <>
       <ChoiceField

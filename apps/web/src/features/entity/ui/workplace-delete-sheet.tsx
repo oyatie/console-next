@@ -56,7 +56,7 @@ function SetupDelete({ place, onClose, onDone }: Props) {
       onSubmit={() => run.mutate(undefined)}
       blocked={crowded && !removalReady(removal, crowded) ? { reason: t("crud.removal.needed") } : undefined}
     >
-      {crowded && <RemovalChoice people={crowded} outside={(w) => w !== n.id} value={removal} onChange={setRemoval} />}
+      {crowded && <RemovalChoice people={crowded} target={(w, entity) => w !== n.id && entity === place.entity.id} value={removal} onChange={setRemoval} />}
     </Composer>
   );
 }
