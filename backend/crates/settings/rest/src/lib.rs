@@ -200,6 +200,8 @@ struct ChangeRequest {
     effective_from: Option<Timestamp>,
     #[serde(default)]
     scope_entity_id: Option<Uuid>,
+    /// Required after go-live; blank during SETUP records SETUP_ENTRY.
+    #[serde(default)]
     reason_code: String,
     #[serde(default)]
     reason_note: Option<String>,

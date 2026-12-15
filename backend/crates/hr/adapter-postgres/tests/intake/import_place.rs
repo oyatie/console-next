@@ -1,7 +1,8 @@
 //! MR-7: an import creates the profile and the legal entity and workplace
-//! assignment of the people it inserts (unplaced allowed), and every change it
-//! makes to a person on file is a correction-ledger row naming the run. A
-//! replayed apply writes nothing twice.
+//! assignment of the people it inserts (during setup a department the file names
+//! and the console lacks is created), and every change it makes to a person on
+//! file is a correction-ledger row naming the run. A replayed apply writes
+//! nothing twice.
 
 use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
@@ -41,7 +42,9 @@ async fn people(pool: &PgPool) -> Vec<Person> {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn new_people_get_their_profile_and_placement_and_the_rest_stay_unplaced(pool: PgPool) {
+async fn new_people_get_their_profile_and_placement_and_an_unknown_department_is_created(
+    pool: PgPool,
+) {
     let im = importer(pool.clone()).await;
     let (entity, hq) = (im.entity, im.workplace);
     let mut by_unit = line("E-1", "김일");
@@ -70,7 +73,14 @@ async fn new_people_get_their_profile_and_placement_and_the_rest_stay_unplaced(p
             setup.clone(),
             Some("REGULAR".to_owned()),
         ),
-        ("E-2".to_owned(), None, None, None, None),
+        // Its department is created at the one workplace, and they are placed there.
+        (
+            "E-2".to_owned(),
+            Some(entity),
+            Some(hq),
+            setup.clone(),
+            None,
+        ),
         ("E-3".to_owned(), Some(entity), Some(hq), setup, None),
     ];
     assert_eq!(people(&pool).await, expected);

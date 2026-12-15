@@ -70580,7 +70580,7 @@ components:
     SettingChangeRequest:
       type: object
       additionalProperties: false
-      required: [value, reason_code]
+      required: [value]
       properties:
         value:
           $ref: '#/components/schemas/SettingValue'
@@ -70589,7 +70589,8 @@ components:
         scope_entity_id:
           $ref: '#/components/schemas/Uuid'
         reason_code:
-          $ref: '#/components/schemas/ReasonCode'
+          description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
+          allOf: [{$ref: '#/components/schemas/ReasonCode'}]
         reason_note:
           type: string
           maxLength: 1000

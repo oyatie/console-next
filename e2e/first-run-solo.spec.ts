@@ -157,7 +157,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     expect(c.done("register one employee")).toBeLessThanOrEqual(BUDGET.employee);
   });
 
-  await test.step("J7 Record and correct promotion", () => gradeJourney(admin));
+  await test.step("J7 Record and correct promotion", () => gradeJourney(admin, true));
   await test.step("J9 Resolve statutory filing", async () => {
     await go(admin, "/statutory");
     const filing=admin.getByRole("row").filter({hasText:"김직원"}).filter({hasText:"국민연금"});

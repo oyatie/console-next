@@ -8,6 +8,7 @@ export const enRequests = {
   "requests.reason.SHIFT_POLICY": "Shift policy inquiry",
   "requests.reason.REVIEWED": "Reviewed",
   "requests.reason.OTHER": "Other",
+  "requests.reason.SETUP_ENTRY": "Entered during setup",
   "requests.title": "Change requests",
   "requests.list": "Requests",
   "requests.lanes": "Whose turn",

@@ -137,5 +137,7 @@ export const enEmpFix = {
   "empFix.catalog.scope": "Entity scope cannot correct personnel cards or manage the tenant grade and title catalogs. Request the change from HR.",
   "empFix.hire.preHireStart": "A pending hire's hire date can only be corrected to tomorrow or later. The hire starts by itself on its planned date.",
   "empFix.hire.afterContractEnd": "The hire date cannot be after the contract end date. Change the contract end date first.",
+  "empFix.hire.afterFirstPlacementEnd": "The person moved to another legal entity or workplace on or before this date. Correct the hire date to a day before that move.",
+  "empFix.hire.overlapsEarlierPlacement": "An earlier employment of this person still runs on this date. Correct the hire date to a day after that employment ended.",
   "empFix.catalog.unavailable": "Nothing was saved because the selected catalog entry cannot be used. Choose an active entry from the same list.",
 } as const;

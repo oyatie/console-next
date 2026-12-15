@@ -24,7 +24,8 @@ test("settings preview preserves values and leaves its idempotency key available
     const response = await api(`${path}?dry_run=${query}`, "POST", change, headers);
     expect(response.status()).toBe(200);
     const plan = await response.json();
-    expect(plan).toMatchObject({ direction: "tighten", path: "direct", requires: { reason: true, step_up: false, second_person: false } });
+    // During setup no reason is asked either: the server records its own.
+    expect(plan).toMatchObject({ direction: "tighten", path: "direct", requires: { reason: false, step_up: false, second_person: false } });
     expect(plan.in_force).toEqual({ value: before.value, version: before.version, scope_entity_id: null });
     expect(plan.reaches).toEqual({ scope_entity_id: null, keeps_own_value: [], affected_people_count: 0, disfavored_people_count: 0, out_of_scope_people_count: 0 });
     expect(await read()).toEqual(before);

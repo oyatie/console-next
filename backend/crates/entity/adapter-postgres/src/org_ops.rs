@@ -216,7 +216,12 @@ pub(crate) async fn apply(
 fn text(run: &Run<'_>, i: usize, raw: Option<&str>) -> Result<String, PgEntityError> {
     let mut is = Issues::default();
     let name = is.text(&run.field(i, "name"), raw, NAME_MAX, true);
-    Ok(is.finish_opt(|| name)?)
+    let name = is.finish_opt(|| name)?;
+    // A department is one level: a written path ("Sales HQ > Sales 3") is never one's name.
+    if name.contains(['>', '\u{203a}']) {
+        return Err(run.refuse(i, "name", "name_is_a_path"));
+    }
+    Ok(name)
 }
 
 /// An existing, active department. A workplace's own unit is changed through the workplace.

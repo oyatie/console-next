@@ -5,12 +5,14 @@
 //! the apply, and a guessed answer to that question is still refused. People and companies
 //! are synthetic.
 
+use std::collections::BTreeMap;
+
 use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::harness::importer;
 use crate::harness::synthetic_identity::synthetic_rrn;
+use crate::harness::{confirmed, importer, table};
 use crate::setup_org::{ENTITIES, PLACED, count, dry, placed};
 
 const SHORT: &str = "GANATECH";
@@ -77,4 +79,39 @@ async fn the_registered_name_is_the_one_legal_entity_and_spilled_names_are_asked
         2
     );
     assert_eq!(count(&i, PLACED).await, 1);
+}
+
+/// The same file with a third company column, the columns confirmed as detected: the person's
+/// confirmation leaves the other company columns unmapped, and the registered name still names
+/// the one legal entity.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_registered_name_wins_once_the_columns_are_confirmed_as_detected(pool: PgPool) {
+    let i = importer(pool).await;
+    let mut rows = two_company_columns();
+    rows[0].insert(2, "corporation".into());
+    rows[1].insert(2, FORMAL.into());
+    rows[2].insert(2, String::new());
+    let cells: Vec<Vec<&str>> = (rows.iter())
+        .map(|r| r.iter().map(String::as_str).collect())
+        .collect();
+    let sheet: Vec<&[&str]> = cells.iter().map(Vec::as_slice).collect();
+    let sheets = [table("People", 0, &sheet)];
+    let mapping = confirmed(&sheets, &BTreeMap::new());
+    let run = i
+        .preview("three.xlsx", &sheets, &mapping)
+        .await
+        .unwrap()
+        .run_id;
+    let plan = i.dry_run(run, Decisions::default()).await;
+    assert_eq!(plan.setup_creates.as_ref().unwrap().legal_entities, 1);
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT r.name FROM legal_entities e JOIN legal_entity_revisions r ON r.legal_entity_id = e.id \
+         WHERE e.org_id = $1 AND e.voided_at IS NULL",
+    )
+    .bind(i.org())
+    .fetch_all(&i.owner)
+    .await
+    .unwrap();
+    assert_eq!(names, [FORMAL]);
 }

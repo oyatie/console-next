@@ -106,6 +106,7 @@ export const koEmpDoc: Record<keyof typeof enEmpDoc, string> = {
   "empDoc.void.employee.reason.NOT_OURS": "잘못 등록했습니다 · 우리 법인 사람이 아님",
   "empDoc.void.employee.reason.NOT_OURS.d": "다른 법인 명단이 섞여 들어온 경우",
   "empDoc.void.employee.reason.OTHER": "기타",
+  "empDoc.void.employee.reason.SETUP_DELETE": "운영 시작 전 삭제",
   "empDoc.void.employee.reason.OTHER.d": "사유를 적습니다",
   "empDoc.certificate.register": "증명서 발급 대장",
   "empDoc.certificate.purpose": "제출 목적",

@@ -99,6 +99,8 @@ async fn confirmed(i: &Importer, run: Uuid) -> EmployeeImportDryRunSummary {
 async fn every_row_lands_in_its_own_entitys_workplace_and_department(pool: PgPool) {
     let i = importer(pool).await;
     let o = org(&i).await;
+    // After go-live: during setup the departments a workplace lacks are created, not offered.
+    i.operating().await;
     let b = format!("{ENTITY} 2");
     let people: [(&str, &str, &str); 9] = [
         (ENTITY, HEAD, "Sales"),

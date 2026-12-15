@@ -126,6 +126,8 @@ test("Home keeps the server's department gap and one bulk fix for a solo admin",
   const html = render(checklist([step("org", true, "org::edit", { state: "attention", remedy: "assign_department", count: 3 })]));
   expect(html).toContain("부서 없는 직원 3명");
   expect(html.match(/href="\/people\?review=department"/g)).toHaveLength(1);
+  // The collapsed step's title is that fix: the rail's one link to the people without a department.
+  expect(html).toMatch(new RegExp(`<a[^>]*href="/people\\?review=department"[^>]*>${t("setup.step.org")}</a>`));
 });
 
 const railOf = (html: string) => html.match(/<section[^>]*aria-labelledby[^>]*>[\s\S]*?<\/section>/)![0];

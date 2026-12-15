@@ -13,7 +13,7 @@ use console_kernel_core::{ErrorKind, KernelError, TraceContext};
 use console_platform_authz::access::NodeKind;
 use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
 use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
-use console_platform_authz::cedar_pbac::facts::{Facts, evaluate_with_facts};
+use console_platform_authz::cedar_pbac::facts::evaluate_with_facts;
 use console_platform_authz::{
     Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal, Role,
     authorize_capability,
@@ -190,7 +190,7 @@ pub(crate) async fn tenant_people_writer(
 /// legacy holder role or a grant naming the tenant.
 fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
     principal.is_tenant_ops
-        || (principal.branch_scope.is_all()
+        || (principal.session_branches().is_all()
             && (principal
                 .roles
                 .iter()
@@ -261,8 +261,8 @@ pub(crate) async fn manager_of(
 /// head and code): its one fact is a tenant-wide `org_change_apply` door (the
 /// ops account holds it).
 fn may_change_units(principal: &Principal) -> bool {
-    let holds = authorize_capability(principal, Action::new(Feature::OrgChangeApply)).is_ok();
-    let facts = Facts::new().bool("actor_holds_permission", holds);
+    let facts =
+        console_platform_authz::cedar_pbac::actions::org_unit_manage::decision_facts(principal);
     let resource = AuthorizationResource::org_wide(principal.org_id, "org_unit");
     console_platform_authz::cedar_pbac::enforce::enforce_action(
         principal,

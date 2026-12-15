@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, expect, test, vi } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import { FixCorrect } from "./fix-correct";
+import { FixMulti } from "./fix-multi";
+import { FixRevise } from "./fix-revise";
+import type { Card } from "./use-card";
+
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isPending: false }) }));
+vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: false, isError: false, error: null, mutate: vi.fn() }) }));
+vi.mock("../../../ui/composer/composer", () => ({
+  Composer: ({ children, consequence }: { children: ReactNode; consequence: ReactNode }) => <section>{children}<footer>{consequence}</footer></section>,
+}));
+vi.mock("../../../ui/sheet/sheet", () => ({
+  Sheet: ({ children, title }: { children: ReactNode; title: ReactNode }) => <section><h2>{title}</h2>{children}</section>,
+}));
+beforeAll(() => loadCatalog("ko"));
+
+const card = (setup: boolean) => ({
+  e: { id: "emp-1", name: "Sample Person", employee_number: "E-1", hire_date: "2024-01-01", updated_at: "2026-12-01T00:00:00Z" },
+  d: { classification: {}, employment: null },
+  register: { data: undefined },
+  facts: { data: undefined },
+  personal: { data: undefined },
+  title: () => undefined,
+  place: { entity: "Example Corp", workplace: null, path: [] },
+  setup,
+}) as unknown as Card;
+const noop = () => undefined;
+const correct = (setup: boolean) => renderToStaticMarkup(<FixCorrect c={card(setup)} field="hire_date" onClose={noop} onDone={noop} />);
+
+test("in setup a correction asks no reason", () => {
+  expect(correct(true)).not.toContain(t("empFix.why"));
+  expect(renderToStaticMarkup(<FixMulti c={card(true)} onClose={noop} onDone={noop} onAct={noop} />)).not.toContain(t("empFix.multi.why"));
+});
+
+test("after go-live a correction still asks why", () => {
+  expect(correct(false)).toContain(t("empFix.why"));
+  expect(renderToStaticMarkup(<FixMulti c={card(false)} onClose={noop} onDone={noop} onAct={noop} />)).toContain(t("empFix.multi.why"));
+});
+
+test("in setup a field only a correction can fix opens the correction with no change-or-correct choice", () => {
+  const html = renderToStaticMarkup(<FixRevise c={card(true)} field="name" onClose={noop} onCorrected={noop} onChanged={noop} />);
+  expect(html).not.toContain(t("empFix.revise.what"));
+  expect(html).toContain(t("empFix.cons.pick"));
+});
+
+test("after go-live the change-or-correct choice stays", () => {
+  const html = renderToStaticMarkup(<FixRevise c={card(false)} field="name" onClose={noop} onCorrected={noop} onChanged={noop} />);
+  expect(html).toContain(t("empFix.revise.what"));
+});
+
+test("in setup a high-risk correction applies at once, with no second person", () => {
+  expect(correct(true)).not.toContain(t("empFix.second"));
+  expect(correct(false)).toContain(t("empFix.second"));
+});

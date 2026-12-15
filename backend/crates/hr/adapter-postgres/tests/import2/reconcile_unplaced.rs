@@ -16,6 +16,8 @@ async fn a_placement_line_counts_its_people_whose_department_bound_none(pool: Pg
     let i = importer(pool).await;
     let registered = (crate::file_place::ENTITY, "000211-0006241", "000-81-00009");
     let (head, _) = crate::file_place::entity(&i, registered, "Head Office").await;
+    // After go-live: during setup an unknown department is created, so nobody is unplaced.
+    i.operating().await;
     let header: &[&str] = &[
         "name",
         "rrn",

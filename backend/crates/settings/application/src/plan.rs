@@ -205,7 +205,7 @@ where
             "direct"
         },
         requires: Requirements {
-            reason: true,
+            reason: !facts.setup,
             step_up: needs_step_up,
             second_person: false,
             worker_consent: impact.disfavored_people_count > 0,

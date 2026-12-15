@@ -36,14 +36,16 @@ function CancelSheet({ e, onClose, onAct }: { e: Employee; onClose: () => void; 
   const [attest, setAttest] = useState(false);
   const [kept, setKept] = useState(false);
   const run = useCommand({
-    run: () => cancelRegistration(e.id, q.data!, why!, attest, kept),
+    run: () => cancelRegistration(e.id, q.data!, why ?? undefined, attest, kept),
     invalidates: ["/api/v1/employees", "/api/v1/org-structure", "/api/v1/hr/exit-cases"],
     announce: () => t("crud.person.cancelled", { name: e.name }),
     onSuccess: (out) => void (out.status === "PENDING" ? onClose() : navigate({ to: "/people", search: {} })),
   });
   const o = q.data;
   // The sheet opens once the server has answered, so its actions land with it (no shift under the pointer).
-  const missing = !o ? null : !why ? "cancel-why" : o.attestation_required && !attest ? "cancel-attest" : o.register_confirmation_required && !kept ? "cancel-kept" : null;
+  // A setup delete asks no reason (owner): the server records its own.
+  const setup = o?.cancel_route === "DELETE";
+  const missing = !o ? null : !why && !setup ? "cancel-why" : o.attestation_required && !attest ? "cancel-attest" : o.register_confirmation_required && !kept ? "cancel-kept" : null;
   const ready = o?.cancel.allowed && o.can_cancel;
   return (
     <Composer
@@ -69,7 +71,7 @@ function CancelSheet({ e, onClose, onAct }: { e: Employee; onClose: () => void; 
             <p role="status">{read.can_cancel ? refusalText(read.cancel.refusal) : t("crud.noPermission")}</p>
           ) : (
             <>
-              <div id="cancel-why">
+              {!setup && <div id="cancel-why">
                 <ChoiceField
                   label={t("crud.person.cancelWhy")}
                   required
@@ -77,7 +79,7 @@ function CancelSheet({ e, onClose, onAct }: { e: Employee; onClose: () => void; 
                   onChange={setWhy}
                   options={CANCEL_REASONS.map((r) => ({ value: r, label: t(`crud.person.reason.${r}`) }))}
                 />
-              </div>
+              </div>}
               {read.attestation_required && <div id="cancel-attest"><Check checked={attest} onChange={setAttest}>{read.void_basis === "ATTESTED_WITHIN_WINDOW" && read.recorded_hire_date && read.recorded_hire_date < todayKst() ? t("crud.person.attestRecorded", { date: fmtDate(read.recorded_hire_date) }) : t("crud.person.attest")}</Check></div>}
               {read.register_confirmation_required && <div id="cancel-kept"><Check checked={kept} onChange={setKept}>{t("crud.person.registerKept")}</Check></div>}
             </>

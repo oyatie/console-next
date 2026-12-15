@@ -7,7 +7,7 @@ use console_entity_domain::names::{name_key, width_key};
 use console_hr_domain::import::classification::{
     employee_import_target_for_header, normalize_header_label,
 };
-use console_hr_domain::import::detect::{ColumnPlan, MappingSource};
+use console_hr_domain::import::detect::ColumnPlan;
 use console_hr_domain::import::grid::GridRow;
 
 /// The formal name another legal entity column gives a row whose mapped column does not.
@@ -20,7 +20,8 @@ pub(super) struct Formal {
 }
 
 /// The row's formal legal entity name from a second column the catalogue reads as the legal
-/// entity (one the operator left unmapped is not read), when the mapped column's is not one.
+/// entity, when the mapped column's is not one. Only one column maps to the legal entity, so
+/// the others stay unmapped whether detected or confirmed; one mapped elsewhere is not read.
 pub(super) fn formal(row: &GridRow, plans: &[ColumnPlan], mapped: Option<u32>) -> Option<Formal> {
     let text = |column: u32| Some(row.text(column)).filter(|t| !t.trim().is_empty());
     let short = mapped.and_then(text);
@@ -28,7 +29,7 @@ pub(super) fn formal(row: &GridRow, plans: &[ColumnPlan], mapped: Option<u32>) -
         return None;
     }
     let other = (plans.iter())
-        .filter(|p| p.target.is_none() && p.source != MappingSource::Operator)
+        .filter(|p| p.target.is_none())
         .filter(|p| Some(p.column) != mapped)
         .filter(|p| {
             employee_import_target_for_header(&normalize_header_label(&p.label)) == Some("company")
@@ -47,13 +48,9 @@ fn is_formal(name: &str) -> bool {
     if name_key(name) != width_key(name) {
         return true;
     }
-    let last = (name.split(|c: char| c.is_whitespace() || c == ','))
+    (name.split(|c: char| c.is_whitespace() || c == ','))
         .rfind(|word| !word.trim_matches('.').is_empty())
-        .map(|word| word.trim_matches('.').to_ascii_lowercase());
-    matches!(
-        last.as_deref(),
-        Some("inc" | "corp" | "corporation" | "ltd" | "limited" | "llc" | "co.ltd")
-    )
+        .is_some_and(console_hr_domain::import::setup_org::is_corporate_form)
 }
 
 #[cfg(test)]
@@ -108,12 +105,16 @@ mod tests {
     }
 
     #[test]
-    fn a_column_the_operator_left_unmapped_or_another_field_is_not_read() {
-        let mut unmapped = plan(1, "entity", None);
-        unmapped.source = MappingSource::Operator;
+    fn a_column_confirmed_unmapped_is_read_and_one_mapped_elsewhere_or_another_field_is_not() {
+        let mut confirmed = plan(1, "entity", None);
+        confirmed.source = MappingSource::Operator;
         let cells = row(&["GANATECH", "Ganatech Co., Ltd."]);
         let company = plan(0, "company", Some("company"));
-        assert!(super::formal(&cells, &[company.clone(), unmapped], Some(0)).is_none());
+        let read = super::formal(&cells, &[company.clone(), confirmed], Some(0));
+        assert_eq!(read.map(|f| f.text).as_deref(), Some("Ganatech Co., Ltd."));
+        let mut elsewhere = plan(1, "entity", Some("workplace"));
+        elsewhere.source = MappingSource::Operator;
+        assert!(super::formal(&cells, &[company.clone(), elsewhere], Some(0)).is_none());
         let note = plan(1, "note", None);
         assert!(super::formal(&cells, &[company, note], Some(0)).is_none());
     }

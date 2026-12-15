@@ -69,7 +69,7 @@ export function PolicyEditSheet({
     ? t(`settingsHub.policy.${parsed.problem}`)
     : unchanged
       ? t("settingsHub.policy.noChange")
-      : !reason
+      : !reason && !setup
         ? t("settingsHub.experience.problem.reason")
         : needsNote && !note.trim()
           ? t("settingsHub.experience.problem.note")
@@ -79,7 +79,7 @@ export function PolicyEditSheet({
 
   const buildRequest = (effectiveOverride?: string): components["schemas"]["SettingChangeRequest"] => ({
     value: parsed.ok ? parsed.value : rawValue,
-    reason_code: reason ?? "POLICY_REVIEW",
+    reason_code: reason ?? (setup ? undefined : "POLICY_REVIEW"),
     ...(scopeEntityId ? { scope_entity_id: scopeEntityId } : {}),
     ...(entry.version != null ? { expected_version: entry.version } : {}),
     ...(needsNote && note.trim() ? { reason_note: note.trim() } : {}),
@@ -221,12 +221,15 @@ export function PolicyEditSheet({
         />
       )}
 
-      <ReasonCodeField
-        domain={DOMAIN}
-        label={t("settingsHub.experience.reason")}
-        value={reason}
-        onChange={setReason}
-      />
+      {/* In setup no reason is asked (owner): the server records its own. */}
+      {!setup && (
+        <ReasonCodeField
+          domain={DOMAIN}
+          label={t("settingsHub.experience.reason")}
+          value={reason}
+          onChange={setReason}
+        />
+      )}
 
       {needsNote && (
         <Field label={t("settingsHub.experience.note")} required>

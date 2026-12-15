@@ -10,7 +10,7 @@ use console_hr_adapter_postgres::{HrError, exits::settlement_deadlines};
 use console_kernel_core::KernelError;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
-use console_settings_adapter_postgres::approval_routes_in_tx;
+use console_settings_adapter_postgres::approval_routes_for_read_in_tx;
 use console_settings_domain::SettingKey;
 use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
@@ -56,9 +56,10 @@ pub(crate) async fn page(
     let authorization = authorization.clone();
     let (rows, exhausted) = with_org_conn::<_, _, HrError>(pool, org, move |tx| {
         Box::pin(async move {
-            let routed = approval_routes_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyExit)
-                .await
-                .map_err(HrError::from_kernel)?;
+            let routed =
+                approval_routes_for_read_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyExit)
+                    .await
+                    .map_err(HrError::from_kernel)?;
             let register =
                 super::super::request_register::get_in(tx.as_mut(), &register, org, input.as_of)
                     .await
