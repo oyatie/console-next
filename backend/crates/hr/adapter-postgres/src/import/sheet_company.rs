@@ -57,6 +57,7 @@ fn is_formal(name: &str) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use console_hr_domain::import::detect::{ColumnPlan, MappingSource};
     use console_hr_domain::import::grid::{Cell, GridRow};

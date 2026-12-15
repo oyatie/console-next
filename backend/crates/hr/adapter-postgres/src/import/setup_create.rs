@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::import::types::StoredEmployeeImportRow;
 use console_entity_adapter_postgres::name_evidence::entities_on_file;
 use console_entity_adapter_postgres::{
     Draft, OrgUnitSetupWritePort, create_drafts_in_tx, org_setup_batch_in_tx,
@@ -41,6 +42,21 @@ fn entity_error(error: console_entity_adapter_postgres::PgEntityError) -> HrErro
 
 fn day(text: Option<&String>) -> Option<time::Date> {
     text.and_then(|d| console_hr_domain::text::parse_yyyy_mm_dd(d).ok())
+}
+
+/// During setup a row is read under the registered name a second legal entity column gives
+/// beside its short one, so the legal entity is created once, under that name. An operator's
+/// repair of the company cell stands.
+pub(crate) fn formal_names(stored: &[StoredEmployeeImportRow], rows: &mut [ImportRow]) {
+    for (source, row) in stored.iter().zip(rows) {
+        let formal = &source.source_metadata["company_formal"];
+        let short = formal["short"].as_str().unwrap_or_default();
+        if let Some(text) = formal["text"].as_str()
+            && row.company.trim() == short.trim()
+        {
+            text.clone_into(&mut row.company);
+        }
+    }
 }
 
 /// The rows planned during setup, against the legal entities on file as the legal entity
