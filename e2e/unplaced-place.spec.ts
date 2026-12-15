@@ -5,7 +5,7 @@ import { openTenant } from "./helpers/tenant";
 import { confirmImportColumns, chooseWorkbook, people, rosterWorkbook } from "./helpers/import";
 import { apiOf, bearerOf } from "./helpers/api";
 import { setupCompany, startOperations } from "./setup-flows";
-import { addDepartments } from "./structure-flows";
+import { addDepartments, box, revealUnit } from "./structure-flows";
 import { fillDate } from "./sheet";
 
 // r3:hire-03, hire-21, EMP-E12-queue-empty (regression): a whole group of 미배치 people placed at once was refused
@@ -14,13 +14,27 @@ import { fillDate } from "./sheet";
 const ENTITY = "배치정밀";
 const SITE = "평택공장";
 
-/** A tenant in setup with 경영지원부 › 인사팀, and `n` people whose 부서 「총무팀」 is not a unit (they come in 미배치). */
+/**
+ * A tenant with two departments, one inside the other, and `n` people whose department cell places them nowhere, so
+ * they come in unplaced: after go-live it names no unit; in setup, where the import creates a department the console
+ * lacks, it names two.
+ */
 async function world(page: Page, slug: string, n: number, operating = false) {
   await setupCompany(page, ENTITY, SITE);
   await go(page, "/org");
   await addDepartments(page, SITE, ["경영지원부"]);
   await addDepartments(page, "경영지원부", ["인사팀"]);
   if (operating) await startOperations(page);
+  else {
+    await addDepartments(page, SITE, ["총무팀"]);
+    await revealUnit(page, "경영지원부");
+    await page.getByRole("toolbar", { name: "경영지원부 작업" }).getByRole("button", { name: /부서 추가$/ }).click();
+    const input = page.getByRole("textbox", { name: /^경영지원부 아래 새 부서 이름/ });
+    await input.fill("총무팀");
+    await input.press("Enter");
+    await expect(box(page, "총무팀")).toHaveCount(2);
+    await input.press("Escape");
+  }
   const rows = people("PL", n, ["총무팀"], [SITE]).map((p) => ({ ...p, position: "과장" }));
   await go(page, "/people/import");
   await chooseWorkbook(page, `${slug}.xlsx`, await rosterWorkbook([{ name: "재직자", rows }]));
