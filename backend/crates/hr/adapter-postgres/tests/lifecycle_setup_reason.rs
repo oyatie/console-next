@@ -214,3 +214,18 @@ async fn after_go_live_a_correction_without_a_comment_is_refused(pool: PgPool) {
     assert_eq!(refused.status, http::StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(refused.message, "comment is required");
 }
+
+/// A null reason and a missing one read alike, blank, so setup records its own reason.
+#[test]
+fn a_null_or_missing_reason_reads_blank() {
+    use console_hr_adapter_postgres::lifecycle::correct::CorrectLifecycleEventRequest;
+    use console_hr_adapter_postgres::lifecycle::void::RescindLifecycleEventRequest;
+    let missing: CorrectLifecycleEventRequest =
+        serde_json::from_value(json!({"replacement": {}})).unwrap();
+    assert_eq!(missing.reason_code, "");
+    assert_eq!(uncommented(None).reason_code, "");
+    for body in [json!({}), json!({"reason_code": null})] {
+        let rescind: RescindLifecycleEventRequest = serde_json::from_value(body).unwrap();
+        assert_eq!(rescind.reason_code, "");
+    }
+}

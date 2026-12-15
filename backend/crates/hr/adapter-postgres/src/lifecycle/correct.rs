@@ -34,8 +34,8 @@ pub struct CorrectLifecycleEventRequest {
     /// The event as it should have been: same type and same effective date.
     /// Keep the sent object for signing; decode the typed request before opening a transaction.
     pub replacement: Value,
-    /// A `lifecycle_cancel` code (INPUT_ERROR, …); required after go-live, blank in SETUP.
-    #[serde(default)]
+    /// A `lifecycle_cancel` code (INPUT_ERROR, …); required after go-live, blank (or null) in SETUP.
+    #[serde(default, deserialize_with = "super::void_body::blank_if_null")]
     pub reason_code: String,
     #[serde(default)]
     pub note: Option<String>,
