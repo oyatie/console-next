@@ -171,3 +171,15 @@ test("the save carries the approval it showed, and one refused as out of date sh
   await expect(page.locator("#done")).not.toBeEmpty();
   expect(sent.map((s) => (s.body as { cells: { approves_minutes?: number }[] }).cells[0]?.approves_minutes)).toEqual([120, 180]);
 });
+
+test("a correction by hours carries the approval it showed", async () => {
+  const sent = await serve(undefined, { approves: 120, open: 120 });
+  await openBrowserTestPage(page, `${url}?correct`, amount());
+  await amount().fill("10h");
+  await fillEvidence();
+  await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toBeVisible();
+  await page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.reason")}`) }).fill("Paper sheet read again");
+  await commit("correct").click();
+  await expect(page.locator("#done")).not.toBeEmpty();
+  expect(sent).toEqual([{ path: `/api/v1/attendance/entries/${ENTRY}/correct`, body: expect.objectContaining({ hours: { plain: 600 }, approves_minutes: 120 }) }]);
+});
