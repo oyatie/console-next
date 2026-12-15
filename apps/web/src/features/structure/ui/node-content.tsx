@@ -22,11 +22,13 @@ const chips = (n: ChartNode) => chipsOf(n).map((c) => <Chip key={c} tone={STRUCT
 const unplaced = (n: ChartNode) => n.unplaced != null && <Chip tone="warn">{t("structureChart.unplaced", { count: n.unplaced })}</Chip>;
 
 /** The lines a box shows at its level of detail (D3: content drops, type size never does). */
-export function NodeContent({ box, counts, badge }: {
+export function NodeContent({ box, counts, badge, quiet = false }: {
   box: Box;
   counts: { entities: number; sites: number; depts: number };
   /** Drawn beside the name (a closed box's count of find hits inside). */
   badge?: ReactNode;
+  /** During setup a missing head is a plain note: the go-live checklist counts them, not a warning on every box. */
+  quiet?: boolean;
 }) {
   const n = box.node;
   // The root: a header over the legal entities row, never a company box (decision #29). The phase is in the page head.
@@ -84,7 +86,8 @@ export function NodeContent({ box, counts, badge }: {
     );
   }
   // Its head on the second line (S2); a department in the focus's row has room for its code and counts too.
-  const head = n.head ? t("structure.node.head", { name: n.head.name, concurrent: n.head.concurrent ? "yes" : "no" }) : <Chip tone="warn">{t("structure.head.missing")}</Chip>;
+  const head = n.head ? t("structure.node.head", { name: n.head.name, concurrent: n.head.concurrent ? "yes" : "no" })
+    : quiet ? <span className="muted">{t("structure.head.missing")}</span> : <Chip tone="warn">{t("structure.head.missing")}</Chip>;
   return (
     <>
       <NodeRow name={n.name} count={people(n.headcount)}>{badge}</NodeRow>
