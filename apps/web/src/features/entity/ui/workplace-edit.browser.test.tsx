@@ -105,7 +105,7 @@ beforeAll(async () => {
             is_abstract: false,
             insurance: [],
             current,
-            scheduled: mode === 'scheduled' ? [{ ...current, version: 3, effective_from: '2026-04-01', name: '서울본사' }] : [],
+            scheduled: mode === 'scheduled' ? [{ ...current, version: 3, effective_from: '2026-04-01', name: 'Seoul HQ' }] : [],
           };
           const e = { id: 'ent-1', registrations: [], workplaces: [w] };
           window.closedFlag = false;
@@ -256,6 +256,6 @@ test("a change dated on a scheduled one builds on it and names the newest versio
   const saved = await page.evaluate(() => (window as unknown as { savedBody?: unknown }).savedBody);
   expect(saved).toEqual({
     workplaceId: "wp-1",
-    body: expect.objectContaining({ name: "서울본사", phone: "+8225550178", effective_from: "2026-04-01", expected_version: 3 }),
+    body: expect.objectContaining({ name: "Seoul HQ", phone: "+8225550178", effective_from: "2026-04-01", expected_version: 3 }),
   });
 });
