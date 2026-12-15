@@ -37,7 +37,8 @@ async function landRail(qc: QueryClient, prefixes: readonly PathPrefix[]) {
   const rail = qc.getQueryCache().findAll({ type: "active", fetchStatus: "fetching",
     predicate: (q) => q.meta?.rail === true && prefixes.some((prefix) => underPath(prefix)(q.queryKey)) });
   if (!rail.length) return;
-  await Promise.all(rail.map((q) => q.promise?.catch(() => undefined)));
+  // A failed re-read keeps the menu as drawn: the shell's fault fallback is for a cold load, not a mid-page redraw.
+  if (!(await Promise.allSettled(rail.map((q) => q.promise))).some((r) => r.status === "fulfilled")) return;
   railRevision++;
   railListeners.forEach((l) => l());
 }

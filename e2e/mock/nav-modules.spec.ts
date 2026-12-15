@@ -4,7 +4,7 @@ import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
-import { failure, inbox, modules as readiness, screenAccess, user } from "./fixtures";
+import { failure, inbox, modules as moduleFixtures, screenAccess, user } from "./fixtures";
 import { screens } from "../states/registry";
 import { homeSetupChecklist, homeSetupScreen } from "../states/home-setup";
 import { clearShifts, expectStable, recordShifts } from "../stability";
@@ -60,7 +60,7 @@ test("a setup command that turns a module ready draws its rail entry with its an
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: { ...user, is_tenant_ops: true, tenant: { name: "Assembly test", phase: "SETUP", go_live_at: null } } });
   await mockRoute(page, "get", "/api/v1/onboarding/checklist", () => ({ status: 200, json: setup }));
   await mockRoute(page, "get", "/api/v1/me/action-inbox", () => ({ status: 200, json: { ...inbox(0), setup } }));
-  await mockRoute(page, "get", "/api/v1/onboarding/modules", () => ({ status: 200, json: readiness.ready.map(module =>
+  await mockRoute(page, "get", "/api/v1/onboarding/modules", () => ({ status: 200, json: moduleFixtures.ready.map(module =>
     module.key === "attendance" && !ready ? { ...module, ready: false, unblock: "register_employee" as const } : module) }));
   await mockRoute(page, "post", "/api/v1/onboarding/steps/{step}/skip", () => {
     setup.steps[0] = { ...setup.steps[0]!, state: "done", skippable: false };
