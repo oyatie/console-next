@@ -150,6 +150,13 @@ test.each([{}, { state: "SCHEDULED" }, { applied_at: "2026-10-15T00:00:05Z" }] a
   expect(relocation).not.toBe(transfer);
 });
 
+// A department moved to another workplace takes its people with it: the unit is the same on both sides, so it is named once.
+test.each([{}, { applied_at: "2026-10-15T00:00:05Z" }] as const)("a relocation that keeps the unit names it once (%o)", (x) => {
+  const title = describeEvent(event({ ...x, to_workplace_id: "wp-2", from_org_unit: "Unit A", to_org_unit: "Unit A" }), "Synthetic employee").title;
+  expect(title.split("Unit A")).toHaveLength(2);
+  expect(title).toContain(t("lifecycle.menu.relocate"));
+});
+
 test("the receipt of a workplace move names a relocation", () => {
   expect(receiptKey("TRANSFER", { event_type: "TRANSFER", to_workplace_id: "wp-2" })).toBe("lifecycle.receipt.RELOCATE");
   expect(receiptKey("TRANSFER", { event_type: "TRANSFER" })).toBe("lifecycle.receipt.TRANSFER");

@@ -68,6 +68,8 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   const scheduledKinds = ["TRANSFER", "GROUP_TRANSFER", "PROMOTE", "LEAVE_OF_ABSENCE", "RETURN_FROM_LEAVE", "CONTRACT_RENEWAL", "TERMINATE"] as const;
   const kind = scheduledKinds.find((k) => k === x.event_type);
   const verb = relocates(x) ? "RELOCATE" : kind;
+  // A department moved to another workplace keeps its people's unit: name it once, as where they went.
+  const once = relocates(x) && x.from_org_unit === x.to_org_unit;
   if (x.state !== "APPLIED" && kind) {
     const detail =
       x.state === "SCHEDULED" ? t("people.event.detail.scheduled", { date, comment })
@@ -80,8 +82,8 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   }
   // A scheduled action that took effect did so on its date, by the scheduler: the recorder only scheduled it.
   const title =
-    verb && x.applied_at ? t(`people.event.applied.${verb}`, { ...v, date })
-    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : relocates(x) ? "people.event.RELOCATE" : `people.event.${x.event_type}`, v);
+    verb && x.applied_at ? t(once ? "people.event.applied.RELOCATE.to" : `people.event.applied.${verb}`, { ...v, date })
+    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : once ? "people.event.RELOCATE.to" : relocates(x) ? "people.event.RELOCATE" : `people.event.${x.event_type}`, v);
   const group = x.group_transfer;
   const base = x.leave_type
     ? t("people.event.detail.leave", { date, type: label(LEAVE_TYPE, x.leave_type), comment })

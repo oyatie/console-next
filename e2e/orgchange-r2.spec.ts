@@ -77,7 +77,7 @@ test("an org change moves its people with the unit, stays on the chart with a re
   await expect(admin.getByRole("region", { name: "재직·배치" })).toContainText(`사업장본점 · ${shownDate(kstDate())}부터`);
   await expect(admin.getByRole("region", { name: "재직·배치" })).toContainText(`판교연구소 · ${shownDate(kstDate(-30))}~`);
   await openHistory(admin);
-  await expect(admin.getByRole("region", { name: "인사 이력" })).toContainText("전보");
+  await expect(admin.getByRole("region", { name: "인사 이력" })).toContainText("전근"); // the department moved to another 사업장, so its people relocated
 
   // The record counts the people it moved, and its words are 반영 · 기록, never 기안 or 결재.
   await go(admin, "/org");
