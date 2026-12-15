@@ -258,7 +258,7 @@ async fn hire_date_follows(pool: PgPool, operating: bool) {
     assert_eq!(case["effective_date"], json!(corrected), "{case}");
     assert_eq!(case["corrected_from"], json!(entered), "{case}");
 
-    let cells = register_cells(&f, site, employee).await;
+    let cells = register_cells(&f, site, employee, today_kst()).await;
     assert!(cells.contains(&corrected), "{cells:?}");
     assert!(!cells.contains(&entered), "{cells:?}");
     assert_eq!(
@@ -268,7 +268,7 @@ async fn hire_date_follows(pool: PgPool, operating: bool) {
     );
 
     exit_on_record(&pool, employee).await;
-    let cells = register_cells(&f, site, employee).await;
+    let cells = register_cells(&f, site, employee, today_kst()).await;
     assert!(
         cells.contains(&corrected),
         "an exit since the backfill: {cells:?}"

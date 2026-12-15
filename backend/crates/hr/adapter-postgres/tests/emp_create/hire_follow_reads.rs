@@ -11,11 +11,16 @@ use uuid::Uuid;
 
 use super::fixture::Fixture;
 
-/// The person's cells on today's worker register of `site`.
-pub(super) async fn register_cells(f: &Fixture, site: Uuid, employee: Uuid) -> Vec<String> {
+/// The person's cells on the worker register of `site` as of `on`.
+pub(super) async fn register_cells(
+    f: &Fixture,
+    site: Uuid,
+    employee: Uuid,
+    on: time::Date,
+) -> Vec<String> {
     let query = RegisterQuery {
         workplace_id: site,
-        as_of: today_kst().to_string(),
+        as_of: on.to_string(),
         after: None,
         limit: None,
     };

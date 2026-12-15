@@ -167,15 +167,18 @@ macro_rules! filing_event_on {
 }
 
 /// The start of employment period `h` (an `employment_heads` row of employee `e`): the employee's
-/// corrected hire date for the current period, the one no later period or rehire follows, else the
-/// period's own. Periods keep the exit they were backfilled with, so an exit since then does not
-/// end the current one. Aliases are unusual (`rh`): the register rewrites `r.` text after this.
+/// corrected hire date for the period that hire date opened, the latest one not opened by a group
+/// transfer and followed by no rehire, else the period's own. A group transfer never rewrites the
+/// hire date, so its period (and the receiving entity's readers) keeps its own start. Periods keep
+/// the exit they were backfilled with, so an exit since then does not end the current one.
+/// Aliases are unusual (`rh`): the register rewrites `r.` text after this.
 #[macro_export]
 macro_rules! employment_start {
     () => {
         concat!(
-            " (CASE WHEN NOT EXISTS (SELECT 1 FROM employment_heads n \
-               WHERE n.org_id = h.org_id AND n.employee_id = h.employee_id AND n.hire_date > h.hire_date) \
+            " (CASE WHEN h.cause IS DISTINCT FROM 'GROUP_TRANSFER' AND NOT EXISTS (SELECT 1 FROM employment_heads n \
+               WHERE n.org_id = h.org_id AND n.employee_id = h.employee_id AND n.hire_date > h.hire_date \
+               AND n.cause IS DISTINCT FROM 'GROUP_TRANSFER') \
              AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events rh WHERE rh.org_id = h.org_id \
                AND rh.employee_id = h.employee_id AND rh.event_type = 'REHIRE' AND rh.state = 'APPLIED' \
                AND entity_try_iso_date(rh.effective_date) > h.hire_date AND NOT",

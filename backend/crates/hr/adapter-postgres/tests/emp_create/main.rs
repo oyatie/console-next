@@ -8,6 +8,7 @@ mod hire_follow;
 mod hire_follow_assignment;
 mod hire_follow_reads;
 mod hire_follow_refusals;
+mod hire_follow_transfer;
 mod minimum;
 mod register;
 mod register_inbox;
