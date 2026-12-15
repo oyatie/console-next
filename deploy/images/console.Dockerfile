@@ -31,6 +31,7 @@ WORKDIR /src/backend
 COPY backend ./
 COPY packages/i18n/src/catalogs/approval-sources.json /src/packages/i18n/src/catalogs/approval-sources.json
 COPY packages/i18n/src/catalogs/employee-import-form.json /src/packages/i18n/src/catalogs/employee-import-form.json
+COPY packages/i18n/src/catalogs/import-restricted-headers.json /src/packages/i18n/src/catalogs/import-restricted-headers.json
 COPY packages/i18n/src/catalogs/payroll-reference-labels.json /src/packages/i18n/src/catalogs/payroll-reference-labels.json
 COPY packages/i18n/src/catalogs/privacy-errors.ko.json /src/packages/i18n/src/catalogs/privacy-errors.ko.json
 COPY third-party/rust/vendor /src/third-party/rust/vendor
