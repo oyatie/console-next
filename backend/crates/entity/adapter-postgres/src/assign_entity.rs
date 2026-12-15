@@ -18,7 +18,8 @@ use crate::{PgEntityError, PgEntityStore, admit, audit};
 /// department placed in another legal entity leaves the person alone. Each row starts at their
 /// hire date (today when unknown), never before the workplace opens, and only where no live
 /// assignment is still open then. One row per person, stamped with the click's command id `$5`.
-const PLACE: &str = "WITH units AS (SELECT * FROM placement_unit_workplaces($1)), \
+const PLACE: &str = "WITH units AS (SELECT org_unit_id, legal_entity_id, workplace_id \
+       FROM placement_unit_workplaces($1)), \
      people AS (SELECT e.id, e.hire_on, e.org_unit_id FROM employees e \
        WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL \
          AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
