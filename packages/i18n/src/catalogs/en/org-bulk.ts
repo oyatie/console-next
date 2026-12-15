@@ -137,6 +137,7 @@ export const enOrgBulk = {
   "orgBulk.import.error.noWorkplace": "Row {line, number} · the workplace cell is empty",
   "orgBulk.import.error.noParent": "Row {line, number} · parent department {name} was not found once, in the sheet or on the chart",
   "orgBulk.import.error.headUnknown": "Row {line, number} · no one has the head employee number {name}",
+  "orgBulk.import.error.pathInName": "Row {line, number} · {name} is a path, not one department: put each level in its own column, or name its parent in the parent column",
   "orgBulk.import.error.noEntity": "Row {line, number} · the legal entity is unknown",
   "orgBulk.import.errorFix": "Fix the file and import it again, or apply excluding the rows with errors.",
   "orgBulk.import.entityCounts": "New workplaces {sites, number} · new departments {depts, number} · unchanged {links, number}",

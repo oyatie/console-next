@@ -3,7 +3,7 @@
 // Departments missing from the file are untouched: an import only links and creates.
 import type { OrgStructureNodeServed as Node } from "@console/api/pending";
 import type { SheetRow } from "./columns";
-import type { OutlineRow } from "./outline";
+import { PATH_SEP, type OutlineRow } from "./outline";
 import { sheetParents, withParents } from "./parents";
 import { planOutline, type PlanRow } from "./plan";
 import { rowEntity, type Pick, type ValueItem } from "./values";
@@ -11,8 +11,11 @@ import { rowEntity, type Pick, type ValueItem } from "./values";
 /** The ref prefix that keeps one legal entity's new rows apart from another's in the shared batch. */
 export const entityPrefix = (i: number) => `e${i}:`;
 
-/** `name`: the parent (noParent) or head employee number (headUnknown) the row names that could not be placed. */
-export type RowError = { line: number; kind: "noWorkplace" | "noEntity" | "noParent" | "headUnknown"; name?: string };
+/**
+ * `name`: the parent (noParent) or head employee number (headUnknown) the row names that could not be placed, or the
+ * department cell that holds a whole path (pathInName), as the org sheet's download writes one.
+ */
+export type RowError = { line: number; kind: "noWorkplace" | "noEntity" | "noParent" | "headUnknown" | "pathInName"; name?: string };
 export type ImportPlan = {
   byEntity: { entity: Node; rows: PlanRow[] }[];
   lines: { total: number; apply: number; error: number; skipped: number };
@@ -35,6 +38,12 @@ export function importPlan(rows: SheetRow[], ents: Node[], items: ValueItem[], p
     }
     if (!r.workplace) {
       errors.push({ line: r.line, kind: "noWorkplace" });
+      continue;
+    }
+    // A department is one level: a cell holding a path would create one department named after it.
+    const asPath = [...r.path, r.parent].find((name) => PATH_SEP.test(name));
+    if (asPath) {
+      errors.push({ line: r.line, kind: "pathInName", name: asPath });
       continue;
     }
     const item = items.find((i) => i.column === "workplace" && i.value === r.workplace && (i.entityId ?? null) === (ent ?? null));
