@@ -241,8 +241,8 @@ export function PolicyEditSheet({
         </Field>
       )}
 
-      {/* Setup applies a change now, so it asks no date. */}
-      {!setup && (
+      {/* Setup applies a change now, so it asks no date unless the server named the earliest one. */}
+      {(!setup || effectiveInput !== "") && (
         <Field label={t("settingsHub.policy.effectiveFrom")} required={false} hint={t("settingsHub.policy.effectiveFromHint")}>
           {(props) => (
             <TextInput
