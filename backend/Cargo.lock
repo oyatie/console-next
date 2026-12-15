@@ -1591,6 +1591,8 @@ dependencies = [
  "console-governance-adapter-postgres",
  "console-governance-domain",
  "console-kernel-core",
+ "console-onboarding-adapter-postgres",
+ "console-onboarding-domain",
  "console-ontology-canonical-adapter-postgres",
  "console-ontology-canonical-domain",
  "console-orgchange-adapter-postgres",

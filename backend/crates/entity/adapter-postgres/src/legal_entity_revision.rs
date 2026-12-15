@@ -124,6 +124,7 @@ pub(crate) async fn set_vat_unit(
     if unchanged {
         return Ok(());
     }
+    // An imported draft (no representation yet) keeps its derived revision in the import's form.
     let prev: Uuid = sqlx::query_scalar(
         "SELECT id FROM legal_entity_revisions WHERE legal_entity_id = $1 ORDER BY effective_from DESC, version DESC LIMIT 1",
     )
@@ -139,7 +140,8 @@ pub(crate) async fn set_vat_unit(
          SELECT org_id, legal_entity_id, (SELECT max(version) + 1 FROM legal_entity_revisions WHERE legal_entity_id = $1), \
            $2, name, display_name, representation_mode, additional_representatives, head_office_address_id, \
            incorporated_on, fiscal_year_end_month, capital_won, $3, $4, main_ksic_code, main_ksic_label, \
-           main_ksic_version, main_phone, priority_support, priority_support_basis, large_group_member, $5, $6, $7, \
+           main_ksic_version, main_phone, priority_support, priority_support_basis, large_group_member, \
+           CASE WHEN representation_mode IS NULL THEN 'MIGRATION' ELSE $5 END, $6, $7, \
            sha256(convert_to($8::jsonb::text, 'UTF8')), $9, $11, english_name \
          FROM legal_entity_revisions WHERE id = $10 RETURNING id",
     )

@@ -31,11 +31,15 @@ use crate::{Admitted, PgEntityError, PgEntityStore, Tx, admit, audit, today_kst}
 
 const REASON: &str = console_entity_domain::SystemReason::SetupUndo.as_str();
 
-/// Copy revision `$1` as a new row (`$2` overrides id, version, command…).
+/// Copy revision `$1` as a new row (`$2` overrides id, version, command…). A copy of an imported
+/// draft's revision that is not complete yet keeps the import's form, as the completeness rule allows.
 const COPY_ENTITY: &str = "INSERT INTO legal_entity_revisions SELECT (jsonb_populate_record(NULL::legal_entity_revisions, \
-     to_jsonb(r) || $2::jsonb || jsonb_build_object('created_at', now()))).* FROM legal_entity_revisions r WHERE r.id = $1";
+     to_jsonb(r) || $2::jsonb || CASE WHEN r.representation_mode IS NULL THEN '{\"change_mode\":\"MIGRATION\"}'::jsonb ELSE '{}' END \
+       || jsonb_build_object('created_at', now()))).* FROM legal_entity_revisions r WHERE r.id = $1";
 const COPY_WORKPLACE: &str = "INSERT INTO workplace_revisions SELECT (jsonb_populate_record(NULL::workplace_revisions, \
-     to_jsonb(r) || $2::jsonb || jsonb_build_object('created_at', now()))).* FROM workplace_revisions r WHERE r.id = $1";
+     to_jsonb(r) || $2::jsonb || CASE WHEN r.change_mode = 'MIGRATION' AND NOT ((r.is_abstract OR r.address_id IS NOT NULL) \
+       AND r.opened_on IS NOT NULL) THEN '{\"change_mode\":\"MIGRATION\"}'::jsonb ELSE '{}' END \
+       || jsonb_build_object('created_at', now()))).* FROM workplace_revisions r WHERE r.id = $1";
 
 impl PgEntityStore {
     /// Undo APPLY batch `batch` (SETUP only).

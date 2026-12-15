@@ -8,6 +8,7 @@ import { planRegistration } from "../domain/plan";
 import { entityInput, unheld, unitRegistration, workplaceInput, workplaceName } from "../domain/view";
 import type { RegMode } from "../domain/workplace";
 import { useEntityDraft } from "./use-entity-draft";
+import { entityName } from "../../../reference/entity/domain/names";
 import type { VatUnit } from "./use-workplace-create";
 
 /** Resolve an unanswered workplace with a registration or a not-required answer. */
@@ -22,7 +23,8 @@ type Fields = { regMode: RegMode | null; registrationId: string | null; subSeria
 export function useWorkplaceAttach(e: LegalEntity, wp: Workplace, onDone: () => void) {
   const free = unheld(e);
   const unit = unitRegistration(e);
-  const reg = useEntityDraft({ scope: "registration", bizKind: e.biz_kind ?? null });
+  // The name it is known by is the certificate's printed name to start from; the operator corrects it if it differs.
+  const reg = useEntityDraft({ scope: "registration", bizKind: e.biz_kind ?? null, name: entityName(e) });
   const [w, setW] = useState<Fields>({ regMode: null, registrationId: null, subSerial: "", notRegisteredReason: null, isAbstract: false });
   const [vat, setVat] = useState<VatUnit | null>(null);
   const [from, setFrom] = useState("");

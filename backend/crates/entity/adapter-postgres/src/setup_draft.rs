@@ -101,14 +101,25 @@ pub async fn create_drafts_in_tx(
     }
     for (entity, draft) in workplaces {
         let (reason, payload, snapshot) = first_record(admitted, &draft.name);
+        // The branch behind it, as the org screens give a workplace: go-live then needs nothing more.
+        let label: String = sqlx::query_scalar(
+            "SELECT name FROM legal_entity_revisions WHERE legal_entity_id = $1 ORDER BY version DESC LIMIT 1",
+        )
+        .bind(entity)
+        .fetch_one(tx.as_mut())
+        .await?;
+        let branch =
+            crate::workplace_branch::default_branch(tx, *entity, &label, &draft.name, None).await?;
         sqlx::query(
-            "INSERT INTO workplaces (org_id, id, legal_entity_id, needs_confirmation, created_change_mode, created_by) \
-             VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, true, $3, $4)",
+            "INSERT INTO workplaces (org_id, id, legal_entity_id, default_branch_id, needs_confirmation, \
+               created_change_mode, created_by) \
+             VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $5, true, $3, $4)",
         )
         .bind(draft.id)
         .bind(entity)
         .bind(admitted.mode.as_str())
         .bind(*actor.user.as_uuid())
+        .bind(branch)
         .execute(tx.as_mut())
         .await?;
         sqlx::query(

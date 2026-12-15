@@ -45,14 +45,18 @@ const REGISTRATION: &str = "WITH src AS (SELECT * FROM business_registration_rev
                         FROM business_registration_business_types b, src, ins WHERE b.revision_id = src.id) \
          INSERT INTO business_registration_co_owners (org_id, revision_id, seq, name) \
          SELECT c.org_id, ins.id, c.seq, c.name FROM business_registration_co_owners c, src, ins WHERE c.revision_id = src.id";
+// A copy of an imported draft's revision that is not complete yet (no address or opening date)
+// keeps the import's form, as the completeness rule allows only it.
 const WORKPLACE: &str = "INSERT INTO workplace_revisions (org_id, workplace_id, version, effective_from, name, address_id, mail_address_id, \
            opened_on, representative_name, main_product, phone, fax, mobile, email, is_construction_site, status, status_since, \
-           withholding_mode, bulk_filed_on, independent_lsa_unit, independent_lsa_evidence, change_mode, reason_code, actor_id, \
-           payload_digest, settings_snapshot, command_id) \
+           withholding_mode, bulk_filed_on, independent_lsa_unit, independent_lsa_evidence, is_abstract, change_mode, reason_code, \
+           actor_id, payload_digest, settings_snapshot, command_id) \
          SELECT org_id, workplace_id, (SELECT max(version) + 1 FROM workplace_revisions WHERE workplace_id = $1), \
            GREATEST($2, effective_from), name, address_id, mail_address_id, opened_on, representative_name, main_product, phone, \
            fax, mobile, email, is_construction_site, {STATUS}, {SINCE}, withholding_mode, bulk_filed_on, independent_lsa_unit, \
-           independent_lsa_evidence, $3, $4, $5, \
+           independent_lsa_evidence, is_abstract, \
+           CASE WHEN change_mode = 'MIGRATION' AND NOT ((is_abstract OR address_id IS NOT NULL) AND opened_on IS NOT NULL) \
+             THEN 'MIGRATION' ELSE $3 END, $4, $5, \
            sha256(convert_to(jsonb_build_object('{KEY}', version, 'status_since', $2::date)::text, 'UTF8')), $6, $7 \
          FROM workplace_revisions r WHERE r.workplace_id = $1 {SRC}";
 

@@ -38,6 +38,7 @@ pub mod head_appointments;
 mod head_appointments_store;
 mod head_appointments_sync;
 mod head_timeline;
+mod setup_confirm;
 pub use head_timeline::end_unit_heads_in_tx;
 mod history;
 mod history_diff;

@@ -86,6 +86,14 @@ impl PgOnboardingStore {
                 .bind(json!(f))
                 .fetch_one(tx.as_mut())
                 .await?;
+                // Go-live confirms what setup drafted (the import's legal entities and workplaces):
+                // the preview blocked on anything still missing, so nothing else is asked.
+                sqlx::query("UPDATE legal_entities SET needs_confirmation = false WHERE needs_confirmation AND voided_at IS NULL AND biz_kind IS NOT NULL")
+                    .execute(tx.as_mut())
+                    .await?;
+                sqlx::query("UPDATE workplaces SET needs_confirmation = false WHERE needs_confirmation AND voided_at IS NULL AND default_branch_id IS NOT NULL")
+                    .execute(tx.as_mut())
+                    .await?;
                 sqlx::query("UPDATE legal_entities SET identity_locked_at = now() WHERE identity_locked_at IS NULL AND voided_at IS NULL")
                     .execute(tx.as_mut())
                     .await?;

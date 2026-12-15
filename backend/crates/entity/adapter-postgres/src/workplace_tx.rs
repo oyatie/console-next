@@ -188,8 +188,18 @@ pub(crate) async fn revise_workplace_in_tx(
         port,
     )
     .await?;
+    // A workplace the import drafted before it gave each one a branch takes it with its first full edit.
+    let branchless: bool =
+        sqlx::query_scalar("SELECT default_branch_id IS NULL FROM workplaces WHERE id = $1")
+            .bind(id)
+            .fetch_one(tx.as_mut())
+            .await?;
+    let branch = match branchless {
+        true => Some(default_branch(tx, entity, &facts.name, &draft.name, None).await?),
+        false => None,
+    };
     sqlx::query(
-        "UPDATE workplaces SET needs_confirmation = false, \
+        "UPDATE workplaces SET needs_confirmation = false, default_branch_id = COALESCE(default_branch_id, $7), \
            not_registered_reason_code = $2, not_registered_reason_label = $3, \
            not_registered_reason_list_key = $4, not_registered_reason_version = $5, is_abstract = $6 \
          WHERE id = $1",
@@ -220,6 +230,7 @@ pub(crate) async fn revise_workplace_in_tx(
             .map(|r| r.version.as_str()),
     )
     .bind(draft.is_abstract)
+    .bind(branch)
     .execute(tx.as_mut())
     .await?;
     let event = audit(

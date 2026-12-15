@@ -47,11 +47,14 @@ macro_rules! base {
 /// workplace is listed once per line however many of its four social insurances are
 /// short. Each line lists its records in the stored order (legal entity, then its
 /// workplaces), as the
-/// breakdown and the chart do.
+/// breakdown and the chart do. A legal entity whose registration number leaves its kind
+/// open (classes 80 and 82) is not held for the kind: payroll setup asks it. A pending
+/// number tells nothing, so that legal entity is still asked.
 const RECORDS: &str = concat!(
     base!(),
     "SELECT x.code, x.kind, x.id::text AS id, COALESCE(x.label, '') AS name, x.entity::text AS entity FROM ( \
-       SELECT 'entity_needs_confirmation' AS code, 'legal_entity' AS kind, id, label, id AS entity FROM ent WHERE needs_confirmation \
+       SELECT 'entity_needs_confirmation' AS code, 'legal_entity' AS kind, id, label, id AS entity FROM ent \
+         WHERE needs_confirmation AND biz_kind IS NULL AND NOT EXISTS (SELECT 1 FROM reg WHERE reg.legal_entity_id = ent.id AND reg.brn IS NOT NULL) \
        UNION ALL SELECT 'entity_without_registration', 'legal_entity', id, label, id FROM ent \
          WHERE NOT EXISTS (SELECT 1 FROM reg WHERE reg.legal_entity_id = ent.id) \
        UNION ALL SELECT 'no_primary_workplace', 'legal_entity', id, label, id FROM ent \
@@ -59,7 +62,7 @@ const RECORDS: &str = concat!(
        UNION ALL SELECT 'registration_needs_confirmation', 'registration', id, label, legal_entity_id FROM reg WHERE needs_confirmation \
        UNION ALL SELECT 'registration_unverified', 'registration', id, label, legal_entity_id FROM reg WHERE registration_verification_tier(id,brn,NULL) = 'NONE' \
        UNION ALL SELECT 'workplace_incomplete', 'workplace', id, label, legal_entity_id FROM wp \
-         WHERE needs_confirmation OR default_branch_id IS NULL \
+         WHERE default_branch_id IS NULL \
        UNION ALL SELECT 'staffed_workplace_without_registration', 'workplace', id, label, legal_entity_id FROM wp \
          WHERE registration_id IS NULL AND not_registered_reason_code IS NULL AND id IN (SELECT workplace_id FROM live) \
        UNION ALL SELECT 'workplace_without_registration', 'workplace', id, label, legal_entity_id FROM wp \
