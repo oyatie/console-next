@@ -21947,7 +21947,7 @@ export interface components {
             label: string;
         };
         CreateWorkplaceRequest: components["schemas"]["WorkplaceInput"] & {
-            insurance: components["schemas"]["InsuranceSetupInput"];
+            insurance?: components["schemas"]["InsuranceSetupInput"];
             is_primary?: boolean | null;
             is_head_office?: boolean | null;
             /**

@@ -47988,8 +47988,8 @@ components:
       allOf:
       - $ref: '#/components/schemas/WorkplaceInput'
       - type: object
-        required:
-        - insurance
+        description: During setup a body with the name alone drafts the workplace, as a roster import does; its other
+          details are asked before go-live. Any other body, and every body after go-live, needs insurance and the rest.
         properties:
           insurance:
             $ref: '#/components/schemas/InsuranceSetupInput'

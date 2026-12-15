@@ -26,7 +26,7 @@ import css from "../../../reference/org/ui/structure.module.css";
 export function WorkplaceCreateSheet({ e, kinds, setup, onClose, onSaved }: { e: LegalEntity; kinds?: readonly WorkplaceKind[]; setup: boolean; onClose: () => void; onSaved: (id: string, another: boolean) => void }) {
   // the kind list is ENT-KIND (MR-19); a server without it (or a failed read) saves without a kind and the section is not drawn.
   const kindsServed = kinds !== undefined;
-  const c = useWorkplaceCreate(e, { kinds: kindsServed, onSaved });
+  const c = useWorkplaceCreate(e, { kinds: kindsServed, setup, onSaved });
   const search = useAddressSearch();
   const head = e.workplaces.find((w) => w.id === e.head_office_workplace_id);
   const own = c.mode === "NEW" || c.mode === "EXISTING";
@@ -97,7 +97,7 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
     <>
       <span>{future ? t("workplace.create.consequenceFuture", { entity: entityName(e), name: c.w.name.trim(), date: fmtDate(c.w.openedOn) }) : t("workplace.create.consequence", { entity: entityName(e), name: c.w.name.trim() })}</span>
       <span className="muted">
-        {todo.length > 0 && t("workplace.create.todo", { items: todo.join(" · ") })}
+        {c.named ? t("workplace.create.named") : todo.length > 0 && t("workplace.create.todo", { items: todo.join(" · ") })}
         {setup && ` ${t("workplace.create.undoable")}`}
       </span>
     </>
