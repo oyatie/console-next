@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { beforeAll, expect, test } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import { reasonLabel } from "./reason-codes";
+
+beforeAll(() => loadCatalog("ko"));
+
+test("the reasons the server records during setup read as words in every domain", () => {
+  expect(reasonLabel("lifecycle_cancel", "SETUP_ENTRY")).toBe(t("requests.reason.SETUP_ENTRY"));
+  expect(reasonLabel("role_change", "SETUP_DELETE")).toBe(t("empDoc.void.employee.reason.SETUP_DELETE"));
+  // A domain with its own setup wording keeps it.
+  expect(reasonLabel("settings_change", "SETUP_ENTRY")).toBe(t("reason.settings_change.SETUP_ENTRY"));
+  // Free text and unknown codes pass through.
+  expect(reasonLabel("lifecycle_cancel", "plan changed")).toBe("plan changed");
+});
