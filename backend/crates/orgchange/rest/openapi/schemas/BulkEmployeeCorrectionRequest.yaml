@@ -1,6 +1,5 @@
 type: object
 additionalProperties: false
-required: [reason_code]
 description: Either selection with changes, or rows (1..5000), never both.
 properties:
   selection:
@@ -64,6 +63,7 @@ properties:
     type: string
     minLength: 1
     maxLength: 100
+    description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
   note:
     type: string
     maxLength: 1000

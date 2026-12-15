@@ -36,13 +36,13 @@ requestBody:
       schema:
         type: object
         additionalProperties: false
-        required: [replacement, reason_code]
+        required: [replacement]
         properties:
           replacement:
             $ref: '#/components/schemas/CreateEmployeeLifecycleEventRequest'
           reason_code:
             type: string
-            description: A lifecycle_cancel code (INPUT_ERROR, ...).
+            description: A lifecycle_cancel code (INPUT_ERROR, ...). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
           note:
             type: [string, 'null']
             maxLength: 1000

@@ -1,14 +1,14 @@
 //! Apply the validated receipt and seal its outcome in one transaction.
 use super::{check_all, digest, store};
 use crate::AccessService;
-use crate::actor::{Actor, audit, validate_reason, verify_step_up};
+use crate::actor::{Actor, audit, phase_for_write, reason_in_phase, verify_step_up};
 use crate::dto::GrantOut;
 use crate::error::{AccessError, AccessResult};
 use crate::grant_types::{Apply, Op};
 use crate::grants_store::{ListFilter, NewGrant};
 use console_kernel_core::TenantPhase;
 use console_platform_authz::Principal;
-use console_platform_authz::access::{Level, load_tenant_phase};
+use console_platform_authz::access::Level;
 use console_platform_db::with_audits;
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -84,8 +84,8 @@ pub async fn apply(s: &AccessService, p: Principal, body: Apply) -> AccessResult
                 .unwrap_or_default()
                 .to_owned();
             let note = request["reason_note"].as_str().map(str::to_owned);
-            validate_reason(tx, org, &reason, note.as_deref()).await?;
-            let phase = load_tenant_phase(tx, org).await?;
+            let phase = phase_for_write(tx, org).await?;
+            let reason = reason_in_phase(tx, org, phase, &reason, note.as_deref()).await?;
             let checked = check_all(tx, &actor, phase, now, &ops).await?;
             let items: Vec<Value> = checked.iter().map(|c| c.item.clone()).collect();
             if digest(&request, &items) != row.try_get::<String, _>("digest")? {

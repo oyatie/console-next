@@ -13,7 +13,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::AccessService;
-use crate::actor::{Actor, audit, validate_reason, verify_step_up};
+use crate::actor::{Actor, audit, phase_for_write, reason_in_phase, verify_step_up};
 use crate::error::{AccessError, AccessResult};
 use crate::grant_types::{Op, OpIn};
 use crate::grants::check_all;
@@ -124,19 +124,21 @@ pub async fn create(
                 .map_err(map_org_err)?;
             let target_uuid = *summary.id.as_uuid();
             let mut events = vec![user_event];
-            // FOR SHARE: go-live waits for this invite, whose grant mode and reason follow this phase.
-            let phase: Option<String> =
-                sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
-                    .bind(org.as_uuid())
-                    .fetch_optional(tx.as_mut())
-                    .await?;
-            let phase = TenantPhase::from_db(phase.as_deref());
+            // The invite's grant mode and reason follow this phase.
+            let phase = phase_for_write(tx, org).await?;
 
             let applied_grants = if body.grants.is_empty() {
                 Vec::new()
             } else {
                 actor.require_some_access(Level::Edit)?;
-                let reason = invite_reason(tx, org, phase, &body).await?;
+                let reason = reason_in_phase(
+                    tx,
+                    org,
+                    phase,
+                    body.reason_code.as_deref().unwrap_or_default(),
+                    body.reason_note.as_deref(),
+                )
+                .await?;
                 let ops: Vec<Op> = body
                     .grants
                     .iter()
@@ -180,7 +182,7 @@ pub async fn create(
                         let new = NewGrant {
                             row,
                             change_mode: mode,
-                            reason_code: reason,
+                            reason_code: &reason,
                             reason_note: body.reason_note.as_deref(),
                             granted_by: actor.id(),
                         };
@@ -240,22 +242,3 @@ pub async fn create(
     })
     .await
 }
-
-/// The reason the invite's grants record: in SETUP none is asked (owner), so a blank one
-/// records [`SETUP_REASON`]; otherwise a `role_change` reason, validated as before.
-pub(crate) async fn invite_reason<'a>(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    org: console_kernel_core::OrgId,
-    phase: TenantPhase,
-    body: &'a CreateInviteIn,
-) -> AccessResult<&'a str> {
-    let reason = body.reason_code.as_deref().unwrap_or_default();
-    if phase == TenantPhase::Setup && reason.trim().is_empty() {
-        return Ok(SETUP_REASON);
-    }
-    validate_reason(tx, org, reason, body.reason_note.as_deref()).await?;
-    Ok(reason)
-}
-
-/// The reason recorded for a grant made during SETUP without one.
-pub(crate) const SETUP_REASON: &str = "SETUP_ENTRY";

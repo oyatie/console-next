@@ -35,7 +35,8 @@ use crate::HrError;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RescindLifecycleEventRequest {
-    /// A `lifecycle_cancel` code.
+    /// A `lifecycle_cancel` code; required after go-live, blank in SETUP.
+    #[serde(default)]
     pub reason_code: String,
     #[serde(default)]
     pub note: Option<String>,

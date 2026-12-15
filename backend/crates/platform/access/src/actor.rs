@@ -170,6 +170,40 @@ pub(crate) async fn verify_step_up(
         })
 }
 
+/// The reason a grant records when made during SETUP without one.
+pub(crate) const SETUP_REASON: &str = "SETUP_ENTRY";
+
+/// The tenant's phase read FOR SHARE, so go-live waits for the write that follows.
+pub(crate) async fn phase_for_write(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+) -> AccessResult<console_kernel_core::TenantPhase> {
+    let phase: Option<String> =
+        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
+            .bind(org.as_uuid())
+            .fetch_optional(tx.as_mut())
+            .await?;
+    Ok(console_kernel_core::TenantPhase::from_db(phase.as_deref()))
+}
+
+/// A grant's reason: in SETUP none is asked (owner), so a blank one, or the one a setup preview
+/// stored, records [`SETUP_REASON`]; otherwise a `role_change` reason, validated as before.
+pub(crate) async fn reason_in_phase(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    phase: console_kernel_core::TenantPhase,
+    code: &str,
+    note: Option<&str>,
+) -> AccessResult<String> {
+    if phase == console_kernel_core::TenantPhase::Setup
+        && (code.trim().is_empty() || code == SETUP_REASON)
+    {
+        return Ok(SETUP_REASON.to_owned());
+    }
+    validate_reason(tx, org, code, note).await?;
+    Ok(code.to_owned())
+}
+
 /// A `role_change` reason (system or tenant code; `OTHER` needs a note): the
 /// settings domain's own rule over the tenant's code row, read here.
 pub(crate) async fn validate_reason(

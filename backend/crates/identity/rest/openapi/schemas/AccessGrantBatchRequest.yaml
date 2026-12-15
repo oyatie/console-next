@@ -1,7 +1,6 @@
 type: object
 required:
 - operations
-- reason_code
 additionalProperties: false
 properties:
   operations:
@@ -12,7 +11,7 @@ properties:
       $ref: '#/components/schemas/AccessGrantOperation'
   reason_code:
     type: string
-    description: Reason-code domain `role_change`.
+    description: Reason-code domain `role_change`. Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
   reason_note:
     type:
     - string
