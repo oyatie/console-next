@@ -329,8 +329,7 @@ test.each([
 });
 
 test("an uncatalogued step remedy never exposes its refusal code", () => {
-  const html = render(checklist([step("org", true, "org::edit", { state: "blocked", remedy: "future_refusal" })]));
-  expect(html).not.toContain("future_refusal");
+  expect(render(checklist([step("org", true, "org::edit", { state: "blocked", remedy: "future_refusal" })]))).not.toContain("future_refusal");
 });
 
 // A roster import creates the legal entities and workplaces it names: before any workplace, the step's way in is the import (once), never a wait.
