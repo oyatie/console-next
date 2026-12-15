@@ -127,7 +127,7 @@ test("placement: 법인 · 사업장 follow the 부서, a 전근 moves them, a �
     await reasonBox(s).fill("생산 지원");
     await s.getByRole("button", { name: "전근 1명 적용", exact: true }).click();
     await openHistory(admin);
-    await expect(admin.getByRole("region", { name: "인사 이력" }).getByRole("listitem").filter({ hasText: /이전근을 영업팀에서 생산팀으로 전보했습니다/ })).toBeVisible();
+    await expect(admin.getByRole("region", { name: "인사 이력" }).getByRole("listitem").filter({ hasText: /이전근을 영업팀에서 생산팀으로 전근 처리했습니다/ })).toBeVisible();
     await openCard(admin);
     await expect(admin.getByRole("region", { name: "재직·배치" })).toContainText("평택공장");
     await shot(admin, "move-02-record-after");
