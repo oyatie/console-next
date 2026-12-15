@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A label-block roster planned as suggested: two people, and eight template rows that
 //! hold only a running number and formula results raise nothing.
 
