@@ -101,23 +101,37 @@ pub(super) fn place_review(
                 })
                 .filter(|(_, ids)| !ids.is_empty())
                 .collect();
-            let key = answer_key(first, text, false);
-            let answered = decisions
-                .workplace_map
-                .get(&key)
-                .is_some_and(Option::is_some);
-            if bound_name(text, &index).is_none() && !answered {
+            // One question per answer key: each entity's people are answered on their own.
+            let mut keys = BTreeMap::<String, usize>::new();
+            for (row, _) in &people {
+                *keys.entry(answer_key(row, text, false)).or_default() += 1;
+            }
+            let several = keys.len() > 1;
+            let open = keys.into_iter().filter(|(key, _)| {
+                !decisions
+                    .workplace_map
+                    .get(key)
+                    .is_some_and(Option::is_some)
+            });
+            for (key, rows) in open.filter(|_| bound_name(text, &index).is_none()) {
                 queue.items.retain(|item| {
                     item.reason != "workplace_unmapped"
                         || item.resolution.as_ref().is_none_or(|r| r.key != key)
                 });
+                let item = held("file_workplace_unknown", "workplace", text);
                 queue.items.push(ReviewItem {
+                    id: if several {
+                        format!("{}#{key}", item.id)
+                    } else {
+                        item.id.clone()
+                    },
+                    rows,
                     resolution: Some(Resolution {
                         decision: "workplace_map",
                         key,
                         choices: Vec::new(),
                     }),
-                    ..held("file_workplace_unknown", "workplace", text)
+                    ..item
                 });
             }
         }
