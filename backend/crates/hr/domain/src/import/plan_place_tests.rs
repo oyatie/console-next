@@ -257,3 +257,59 @@ fn physical_worksite_never_binds_a_statutory_workplace() {
     assert_eq!(person.workplace_id, None);
     assert_eq!(person.unplaced_reason, Some("no_place"));
 }
+
+#[test]
+fn a_workplace_name_is_read_within_the_rows_confirmed_legal_entity_first() {
+    let mut world = World::new(vec![]);
+    let (a_head, b_head, b_plant) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let (sales, dev) = (Uuid::new_v4(), Uuid::new_v4());
+    world.units.insert("영업팀".into(), vec![sales]);
+    world.units.insert("개발팀".into(), vec![dev]);
+    world.unit_workplaces.insert(sales, a_head);
+    world.unit_workplaces.insert(dev, b_head);
+    world.workplaces.insert("본사".into(), vec![a_head, b_head]);
+    world.workplaces.insert("공장".into(), vec![b_plant]);
+    let mut decisions = Decisions::default();
+    let at = |key: &str, company: &str, unit: Option<&str>, workplace: &str| {
+        let mut input = row(key, Some(key), "김직원");
+        input.company = company.into();
+        input.org_unit = unit.map(Into::into);
+        input.workplace = Some(workplace.into());
+        input
+    };
+    let rows = [
+        at("a1", "데모법인A", Some("영업팀"), "본사"),
+        at("b1", "데모법인B", Some("개발팀"), "본사"),
+        at("a2", "데모법인A", None, "본사"),
+        // Only the other entity has a workplace of this name: the conflict question, never that place.
+        at("a3", "데모법인A", None, "공장"),
+        at("n1", "", None, "본사"),
+    ];
+    for (company, places) in [(&rows[0], vec![a_head]), (&rows[1], vec![b_head, b_plant])] {
+        let key = crate::import::company_review::company_key(company);
+        decisions.company_map.insert(key.clone(), Some(places[0]));
+        world.company_workplaces.insert(key, places);
+    }
+    let mut former = at("b2", "데모법인B", None, "본사");
+    former.exit_date = Some("2025-12-31".into());
+    let plan = world.plan(&[rows.as_slice(), &[former]].concat(), &decisions);
+    let placed = |i: usize| {
+        let person = plan[i].new_person.as_ref().unwrap();
+        (
+            person.org_unit_id,
+            person.workplace_id,
+            plan[i].workplace_name.as_deref(),
+        )
+    };
+    assert_eq!(placed(0), (Some(sales), Some(a_head), None));
+    assert_eq!(placed(1), (Some(dev), Some(b_head), None));
+    assert_eq!(placed(2), (None, Some(a_head), None));
+    assert_eq!(plan[3].refusal_code, Some("workplace_conflict"));
+    // With no legal entity, the name two workplaces share still places nobody and is asked about.
+    assert_eq!(placed(4), (None, None, Some("본사")));
+    // A former employee's workplace at exit is read the same way.
+    assert_eq!(
+        plan[5].new_person.as_ref().unwrap().workplace_id,
+        Some(b_head)
+    );
+}

@@ -2,7 +2,7 @@
 type: object
 description: The standardized employee import form in the requester's language (Accept-Language), from one server
   description that the workbook download writes, the web spreadsheet draws and the importer reads back.
-required: [version, locale, filename, columns, units, workplaces]
+required: [version, locale, filename, columns, units, companies, workplaces]
 properties:
   version:
     type: integer
@@ -24,8 +24,15 @@ properties:
     description: The tenant's current department names (site, department and team units), for the department list.
     items:
       type: string
+  companies:
+    type: array
+    description: The names of the tenant's legal entities the import can confirm as an employer, for the legal entity
+      list.
+    items:
+      type: string
   workplaces:
     type: array
-    description: The tenant's open workplace names, for the workplace list.
+    description: The tenant's open workplace names, each once, for the workplace list; a name two legal entities share
+      is read within the row's legal entity.
     items:
       type: string

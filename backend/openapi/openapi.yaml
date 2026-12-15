@@ -50205,7 +50205,7 @@ components:
       type: object
       description: The standardized employee import form in the requester's language (Accept-Language), from one server
         description that the workbook download writes, the web spreadsheet draws and the importer reads back.
-      required: [version, locale, filename, columns, units, workplaces]
+      required: [version, locale, filename, columns, units, companies, workplaces]
       properties:
         version:
           type: integer
@@ -50227,9 +50227,16 @@ components:
           description: The tenant's current department names (site, department and team units), for the department list.
           items:
             type: string
+        companies:
+          type: array
+          description: The names of the tenant's legal entities the import can confirm as an employer, for the legal entity
+            list.
+          items:
+            type: string
         workplaces:
           type: array
-          description: The tenant's open workplace names, for the workplace list.
+          description: The tenant's open workplace names, each once, for the workplace list; a name two legal entities share
+            is read within the row's legal entity.
           items:
             type: string
     EmployeeImportFormColumn:
@@ -50249,12 +50256,13 @@ components:
           description: The header cell as the workbook writes it; a required column ends with " *".
         required:
           type: boolean
-          description: Only the name and the registration number are required.
+          description: The name, the registration number and the hire date are required. A row without a hire date is still
+            imported and held for the date.
         kind:
           type: string
-          x-extensible-enum: [text, identity, date, phone, choice, unit, workplace]
-          description: identity — a resident or alien registration number; choice — one of options; unit and workplace —
-            one of the form's units or workplaces when the tenant has any, else free text.
+          x-extensible-enum: [text, identity, date, phone, choice, unit, company, workplace]
+          description: identity — a resident or alien registration number; choice — one of options; unit, company and
+            workplace — one of the form's units, legal entities or workplaces when the tenant has any, else free text.
         format:
           type: string
           x-extensible-enum: [text, iso_date, decimal_days, decimal_hours, catalogue_label, e164, business_registration_number,

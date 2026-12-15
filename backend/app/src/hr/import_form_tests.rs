@@ -11,9 +11,8 @@ use console_hr_adapter_postgres::import::caps::default_caps;
 use console_hr_adapter_postgres::import::form_book::{EmployeeImportForm, form_for, write_form};
 use console_hr_adapter_postgres::import::sheet::SheetContext;
 use console_hr_adapter_postgres::import::workbook::parse_workbook;
-use console_hr_domain::import::detect::{SheetMappingRequest, WorkbookMappingRequest};
+use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::form::form_spec;
-use console_hr_domain::import::grid::column_letter;
 use console_hr_domain::import::normalize::{employment_type_code, leave_type_code, status_code};
 use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};
 use console_hr_domain::profile::identity::parse_id_type_import;
@@ -134,6 +133,7 @@ fn filled(form: &EmployeeImportForm) -> (Vec<u8>, usize) {
     }
     text("employee_number", 2, "0012");
     text("org_unit", 2, "Team Synthetic");
+    text("company", 2, "주식회사 가나");
     text("workplace", 2, "Synthetic Site");
     text("phone", 2, "010-1234-5678");
     let last = u32::try_from(people).unwrap() + 2;
@@ -151,33 +151,13 @@ fn filled(form: &EmployeeImportForm) -> (Vec<u8>, usize) {
     (out, people + 1)
 }
 
-/// The person's mapping as shown, accepted as it stands.
-fn accept(report: &serde_json::Value, form: &EmployeeImportForm) -> WorkbookMappingRequest {
-    let columns = form.columns.iter().enumerate();
-    WorkbookMappingRequest {
-        sheets: BTreeMap::from([(
-            report["name"].as_str().unwrap().to_owned(),
-            SheetMappingRequest {
-                two_digit_year_base: None,
-                header_row: Some(1),
-                columns: columns
-                    .map(|(at, c)| {
-                        let letter = column_letter(u32::try_from(at).unwrap());
-                        (letter, Some(c.key.to_owned()))
-                    })
-                    .collect(),
-                skip: None,
-            },
-        )]),
-    }
-}
-
 #[test]
-fn a_filled_form_maps_every_column_by_key_and_imports_on_one_confirmation() {
+fn a_filled_form_maps_every_column_by_key_and_imports_with_no_question() {
     for ko in [false, true] {
         let form = form_for(
             ko,
             vec!["Team Synthetic".into()],
+            vec!["주식회사 가나".into()],
             vec!["Synthetic Site".into()],
         );
         let (bytes, people) = filled(&form);
@@ -189,21 +169,18 @@ fn a_filled_form_maps_every_column_by_key_and_imports_on_one_confirmation() {
             vault: Some(&Plain),
         };
         let none = WorkbookMappingRequest::default();
-        let unconfirmed = parse_workbook(&ctx, &sheets, &BTreeMap::new(), &none).unwrap();
-        // Only the roster is a sheet to import; it maps every column exactly, and waits for a person.
-        assert_eq!(unconfirmed.shown.len(), 1);
-        let report = &unconfirmed.shown[0];
-        assert_eq!(report["needs_confirmation"], true);
+        let parsed = parse_workbook(&ctx, &sheets, &BTreeMap::new(), &none).unwrap();
+        // Only the roster is a sheet to import; it maps every column exactly, and asks nothing.
+        assert_eq!(parsed.shown.len(), 1);
+        let report = &parsed.shown[0];
+        assert_eq!(report["status"], "mapped");
+        assert!(report.get("needs_confirmation").is_none(), "{report}");
         let columns = report["columns"].as_array().unwrap();
         assert_eq!(columns.len(), form.columns.len());
         for (got, want) in columns.iter().zip(&form.columns) {
             let got = (got["target"].as_str(), got["source"].as_str());
             assert_eq!(got, (Some(want.key), Some("form")));
         }
-        assert!(unconfirmed.rows.is_empty() && unconfirmed.identities.is_empty());
-        // The one confirmation: the person accepts the columns as shown.
-        let parsed = parse_workbook(&ctx, &sheets, &BTreeMap::new(), &accept(report, &form));
-        let parsed = parsed.unwrap();
         assert!(parsed.notes.is_empty(), "{:?}", parsed.notes);
         let counts = (
             parsed.rows.len(),
@@ -231,6 +208,7 @@ fn a_filled_form_maps_every_column_by_key_and_imports_on_one_confirmation() {
         assert_eq!(first.employee_number.as_deref(), Some("0012"));
         let places = (first.org_unit.as_deref(), first.workplace.as_deref());
         assert_eq!(places, (Some("Team Synthetic"), Some("Synthetic Site")));
+        assert_eq!(parsed.rows[0].company, "주식회사 가나");
         let last = parsed.rows[people - 1].canonical.as_ref().unwrap();
         let last = (last.hire_date.as_deref(), last.inferred_id_type.as_deref());
         assert_eq!(last, (None, Some("ARC")));
@@ -239,7 +217,7 @@ fn a_filled_form_maps_every_column_by_key_and_imports_on_one_confirmation() {
 
 #[test]
 fn a_form_whose_header_was_edited_is_read_like_any_other_sheet() {
-    let form = form_for(false, vec![], vec![]);
+    let form = form_for(false, vec![], vec![], vec![]);
     let mut book =
         umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(write_form(&form).unwrap()), true)
             .unwrap();

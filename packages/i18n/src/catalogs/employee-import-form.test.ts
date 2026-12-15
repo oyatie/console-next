@@ -22,6 +22,6 @@ test.each(["en", "ko"] as const)("every column and value of the %s form reads as
   expect(say(locale, "import.form.file")).toBe(form.filename[locale]);
 });
 
-test("only the name and the registration number are required", () => {
-  expect(form.columns.filter((c) => "required" in c && c.required).map((c) => c.key)).toEqual(["name", "rrn"]);
+test("the name, the registration number and the hire date are required", () => {
+  expect(form.columns.filter((c) => "required" in c && c.required).map((c) => c.key)).toEqual(["name", "rrn", "hire_date"]);
 });

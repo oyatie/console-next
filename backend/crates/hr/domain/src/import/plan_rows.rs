@@ -262,7 +262,13 @@ fn new_person(
     let mut left = false;
     let (org_unit, org_unit_id, unresolved, workplace, workplace_name) = if status == "EXITED" {
         let (unit, _) = plan_place::unit(row.org_unit.as_ref(), facts, decisions);
-        let at_exit = plan_place::workplace(unit, row.workplace.as_ref(), facts, decisions)
+        let theirs = plan_place::entity_workplaces(row, facts, decisions, true);
+        let read = theirs.as_ref().map(|workplaces| PlanFacts {
+            workplaces,
+            ..*facts
+        });
+        let read = read.as_ref().unwrap_or(facts);
+        let at_exit = plan_place::workplace(unit, row.workplace.as_ref(), read, decisions)
             .ok()
             .and_then(|(workplace, _)| workplace)
             .filter(|w| {
