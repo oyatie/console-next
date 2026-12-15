@@ -30,6 +30,12 @@ pub(super) async fn explain_filing_hydration(
         !ids.is_empty(),
         "current hires must exercise filing hydration"
     );
+    // The read binds the selected tasks' event ids, then the task keys.
+    let selected: Vec<Uuid> = ids
+        .iter()
+        .map(|id| id.split(':').nth(1).unwrap().parse().unwrap())
+        .collect();
+    let wanted = selected.len() as u64;
     let bounds = age_scale::filing_periods(pool, org).await;
     let as_of = time::OffsetDateTime::parse(
         page["as_of"].as_str().unwrap(),
@@ -50,7 +56,7 @@ pub(super) async fn explain_filing_hydration(
                     .bind(org)
                     .bind(bounds)
                     .bind(as_of)
-                    .bind(&ids)
+                    .bind(&selected)
                     .bind(&ids)
                     .bind(as_of)
                     .fetch_one(tx.as_mut())
@@ -70,14 +76,32 @@ pub(super) async fn explain_filing_hydration(
             own.max(children.iter().map(probes).max().unwrap_or(0))
         })
     }
+    // One pass over lifecycle events; a per-row probe runs once per loop and is not counted.
+    fn widest_event_scan(node: &Value) -> u64 {
+        let own =
+            if node["Relation Name"] == "employee_lifecycle_events" && node["Actual Loops"] == 1 {
+                node["Actual Rows"].as_f64().unwrap() as u64
+            } else {
+                0
+            };
+        node["Plans"].as_array().map_or(own, |children| {
+            own.max(children.iter().map(widest_event_scan).max().unwrap_or(0))
+        })
+    }
     let probes = probes(&plan[0]["Plan"]);
+    let events = widest_event_scan(&plan[0]["Plan"]);
     eprintln!(
-        "filing EXPLAIN: person revision probes={probes}, execution_ms={}",
+        "filing EXPLAIN: person revision probes={probes}, widest event scan={events}, execution_ms={}",
         plan[0]["Execution Time"]
     );
     assert!(
         probes > 0 && probes <= 52,
         "filing hydration scanned beyond its selected batch: {plan}"
+    );
+    // Only the selected events resolve their filing date (and its corrected hire date), not the tenant's.
+    assert!(
+        events <= wanted,
+        "filing hydration read {events} lifecycle events for {wanted} selected tasks: {plan}"
     );
 }
 
