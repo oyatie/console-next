@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { cancelRefusalText, type BulkCancelRefusal } from "./bulk-cancel-receipt";
+import { cancelRefusalText, type BulkCancelRefusal } from "../api/bulk-cancel";
 
 /** Beside the roster's receipt: everyone the bulk registration cancel refused, each with why and what to do first. */
 export function BulkCancelRefused({ refused }: { refused: readonly BulkCancelRefusal[] }) {

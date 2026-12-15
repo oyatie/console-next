@@ -5,7 +5,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { checklistRef } from "../../../reference/entity/api";
 import { refusalText } from "../../../reference/crud/present";
-import { cancelReceipt, cancelRefusalText } from "./bulk-cancel-receipt";
+import { cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterBulk } from "./roster-bulk";
 

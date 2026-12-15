@@ -10,7 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { bulkSelection } from "./use-bulk-selection";
 import { chunk } from "../../../lib/chunk-guard";
 import { checklistRef } from "../../../reference/entity/api";
-import type { BulkCancelRefusal } from "./bulk-cancel-receipt";
+import type { BulkCancelRefusal } from "../api/bulk-cancel";
 import { BULK_MAX, useMatching } from "./use-roster";
 import s from "./roster.module.css";
 

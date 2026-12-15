@@ -5,7 +5,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Composer } from "../../../ui/composer/composer";
 import { bulkSetupDelete } from "../api";
-import { cancelReceipt, cancelRefusalText, type BulkCancelRefusal } from "./bulk-cancel-receipt";
+import { cancelReceipt, cancelRefusalText, type BulkCancelRefusal } from "../api/bulk-cancel";
 
 /**
  * Registration cancel for the people picked on the roster, setup only: one dialog with the count and one destructive button,

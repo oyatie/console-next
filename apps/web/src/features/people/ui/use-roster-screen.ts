@@ -19,7 +19,7 @@ import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
 import type { EmpType } from "./roster-console-data";
 import { bulkReceipt, type BulkBatch } from "../api/bulk-receipt";
-import type { BulkCancelRefusal } from "./bulk-cancel-receipt";
+import type { BulkCancelRefusal } from "../api/bulk-cancel";
 
 const route = getRouteApi("/app/people");
 
