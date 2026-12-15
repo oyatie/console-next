@@ -236,6 +236,8 @@ impl HrService {
                     IdempotencyClaim::Fresh => {}
                 }
             }
+            // The tenant's recording lock before the run and its people, as a setup removal takes it.
+            crate::import::identities::lock_recording(tx,org).await?;
             let loaded = plan::load(tx,&principal,run,None,true).await?;
             let p = &loaded.preview;
             check_digest(p,&body.preview_digest)?;

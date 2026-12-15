@@ -103,16 +103,25 @@ pub(super) async fn scheduled_in(
     .await?)
 }
 
-/// Whether an import is applying now: its people are not all written yet.
-pub(super) async fn applying(
+/// What import work is under way that a removal must wait for: an apply (`import_applying`) or
+/// a queued rollback (`import_rollback_queued`), which still needs the people where it put them.
+pub(super) async fn busy(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
-) -> Result<bool, HrError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM data_import_runs WHERE org_id = $1 \
-           AND apply_job->>'state' IN ('queued', 'applying', 'settling'))",
+) -> Result<Option<&'static str>, HrError> {
+    let (applying, rolling_back): (Option<bool>, Option<bool>) = sqlx::query_as(
+        "SELECT bool_or(apply_job->>'state' IN ('queued', 'applying', 'settling')), \
+                bool_or(rollback_job->>'state' = 'queued') \
+           FROM data_import_runs WHERE org_id = $1",
     )
     .bind(org)
     .fetch_one(tx.as_mut())
-    .await?)
+    .await?;
+    Ok(if applying == Some(true) {
+        Some("import_applying")
+    } else if rolling_back == Some(true) {
+        Some("import_rollback_queued")
+    } else {
+        None
+    })
 }

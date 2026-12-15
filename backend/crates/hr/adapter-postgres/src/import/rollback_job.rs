@@ -118,6 +118,8 @@ impl HrService {
         let org_units = self.org_units.clone();
         let result = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                // The tenant's recording lock before the run and its people, as a setup removal takes it.
+                crate::import::identities::lock_recording(tx, *org.as_uuid()).await?;
                 // Holding the run lock through commit also makes restart recovery safe across replicas.
                 let stored: Option<Value> = sqlx::query_scalar(
                     "SELECT rollback_job FROM data_import_runs WHERE org_id=$1 AND id=$2 \

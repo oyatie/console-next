@@ -44,6 +44,7 @@ export const enCrud = {
   "crud.refused.org_unit_has_members": "{count, number} members are still here · transfer them first",
   "crud.refused.removal_people_changed": "The people there changed meanwhile · check again",
   "crud.refused.import_applying": "An import is being applied · try again once it has finished",
+  "crud.refused.import_rollback_queued": "An import rollback is waiting to run · try again once it has finished",
   "crud.refused.org_unit_scheduled_moves": "A transfer is scheduled into it · cancel that transfer first",
   "crud.refused.removal_person_placed_elsewhere": "Someone placed here earlier works elsewhere now · move the people instead of cancelling",
   "crud.refused.account_linked": "A sign-in account is linked to this person · unlink the account first",

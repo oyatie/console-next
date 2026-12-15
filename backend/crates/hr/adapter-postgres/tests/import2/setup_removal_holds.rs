@@ -165,3 +165,85 @@ async fn people_never_move_to_another_legal_entity_with_a_removal(pool: PgPool) 
     }
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
 }
+
+/// A rollback waiting to run still needs the people it inserted where it put them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_removal_waits_for_a_queued_rollback(pool: PgPool) {
+    let i = importer(pool).await;
+    let (w, _) = staffed(&i).await;
+    sqlx::query(
+        "UPDATE data_import_runs SET rollback_job = '{\"state\": \"queued\"}' \
+          WHERE org_id = $1 AND status = 'APPLIED'",
+    )
+    .bind(i.org())
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let refused =
+        i.f.hr
+            .setup_removal_people(&i.f.principal, workplace(w))
+            .await;
+    assert_eq!(refused.unwrap_err().code, "import_rollback_queued");
+}
+
+/// A removal and a rollback each take the tenant's recording lock before any unit or person, so
+/// they run one after the other: whichever goes second is refused, and neither deadlocks.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_removal_and_a_rollback_run_one_after_the_other(pool: PgPool) {
+    use console_hr_adapter_postgres::corrections::SecondPersonContext;
+    use console_hr_adapter_postgres::import::rollback::RollbackRequest;
+    let i = importer(pool).await;
+    let (w, _) = staffed(&i).await;
+    let run: Uuid = sqlx::query_scalar(
+        "SELECT id FROM data_import_runs WHERE org_id = $1 AND status = 'APPLIED'",
+    )
+    .bind(i.org())
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    let preview = (i.f.hr.preview_import_rollback(i.f.principal.clone(), run))
+        .await
+        .unwrap();
+    let body = RollbackRequest {
+        preview_digest: preview.preview_digest,
+        acknowledged: true,
+        reason_code: None,
+        note: None,
+        step_up: None,
+    };
+    let solo = SecondPersonContext {
+        other_eligible_holders: 0,
+        sole_holder_refuse: false,
+        routed: false,
+    };
+    let mut gate = i.owner.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{}", i.org()))
+        .execute(gate.as_mut())
+        .await
+        .unwrap();
+    let hr = &i.f.hr;
+    let removing = hr.setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3));
+    let rolling = hr.rollback_import(i.f.principal.clone(), run, body, None, solo);
+    let release = async {
+        for _ in 0..200 {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted \
+                   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+            )
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+            if waiting == 2 {
+                return gate.commit().await.unwrap();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("the removal and the rollback did not both wait for the recording lock");
+    };
+    let (removed, rolled, ()) = tokio::join!(removing, rolling, release);
+    let statuses = [removed.map(|_| 200), rolled.map(|_| 200)]
+        .map(|r| r.unwrap_or_else(|e| e.status.as_u16()));
+    let (first, second) = (statuses.contains(&200), statuses.contains(&409));
+    assert!(first && second, "{statuses:?}");
+}

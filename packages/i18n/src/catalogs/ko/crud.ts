@@ -44,6 +44,7 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.refused.org_unit_has_members": "구성원 {count, number}명이 아직 있습니다 · 먼저 전보하십시오",
   "crud.refused.removal_people_changed": "그사이 이곳의 직원이 달라졌습니다 · 다시 확인하십시오",
   "crud.refused.import_applying": "가져오기를 적용하는 중입니다 · 끝난 뒤 다시 하십시오",
+  "crud.refused.import_rollback_queued": "가져오기 되돌리기가 대기 중입니다 · 끝난 뒤 다시 하십시오",
   "crud.refused.org_unit_scheduled_moves": "이 부서로 예정된 발령이 있습니다 · 먼저 그 발령을 취소하십시오",
   "crud.refused.removal_person_placed_elsewhere": "이곳에 있다가 다른 곳으로 옮긴 직원이 있습니다 · 등록 취소 대신 이동을 선택하십시오",
   "crud.refused.account_linked": "이 직원에게 연결된 로그인 계정이 있습니다 · 먼저 계정 연결을 해제하십시오",

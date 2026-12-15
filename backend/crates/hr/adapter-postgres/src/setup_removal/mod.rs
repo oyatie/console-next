@@ -110,11 +110,11 @@ async fn admitted(
             "people go with a place only while the tenant sets up",
         ));
     }
-    if people::applying(tx, org).await? {
+    if let Some(code) = people::busy(tx, org).await? {
         return Err(refused(
             StatusCode::CONFLICT,
-            "import_applying",
-            "an import is applying; remove the place once it has finished",
+            code,
+            "an import is applying or rolling back; remove the place once it has finished",
         ));
     }
     Ok(())
@@ -183,6 +183,9 @@ impl HrService {
         let org = *principal.org_id.as_uuid();
         with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
+                // The tenant's recording lock before any unit or person, as an import's settle
+                // chunk and rollback take them, so a removal and a rollback run one after the other.
+                crate::import::identities::lock_recording(tx, org).await?;
                 admitted(tx, org).await?;
                 let units = removal_units_in_tx(tx, place).await.map_err(entity_error)?;
                 let (ids, names): (Vec<Uuid>, Vec<String>) = units.into_iter().unzip();
