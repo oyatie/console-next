@@ -125,3 +125,34 @@ async fn an_apply_waits_for_the_recording_lock_before_it_queues(pool: PgPool) {
     let (applied, ()) = tokio::join!(i.apply(run, &plan.dry_run_digest), release);
     applied.unwrap();
 }
+
+/// Only an applied run's rollback ever runs: a queued one left on another run holds nothing.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_stale_queued_rollback_on_an_unapplied_run_holds_nothing(pool: PgPool) {
+    use crate::harness::table;
+    use console_hr_domain::import::detect::WorkbookMappingRequest;
+    let i = importer(pool).await;
+    let (w, _) = staffed(&i).await;
+    let rows: [&[&str]; 2] = [&["Employee Name"], &["Quinn Later"]];
+    let sheet = [table("Roster", 0, &rows)];
+    let mapping = WorkbookMappingRequest::default();
+    let previewed = i
+        .preview("later.xlsx", &sheet, &mapping)
+        .await
+        .unwrap()
+        .run_id;
+    sqlx::query(
+        "UPDATE data_import_runs SET rollback_job = '{\"state\": \"queued\"}' \
+          WHERE org_id = $1 AND id = $2",
+    )
+    .bind(i.org())
+    .bind(previewed)
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let read =
+        i.f.hr
+            .setup_removal_people(&i.f.principal, workplace(w))
+            .await;
+    assert_eq!(read.unwrap().people, 3);
+}
