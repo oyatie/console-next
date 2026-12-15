@@ -1,6 +1,6 @@
 import { verificationState } from "../present";
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Network, PencilLine, Plus } from "lucide-react";
 import type { LegalEntity, OrgStructureNode } from "@console/api/pending";
@@ -18,7 +18,7 @@ import { PagePhase } from "../../../ui/page/page-scope";
 import { Crumbs } from "../../../ui/page-head/crumbs";
 import { RecordPattern } from "../../../ui/patterns/record";
 import { Tabs } from "../../../ui/tabs/tabs";
-import { entityDocumentsQuery, entityHistoryQuery, entityQuery } from "../api";
+import { entityDocumentsQuery, entityHistoryQuery, entityQuery, registrationHistoryQuery } from "../api";
 import { headcount, officers, primaryRegistration } from "../domain/view";
 import { TABS, type Tab } from "../domain/tabs";
 import { entityName } from "../../../reference/entity/domain/names";
@@ -87,6 +87,8 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
   const docsQ = useQuery({ ...entityDocumentsQuery(id), retry: false });
   const historyRead = entityHistoryQuery(id);
   const hist = useFreshOnArrival(useQuery({ ...historyRead, retry: false }), historyRead);
+  // The history tab lists the certificates' chains too (their number corrections and field changes): its count does.
+  const certHist = useQueries({ queries: (q.data?.registrations ?? []).map((r) => ({ ...registrationHistoryQuery(r.id), retry: false })) });
   const access = useQuery(myAccessQuery);
   // The certificate head's verbs show together once the reads that decide them first answered: the documents (the
   // original's) and the reader's access (the others').
@@ -165,7 +167,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
       workplaces: e.workplaces.length,
       officers: officers(e).length,
       documents: docsQ.data?.items.length ?? "",
-      history: hist.data?.items.length ?? "",
+      history: hist.data ? hist.data.items.length + certHist.reduce((n, c) => n + (c.data?.items.length ?? 0), 0) : "",
     };
     const reissuing = reissue ? e.registrations.find((r) => r.id === reissue && !r.closed_on) : undefined;
     const renderTab = (selected: string) => (
