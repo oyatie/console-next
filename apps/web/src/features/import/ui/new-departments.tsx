@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { Link } from "@tanstack/react-router";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
+import { entitiesRef } from "../../../reference/entity/api";
+import { entityNameText } from "../../../reference/entity/present";
 import { ApiError } from "../api";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -16,7 +19,8 @@ import type { ImportDryRun } from "../domain/contract";
 import { withValue, type Picks } from "../domain/steps";
 
 /**
- * Departments the file names that its workplace does not have. During setup they are created there in one step, and
+ * Departments the file names that a row's own workplace does not have, each listed with that workplace and its legal
+ * entity (one name may be new at several workplaces). During setup they are created there in one step, and
  * the next check places their people; after go-live the org chart makes them (a change), or the people come in
  * without a department and are placed later. Nothing is created until the person says so.
  */
@@ -29,6 +33,12 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
     // The card leaves once the check places its people: focus moves to the check's heading first.
     onSuccess: () => { document.getElementById("import-dry")?.focus(); onResolve(picks); },
   });
+  const entities = useQuery({ ...entitiesRef, enabled: items.length > 0 });
+  const place = (id: string) => {
+    const entity = entities.data?.items.find((e) => e.workplaces.some((w) => w.id === id));
+    const workplace = entity?.workplaces.find((w) => w.id === id);
+    return entity && workplace ? `${workplace.current?.name ?? ""} · ${entityNameText(entity)}` : "";
+  };
   const afterGoLive = create.error instanceof ApiError && create.error.code === "phase_not_setup";
   const org = useRef<HTMLAnchorElement>(null);
   // After go-live the pressed Create gives way to the org chart link, which takes the focus.
@@ -43,6 +53,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
         rowId={(i) => i.id}
         columns={[
           { header: t("importReview.newUnits.col.name"), cell: (i) => i.value },
+          { header: t("importReview.newUnits.col.workplace"), cell: (i) => place(i.workplace_id!) },
           { header: t("importReview.newUnits.col.people"), type: "num", cell: (i) => fmtNumber(i.rows) },
         ]}
       />

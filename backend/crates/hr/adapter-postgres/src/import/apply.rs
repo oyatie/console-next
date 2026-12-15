@@ -37,7 +37,8 @@ pub(super) fn apply_support_reference() -> String {
         .unwrap_or_else(|_| TraceContext::generate().trace_id().to_owned())
 }
 
-/// Name → ids of every ACTIVE Site/Department/Team in the armed tenant.
+/// Name → ids of every ACTIVE department and team in the armed tenant. A workplace's own
+/// (site) unit carries the workplace's name and is never a department a file names.
 pub async fn active_org_units_by_name(
     tx: &mut sqlx::Transaction<'_, Postgres>,
 ) -> Result<BTreeMap<String, Vec<Uuid>>, HrError> {
@@ -48,7 +49,7 @@ pub async fn active_org_units_by_name(
              WHERE r.org_id = u.org_id AND r.org_unit_id = u.id \
              ORDER BY r.version DESC LIMIT 1 \
          ) latest ON true \
-         WHERE latest.attributes->>'kind' IN ('site', 'department', 'team') \
+         WHERE latest.attributes->>'kind' IN ('department', 'team') \
            AND COALESCE(latest.attributes->>'status', 'active') <> 'dissolved' \
            AND latest.attributes->>'name' IS NOT NULL",
     )

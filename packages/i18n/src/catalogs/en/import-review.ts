@@ -92,6 +92,7 @@ export const enImportReview = {
   "importReview.newUnits.title": "{count, plural, one {# department to create} other {# departments to create}}",
   "importReview.newUnits.list": "Departments to create",
   "importReview.newUnits.col.name": "Department",
+  "importReview.newUnits.col.workplace": "Workplace",
   "importReview.newUnits.col.people": "In the file",
   "importReview.newUnits.create": "{count, plural, one {Create the department} other {Create # departments}}",
   "importReview.newUnits.created": "{count, plural, one {Department created} other {# departments created}}. Checking the file again.",
