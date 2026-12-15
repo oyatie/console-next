@@ -12,6 +12,7 @@
 
 mod address;
 mod asof;
+mod assign_entity;
 mod assignment;
 mod closure;
 pub mod closure_filings;
@@ -50,6 +51,7 @@ pub mod name_evidence;
 mod name_review;
 mod org_batch;
 mod org_batch_date;
+mod org_batch_tx;
 mod org_batch_undo;
 mod org_details;
 // --- lane: CRUD ---
@@ -77,6 +79,7 @@ mod registration_revision;
 mod reissue;
 mod revision_copy;
 mod scope;
+mod setup_draft;
 mod site_unit;
 mod structure;
 mod structure_labels;
@@ -100,10 +103,13 @@ pub use governed::{
     GovernedCorrectionPort, OpsCover, OpsCoverFuture, RequestedCorrection,
 };
 pub use head_appointments::{appoint_head_in_tx, end_head_in_tx, list_heads_in_tx};
+pub use org_batch_tx::org_setup_batch_in_tx;
+pub use org_batch_undo::undo_org_setup_batch_in_tx;
 pub use org_end::{EndOffer, OrgUnitEndOptions, OrgUnitErased};
 pub use org_units::{OrgUnitSetupFuture, OrgUnitSetupWritePort, RoutedFuture};
 pub use record_end::{OpenExitCase, RecordEndOptions};
 pub use registration_end::RegistrationEndOptions;
+pub use setup_draft::{Draft, create_drafts_in_tx, void_drafts_in_tx};
 
 use console_entity_application::{Actor, Revision};
 use console_entity_domain::Refusal;

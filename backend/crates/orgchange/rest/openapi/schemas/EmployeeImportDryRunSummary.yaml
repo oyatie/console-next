@@ -119,3 +119,18 @@ properties:
     minimum: 0
     description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
       card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'
+  setup_creates:
+    type: object
+    description: During setup, how many legal entities (drafts), workplaces and departments the file names that the
+      apply creates before its people. Their people count as placed. Absent when nothing is created.
+    required: [legal_entities, workplaces, departments]
+    properties:
+      legal_entities:
+        type: integer
+        minimum: 0
+      workplaces:
+        type: integer
+        minimum: 0
+      departments:
+        type: integer
+        minimum: 0

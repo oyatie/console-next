@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! A run's candidate rows planned against the live roster, as the dry run and the apply
+//! both read them.
+
+use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
+use console_hr_domain::import::plan_rows::plan_rows;
+use console_hr_domain::import::rrn_value::RrnVault;
+use console_hr_domain::import::setup_org::SetupOrg;
+use sqlx::Postgres;
+use uuid::Uuid;
+
+use crate::HrError;
+use crate::clock::today_kst;
+use crate::employee_number::facts::numbering;
+use crate::import::apply::active_org_units_by_name;
+use crate::import::identities;
+use crate::import::plan_facts::{
+    former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
+};
+use crate::import::store::load_candidate_import_rows;
+use crate::import::types::StoredEmployeeImportRow;
+
+/// A run's candidate rows planned against the live roster.
+pub struct RunPlan {
+    pub stored: Vec<StoredEmployeeImportRow>,
+    pub rows: Vec<ImportRow>,
+    pub plan: Vec<PlannedRow>,
+    /// The operator's decisions with, during setup, the legal entity each row was bound to.
+    pub answers: Decisions,
+    /// During setup, the legal entities, workplaces and departments the apply creates.
+    pub setup: SetupOrg,
+}
+
+/// The plan of a run's candidate rows with `decisions`, against the live roster; during
+/// setup, against the organisation the file adds to it.
+pub async fn plan_run(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    run_id: Uuid,
+    decisions: &Decisions,
+    vault: Option<&dyn RrnVault>,
+) -> Result<RunPlan, HrError> {
+    let mut stored = load_candidate_import_rows(tx, org_uuid, run_id).await?;
+    crate::import::cells_repair::apply_cell_repairs_to_stored(&mut stored, &decisions.cells);
+    let hashes = identities::run_hash_candidates(tx, org_uuid, run_id, vault).await?;
+    let phones = crate::import::phones::run_keys(tx, org_uuid, run_id).await?;
+    let mut rows: Vec<_> = stored
+        .iter()
+        .map(|row| import_row(row, (&hashes, &phones)))
+        .collect();
+    let people = people_for_rows(tx, org_uuid, &mut rows).await?;
+    let units = units_named(active_org_units_by_name(tx).await?, &rows);
+    let unit_paths = crate::import::unit_paths::unit_paths_named(tx, &rows).await?;
+    let bindable: Vec<Uuid> = (units.values().chain(unit_paths.values()).flatten())
+        .chain(decisions.unit_map.values().flatten())
+        .copied()
+        .collect();
+    let (unit_workplaces, workplaces) = placement_facts(tx, org_uuid, bindable.into_iter()).await?;
+    let numbering = numbering(tx, org_uuid).await?;
+    let company_workplaces =
+        crate::import::company::company_places(tx, org_uuid, decisions).await?;
+    let facts = PlanFacts {
+        company_workplaces: &company_workplaces,
+        people: &people,
+        units: &units,
+        unit_paths: &unit_paths,
+        unit_workplaces: &unit_workplaces,
+        workplaces: &workplaces,
+        today: today_kst(),
+        former_load_open: former_load_open(tx, org_uuid).await?,
+        numbering: &numbering,
+        setup: in_setup(tx, org_uuid).await?,
+    };
+    let (plan, answers, setup) = if facts.setup {
+        super::setup_create::plan_setup(tx, &rows, &facts, decisions, run_id).await?
+    } else {
+        (
+            plan_rows(&rows, &facts, decisions),
+            decisions.clone(),
+            SetupOrg::default(),
+        )
+    };
+    Ok(RunPlan {
+        stored,
+        rows,
+        plan,
+        answers,
+        setup,
+    })
+}

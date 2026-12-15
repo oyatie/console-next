@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { apiAs, faultNext, soloTenant } from "./chaos";
-import { firstSignIn, go, kstDate, option } from "./flows";
+import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
 import { reviseFact } from "./helpers/entity";
 import { setupCompany } from "./setup-flows";
+import { clearShifts } from "./stability";
 
 // Two administrators on one record, and a session that ends while a change is being typed: a save made against
 // what is no longer the newest revision is refused, says so, loses nothing typed, and the next try starts from what
@@ -18,25 +19,25 @@ async function change(page: Page, scope: "entity" | "workplace", field: string, 
   if (scope === "entity") {
     const edit = await reviseFact(page, field, "rev");
     await edit.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
-    return { edit, save: "변경 기록", back: "취소", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
+    return { edit, save: "변경 기록", back: "내 값 버리고 닫기", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
   }
   await page.getByRole("complementary", { name: "본사" }).getByRole("button", { name: `${field} 수정` }).click();
   const edit = page.getByRole("dialog", { name: `${field} 수정` });
   await edit.getByLabel(field).fill(value);
-  await edit.getByLabel("적용일").fill(kstDate());
-  await option(page, "변경 사유", "연락처 변경").click();
+  // In setup a workplace fact is fixed as entered: no date or reason is asked.
+  await expect(edit.getByLabel("적용일")).toHaveCount(0);
+  await expect(edit.getByRole("radiogroup", { name: /변경 사유/ })).toHaveCount(0);
   return { edit, save: "변경 저장", back: "돌아가기", input: edit.getByLabel(field) };
 }
 
-// governance-01 (no preset roles): the second administrator is now a tenant-role holder (조직 등록·수정 over 회사 전체),
-// and the 법인 record still reads restricted for anyone but a legacy title (entity/rest auth.rs may_manage), so its
-// 고치기 cannot be built and nothing is sent. Expected to fail until the ENTITY lane's ask lands (lane-corrections,
-// UX-R1 ACCESS); then this marker comes off.
-test.fail("two administrators change one 법인 and one 사업장: the later save is refused as stale and recovers", { tag: "@chaos" }, async ({ browser }) => {
+// The second administrator is a tenant-role holder (조직 등록·수정 over 회사 전체): that grant manages the 법인 record.
+test("two administrators change one 법인 and one 사업장: the later save is refused as stale and recovers", { tag: "@chaos" }, async ({ browser }) => {
   const a = await soloTenant(browser, "chaosstale", "동시변경");
   const b = await firstSignIn(browser, await inviteAccount(a, "박관리", "full"));
   await setupCompany(a, "동시변경", "본사");
   const entityPage = new URL(a.url()).pathname;
+  // B's checks judge the 법인 page from its arrival on: Home reflowing while A set the company up is not their subject.
+  await b.evaluate(clearShifts);
   await go(b, entityPage);
   await expect(b.getByRole("heading", { name: /동시변경/, level: 1 })).toBeVisible();
 
@@ -44,9 +45,6 @@ test.fail("two administrators change one 법인 and one 사업장: the later sav
     if (scope === "workplace") for (const p of [a, b]) await p.getByRole("tab", { name: /^사업장 \d/ }).click();
     // Both open the change on the same revision; A saves first.
     const A = await change(a, scope, field, mine);
-    // The expected failure, at once rather than at the test's timeout (which test.fail does not count as a failure):
-    // backend cedar_pbac/actions/legal_entity_manage.rs still permits only the legacy SUPER_ADMIN/EXECUTIVE roles.
-    if (scope === "entity") await expect(b.getByRole("button", { name: `${field} 수정`, exact: true })).toBeVisible();
     const B = await change(b, scope, field, theirs);
     await A.edit.getByRole("button", { name: A.save }).click();
     await expect(A.edit).toBeHidden();
@@ -56,7 +54,7 @@ test.fail("two administrators change one 법인 and one 사업장: the later sav
     await expect(B.edit.getByRole("alert").first()).toContainText(scope === "entity" ? "다른 사람이 먼저 이 법인을 변경해 저장해서" : "다른 사람이 먼저 변경해 저장하지 않았습니다");
     await expect(B.input).toHaveValue(theirs);
     await expectAccessible(b, `${scope} edit refused as stale`);
-    // Reopened, the form starts from A's saved value, and B's change, made again, lands on top of it.
+    // Dropped and reopened, the form starts from A's saved value, and B's change, made again, lands on top of it.
     await B.edit.getByRole("button", { name: B.back }).click();
     await expect(B.edit).toBeHidden();
     const again = await change(b, scope, field, theirs);

@@ -30,6 +30,9 @@
       "get",
       "post"
     ],
+    "/api/v1/employment-assignments/assign-entity": [
+      "post"
+    ],
     "/api/v1/employment-assignments/map-company": [
       "post"
     ],
@@ -230,6 +233,8 @@
     "AddressDetailResult",
     "AddressSearchResult",
     "AppointHeadRequest",
+    "AssignEntityRequest",
+    "AssignEntityResult",
     "BindAssignmentRequest",
     "BrnPendingReason",
     "BusinessRegistration",

@@ -159,8 +159,9 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   const consequenceBlock = (
     <>
       <p className={s.consequence}>{t("import.apply.consequence", { insert: dry.insert_candidates, update: dry.update_candidates, held })}</p>
-      {(dry.employment_type_empty_rows > 0 || dry.unplaced.rows > 0 || dry.phone_unstored_rows > 0) && (
+      {(dry.setup_creates || dry.employment_type_empty_rows > 0 || dry.unplaced.rows > 0 || dry.phone_unstored_rows > 0) && (
         <div className={s.filters} role="group" aria-label={applyLabel}>
+          {dry.setup_creates && <Chip tone="info">{t("import.apply.setupCreates", { entities: dry.setup_creates.legal_entities, workplaces: dry.setup_creates.workplaces, departments: dry.setup_creates.departments })}</Chip>}
           {dry.employment_type_empty_rows > 0 && <Chip tone="warn">{t("import.apply.emptyType", { count: dry.employment_type_empty_rows })}</Chip>}
           {dry.unplaced.rows > 0 && (
             <Chip tone="warn">
@@ -223,7 +224,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
 
   if (consoleShell) {
     const summary = (
-      <Card titleId="import-dry" title={t("import.dry.title")} meta={`${t("import.stat.review")} ${fmtNumber(dry.review.count)}`} flush look="flush">
+      <Card titleId="import-dry" title={t("import.dry.title")} meta={`${t("import.stat.review")} ${fmtNumber(counts.warn + counts.blocker)}`} flush look="flush">
         <StatRow
           label={t("import.triage.label")}
           items={[

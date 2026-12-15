@@ -117,3 +117,36 @@ async fn an_undated_person_at_a_workplace_not_yet_open_needs_review(pool: PgPool
     .unwrap();
     assert_eq!(from, opens);
 }
+
+/// During setup the opening date is backfill: two early people at one
+/// workplace give one note, not one each.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn during_setup_an_early_workplace_is_noted_once(pool: PgPool) {
+    let i = importer(pool).await;
+    let workplace = headquarters(&i, "2020-01-01").await;
+    let roster = [table(
+        "Roster",
+        0,
+        &[
+            &OPENING_HEADERS,
+            &["EARLY-1", "Early One", "2016-03-02", "", "Head office"],
+            &["EARLY-2", "Early Two", "2017-05-02", "", "Head office"],
+        ],
+    )];
+    let request = WorkbookMappingRequest::default();
+    let run = i
+        .preview("roster.xlsx", &roster, &request)
+        .await
+        .unwrap()
+        .run_id;
+    let mut answers = decisions();
+    answers
+        .workplace_map
+        .insert("Head office".into(), Some(workplace));
+    let plan = i.dry_run(run, answers).await;
+    let notes = plan.review.items.iter();
+    let opening = notes
+        .filter(|item| item.reason == "workplace_not_open_on_date")
+        .count();
+    assert_eq!(opening, 1, "{:?}", plan.review.items);
+}

@@ -219,6 +219,7 @@ export const enImport = {
   "import.error.import_row_limit": "Over the current employees one apply takes. Former employees do not count · split the current rows · follows the “import rows per apply” setting.",
   "import.error.apply_interrupted": "The apply stopped before writing. Nothing was written; apply again.",
   "import.error.import_apply_forbidden": "Your access no longer allows this import to be applied. Ask an administrator to check your access.",
+  "import.apply.setupCreates": "To add: {entities, number} legal entities · {workplaces, number} workplaces · {departments, number} departments",
   "import.apply.emptyType": "{count, number} without an employment type",
   "import.apply.noDepartment": "{count, number} without a department",
   "import.apply.unplaced": "{count, number} unplaced",

@@ -14,6 +14,7 @@ use crate::harness::{decisions, importer, table};
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn prehire_nbsp_name_uniqueness_caught_in_dry_run_and_never_500_on_apply(pool: PgPool) {
     let i = importer(pool.clone()).await;
+    i.operating().await;
     let org_id = i.org();
     let actor_id = *i.f.principal.user_id.as_uuid();
     let unit_id = Uuid::new_v4();

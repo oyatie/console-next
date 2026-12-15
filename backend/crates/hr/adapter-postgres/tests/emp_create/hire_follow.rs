@@ -40,7 +40,7 @@ pub(super) fn dates() -> Dates {
     }
 }
 
-/// Files the correction and has a second HR holder apply it.
+/// Files the correction and, when it waits, has a second HR holder apply it.
 pub(super) async fn correct_hire(
     f: &Fixture,
     pool: &PgPool,
@@ -68,9 +68,23 @@ pub(super) async fn correct_hire(
             SECOND,
         )
         .await?;
+    let setup: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = $1 AND phase = 'SETUP')",
+    )
+    .bind(f.principal.org_id.as_uuid())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    if setup {
+        assert!(
+            filed.pending_request.is_none(),
+            "setup applies a hire date at once"
+        );
+        return Ok(());
+    }
     let request = filed
         .pending_request
-        .expect("a hire date waits for a second person");
+        .expect("after go-live a hire date waits for a second person");
     let user = UserId::new();
     sqlx::query("INSERT INTO users (id, display_name, roles, org_id) VALUES ($1, 'HR2', $2, $3)")
         .bind(*user.as_uuid())

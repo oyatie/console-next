@@ -19,8 +19,9 @@ fn metadata(person: &NewPerson, source: &StoredEmployeeImportRow) -> Value {
     if person.migrated_former {
         metadata.insert("migrated_former_employee".into(), json!(true));
     }
-    if person.hire_date.is_none() {
-        metadata.insert("missing_hire_date".into(), json!(true));
+    // Each data-health flag is kept with the person's import record.
+    for flag in &person.data_health_flags {
+        metadata.insert((*flag).into(), json!(true));
     }
     if let Some(name) = &person.unresolved_org_unit {
         metadata.insert("unresolved_org_unit".into(), json!(name));

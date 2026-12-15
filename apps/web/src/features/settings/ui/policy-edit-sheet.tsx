@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useNeedsNote } from "../../../lib/reason-codes";
+import { myAccessQuery } from "../../../reference/authz/api";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { ApiError, assertSettingsChangeStepUp, changeSetting, planSetting } from "../../../reference/settings/api";
 import { Banner } from "../../../ui/banner/banner";
@@ -55,6 +57,7 @@ export function PolicyEditSheet({
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [effectiveInput, setEffectiveInput] = useState("");
+  const setup = useQuery(myAccessQuery).data?.phase === "SETUP";
   const [workerConsent, setWorkerConsent] = useState<string[]>([]);
   const [plan, setPlan] = useState<components["schemas"]["SettingChangePlan"] | null>(null);
   const needsNote = useNeedsNote(DOMAIN, reason);
@@ -238,19 +241,22 @@ export function PolicyEditSheet({
         </Field>
       )}
 
-      <Field label={t("settingsHub.policy.effectiveFrom")} required={false} hint={t("settingsHub.policy.effectiveFromHint")}>
-        {(props) => (
-          <TextInput
-            {...props}
-            placeholder="YYYY-MM-DD"
-            value={effectiveInput}
-            onChange={(event) => {
-              setEffectiveInput(event.target.value);
-              setPlan(null);
-            }}
-          />
-        )}
-      </Field>
+      {/* Setup applies a change now, so it asks no date. */}
+      {!setup && (
+        <Field label={t("settingsHub.policy.effectiveFrom")} required={false} hint={t("settingsHub.policy.effectiveFromHint")}>
+          {(props) => (
+            <TextInput
+              {...props}
+              placeholder="YYYY-MM-DD"
+              value={effectiveInput}
+              onChange={(event) => {
+                setEffectiveInput(event.target.value);
+                setPlan(null);
+              }}
+            />
+          )}
+        </Field>
+      )}
 
       {plan && (
         <div className={s.stack}>

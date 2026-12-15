@@ -113,3 +113,23 @@ async fn cedar_refuses_unlinked_reviewed_and_bootstrap_people(pool: PgPool) {
         tx.rollback().await.unwrap();
     }
 }
+
+/// Callers join the lookup laterally, once per row. Planned at a set-returning function's default of
+/// a thousand rows, a few such joins multiplied into estimates that sent the org-change inbox read
+/// through JIT compilation on every request. A later replace must keep the one-row estimate.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_decision_people_lookup_is_planned_as_the_one_row_it_returns(pool: PgPool) {
+    let returned: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM public.console_decision_people(NULL, NULL, NULL)")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(returned, 1);
+    let planned: i32 = sqlx::query_scalar(
+        "SELECT prorows::int4 FROM pg_proc WHERE oid = 'public.console_decision_people(uuid, uuid, uuid)'::regprocedure",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(planned, 1);
+}

@@ -13,7 +13,10 @@ function isWarningRow(row: ImportRow): boolean {
     row.outcome === "excluded" ||
     (row.deferred?.length ?? 0) > 0 ||
     Boolean(row.unit_name || row.workplace_name) ||
-    (row.new_person != null && row.new_person.employee_number == null)
+    (row.new_person != null && row.new_person.employee_number == null) ||
+    // Coming in unplaced or flagged for backfill: the row has a question, so it is not ready as is.
+    row.new_person?.unplaced_reason != null ||
+    (row.new_person?.data_health_flags?.length ?? 0) > 0
   );
 }
 

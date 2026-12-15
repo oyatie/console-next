@@ -40,17 +40,20 @@ test("settings preview preserves values and leaves its idempotency key available
     expect(await read()).toEqual(current);
   }
 
+  // During setup a loosening asks no step-up: the preview says so and changes nothing, then it applies directly.
   const loosen = { value: "none", reason_code: "POLICY_REVIEW" };
   const preview = await api(`${path}?dry_run=true`, "POST", loosen);
   expect(preview.status()).toBe(200);
-  expect(await preview.json()).toMatchObject({ path: "step_up", requires: { step_up: true } });
-  const refused = await api(path, "POST", loosen);
-  expect(refused.status()).toBe(403);
-  expect(await codeOf(refused)).toBe("step_up_required");
+  expect(await preview.json()).toMatchObject({ direction: "loosen", path: "direct", requires: { step_up: false } });
+  expect(await read()).toEqual(current);
+  const loosened = await api(path, "POST", loosen);
+  expect(loosened.status()).toBe(201);
+  const after = await read();
+  expect(after.value).toBe("none");
   for (const query of ["?dry_run=true", ""]) {
     const invalid = await api(`${path}${query}`, "POST", { value: "invalid", reason_code: "POLICY_REVIEW" });
     expect(invalid.status()).toBe(422);
     expect(await codeOf(invalid)).toBe("setting_value_invalid");
   }
-  expect(await read()).toEqual(current);
+  expect(await read()).toEqual(after);
 });
