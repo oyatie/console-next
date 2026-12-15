@@ -48,7 +48,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
   if (items.length === 0) return null;
   const withoutDepartment = () => onResolve(items.reduce((c, i) => withValue(c, "unit_map", i.resolution?.key ?? i.value!, null), picks));
   return (
-    <Card titleId="import-new-departments" title={t("importReview.newUnits.title", { count: items.length })}>
+    <Card titleId="import-new-departments" title={t("importReview.newUnits.title", { count: ops.length })}>
       <Table
         label={t("importReview.newUnits.list")}
         rows={items}
