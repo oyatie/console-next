@@ -16,7 +16,7 @@ use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
 use console_platform_authz::cedar_pbac::facts::{Facts, evaluate_with_facts};
 use console_platform_authz::{
     Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal, Role,
-    authorize_capability, authorize_org_wide,
+    authorize_capability,
 };
 use uuid::Uuid;
 
@@ -168,15 +168,15 @@ pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need)
     with_key(actor, headers)
 }
 
-/// A write over every person in the tenant: `employee_directory_manage` over all branches through
-/// a grant naming the whole tenant (tenant ops and the legacy holders hold it so).
+/// A write over every person in the tenant: the [`writer`] of people, whose
+/// `employee_directory_manage` grant names the whole tenant (tenant ops and the legacy holders
+/// hold it so).
 pub(crate) async fn tenant_people_writer(
     s: &EntityRestState,
     headers: &HeaderMap,
 ) -> Result<Actor> {
     let principal = principal(s, headers).await?;
     let feature = Feature::EmployeeDirectoryManage;
-    authorize_org_wide(&principal, Action::new(feature))?;
     let tenant_wide = principal.is_tenant_ops
         || principal
             .roles
@@ -192,7 +192,7 @@ pub(crate) async fn tenant_people_writer(
         .with_code("scope_tenant_wide_only")
         .into());
     }
-    with_key(actor_of(&principal), headers)
+    writer(s, headers, Need::People).await
 }
 
 /// A legal entity, business registration or workplace writer:
