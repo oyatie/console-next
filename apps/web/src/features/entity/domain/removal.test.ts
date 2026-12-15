@@ -15,7 +15,7 @@ test("people there: a move needs its workplace, a cancel asks nothing about the 
   expect(removalReady({ ...NO_REMOVAL, way: "move", to: "wp-2" }, three)).toBe(true);
   expect(removalReady({ ...NO_REMOVAL, way: "cancel" }, three)).toBe(true);
   expect(removalBody({ ...NO_REMOVAL, way: "move", to: "wp-2" }, three)).toEqual({ people: 3, move_to_workplace_id: "wp-2" });
-  expect(removalBody({ ...NO_REMOVAL, way: "cancel" }, three)).toEqual({ people: 3, cancel_registrations: true });
+  expect(removalBody({ ...NO_REMOVAL, way: "cancel" }, three)).toEqual({ people: 3, cancel_registrations: true, register_kept: true });
 });
 
 test("a record held only by its people is deleted in setup and closed after go-live", () => {

@@ -409,7 +409,8 @@ export const CANCEL_REASONS = ["DUPLICATE", "NEVER_JOINED", "NOT_OURS", "OTHER"]
 
 /** `reason` is asked for a void after go-live only: a setup delete records its own. */
 export async function cancelRegistration(id: string, o: { updated_at: string; cancel_route: "DELETE" | "VOID" }, reason: string | undefined, attest: boolean) {
-  if (o.cancel_route === "DELETE") return setupDeleteEmployee(id, { expected_updated_at: o.updated_at, reason_code: reason });
+  // register_kept: ignored by this server (setup infers it), and satisfies an older one after a rollback.
+  if (o.cancel_route === "DELETE") return setupDeleteEmployee(id, { expected_updated_at: o.updated_at, reason_code: reason, register_kept: true });
   return pinned(employeeRecord(id), o.updated_at, ENDS, async (at) => {
     const send = (step_up?: Awaited<ReturnType<typeof assertBoundPasskey>>) =>
       unwrap(api.POST("/api/v1/employees/{id}/void", { params: { path: { id } }, body: { expected_updated_at: at, reason_code: reason ?? "", attest_never_worked: attest, step_up } }));
