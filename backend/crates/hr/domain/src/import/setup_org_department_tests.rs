@@ -274,6 +274,43 @@ fn in_setup_an_answer_naming_a_company_level_department_is_kept() {
     assert!(setup.departments.is_empty(), "{setup:?}");
 }
 
+/// A row naming no workplace keeps the company-level department the first pass read, even after
+/// this run plans one of that name under a workplace for another row.
+#[test]
+fn in_setup_a_row_with_no_workplace_keeps_the_company_level_department() {
+    let (console, _, _) = Console::default().with("Synthetic One Co.", "North office", "Sales");
+    let (console, south, _) = console.also("South plant", "Ops");
+    let (console, hr) = console.with_company_team("HR");
+    let rows = vec![
+        row(
+            0,
+            "Synthetic One Co.",
+            Some("South plant"),
+            Some("Ops > HR"),
+        ),
+        row(1, "Synthetic One Co.", None, Some("HR")),
+    ];
+    let (plan, _, _) = console.plan(&rows, Uuid::new_v4());
+    let at = placed(&plan);
+    assert_eq!(at[1].1, Some(hr), "{at:?}");
+    assert_ne!(at[1].0, Some(south));
+}
+
+/// An answer picking a company-level department is kept even where the row's own workplace has
+/// a department of that name.
+#[test]
+fn in_setup_an_answer_naming_a_company_level_department_beats_the_workplaces_namesake() {
+    let (console, _, _) = Console::default().with("Synthetic One Co.", "North office", "Sales");
+    let (console, south, _) = console.also("South plant", "HR");
+    let (console, hr) = console.with_company_team("HR");
+    let rows = vec![row(0, "Synthetic One Co.", Some("South plant"), Some("HR"))];
+    let mut answers = crate::import::plan::Decisions::default();
+    let key = crate::import::names::answer_key(&rows[0], "HR", true);
+    answers.unit_map.insert(key, Some(hr));
+    let (plan, _, _) = console.plan_answered(&rows, Uuid::new_v4(), &answers);
+    assert_eq!(placed(&plan), [(Some(south), Some(hr))]);
+}
+
 /// A new team path under a known workplace is created there only.
 #[test]
 fn a_new_team_under_a_known_workplace_is_created_there_only() {

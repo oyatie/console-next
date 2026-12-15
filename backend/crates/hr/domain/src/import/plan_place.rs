@@ -61,22 +61,22 @@ pub(super) fn unit_in_place(
         .ok()
         .and_then(|(at, _)| at);
     let strict = facts.setup && at.is_some();
+    let name = row.org_unit.as_ref();
+    let answer = name.and_then(|name| decisions.unit_map.get(&answer_key(row, name, true)));
+    // In setup an answer picking a company-level namesake is kept: it settles whose it is.
+    if let (true, Some(name), Some(Some(answer))) = (strict, name, answer)
+        && !facts.unit_workplaces.contains_key(answer)
+        && unit_ids(name, facts).is_some_and(|ids| ids.contains(answer))
+    {
+        return (Some(*answer), None);
+    }
     let read = unit(row, (at, strict), facts, decisions);
-    if let (true, None, Some(name)) = (strict, read.0, row.org_unit.as_ref()) {
-        let company = company_level(row, name, facts, decisions);
-        // An answer picking a company-level namesake is kept: it settles whose department it
-        // is. One that does not apply here (another workplace's department) counts as none.
-        let company_namesake = |id: &Uuid| {
-            !facts.unit_workplaces.contains_key(id)
-                && unit_ids(name, facts).is_some_and(|ids| ids.contains(id))
-        };
-        let picked = match decisions.unit_map.get(&answer_key(row, name, true)) {
-            Some(None) => None,
-            Some(Some(answer)) if company_namesake(answer) => Some(*answer),
-            _ => match company[..] {
-                [only] => Some(only),
-                _ => None,
-            },
+    if let (true, None, Some(name)) = (strict, read.0, name) {
+        // "Leave unplaced" stays; an answer that does not apply here counts as none.
+        let picked = match (answer, &company_level(row, name, facts, decisions)[..]) {
+            (Some(None), _) => None,
+            (_, [only]) => Some(*only),
+            _ => None,
         };
         if picked.is_some() {
             return (picked, None);
@@ -103,8 +103,17 @@ pub(super) fn namesakes(
     let mut theirs: Vec<Uuid> = ids.to_vec();
     if let Some(places) = entity_places(row, facts, decisions) {
         theirs = pick(&|id| sits(id).is_some_and(|w| places.contains(w)));
-        if theirs.is_empty() {
-            theirs = pick(&|id| sits(id).is_none());
+        // A department this setup run plans for another workplace does not hide a company-level
+        // one: the second pass reads what the first did.
+        let elsewhere = |id: &Uuid| {
+            facts
+                .planned_units
+                .is_some_and(|planned| planned.contains(id))
+                && sits(id) != at.as_ref()
+        };
+        let company = pick(&|id| sits(id).is_none());
+        if theirs.iter().all(elsewhere) && !company.is_empty() {
+            theirs = company;
         }
     }
     let here: Vec<Uuid> = theirs
