@@ -41,9 +41,36 @@ pub fn unit_name<'a, V>(text: &'a str, units: &BTreeMap<String, V>) -> &'a str {
 }
 
 /// The departments a cell may mean, in every legal entity: those bearing its whole text,
-/// else those its full path leads to. The planner narrows them to the row's entity.
-pub(super) fn unit_ids<'a>(text: &str, facts: &PlanFacts<'a>) -> Option<&'a Vec<Uuid>> {
-    (facts.units.get(text)).or_else(|| facts.unit_paths.get(&path_key(text)?))
+/// else those its full path leads to, else, during setup, those it names with other spacing
+/// or width (as workplace names compare), so the setup import creates no second one. After
+/// go-live such a near miss is offered, never bound unasked. The planner narrows them to the
+/// row's entity.
+pub(super) fn unit_ids(text: &str, facts: &PlanFacts<'_>) -> Vec<Uuid> {
+    let exact = (facts.units.get(text)).or_else(|| facts.unit_paths.get(&path_key(text)?));
+    if let Some(ids) = exact {
+        return ids.clone();
+    }
+    if !facts.setup {
+        return Vec::new();
+    }
+    let key = unit_key(text);
+    let mut ids: Vec<Uuid> = (facts.units.iter().chain(facts.unit_paths))
+        .filter(|(name, _)| unit_key(name) == key)
+        .flat_map(|(_, ids)| ids.iter().copied())
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+/// The key a department name or path is compared by: each department's name as org names
+/// compare (inner spacing and width set aside), outermost first.
+#[must_use]
+pub fn unit_key(text: &str) -> String {
+    (segments(text).into_iter())
+        .map(super::names::org_name_key)
+        .collect::<Vec<_>>()
+        .join(" > ")
 }
 
 fn segments(text: &str) -> Vec<&str> {
