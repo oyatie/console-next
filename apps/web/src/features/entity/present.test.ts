@@ -68,7 +68,8 @@ test("a reissue refused on its date names why: before the state in force, or und
   expect(said("before_state_in_force")).toContain("지금 등록증 내용이 시작된 날보다 앞선 날짜입니다");
   expect(said("registration_change_scheduled")).toContain("이 등록증에 예약된 변경보다 앞선 날짜");
   expect(said("entity_change_scheduled")).toContain("법인에 예약된 변경이 있어");
-  for (const code of ["before_state_in_force", "registration_change_scheduled", "entity_change_scheduled"]) expect(said(code)).not.toContain("이 값은 받아들여지지 않았습니다");
+  expect(said("workplace_change_scheduled")).toContain("이 사업장에 예약된 변경보다 앞선 날짜");
+  for (const code of ["before_state_in_force", "registration_change_scheduled", "entity_change_scheduled", "workplace_change_scheduled"]) expect(said(code)).not.toContain("이 값은 받아들여지지 않았습니다");
 });
 
 test("every entity, registration, workplace and backend diff field has a Korean and English label, never a raw snake_case key", async () => {
@@ -316,4 +317,10 @@ test("a director reads by role label with a formatted date; values outside a clo
   } finally {
     i18n.set("ko");
   }
+});
+
+test("a setup delete's reason reads as words in entity history, never the raw code", () => {
+  expect(historyValue("reason_code", "SETUP_DELETE")).toBe(t("empDoc.void.employee.reason.SETUP_DELETE"));
+  expect(changeLine({ field: "reason_code", before: null, after: "SETUP_ENTRY" })).not.toMatch(/SETUP_ENTRY/);
+  expect(historyValue("reason_code", "free text")).toBe("free text");
 });

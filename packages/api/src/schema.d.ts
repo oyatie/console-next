@@ -35238,6 +35238,8 @@ export interface components {
             /** Format: date */
             closed_on?: string | null;
             current?: components["schemas"]["WorkplaceState"] | null;
+            /** @description Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled. */
+            scheduled?: components["schemas"]["WorkplaceState"][];
             insurance: components["schemas"]["InsuranceRelation"][];
             withholding: components["schemas"]["WithholdingTarget"];
             /** Format: int64 */

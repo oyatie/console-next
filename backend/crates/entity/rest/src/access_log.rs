@@ -52,12 +52,17 @@ pub(crate) fn subjects(entities: &[LegalEntityView]) -> Vec<String> {
 pub(crate) fn workplace_subjects(workplaces: &[WorkplaceView]) -> Vec<String> {
     let mut subjects: Vec<_> = workplaces
         .iter()
-        .filter_map(|w| {
-            let state = w.current.as_ref()?;
-            WORKPLACE_PERSONAL_FIELDS
+        .flat_map(|w| {
+            // Scheduled revisions are read with the one in force, as the legal entity's are.
+            w.current
                 .iter()
-                .any(|field| workplace_personal_field_is_present(*field, state))
-                .then(|| format!("workplace_revisions:{}:{}", w.id, state.version))
+                .chain(&w.scheduled)
+                .filter(|state| {
+                    WORKPLACE_PERSONAL_FIELDS
+                        .iter()
+                        .any(|field| workplace_personal_field_is_present(*field, state))
+                })
+                .map(|state| format!("workplace_revisions:{}:{}", w.id, state.version))
         })
         .collect();
     subjects.sort_unstable();
@@ -122,4 +127,84 @@ pub(crate) async fn refused(
     }
     .await;
     result.err().unwrap_or(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use console_entity_application::{ReadStamp, RegularWorkers, WorkplaceState, WorkplaceView};
+    use console_entity_domain::codes::OperatingStatus;
+    use console_entity_domain::workplace::WithholdingTarget;
+    use uuid::Uuid;
+
+    fn state(version: i32, representative: Option<&str>) -> WorkplaceState {
+        WorkplaceState {
+            version,
+            effective_from: time::macros::date!(2026 - 01 - 01),
+            before_first_record: false,
+            name: "Head office".into(),
+            address: None,
+            same_address_as_registration: true,
+            mail_address: None,
+            opened_on: None,
+            representative_name: representative.map(Into::into),
+            main_product: None,
+            phone: None,
+            fax: None,
+            mobile: None,
+            email: None,
+            is_construction_site: false,
+            is_abstract: false,
+            not_registered_reason: None,
+            status: OperatingStatus::Continuing,
+            status_since: None,
+            status_until: None,
+            withholding_mode: None,
+            bulk_filed_on: None,
+            independent_lsa_unit: None,
+            independent_lsa_evidence: None,
+            change_mode: "DIRECT".into(),
+        }
+    }
+
+    #[test]
+    fn a_scheduled_revisions_personal_fields_are_logged_as_read() {
+        let id = Uuid::from_u128(7);
+        let workplace = WorkplaceView {
+            placement_opens_on: None,
+            read: ReadStamp {
+                as_of: "2026-01-01".into(),
+                known_at: None,
+                read_only: false,
+            },
+            id,
+            legal_entity_id: Uuid::from_u128(1),
+            registration_id: None,
+            sub_serial: None,
+            not_registered_reason: None,
+            is_abstract: false,
+            registration_todo: false,
+            filing_registration_id: None,
+            default_branch_id: None,
+            kind_code: None,
+            code: None,
+            head: None,
+            heads: Vec::new(),
+            is_primary: true,
+            is_head_office: true,
+            needs_confirmation: false,
+            can_manage: false,
+            closed_on: None,
+            current: Some(state(1, None)),
+            scheduled: vec![state(2, Some("Hong Gildong")), state(3, None)],
+            insurance: Vec::new(),
+            withholding: WithholdingTarget::SelfUnit { basis: "test" },
+            headcount: 0,
+            org_unit_id: None,
+            regular_workers: RegularWorkers::hold(0),
+        };
+        assert_eq!(
+            super::workplace_subjects(&[workplace]),
+            [format!("workplace_revisions:{id}:2")]
+        );
+    }
 }
