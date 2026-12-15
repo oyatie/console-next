@@ -35,6 +35,7 @@ mod identities_form;
 mod identities_record;
 pub mod memory;
 pub mod phones;
+pub mod plan_run;
 pub mod review;
 mod review_place;
 pub mod settle_setup;

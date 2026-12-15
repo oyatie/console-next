@@ -2,18 +2,13 @@
 //! insert, update with a field diff, unchanged, excluded with a reason, or
 //! what is still unresolved — and stores the plan, its digest and the
 //! operator's decisions on the run. Nothing is written to `employees`.
-use crate::clock::today_kst;
 use crate::digest::sha256_hex;
 use crate::directory::access_log::import_dry_run_event;
 use crate::directory::create::require_assignable_org_unit;
-use crate::employee_number::facts::numbering;
-use crate::import::apply::active_org_units_by_name;
 use crate::import::apply_drive::refuse_while_running;
 use crate::import::apply_job::require_row_limit;
 use crate::import::identities;
-use crate::import::plan_facts::{
-    former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
-};
+pub use crate::import::plan_run::{RunPlan, plan_run};
 use crate::import::review::{check_import2_decisions, remembered_for_run, review_of};
 use crate::import::store::{import_run_for_update, load_candidate_import_rows};
 use crate::import::types::{
@@ -23,13 +18,9 @@ use crate::import::types::{
 use crate::lifecycle::title_reason::coded;
 use crate::{HrError, HrService};
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
-use console_entity_adapter_postgres::name_evidence::entities_on_file;
-use console_hr_domain::import::plan::{Decisions, GROUP_ANSWERS, ImportRow, PlanFacts, PlannedRow};
+use console_hr_domain::import::plan::{Decisions, GROUP_ANSWERS, ImportRow, PlannedRow};
 use console_hr_domain::import::plan_group::group_key_ok;
-use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::review::ReviewQueue;
-use console_hr_domain::import::rrn_value::RrnVault;
-use console_hr_domain::import::setup_org::{EntityOnFile, SetupOrg, setup_plan};
 use console_hr_domain::import::summary::{
     auto_mapped, employment_type_empty_rows, not_offered, phone_unstored_rows, unplaced,
 };
@@ -43,93 +34,7 @@ use serde_json::json;
 use sqlx::Postgres;
 use std::collections::BTreeMap;
 use uuid::Uuid;
-/// A run's candidate rows planned against the live roster.
-pub struct RunPlan {
-    pub stored: Vec<StoredEmployeeImportRow>,
-    pub rows: Vec<ImportRow>,
-    pub plan: Vec<PlannedRow>,
-    /// The operator's decisions with, during setup, the legal entity each row was bound to.
-    pub answers: Decisions,
-    /// During setup, the legal entities, workplaces and departments the apply creates.
-    pub setup: SetupOrg,
-}
 
-/// The plan of a run's candidate rows with `decisions`, against the live roster; during
-/// setup, against the organisation the file adds to it.
-pub async fn plan_run(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    org_uuid: Uuid,
-    run_id: Uuid,
-    decisions: &Decisions,
-    vault: Option<&dyn RrnVault>,
-) -> Result<RunPlan, HrError> {
-    let mut stored = load_candidate_import_rows(tx, org_uuid, run_id).await?;
-    crate::import::cells_repair::apply_cell_repairs_to_stored(&mut stored, &decisions.cells);
-    let hashes = identities::run_hash_candidates(tx, org_uuid, run_id, vault).await?;
-    let phones = crate::import::phones::run_keys(tx, org_uuid, run_id).await?;
-    let mut rows: Vec<_> = stored
-        .iter()
-        .map(|row| import_row(row, (&hashes, &phones)))
-        .collect();
-    let people = people_for_rows(tx, org_uuid, &mut rows).await?;
-    let units = units_named(active_org_units_by_name(tx).await?, &rows);
-    let unit_paths = crate::import::unit_paths::unit_paths_named(tx, &rows).await?;
-    let bindable: Vec<Uuid> = (units.values().chain(unit_paths.values()).flatten())
-        .chain(decisions.unit_map.values().flatten())
-        .copied()
-        .collect();
-    let (unit_workplaces, workplaces) = placement_facts(tx, org_uuid, bindable.into_iter()).await?;
-    let numbering = numbering(tx, org_uuid).await?;
-    let company_workplaces =
-        crate::import::company::company_places(tx, org_uuid, decisions).await?;
-    let facts = PlanFacts {
-        company_workplaces: &company_workplaces,
-        people: &people,
-        units: &units,
-        unit_paths: &unit_paths,
-        unit_workplaces: &unit_workplaces,
-        workplaces: &workplaces,
-        today: today_kst(),
-        former_load_open: former_load_open(tx, org_uuid).await?,
-        numbering: &numbering,
-        setup: in_setup(tx, org_uuid).await?,
-    };
-    if !facts.setup {
-        let plan = plan_rows(&rows, &facts, decisions);
-        let answers = decisions.clone();
-        let setup = SetupOrg::default();
-        return Ok(RunPlan {
-            stored,
-            rows,
-            plan,
-            answers,
-            setup,
-        });
-    }
-    let entities: Vec<EntityOnFile> = (entities_on_file(tx).await)
-        .map_err(|e| HrError::internal(e.to_string()))?
-        .into_iter()
-        .map(|e| EntityOnFile {
-            id: e.id,
-            name: e.name,
-            registration_numbers: e.registration_numbers,
-            closed: e.closed,
-            workplaces: e.workplaces,
-        })
-        .collect();
-    let file = (
-        &entities[..],
-        console_entity_domain::names::name_key as fn(&str) -> String,
-    );
-    let (plan, answers, setup) = setup_plan(&rows, &facts, decisions, file, run_id);
-    Ok(RunPlan {
-        stored,
-        rows,
-        plan,
-        answers,
-        setup,
-    })
-}
 /// sha-256 of the planned rows as the dry run returned them.
 pub fn plan_digest(rows: &[PlannedRow]) -> Result<String, HrError> {
     let bytes = serde_json::to_vec(rows)
