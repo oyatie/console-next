@@ -9,11 +9,12 @@ mod reference_logs;
 #[path = "../../crates/hr/adapter-postgres/tests/emp_create/fixture.rs"]
 mod registration;
 
+#[path = "support/inbox_filing_hydration.rs"]
+mod hydration;
 #[path = "support/inbox_read_scale.rs"]
 mod scale;
-use scale::{
-    assert_count_cohorts, assert_source_isolation, explain_filing_hydration, explain_register, seed,
-};
+use hydration::explain_filing_hydration;
+use scale::{assert_count_cohorts, assert_source_isolation, explain_register, seed};
 
 use serde_json::Value;
 use sqlx::PgPool;
