@@ -190,7 +190,7 @@ pub(crate) async fn tenant_people_writer(
 /// legacy holder role or a grant naming the tenant.
 fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
     principal.is_tenant_ops
-        || (principal.branch_scope.is_all()
+        || (principal.session_branches().is_all()
             && (principal
                 .roles
                 .iter()
