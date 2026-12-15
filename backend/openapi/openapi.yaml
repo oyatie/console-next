@@ -14155,6 +14155,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/employment-assignments/assign-entity:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - entity
       operationId: assignEntity
@@ -42150,6 +42151,7 @@ components:
       required: [site, role, cover_date, from_minutes, to_minutes, covered_employee_id, reason_kind, worker_employee_id]
       properties: { site: { type: string }, branch_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }, role: { type: string }, cover_date: { type: string, format: date }, from_minutes: { type: integer, minimum: 0, maximum: 1439 }, to_minutes: { type: integer, minimum: 1, maximum: 1440 }, covered_employee_id: { $ref: '#/components/schemas/Uuid' }, reason_kind: { type: string }, reason_detail: { type: string, nullable: true }, worker_employee_id: { $ref: '#/components/schemas/Uuid' }, exception_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] } }
     AssignEntityRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required:
@@ -42163,6 +42165,7 @@ components:
           format: uuid
           description: Left out, the legal entity's primary workplace.
     AssignEntityResult:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - placed
@@ -49883,6 +49886,7 @@ components:
           type: boolean
           default: false
           description: When true, applies valid insert and update rows while leaving out unresolved row-level items.
+            Before go-live (setup) the apply does so without it, and is refused only when every row would be left out.
     EmployeeImportColumn:
       type: object
       required:
@@ -50273,6 +50277,21 @@ components:
           minimum: 0
           description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
             card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'
+        setup_creates:
+          type: object
+          description: During setup, how many legal entities (drafts), workplaces and departments the file names that the
+            apply creates before its people. Their people count as placed. Absent when nothing is created.
+          required: [legal_entities, workplaces, departments]
+          properties:
+            legal_entities:
+              type: integer
+              minimum: 0
+            workplaces:
+              type: integer
+              minimum: 0
+            departments:
+              type: integer
+              minimum: 0
     EmployeeImportForm:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -50868,6 +50887,12 @@ components:
             company_unconfirmed (one answer for the file) or
             file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they
             are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id.
+            company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live
+            (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a
+            file whose every row would be held is asked first, as after go-live), and a person whose employment
+            type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and
+            leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded
+            from the day of the dry run, as other, until filled in.
         blocking:
           type: boolean
         sheet:

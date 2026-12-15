@@ -97,6 +97,7 @@ async fn regression_labels_dates_and_phones_land_on_the_profile(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_unmapped_employment_type_blocks_apply_until_answered(pool: PgPool) {
     let i = importer(pool).await;
+    i.operating().await;
     let run = staged(&i, &[&["E-1", "김무기", "2024-03-04", "무기계약", "", ""]]).await;
     let plan = i.dry_run(run, decisions()).await;
     let item = &plan.review.items[0];

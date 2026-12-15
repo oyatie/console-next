@@ -168,6 +168,9 @@ pub async fn review_of(
     console_hr_domain::import::company_review::append_company_review(
         &mut queue, rows, plans, decisions, &cell,
     );
+    // During setup an opening date is backfill: one note per workplace, not one per person.
+    let setting_up = crate::import::plan_facts::in_setup(tx, org).await?;
+    let mut noted = std::collections::HashSet::new();
     for plan in plans {
         let Some(person) = &plan.new_person else {
             continue;
@@ -175,10 +178,18 @@ pub async fn review_of(
         let Some(workplace) = person.workplace_id else {
             continue;
         };
-        let opened: Option<time::Date> = sqlx::query_scalar("SELECT entity_workplace_opens_on($1)")
-            .bind(workplace)
-            .fetch_one(tx.as_mut())
-            .await?;
+        if setting_up && noted.contains(&workplace) {
+            continue;
+        }
+        // A workplace whose opening date nobody has confirmed yet (a draft) has none to note.
+        let opened: Option<time::Date> = sqlx::query_scalar(
+            "SELECT entity_workplace_opens_on(w.id) FROM workplaces w \
+             WHERE w.id = $1 AND NOT w.needs_confirmation",
+        )
+        .bind(workplace)
+        .fetch_optional(tx.as_mut())
+        .await?
+        .flatten();
         // An undated person is placed from the day of the apply, as the settle does.
         let hire = person
             .hire_date
@@ -187,6 +198,7 @@ pub async fn review_of(
             .transpose()?
             .unwrap_or_else(crate::clock::today_kst);
         if let Some(opened) = opened.filter(|opened| hire < *opened) {
+            noted.insert(workplace);
             queue
                 .items
                 .push(console_hr_domain::import::review::ReviewItem {
@@ -232,6 +244,19 @@ pub async fn review_of(
     let mut workplaces = BTreeMap::<String, Vec<Uuid>>::new();
     for (name, id) in open_workplaces(tx.as_mut(), org).await.map_err(coded)? {
         workplaces.entry(name).or_default().push(id);
+    }
+    // Before go-live a row nobody settled is held and the rest apply: it keeps nothing closed,
+    // unless nothing would apply, which is asked about as after go-live.
+    let applies = plans
+        .iter()
+        .any(|p| matches!(p.outcome, "insert" | "update"));
+    if applies && crate::import::plan_facts::in_setup(tx, org).await? {
+        for item in queue.items.iter_mut().filter(|item| item.row.is_some()) {
+            item.blocking = false;
+        }
+        for group in &mut queue.groups {
+            group.blocking = false;
+        }
     }
     super::review_place::place_review(
         &mut queue,

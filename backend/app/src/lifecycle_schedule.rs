@@ -123,6 +123,7 @@ pub fn spawn(
                     // claim is SKIP LOCKED, so replicas never drive one twice).
                     match console_hr_adapter_postgres::HrService::new(pool.clone())
                         .with_rrn_vault(rrn_vault.clone())
+                        .with_org_units(crate::entity_wiring::org_unit_port())
                         .resume_stale_applies()
                         .await
                     {
@@ -130,7 +131,9 @@ pub fn spawn(
                         Ok(resumed) => tracing::info!(resumed, "stale import apply jobs resumed"),
                         Err(error) => tracing::warn!(%error, "stale import apply resume failed"),
                     }
-                    match console_hr_adapter_postgres::HrService::new(pool.clone()).resume_import_rollbacks().await {
+                    let rollbacks = console_hr_adapter_postgres::HrService::new(pool.clone())
+                        .with_org_units(crate::entity_wiring::org_unit_port());
+                    match rollbacks.resume_import_rollbacks().await {
                         Ok(0) => {},
                         Ok(resumed) => tracing::info!(resumed, "import rollback jobs resumed"),
                         Err(error) => tracing::warn!(code=error.code, "import rollback resume failed"),

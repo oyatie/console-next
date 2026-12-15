@@ -307,5 +307,9 @@ pub fn backstop(
 mod tests;
 
 #[cfg(test)]
+#[path = "preview_entity_tests.rs"]
+mod entity_tests;
+
+#[cfg(test)]
 #[path = "registration_tests.rs"]
 mod registration_tests;

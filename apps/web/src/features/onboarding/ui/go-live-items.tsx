@@ -80,7 +80,7 @@ export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed
                   code={current.code}
                   title={itemText(current)}
                   owner={owner}
-                  actions={current.code === "entity_unknown_people" ? <AssignEntity count={current.count ?? 0} />
+                  actions={current.code === "entity_unknown_people" ? <><AssignEntity count={current.count ?? 0} /><FixLink code={current.remedy} /></>
                     : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
                 >
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
@@ -104,7 +104,9 @@ export function Warnings({ items, changed = [] }: { items: GoLiveItem[]; changed
       <SectionHead level={2} id="warnings">{t("setup.golive.warnings")}</SectionHead>
       <div className={s.blockerList}>
         {items.map((x) => (
-          <Banner key={x.code} tone="warn" title={<>{changed.includes(x.code) && <Chip tone="warn">{t("setup.golive.changed")}</Chip>}{itemText(x)}</>} actions={<Fixes x={x} />} />
+          <div key={x.code} className={s.reminder}>
+            <Banner tone="warn" title={<>{changed.includes(x.code) && <Chip tone="warn">{t("setup.golive.changed")}</Chip>}{itemText(x)}</>} actions={<Fixes x={x} />} />
+          </div>
         ))}
       </div>
     </section>

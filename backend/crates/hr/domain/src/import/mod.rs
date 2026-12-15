@@ -18,6 +18,7 @@ mod plan_employer;
 pub mod plan_people;
 mod plan_place;
 pub mod plan_rows;
+pub mod setup_org;
 pub mod workbook;
 
 // --- lane: IMPORT-2 ---
