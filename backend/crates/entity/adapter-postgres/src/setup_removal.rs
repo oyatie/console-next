@@ -73,6 +73,7 @@ pub async fn removal_units_in_tx(
 /// 422 on `move_to_workplace_id` (`move_target_invalid`) when `to` is inside the removed place,
 /// 409 `removal_needs_group_transfer` when `to` belongs to another legal entity than a placement,
 /// 409 `removal_placement_unmapped` when a placement names no legal entity yet,
+/// 409 `removal_people_changed` when a placement there belongs to someone not in `people`,
 /// `workplace_not_open` / `workplace_not_open_on_date` from the open-workplace check, or
 /// database faults.
 pub async fn repoint_placements_in_tx(
@@ -80,6 +81,7 @@ pub async fn repoint_placements_in_tx(
     actor: &Actor,
     place: RemovedPlace,
     to: Uuid,
+    people: &[Uuid],
 ) -> Result<Vec<Uuid>, PgEntityError> {
     let Some((column, id)) = place.column() else {
         return Ok(Vec::new());
@@ -103,8 +105,17 @@ pub async fn repoint_placements_in_tx(
     .bind(org)
     .fetch_all(tx.as_mut())
     .await?;
-    // An employment belongs to its legal entity, and the employment heads keep it: moving people
-    // to another entity is a group transfer, which no correction can stand in for.
+    // Only the people the caller locked and counted move: someone placed here since was neither.
+    if rows
+        .iter()
+        .any(|(_, employee, ..)| !people.contains(employee))
+    {
+        return Err(Refusal::conflict(
+            "removal_people_changed",
+            "the people there changed since the dialog read them; read again",
+        )
+        .into());
+    }
     // A migrated placement may name a workplace and no legal entity yet: nothing says which.
     if rows.iter().any(|(.., from_entity)| from_entity.is_none()) {
         return Err(Refusal::conflict(
@@ -113,6 +124,8 @@ pub async fn repoint_placements_in_tx(
         )
         .into());
     }
+    // An employment belongs to its legal entity, and the employment heads keep it: moving people
+    // to another entity is a group transfer, which no correction can stand in for.
     if rows
         .iter()
         .any(|(.., from_entity)| *from_entity != Some(entity))

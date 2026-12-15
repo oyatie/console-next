@@ -214,7 +214,8 @@ impl HrService {
                 match (body.move_to_workplace_id, body.cancel_registrations) {
                     _ if unit || touched.is_empty() => {}
                     (Some(to), false) => {
-                        let moved = repoint_placements_in_tx(tx, &who, place, to)
+                        let locked: Vec<Uuid> = touched.iter().map(|p| p.id).collect();
+                        let moved = repoint_placements_in_tx(tx, &who, place, to, &locked)
                             .await
                             .map_err(entity_error)?;
                         done.moved = count(moved.len());

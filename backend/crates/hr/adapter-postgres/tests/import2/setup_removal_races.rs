@@ -218,3 +218,28 @@ async fn the_apply_driver_takes_the_recording_lock_before_it_writes(pool: PgPool
     let (driven, ()) = tokio::join!(with_driver_slot(driving), release);
     assert_eq!(driven.unwrap().inserted, 1);
 }
+
+/// Someone placed at the workplace after the removal counted its people was neither locked nor
+/// counted: the re-point refuses rather than move them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_re_point_moves_only_the_people_the_removal_counted(pool: PgPool) {
+    use console_entity_adapter_postgres::PgEntityError;
+    use console_entity_adapter_postgres::setup_removal::{RemovedPlace, repoint_placements_in_tx};
+    let i = importer(pool).await;
+    let (w, _) = staffed(&i).await;
+    let elsewhere = crate::setup_removal_holds::sibling(&i, w, "Synthetic Annex").await;
+    let counted: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM employees WHERE org_id = $1 AND name <> 'Blair Hart'")
+            .bind(i.org())
+            .fetch_all(&i.owner)
+            .await
+            .unwrap();
+    let actor = crate::entity_fixture::cmd(&crate::file_place::actor(&i));
+    let mut tx = i.owner.begin().await.unwrap();
+    let place = RemovedPlace::Workplace(w);
+    let moved = repoint_placements_in_tx(&mut tx, &actor, place, elsewhere, &counted).await;
+    match moved {
+        Err(PgEntityError::Refused(r)) => assert_eq!(r.code, "removal_people_changed"),
+        other => panic!("moved someone the removal did not count: {other:?}"),
+    }
+}
