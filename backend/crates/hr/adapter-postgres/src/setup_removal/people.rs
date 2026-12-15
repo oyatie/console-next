@@ -51,6 +51,9 @@ pub(super) struct Touched {
     pub earlier: bool,
 }
 
+/// A touched person as the query reads them: id, exit date, placed, earlier.
+type Row = (Uuid, Option<Date>, bool, bool);
+
 /// The people the removal touches, in id order; `lock` takes them `FOR UPDATE` (the write).
 ///
 /// The lock is its own statement, as the void's person lock is: a statement that waits on a row
@@ -69,7 +72,7 @@ pub(super) async fn touched(
         RemovedPlace::Workplace(id) => (Some(id), false),
         RemovedPlace::Entity(id) => (Some(id), true),
     };
-    let locked: Option<Vec<(Uuid, Option<Date>, bool, bool)>> = if lock {
+    let locked: Option<Vec<Row>> = if lock {
         let rows = sqlx::query_as(concat!(touched_sql!(), " FOR UPDATE OF e"))
             .bind(org)
             .bind(units)
@@ -81,7 +84,7 @@ pub(super) async fn touched(
     } else {
         None
     };
-    let rows: Vec<(Uuid, Option<Date>, bool, bool)> = sqlx::query_as(touched_sql!())
+    let rows: Vec<Row> = sqlx::query_as(touched_sql!())
         .bind(org)
         .bind(units)
         .bind(placed_at)
