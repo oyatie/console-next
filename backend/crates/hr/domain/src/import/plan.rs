@@ -263,4 +263,7 @@ pub struct PlanFacts<'a> {
     pub former_load_open: bool,
     /// IMPORT-2: the numbering rules and the numbers in use.
     pub numbering: &'a Numbering,
+    /// The tenant has not gone live: a value the file leaves out or nobody mapped is flagged
+    /// for backfill and the person comes in, where after go-live it is asked first.
+    pub setup: bool,
 }

@@ -57,7 +57,7 @@ pub(crate) async fn create_setup_org(
         return Ok((rows, Vec::new()));
     }
     // Once live, the organisation changes through its own screens, never as an import's side effect.
-    if !crate::import::dry_run::setting_up(tx, *org.as_uuid()).await? {
+    if !crate::import::plan_facts::in_setup(tx, *org.as_uuid()).await? {
         return Err(HrError::from_kernel(
             console_kernel_core::KernelError::conflict(
                 "the organisation is created from a file only while the tenant sets up",
@@ -163,7 +163,7 @@ pub(crate) async fn remove_setup_org(
     let Some(created) = created.filter(|c| !c.is_null()) else {
         return Ok(Vec::new());
     };
-    if !crate::import::dry_run::setting_up(tx, *org.as_uuid()).await? {
+    if !crate::import::plan_facts::in_setup(tx, *org.as_uuid()).await? {
         return Ok(Vec::new());
     }
     let port = port.ok_or_else(|| HrError::internal("the import has no org-tree writer"))?;

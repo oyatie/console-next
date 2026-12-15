@@ -12,7 +12,7 @@ use crate::import::apply_drive::refuse_while_running;
 use crate::import::apply_job::require_row_limit;
 use crate::import::identities;
 use crate::import::plan_facts::{
-    former_load_open, import_row, people_for_rows, placement_facts, units_named,
+    former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
 };
 use crate::import::review::{check_import2_decisions, remembered_for_run, review_of};
 use crate::import::store::{import_run_for_update, load_candidate_import_rows};
@@ -92,8 +92,9 @@ pub async fn plan_run(
         today: today_kst(),
         former_load_open: former_load_open(tx, org_uuid).await?,
         numbering: &numbering,
+        setup: in_setup(tx, org_uuid).await?,
     };
-    if !setting_up(tx, org_uuid).await? {
+    if !facts.setup {
         let plan = plan_rows(&rows, &facts, decisions);
         let answers = decisions.clone();
         let setup = SetupOrg::default();
@@ -128,19 +129,6 @@ pub async fn plan_run(
         answers,
         setup,
     })
-}
-
-/// Whether the tenant is still setting up (before go-live).
-pub(crate) async fn setting_up(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    org: Uuid,
-) -> Result<bool, HrError> {
-    let phase: Option<String> =
-        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1")
-            .bind(org)
-            .fetch_optional(tx.as_mut())
-            .await?;
-    Ok(phase.as_deref() == Some("SETUP"))
 }
 /// sha-256 of the planned rows as the dry run returned them.
 pub fn plan_digest(rows: &[PlannedRow]) -> Result<String, HrError> {

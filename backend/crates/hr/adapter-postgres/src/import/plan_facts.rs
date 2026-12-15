@@ -247,6 +247,19 @@ pub async fn former_load_open(
     .await?)
 }
 
+/// The tenant has not gone live yet.
+pub async fn in_setup(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+) -> Result<bool, HrError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = $1 AND phase = 'SETUP')",
+    )
+    .bind(org_uuid)
+    .fetch_one(tx.as_mut())
+    .await?)
+}
+
 /// Unit name → ids, narrowed to the names the rows use (the unit map's own
 /// names come from the operator and are checked one by one).
 pub fn units_named(

@@ -35,22 +35,54 @@ pub(super) fn status_of(
         .ok_or(UNMAPPED)
 }
 
+/// What the person comes in without, flagged for backfill: a value the file left out or nobody
+/// mapped. `on_leave` is a leave recorded before go-live, the only time one comes in incomplete.
+pub(super) fn backfill(
+    row: &ImportRow,
+    no_hire_date: bool,
+    on_leave: bool,
+    type_unmapped: bool,
+) -> Vec<&'static str> {
+    [
+        (no_hire_date, "missing_hire_date"),
+        (
+            on_leave && row.leave_start_date.is_none(),
+            "leave_start_missing",
+        ),
+        (
+            on_leave && row.leave_type.as_deref().is_none_or(str::is_empty),
+            "leave_type_missing",
+        ),
+        (type_unmapped, "employment_type_unmapped"),
+    ]
+    .into_iter()
+    .filter_map(|(missing, flag)| missing.then_some(flag))
+    .collect()
+}
+
 fn leave(
     row: &ImportRow,
     hire: Option<time::Date>,
+    facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> Result<SetupLeave, Refusal> {
-    let raw = row
-        .leave_start_date
-        .as_deref()
-        .ok_or(("leave_start_required", "leave_start_date"))?;
-    let start = match parse_import_date_checked(raw) {
-        Ok(start) if hire.is_none_or(|h| start >= h) => start,
-        Err(DateParseError::TwoDigitYear) => return Err(("two_digit_year", "leave_start_date")),
-        _ => return Err(("invalid_date", "leave_start_date")),
+    // Before go-live a leave the file gives no start or type for is recorded from today as
+    // "other", both flagged for backfill (the planner flags them), instead of being asked first.
+    let start = match row.leave_start_date.as_deref() {
+        None if facts.setup => hire.map_or(facts.today, |h| h.max(facts.today)),
+        None => return Err(("leave_start_required", "leave_start_date")),
+        Some(raw) => match parse_import_date_checked(raw) {
+            Ok(start) if hire.is_none_or(|h| start >= h) => start,
+            Err(DateParseError::TwoDigitYear) => {
+                return Err(("two_digit_year", "leave_start_date"));
+            }
+            _ => return Err(("invalid_date", "leave_start_date")),
+        },
     };
     let text = row.leave_type.as_deref().unwrap_or("");
-    let leave_type = leave_type_code(text)
+    let leave_type = (text.is_empty() && facts.setup)
+        .then_some("OTHER")
+        .or_else(|| leave_type_code(text))
         .or_else(|| {
             decisions
                 .leave_type_map
@@ -128,7 +160,7 @@ pub(super) fn new_status(
         return Err(("former_load_closed", "exit_date"));
     }
     let setup_leave = match status {
-        "ON_LEAVE" => Some(leave(row, hire, decisions)?),
+        "ON_LEAVE" => Some(leave(row, hire, facts, decisions)?),
         _ => None,
     };
     Ok((status, setup_leave))

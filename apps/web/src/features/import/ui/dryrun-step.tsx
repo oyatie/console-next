@@ -221,7 +221,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
 
   if (consoleShell) {
     const summary = (
-      <Card titleId="import-dry" title={t("import.dry.title")} meta={`${t("import.stat.review")} ${fmtNumber(dry.review.count)}`} flush look="flush">
+      <Card titleId="import-dry" title={t("import.dry.title")} meta={`${t("import.stat.review")} ${fmtNumber(counts.warn + counts.blocker)}`} flush look="flush">
         <StatRow
           label={t("import.triage.label")}
           items={[

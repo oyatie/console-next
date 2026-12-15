@@ -53,6 +53,7 @@ impl Console {
             today: date!(2026 - 10 - 05),
             former_load_open: true,
             numbering: &numbering,
+            setup: true,
         };
         let (plan, answers, setup) = setup_plan(
             rows,
