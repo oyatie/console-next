@@ -305,5 +305,9 @@ mod confirmation_tests;
 mod place_tests;
 
 #[cfg(test)]
+#[path = "workbook_candidate_tests.rs"]
+mod candidate_tests;
+
+#[cfg(test)]
 #[path = "workbook_year_tests.rs"]
 mod year_tests;
