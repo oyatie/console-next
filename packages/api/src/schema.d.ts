@@ -23074,6 +23074,12 @@ export interface components {
             unplaced: components["schemas"]["EmployeeImportUnplaced"];
             /** @description W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel card). A new person's phone is kept, on the employment profile or, with no employment type, as their phone fact. */
             phone_unstored_rows: number;
+            /** @description During setup, how many legal entities (drafts), workplaces and departments the file names that the apply creates before its people. Their people count as placed. Absent when nothing is created. */
+            setup_creates?: {
+                legal_entities: number;
+                workplaces: number;
+                departments: number;
+            };
         };
         /** @description The standardized employee import form in the requester's language (Accept-Language), from one server description that the workbook download writes, the web spreadsheet draws and the importer reads back. */
         EmployeeImportForm: {
