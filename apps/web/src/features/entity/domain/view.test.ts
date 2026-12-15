@@ -109,8 +109,8 @@ describe("the current state as the input a dated revision sends", () => {
   });
 
   test("a record the import drafted is sent as far as it is known: no kind, no representation mode", () => {
-    const drafted = entityInput(entity({ biz_kind: null, crn: null, current: { name: "가나", representatives: [] } }));
-    expect(drafted).toMatchObject({ name: "가나", representatives: [], crn: null });
+    const drafted = entityInput(entity({ biz_kind: null, crn: null, current: { name: "Synthetic Co", representatives: [] } }));
+    expect(drafted).toMatchObject({ name: "Synthetic Co", representatives: [], crn: null });
     expect(drafted?.biz_kind).toBeUndefined();
     expect(drafted?.representation_mode).toBeUndefined();
   });
