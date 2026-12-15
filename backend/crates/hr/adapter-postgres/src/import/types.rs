@@ -208,7 +208,8 @@ pub struct EmployeeImportDryRunSummary {
     pub auto_mapped: Vec<AutoMapped>,
     /// W02: new people who come in with no employment type (the apply button names it).
     pub employment_type_empty_rows: usize,
-    /// W03: new people who come in unplaced, by reason (the apply button names it).
+    /// W03: new people who come in unplaced, by reason (the apply button names it): with no
+    /// workplace, or with a department text that bound no department.
     pub unplaced: Unplaced,
     /// W12: rows whose mobile phone is not stored: a person on file, whose
     /// phone is changed on the personnel card (a new person's phone is kept).

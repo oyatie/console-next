@@ -83,7 +83,8 @@ pub fn phone_unstored_rows(rows: &[ImportRow], plans: &[PlannedRow]) -> usize {
         .count()
 }
 
-/// New people who come in unplaced, by reason.
+/// New people who come in unplaced, by reason: with no workplace, or with a department
+/// text that bound no department, as the unplaced list shows them.
 #[must_use]
 pub fn unplaced(plans: &[PlannedRow]) -> Unplaced {
     let mut out = Unplaced::default();
@@ -91,7 +92,6 @@ pub fn unplaced(plans: &[PlannedRow]) -> Unplaced {
         .iter()
         .filter(|p| p.outcome == "insert")
         .filter_map(|p| p.new_person.as_ref())
-        .filter(|person| person.workplace_id.is_none())
         .filter_map(|person| person.unplaced_reason)
     {
         out.rows += 1;

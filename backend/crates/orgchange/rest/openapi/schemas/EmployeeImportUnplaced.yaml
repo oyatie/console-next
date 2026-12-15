@@ -1,6 +1,7 @@
 type: object
 description: 'W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced,
-  workplace_unknown, no_place).'
+  workplace_unknown, no_place): everyone the unplaced list shows, with no workplace or with a department text that
+  bound no department, even at a workplace.'
 required: [rows, by_reason]
 properties:
   rows:

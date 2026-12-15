@@ -120,18 +120,51 @@ fn regression_a_phone_not_stored_is_counted_never_silent() {
     assert_eq!(phone_unstored_rows(&rows, &plan), 1);
 }
 
+/// The count names everyone the unplaced list shows: a person at a workplace whose
+/// department text bound no department is unplaced too.
 #[test]
-fn a_missing_department_does_not_count_a_workplace_placement_as_unplaced() {
+fn a_department_left_unbound_counts_as_unplaced_even_at_a_workplace() {
     let world = World::new(vec![]);
     let mut plans = world.plan(
         &[row("placed", Some("PLACE-1"), "배치직원")],
         &Decisions::default(),
     );
-    // N-1 plans retain the department-review reason beside the actual workplace.
     let person = plans[0].new_person.as_mut().unwrap();
     person.org_unit_id = None;
     person.workplace_id = Some(Uuid::new_v4());
     person.unplaced_reason = Some("unit_left_unplaced");
-    assert_eq!(unplaced(&plans).rows, 0);
-    assert!(unplaced(&plans).by_reason.is_empty());
+    assert_eq!(unplaced(&plans).rows, 1);
+    assert_eq!(unplaced(&plans).by_reason["unit_left_unplaced"], 1);
+}
+
+/// regression: once the file's legal entity was confirmed the person was placed at its
+/// workplace and dropped out of the count, while the department still bound none.
+#[test]
+fn regression_confirming_the_employer_keeps_an_unbound_department_unplaced() {
+    let mut world = World::new(vec![]);
+    let head = Uuid::new_v4();
+    world.workplaces.insert("Head Office".into(), vec![head]);
+    let file = crate::import::plan::ImportRow {
+        company: "Synthetic Co".into(),
+        workplace: Some("Head Office".into()),
+        org_unit: Some("Unknown Team".into()),
+        ..row("a", Some("E-1"), "Avery Stone")
+    };
+    let key = crate::import::company_review::company_key(&file);
+    world.company_workplaces.insert(key.clone(), vec![head]);
+    let mut confirmed = Decisions::default();
+    confirmed.company_map.insert(key, Some(Uuid::new_v4()));
+    let before = world.plan(std::slice::from_ref(&file), &Decisions::default());
+    let after = world.plan(&[file], &confirmed);
+    assert_eq!(
+        after[0].new_person.as_ref().unwrap().workplace_id,
+        Some(head)
+    );
+    for plans in [before, after] {
+        let counted = unplaced(&plans);
+        assert_eq!(
+            (counted.rows, counted.by_reason.get("unit_unknown")),
+            (1, Some(&1))
+        );
+    }
 }
