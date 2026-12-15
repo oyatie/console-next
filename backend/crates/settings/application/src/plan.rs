@@ -106,8 +106,9 @@ where
         .validate_reason(&cmd.reason_code, cmd.reason_note.as_deref())
         .await?;
     let facts = store.facts().await?;
-    // Setup applies now: a date after go-live would land with no step-up or wait.
-    let effective_from = if facts.setup {
+    // Setup applies now: a date after go-live would land with no step-up or wait. Once a payroll
+    // is paid the loosening delay holds even in setup, so the date it names stays.
+    let effective_from = if facts.setup && facts.onboarding {
         facts.now
     } else {
         cmd.effective_from.unwrap_or(facts.now)
