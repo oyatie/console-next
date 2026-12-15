@@ -98,7 +98,9 @@ impl OrgUnitSetupWritePort for CanonicalOrgUnitSetupPort {
         org: OrgId,
     ) -> console_entity_adapter_postgres::RoutedFuture<'tx> {
         Box::pin(async move {
-            console_settings_adapter_postgres::approval_routes_in_tx(
+            // The department write already holds the phase under its own lock (`read_phase`), and the
+            // end-options read must not lock it.
+            console_settings_adapter_postgres::approval_routes_for_read_in_tx(
                 tx.as_mut(),
                 org,
                 console_settings_domain::SettingKey::ApprovalPolicyOrgStructure,

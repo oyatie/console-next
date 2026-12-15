@@ -27,12 +27,45 @@ pub async fn approval_routes_in_tx(
     org: OrgId,
     key: SettingKey,
 ) -> Result<bool, KernelError> {
-    let phase: Option<String> =
-        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
-            .bind(org.as_uuid())
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(db_error)?;
+    routes(
+        conn,
+        org,
+        key,
+        "SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE",
+    )
+    .await
+}
+
+/// [`approval_routes_in_tx`] for a read, such as a list or a preview: the phase without a row
+/// lock, since a lock would give every read a transaction id and a commit flush.
+///
+/// # Errors
+/// As [`load_rows_in_tx`].
+pub async fn approval_routes_for_read_in_tx(
+    conn: &mut PgConnection,
+    org: OrgId,
+    key: SettingKey,
+) -> Result<bool, KernelError> {
+    routes(
+        conn,
+        org,
+        key,
+        "SELECT phase FROM tenant_phase WHERE org_id = $1",
+    )
+    .await
+}
+
+async fn routes(
+    conn: &mut PgConnection,
+    org: OrgId,
+    key: SettingKey,
+    phase_sql: &'static str,
+) -> Result<bool, KernelError> {
+    let phase: Option<String> = sqlx::query_scalar(phase_sql)
+        .bind(org.as_uuid())
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(db_error)?;
     if phase.as_deref() == Some("SETUP") {
         return Ok(false);
     }

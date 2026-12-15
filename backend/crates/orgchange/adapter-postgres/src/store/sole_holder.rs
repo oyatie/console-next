@@ -46,8 +46,13 @@ pub(super) async fn sole_holder_facts_in_tx(
         identities_bound: viewer.decision.identities_bound,
         requires_exception: viewer.decision.actor_is_drafter
             || viewer.decision.actor_decided_prior_step,
-        routed: approval_routes_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyOrgStructure)
-            .await?,
+        // A request already in approval was routed by the policy as configured, setup or not.
+        routed: approval_route_configured_in_tx(
+            tx.as_mut(),
+            org,
+            SettingKey::ApprovalPolicyOrgStructure,
+        )
+        .await?,
         sole_holder_allowed: sole_holder_allowed_in_tx(tx, org).await?,
         pending: step.is_some(),
         other_holder: false,

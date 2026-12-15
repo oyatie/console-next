@@ -33,8 +33,8 @@ pub use attestations::{
 };
 pub use read::{
     EffectiveSetting, EffectiveSettings, LegalBasis, OverrideRecord, ResolvedSettings,
-    ScheduledValue, approval_route_configured_in_tx, approval_routes_in_tx,
-    deadline_due_soon_days_in_tx, load_rows_in_tx, resolve_in_tx,
+    ScheduledValue, approval_route_configured_in_tx, approval_routes_for_read_in_tx,
+    approval_routes_in_tx, deadline_due_soon_days_in_tx, load_rows_in_tx, resolve_in_tx,
 };
 pub use reason_codes::{CatalogEntry, validate_reason_in_tx};
 pub use reason_stats::{CodeCount, SourceStats};
@@ -135,7 +135,11 @@ impl PgSettingsStore {
                     .execute(tx.as_mut())
                     .await
                     .map_err(DbError::Sqlx)?;
-                let mut port = tx::PgSettingsTx { tx, org: actor.org };
+                let mut port = tx::PgSettingsTx {
+                    tx,
+                    org: actor.org,
+                    write: true,
+                };
                 change_setting(&mut port, authorize, actor, cmd, audit)
                     .await
                     .map_err(PgSettingsError::from)
@@ -155,7 +159,11 @@ impl PgSettingsStore {
     {
         with_org_conn(&self.pool, actor.org, move |tx| {
             Box::pin(async move {
-                let mut port = tx::PgSettingsTx { tx, org: actor.org };
+                let mut port = tx::PgSettingsTx {
+                    tx,
+                    org: actor.org,
+                    write: false,
+                };
                 plan_setting(&mut port, authorize, actor, cmd, true)
                     .await
                     .map(|(plan, _)| plan)

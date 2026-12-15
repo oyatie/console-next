@@ -13,7 +13,9 @@ use console_identity_adapter_postgres::second_person::{
 use console_kernel_core::KernelError;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
-use console_settings_adapter_postgres::{ResolvedSettings, approval_routes_in_tx, resolve_in_tx};
+use console_settings_adapter_postgres::{
+    ResolvedSettings, approval_route_configured_in_tx, resolve_in_tx,
+};
 use console_settings_domain::{SettingKey, SettingValue};
 use time::OffsetDateTime;
 
@@ -76,8 +78,10 @@ pub(crate) async fn second_person_context(
                 },
             )
             .await?;
+            // The route as configured: this read commits before the write, so the write decides
+            // setup itself under its own phase lock (`in_setup`) and never trusts a stale phase.
             let routed = match policy {
-                Some(key) => approval_routes_in_tx(tx.as_mut(), org, key).await?,
+                Some(key) => approval_route_configured_in_tx(tx.as_mut(), org, key).await?,
                 None => true,
             };
             Ok(SecondPersonContext {
