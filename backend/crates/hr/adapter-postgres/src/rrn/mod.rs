@@ -177,3 +177,31 @@ impl HrService {
         })
     }
 }
+
+/// A correction that names no identity type keeps the person's own while it still pairs with the new
+/// number: the 7th digit alone reads a domestic residence holder as a foreigner.
+pub(crate) async fn kept_id_type(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    rrn: &console_hr_domain::import::rrn_value::Rrn,
+) -> Result<Option<console_hr_domain::profile::enums::IdType>, HrError> {
+    use console_hr_domain::profile::{enums::IdType, identity::validate_id_pair};
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT id_type FROM employees WHERE org_id = $1 AND id = $2")
+            .bind(org)
+            .bind(employee)
+            .fetch_optional(tx.as_mut())
+            .await?
+            .flatten();
+    Ok(stored.and_then(|t| IdType::parse(&t).ok()).filter(|t| {
+        *t != IdType::NotIssued
+            && validate_id_pair(
+                Some(*t),
+                Some(rrn.seventh_digit()),
+                rrn.passes_mod11(),
+                None,
+            )
+            .is_ok()
+    }))
+}

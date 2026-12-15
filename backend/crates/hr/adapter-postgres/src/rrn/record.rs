@@ -174,6 +174,7 @@ impl HrService {
                             )
                         })?,
                     ),
+                    _ if request.correct => super::kept_id_type(tx, *org.as_uuid(), employee, &rrn).await?,
                     _ => None,
                 };
                 if explicit_id_type == Some(IdType::NotIssued) {

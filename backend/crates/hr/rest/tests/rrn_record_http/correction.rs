@@ -129,15 +129,26 @@ async fn a_voided_persons_replaced_number_goes_with_their_personal_data(pool: Pg
     put(app(&f, true), id, first).await;
     let fixed = send(&pool, &mut f, id, THIRD, json!({"correct": true})).await;
     assert_eq!(put(app(&f, true), id, fixed).await.0, StatusCode::CREATED);
-    sqlx::query(
-        "UPDATE employees SET employment_status='VOIDED', voided_at=now(), voided_by=$2, \
-                void_reason_code='SETUP_ENTRY', void_mode='SETUP', pii_destroyed_at=now() WHERE id=$1",
-    )
-    .bind(id)
-    .bind(f.principal.user_id.as_uuid())
-    .execute(&pool)
+    // The setup delete, as the runtime role, destroys the person's personal data with the void.
+    let at: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT updated_at FROM employees WHERE id=$1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let delete = serde_json::from_value(json!({
+        "expected_updated_at": at.format(&time::format_description::well_known::Rfc3339).unwrap()
+    }))
+    .unwrap();
+    f.hr.setup_delete_employee(f.principal.clone(), id, delete)
         .await
         .unwrap();
+    let sealed: i64 = sqlx::query_scalar("SELECT count(*) FROM employee_rrn WHERE employee_id=$1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sealed, 0);
     let left: i64 =
         sqlx::query_scalar("SELECT count(*) FROM employee_rrn_history WHERE employee_id=$1")
             .bind(id)
@@ -145,4 +156,28 @@ async fn a_voided_persons_replaced_number_goes_with_their_personal_data(pool: Pg
             .await
             .unwrap();
     assert_eq!(left, 0);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_correction_keeps_a_domestic_residence_holders_identity_type(pool: PgPool) {
+    let mut f = fixture(&pool).await;
+    setup(&pool, &f).await;
+    let id = f.ids[0];
+    let first = send(
+        &pool,
+        &mut f,
+        id,
+        "9001016000017",
+        json!({"id_type": "DOMESTIC_RESIDENCE"}),
+    )
+    .await;
+    assert_eq!(put(app(&f, true), id, first).await.0, StatusCode::CREATED);
+    let fixed = send(&pool, &mut f, id, "8503155123450", json!({"correct": true})).await;
+    assert_eq!(put(app(&f, true), id, fixed).await.0, StatusCode::CREATED);
+    let kept: String = sqlx::query_scalar("SELECT id_type FROM employees WHERE id=$1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, "DOMESTIC_RESIDENCE");
 }
