@@ -62,12 +62,19 @@ pub(super) async fn preview_employee_import(
             })?,
         None => None,
     };
-    let context = SheetContext {
-        filename: &upload.filename,
-        org: *principal.org_id.as_uuid(),
-        vault: scoped_vault.as_deref().or(state.rrn_vault.as_deref()),
-    };
-    let parsed = parse_workbook(&context, &sheets, &memory, &mapping)?;
+    let (filename, org) = (upload.filename.clone(), *principal.org_id.as_uuid());
+    let vault = scoped_vault.or_else(|| state.rrn_vault.clone());
+    // The parse reads and seals every cell: on a blocking thread, as the read is.
+    let parsed = tokio::task::spawn_blocking(move || {
+        let context = SheetContext {
+            filename: &filename,
+            org,
+            vault: vault.as_deref(),
+        };
+        parse_workbook(&context, &sheets, &memory, &mapping)
+    })
+    .await
+    .map_err(|_| HrError::internal("workbook parser stopped"))??;
     Ok(Json(
         state
             .hr
