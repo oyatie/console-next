@@ -37,8 +37,12 @@ test("two administrators change one 법인 and one 사업장: the later save is 
   await setupCompany(a, "동시변경", "본사");
   const entityPage = new URL(a.url()).pathname;
   // B's checks judge the 법인 page from its arrival on: Home reflowing while A set the company up is not their subject.
+  // B gets there as a person does, through the menu and the 법인 list: the menu drawn anew with what A set up is the click's.
   await b.evaluate(clearShifts);
-  await go(b, entityPage);
+  await b.getByRole("navigation", { name: "주 메뉴", exact: true }).getByRole("link", { name: "조직", exact: true }).click();
+  await b.getByRole("navigation", { name: "조직 구조 보기", exact: true }).getByRole("link", { name: "법인·사업장", exact: true }).click();
+  await b.getByRole("grid", { name: "법인 목록" }).getByRole("row", { name: /동시변경/ }).click();
+  await expect.poll(() => new URL(b.url()).pathname).toBe(entityPage);
   await expect(b.getByRole("heading", { name: /동시변경/, level: 1 })).toBeVisible();
 
   for (const [scope, field, mine, theirs] of [["entity", "대표전화", "02-111-0001", "02-222-0002"], ["workplace", "전화", "031-111-0001", "031-222-0002"]] as const) {
