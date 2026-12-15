@@ -192,6 +192,15 @@ const LIST_SEPARATORS: [char; 9] = [
     ',', '\u{ff0c}', '\u{3001}', '\u{b7}', '/', ';', '\u{ff1b}', '\n', '\r',
 ];
 
+/// Whether `word` (a name's last word, or what follows its comma) is a corporate form.
+pub fn is_corporate_form(word: &str) -> bool {
+    let word = word.trim().trim_matches('.').to_ascii_lowercase();
+    matches!(
+        word.as_str(),
+        "inc" | "corp" | "corporation" | "ltd" | "limited" | "llc" | "co.ltd"
+    )
+}
+
 /// How a row names its legal entity: by number when it gives one, else by name.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Named {
@@ -217,8 +226,9 @@ impl Entities<'_> {
     /// Whether only the operator can say what a company value is: several names in one cell
     /// (a merged cell's spill), or the name of one of the file's people.
     fn undecidable(&self, name: &str) -> bool {
+        // "Example Co., Ltd." is one name: a corporate form after a comma is not a second one.
         let items = (name.split(LIST_SEPARATORS))
-            .filter(|item| !item.trim().is_empty())
+            .filter(|item| !item.trim().is_empty() && !is_corporate_form(item))
             .count();
         items > 1 || self.people.contains(&(self.key)(name))
     }

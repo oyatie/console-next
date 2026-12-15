@@ -47,13 +47,9 @@ fn is_formal(name: &str) -> bool {
     if name_key(name) != width_key(name) {
         return true;
     }
-    let last = (name.split(|c: char| c.is_whitespace() || c == ','))
+    (name.split(|c: char| c.is_whitespace() || c == ','))
         .rfind(|word| !word.trim_matches('.').is_empty())
-        .map(|word| word.trim_matches('.').to_ascii_lowercase());
-    matches!(
-        last.as_deref(),
-        Some("inc" | "corp" | "corporation" | "ltd" | "limited" | "llc" | "co.ltd")
-    )
+        .is_some_and(console_hr_domain::import::setup_org::is_corporate_form)
 }
 
 #[cfg(test)]
