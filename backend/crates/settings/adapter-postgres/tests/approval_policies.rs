@@ -252,3 +252,40 @@ async fn approval_policy_versions_and_delegation_safety(pool: PgPool) {
         .unwrap();
     assert_eq!(outcome, "removed");
 }
+
+/// What the org-structure policy says now (`routes`) and once live (`configured`).
+async fn org_structure_routes(
+    store: &console_settings_adapter_postgres::PgSettingsStore,
+    org: OrgId,
+) -> (bool, bool) {
+    use console_settings_adapter_postgres::{
+        PgSettingsError, approval_route_configured_in_tx, approval_routes_in_tx,
+    };
+    let key = console_settings_domain::SettingKey::ApprovalPolicyOrgStructure;
+    console_platform_db::with_org_conn::<_, _, PgSettingsError>(store.pool(), org, move |tx| {
+        Box::pin(async move {
+            Ok((
+                approval_routes_in_tx(tx.as_mut(), org, key).await?,
+                approval_route_configured_in_tx(tx.as_mut(), org, key).await?,
+            ))
+        })
+    })
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn nothing_routes_in_setup_and_the_configured_route_holds_from_go_live(pool: PgPool) {
+    let (actor, store) = settings_support::tenant(&pool).await;
+    // rls-arming: ok owner-only fixture; the reads below run as the runtime role.
+    sqlx::query("INSERT INTO tenant_setting_overrides (org_id, key, value, set_by, reason_code) VALUES ($1, 'approval.policy.org_structure', '\"route\"', $2, 'TEST')")
+        .bind(actor.org.as_uuid())
+        .bind(actor.user.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Setup (owner): no policy is a blocker before go-live; the go-live preview still reads the route.
+    assert_eq!(org_structure_routes(&store, actor.org).await, (false, true));
+    settings_support::go_live(&pool, actor).await;
+    assert_eq!(org_structure_routes(&store, actor.org).await, (true, true));
+}
