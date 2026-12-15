@@ -49,7 +49,7 @@ pub(super) fn unit_in_place(
 /// The departments named `name` a row may mean: those of its confirmed legal entity (any
 /// without one; one placed under no workplace only when the entity has none of that name),
 /// and of them those in workplace `at` when it has any (only those, with `only_at`).
-/// `facts.units` holds departments and teams only, so a name never means a workplace.
+/// `facts.units` holds no workplace's own unit, so a name never means a workplace.
 fn namesakes(
     row: &ImportRow,
     name: &str,
