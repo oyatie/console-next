@@ -264,6 +264,8 @@ export const enAttendanceRecords = {
   "attendanceRecords.refusal.entry_month_closed": "Values in a closed month are not saved · to change them, request a period unlock",
   "attendanceRecords.refusal.not_on_roster": "Not in attendance on this day (before hire, after exit, another workplace)",
   "attendanceRecords.refusal.own_row": "You cannot save your own row · another HR worker records it",
+  "attendanceRecords.refusal.day_twice": "This person's day is in the save twice · keep one value",
+  "attendanceRecords.refusal.approval_changed": "What this save approves changed after it was shown · check the new figure and save again",
   "attendanceRecords.refusal.entry_conflict": "Another HR worker saved first · nothing else was saved and your input is still here",
   "attendanceRecords.refusal.cells_refused": "Some cells cannot be saved, so nothing was saved · fix the marked cells",
   "attendanceRecords.refusal.batch_too_large": "Up to 10,000 cells per save · save in parts",

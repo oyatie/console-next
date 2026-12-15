@@ -151,6 +151,8 @@ export const conflictsOf = (e: unknown): Conflict[] =>
 /** The refused cells of a 422 cells_refused (error.details.refused), or none. */
 export const refusedOf = (e: unknown): CellPreview[] =>
   e instanceof ApiError && e.code === "cells_refused" ? ((e.details.refused as CellPreview[] | undefined) ?? []) : [];
+/** A 409 approval_changed: the save would approve other typed overtime than its preview showed, so ask the preview again. */
+export const approvalChanged = (e: unknown) => e instanceof ApiError && e.code === "approval_changed";
 
 // --- M5 Phase 5 lifecycle & set-based import ---
 export type ClosePreflight = S["AttendanceClosePreflight"];

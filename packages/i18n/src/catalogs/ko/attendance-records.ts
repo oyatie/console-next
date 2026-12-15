@@ -267,6 +267,8 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.refusal.entry_month_closed": "마감된 달의 값은 저장하지 않습니다 · 변경하려면 기간 잠금 해제를 요청합니다",
   "attendanceRecords.refusal.not_on_roster": "이 날 근태 대상이 아닌 사람입니다 (입사 전 · 퇴직 후 · 다른 사업장)",
   "attendanceRecords.refusal.own_row": "본인 줄은 저장할 수 없습니다 · 다른 담당자가 기록합니다",
+  "attendanceRecords.refusal.day_twice": "같은 사람의 같은 날이 저장에 두 번 있습니다 · 하나만 남기십시오",
+  "attendanceRecords.refusal.approval_changed": "표시된 뒤 이 저장으로 승인되는 시간이 바뀌었습니다 · 새 값을 확인하고 다시 저장하십시오",
   "attendanceRecords.refusal.entry_conflict": "다른 담당자가 먼저 저장했습니다 · 나머지 칸은 저장되지 않았고, 입력한 값은 그대로 남아 있습니다",
   "attendanceRecords.refusal.cells_refused": "저장하지 않는 칸이 있어 아무것도 저장하지 않았습니다 · 표시된 칸을 수정하십시오",
   "attendanceRecords.refusal.batch_too_large": "한 번에 10,000칸까지 저장합니다 · 나누어 저장하십시오",
