@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Setup mode (owner): until go-live, permissions and policy are no blocker. A fresh tenant's
-//! founder and a second admin invited during setup (a role grant that takes effect in setup, no
-//! legacy role) do the setup with no step-up, refusal, routing or delay, although an org-change
-//! approval route is already configured. After go-live the same acts step up, ask their reason and
-//! evidence, and route, as before.
+//! founder and a second admin invited and accepted during setup (a role grant that takes effect in
+//! setup, no legacy role) do the setup with no step-up, refusal, routing or delay, although an
+//! org-change approval route is already configured. After go-live the same acts step up, wait out
+//! the notice period, ask their reason and evidence, and route, as before.
 
 use console_kernel_core::{OrgId, UserId};
 use console_platform_test_support::soft_passkey::SoftKey;
@@ -14,47 +14,64 @@ use uuid::Uuid;
 
 #[path = "support/http.rs"]
 mod support;
-use support::{Ctx, add_user, address, ctx, employee_body, structure, tenant, today_kst};
+use support::{Ctx, address, ctx, employee_body, structure, tenant, today_kst};
 
 #[path = "support/refusals.rs"]
+#[allow(dead_code)]
 mod refusals;
 use refusals::{code, field_codes};
 
-const ADMIN: &[&str] = &["SUPER_ADMIN"];
+#[path = "platform_second_operator_api/helpers.rs"]
+mod enrol;
 
-/// An access role over org (edit and approve), basic HR and appointments, granted tenant-wide to
-/// take effect in setup: what an invitation accepted during setup leaves behind.
-async fn second_admin(pool: &PgPool, org: Uuid, founder: Uuid) -> UserId {
-    let admin = add_user(pool, org, &[]).await;
-    let role = Uuid::new_v4();
-    sqlx::query(
-        "WITH r AS (INSERT INTO access_roles (org_id, id, name_ko, status, version, created_by) \
-           VALUES ($1, $2, 'Setup admin', 'ACTIVE', 1, $3) RETURNING org_id, id), \
-         v AS (INSERT INTO access_role_versions (org_id, role_id, version, name_ko, status, change_mode, created_by) \
-           SELECT org_id, id, 1, 'Setup admin', 'ACTIVE', 'SETUP', $3 FROM r RETURNING org_id, role_id) \
-         INSERT INTO access_role_lines (org_id, role_id, version, domain, levels) \
-           SELECT v.org_id, v.role_id, 1, l.domain, l.levels FROM v, (VALUES \
-             ('org', ARRAY['edit', 'approve']), ('hr_basic', ARRAY['edit']), ('appointment', ARRAY['edit'])) AS l (domain, levels)",
-    )
-    .bind(org)
-    .bind(role)
-    .bind(founder)
-    .execute(pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, effective_in_setup, \
-           change_mode, reason_code, granted_by) \
-         VALUES ($1, $2, $3, 'TENANT', now() - interval '1 minute', true, 'SETUP', 'INVITE', $4)",
-    )
-    .bind(org)
-    .bind(*admin.as_uuid())
-    .bind(role)
-    .bind(founder)
-    .execute(pool)
-    .await
-    .unwrap();
-    admin
+const ADMIN: &[&str] = &["SUPER_ADMIN"];
+const IDLE_TIMEOUT: &str = "/api/v1/settings/auth.idle_timeout_minutes";
+
+/// A second admin invited during setup through the access screen's calls: an access role over org
+/// (edit and approve), basic HR and appointments, granted tenant-wide to take effect in setup, and
+/// the invitation accepted (one-time code, consent, passkey). The founder's invite keeps its step-up.
+async fn invite_second_admin(owner: &Ctx, founder_key: &mut SoftKey, pool: &PgPool) -> Ctx {
+    let (status, role) = owner
+        .call(
+            "POST",
+            "/api/v1/access/roles",
+            Some(json!({ "name_ko": "Setup admin", "lines": [
+                { "domain": "org", "levels": ["edit", "approve"] },
+                { "domain": "hr_basic", "levels": ["edit"] },
+                { "domain": "appointment", "levels": ["edit"] },
+            ]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{role}");
+    let step_up = founder_key.step_up(pool).await;
+    let (status, invited) = owner
+        .call(
+            "POST",
+            "/api/v1/access/invites",
+            Some(json!({
+                "display_name": "Setup Admin", "sign_in_id": "setup_admin",
+                "reason_code": "PROMOTION_OR_REASSIGNMENT",
+                "grants": [{
+                    "role_id": role["id"],
+                    "scope": { "kind": "TENANT", "node_id": null, "include_descendants": true },
+                    "effective_in_setup": true
+                }],
+                "step_up": step_up
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{invited}");
+    let session =
+        enrol::complete_otp_passkey_enrolment(&owner.service, invited["otp"].as_str().unwrap())
+            .await;
+    let user: Uuid = invited["user"]["id"].as_str().unwrap().parse().unwrap();
+    Ctx {
+        service: owner.service.clone(),
+        token: session.access_token,
+        org: owner.org,
+        user: UserId::from_uuid(user),
+        key: std::cell::Cell::new(Uuid::nil()),
+    }
 }
 
 /// A rename of `dept` proposed and submitted: its status at submit.
@@ -111,8 +128,12 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
     .execute(&pool)
     .await
     .unwrap();
-    let second = second_admin(&pool, org, *founder.as_uuid()).await;
-    let admin = ctx(&pool, org, second, &[], None).await;
+    let admin = invite_second_admin(&owner, &mut passkey, &pool).await;
+
+    // The founder loosens a setting: it applies at once, with no step-up and no notice period.
+    let loosen = json!({ "value": 60, "reason_code": "POLICY_REVIEW" });
+    let (status, loosened) = owner.call("POST", IDLE_TIMEOUT, Some(loosen.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{loosened}");
 
     // The invited admin builds the org: a department, an org change applied at submit (no route).
     let (status, unit) = admin
@@ -170,6 +191,41 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
     assert_eq!(status, StatusCode::OK, "{fixed}");
     assert_eq!(fixed["change_mode"], "SETUP", "{fixed}");
 
+    // A second workplace renamed as entered (no date, no reason asked), then deleted with no reason.
+    let (status, annex) = admin
+        .call("POST", &format!("/api/v1/legal-entities/{entity}/workplaces"), Some(json!({
+            "name": "Annex", "registration_id": registration, "same_address_as_registration": true,
+            "opened_on": "2020-03-02", "insurance": { "shortcut": "ALL_ESTABLISHED_NUMBERS_LATER" },
+        })))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{annex}");
+    let current = &annex["record"]["current"];
+    let annex = annex["record"]["id"].as_str().unwrap().to_owned();
+    let (status, renamed) = admin
+        .call("PUT", &format!("/api/v1/workplaces/{annex}"), Some(json!({
+            "expected_version": current["version"], "effective_from": current["effective_from"],
+            "reason_code": "ENTRY_CORRECTION", "name": "Annex Two", "registration_id": registration,
+            "same_address_as_registration": true, "opened_on": "2020-03-02", "status": "CONTINUING",
+        })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(
+        (
+            &renamed["record"]["current"]["name"],
+            &renamed["record"]["current"]["effective_from"]
+        ),
+        (&json!("Annex Two"), &current["effective_from"]),
+        "{renamed}"
+    );
+    let (status, voided) = admin
+        .call(
+            "POST",
+            &format!("/api/v1/workplaces/{annex}/void"),
+            Some(json!({})),
+        )
+        .await;
+    assert!(status.is_success(), "{status} {voided}");
+
     // People: hired, placed, and a high-risk field corrected with no step-up and no review.
     let mut hire = employee_body("S-001", &branch, &dept);
     hire["hire_date"] = json!("2026-01-02");
@@ -214,6 +270,33 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
     assert_eq!(status, StatusCode::OK, "{done}");
 
     // After go-live the same acts behave as before: routed, stepped up, reason and evidence asked.
+    let (status, too_soon) = owner
+        .call(
+            "POST",
+            IDLE_TIMEOUT,
+            Some(json!({ "value": 90, "reason_code": "POLICY_REVIEW" })),
+        )
+        .await;
+    assert_eq!(
+        (status, code(&too_soon)),
+        (StatusCode::CONFLICT, "setting_loosening_too_soon"),
+        "{too_soon}"
+    );
+    let (status, refused) = owner
+        .call(
+            "POST",
+            IDLE_TIMEOUT,
+            Some(json!({
+                "value": 90, "reason_code": "POLICY_REVIEW",
+                "effective_from": too_soon["error"]["earliest_effective_from"],
+            })),
+        )
+        .await;
+    assert_eq!(
+        (status, code(&refused)),
+        (StatusCode::FORBIDDEN, "step_up_required"),
+        "{refused}"
+    );
     let routed = rename(&admin, &dept, "Sales Two").await;
     assert_ne!(routed["status"], "APPLIED", "{routed}");
     let (_, refused) = correct_hire_date(&admin, &employee, "2025-11-03").await;
