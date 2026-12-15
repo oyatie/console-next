@@ -5,8 +5,8 @@ import type { components } from "@console/api";
 import { expectAxe, fits } from "../a11y";
 import { openGradeFix } from "../helpers/grade-fix";
 import { routeReady } from "../flows";
-import { statement } from "../sheet";
-import { AT, id } from "./fixtures";
+import { reasonBox, statement } from "../sheet";
+import { AT, checklist, id } from "./fixtures";
 import { moveDetail } from "./lifecycle-sheets";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
@@ -45,6 +45,8 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await page.clock.setFixedTime(new Date(AT));
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
     const fixture = await mockScreen(page, lifecycleSheetScreens[0], "populated");
+    // The tenant operates: with no promotion reason code listed, the change asks the written reason the server records.
+    await mockRoute(page, "get", "/api/v1/onboarding/checklist", { status: 200, json: { ...checklist, phase: "OPERATING" } });
     let applied = false;
     const event: components["schemas"]["EmployeeLifecycleEvent"] = {
       id: id(4050), employee_id: id(4000), event_type: "PROMOTE", state: "APPLIED", to_status: "ACTIVE",
@@ -53,7 +55,9 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     };
     await mockRoute(page, "get", "/api/v1/job-titles", { status: 200, json: { items: [{ id: id(4051), kind: "GRADE", label: "G3", grade_rank: 3, active: true }], can_manage: false } });
     await mockRoute(page, "get", "/api/v1/employees/{id}", () => ({ status: 200, json: { ...moveDetail, classification: { ...moveDetail.classification, grade_id: applied ? id(4051) : null } } }));
-    await mockRoute(page, "post", "/api/v1/employees/{id}/lifecycle-events", () => {
+    let sent: unknown;
+    await mockRoute(page, "post", "/api/v1/employees/{id}/lifecycle-events", request => {
+      sent = request.postDataJSON();
       applied = true;
       return { status: 200, json: event };
     });
@@ -80,6 +84,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     expect.soft(await geometry()).toEqual(before);
     await statement(sheet.getByRole("radio", { name: "G3", exact: true })).click();
     await statement(sheet.getByRole("radio", { name: /^오늘/ })).click();
+    await reasonBox(sheet).fill("직급 승진");
     await page.screenshot({ path: test.info().outputPath("sheet.png") });
     await fits(page, `personnel-sheet/${width}/${theme}`);
     await expectAxe(page, "grade change Sheet", { include: "[role=dialog]" });
@@ -94,6 +99,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(await shifts.jsonValue(), "the background record must not change width when a modal opens or closes").toEqual([]);
     expect(applied).toBe(true);
+    expect(sent, "the written reason is the comment the server records").toMatchObject({ comment: "직급 승진" });
     expect(fixture.unexpected).toEqual([]);
   });
 }
