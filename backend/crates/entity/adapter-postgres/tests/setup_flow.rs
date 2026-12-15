@@ -288,3 +288,61 @@ async fn tenants_never_see_each_others_entities(owner: PgPool) {
     let (code_, _, _) = code(store_b.get_entity(&actor_b, a, false).await.unwrap_err());
     assert_eq!(code_, "legal_entity_not_found");
 }
+
+/// What the setup form sends for a rename (no date, no reason asked): the record's own date and
+/// `ENTRY_CORRECTION`. It is accepted on a record that already has a revision, and each new name
+/// holds at once on the same date.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_rename_as_entered_keeps_the_record_date_and_takes_the_new_name(owner: PgPool) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    let entity = store
+        .create_entity(&cmd(&actor), corporation(ENTITY_NAME, "000211-0006241"))
+        .await
+        .unwrap()
+        .record
+        .id;
+    let reg = store
+        .create_registration(&cmd(&actor), entity, certificate("000-81-00009"))
+        .await
+        .unwrap()
+        .record
+        .id;
+    let created = store
+        .create_workplace(
+            &cmd(&actor),
+            entity,
+            workplace_from(reg, "First Site"),
+            port(),
+        )
+        .await
+        .unwrap()
+        .record;
+    let first = created.current.unwrap();
+    let mut version = first.version;
+    for name in ["Second Site", "Third Site"] {
+        let mut input = workplace_from(reg, name).input;
+        input.status = Some("CONTINUING".into());
+        let saved = store
+            .revise_workplace(
+                &cmd(&actor),
+                created.id,
+                console_entity_application::WorkplaceRevision {
+                    expected_version: Some(version),
+                    effective_from: Some(first.effective_from.to_string()),
+                    reason_code: Some("ENTRY_CORRECTION".into()),
+                    input,
+                },
+                port(),
+            )
+            .await
+            .unwrap()
+            .record
+            .current
+            .unwrap();
+        assert_eq!(
+            (saved.name.as_str(), saved.effective_from, saved.version),
+            (name, first.effective_from, version + 1)
+        );
+        version = saved.version;
+    }
+}
