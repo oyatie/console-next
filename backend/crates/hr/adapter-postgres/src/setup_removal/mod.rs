@@ -191,11 +191,7 @@ impl HrService {
                 let (ids, names): (Vec<Uuid>, Vec<String>) = units.into_iter().unzip();
                 let touched = people::touched(tx, org, place, &ids, true).await?;
                 if count(touched.len()) != body.people {
-                    return Err(refused(
-                        StatusCode::CONFLICT,
-                        "removal_people_changed",
-                        "the people there changed since the dialog read them; read again",
-                    ));
+                    return Err(changed());
                 }
                 if people::scheduled_in(tx, org, &ids).await? > 0 {
                     return Err(refused(
@@ -255,6 +251,15 @@ impl HrService {
         })
         .await
     }
+}
+
+/// The people there changed since the dialog read them.
+fn changed() -> HrError {
+    refused(
+        StatusCode::CONFLICT,
+        "removal_people_changed",
+        "the people there changed since the dialog read them; read again",
+    )
 }
 
 /// Ends the emptied place: the department's undoable setup batch, or the workplace's or legal

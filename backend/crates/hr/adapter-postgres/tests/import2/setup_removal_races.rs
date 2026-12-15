@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! A setup removal against writes that commit while it waits for its people. Synthetic data.
+
+use console_entity_adapter_postgres::employment_moves::{MoveTarget, MoveWrite, move_in_tx};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::harness::{Importer, importer};
+use crate::setup_removal::staffed;
+use crate::setup_removal_holds::{avery, cancel, sibling, standing, workplace};
+
+/// Commits `gate` once some other session waits on a row lock in this database.
+pub(crate) async fn release_when_waited(i: &Importer, gate: sqlx::Transaction<'_, sqlx::Postgres>) {
+    for _ in 0..200 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity \
+              WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(&i.owner)
+        .await
+        .unwrap();
+        if waiting > 0 {
+            return gate.commit().await.unwrap();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("nothing waited on the gate's lock");
+}
+
+/// A transfer out of W commits while the cancel of W waits for the person's row: the cancel sees
+/// it and refuses, and the person stays at V.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_transfer_committed_while_a_cancel_waits_is_seen(pool: PgPool) {
+    let i = importer(pool).await;
+    let (w, team) = staffed(&i).await;
+    let v = sibling(&i, w, "Synthetic Annex").await;
+    let person = avery(&i, team).await;
+    let entity: Uuid = sqlx::query_scalar("SELECT legal_entity_id FROM workplaces WHERE id = $1")
+        .bind(v)
+        .fetch_one(&i.owner)
+        .await
+        .unwrap();
+    // As the lifecycle writer does: the person's row first, then the move, in one transaction.
+    let mut gate = i.owner.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM employees WHERE id = $1 FOR UPDATE")
+        .bind(person)
+        .execute(gate.as_mut())
+        .await
+        .unwrap();
+    let write = MoveWrite {
+        org_id: i.org(),
+        employee_id: person,
+        actor_id: *i.f.principal.user_id.as_uuid(),
+        command_id: Uuid::new_v4(),
+    };
+    let to = MoveTarget {
+        legal_entity_id: entity,
+        workplace_id: v,
+        group_transfer_id: None,
+    };
+    let on = time::OffsetDateTime::now_utc().date() - time::Duration::days(3);
+    move_in_tx(gate.as_mut(), write, to, on).await.unwrap();
+    let cancelling =
+        i.f.hr
+            .setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3));
+    let (cancelled, ()) = tokio::join!(cancelling, release_when_waited(&i, gate));
+    assert_eq!(
+        cancelled.unwrap_err().code,
+        "removal_person_placed_elsewhere"
+    );
+    assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(v)));
+}

@@ -52,6 +52,11 @@ pub(super) struct Touched {
 }
 
 /// The people the removal touches, in id order; `lock` takes them `FOR UPDATE` (the write).
+///
+/// The lock is its own statement, as the void's person lock is: a statement that waits on a row
+/// keeps its pre-wait snapshot for everything but that row, so a transfer committed during the
+/// wait would still read as placed here. The classifying read runs after, with a fresh snapshot,
+/// and must name exactly the people locked.
 pub(super) async fn touched(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -64,18 +69,30 @@ pub(super) async fn touched(
         RemovedPlace::Workplace(id) => (Some(id), false),
         RemovedPlace::Entity(id) => (Some(id), true),
     };
-    let query = if lock {
-        sqlx::query_as(concat!(touched_sql!(), " FOR UPDATE OF e"))
+    let locked: Option<Vec<(Uuid, Option<Date>, bool, bool)>> = if lock {
+        let rows = sqlx::query_as(concat!(touched_sql!(), " FOR UPDATE OF e"))
+            .bind(org)
+            .bind(units)
+            .bind(placed_at)
+            .bind(whole_entity)
+            .fetch_all(tx.as_mut())
+            .await?;
+        Some(rows)
     } else {
-        sqlx::query_as(touched_sql!())
+        None
     };
-    let rows: Vec<(Uuid, Option<Date>, bool, bool)> = query
+    let rows: Vec<(Uuid, Option<Date>, bool, bool)> = sqlx::query_as(touched_sql!())
         .bind(org)
         .bind(units)
         .bind(placed_at)
         .bind(whole_entity)
         .fetch_all(tx.as_mut())
         .await?;
+    if let Some(locked) = locked
+        && !locked.iter().map(|r| r.0).eq(rows.iter().map(|r| r.0))
+    {
+        return Err(super::changed());
+    }
     Ok(rows
         .into_iter()
         .map(|(id, exit_on, placed, earlier)| Touched {
