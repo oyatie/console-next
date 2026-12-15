@@ -25,6 +25,24 @@ test("zero-hour totals render as dashes", () => {
   expect(nonzero.match(/<td[^>]*>–<\/td>/g)).toHaveLength(3);
 });
 
+test("the schedule column offers assignment only for days the marks say are short of a schedule", () => {
+  const row = (id: string, cells: GridRow["cells"]): GridRow => ({
+    employee_id: id, name: `Person ${id.at(-1)}`, own: false, month_state: { state: "OPEN" }, cells,
+    totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
+  });
+  const day = { date: "2026-10-01", plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
+  // A day of a leave of absence with nothing recorded owes no schedule, so the server sends it without the missing-schedule mark.
+  const away = row("00000000-0000-0000-0000-000000000001", [{ ...day, marks: [], off_work: "LEAVE_OF_ABSENCE" }]);
+  const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
+  const view = (rows: GridRow[]) => renderToStaticMarkup(<MonthGridView rows={rows} total={rows.length} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
+  expect(view([away])).not.toContain(t("attendanceRecords.unscheduled.assign"));
+  // Nor does the sheet draw the schedule column at all when no day is short of one.
+  expect(view([away])).not.toContain(`>${t("attendanceRecords.day.plan")}<`);
+  const short = row("00000000-0000-0000-0000-000000000002", [{ ...day, marks: ["NO_SCHEDULE"] }]);
+  expect(view([away, short])).toContain(`>${t("attendanceRecords.day.plan")}<`);
+  expect(view([away, short]).split(t("attendanceRecords.unscheduled.assign"))).toHaveLength(2);
+});
+
 test("consoleOrder renders name before employee number and includes unit_name as 3rd lead column", () => {
   const row: GridRow = {
     employee_id: "00000000-0000-0000-0000-000000000001", employee_number: "10587", name: "Alice", unit_name: "Team-A", own: false, month_state: { state: "OPEN" },

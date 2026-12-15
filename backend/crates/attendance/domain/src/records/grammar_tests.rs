@@ -49,7 +49,7 @@ fn every_plan_and_typed_word_resolves_as_the_shared_draft_table_says() {
         for case in &table.cases {
             let expected = case.by_plan.get(&kind).unwrap_or(&case.expect);
             for raw in &case.raw {
-                let result = resolve_value(raw, &plan, false, 960, false);
+                let result = resolve_value(raw, &plan, false, 960, false, true);
                 assert_eq!(
                     result.map_or_else(|r| r.code(), |_| "ok"),
                     expected,
@@ -71,6 +71,8 @@ struct Case {
     overnight: bool,
     #[serde(default)]
     as_is: bool,
+    /// The reading before hours entry is released, where it differs.
+    off: Option<String>,
 }
 
 fn fixture() -> Fixture {
@@ -82,11 +84,16 @@ fn hhmm(m: u16) -> String {
 }
 
 fn show(case: &Case) -> String {
+    show_with(case, true)
+}
+
+fn show_with(case: &Case, hours: bool) -> String {
     let read = parse_with_overnight(
         &case.raw,
         case.long.unwrap_or(960),
         case.confirmed,
         case.overnight,
+        hours,
     );
     match read {
         Err(r) => format!("refused {}", r.code()),
@@ -107,6 +114,19 @@ fn show(case: &Case) -> String {
         Ok(Entry::DayOff) => "DAY_OFF".into(),
         Ok(Entry::Shift(code)) => format!("SHIFT {code}"),
         Ok(Entry::Leave(word)) => format!("LEAVE {word}"),
+        Ok(Entry::Hours(h)) => {
+            let mut out = format!("DECLARED {}", h.work.map_or_else(|| "=".to_owned(), hhmm));
+            if h.overtime > 0 {
+                out += &format!("+{}", hhmm(h.overtime));
+            }
+            if h.holiday {
+                out += " holiday";
+            }
+            if h.night > 0 {
+                out += &format!(" night {}", hhmm(h.night));
+            }
+            out
+        }
     }
 }
 
@@ -166,6 +186,9 @@ fn every_refusal_has_a_stable_code() {
         (ParseRefusal::SpansOverlap, "spans_overlap"),
         (ParseRefusal::StatusIsDerived, "status_is_derived"),
         (ParseRefusal::HoursWithoutTimes, "hours_without_times"),
+        (ParseRefusal::ClockWithoutEnd, "clock_without_end"),
+        (ParseRefusal::HoursOverDay, "hours_over_day"),
+        (ParseRefusal::NightExceedsHours, "night_exceeds_hours"),
         (ParseRefusal::ExcelFraction, "excel_fraction"),
         (ParseRefusal::CodeAmbiguous, "code_ambiguous"),
         (ParseRefusal::ActivityNotStored, "activity_not_stored"),
@@ -214,4 +237,28 @@ fn normalising_folds_full_width_dashes_spaces_and_jamo() {
     assert_eq!(normalise("\u{3000} 9 \u{2013}  18\u{feff}"), "9 - 18");
     assert_eq!(normalise("\u{1112}\u{1172}\u{1106}\u{116e}"), "휴무");
     assert_eq!(normalise("\u{110b}\u{1167}\u{11ab}"), "연");
+}
+
+#[test]
+fn before_hours_are_released_every_case_reads_as_it_did() {
+    // `off` is what the grammar answered before hours entry; the rest read the same.
+    let table = fixture();
+    let wrong: Vec<_> = table
+        .cases
+        .iter()
+        .map(|c| {
+            let want = c.off.as_deref().unwrap_or(&c.expect);
+            (c.raw.as_str(), show_with(c, false), want)
+        })
+        .filter(|(_, got, want)| got != want)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    for (raw, code) in [
+        ("9-18+2", "overtime_typed"),
+        ("0.375", "excel_fraction"),
+        ("999", "entry_unreadable"),
+    ] {
+        let read = parse_with_overnight(raw, 960, false, false, false);
+        assert_eq!(read.map_or_else(|r| r.code(), |_| "ok"), code, "{raw}");
+    }
 }

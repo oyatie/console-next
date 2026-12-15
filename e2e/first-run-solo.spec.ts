@@ -14,6 +14,7 @@ import { gradeJourney } from "./helpers/grade-fix";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "./helpers/import";
 import { expectComposer } from "./helpers/composer";
 import { throttleCPU } from "./helpers/cpu-throttle";
+import { soleHolderJourney } from "./helpers/sole-holder";
 
 // The first-run solo gate (owner rule): one administrator, an empty tenant, no helper account. From the
 // first sign-in to operating, every prerequisite is created through the product, in place, with no second
@@ -271,8 +272,12 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
 
 });
 
-// fixme: owner=@jason931225; reason=decided as the sole-holder fallback (passkey step-up, acknowledgement, a record and a self-approval finding), built with the org and approvals change; expires=2026-12-21
-test.fixme("a solo administrator decides a governed change through the sole-holder fallback", async () => {});
+// The lone administrator links their own account through the governed self-binding, then decides each step of a
+// routed org change through the sole-holder fallback: an acknowledgement, a passkey, a recorded exception and notices.
+test("a solo administrator decides a governed change through the sole-holder fallback", { tag: ["@first-run"] }, async ({ browser }) => {
+  test.setTimeout(60_000);
+  await soleHolderJourney(browser);
+});
 
 // The roster import placing each person at a 법인 and 사업장 (by their 부서, MR-7) is proven in
 // e2e/import/two-entities.spec.ts, read back on the employee record.

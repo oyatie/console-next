@@ -2,15 +2,21 @@
 //! one person's month (A7), the save preview and receipt.
 
 use console_attendance_domain::close::MonthState;
-use console_attendance_domain::records::{EntryKind, Mark, Recognition, RecognitionInterval};
+use console_attendance_domain::records::{
+    Declared, EntryKind, Mark, OffWork, Recognition, RecognitionInterval,
+};
 use console_attendance_domain::schedule::{DayKind, Window};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::schedule::ShiftRead;
 
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
+
+mod save;
+pub use save::{AdjustmentKind, CellPreview, Conflict, SaveAdjustment, SavePreview, SaveReceipt};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PlanRead {
@@ -28,6 +34,13 @@ pub struct EntryRead {
     pub batch_id: Uuid,
     pub kind: EntryKind,
     pub segments: Vec<Window>,
+    /// Hours recorded without clock times, as typed (`kind` DECLARED only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declared: Option<Declared>,
+    /// The break a save added to clock times on a day with no work schedule. The times stay as
+    /// entered; the break applies only while the day has no schedule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub break_minutes: Option<u16>,
     pub source: String,
     pub evidence_kind: String,
     pub reason: Option<String>,
@@ -93,6 +106,8 @@ pub struct PlannedVsActualRead {
     pub holiday_minutes: u32,
     pub variance_minutes: i32,
     pub source_provenance: String,
+    /// Every bucket by its key, zeros included.
+    pub buckets: BTreeMap<&'static str, u32>,
 }
 
 /// One person-day in full (board rows, the day sheet, the person card).
@@ -107,6 +122,9 @@ pub struct DayRead {
     pub marks: Vec<Mark>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planned_vs_actual: Option<PlannedVsActualRead>,
+    /// Set when the person was off work by right on the day, so no record is owed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off_work: Option<OffWork>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -134,15 +152,21 @@ pub struct BoardGroup {
     /// Workplace › department path.
     pub name: String,
     pub people: i64,
+    /// People without a mark who are not on a day off.
     pub normal: i64,
     pub no_schedule: i64,
+    /// People on a day off: a rest day or approved annual leave, with nothing recorded.
+    pub rest: i64,
     pub marks: MarkCounts,
     /// Issue rows first; clean rows only when the group is opened.
     pub rows: Vec<BoardRow>,
     pub hidden: i64,
+    /// People on a leave of absence with nothing recorded: left out of the head count and of every part.
+    pub on_leave: i64,
 }
 
-/// The day's partition (G8): every person in scope lands in exactly one.
+/// The day's partition (G8): every person in scope lands in exactly one part, except a person on a leave of
+/// absence with nothing recorded, who is not an attendance subject that day and is counted in `on_leave` alone.
 #[derive(Debug, Clone, Copy, Serialize, Default)]
 pub struct Ledger {
     pub people: i64,
@@ -156,6 +180,7 @@ pub struct Ledger {
     pub late_or_early: i64,
     pub normal: i64,
     pub pending: i64,
+    pub on_leave: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -193,12 +218,19 @@ pub struct GridCell {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub segments: Vec<Window>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub declared: Option<Declared>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub break_minutes: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub recognised: u32,
     pub unrecognised: u32,
     pub not_worked: u32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<Mark>,
+    /// Set when the person was off work by right on the day, so no record is owed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off_work: Option<OffWork>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -289,51 +321,4 @@ pub struct HistoryRow {
     #[serde(with = "iso_date")]
     pub date: Date,
     pub entry: EntryRead,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct CellPreview {
-    pub employee_id: Uuid,
-    #[serde(with = "iso_date")]
-    pub work_date: Date,
-    /// Effective employer policy, resolved by the server for this cell.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub long_span_minutes: Option<u32>,
-    /// OK · UNCHANGED · REFUSED · CONFLICT.
-    pub status: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub code: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub after: Option<DayRead>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct SavePreview {
-    pub cells: Vec<CellPreview>,
-    pub ok: i64,
-    pub unchanged: i64,
-    pub refused: i64,
-    pub conflicts: i64,
-    /// Marks the save would clear and open, by tone.
-    pub closes: MarkCounts,
-    pub opens: MarkCounts,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct SaveReceipt {
-    pub batch_id: Uuid,
-    pub saved: i64,
-    pub unchanged: i64,
-    pub closes: MarkCounts,
-    pub opens: MarkCounts,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Conflict {
-    pub employee_id: Uuid,
-    #[serde(with = "iso_date")]
-    pub work_date: Date,
-    pub base_entry_id: Option<Uuid>,
-    pub current: Option<EntryRead>,
-    pub mine: String,
 }

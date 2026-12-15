@@ -182,6 +182,7 @@ pub const HR_ROUTE_PATHS: &[&str] = &[
 ];
 mod attendance_access;
 mod attendance_rules;
+mod crews_replay;
 mod lane_routes;
 use attendance_rules::{
     next_employee_attendance_state, normalize_attendance_kind, normalize_attendance_note,
@@ -315,11 +316,7 @@ pub fn router(state: HrState) -> Router {
         .route(HR_EXIT_PAYMENT_DATE_PATH, put(plan_exit_payment_date))
         .route(HR_EXIT_PAYMENT_RUNS_PATH, post(submit_exit_payment_run));
     let router = lane_routes::merge(router.with_state(state), &lanes);
-    let router = console_platform_request_context::with_request_context(
-        router,
-        verifier.clone(),
-        pool.clone(),
-    );
+    let router = crews_replay::with_request_context(router, verifier.clone(), pool.clone());
     lane_routes::merge_import_uploads(router, &lanes, verifier, pool, import_body_limit)
 }
 
@@ -3201,10 +3198,6 @@ mod tests {
     #[cfg(feature = "test-postgres")]
     use console_hr_adapter_postgres::exits::settlement::certification_artifact_json;
     use console_hr_adapter_postgres::exits::settlement::compute_certified_package_digest;
-    #[cfg(not(feature = "test-postgres"))]
-    use console_hr_adapter_postgres::exits::settlement::{
-        DAILY_CONTRACTUAL_HOURS, MONTHLY_STANDARD_HOURS, ordinary_daily_wage_won_from_monthly,
-    };
     #[cfg(feature = "test-postgres")]
     use console_hr_adapter_postgres::exits::settlement_store::upsert_exit_settlement_package;
     #[cfg(feature = "test-postgres")]
@@ -5206,38 +5199,6 @@ E-001,홍길동,본사,2026-07-01,abc
             digest(Some(3_100_000)),
             "changing the ordinary wage must change the digest even when severance is unchanged"
         );
-    }
-
-    /// 0093 review HIGH #3 (money bug): the daily ordinary wage derivation must multiply
-    /// BEFORE dividing (`(monthly * 8) / 209`), never floor `monthly / 209` first.
-    /// Flooring first understated the daily ordinary wage by up to 7 won/day and
-    /// under-paid severance whenever the ordinary floor governed.
-    #[cfg(not(feature = "test-postgres"))]
-    #[test]
-    fn ordinary_daily_wage_multiplies_before_dividing() -> Result<(), String> {
-        // monthly % 209 != 0 and the remainder × 8 crosses 209, so the buggy
-        // floor-first formula and the corrected formula actually diverge.
-        let monthly = 3_000_100_i64;
-        assert_ne!(
-            monthly % MONTHLY_STANDARD_HOURS,
-            0,
-            "must exercise a remainder"
-        );
-        // Buggy floor-first: floor(3_000_100 / 209) * 8 = 14_354 * 8 = 114_832.
-        let buggy_floor_first = monthly / MONTHLY_STANDARD_HOURS * DAILY_CONTRACTUAL_HOURS;
-        assert_eq!(
-            buggy_floor_first, 114_832,
-            "buggy floor-first value for reference"
-        );
-        // Corrected multiply-before-divide: (3_000_100 * 8) / 209 = 114_836.
-        let corrected = ordinary_daily_wage_won_from_monthly(monthly)
-            .map_err(|err| format!("unexpected overflow: {}", err.message))?;
-        assert_eq!(corrected, 114_836, "must be (monthly * 8) / 209");
-        assert!(
-            corrected > buggy_floor_first,
-            "multiply-before-divide must not understate the daily wage (corrected {corrected} vs buggy {buggy_floor_first})"
-        );
-        Ok(())
     }
 
     #[cfg(feature = "test-postgres")]

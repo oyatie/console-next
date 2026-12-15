@@ -23,5 +23,15 @@ properties:
     description: The decider's display name, resolved server-side within the tenant; null while undecided or when unknown.
   decidedAt:
     $ref: '#/components/schemas/Timestamp'
+  dueAt:
+    $ref: '#/components/schemas/Timestamp'
+  assignedUserId:
+    $ref: '#/components/schemas/Uuid'
+  assignedUserName:
+    type: string
+  actedAsDelegateFor:
+    $ref: '#/components/schemas/Uuid'
+  actedAsDelegateForName:
+    type: string
   memo:
     type: string

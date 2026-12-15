@@ -60,6 +60,36 @@ fn overlap(span_start: u16, span_end: u16, start: u16, end: u16) -> u16 {
     end.min(span_end).saturating_sub(start.max(span_start))
 }
 
+/// The break to add to clock times entered with none, `worked` minutes long with `gaps`
+/// minutes already between their spans: the least of no break and the register's rest
+/// minutes that meets the band for what is left worked. `None` when no band is in force
+/// on `on`: no floor is guessed. A waiver needs the worker's ask, so it never applies.
+#[must_use]
+pub fn break_to_add(worked: u32, gaps: u32, floors: &[BreakFloorRow], on: Date) -> Option<u32> {
+    let bands: Vec<&BreakFloorRow> = floors
+        .iter()
+        .filter(|r| !r.waiver && row_in_force(r, on))
+        .collect();
+    if bands.is_empty() {
+        return None;
+    }
+    let need = |w: u32| {
+        bands
+            .iter()
+            .filter(|r| w >= u32::from(r.work_minutes))
+            .map(|r| u32::from(r.rest_minutes))
+            .max()
+            .unwrap_or(0)
+    };
+    let mut totals: Vec<u32> = bands.iter().map(|r| u32::from(r.rest_minutes)).collect();
+    totals.push(0);
+    totals.sort_unstable();
+    totals
+        .into_iter()
+        .map(|total| total.saturating_sub(gaps))
+        .find(|added| *added < worked && gaps + added >= need(worked - added))
+}
+
 fn row_in_force(row: &BreakFloorRow, on: Date) -> bool {
     on >= row.effective_from && row.effective_to_exclusive.is_none_or(|end| on < end)
 }

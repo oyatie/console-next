@@ -304,6 +304,18 @@ test("the declared import dictionary owns header synonyms without exempting othe
   assert.throws(() => check(file, { fields: [{ aliases: [123] }] }), /aliases must be strings/);
 });
 
+test("the attendance entry words and grammar cases own their input words without exempting other text", () => {
+  const check = (file, data) => hangulDebt([{ file, text: JSON.stringify(data, null, 2) }], []);
+  const words = { about: "words", words: { night: [ko] } };
+  assert.deepEqual(check("backend/crates/attendance/domain/data/entry-words.json", words).counts, {});
+  assert.equal(check("backend/crates/attendance/domain/data/other.json", words).counts.other, 1);
+  assert.equal(check("backend/crates/attendance/domain/data/entry-words.json", { ...words, about: ko }).counts.other, 1);
+  assert.throws(() => check("backend/crates/attendance/domain/data/entry-words.json", { words: { night: [1] } }), /list of strings/);
+  const cases = { about: "cases", drafts: { cases: [{ raw: [ko], expect: "ok" }] }, cases: [{ raw: ko, expect: `LEAVE ${ko}` }] };
+  assert.deepEqual(check("scripts/fixtures/attendance-grammar-cases.json", cases).counts, {});
+  assert.equal(check("scripts/fixtures/attendance-grammar-cases.json", { ...cases, about: ko }).counts.scripts, 1);
+});
+
 test("the shared synthetic mock tenant JSON is pure data while any other e2e JSON or TS file remains checked", () => {
   const file = "e2e/mock/saeon-universe.json";
   assert.deepEqual(hangulDebt([{ file, text: JSON.stringify({ tenantName: ko }) }], []).counts, {});

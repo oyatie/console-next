@@ -1,99 +1,47 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { fmtNumber } from "@console/i18n/format";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 import { readIdentity } from "../../../lib/query";
-import { modulesQuery } from "../../../reference/onboarding/api";
-import { APPROVAL_SUBMISSION_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
+import { useReleaseToggle } from "../../../lib/release-toggles";
+import { announce } from "../../../lib/react/announce";
 import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
+import { useCommand } from "../../../lib/react/command";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
+import { modulesQuery } from "../../../reference/onboarding/api";
+import { APPROVAL_SUBMISSION_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
-import { ChainStepper } from "../../../ui/chain-stepper/chain-stepper";
-import { Chip } from "../../../ui/chip";
-import { EmptyState } from "../../../ui/empty-state";
-import { FlexibleColumns } from "../../../ui/flexible-columns/flexible-columns";
 import { StatRow, type StatRowItem } from "../../../ui/key-value/key-value";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { SelectField } from "../../../ui/select/select-field";
-import { Table } from "../../../ui/table";
-import { approvalDocumentQuery, approvalPages, type ApprovalItem } from "../api";
+import {
+  approvalDocumentQuery,
+  approvalPages,
+  bulkDecideApprovals,
+  type BulkApprovalDecisionItem,
+  type BulkApprovalDecisionResult,
+} from "../api";
 import type { ApprovalBox } from "../domain/inbox";
+import { bulkEligible, bulkSelectAll, bulkToggle } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
-import { SourceViewerLink } from "./source-viewer-link";
+import { BulkOutcome } from "./bulk-outcome";
 import { useDecisionOffered } from "./use-approval-decision";
 import { useApprovalsDesktop } from "./use-approvals-desktop";
 import s from "./approvals-page.module.css";
 
+export { ApprovalInboxView } from "./approval-inbox-view";
+
 const route = getRouteApi("/app/approvals");
 const ALL_SOURCES = "all";
 const CLOSED = { sel: undefined, full: undefined };
-
-/** The list stays left; `record` is the selected document, shown beside it (one column with a back button at phone width). */
-export function ApprovalInboxView({ items, sel, selected, record, onSelect, onClose, onFind, full, onFull, hasNext, loadingMore, onMore, emptyTitle }: {
-  items: ApprovalItem[];
-  sel?: string;
-  /** The document for `sel`, or its list row until the document arrives: it titles the column. */
-  selected?: ApprovalItem;
-  record?: ReactNode;
-  onSelect: (id: string) => void;
-  onClose: () => void;
-  onFind?: () => void;
-  full?: boolean;
-  onFull?: (on: boolean) => void;
-  hasNext?: boolean;
-  loadingMore?: boolean;
-  onMore?: () => void;
-  emptyTitle?: string;
-}) {
-  const rows = useRef<HTMLDivElement>(null);
-  const list = <Card label={t("approvals.list")} flush>
-    {items.length ? <div ref={rows} className={s.list}>
-      <Table label={t("approvals.list")} rows={items} rowId={item => item.id} selected={sel} onSelect={onSelect} columns={[
-        { header: t("approvals.field.documentNo"), card: "fact", fit: true, cell: item => <code className={s.secondary} title={item.document_no ?? "—"}>{item.document_no ?? "—"}</code> },
-        // The date the document takes effect reads with its title, so a row says what it is and when it applies.
-        { header: t("approvals.col.title"), card: "title", cell: item => {
-          const effective = item.effective_date ? ` · ${t("approvals.row.effective", { date: fmtDate(item.effective_date) })}` : "";
-          return <span className={s.title} title={`${item.title}${effective}`}>{item.title}{effective && <time dateTime={item.effective_date!}>{effective}</time>}</span>;
-        } },
-        { header: t("approvals.col.source"), card: "fact", fit: true, cell: item => <div className={s.secondary} title={item.source.label}>{item.source.label}</div> },
-        { header: t("approvals.preview.route"), card: "fact", fit: true, cell: item => item.route.length
-          // Only the current step names its role; the others show who signs, so the whole approval line fits one row.
-          ? <div className={`${s.secondary} ${s.route}`}><ChainStepper variant="chips" label={t("approvals.preview.route")} steps={item.route.map(step => ({ key: step.id, state: step.state, who: step.state === "current" ? [step.label, step.assignee].filter(Boolean).join(" · ") : step.assignee ?? step.label }))} /></div>
-          : <div className={s.secondary}>—</div> },
-        { header: t("approvals.col.requester"), card: "fact", fit: true, cell: item => {
-          const name = item.requester?.name ?? "—";
-          return <div className={s.secondary} title={name}>{name}</div>;
-        } },
-        { header: t("approvals.col.requestedAt"), card: "fact", fit: true, cell: item => <time className={`${s.secondary} num`} title={fmtDateTime(item.requested_at)} dateTime={item.requested_at}>{fmtDateTime(item.requested_at)}</time> },
-        { header: t("approvals.col.status"), card: "status", fit: true, cell: item => <Chip tone={item.status.tone}>{item.status.label}</Chip> },
-      ]} />
-      {hasNext && <div className={s.more}><Button disabled={loadingMore} onClick={onMore}>{t("approvals.more")}</Button></div>}
-    </div> : <EmptyState title={emptyTitle ?? t("approvals.empty.title")} reason={t("approvals.empty.reason")} />}
-  </Card>;
-  return <FlexibleColumns list={list} onSelect={onSelect} onFind={onFind} full={full} onFull={onFull} record={sel && {
-    id: sel, label: t("approvals.document.title"), title: selected?.title ?? t("approvals.document.title"), crumb: selected?.document_no,
-    expand: <SourceViewerLink viewer={selected?.viewer} />, onClose,
-    returnFocus: () => {
-      // A decided document leaves the pending list: focus then goes to the first row left, or to the find box of an empty list.
-      const row = document.querySelector<HTMLElement>(`[data-id="${CSS.escape(sel)}"]`) ?? rows.current?.querySelector<HTMLElement>("[data-id]");
-      if (!row) onFind?.();
-      return row;
-    },
-    children: <>
-      {selected && <div className={s.meta}><Chip>{selected.source.label}</Chip><Chip tone={selected.status.tone}>{selected.status.label}</Chip></div>}
-      {record}
-    </>,
-  }} />;
-}
 
 function useApprovalsSearch() {
   const search = route.useSearch();
@@ -135,23 +83,55 @@ function NewApprovalLink() {
 export function ApprovalsPage() {
   const { box, urlQuery, source, selection: { sel, full, expand, restore, select }, filters, set, query, setQuery, inbox, first, items, tabs, sourceOptions } = useApprovalsSearch();
   const isDesktop = useApprovalsDesktop();
+  const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [blockedKey, setBlockedKey] = useState<string | null>(null);
   const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [bulkReceipt, setBulkReceipt] = useState<{ view: string; results: BulkApprovalDecisionResult[]; names: Record<string, string> } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
   const findBox = useRef<HTMLDivElement>(null);
+  // When the list empties under the keyboard, as after approving every row, focus goes to the search box.
+  const findInput = useCallback(() => findBox.current?.querySelector("input"), []);
   const baseFilterKey = `${box}|${urlQuery}|${source ?? ""}`;
   const blockedOnly = blockedKey === baseFilterKey;
+  // A receipt belongs to the box and filters it was sent from; a late answer for another view is dropped too.
+  if (bulkReceipt && bulkReceipt.view !== baseFilterKey) setBulkReceipt(null);
   const visibleItems = blockedOnly ? items.filter(item => Boolean(item.decision_refusal)) : items;
   const filterKey = `${baseFilterKey}|${blockedOnly ? "1" : "0"}`;
   const effectiveSel = sel ?? (isDesktop && dismissedKey !== filterKey ? visibleItems[0]?.id : undefined);
-  // The document is read by its id, so selecting never re-reads the list and a shared or reloaded link needs no list row.
+  const activeCheckedIds = allowReturnBulkPrint && box === "pending"
+    ? checkedIds.filter(id => visibleItems.some(item => item.id === id && bulkEligible(item)))
+    : [];
+
+  const bulkApproveCmd = useCommand({
+    run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
+    invalidates: ["/api/v1/approvals"],
+    onSuccess: (response, batch) => {
+      setBulkReceipt({ view: batch.view, results: response.results, names: batch.names });
+      const decided = response.results.filter(r => r.status === "DECIDED").length;
+      const refused = response.results.length - decided;
+      announce(t("approvals.bulk.receipt", { decided, refused }));
+      setCheckedIds([]);
+    },
+  });
+
+  const handleToggleCheck = (id: string, checked: boolean) => setCheckedIds(bulkToggle(activeCheckedIds, id, checked));
+  const handleToggleAll = (checked: boolean) => setCheckedIds(checked ? bulkSelectAll(visibleItems) : []);
+  const handleBulkApprove = () => {
+    const chosen = visibleItems.filter(item => activeCheckedIds.includes(item.id) && item.revision != null);
+    if (chosen.length === 0) return;
+    bulkApproveCmd.mutate({
+      items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const })),
+      names: Object.fromEntries(chosen.map(item => [item.id, item.document_no || item.title])),
+      view: baseFilterKey,
+    });
+  };
+
   const opened = useQuery({ ...approvalDocumentQuery(effectiveSel ?? ""), enabled: Boolean(effectiveSel), refetchOnMount: "always" });
   const available = !opened.isError && !opened.isPlaceholderData;
   const openedDoc = available && opened.data?.id === effectiveSel ? opened.data : undefined;
   const selected = available ? openedDoc ?? visibleItems.find(item => item.id === effectiveSel) ?? items.find(item => item.id === effectiveSel) : undefined;
-  // The footer stays through the command, and to say so when a later read withdraws the decision; opening another
-  // document ends that. The receipt of the last decision made here is drawn again when its document is opened again.
   const offered = useDecisionOffered(openedDoc);
   const showFooterDecision = Boolean(openedDoc && (offered || receiptState?.id === openedDoc.id));
   const filtered = Boolean(urlQuery || source || blockedOnly);
@@ -159,9 +139,7 @@ export function ApprovalsPage() {
   const handleSelect = (id: string) => { setDismissedKey(null); select(id); };
   const handleClose = () => { setDismissedKey(filterKey); select(undefined); };
   const refusedCount = items.filter(item => Boolean(item.decision_refusal)).length;
-  const showStats = Boolean(
-    first && (first.counts[box] > 0 || items.length > 0 || filtered || first.sources.length > 0),
-  );
+  const showStats = Boolean(first && (first.counts[box] > 0 || items.length > 0 || filtered || first.sources.length > 0));
   const statItems: StatRowItem[] = showStats && first
     ? [
         {
@@ -169,49 +147,32 @@ export function ApprovalsPage() {
           label: t("approvals.console.all"),
           value: fmtNumber(first.counts[box]),
           active: !source && !blockedOnly,
-          onPress: () => {
-            setBlockedKey(null);
-            setDismissedKey(null);
-            set({ source: undefined, ...CLOSED });
-          },
+          onPress: () => { setBlockedKey(null); setDismissedKey(null); set({ source: undefined, ...CLOSED }); },
         },
         ...first.sources.map(src => ({
           key: `src-${src.key}`,
           label: src.label,
           value: fmtNumber(src.count),
           active: !blockedOnly && source === src.key,
-          onPress: () => {
-            setBlockedKey(null);
-            setDismissedKey(null);
-            set({ source: source === src.key ? undefined : src.key, ...CLOSED });
-          },
+          onPress: () => { setBlockedKey(null); setDismissedKey(null); set({ source: source === src.key ? undefined : src.key, ...CLOSED }); },
         })),
         ...(refusedCount > 0
-          ? [
-              {
-                key: "needs-check",
-                label: t("approvals.console.needsCheck"),
-                value: fmtNumber(refusedCount),
-                tone: "warn" as const,
-                active: blockedOnly,
-                onPress: () => {
-                  const nextBaseFilterKey = `${box}|${urlQuery}|`;
-                  setDismissedKey(null);
-                  setBlockedKey(prev => (prev === baseFilterKey ? null : nextBaseFilterKey));
-                  if (source) set({ source: undefined, ...CLOSED });
-                  else select(undefined);
-                },
+          ? [{
+              key: "needs-check",
+              label: t("approvals.console.needsCheck"),
+              value: fmtNumber(refusedCount),
+              tone: "warn" as const,
+              active: blockedOnly,
+              onPress: () => {
+                const nextBaseFilterKey = `${box}|${urlQuery}|`;
+                setDismissedKey(null);
+                setBlockedKey(prev => (prev === baseFilterKey ? null : nextBaseFilterKey));
+                if (source) set({ source: undefined, ...CLOSED });
+                else select(undefined);
               },
-            ]
+            }]
           : first.sources.length <= 1 && items.length > 0
-            ? [
-                {
-                  key: "actionable",
-                  label: t("approvals.console.actionable"),
-                  value: fmtNumber(items.length),
-                  tone: "ok" as const,
-                },
-              ]
+            ? [{ key: "actionable", label: t("approvals.console.actionable"), value: fmtNumber(items.length), tone: "ok" as const }]
             : []),
       ]
     : [];
@@ -229,16 +190,27 @@ export function ApprovalsPage() {
       </div>}
       stats={statItems.length > 0 ? <StatRow items={statItems} label={t("approvals.console.kpiLabel")} phoneCols={statItems.length >= 6 ? 3 : undefined} /> : undefined}
       list={() => (
-        <ConsoleApprovalsTable
-          ref={rows}
-          items={visibleItems}
-          sel={effectiveSel}
-          onSelect={handleSelect}
-          hasNext={!blockedOnly && inbox.hasNextPage}
-          loadingMore={inbox.isFetchingNextPage}
-          onMore={() => void inbox.fetchNextPage()}
-          emptyTitle={t(`approvals.empty.${box}`)}
-        />
+        <div className={s.consoleListWrap}>
+          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} /> : null}
+          <ConsoleApprovalsTable
+            ref={rows}
+            items={visibleItems}
+            sel={effectiveSel}
+            onSelect={handleSelect}
+            hasNext={!blockedOnly && inbox.hasNextPage}
+            loadingMore={inbox.isFetchingNextPage}
+            onMore={() => void inbox.fetchNextPage()}
+            emptyTitle={t(`approvals.empty.${box}`)}
+            selectable={allowReturnBulkPrint && box === "pending"}
+            checkedIds={activeCheckedIds}
+            onToggleCheck={handleToggleCheck}
+            onToggleAll={handleToggleAll}
+            onBulkApprove={handleBulkApprove}
+            onClearSelection={() => setCheckedIds([])}
+            bulkPending={bulkApproveCmd.isPending}
+            emptiedFocus={findInput}
+          />
+        </div>
       )}
       onSelect={handleSelect}
       full={full}
@@ -250,12 +222,9 @@ export function ApprovalsPage() {
       record={effectiveSel ? {
         id: effectiveSel,
         label: t("approvals.document.title"),
-        title: selected?.document_no
-          ? `${t("home.worklist.selectedMeta")} · ${selected.document_no}`
-          : t("approvals.document.title"),
+        title: selected?.document_no ? `${t("home.worklist.selectedMeta")} · ${selected.document_no}` : t("approvals.document.title"),
         openInTab: { href: `/approvals/${encodeURIComponent(effectiveSel)}`, label: selected?.title ?? effectiveSel },
         onClose: handleClose,
-        // A decided document leaves the pending list: focus then goes to the first row left, or to the find box of an empty list.
         returnFocus: () => document.querySelector<HTMLElement>(`[data-id="${CSS.escape(effectiveSel)}"]`)
           ?? rows.current?.querySelector<HTMLElement>("[data-id]") ?? findBox.current?.querySelector("input"),
         footer: showFooterDecision && openedDoc ? (
@@ -264,7 +233,6 @@ export function ApprovalsPage() {
             document={openedDoc}
             receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
             onReceipt={text => setReceiptState({ id: openedDoc.id, text })}
-            // A decided document leaves the pending list: one the inbox opened by itself is chosen, so it stays open with its receipt.
             onDecisionStart={() => { if (!sel) select(openedDoc.id); }}
             docked
             compact

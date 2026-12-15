@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use console_attendance_application::{
     self as app, AcknowledgeWeek52, AmendClose, AssignSubstitute, AttendanceEvidence,
     AttendanceExceptionRead, AttendanceObjectLink, AttendancePage, AttendanceSubstitutionRead,
-    CallerScope, CancelSubstitution, CloseAmendmentRead, CloseCheckRead, CloseChecks, CloseMonth,
-    ClosePreflightRead, ExceptionResolutionRead, ListExceptions, ListSubstitutions, MonthCloseRead,
-    RaiseException, SubstitutionCandidateFacts, SubstitutionCandidateQuery,
-    SubstitutionCandidateRead, Week52AcknowledgementRead,
+    CallerScope, CancelSubstitution, CloseAmendmentRead, CloseMonth, ClosePreflightRead,
+    ExceptionResolutionRead, ListExceptions, ListSubstitutions, MonthCloseRead, RaiseException,
+    SubstitutionCandidateFacts, SubstitutionCandidateQuery, SubstitutionCandidateRead,
+    Week52AcknowledgementRead,
 };
 use console_attendance_domain::{
     AttendanceDateRange, ExceptionKind, HistoricalAbsence, StrictDurationEvent,
@@ -24,19 +24,22 @@ use sqlx::{PgPool, Postgres, Row, Transaction};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
+mod close_checks;
 mod close_self_approval;
+use close_checks::{close_checks, decode_close_checks};
 mod self_service;
 mod week52;
 // --- lane: ATT-BUILD ---
 mod keys;
-mod schedule;
+pub mod schedule;
 use keys::{event, fingerprint, idempotency_lock};
 mod records;
 mod resolve_exception;
+mod store;
 pub use records::{BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, RECORDS_PAGE_LIMIT};
 pub use records::{
-    payroll_overtime_holds, payroll_overtime_holds_for_employees, verify_overtime_component,
-    verify_overtime_source,
+    PayrollHolds, payroll_holds_for_employees, payroll_overtime_holds,
+    payroll_overtime_holds_for_employees, verify_overtime_component, verify_overtime_source,
 };
 pub use schedule::{DayKind, EmployeeScheduleSpan, ScheduleDaySummary, ScheduleStoreError};
 
@@ -80,12 +83,10 @@ use error::eligibility_guard_conflict;
 #[derive(Debug, Clone)]
 pub struct PgAttendanceStore {
     pool: PgPool,
+    /// Hours without clock times are written (`attendance-declared-hours` release toggle).
+    declared_hours: bool,
 }
 impl PgAttendanceStore {
-    #[must_use]
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
-    }
     #[must_use]
     pub fn pool(&self) -> &PgPool {
         &self.pool
@@ -386,14 +387,15 @@ impl PgAttendanceStore {
         let range = AttendanceDateRange::selected_month_with_buffer(&close.month)
             .map_err(app::AttendanceApplicationError::from)?;
         let branch_scope = close.branch_scope;
-        let org = OrgId::from_uuid(caller.org_id);
+        let caller_org = caller.org_id;
+        let org = OrgId::from_uuid(caller_org);
         with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let checks = close_checks(tx, range.from, branch_scope).await?;
+                let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
                 Ok(ClosePreflightRead {
                     month: range.from,
                     branch_id: branch_scope,
-                    checks: close_checks_read(&checks),
+                    checks: checks.read(),
                     can_close: checks.ready(),
                 })
             })
@@ -422,9 +424,11 @@ impl PgAttendanceStore {
         let id = Uuid::new_v4();
         with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             close_month_lock(tx, caller.org_id, month).await?;
-            let checks = close_checks(tx, month, branch).await?;
-            if !checks.ready() { return Err(AttendanceStoreError::CloseBlocked); }
-            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed});
+            let checks = close_checks(tx, caller.org_id, month, branch).await?;
+            if !checks.ready() {
+                return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
+            }
+            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks});
             // A branch close is an attendance evidence snapshot only. It must
             // never acquire or create the organization-wide payroll period lock.
             // Organization-wide closes reuse or create that lock atomically.
@@ -464,7 +468,7 @@ impl PgAttendanceStore {
             ).bind(id).bind(caller.org_id).bind(month).bind(branch).bind(&checks_json).bind(caller.user_id).bind(lock_id).fetch_optional(tx.as_mut()).await?;
             let (attested_at, closed_at) = inserted.ok_or(AttendanceStoreError::Conflict)?;
             close_self_approval::record_if_self_prepared(tx, org, caller.user_id, id, month, next, branch).await;
-            let view = MonthCloseRead { id, month, branch_id: branch, checks: close_checks_read(&checks), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
+            let view = MonthCloseRead { id, month, branch_id: branch, checks: checks.read(), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
             let mut audits = vec![event(&caller,"attendance.close.confirm","attendance_month_close",id,branch,Some(json!({"periodLockId":lock_id})))?];
             if let Some(audit) = created_period_lock_audit(
                 &caller,
@@ -856,27 +860,6 @@ fn legacy_v1_substitution_fingerprint(
     json!({"v":1,"orgId":caller.org_id,"branchPresent":command.branch_id.is_some(),"branchId":command.branch_id,"coverDate":command.window.cover_date,"from":command.window.from_minutes,"to":command.window.to_minutes,"coveredEmployeeId":command.covered_employee_id,"reasonKind":command.reason_kind,"reasonDetailPresent":command.reason_detail.is_some(),"reasonDetail":command.reason_detail,"site":command.site,"role":command.role,"workerEmployeePresent":worker_employee_id.is_some(),"workerEmployeeId":worker_employee_id,"workerName":worker_name,"workerType":worker_type,"workerRatePresent":worker_rate.is_some(),"workerRate":worker_rate,"exceptionPresent":command.exception_id.is_some(),"exceptionId":command.exception_id})
 }
 
-async fn close_checks(
-    tx: &mut Transaction<'_, Postgres>,
-    month: Date,
-    branch: Option<Uuid>,
-) -> Result<CloseChecks, AttendanceStoreError> {
-    let next = month_after(month)?;
-    let open:i64=sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
-    let pending:i64=sqlx::query_scalar("SELECT count(*) FROM leave_requests WHERE status IN ('pending','PENDING') AND start_date < $2 AND end_date >= $1 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
-    let closed: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM attendance_month_closes WHERE month=$1 AND (branch_id IS NULL OR branch_id=$2))",
-    )
-    .bind(month)
-    .bind(branch)
-    .fetch_one(tx.as_mut())
-    .await?;
-    Ok(CloseChecks {
-        open_exceptions: open,
-        pending_leave: pending,
-        already_closed: closed,
-    })
-}
 async fn exception_by_id(
     tx: &mut Transaction<'_, Postgres>,
     id: Uuid,
@@ -979,51 +962,6 @@ async fn close_amendment_read(
         created_at: r.try_get("created_at")?,
     })
 }
-fn decode_close_checks(value: &Value) -> Result<CloseChecks, AttendanceStoreError> {
-    let open_exceptions = value
-        .get("open_exceptions")
-        .and_then(Value::as_i64)
-        .ok_or(AttendanceStoreError::Conflict)?;
-    let pending_leave = value
-        .get("pending_leave")
-        .and_then(Value::as_i64)
-        .ok_or(AttendanceStoreError::Conflict)?;
-    let already_closed = value
-        .get("already_closed")
-        .and_then(Value::as_bool)
-        .ok_or(AttendanceStoreError::Conflict)?;
-    if open_exceptions < 0 || pending_leave < 0 {
-        return Err(AttendanceStoreError::Conflict);
-    }
-    Ok(CloseChecks {
-        open_exceptions,
-        pending_leave,
-        already_closed,
-    })
-}
-
-fn close_checks_read(checks: &CloseChecks) -> Vec<CloseCheckRead> {
-    vec![
-        CloseCheckRead {
-            key: "open_exceptions".into(),
-            ok: checks.open_exceptions == 0,
-            warn: None,
-            note: Some(checks.open_exceptions.to_string()),
-        },
-        CloseCheckRead {
-            key: "pending_leave".into(),
-            ok: true,
-            warn: Some(checks.pending_leave > 0),
-            note: Some(checks.pending_leave.to_string()),
-        },
-        CloseCheckRead {
-            key: "not_already_closed".into(),
-            ok: !checks.already_closed,
-            warn: None,
-            note: None,
-        },
-    ]
-}
 async fn close_read(
     tx: &mut Transaction<'_, Postgres>,
     r: &sqlx::postgres::PgRow,
@@ -1047,7 +985,7 @@ async fn close_read(
         id,
         month: r.try_get("month")?,
         branch_id: r.try_get("branch_id")?,
-        checks: close_checks_read(&c),
+        checks: c.read(),
         attested_by: r.try_get("attested_by")?,
         attested_at: r.try_get("attested_at")?,
         period_lock_id: r.try_get("period_lock_id")?,
@@ -1115,29 +1053,6 @@ mod tests {
             fingerprint(&substitution_fingerprint(caller, &changed))
         );
     }
-    #[test]
-    fn close_checks_decoder_rejects_missing_wrong_and_negative_values() {
-        assert!(
-            decode_close_checks(
-                &json!({"open_exceptions": 0, "pending_leave": 0, "already_closed": false})
-            )
-            .is_ok()
-        );
-        assert!(decode_close_checks(&json!({"open_exceptions": 0, "pending_leave": 0})).is_err());
-        assert!(
-            decode_close_checks(
-                &json!({"open_exceptions": "0", "pending_leave": 0, "already_closed": false})
-            )
-            .is_err()
-        );
-        assert!(
-            decode_close_checks(
-                &json!({"open_exceptions": -1, "pending_leave": 0, "already_closed": false})
-            )
-            .is_err()
-        );
-    }
-
     #[test]
     fn month_after_advances_december_and_rejects_an_unrepresentable_next_month() {
         let december = Date::from_calendar_date(2026, Month::December, 1).unwrap();

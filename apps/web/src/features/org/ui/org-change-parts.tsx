@@ -33,7 +33,7 @@ export function OrgChangeReceiptDock({ code, receipt }: { code: string; receipt:
 export function OrgChangeHistoryTimeline({ events }: { events: Detail["events"] }) {
   return (
     <TimelineLanes
-      items={events.map((e, i) => ({ key: `${i}`, date: fmtDateTime(e.at), ...eventTitle(e) })).reverse()}
+      items={events.map((e, i) => ({ key: `${i}`, at: e.at, ...eventTitle(e) })).reverse()}
       empty={t("orgChange.history.empty")}
     />
   );
@@ -119,7 +119,7 @@ export function ProposalBody({ d, n, headcount, flat }: { d: Detail; n: Names; h
 
 function Preview({ d, n, flat }: { d: Detail; n: Names; flat?: boolean }) {
   const units = useQuery(unitsQuery);
-  const pending = d.status === "DRAFT" || d.status === "PRECHECKED" || d.status === "IN_APPROVAL" || d.status === "APPROVED" || d.status === "REJECTED";
+  const pending = d.status === "DRAFT" || d.status === "PRECHECKED" || d.status === "RETURNED" || d.status === "IN_APPROVAL" || d.status === "APPROVED" || d.status === "REJECTED";
   const ops = d.proposal.filter((op) => PREVIEWED.has(op.op));
   if (!pending || !units.data || ops.length === 0) return null;
   const then = t("orgPropose.diff.then", { date: fmtDate(d.effectiveDate) });

@@ -6,15 +6,16 @@ import { Button } from "../../../ui/button/button";
 import { at, indexOf, rectIn, type Range } from "../../../ui/sheet-grid/range";
 import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
-import { toneCounts } from "../present";
+import { toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellKey, draftState, fill, fillSchedule, readPaste, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
 import { consoleCellContent } from "./month-console-cells";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 import type { useDrafts } from "./use-drafts";
+import { codeText } from "../../../lib/code-text";
 
 const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
 const REST = new Set(["WEEKLY_HOLIDAY", "REST_DAY"]);
@@ -56,17 +57,14 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   // The open editor carries its own person-day and the version on screen when typing began (the save's If-Match base):
   // a re-sort, filter or live insert while typing never commits it into another row or against a newer record.
   const [editing, setEditing] = useState<Editing | null>(null);
+  const declaredHours = useDeclaredHours();
   const [pasting, setPasting] = useState<PendingPaste | null>(null);
   const drafts: Drafts = store.drafts;
   const axes = { rows: rows.map((r) => r.employee_id), cols: days };
   const rect = rectIn(range, axes);
   const f = range && indexOf(range.focus, axes);
   const keyAt = (r: number, c: number) => cellKey(rows[r]!.employee_id, days[c]!);
-  const facts = (r: number, c: number): CellFacts => {
-    const row = rows[r]!;
-    const cell = row.cells[c];
-    return { key: keyAt(r, c), planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed(row.month_state) };
-  };
+  const facts = (r: number, c: number): CellFacts => cellFacts(keyAt(r, c), rows[r]!, c, closed(rows[r]!.month_state));
   const selected = () => {
     const out: CellFacts[] = [];
     if (rect) for (let r = rect.top; r <= rect.bottom; r += 1) for (let c = rect.left; c <= rect.right; c += 1) out.push(facts(r, c));
@@ -243,12 +241,12 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       {r.own && <bdi className="muted"> {t("attendanceRecords.grid.ownTag")}</bdi>}
     </>
   ) };
-  const hasUnscheduled = rows.some((r) => r.cells.some((c) => c.plan_kind === "NO_SCHEDULE"));
+  const hasUnscheduled = rows.some((r) => r.cells.some((c) => shortOfSchedule(c.marks)));
   const hasPosition = rows.some((r) => Boolean(r.position));
   const hasUnit = rows.some((r) => Boolean(r.unit_name));
   const scheduleLead = {
     key: "schedule", header: t("attendanceRecords.day.plan"), width: "name" as const,
-    cell: (r: GridRow) => r.cells.some((c) => c.plan_kind === "NO_SCHEDULE") ? <>
+    cell: (r: GridRow) => r.cells.some((c) => shortOfSchedule(c.marks)) ? <>
       {t("attendance.dayKind.NO_SCHEDULE")} <Button size="sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => act({ kind: "assign", row: r })}>{t("attendanceRecords.unscheduled.assign")}</Button>
     </> : null,
   };
@@ -292,20 +290,20 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
         return (
           <>
             {shape.kind === "hours" ? shape.text : shape.kind === "code" ? t(`attendanceRecords.cell.${shape.code}`) : null}
-            {marks.length > 0 && <> <MarkGlyph mark={marks[0]!} /></>}
+            {marks.length > 0 && <> <MarkGlyph mark={marks[0]!} declared={cell.entry_kind === "DECLARED"} /></>}
           </>
         );
       }}
       look={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
-        return d ? (draftState(d, r.cells[c]?.plan_kind).ok ? "draft" : "refused") : r.own || closed(r.month_state) ? "locked" : undefined;
+        return d ? (draftState(d, r.cells[c]?.plan_kind, declaredHours).ok ? "draft" : "refused") : r.own || closed(r.month_state) ? "locked" : undefined;
       }}
       describe={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
         const cell = r.cells[c];
         const marks = (cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`)).join(", ");
-        const counts = toneCounts(cell?.marks ?? []);
-        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : cell?.recognised ? duration(cell.recognised) : "", marks, blocking: counts.blocking });
+        const counts = toneCounts(cell?.marks ?? [], cell?.entry_kind === "DECLARED");
+        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : "", marks, blocking: counts.blocking });
       }}
       range={range}
       onRange={onRange}

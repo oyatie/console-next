@@ -29,6 +29,8 @@ const idem = (key: string) => ({ header: { "Idempotency-Key": key } });
 // `attendance_schedule` does the same for another person's writes).
 export const patternsQuery = (includeRetired = false) => get("/api/v1/attendance/patterns", { params: { query: { include_retired: includeRetired || undefined } } });
 export const treeQuery = (date?: string) => get("/api/v1/attendance/schedule/tree", { params: { query: { date } } });
+/** The active patterns read afresh, for a write that must reuse one it already added. */
+export const listPatterns = () => unwrap(api.GET("/api/v1/attendance/patterns"));
 export const calendarQuery = (scope_kind: ScopeKind, scope_id: string, month: string) =>
   get("/api/v1/attendance/schedule/calendar", { params: { query: { scope_kind, scope_id, month } } });
 export const layersQuery = (scope_kind: ScopeKind, scope_id: string) => get("/api/v1/attendance/schedule/layers", { params: { query: { scope_kind, scope_id } } });
@@ -53,6 +55,8 @@ export const overtimeDecisionsQuery = (employee_id: string, work_date: string) =
   get("/api/v1/attendance/people/{employee_id}/overtime-decisions", { params: { path: { employee_id }, query: { work_date } } });
 export const recordOvertimeDecision = (employee_id: string, body: OvertimeDecisionInput, key: string) =>
   unwrap(api.POST("/api/v1/attendance/people/{employee_id}/overtime-decisions", { params: { path: { employee_id }, ...idem(key) }, body }));
+export const recordDeclaredOvertimeDecision = (employee_id: string, body: S["AttendanceDeclaredOvertimeDecisionInput"], key: string) =>
+  unwrap(api.POST("/api/v1/attendance/people/{employee_id}/declared-overtime-decisions", { params: { path: { employee_id }, ...idem(key) }, body }));
 export type Week52Row = S["AttendanceWeek52Row"];
 
 // Previews write nothing: they answer what a command would do, and the server re-checks it at commit.
@@ -83,6 +87,7 @@ export type BoardRow = S["AttendanceBoardRow"];
 export type DayBoard = S["AttendanceDayBoard"];
 export type IssueGroup = NonNullable<DayBoard["issue_groups"]>[number];
 export type Entry = S["AttendanceEntry"];
+export type DeclaredHours = S["AttendanceDeclaredHours"];
 export type Mark = S["AttendanceMark"];
 export type GridRow = S["AttendanceGridRow"];
 export type CellInput = S["AttendanceCellInput"];
@@ -145,6 +150,9 @@ export const voidEntry = (entry_id: string, body: S["AttendanceVoidInput"], key:
 /** The conflicts of a 409 entry_conflict (error.details.conflicts), or none. */
 export const conflictsOf = (e: unknown): Conflict[] =>
   e instanceof ApiError && e.code === "entry_conflict" ? ((e.details.conflicts as Conflict[] | undefined) ?? []) : [];
+/** The failing checks of a 409 close_blocked (error.details.checks), or none. */
+export const closeBlockedOf = (e: unknown): S["AttendanceCloseCheck"][] =>
+  e instanceof ApiError && e.code === "close_blocked" ? ((e.details.checks as S["AttendanceCloseCheck"][] | undefined) ?? []) : [];
 /** The refused cells of a 422 cells_refused (error.details.refused), or none. */
 export const refusedOf = (e: unknown): CellPreview[] =>
   e instanceof ApiError && e.code === "cells_refused" ? ((e.details.refused as CellPreview[] | undefined) ?? []) : [];

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: string
+enum:
+  - LEGAL_DEADLINE
+  - BUSINESS_DAYS

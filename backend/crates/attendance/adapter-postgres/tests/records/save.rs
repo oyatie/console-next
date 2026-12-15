@@ -19,6 +19,7 @@ pub fn cell(w: &World, who: usize, d: time::Date, value: &str) -> CellInput {
         value: value.into(),
         long_span_confirmed: false,
         base_entry_id: None,
+        hours: None,
     }
 }
 
@@ -195,6 +196,7 @@ async fn every_cell_refusal_saves_nothing(owner: PgPool) {
         value: "9-18".into(),
         long_span_confirmed: false,
         base_entry_id: None,
+        hours: None,
     };
     let codes = refused(
         w.store

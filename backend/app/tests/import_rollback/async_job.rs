@@ -6,6 +6,7 @@ use tower::ServiceExt;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn prefer_async_accepts_a_tracked_rollback_and_emits_completion(pool: PgPool) {
+    let _slots = crate::driver_slots::every_driver_slot().await;
     let i = import_fixture::importer(pool.clone()).await;
     let run = applied_run(&i).await;
     let preview =
@@ -28,7 +29,12 @@ async fn prefer_async_accepts_a_tracked_rollback_and_emits_completion(pool: PgPo
                 .to_string(),
         ))
         .unwrap();
-    let response = service.oneshot(request).await.unwrap();
+    // The request runs as its own task, off the test's stack: polled under the sqlx test
+    // harness, the router's debug-build frames overflowed a test thread's stack.
+    let response = tokio::spawn(service.oneshot(request))
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let body: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();

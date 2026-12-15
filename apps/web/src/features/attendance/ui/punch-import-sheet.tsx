@@ -23,6 +23,7 @@ import {
   type AttendancePunchLongSpanKey,
 } from "../api";
 import s from "./attendance-console.module.css";
+import { PunchImportKept } from "./punch-import-kept";
 
 const ACCEPT: readonly Accept[] = [
   { mime: "text/csv", ext: ".csv" },
@@ -283,6 +284,7 @@ export function PunchImportSheet({
             ]}
           />
         )}
+        <PunchImportKept rows={active?.declared_kept ?? []} />
         {errorRows.length > 0 && (
           <RecordPaneSection title={t("attendance.punchImport.errorsTitle")}>
             <Table<ErrorTableRow>

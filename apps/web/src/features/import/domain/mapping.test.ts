@@ -25,7 +25,7 @@ const read: ImportSheet = {
 
 describe("sheet mapping", () => {
   it("starts an unread sheet at its likeliest header row with nothing mapped, and a read sheet as read", () => {
-    expect(draftOf(unread)).toEqual({ header_row: 3, skip: false, columns: [{ column: "A", label: "직원번호", target: null }, { column: "B", label: "이름", target: null }, { column: "C", label: "팀", target: null }] });
+    expect(draftOf(unread)).toEqual({ header_row: 3, skip: false, two_digit_year_base: null, columns: [{ column: "A", label: "직원번호", target: null }, { column: "B", label: "이름", target: null }, { column: "C", label: "팀", target: null }] });
     expect(draftOf(read).columns.map((c) => c.target)).toEqual(["employee_number", "name"]);
   });
 
@@ -100,8 +100,8 @@ test("draftOf normalizes legacy disallowed restricted targets to null while keep
   };
   const d = draftOf(legacy);
   expect(d.columns).toEqual([
-    { column: "A", label: "name", target: "name" },
-    { column: "B", label: "rrn", target: "rrn" },
+    { column: "A", label: "name", target: "name", source: "catalog" },
+    { column: "B", label: "rrn", target: "rrn", source: "catalog" },
     { column: "G", label: "BaseSalary", target: null },
   ]);
   expect(draftProblem(d)).toBeNull();
@@ -135,4 +135,42 @@ describe("one confirmation for sheets the saved mapping covers", () => {
       HQ: { header_row: 1, columns: { A: "name", B: "org_unit", C: null } },
     });
   });
+});
+
+test("a two-digit-year base date goes with the sheet only when a hire or exit date column is mapped", () => {
+  const d = { header_row: 5, skip: false, two_digit_year_base: "2026-12-14", columns: [{ column: "G", label: "Name", target: "name" }, { column: "M", label: "Hired", target: null }] };
+  expect(sheetMapping(d)).toEqual({ header_row: 5, columns: { G: "name", M: null } });
+  expect(sheetMapping(withTarget(d, "M", "hire_date"))).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" }, two_digit_year_base: "2026-12-14" });
+  expect(sheetMapping({ ...withTarget(d, "M", "hire_date"), two_digit_year_base: null })).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" } });
+});
+
+test("a held base date survives reopening the sheet and confirming saved mappings", () => {
+  const sheet = { name: "Roster", status: "mapped", rows: 2, header_row: 5, needs_confirmation: true, source: "remembered", columns: [
+    { column: "G", label: "Name", target: "name", source: "remembered" },
+    { column: "M", label: "Hired", target: "hire_date", source: "remembered" },
+    { column: "BD", label: "", target: null, source: "catalog" },
+  ] } as unknown as ImportSheet;
+  const held = { header_row: 5, columns: { G: "name", M: "hire_date", BD: null }, two_digit_year_base: "2026-12-14" };
+  expect(draftOf(sheet, held).two_digit_year_base).toBe("2026-12-14");
+  expect(savedMappingSheets([sheet]).map((s) => s.name)).toEqual(["Roster"]);
+  expect(confirmingSaved({ Roster: held }, [sheet]).Roster).toEqual(held);
+});
+
+test("a column the operator maps reads as their pick, and the samples never leave with the mapping", () => {
+  const s: ImportSheet = {
+    name: "Synthetic", status: "mapped", rows: 1, header_row: 1, sample_rows: [2],
+    columns: [{ column: "A", label: "Synthetic name", target: null, source: "catalog", samples: ["Synthetic sample"] }],
+  };
+  const d = withTarget(draftOf(s), "A", "name");
+  expect(d.columns[0]).toMatchObject({ target: "name", source: "operator", samples: ["Synthetic sample"] });
+  expect(JSON.stringify(sheetMapping(d))).not.toContain("Synthetic sample");
+});
+
+test("an approval to read two-digit years whose day was cleared or refused holds the save, until it is unticked", () => {
+  const d = { header_row: 5, skip: false, two_digit_year_base: "", columns: [{ column: "G", label: "Name", target: "name" }, { column: "M", label: "Hired", target: "hire_date" }] };
+  expect(draftProblem(d)).toBe("yearBase");
+  expect(draftProblem({ ...d, two_digit_year_base: "2026-12-14" })).toBeNull();
+  expect(draftProblem({ ...d, two_digit_year_base: null })).toBeNull();
+  // With no hire or exit date mapped the approval is not offered or sent, so it holds nothing.
+  expect(draftProblem(withTarget(d, "M", null))).toBeNull();
 });

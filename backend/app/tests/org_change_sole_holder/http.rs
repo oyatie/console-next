@@ -40,7 +40,7 @@ async fn http_offers_bound_consent_and_persists_each_step_receipt(pool: PgPool) 
         assert!(consent.get("recipients").is_none());
         let command = command_for_consent(&pool, &mut w, consent.clone()).await;
         let url = format!("{path}/approval-steps/{step}/decision");
-        let body = json!({"decision":"APPROVED", "expected_version":consent["expected_version"], "step_up":command.step_up});
+        let body = json!({"decision":"APPROVED", "expected_version":consent["expected_version"], "step_up":command.step_up, "sole_holder_acknowledged":true});
         let key = Uuid::new_v4().to_string();
         let (status, done) = send(
             &rt,
@@ -87,7 +87,7 @@ async fn invalid_http_step_up_is_a_401_without_business_effects(pool: PgPool) {
     let before = business_snapshot(&pool, &w).await;
     for (language, expected) in [("en", "Verify again"), ("ko", "다시 본인 확인")] {
         let (status, body) = send_language(&rt, &keys, "POST", &format!("/api/v1/org-changes/{}/approval-steps/{}/decision",w.id,w.steps[0]), &token,
-            Some(json!({"decision":"APPROVED","expected_version":command.expected_version,"step_up":command.step_up})), Some(&Uuid::new_v4().to_string()), language).await;
+            Some(json!({"decision":"APPROVED","expected_version":command.expected_version,"step_up":command.step_up,"sole_holder_acknowledged":true})), Some(&Uuid::new_v4().to_string()), language).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         assert_eq!(body["error"]["code"], "step_up_failed");
         assert!(
@@ -99,6 +99,42 @@ async fn invalid_http_step_up_is_a_401_without_business_effects(pool: PgPool) {
         );
         assert_eq!(business_snapshot(&pool, &w).await, before);
     }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_released_client_without_the_acknowledgement_reads_why_it_was_refused(pool: PgPool) {
+    let mut w = world(&pool).await;
+    let keys = Keys::generate();
+    let token = keys.token(&pool, w.actor, w.org, &["SUPER_ADMIN"]).await;
+    let rt = runtime_role_pool(&pool).await;
+    let command = command(&pool, &mut w).await;
+    let before = business_snapshot(&pool, &w).await;
+    // The released client's body, verbatim: it predates the acknowledgement.
+    let body = json!({"decision":"APPROVED","expected_version":command.expected_version,"step_up":command.step_up});
+    let url = format!(
+        "/api/v1/org-changes/{}/approval-steps/{}/decision",
+        w.id, w.steps[0]
+    );
+    let (status, refused) = send_language(
+        &rt,
+        &keys,
+        "POST",
+        &url,
+        &token,
+        Some(body),
+        Some(&Uuid::new_v4().to_string()),
+        "ko",
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(refused["error"]["code"], "acknowledge_sole_holder");
+    // That client has no copy for the code and shows the message: a specific one.
+    assert_eq!(
+        refused["error"]["message"],
+        console_platform_request_context::error_i18n::korean_message("acknowledge_sole_holder", ""),
+        "{refused}"
+    );
+    assert_eq!(business_snapshot(&pool, &w).await, before);
 }
 
 async fn send(

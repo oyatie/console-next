@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Withdrawing a submitted document belongs to its drafter, even after a grant ends.
+//! Withdrawing a submitted document belongs to its drafter, even after a grant ends, and to
+//! whoever administers org changes over it.
 use super::{ActionBundle, Fact};
 use console_kernel_core::KernelError;
 use std::sync::OnceLock;
@@ -8,14 +9,15 @@ const ACTION: &str = "org_change_cancel";
 const SCHEMA: &str = r#"entity Subject = { "org": String, "roles": Set<String> };
 entity Resource = { "org": String };
 action org_change_cancel appliesTo { principal: [Subject], resource: [Resource],
-  context: { "holds_permission": Bool, "actor_is_drafter": Bool, "in_approval": Bool }
+  context: { "holds_permission": Bool, "actor_is_drafter": Bool, "in_approval": Bool, "administers": Bool }
 };"#;
 const POLICIES: &str = r#"permit(principal, action == Action::"org_change_cancel", resource)
 when { principal.org == resource.org &&
-  (if context.in_approval then context.actor_is_drafter else context.holds_permission) };
-@reason("org_change.refuse.not_drafter")
+  (if context.in_approval then context.actor_is_drafter || context.administers
+   else context.holds_permission) };
+@reason("org_change.refuse.withdraw_not_allowed")
 forbid(principal, action == Action::"org_change_cancel", resource)
-when { context.in_approval && !context.actor_is_drafter };
+when { context.in_approval && !context.actor_is_drafter && !context.administers };
 "#;
 
 #[derive(Debug, Clone, Copy)]
@@ -23,6 +25,8 @@ pub struct Facts {
     pub holds_permission: bool,
     pub actor_is_drafter: bool,
     pub in_approval: bool,
+    /// Holds the grant that administers org changes over the target.
+    pub administers: bool,
 }
 
 pub fn enforce(
@@ -46,6 +50,7 @@ pub fn enforce(
                     ("holds_permission", Fact::Bool(facts.holds_permission)),
                     ("actor_is_drafter", Fact::Bool(facts.actor_is_drafter)),
                     ("in_approval", Fact::Bool(facts.in_approval)),
+                    ("administers", Fact::Bool(facts.administers)),
                 ],
             )
         });
@@ -53,12 +58,12 @@ pub fn enforce(
         Ok((true, _)) => Ok(()),
         Ok((false, reasons))
             if facts.holds_permission
-                && reasons.iter().any(|r| r == "org_change.refuse.not_drafter") =>
+                && reasons.iter().any(|r| r == "org_change.refuse.withdraw_not_allowed") =>
         {
             Err(KernelError::forbidden(
-                "only the drafter can withdraw a submitted change; ask the drafter to withdraw it",
+                "only the drafter, or whoever administers org changes over it, can withdraw a submitted change",
             )
-            .with_code("org_change.refuse.not_drafter"))
+            .with_code("org_change.refuse.withdraw_not_allowed"))
         }
         Ok((false, _)) if org == resource_org && facts.actor_is_drafter => Err(
             KernelError::forbidden("org-change draft permission required")

@@ -6,6 +6,7 @@ use console_attendance_application::records::{
     CellInput, Evidence, MAX_CELLS, PreviewInput, SaveInput,
 };
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
+use console_attendance_domain::records::EntryKind;
 use console_attendance_domain::schedule::Window;
 use console_kernel_core::{AuditEvent, OrgId};
 use console_platform_db::{with_audits, with_org_snapshot};
@@ -13,6 +14,7 @@ use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use super::BoardAccessFuture;
 use super::cells::{Judged, Judging, Outcome, deltas, judge, refusal_of};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
@@ -33,6 +35,15 @@ pub(crate) fn check_evidence(e: &Evidence) -> Result<(), ScheduleStoreError> {
         ));
     }
     Ok(())
+}
+
+/// The person-days a batch writes as declared hours.
+pub(crate) fn declared_days(judged: &[Judged]) -> Vec<(Uuid, time::Date)> {
+    judged
+        .iter()
+        .filter(|j| matches!(&j.outcome, Outcome::Write(w) if w.kind == EntryKind::Declared))
+        .map(|j| (j.cell.employee_id, j.cell.work_date))
+        .collect()
 }
 
 pub(crate) fn tally(judged: &[Judged]) -> (i64, i64) {
@@ -62,7 +73,7 @@ pub(crate) async fn write_batch(
     let writes: Vec<_> = judged
         .iter()
         .filter_map(|j| match &j.outcome {
-            Outcome::Write(kind, segments) => Some((j, *kind, segments)),
+            Outcome::Write(w) => Some((j, w.kind, &w.segments, w.declared, w.break_minutes)),
             _ => None,
         })
         .collect();
@@ -86,12 +97,16 @@ pub(crate) async fn write_batch(
     .bind(print)
     .execute(tx.as_mut())
     .await?;
-    for (j, kind, segments) in &writes {
+    for (j, kind, segments, declared, break_minutes) in &writes {
         let segments =
             serde_json::to_value(segments).map_err(|_| ScheduleStoreError::Corrupt("segments"))?;
+        let declared = declared
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|_| ScheduleStoreError::Corrupt("declared"))?;
         sqlx::query(
-            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by, declared, break_minutes) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(caller.org_id)
         .bind(batch)
@@ -102,6 +117,8 @@ pub(crate) async fn write_batch(
         .bind(supersede.map(|s| s.0).or(j.cell.base_entry_id))
         .bind(supersede.map(|s| s.1))
         .bind(caller.user_id)
+        .bind(declared)
+        .bind(break_minutes.map(i16::try_from).transpose().map_err(|_| ScheduleStoreError::Corrupt("break_minutes"))?)
         .execute(tx.as_mut())
         .await?;
     }
@@ -118,8 +135,8 @@ pub(crate) async fn write_batch(
     let id = supersede.map_or(batch, |s| s.0);
     let confirmed_long_spans: Vec<_> = writes
         .iter()
-        .filter(|(j, _, segments)| is_confirmed_long_span(j, segments))
-        .map(|(j, _, _)| {
+        .filter(|(j, _, segments, _, _)| is_confirmed_long_span(j, segments))
+        .map(|(j, _, _, _, _)| {
             json!({
                 "employee_id": j.cell.employee_id,
                 "work_date": j.cell.work_date.to_string(),
@@ -157,14 +174,60 @@ impl PgAttendanceStore {
         caller: &CallerScope,
         input: PreviewInput,
     ) -> Result<SavePreview, ScheduleStoreError> {
+        self.preview_entries_approving(caller, input, |_| {
+            Box::pin(async { Err(ScheduleStoreError::Forbidden) })
+        })
+        .await
+    }
+
+    /// The preview of a save, with the typed overtime the save would approve in the caller's
+    /// name as `save_entries_approving` decides it: `approve` loads who the caller may approve
+    /// for.
+    pub async fn preview_entries_approving<F>(
+        &self,
+        caller: &CallerScope,
+        input: PreviewInput,
+        approve: F,
+    ) -> Result<SavePreview, ScheduleStoreError>
+    where
+        F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a>
+            + Send
+            + 'static,
+    {
         sized(&input.cells)?;
         let caller = caller.clone();
+        let hours = self.declared_hours;
         with_org_snapshot::<_, _, ScheduleStoreError>(
             &self.pool,
             OrgId::from_uuid(caller.org_id),
             move |tx| {
                 Box::pin(async move {
-                    let judged = judge(tx, &caller, input.cells, Judging::Preview).await?;
+                    let mut judged =
+                        judge(tx, &caller, input.cells, Judging::Preview, hours).await?;
+                    let days = declared_days(&judged);
+                    if let Some((_, days)) =
+                        super::overtime_declared::approvable(tx, &caller, &days, approve).await?
+                    {
+                        // A day the batch writes twice is approved once, as its last write
+                        // leaves it: only when that write is typed hours.
+                        let mut seen = std::collections::HashSet::new();
+                        for j in judged.iter_mut().rev() {
+                            let Outcome::Write(w) = &j.outcome else {
+                                continue;
+                            };
+                            let key = (j.cell.employee_id, j.cell.work_date);
+                            if seen.insert(key)
+                                && w.kind == EntryKind::Declared
+                                && days.iter().any(|(e, d, _)| (*e, *d) == key)
+                            {
+                                j.preview.approves_minutes = j
+                                    .preview
+                                    .after
+                                    .as_ref()
+                                    .map_or(0, |a| a.recognition.excess_open);
+                            }
+                        }
+                    }
                     let (ok, unchanged) = tally(&judged);
                     let (closes, opens) = deltas(&judged);
                     let refused = judged
@@ -196,10 +259,31 @@ impl PgAttendanceStore {
         key: &str,
         input: SaveInput,
     ) -> Result<(SaveReceipt, bool), ScheduleStoreError> {
+        self.save_entries_approving(caller, key, input, |_| {
+            Box::pin(async { Err(ScheduleStoreError::Forbidden) })
+        })
+        .await
+    }
+
+    /// A save whose typed overtime is approved when the typist may approve for the person:
+    /// `approve` loads who that is.
+    pub async fn save_entries_approving<F>(
+        &self,
+        caller: &CallerScope,
+        key: &str,
+        input: SaveInput,
+        approve: F,
+    ) -> Result<(SaveReceipt, bool), ScheduleStoreError>
+    where
+        F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a>
+            + Send
+            + 'static,
+    {
         sized(&input.cells)?;
         check_evidence(&input.evidence)?;
         let print = fingerprint(&json!([input.cells, input.source, input.evidence]));
         let (caller, key) = (caller.clone(), key.to_owned());
+        let hours = self.declared_hours;
         with_audits::<_, _, ScheduleStoreError>(&self.pool, OrgId::from_uuid(caller.org_id), move |tx| {
             Box::pin(async move {
                 let key = claim_key(tx, &caller, &key).await?;
@@ -211,21 +295,23 @@ impl PgAttendanceStore {
                     if f != print {
                         return Err(ScheduleStoreError::Conflict(codes::IDEMPOTENCY_KEY_REUSED));
                     }
-                    let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: Default::default(), opens: Default::default() };
+                    let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: Default::default(), opens: Default::default(), adjusted: Vec::new() };
                     return Ok(((receipt, false), vec![]));
                 }
                 // one tenant-wide lock serialises saves so the If-Match
                 // check and the insert see the same state; per person-month
                 // advisory locks if two HR workers ever queue behind each other.
                 sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
-                let judged = judge(tx, &caller, input.cells, Judging::Save).await?;
+                let judged = judge(tx, &caller, input.cells, Judging::Save, hours).await?;
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);
                 }
                 let (saved, unchanged) = tally(&judged);
                 let (closes, opens) = deltas(&judged);
-                let (batch, events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (input.source.as_str(), &input.evidence), &judged, None).await?;
-                Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens }, true), events))
+                let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (input.source.as_str(), &input.evidence), &judged, None).await?;
+                events.extend(super::overtime_declared::approve_typed(tx, &caller, &declared_days(&judged), approve).await?);
+                let adjusted = judged.iter().flat_map(|j| j.adjusted.iter().copied()).collect();
+                Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens, adjusted }, true), events))
             })
         })
         .await

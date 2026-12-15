@@ -58,7 +58,7 @@ test("a drafter withdraws a routed change after go-live and keeps its chain on r
   expect(draftCancelled.status()).toBe(200);
   expect((await draftCancelled.json()).status).toBe("CANCELLED");
   const read = async () => (await (await api(`/org-changes/${before.id}`)).json()) as typeof before;
-  // Withdrawal's screen control is handed to the web lane; exercise the real command here.
+  // The command the record's Withdraw sends.
   const cancelled = await api(`/org-changes/${before.id}/cancel`, "POST", { reason: "결재자 추가 후 다시 상신" });
   expect(cancelled.status()).toBe(200);
   const after = await read();

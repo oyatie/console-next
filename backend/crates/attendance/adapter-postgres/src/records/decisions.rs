@@ -5,12 +5,14 @@ use std::collections::HashMap;
 
 use console_attendance_application::overtime::OvertimeEvidenceKind;
 use console_attendance_application::records_read::EntryRead;
+use console_attendance_domain::records::OffWork;
 use console_attendance_domain::schedule::Window;
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::entries;
+use super::off_work::off_work;
 use crate::schedule::ScheduleStoreError;
 
 #[derive(Default)]
@@ -22,11 +24,15 @@ pub(crate) struct DayDecisions {
     pub not_work_sources: Vec<(OvertimeEvidenceKind, Uuid, Window)>,
     pub over_cap: Vec<Window>,
     pub approved_sources: Vec<(OvertimeEvidenceKind, Uuid, Window, bool)>,
+    /// After-the-fact approvals in minutes, with the declared entry they approved.
+    pub post_minutes: Option<(Uuid, u32)>,
 }
 
 pub(crate) struct DayRecords {
     pub entries: HashMap<(Uuid, Date), EntryRead>,
     pub decisions: HashMap<(Uuid, Date), DayDecisions>,
+    /// Person-days off work by approved full-day leave or a leave of absence: no record is owed on them.
+    pub off_work: HashMap<(Uuid, Date), OffWork>,
 }
 
 impl DayRecords {
@@ -118,6 +124,40 @@ impl DayRecords {
                 _ => return Err(ScheduleStoreError::Corrupt("overtime decision")),
             }
         }
-        Ok(Self { entries, decisions })
+        // Minutes approvals count only for the declared entry they approved.
+        let minutes = sqlx::query_as::<_, (Uuid, Date, Uuid, i32)>(
+            "SELECT a.employee_id, a.work_date, a.entry_id, a.minutes
+             FROM attendance_declared_overtime_approvals a
+             WHERE a.org_id = $1 AND a.work_date BETWEEN $2 AND $3 AND a.employee_id = ANY($4)
+               AND ($5::timestamptz IS NULL OR a.recorded_at < $5)
+               AND a.cancels_id IS NULL AND NOT EXISTS (
+                 SELECT 1 FROM attendance_declared_overtime_approvals c
+                 WHERE c.org_id = a.org_id AND c.cancels_id = a.id AND ($5 IS NULL OR c.recorded_at < $5))",
+        )
+        .bind(org)
+        .bind(first)
+        .bind(last)
+        .bind(people)
+        .bind(as_of)
+        .fetch_all(tx.as_mut())
+        .await?;
+        for (employee, date, entry, approved) in minutes {
+            if entries
+                .get(&(employee, date))
+                .is_some_and(|row| row.id == entry)
+            {
+                let approved = u32::try_from(approved)
+                    .map_err(|_| ScheduleStoreError::Corrupt("approved minutes"))?;
+                let day = decisions.entry((employee, date)).or_default();
+                let (_, sum) = day.post_minutes.get_or_insert((entry, 0));
+                *sum = sum.saturating_add(approved);
+            }
+        }
+        let off_work = off_work(tx, org, first, last, people).await?;
+        Ok(Self {
+            entries,
+            decisions,
+            off_work,
+        })
     }
 }

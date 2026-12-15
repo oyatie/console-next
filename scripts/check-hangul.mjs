@@ -57,6 +57,23 @@ function decodeEscapes(text, file) {
 }
 
 // Count lines, including comments. An exception removes only its matched fragment, not the rest of a line.
+const ENTRY_WORDS = "backend/crates/attendance/domain/data/entry-words.json";
+const ENTRY_GRAMMAR_CASES = "scripts/fixtures/attendance-grammar-cases.json";
+const strings = (list, what) => {
+  if (!Array.isArray(list) || list.some(item => typeof item !== "string")) throw new Error(`${what} must be a list of strings`);
+  return [];
+};
+/** The entry words, and the typed values and readings of the grammar cases, emptied. */
+function withoutEntryInput(file, data) {
+  if (file === ENTRY_WORDS) return { ...data, words: Object.fromEntries(Object.entries(data.words ?? {}).map(([reading, list]) => [reading, strings(list, `entry words ${reading}`)])) };
+  const blank = (item, what) => { if (typeof item !== "string") throw new Error(`${what} must be a string`); return ""; };
+  return {
+    ...data,
+    cases: data.cases.map(c => ({ ...c, raw: blank(c.raw, "grammar case raw"), expect: blank(c.expect, "grammar case expect") })),
+    drafts: { ...data.drafts, cases: data.drafts.cases.map(c => ({ ...c, raw: strings(c.raw, "draft raw") })) },
+  };
+}
+
 export function hangulDebt(sources, allow) {
   const names = new Set();
   const rules = allow.map(entry => {
@@ -94,6 +111,8 @@ export function hangulDebt(sources, allow) {
       }
       text = JSON.stringify(catalogue, null, 2);
     }
+    // Attendance entry grammar: Korean input words are input syntax, not copy; the rest of each file stays checked.
+    if (file === ENTRY_WORDS || file === ENTRY_GRAMMAR_CASES) text = JSON.stringify(withoutEntryInput(file, JSON.parse(text)), null, 2);
     const category = hangulCategory(file);
     const product = /^(?:apps\/web\/src|packages\/api\/src)\//.test(file) && /\.(?:tsx?|s?css)$/.test(file) && !/\.test\.tsx?$/.test(file);
     const entries = rules.filter(rule => rule.path === file);

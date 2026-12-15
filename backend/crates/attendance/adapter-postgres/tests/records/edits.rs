@@ -32,12 +32,14 @@ async fn a_correction_keeps_both_values_and_a_void_can_be_restored(owner: PgPool
         value: v.into(),
         reason: "출근부와 대조".into(),
         evidence: paper(),
+        hours: None,
     };
     let blank = CorrectInput {
         long_span_confirmed: false,
         value: "9-17:06".into(),
         reason: " ".into(),
         evidence: paper(),
+        hours: None,
     };
     assert_eq!(
         code(w.store.correct_entry(&hr, &key(), first, blank).await),

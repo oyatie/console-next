@@ -87,7 +87,7 @@ async fn organization_close_prevents_a_second_close_for_any_workplace(pool: PgPo
         );
         assert!(matches!(
             store.close_month(&caller, workplace).await,
-            Err(AttendanceStoreError::CloseBlocked)
+            Err(AttendanceStoreError::CloseBlocked(_))
         ));
         let rows = store
             .list_closes(&caller, Some(*branch.as_uuid()), receipt.month)

@@ -264,6 +264,7 @@ pub fn build_router(state: AppState) -> Router {
                 pool.clone(),
                 org::org_change_store(&deps),
                 state.jwt_verifier.clone(),
+                state.policy_step_up.clone(),
                 state
                     .config
                     .release_toggles

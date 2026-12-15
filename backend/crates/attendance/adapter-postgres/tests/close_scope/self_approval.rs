@@ -159,6 +159,62 @@ async fn self_prepared_attendance_close_respects_integrity_enrollment(pool: PgPo
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn approving_typed_overtime_and_closing_the_month_is_self_approval(pool: PgPool) {
+    scope_org(OrgId::one(), async {
+        let org_uuid = *OrgId::one().as_uuid();
+        let branch = seed_branch(&pool, "typed-close", "operations").await;
+        let preparer = seed_user(&pool, "Preparer", "ADMIN", branch).await;
+        let typist = seed_user(&pool, "Typist", "ADMIN", branch).await;
+        let employee = seed_employee(&pool, branch, preparer, "Worker").await;
+        let approver = seed_employee(&pool, branch, preparer, "Approver").await;
+        // Another account typed the hours; the closer only approved their overtime.
+        let batch: Uuid = sqlx::query_scalar(
+            "INSERT INTO attendance_batches \
+             (org_id,source,evidence_kind,cells,created_by,idempotency_key,request_fingerprint) \
+             VALUES ($1,'MANUAL','PAPER_SHEET',1,$2,'typed-close-0001',repeat('a',64)) RETURNING id",
+        )
+        .bind(org_uuid)
+        .bind(typist.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let entry: Uuid = sqlx::query_scalar(
+            "INSERT INTO attendance_entries (org_id,batch_id,employee_id,work_date,kind,segments,declared,created_by) \
+             VALUES ($1,$2,$3,'2026-11-10','DECLARED','[]'::jsonb,'{\"plain\":480,\"overtime\":120}'::jsonb,$4) RETURNING id",
+        )
+        .bind(org_uuid).bind(batch).bind(employee).bind(typist.as_uuid())
+        .fetch_one(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attendance_declared_overtime_approvals \
+             (org_id,employee_id,work_date,entry_id,minutes,approver_employee_id,reason,recorded_by,idempotency_key,request_fingerprint) \
+             VALUES ($1,$2,'2026-11-10',$3,120,$4,'Supervisor confirmed the sheet',$5,'typed-approval-0001',repeat('b',64))",
+        )
+        .bind(org_uuid).bind(employee).bind(entry).bind(approver).bind(preparer.as_uuid())
+        .execute(&pool).await.unwrap();
+        enroll_integrity(&pool, org_uuid).await;
+        let store = PgAttendanceStore::new(runtime_role_pool(&pool).await);
+        let close = store
+            .close_month(
+                &CallerScope {
+                    org_id: org_uuid,
+                    user_id: *preparer.as_uuid(),
+                    org_wide: false,
+                    branch_ids: vec![*branch.as_uuid()],
+                },
+                CloseMonth {
+                    month: "2026-11".into(),
+                    branch_scope: Some(*branch.as_uuid()),
+                    attest: true,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(count_findings(&pool, org_uuid, close.id).await, 1);
+    })
+    .await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn finding_insert_failure_never_blocks_attendance_month_close(pool: PgPool) {
     scope_org(OrgId::one(), async {
         let org_uuid = *OrgId::one().as_uuid();
@@ -212,11 +268,11 @@ async fn finding_insert_failure_never_blocks_attendance_month_close(pool: PgPool
         assert!(close_exists);
         assert_eq!(count_findings(&pool, org_uuid, closed.id).await, 0);
 
-        // Forced detection-read failure (revoked SELECT on attendance_exception_resolutions)
-        // must also roll back only the savepoint and let the month close commit.
+        // Forced detection-read failure (revoked SELECT on attendance_substitutions, which only
+        // the detection reads) must also roll back only the savepoint and let the month close commit.
         sqlx::raw_sql(
             "DROP TRIGGER trg_fail_finding_insert ON governance_findings; \
-             REVOKE SELECT ON attendance_exception_resolutions FROM console_rt;",
+             REVOKE SELECT ON attendance_substitutions FROM console_rt;",
         )
         .execute(&pool)
         .await

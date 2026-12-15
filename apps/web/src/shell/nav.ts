@@ -11,7 +11,7 @@ import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onbo
 
 type Modules = AllPaths["/api/v1/onboarding/modules"]["get"]["responses"][200]["content"]["application/json"];
 type NavCountKey = "inbox" | "approvals";
-export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; setupOnly?: boolean; release?: string; views?: readonly { to: string }[] };
+export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; setupOnly?: boolean; beforeGoLive?: boolean; release?: string; views?: readonly { to: string }[] };
 export type NavHub = { hub: MessageId; links: readonly NavLink[] };
 type Routes = Readonly<Record<string, { options: { staticData?: StaticDataRouteOption } }>>;
 // null preserves an unanswered modules read across reloads without treating it as ready.
@@ -23,7 +23,7 @@ export const TENANT_NAV: readonly NavHub[] = [
     { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox", views: [{ to: "/inbox" }, { to: "/people/requests" }] },
     { to: "/people", label: "shell.link.people", icon: Users, module: "people", views: [{ to: "/team" }, { to: "/people/appointments" }] },
     { to: "/org", label: "shell.link.org", icon: Building2, module: "org" },
-    { to: "/attendance", label: "shell.link.attendance", icon: Clock, module: "attendance" },
+    { to: "/attendance", label: "shell.link.attendance", icon: Clock, module: "attendance", beforeGoLive: true },
     { to: "/payroll", label: "shell.link.payroll", icon: Wallet, module: PAYROLL_MODULE, requireReadiness: true },
     { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
     { to: "/statutory", label: "shell.link.statutory", icon: ScrollText, module: "statutory" },
@@ -54,7 +54,9 @@ export function tenantNav(access: AccessEffective | undefined, routes: Routes, s
     if (phase === "SETUP") {
       // Keep setup's safe destinations if the checklist is unavailable; readiness can narrow them further.
       const targets = setupTargets ?? ["/org", "/people", "/access"];
-      if (!targets.some(to => to === link.to || to.startsWith(link.to + "/"))) return [];
+      // A module configured before go-live joins them only on the server's explicit readiness, never an unanswered read.
+      const configurable = link.beforeGoLive && link.module && moduleReady(modules, link.module);
+      if (!configurable && !targets.some(to => to === link.to || to.startsWith(link.to + "/"))) return [];
     }
     const need = routes[link.to]?.options.staticData?.access;
     const allowedPrimary = hasPrimary && (need === "signed-in" || !!need && accessRefusal(access, need, served) === null);

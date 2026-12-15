@@ -106,6 +106,86 @@ async fn contract_history_is_idempotent_append_only_and_non_overlapping(pool: Pg
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_working_schedule_round_trips_and_a_correction_keeps_or_restates_it(pool: PgPool) {
+    let f = fixture(pool, true).await;
+    let record = |request: RecordContractRequest| {
+        f.hr.record_contract(f.principal.clone(), f.employee, Uuid::new_v4(), request)
+    };
+    let schedule = |c: &console_hr_adapter_postgres::contract::ContractView| {
+        (
+            c.weekly_minutes,
+            c.daily_minutes,
+            c.scheduled_days_per_week,
+            c.weekly_paid_minutes,
+        )
+    };
+    let four_days = RecordContractRequest {
+        weekly_minutes: Some(1920),
+        daily_minutes: Some(480),
+        scheduled_days_per_week: Some(4),
+        weekly_paid_minutes: Some(384),
+        ..contract(ContractKind::OpenEnded, "2026-09-01", None)
+    };
+    let (row, _) = record(four_days.clone()).await.unwrap();
+    assert_eq!(schedule(&row), (Some(1920), Some(480), Some(4), Some(384)));
+    // A correction that states no schedule keeps the recorded one.
+    let (kept, _) = record(RecordContractRequest {
+        wage_won: 2_700_000,
+        daily_minutes: None,
+        scheduled_days_per_week: None,
+        weekly_paid_minutes: None,
+        supersedes_id: Some(row.id),
+        ..four_days.clone()
+    })
+    .await
+    .unwrap();
+    assert_eq!(schedule(&kept), schedule(&row));
+    // One that states a schedule replaces it.
+    let (restated, _) = record(RecordContractRequest {
+        weekly_minutes: Some(2400),
+        scheduled_days_per_week: Some(5),
+        weekly_paid_minutes: Some(480),
+        supersedes_id: Some(kept.id),
+        ..four_days.clone()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        schedule(&restated),
+        (Some(2400), Some(480), Some(5), Some(480))
+    );
+    // A schedule stated in part, or one that does not fit its week, writes nothing.
+    for (request, code) in [
+        (
+            RecordContractRequest {
+                weekly_paid_minutes: None,
+                supersedes_id: Some(restated.id),
+                ..four_days.clone()
+            },
+            "contract_schedule_incomplete",
+        ),
+        (
+            RecordContractRequest {
+                scheduled_days_per_week: Some(3),
+                supersedes_id: Some(restated.id),
+                ..four_days.clone()
+            },
+            "contract_schedule_invalid",
+        ),
+    ] {
+        let refused = record(request).await.unwrap_err();
+        assert_eq!((refused.status.as_u16(), refused.code), (422, code));
+    }
+    let list =
+        f.hr.employee_contracts(f.principal.clone(), f.employee)
+            .await
+            .unwrap();
+    assert_eq!(list.items.len(), 3);
+    let live = list.items.iter().find(|c| c.in_force).unwrap();
+    assert_eq!(schedule(live), schedule(&restated));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn checklist_derives_from_facts_and_profile_less_rows_refuse_employment_edits(pool: PgPool) {
     let f = fixture(pool, false).await;
     let p = || f.principal.clone();

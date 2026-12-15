@@ -5,10 +5,12 @@ import { koAttendanceRefusals } from "../attendance-refusals/ko";
 // Rules: the header of ../ko.ts and packages/i18n/GUIDE.md; words per docs/design/copy-conventions.md.
 import type { enAttendance } from "../en/attendance";
 import { koOvertimeDecisions } from "../attendance-decisions/ko";
+import { koAttendanceHours } from "../attendance-hours/ko";
 export const koAttendance: Record<keyof typeof enAttendance, string> = {
   ...koAttendanceEnterprise,
   ...koAttendanceLeave,
   ...koOvertimeDecisions,
+  ...koAttendanceHours,
   ...koAttendanceRefusals,
   "attendance.period.label": "기간 이동",
   "attendance.period.thisMonth": "이번 달",
@@ -24,7 +26,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.tab.overtime": "연장근로",
   "attendance.tab.issues": "확인 필요",
   "attendance.tab.close": "월 마감",
-  "attendance.tab.import": "가져오기",
+  "attendance.tab.import": "급여용 자료",
   "attendance.col.person": "사람",
   "attendance.col.date": "날짜",
   "attendance.col.kind": "종류",
@@ -74,6 +76,12 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   // A12-first-run
   "attendance.firstRun.title": "아직 근태 기록이 없습니다",
   "attendance.firstRun.reason": "근무 시작·종료 시각은 근무 일정을 따르고 연장은 승인을 기록한 시간만 인정합니다 · 근무 일정이 없는 {people, number}명은 기록을 판정할 수 없습니다",
+  "attendance.firstRun.month.title": "아직 근무 일정이 있는 사람이 없습니다",
+  "attendance.firstRun.month.reason": "기록한 근로시간은 인정하지만 소정·초과는 근무 일정이 있어야 구분합니다. 근무 일정 탭에서 지정하십시오.",
+  "attendance.firstRun.month.standard": "기록한 근로시간은 인정하지만 소정·초과는 근무 일정이 있어야 구분합니다. 표준 근무는 월~금 09:00–18:00, 휴게 12:00–13:00이고 토요일은 휴무일, 일요일은 주휴일입니다.",
+  "attendance.firstRun.standard.noun": "표준 근무",
+  "attendance.firstRun.standard.name": "표준 09:00–18:00",
+  "attendance.firstRun.standard.done": "{month}부터 모든 법인이 표준 근무를 따릅니다",
   "attendance.firstRun.schedule.action": "근무 일정 지정",
   "attendance.firstRun.pattern.action": "근무 유형 추가",
   // Levels, nearest first
@@ -255,7 +263,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.sub.status.CANCELLED": "취소됨",
   "attendance.sub.assignedDone": "대신 근무를 배정했습니다",
   "attendance.sub.cancelledDone": "대신 근무 배정을 취소했습니다",
-  "attendance.import.title": "근태 일괄 가져오기",
+  "attendance.import.title": "급여용 근태 자료 (월간 근무표에는 표시되지 않음)",
   "attendance.import.step.upload": "1. 파일 · 정산 기간",
   "attendance.import.step.preview": "2. 열 분류 · 미리 보기",
   "attendance.import.step.dryRun": "3. 사전 검증",
@@ -279,11 +287,11 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.import.blockedErrors": "오류 행이 0건일 때만 반영할 수 있습니다.",
   "attendance.import.blockedAck": "반영 전 확인 항목에 체크하십시오.",
   "attendance.import.appliedReceipt": "{inserted, number}건을 반영했습니다 ({skipped, number}건 건너뜀)",
-  "attendance.import.historyTitle": "근태 가져오기 이력",
+  "attendance.import.historyTitle": "급여용 근태 자료 이력",
   "attendance.import.historyAt": "반영 · 실행 시각",
   "attendance.import.uploadMissingFile": "먼저 근태 파일(.xlsx · .csv)을 선택하십시오.",
   "attendance.import.invalidDateRange": "정산 시작일과 종료일을 확인하십시오.",
-  "attendance.import.historyEmpty": "실행된 근태 가져오기 이력이 없습니다.",
+  "attendance.import.historyEmpty": "올린 급여용 근태 자료가 없습니다.",
   "attendance.import.denied": "근태 일괄 가져오기 권한이 없습니다.",
   "attendance.import.status.PREVIEWED": "미리 보기",
   "attendance.import.status.DRY_RUN": "사전 검증 완료",

@@ -4389,6 +4389,95 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/approval-delegations:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [settings]
+      operationId: listApprovalDelegations
+      summary: List approval delegations
+      description: Returns the caller's own delegations, or all tenant delegations for settings managers.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Approval delegations
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, can_manage, max_days]
+                properties:
+                  can_manage:
+                    type: boolean
+                  max_days:
+                    type: integer
+                    format: int64
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [settings]
+      operationId: createApprovalDelegation
+      summary: Create an approval delegation
+      description: Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user (but not to themselves). Bounded by approval.delegation.max_days and policy allow_delegation. Returns 403 feature_not_released until approval policies are released on this deployment.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApprovalDelegationRequest'
+      responses:
+        '201':
+          description: Delegation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Overlapping active delegation or delegation disabled by policy
+        '422':
+          description: Validation refusal
+  /api/v1/approval-delegations/{id}/revoke:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [settings]
+      operationId: revokeApprovalDelegation
+      summary: Revoke an active approval delegation
+      description: Delegators may revoke their own delegations; settings managers may revoke any tenant delegation.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Delegation revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Delegation not found
+        '409':
+          description: Delegation already revoked
   /api/v1/approval-inbox/bulk-tasks:
     get:
       tags:
@@ -4422,6 +4511,72 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/approval-policies:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["settings:view"], "scope": "tenant"}
+      tags: [settings]
+      operationId: listApprovalPolicies
+      summary: List active approval policies for all document classes
+      description: Returns the active approval policy version for each document class, filling code defaults for unconfigured classes.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Active approval policies
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, can_manage]
+                properties:
+                  can_manage:
+                    type: boolean
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApprovalPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/approval-policies/{doc_class}:
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["settings:edit"], "scope": "tenant"}
+      tags: [settings]
+      operationId: saveApprovalPolicy
+      summary: Save a new active approval policy version for a document class
+      description: Deactivates the prior policy version and inserts version + 1 with ordered route steps. With expected_version, refuses 409 stale_revision when another version became active after the editor opened that one. Returns 403 feature_not_released until approval policies are released on this deployment.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: doc_class
+          required: true
+          schema:
+            $ref: '#/components/schemas/ApprovalDocClass'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveApprovalPolicyRequest'
+      responses:
+        '200':
+          description: Saved approval policy version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: Validation refusal
   /api/v1/approvals:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -4452,6 +4607,37 @@ paths:
         '422': {$ref: '#/components/responses/ValidationError'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/approvals/bulk-decision:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [org]
+      operationId: bulkDecideApprovalDocuments
+      summary: Decide multiple approval documents in one batch
+      security: [{bearerAuth: []}]
+      description: >-
+        Enforces tenant bulk-approval and step-up policy independently per item. Ineligible or
+        step-up-required items return REFUSED without aborting valid items in the batch.
+        Each valid item executes through the same single-document decision command and audit trail.
+      parameters:
+      - {name: Idempotency-Key, in: header, required: false, schema: {type: string, minLength: 16, maxLength: 200}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApprovalBulkDecisionRequest'}
+      responses:
+        '200':
+          description: Per-item decision results.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalBulkDecisionResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500':
+          description: Sanitized approvals.projection_unavailable; includes a support reference.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorBody'}
   /api/v1/approvals/{id}:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -4489,14 +4675,14 @@ paths:
       summary: Decide the step of an approval document that awaits the caller
       security: [{bearerAuth: []}]
       description: >-
-        An adapter over the source's own decision command (org change: decideOrgChangeApprovalStep), taken only where
-        the document read offered my_actions.kind approve. Hidden and absent documents return the read's not_found
-        first. A seen_fingerprint that no longer matches, or a source version that moved before the command ran,
-        returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409
-        approval_decision_unavailable. The source command then re-checks authority, separation of duties and step
-        order and answers with its own codes. REJECT requires a reason_code of the org_change_reject catalog, with a
-        note where the code requires one; the note and the opinion are both kept in the step's memo. RETURN is 422:
-        no source takes a return yet. A repeated Idempotency-Key answers 409 command_applied.
+        An adapter over the source's own decision command, taken only where the document read offered my_actions.kind
+        approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a
+        source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides
+        nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey
+        step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony
+        returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain,
+        with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key answers 409
+        command_applied.
       parameters:
       - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID from the inbox.}
       - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 200}}
@@ -4520,6 +4706,11 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorBody'}
         '422': {$ref: '#/components/responses/ValidationError'}
+        '428':
+          description: Fresh passkey step-up assertion is required (passkey_step_up_required).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorBody'}
         '500':
           description: Sanitized approvals.projection_unavailable; includes a support reference.
           content:
@@ -4596,14 +4787,14 @@ paths:
     post:
       tags: [attendance]
       operationId: closeAttendanceMonth
-      summary: Commit a server-validated monthly close
+      summary: Commit a server-validated monthly close; open exceptions, a blocking mark in the grid or a prior close refuse it (409 close_blocked)
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseRequest' } } } }
       responses:
         '201': { description: Committed close, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonthClose' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { description: 'close_blocked (error.details.checks names each failing check, one row per blocking mark) or a conflicting close', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseBlockedBody' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/v1/attendance/closes/preflight:
@@ -4991,6 +5182,26 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/attendance/people/{employee_id}/declared-overtime-decisions:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      tags: [attendance]
+      security: [{ bearerAuth: [] }]
+      operationId: decideAttendanceDeclaredOvertime
+      summary: Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval
+      parameters:
+        - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceDeclaredOvertimeDecisionInput' } } } }
+      responses:
+        '200': { description: Idempotent replay of the same intent, content: { application/json: { schema: { $ref: '#/components/schemas/Uuid' } } } }
+        '201': { description: Permanent decision identifier, content: { application/json: { schema: { $ref: '#/components/schemas/Uuid' } } } }
+        '409': { description: The entry is no longer the day's, nothing is open to approve, or the approval is no longer active, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/people/{employee_id}/month:
     get:
       x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "entity", "engine": "cedar"}
@@ -10133,8 +10344,13 @@ paths:
                 mapping:
                   type: string
                   description: 'IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns":
-                    {"<column letter>": "<target>" | null}, "skip": bool | null}}}. skip true is remembered for the
-                    sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip.
+                    {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null}}}.
+                    skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns),
+                    imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the
+                    base date the operator approves for the sheet''s YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates:
+                    each reads as the one day in the hundred years up to it, unless the same two digits could also be a
+                    day in the ten years after it; without it, or for such a value, the dry run asks for four digits
+                    (two_digit_year).
                     Columns need header_row; the sheet needs
                     a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target,
                     mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range,
@@ -10364,6 +10580,93 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/import/{run_id}/crews:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - employees
+      operationId: previewEmployeeImportCrews
+      summary: What confirming an applied import's crews would make, join and hold
+      description: >-
+        Reads the crew column of the run's applied rows. Each person would join the crew of that name at the workplace
+        they are placed at today, made there when it has none; one already in it is left as is, one in another crew
+        today or later is held. Nothing is written. Requires employee_directory_manage org-wide and the attendance crew
+        grant over every workplace named.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeImportCrews'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: import_not_applied or apply_in_progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - employees
+      operationId: assignEmployeeImportCrews
+      summary: Make and join the crews an applied import names
+      description: >-
+        The confirmed preview, as one transaction: crews the workplace lacks are made, people join from today, people
+        already in the crew are left as they are, and people in another crew (today or later) are held. No schedule or
+        pattern is made and no membership is ended. Every crew's workplace must be in the caller's attendance crew
+        scope, else 403 and nothing is written. Audited data_import.crews with the attendance crew events. A replay of
+        the same Idempotency-Key answers what the first call did; a key used for another run is 409.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 200
+      responses:
+        '200':
+          description: What was made, joined and held (a replay answers the first call's result).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeImportCrews'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: import_not_applied, apply_in_progress, or the Idempotency-Key was used for another run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
   /api/v1/employees/import/{run_id}/dry-run:
@@ -11334,7 +11637,8 @@ paths:
         `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a
         record without one needs `base_pay` in the same change (422). A record
         without an employment profile is 409 `employee_profile_missing` for
-        profile fields; a merged record is 409 `employee_merged`. Worker register
+        profile fields other than `phone`, which is then kept on the person (read
+        back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register
         items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`,
         `address`, `careers` and `register_note` apply at once and may be
         cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit
@@ -11449,6 +11753,12 @@ paths:
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
                         weekly_minutes:
                           type: [integer, 'null']
+                        daily_minutes:
+                          type: [integer, 'null']
+                        scheduled_days_per_week:
+                          type: [integer, 'null']
+                        weekly_paid_minutes:
+                          type: [integer, 'null']
                         supersedes_id:
                           type: [string, 'null']
                           format: uuid
@@ -11522,6 +11832,27 @@ paths:
                   type: [integer, 'null']
                   minimum: 1
                   maximum: 10080
+                daily_minutes:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 1440
+                  description: Contractual working minutes in a day. The working day (daily_minutes,
+                    scheduled_days_per_week, weekly_paid_minutes) is recorded all together, with weekly_minutes,
+                    or not at all (422 contract_schedule_incomplete). It must fit its week, daily_minutes at most
+                    weekly_minutes at most daily_minutes times scheduled_days_per_week, and weekly_paid_minutes at
+                    most weekly_minutes (422 contract_schedule_invalid). A correction that omits all three keeps
+                    the corrected row's working day. The settlement derives the ordinary daily wage from it.
+                scheduled_days_per_week:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 7
+                  description: Contractual working days in a week.
+                weekly_paid_minutes:
+                  type: [integer, 'null']
+                  minimum: 0
+                  maximum: 10080
+                  description: Paid minutes off work a week (the paid weekly holiday and any other paid day off),
+                    0 when none.
                 supersedes_id:
                   oneOf:
                   - $ref: '#/components/schemas/Uuid'
@@ -11554,6 +11885,12 @@ paths:
                     type: string
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
                   weekly_minutes:
+                    type: [integer, 'null']
+                  daily_minutes:
+                    type: [integer, 'null']
+                  scheduled_days_per_week:
+                    type: [integer, 'null']
+                  weekly_paid_minutes:
                     type: [integer, 'null']
                   supersedes_id:
                     type: [string, 'null']
@@ -11593,6 +11930,12 @@ paths:
                     type: string
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
                   weekly_minutes:
+                    type: [integer, 'null']
+                  daily_minutes:
+                    type: [integer, 'null']
+                  scheduled_days_per_week:
+                    type: [integer, 'null']
+                  weekly_paid_minutes:
                     type: [integer, 'null']
                   supersedes_id:
                     type: [string, 'null']
@@ -18241,6 +18584,17 @@ paths:
       description: Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files
         it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED
         submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then).
+        Without settlement_input, the computed settlement is filed as it stands only while what it was computed from
+        is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures
+        it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. A settlement
+        computed before what it was computed from was kept is 409 settlement_inputs_unverified, and is computed anew
+        the same way. A settlement that keeps no wage figures (severance not payable) is computed anew by a draft
+        (submit=false) instead; a draft without settlement_input whose settlement then needs wage figures keeps it
+        (NEEDS_SOURCE, listing them in missing_source_fields) and returns the case at HQ_CONFIRMED, recorded as
+        employee.exit.settlement_recomputed rather than a draft. No contract is recorded for the employee while the
+        settlement is computed or filed. The case's severance items (calculation, payment, withholding receipt) open
+        once the figures show severance owed, and close as not applicable only once a settlement showing none is
+        submitted.
         403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
       security:
       - bearerAuth: []
@@ -25986,7 +26340,12 @@ paths:
         CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version;
         a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version.
         Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks.
-        through_step always returns 409 lifecycle.refuse.merge_not_allowed. Refusals write no business state.
+        through_step always returns 409 lifecycle.refuse.merge_not_allowed.
+        RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when
+        the tenant policy forbids returns, and 422 reason_code_required without a reason code.
+        With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns
+        428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey.
+        Refusals write no business state.
       security:
       - bearerAuth: []
       parameters:
@@ -26027,6 +26386,12 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          description: The tenant requires a fresh passkey step-up for this approval (passkey_step_up_required).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/org-changes/{id}/archive:
@@ -26071,8 +26436,12 @@ paths:
       description: >-
         DRAFT or PRECHECKED, or APPROVED before its effective date (scheduled-change cancel). Under approval.policy.org_structure = route an
         approved change is cancelled only by a caller holding org_change_apply (403 org_change_scheduled_locked);
-        IN_APPROVAL can be withdrawn only by its drafter, including after their grant ends
-        (403 org_change.refuse.not_drafter for another caller with draft authority).
+        IN_APPROVAL can be withdrawn by its drafter, including after their grant ends, and by any caller holding
+        org_change_apply over it, whose withdrawal tells the drafter the reason (an org_change.withdrawn notice).
+        A caller who holds org_change_draft over the change but neither drafted it nor holds org_change_apply over it
+        is refused 403 org_change.refuse.withdraw_not_allowed. Withdrawal never answers 403 org_change.refuse.not_drafter; that
+        refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. A missing or blank
+        reason refuses 422 org_change.refuse.reason_required.
         Create, edit, preflight, submit and draft cancellation share the same scoped Cedar draft decision,
         retaining legacy-role compatibility. Missing draft authority returns 404 org_change.refuse.missing_grant
         before any scheduled-lock refusal, with the same body as an unknown id. A drafter who lacks live authority
@@ -26298,6 +26667,69 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/org-heads/{appointmentId}/end:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: endOrgHeadAppointment
+      summary: End an active org-unit or workplace head appointment
+      description: Ends the appointment on valid_to (today when omitted). An appointment that has not started, ended with no valid_to, is withdrawn instead - it never takes effect, and each head it cut short gets back the end it had in its own right, open-ended or dated. An end never reopens or extends a term - an appointment that has ended or never took effect refuses 409 head_appointment_ended, and a valid_to after its current end refuses 422 valid_to_after_current_end.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: appointmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EndHeadRequest'
+      responses:
+        '200':
+          description: Head appointment ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Appointment not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: The appointment has already ended or never took effect (head_appointment_ended).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal (valid_to_before_valid_from, valid_to_after_current_end).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/org-structure:
     get:
       x-console-authz: {"permission": "OrgChangeRead", "scope": "entity"}
@@ -27363,6 +27795,116 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/org-units/{id}/heads:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: listOrgUnitHeads
+      summary: List active and historical head appointments of an org unit
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Active and historical head appointments for the org unit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Org unit not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid as_of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: appointOrgUnitHead
+      summary: Appoint a primary, co-head, or dated acting head for an org unit
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointHeadRequest'
+      responses:
+        '201':
+          description: Head appointment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Cedar org_unit_manage denies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Org unit not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Conflict (site_is_a_workplace or idempotency_key_reused).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/p1-dispatches/{dispatchId}:
     get:
       tags:
@@ -37076,6 +37618,116 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workplaces/{workplaceId}/heads:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: listWorkplaceHeads
+      summary: List active and historical head appointments of a workplace
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: workplaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Active and historical head appointments for the workplace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Workplace not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid as_of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: appointWorkplaceHead
+      summary: Appoint a primary, co-head, or dated acting head for a workplace
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: workplaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointHeadRequest'
+      responses:
+        '201':
+          description: Workplace head appointment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Workplace not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Conflict (workplace_closed, workplace_voided, or idempotency_key_reused).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/workplaces/{workplaceId}/insurance:
     put:
       tags:
@@ -40415,6 +41067,44 @@ components:
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/AccessGrant'}}
         operation_id: {$ref: '#/components/schemas/Uuid'}
+    AppointHeadRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - employee_id
+      - head_role
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        head_role:
+          type: string
+          enum:
+          - PRIMARY
+          - CO_HEAD
+          - ACTING
+        valid_from:
+          type:
+          - string
+          - 'null'
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Inclusive end date; required when head_role is ACTING.
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
     AppointmentNotice:
       allOf:
       - $ref: '#/components/schemas/AppointmentNoticeSummary'
@@ -40500,6 +41190,43 @@ components:
           format: date-time
         line_count:
           type: integer
+    ApprovalBulkDecisionRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, revision, decision]
+            properties:
+              id: {type: string, description: Canonical source-prefixed approval document ID.}
+              revision: {type: integer, minimum: 1, description: Seen revision integer of the document.}
+              decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
+              reason_code: {type: string, nullable: true}
+              comment: {type: string, nullable: true}
+    ApprovalBulkDecisionResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [id, status]
+            properties:
+              id: {type: string}
+              status: {type: string, x-extensible-enum: [DECIDED, REFUSED]}
+              decision: {type: string, x-extensible-enum: [APPROVED, REJECTED, RETURNED]}
+              document_status: {type: string}
+              error_code: {type: string}
+              message: {type: string}
     ApprovalDecisionReceipt:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -40516,8 +41243,87 @@ components:
         decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
         seen_fingerprint: {type: string, description: The fingerprint of the document the decision was made on.}
         opinion: {type: string, description: Optional; at most the document's opinion_max characters.}
-        reason_code: {type: string, description: Required to reject; a code of my_actions.reject.reason_domain.}
+        reason_code: {type: string, description: Required to reject or return; a code of the action's reason_domain.}
         note: {type: string, description: The reason's note; required where the code requires one.}
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion; required on APPROVE when step_up_required is true.
+    ApprovalDelegation:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - delegator_user_id
+        - delegator_name
+        - delegate_user_id
+        - delegate_name
+        - doc_classes
+        - valid_from
+        - valid_to
+        - reason
+        - revoked_at
+        - revoked_by
+        - created_by
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        delegator_user_id:
+          $ref: '#/components/schemas/Uuid'
+        delegator_name:
+          type: string
+          nullable: true
+        delegate_user_id:
+          $ref: '#/components/schemas/Uuid'
+        delegate_name:
+          type: string
+          nullable: true
+        doc_classes:
+          type: array
+          nullable: true
+          items:
+            type: string
+            description: Grows with the product; a client ignores a value it does not know.
+            x-extensible-enum:
+            - org_structure
+            - payroll_run
+            - leave
+            - attendance_close
+            - people_correction
+            - exit
+            - appointment
+            - general
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        reason:
+          type: string
+        revoked_at:
+          allOf: [{$ref: '#/components/schemas/Timestamp'}]
+          nullable: true
+        revoked_by:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        created_by:
+          $ref: '#/components/schemas/Uuid'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    ApprovalDocClass:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - org_structure
+        - payroll_run
+        - leave
+        - attendance_close
+        - people_correction
+        - exit
+        - appointment
+        - general
     ApprovalDocument:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -40548,6 +41354,17 @@ components:
             name: {type: string}
         effective_date: {type: string, format: date}
         requested_at: {type: string, format: date-time}
+        due_at: {type: string, format: date-time, nullable: true, description: "When the current step is due. In the approvals list it is omitted until the returns release is on."}
+        revision: {type: integer}
+        step_up_required: {type: boolean}
+        delegated_from:
+          type: object
+          nullable: true
+          description: The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on.
+          required: [id, name]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
         facts:
           type: array
           items:
@@ -40565,13 +41382,24 @@ components:
             properties:
               id: {type: string, format: uuid}
               role_key: {$ref: '#/components/schemas/OrgChangeApprovalRoleKey'}
+              step_kind: {type: string, x-extensible-enum: [APPROVE, AGREE, REFERENCE]}
               assignee: {type: string}
               state: {type: string, enum: [done, current, waiting, failed]}
+              decision: {$ref: '#/components/schemas/OrgChangeStepDecision'}
+              due_at: {type: string, format: date-time, nullable: true}
+              decided_at: {type: string, format: date-time, nullable: true}
+              acted_as_delegate_for:
+                type: object
+                nullable: true
+                required: [id, name]
+                properties:
+                  id: {type: string, format: uuid}
+                  name: {type: string}
         viewer:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, enum: [org_change]}
+            kind: {type: string, x-extensible-enum: [org_change]}
             id: {type: string, format: uuid}
     ApprovalDocumentDetail:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -40608,10 +41436,13 @@ components:
             type: object
             required: [kind]
             description: >-
-              What the viewer may decide now. approve carries reject, and return only where the source takes one
-              (none does yet). Each names the consequence and the reason-code catalog domain its reason_code comes from.
+              What the viewer may decide now. approve carries step_up_required, reject, and return where the source policy
+              permits it. Each action names the consequence and the reason-code catalog domain its reason_code comes from.
             properties:
               kind: {type: string, x-extensible-enum: [none, approve]}
+              step_up_required:
+                type: boolean
+                description: True when APPROVE requires a fresh passkey step-up assertion.
               reject:
                 type: object
                 required: [consequence, reason_domain]
@@ -40650,6 +41481,12 @@ components:
               label: {type: string}
               count: {type: integer, minimum: 0}
         next_cursor: {type: [string, 'null']}
+    ApprovalDueMode:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - LEGAL_DEADLINE
+        - BUSINESS_DAYS
     ApprovalItem:
       type: object
       description: A typed approval task over an ontology object. The source-specific payloads are mutually exclusive; `source`
@@ -40803,6 +41640,70 @@ components:
           $ref: '#/components/schemas/Uuid'
         branch_id:
           $ref: '#/components/schemas/Uuid'
+    ApprovalPolicy:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - doc_class
+        - version
+        - due_mode
+        - default_step_business_days
+        - allow_return
+        - allow_delegation
+        - active
+        - configured
+        - created_by
+        - created_at
+        - steps
+      properties:
+        id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        doc_class:
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - org_structure
+          - payroll_run
+          - leave
+          - attendance_close
+          - people_correction
+          - exit
+          - appointment
+          - general
+        version:
+          type: integer
+          minimum: 0
+        due_mode:
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - LEGAL_DEADLINE
+          - BUSINESS_DAYS
+        default_step_business_days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        allow_return:
+          type: boolean
+        allow_delegation:
+          type: boolean
+        active:
+          type: boolean
+        configured:
+          type: boolean
+        created_by:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        created_at:
+          allOf: [{$ref: '#/components/schemas/Timestamp'}]
+          nullable: true
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalPolicyStep'
     ApprovalPolicyContext:
       type: object
       description: Server policy result and requirements. Clients may display it, but must not treat it as authorization proof;
@@ -40832,6 +41733,111 @@ components:
           - BRANCH
         scope_id:
           $ref: '#/components/schemas/Uuid'
+    ApprovalPolicyStep:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - step_order
+        - step_kind
+        - resolver_kind
+        - role_key
+        - user_id
+        - business_days_override
+        - allow_acting_head
+        - co_head_rule
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        step_order:
+          type: integer
+          minimum: 1
+        step_kind:
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - APPROVE
+          - AGREE
+          - REFERENCE
+        resolver_kind:
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - ORG_UNIT_HEAD
+          - PARENT_UNIT_HEAD
+          - WORKPLACE_HEAD
+          - GRANT_HOLDER
+          - NAMED_USER
+        role_key:
+          type: string
+          nullable: true
+        user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        business_days_override:
+          type: integer
+          minimum: 1
+          maximum: 30
+          nullable: true
+        allow_acting_head:
+          type: boolean
+        co_head_rule:
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - ANY
+          - ALL
+    ApprovalPolicyStepInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - step_order
+        - step_kind
+        - resolver_kind
+        - allow_acting_head
+        - co_head_rule
+      properties:
+        step_order:
+          type: integer
+          minimum: 1
+        step_kind:
+          $ref: '#/components/schemas/ApprovalStepKind'
+        resolver_kind:
+          $ref: '#/components/schemas/ApprovalResolverKind'
+        role_key:
+          type: string
+          maxLength: 100
+          nullable: true
+        user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        business_days_override:
+          type: integer
+          minimum: 1
+          maximum: 30
+          nullable: true
+        allow_acting_head:
+          type: boolean
+        co_head_rule:
+          $ref: '#/components/schemas/CoHeadRule'
+    ApprovalResolverKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - ORG_UNIT_HEAD
+        - PARENT_UNIT_HEAD
+        - WORKPLACE_HEAD
+        - GRANT_HOLDER
+        - NAMED_USER
+    ApprovalStepKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - APPROVE
+        - AGREE
+        - REFERENCE
     ApprovalStepSummary:
       type: object
       required:
@@ -41200,7 +42206,7 @@ components:
     AttendanceBoardGroup:
       type: object
       required: [name, people, normal, no_schedule, marks, rows, hidden]
-      properties: { workplace_id: { $ref: '#/components/schemas/Uuid', nullable: true }, unit_id: { $ref: '#/components/schemas/Uuid', nullable: true }, name: { type: string }, people: { type: integer }, normal: { type: integer }, no_schedule: { type: integer }, marks: { $ref: '#/components/schemas/AttendanceMarkCounts' }, rows: { type: array, items: { $ref: '#/components/schemas/AttendanceBoardRow' } }, hidden: { type: integer, description: clean rows folded behind the expand toggle } }
+      properties: { workplace_id: { $ref: '#/components/schemas/Uuid', nullable: true }, unit_id: { $ref: '#/components/schemas/Uuid', nullable: true }, name: { type: string }, people: { type: integer }, normal: { type: integer, description: 'People without a mark who are not on a day off. Older servers counted days off here too.' }, no_schedule: { type: integer }, rest: { type: integer, description: 'People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0.' }, marks: { $ref: '#/components/schemas/AttendanceMarkCounts' }, rows: { type: array, items: { $ref: '#/components/schemas/AttendanceBoardRow' } }, hidden: { type: integer, description: clean rows folded behind the expand toggle }, on_leave: { type: integer, description: 'People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0.' } }
     AttendanceBoardRow:
       type: object
       required: [employee_id, name, own, day, month_state]
@@ -41208,11 +42214,11 @@ components:
     AttendanceCellInput:
       type: object
       required: [employee_id, work_date, value]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty } }
+      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' } }
     AttendanceCellPreview:
       type: object
       required: [employee_id, work_date, status]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, status: { type: string, enum: [OK, UNCHANGED, REFUSED, CONFLICT] }, code: { type: string }, long_span_minutes: { type: integer, minimum: 1, description: Effective employer confirmation threshold in minutes }, after: { $ref: '#/components/schemas/AttendanceDay' } }
+      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, status: { type: string, enum: [OK, UNCHANGED, REFUSED, CONFLICT] }, code: { type: string }, long_span_minutes: { type: integer, minimum: 1, description: Effective employer confirmation threshold in minutes }, after: { $ref: '#/components/schemas/AttendanceDay' }, approves_minutes: { type: integer, minimum: 1, description: 'Overtime typed as hours that this save would approve in the caller''s name, as the save decides it: the caller is an employee other than the person and may decide overtime for them. Absent when none.' } }
     AttendanceCloseAmendment:
       type: object
       required: [id, reason, actor, created_at]
@@ -41222,6 +42228,11 @@ components:
       additionalProperties: false
       required: [reason, detail]
       properties: { reason: { type: string }, detail: { type: string }, ref: { type: string, nullable: true } }
+    AttendanceCloseBlockedBody:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [error]
+      properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, details: { type: object, description: 'close_blocked carries `checks`: each failing check, one row per blocking mark', properties: { checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } } } } } } }
     AttendanceCloseBoard:
       type: object
       required: [month, items]
@@ -41229,7 +42240,7 @@ components:
     AttendanceCloseCheck:
       type: object
       required: [key, ok]
-      properties: { key: { type: string }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true } }
+      properties: { key: { type: string, description: 'open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0' }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true }, mark: { $ref: '#/components/schemas/AttendanceMark' } }
     AttendanceClosePreflight:
       type: object
       required: [month, branch_scope, checks, can_close]
@@ -41250,7 +42261,7 @@ components:
     AttendanceCorrectInput:
       type: object
       required: [value, reason, evidence]
-      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' } }
+      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' } }
     AttendanceCrew:
       type: object
       required: [id, workplace_id, workplace_name, name, status, members]
@@ -41275,7 +42286,7 @@ components:
       type: object
       # Additive for N-1 fixtures; the server always returns intervals.
       required: [date, plan, recognition, marks]
-      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true } }
+      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' } }
     AttendanceDayBoard:
       type: object
       required: [date, judged, ledger, marks, groups]
@@ -41304,17 +42315,51 @@ components:
       type: object
       required: [kind]
       properties: { kind: { type: string, enum: [WORK, WEEKLY_HOLIDAY, REST_DAY] }, shift: { $ref: '#/components/schemas/AttendanceShift' } }
+    AttendanceDeclaredHours:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: Hours recorded without clock times (entry kind DECLARED), in whole minutes as entered. Worked minutes sit in
+        buckets by the flags they carry, overtime, night and holiday, so a minute counts once whatever its flags; a bucket at
+        zero may be left out. break, late, early and away are not worked time. They are the break taken and the minutes late,
+        left early and stepped out. Every read classifies the buckets against the day's work schedule (AttendanceMinuteBuckets).
+      additionalProperties: false
+      properties:
+        plain: { type: integer, minimum: 0, maximum: 1440 }
+        night: { type: integer, minimum: 0, maximum: 1440 }
+        overtime: { type: integer, minimum: 0, maximum: 1440 }
+        overtime_night: { type: integer, minimum: 0, maximum: 1440 }
+        holiday: { type: integer, minimum: 0, maximum: 1440 }
+        holiday_night: { type: integer, minimum: 0, maximum: 1440 }
+        holiday_overtime: { type: integer, minimum: 0, maximum: 1440 }
+        holiday_overtime_night: { type: integer, minimum: 0, maximum: 1440 }
+        break: { type: integer, minimum: 0, maximum: 1440 }
+        late: { type: integer, minimum: 0, maximum: 1440 }
+        early: { type: integer, minimum: 0, maximum: 1440 }
+        away: { type: integer, minimum: 0, maximum: 1440 }
+    AttendanceDeclaredOvertimeDecisionInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: After-work approval of the overtime still open on a declared entry (hours without clock times), in the
+        minutes the server counts, or the cancellation of one such approval named in cancels_id.
+      additionalProperties: false
+      required: [work_date, entry_id, reason]
+      properties:
+        work_date: { type: string, format: date }
+        entry_id: { type: string, format: uuid, description: The declared entry the approval is for; it must be the day's current entry. }
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+        cancels_id: { type: [string, "null"], format: uuid }
     AttendanceEntry:
       type: object
       required: [id, batch_id, kind, segments, source, evidence_kind, undone, created_at, created_by_name]
-      properties: { id: { $ref: '#/components/schemas/Uuid' }, batch_id: { $ref: '#/components/schemas/Uuid' }, kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, source: { type: string, enum: [MANUAL, BULK, PASTE, SCHEDULE, IMPORT, CORRECTION, VOID] }, evidence_kind: { type: string, description: 'Known evidence kinds; a client must tolerate kinds it does not know.', x-extensible-enum: [PAPER_SHEET, SUPERVISOR_CONFIRM, DEVICE_FILE, EMPLOYEE_STATEMENT, WORK_OUTPUT, OTHER] }, reason: { type: string, nullable: true }, supersedes_id: { $ref: '#/components/schemas/Uuid', nullable: true }, undone: { type: boolean }, created_at: { type: string, format: date-time }, created_by_name: { type: string } }
+      properties: { id: { $ref: '#/components/schemas/Uuid' }, batch_id: { $ref: '#/components/schemas/Uuid' }, kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string, enum: [MANUAL, BULK, PASTE, SCHEDULE, IMPORT, CORRECTION, VOID] }, evidence_kind: { type: string, description: 'Known evidence kinds; a client must tolerate kinds it does not know.', x-extensible-enum: [PAPER_SHEET, SUPERVISOR_CONFIRM, DEVICE_FILE, EMPLOYEE_STATEMENT, WORK_OUTPUT, OTHER] }, reason: { type: string, nullable: true }, supersedes_id: { $ref: '#/components/schemas/Uuid', nullable: true }, undone: { type: boolean }, created_at: { type: string, format: date-time }, created_by_name: { type: string } }
     AttendanceEntryConflictBody:
       type: object
       required: [error]
       properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, details: { type: object, description: 'entry_conflict carries `conflicts`, cells_refused carries `refused`', properties: { conflicts: { type: array, items: { $ref: '#/components/schemas/AttendanceConflict' } }, refused: { type: array, items: { $ref: '#/components/schemas/AttendanceCellPreview' } } } } } } }
     AttendanceEntryKind:
       type: string
-      enum: [TIMES, CLOCK_IN_ONLY, ABSENT, OUTSIDE_WORK, BUSINESS_TRIP, VOID]
+      description: Known entry kinds; a client must tolerate kinds it does not know.
+      x-extensible-enum: [TIMES, CLOCK_IN_ONLY, ABSENT, OUTSIDE_WORK, BUSINESS_TRIP, DECLARED, VOID]
     AttendanceEvidence:
       type: object
       required: [kind]
@@ -41342,7 +42387,7 @@ components:
     AttendanceGridCell:
       type: object
       required: [date, plan_kind, recognised, unrecognised, not_worked]
-      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } } }
+      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' } }
     AttendanceGridRow:
       type: object
       required: [employee_id, name, own, cells, totals, month_state]
@@ -41670,9 +42715,9 @@ components:
       properties: { layer_id: { $ref: '#/components/schemas/Uuid' }, pattern_id: { $ref: '#/components/schemas/Uuid' }, pattern_name: { type: string }, effective_from: { type: string, format: date }, effective_to: { type: string, format: date, nullable: true }, version: { type: integer } }
     AttendanceLedger:
       type: object
-      description: 'people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet)'
+      description: 'people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people.'
       required: [people, no_schedule, rest, no_record, missing_out, absent, outside, trip, late_or_early, normal, pending]
-      properties: { people: { type: integer }, no_schedule: { type: integer }, rest: { type: integer }, no_record: { type: integer }, missing_out: { type: integer }, absent: { type: integer }, outside: { type: integer }, trip: { type: integer }, late_or_early: { type: integer }, normal: { type: integer }, pending: { type: integer } }
+      properties: { people: { type: integer }, no_schedule: { type: integer }, rest: { type: integer }, no_record: { type: integer }, missing_out: { type: integer }, absent: { type: integer }, outside: { type: integer }, trip: { type: integer }, late_or_early: { type: integer }, normal: { type: integer }, pending: { type: integer }, on_leave: { type: integer, description: 'People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0.' } }
     AttendanceMark:
       type: string
       enum: [NO_RECORD, MISSING_OUT, NO_SCHEDULE, UNAPPROVED_EXCESS, WORK_ON_REST_DAY, LATE, EARLY_OUT, AWAY, ABSENT]
@@ -41681,6 +42726,24 @@ components:
       type: object
       required: [blocking, decision, info]
       properties: { blocking: { type: integer }, decision: { type: integer }, info: { type: integer } }
+    AttendanceMinuteBuckets:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: The day's worked minutes by the flags each minute carries, as classified. Overtime is work past the
+        contractual minutes of a planned work day, or past the daily limit (8 hours) with no schedule or on a holiday; holiday
+        is work on a weekly, public or contractual holiday (not on a rest day); night is work between 22:00 and 06:00. Clock
+        times are classified minute by minute; hours entered without clock times take the flags as entered, the holiday flag
+        from the schedule, and the minutes past the limit move into overtime, night minutes first.
+      required: [plain, night, overtime, overtime_night, holiday, holiday_night, holiday_overtime, holiday_overtime_night]
+      properties:
+        plain: { type: integer, minimum: 0 }
+        night: { type: integer, minimum: 0 }
+        overtime: { type: integer, minimum: 0 }
+        overtime_night: { type: integer, minimum: 0 }
+        holiday: { type: integer, minimum: 0 }
+        holiday_night: { type: integer, minimum: 0 }
+        holiday_overtime: { type: integer, minimum: 0 }
+        holiday_overtime_night: { type: integer, minimum: 0 }
     AttendanceMonthClose:
       type: object
       required: [id, month, branch_scope, checks, attested_by, attested_at, closed_at, amendments]
@@ -41808,7 +42871,7 @@ components:
     AttendanceOvertimeRegister:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [decisions, sources]
+      required: [decisions, sources, minutes_approvals]
       properties:
         decisions: { type: array, items: { $ref: '#/components/schemas/AttendanceOvertimeDecision' } }
         sources:
@@ -41831,6 +42894,21 @@ components:
               evidence_id: { type: [string, "null"], format: uuid }
               prior_rejection_id: { type: [string, "null"], format: uuid }
               prior_rejection_reason: { type: [string, "null"] }
+        minutes_approvals:
+          type: array
+          description: Approvals in minutes of overtime typed as hours, and their cancellations, most recent first. An approval's id is what a cancellation names in cancels_id.
+          items:
+            type: object
+            required: [id, entry_id, minutes, approver_employee_id, reason, recorded_at, cancels_id, cancelled]
+            properties:
+              id: { $ref: '#/components/schemas/Uuid' }
+              entry_id: { $ref: '#/components/schemas/Uuid' }
+              minutes: { type: integer, minimum: 1, maximum: 1440 }
+              approver_employee_id: { $ref: '#/components/schemas/Uuid' }
+              reason: { type: string }
+              recorded_at: { type: string, format: date-time }
+              cancels_id: { type: [string, "null"], format: uuid }
+              cancelled: { type: boolean }
     AttendancePattern:
       type: object
       required: [id, name, kind, holiday_rule, weekly_minutes, cycle_days, night_work, status, people_today, layers_active, created_at, created_by_name]
@@ -41858,6 +42936,8 @@ components:
     AttendancePlannedVsActual:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
+      description: overtime_minutes, night_minutes and holiday_minutes are the sums of the buckets carrying each flag, so a
+        minute that is both overtime and night counts in both.
       required: [scheduled_minutes, actual_worked_minutes, overtime_minutes, night_minutes, holiday_minutes, variance_minutes, source_provenance]
       properties:
         scheduled_minutes: { type: integer }
@@ -41867,6 +42947,7 @@ components:
         holiday_minutes: { type: integer }
         variance_minutes: { type: integer }
         source_provenance: { type: string }
+        buckets: { $ref: '#/components/schemas/AttendanceMinuteBuckets' }
     AttendancePreviewInput:
       type: object
       required: [cells]
@@ -41907,6 +42988,21 @@ components:
                 type: array
                 items: { type: integer, minimum: 1 }
               confirmed: { type: boolean }
+        declared_kept:
+          description: Days recorded as hours without clock times that the import leaves as they are; punches never
+            replace typed hours. Absent when there are none.
+          type: array
+          items:
+            type: object
+            required: [employee_id, work_date, value, source_rows]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              employee_number: { type: string, nullable: true }
+              work_date: { type: string, format: date }
+              value: { type: string }
+              source_rows:
+                type: array
+                items: { type: integer, minimum: 1 }
         closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
         opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }
     AttendancePunchBatchImportRequest:
@@ -41966,6 +43062,19 @@ components:
       type: object
       required: [code, day]
       properties: { code: { type: string, minLength: 1, maxLength: 4 }, day: { $ref: '#/components/schemas/AttendanceDaySpec' } }
+    AttendanceSaveAdjustment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: What the server changed or read differently in a saved day, one entry per kind. SPLIT is the minutes past
+        the day's limit counted as overtime; BREAK_ADDED is the break taken from the legal minimum because clock times on a
+        day with no work schedule came with none; REST_DAY_NOT_HOLIDAY is the minutes typed as holiday work on a rest day,
+        kept as typed and counted as work, as a rest day is not a holiday (a contractual holiday is set in the work schedule).
+      required: [employee_id, work_date, kind, minutes]
+      properties:
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        work_date: { type: string, format: date }
+        kind: { type: string, description: 'Known kinds; a client must tolerate kinds it does not know.', x-extensible-enum: [SPLIT, BREAK_ADDED, REST_DAY_NOT_HOLIDAY] }
+        minutes: { type: integer, minimum: 1 }
     AttendanceSaveInput:
       type: object
       required: [cells, source, evidence]
@@ -41977,7 +43086,7 @@ components:
     AttendanceSaveReceipt:
       type: object
       required: [batch_id, saved, unchanged, closes, opens]
-      properties: { batch_id: { $ref: '#/components/schemas/Uuid' }, saved: { type: integer }, unchanged: { type: integer }, closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }, opens: { $ref: '#/components/schemas/AttendanceMarkCounts' } }
+      properties: { batch_id: { $ref: '#/components/schemas/Uuid' }, saved: { type: integer }, unchanged: { type: integer }, closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }, opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }, adjusted: { type: array, description: The saved days the server changed, as each says; empty when it changed none., items: { $ref: '#/components/schemas/AttendanceSaveAdjustment' } } }
     AttendanceScheduleAssignInput:
       type: object
       required: [targets, pattern_id, effective_from, reason]
@@ -43356,10 +44465,9 @@ components:
     CancelOrgChangeRequest:
       type: object
       additionalProperties: false
-      required:
-      - reason
       properties:
         reason:
+          description: Required to cancel or withdraw; missing or blank refuses 422 org_change.refuse.reason_required.
           type: string
           minLength: 1
           maxLength: 4000
@@ -43958,6 +45066,12 @@ components:
           type: string
           maxLength: 200
           description: Why the business goes on (kept in the audit row).
+    CoHeadRule:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - ANY
+        - ALL
     CodeInput:
       type: object
       description: A reference-list value as sent. The server resolves the code and stamps its label and current list version; a supplied stale version is refused.
@@ -44993,6 +46107,35 @@ components:
           type: string
           minLength: 1
           maxLength: 128
+    CreateApprovalDelegationRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - delegate_user_id
+        - valid_from
+        - valid_to
+      properties:
+        delegator_user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        delegate_user_id:
+          $ref: '#/components/schemas/Uuid'
+        doc_classes:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApprovalDocClass'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        reason:
+          type: string
+          maxLength: 500
+          nullable: true
     CreateBranchRequest:
       type: object
       required:
@@ -48006,6 +49149,11 @@ components:
         pending_employment:
           description: Facts recorded before employment classification; absent once classified.
           $ref: '#/components/schemas/EmployeePendingEmploymentDetail'
+        phone_e164:
+          type: string
+          description: With no employment profile (an import without an employment type), the reveal mask of the phone kept
+            on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or
+            pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage.
         allowed_events:
           type: array
           description: Lifecycle events the server accepts for this employee right now, computed by the same state rules
@@ -48431,6 +49579,10 @@ components:
         statutory_daily_wage_milliwon:
           type: integer
           format: int64
+        daily_wage_basis:
+          type: string
+          x-extensible-enum: [CONTRACT, STANDARD_WEEK_ASSUMED]
+          description: How ordinary_daily_wage_won was derived. CONTRACT uses the daily minutes and monthly standard hours the contract records; STANDARD_WEEK_ASSUMED assumes 8 hours a day and 209 monthly standard hours because the contract records no schedule. Absent when there is no ordinary daily wage, and when figures are withheld.
         missing_source_fields:
           type: array
           items:
@@ -48670,6 +49822,14 @@ components:
           type: string
         normalized_header:
           type: string
+          description: Unique within the run (a repeated or unlabelled header carries its column letter); the key of
+            sample_rows values.
+        column:
+          type: string
+          description: The column's letter in the first sheet that read it. Absent on runs read before columns carried one.
+        hidden:
+          type: boolean
+          description: The workbook hides the column. Absent when it does not.
         target:
           type: string
           nullable: true
@@ -48753,6 +49913,68 @@ components:
         skipped:
           type: integer
           minimum: 0
+    EmployeeImportCrew:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [workplace_id, workplace_name, name, created, joined, unchanged, held]
+      properties:
+        workplace_id:
+          $ref: '#/components/schemas/Uuid'
+        workplace_name:
+          type: string
+        name:
+          type: string
+          description: The crew's name as the file writes it (matched in the workplace ignoring case and outer spaces).
+        crew_id:
+          description: Absent in a preview of a crew still to make.
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        created:
+          type: boolean
+          description: Made by the command (in a preview, to be made).
+        joined:
+          type: integer
+          description: People who joined (in a preview, who would join) from today.
+        unchanged:
+          type: integer
+          description: People already in this crew today, left as they are.
+        held:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrewPerson'
+    EmployeeImportCrewPerson:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [employee_id, name, reason]
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        reason:
+          type: string
+          description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
+            characters) or crew_unplaced (not placed at a workplace today).
+    EmployeeImportCrews:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [run_id, applied, crews, held]
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        applied:
+          type: boolean
+          description: False for the preview (nothing written).
+        crews:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrew'
+        held:
+          type: array
+          description: People with a crew in the file who are not placed at a workplace today.
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrewPerson'
     EmployeeImportDecisions:
       type: object
       additionalProperties: false
@@ -48976,8 +50198,8 @@ components:
         phone_unstored_rows:
           type: integer
           minimum: 0
-          description: 'W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the
-            employment profile), or a person on file (their phone is changed on the personnel card).'
+          description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
+            card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'
     EmployeeImportForm:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -49544,6 +50766,13 @@ components:
             (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
+            phone_unstored (non-blocking) names a person on file whose phone the import does not change.
+            A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
+            file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
+            certified legal entity of that name is set up; resolution company_map picks the one the label means),
+            company_unconfirmed (one answer for the file) or
+            file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they
+            are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id.
         blocking:
           type: boolean
         sheet:
@@ -49596,6 +50825,9 @@ components:
                 x-extensible-enum: [same_name, normalized, path, suffix, registration_number, alias]
               alias:
                 type: [string, 'null']
+        workplace_id:
+          $ref: '#/components/schemas/Uuid'
+          description: unit_to_create only. The workplace the department would be created directly in.
         expected_format:
           type: string
           description: Expected format hint for inline cell repair (for example YYYY-MM-DD).
@@ -49951,6 +51183,13 @@ components:
         header_row:
           type: integer
           minimum: 1
+        sample_rows:
+          type: array
+          description: In the response only (never stored) — the rows (1-based) of the first data rows under the header,
+            at most three, that each column's samples are read from.
+          items:
+            type: integer
+            minimum: 1
         columns:
           type: array
           items:
@@ -49962,6 +51201,34 @@ components:
                 description: Column letter.
               label:
                 type: string
+                description: Empty for a column that holds values under no header; it is listed under its letter.
+              hidden:
+                type: boolean
+                description: The workbook hides the column. Absent when it does not.
+              filled:
+                type: integer
+                minimum: 0
+                description: How many cells under the header hold a value (a count, never the values). Absent on runs read
+                  before columns carried it.
+              samples:
+                type: array
+                description: In the response only (never stored or logged) — the column's cell in each of sample_rows, null
+                  when empty. The column's header is read once, in its NFKC form, lowercased, without spaces or
+                  punctuation. A registration-number column (a foreigner registration number included) shows the
+                  registration mask and a birth-date column the birth-date mask; a column whose header is on the personal
+                  list is all "••••". Otherwise a cell is "••••" when it is longer than 256 characters before trimming or
+                  holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx
+                  counted as digits) is shown, and that includes free text under an unrecognised header. A cell with more
+                  is shown only when it is whole a date (YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD or YYYYMMDD, a real day from
+                  1900), that date and a time of day (HH:MM or HH:MM:SS, hours 00-23), a range of two such dates, a
+                  thousands-grouped amount (3,500,000), or its mapped target's own format - an
+                  employee number of up to four letters, an optional - or _ and 4 to 10 digits not starting with 0; a
+                  business registration number written 3-2-5; an org unit or job code of one to four letters, an optional -
+                  or _ and 1 to 6 digits. A known limit - ten bare digits under employee_number are shown, as they cannot be
+                  told from a mobile number that lost its leading 0. Anything else is "••••". Shown text is as typed, cut
+                  at 40 characters.
+                items:
+                  type: [string, 'null']
               target:
                 type: [string, 'null']
               source:
@@ -49973,7 +51240,8 @@ components:
         header_candidates:
           type: array
           description: needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like
-            cells only.
+            cells only. A row may be data, so each cell's label follows the samples rule with no header, "••••" where
+            that rule hides it.
           items:
             type: object
             required: [row, cells]
@@ -50908,6 +52176,17 @@ components:
       type: string
       enum: [REGULAR, CONTRACT, PART_TIME, INTERN, DAILY, EXECUTIVE, DISPATCHED_IN, OUTSOURCED_ON_SITE, FREELANCE]
       description: Employment type (E13, employee_employment_profiles.employment_type).
+    EndHeadRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      properties:
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Inclusive end date; defaults to today (KST) when omitted.
     EndOffer:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -54061,6 +55340,21 @@ components:
         to_legal_entity_id:
           $ref: '#/components/schemas/Uuid'
           readOnly: true
+    HeadRole:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      description: Known leadership appointment roles; clients must tolerate values they do not recognize.
+      x-extensible-enum:
+      - PRIMARY
+      - CO_HEAD
+      - ACTING
+    HeadTargetKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      description: Known leadership appointment target scopes; clients must tolerate values they do not recognize.
+      x-extensible-enum:
+      - ORG_UNIT
+      - WORKPLACE
     HireRecruitApplicantRequest:
       type: object
       required:
@@ -59618,7 +60912,9 @@ components:
     OrgChangeApprovalRoleKey:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: string
-      enum: [hr, finance, legal, executive]
+      maxLength: 100
+      description: Approval role or head-resolver key; clients must tolerate tenant-configured keys beyond the built-in defaults.
+      x-extensible-enum: [hr, finance, legal, executive, org_unit_head, parent_unit_head, workplace_head, named_user]
     OrgChangeApprovalStep:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -59645,6 +60941,16 @@ components:
           description: The decider's display name, resolved server-side within the tenant; null while undecided or when unknown.
         decidedAt:
           $ref: '#/components/schemas/Timestamp'
+        dueAt:
+          $ref: '#/components/schemas/Timestamp'
+        assignedUserId:
+          $ref: '#/components/schemas/Uuid'
+        assignedUserName:
+          type: string
+        actedAsDelegateFor:
+          $ref: '#/components/schemas/Uuid'
+        actedAsDelegateForName:
+          type: string
         memo:
           type: string
     OrgChangeDecisionRequest:
@@ -59664,11 +60970,18 @@ components:
           description: Merging stored steps is refused with 409 lifecycle.refuse.merge_not_allowed. Each step requires a distinct natural person.
         decision:
           type: string
-          enum: [APPROVED, REJECTED]
+          enum: [APPROVED, REJECTED, RETURNED]
         memo:
           type: string
           minLength: 1
           maxLength: 2000
+        reason_code:
+          type: string
+          maxLength: 100
+          description: Required with RETURNED. An active approval_return reason code; a code that requires a note takes the note from memo.
+        sole_holder_acknowledged:
+          type: boolean
+          description: Absent means false. The sole-holder path requires true, the decider's confirmation that they decide alone and the decision is reviewed later; otherwise 422 acknowledge_sole_holder.
     OrgChangeDetail:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       allOf:
@@ -59881,11 +61194,11 @@ components:
       description: PRECHECKED is legacy and is never entered by a request created today — preflight is read-only, so
         the lifecycle is DRAFT → IN_APPROVAL at submit. It stays in the enum because rows written before that change
         still carry it on disk and are still accepted by PATCH, preflight, submit and cancel. Do not poll for it.
-      enum: [DRAFT, PRECHECKED, IN_APPROVAL, APPROVED, APPLIED, SETTLING, ARCHIVED, REJECTED, CANCELLED]
+      x-extensible-enum: [DRAFT, PRECHECKED, IN_APPROVAL, RETURNED, APPROVED, APPLIED, SETTLING, ARCHIVED, REJECTED, CANCELLED]
     OrgChangeStepDecision:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: string
-      enum: [PENDING, APPROVED, REJECTED]
+      x-extensible-enum: [PENDING, APPROVED, REJECTED, RETURNED]
     OrgChangeSummary:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -60526,6 +61839,11 @@ components:
           description: 'WORKPLACE: its workplace code; DEPARTMENT: its department code — when set.'
         head:
           $ref: '#/components/schemas/OrgUnitHeadRef'
+        heads:
+          type: array
+          description: Active head appointments (primary, co-head, dated acting) as of the read date.
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointmentRef'
         headcount:
           type: integer
           format: int64
@@ -60698,6 +62016,117 @@ components:
             tenant. The same set blocks a dissolve (ORG_UNIT_ACTIVE_MEMBERS) and moves with REASSIGN_ORG_UNIT.
         updatedAt:
           $ref: '#/components/schemas/Timestamp'
+    OrgUnitHeadAppointment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: Dated leadership appointment record for an org unit or workplace.
+      required:
+      - id
+      - target_kind
+      - target_id
+      - employee_id
+      - head_role
+      - valid_from
+      - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_kind:
+          $ref: '#/components/schemas/HeadTargetKind'
+        target_id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        employee_name:
+          type:
+          - string
+          - 'null'
+        head_role:
+          $ref: '#/components/schemas/HeadRole'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        superseded_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        active:
+          type: boolean
+    OrgUnitHeadAppointmentList:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - as_of
+      - items
+      properties:
+        as_of:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointment'
+    OrgUnitHeadAppointmentRef:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: Active leadership appointment as of the read date.
+      required:
+      - id
+      - employee_id
+      - head_role
+      - valid_from
+      - concurrent
+      properties:
+        id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        employee_name:
+          type:
+          - string
+          - 'null'
+        head_role:
+          $ref: '#/components/schemas/HeadRole'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        concurrent:
+          type: boolean
     OrgUnitHeadRef:
       type: object
       description: A department's head as of today (dated; may belong to another unit).
@@ -61485,7 +62914,10 @@ components:
       properties:
         legal_entity_id: {type: string, format: uuid}
         workplace_id: {type: string, format: uuid}
-        assessment_month: {type: string, pattern: '^2026-(0[1-9]|1[0-2])$'}
+        assessment_month:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+          description: YYYY-MM. It must be the run's own month; a year the employer premium schedule does not cover yet is refused with employer_insurance_year_unsupported.
         evidence_ref: {type: string, minLength: 1, maxLength: 200}
         employment_stabilization:
           oneOf:
@@ -61620,6 +63052,19 @@ components:
                   entry_id: { type: string, format: uuid }
                   prior_rejection_id: { type: [string, 'null'], format: uuid }
                   prior_rejection_reason: { type: [string, 'null'] }
+                  settlement_state: { type: string }
+            declared_holds:
+              type: array
+              description: Overtime typed as hours that was still open at the attendance cutoff. It has no
+                window, because none was typed; an approval of its minutes covers it.
+              items:
+                type: object
+                additionalProperties: true
+                required: [work_date, minutes, entry_id, settlement_state]
+                properties:
+                  work_date: { type: string, format: date }
+                  minutes: { type: integer, minimum: 1 }
+                  entry_id: { type: string, format: uuid }
                   settlement_state: { type: string }
 
         linked_refs:
@@ -62001,8 +63446,23 @@ components:
           properties:
             hourly_floor_won: { type: integer, format: int64 }
             monthly_209h_floor_won: { type: integer, format: int64 }
-            monthly_standard_hours: { type: [integer, 'null'] }
-            effective_hourly_won: { type: [integer, 'null'], format: int64 }
+            monthly_standard_hours:
+              type: [integer, 'null']
+              description: >-
+                The monthly standard hours as shown, in whole hours rounded half up. The check divides the wage
+                by the exact hours, so effective_hourly_won can differ from the wage divided by this figure.
+            monthly_standard_hours_source:
+              type: string
+              enum: [CONTRACT_WORKING_DAY, CONTRACT_WAGE]
+              description: >-
+                Where monthly_standard_hours comes from. CONTRACT_WORKING_DAY when the employment contract in
+                force on the period end records its working day (weekly, daily, days a week and paid hours off);
+                otherwise CONTRACT_WAGE, the contract wage's stored hours, which the response's contract still
+                carries as recorded.
+            effective_hourly_won:
+              type: [integer, 'null']
+              format: int64
+              description: The wage divided by the exact monthly standard hours, rounded down.
             passes:
               type: [boolean, 'null']
               description: Null means NOT COMPARABLE — which is not a pass.
@@ -68198,6 +69658,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ListingMediaView'
+    SaveApprovalPolicyRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - due_mode
+        - default_step_business_days
+        - allow_return
+        - allow_delegation
+        - steps
+      properties:
+        due_mode:
+          $ref: '#/components/schemas/ApprovalDueMode'
+        default_step_business_days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        allow_return:
+          type: boolean
+        allow_delegation:
+          type: boolean
+        steps:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ApprovalPolicyStepInput'
+        expected_version:
+          type: integer
+          minimum: 0
+          description: The version the editor opened (0 when none was saved). When given and another version is active by now, the save is refused with 409 stale_revision and nothing is written.
     SaveEvaluationReviewRequest:
       type: object
       additionalProperties: false
@@ -74313,6 +75803,11 @@ components:
           - $ref: '#/components/schemas/OrgUnitHeadRef'
           - type: 'null'
           description: Appointed workplace head when set.
+        heads:
+          type: array
+          description: Active head appointments (primary, co-head, dated acting) as of the read date.
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointmentRef'
         is_primary:
           type: boolean
         is_head_office:

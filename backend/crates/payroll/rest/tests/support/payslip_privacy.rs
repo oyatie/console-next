@@ -165,3 +165,7 @@ async fn duplicate_contract_wage_is_typed_conflict_without_wage_or_audit_changes
             .unwrap();
     assert_eq!(count, 3);
 }
+
+// The minimum-wage hours source, kept beside the other draft reads to leave the pinned harness unchanged.
+#[path = "standard_hours_source.rs"]
+mod standard_hours_source;

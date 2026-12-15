@@ -17,7 +17,8 @@ import { conflictsOf, previewEntries, refusedOf, saveEntries, type CellInput, ty
 import { confirmationKey } from "../domain/confirmation";
 import { parseDraft } from "../domain/grammar";
 import { draftState, splitKey, type Drafts } from "../domain/grid";
-import { dateText, entryText, monthText, refusalText } from "../present";
+import { duration } from "../domain/minutes";
+import { dateText, entryText, monthText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { EvidenceField } from "./evidence-field";
 import { useOnline } from "../../../lib/react/use-online";
@@ -49,14 +50,15 @@ export function SaveDock(p: Props) {
 function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, onSaved, onFocusCell }: Props) {
   useLiveHold(variant === "pane");
   const online = useOnline();
+  const declaredHours = useDeclaredHours();
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
   const [choices, setChoices] = useState<Record<string, ConflictChoice | undefined>>({});
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const names = useMemo(() => new Map(rows.map((r) => [r.employee_id, r.name])), [rows]);
   const entries = Object.entries(drafts);
-  const local = entries.filter(([k, d]) => !draftState(d, kindOf(k)).ok);
-  const sendable = entries.filter(([k, d]) => draftState(d, kindOf(k)).ok);
+  const local = entries.filter(([k, d]) => !draftState(d, kindOf(k), declaredHours).ok);
+  const sendable = entries.filter(([k, d]) => draftState(d, kindOf(k), declaredHours).ok);
   const cells: CellInput[] = sendable.map(([k, d]) => {
     const c = conflicts.find((x) => `${x.employee_id}|${x.work_date}` === k);
     const base = c && choices[k] === "mine" ? (c.current?.id ?? null) : d.base;
@@ -108,7 +110,12 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   };
 
   const notice = <CommandError error={preview.error ?? (conflictsOf(run.error).length ? null : run.error)} own={refusalText} />;
-  const consequence = t("attendanceRecords.save.consequence", { month: monthText(month) });
+  // The save approves typed overtime in the saver's name where the server allows it: its preview says how much.
+  const approves = (p?.cells ?? []).reduce((n, c) => n + (c.approves_minutes ?? 0), 0);
+  const consequence = <>
+    <div>{t("attendanceRecords.save.consequence", { month: monthText(month) })}</div>
+    {approves > 0 && <div aria-busy={preview.pending || undefined} className={preview.pending ? "muted" : undefined}>{t("attendance.hours.approves", { open: duration(approves) })}</div>}
+  </>;
   const actions = !loading && (
     <>
       <Button onClick={onClose} disabled={run.isPending}>{t("attendance.close")}</Button>
@@ -130,7 +137,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
               field: k,
               label: who(k),
               base: c.base_entry_id ? t("attendanceRecords.conflict.baseSaved") : t("attendanceRecords.conflict.baseEmpty"),
-              current: c.current ? t("attendanceRecords.conflict.current", { value: entryText(c.current.kind, c.current.segments), evidence: enumLabel(ATTENDANCE_EVIDENCE, c.current.evidence_kind) }) : t("attendanceRecords.conflict.baseEmpty"),
+              current: c.current ? t("attendanceRecords.conflict.current", { value: entryText(c.current.kind, c.current.segments, c.current.declared), evidence: enumLabel(ATTENDANCE_EVIDENCE, c.current.evidence_kind) }) : t("attendanceRecords.conflict.baseEmpty"),
               mine: c.mine,
               actor: c.current?.created_by_name,
               at: c.current ? fmtDateTime(c.current.created_at) : "",
@@ -160,7 +167,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
           label={t("attendanceRecords.save.left", { count: left + serverRefused.length })}
           items={[
             ...local.map(([k, d]) => {
-              const s = draftState(d, kindOf(k));
+              const s = draftState(d, kindOf(k), declaredHours);
               return { key: k, text: <>{who(k)} · {d.value} · {!s.ok && refusalText(s.code)}</>, end: <Button size="sm" onClick={() => onFocusCell(k)}>{t("attendanceRecords.save.goTo")}</Button> };
             }),
             ...refused.concat(serverRefused).map((c) => {

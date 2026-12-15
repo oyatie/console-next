@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { baseOf, draftState, fill, fillSchedule, ledgerParts, readPaste, type CellFacts, type PasteRefusal } from "./grid";
+import { baseOf, cellFacts, draftState, fill, fillSchedule, ledgerParts, readPaste, type CellFacts, type PasteRefusal } from "./grid";
+import type { components } from "@console/api/schema";
 
 const { drafts: fixtureDrafts } = JSON.parse(readFileSync(new URL("../../../../../../scripts/fixtures/attendance-grammar-cases.json", import.meta.url), "utf8")) as {
   drafts: { plan_kinds: string[]; cases: { raw: string[]; expect: string; by_plan?: Record<string, string> }[] };
@@ -9,11 +10,11 @@ const { drafts: fixtureDrafts } = JSON.parse(readFileSync(new URL("../../../../.
 test.each(fixtureDrafts.plan_kinds.flatMap((planKind) => fixtureDrafts.cases.flatMap((c) => c.raw.map((value) => ({
   planKind, value, expected: c.by_plan?.[planKind] ?? c.expect,
 })))))("$planKind + $value agrees with the server: $expected", ({ planKind, value, expected }) => {
-  const state = draftState({ value, base: null }, planKind);
+  const state = draftState({ value, base: null }, planKind, true);
   expect(state.ok ? "ok" : state.code).toBe(expected);
 });
 
-const cell = (key: string, planKind: string, entryId: string | null = null, own = false): CellFacts => ({ key, planKind, entryId, own, closed: false });
+const cell = (key: string, planKind: string, entryId: string | null = null, own = false): CellFacts => ({ key, planKind, entryId, own, closed: false, unscheduled: planKind === "NO_SCHEDULE" });
 const october = Array.from({ length: 31 }, (_, i) => `2026-10-${String(i + 1).padStart(2, "0")}`);
 
 test.each(["=", "\u{d734}"])("first paste %s before the plan loads defers to the server", (value) => {
@@ -48,7 +49,7 @@ test("fill as scheduled drafts only empty work days and counts every skip", () =
   const cells = [cell("a|1", "WORK"), cell("a|2", "WEEKLY_HOLIDAY"), cell("b|1", "WORK", "e1"), cell("c|1", "WORK", null, true), cell("d|1", "WORK")];
   const r = fillSchedule(cells, {});
   expect(r.filled).toBe(2);
-  expect(r.skipped).toEqual({ rest: 1, recorded: 1, locked: 1, unscheduled: 0 });
+  expect(r.skipped).toEqual({ rest: 1, leave: 0, recorded: 1, locked: 1, unscheduled: 0 });
   expect(r.drafts["a|1"]).toEqual({ value: "=", base: null });
 });
 
@@ -56,7 +57,34 @@ test("fill as scheduled distinguishes unscheduled people from rest days and lock
   const r = fillSchedule([cell("scheduled|1", "WORK"), cell("unscheduled|1", "NO_SCHEDULE"), cell("rest|1", "REST_DAY")], {});
   expect(r.drafts).toEqual({ "scheduled|1": { value: "=", base: null } });
   expect(r.filled).toBe(1);
-  expect(r.skipped).toEqual({ rest: 1, recorded: 0, locked: 0, unscheduled: 1 });
+  expect(r.skipped).toEqual({ rest: 1, leave: 0, recorded: 0, locked: 0, unscheduled: 1 });
+});
+
+test("fill as scheduled leaves a work day alone when the person was off work by right", () => {
+  const r = fillSchedule([cell("leave|1", "WORK"), { ...cell("leave|2", "WORK"), offWork: true }], {});
+  expect(r.drafts).toEqual({ "leave|1": { value: "=", base: null } });
+  expect(r.skipped).toEqual({ rest: 0, leave: 1, recorded: 0, locked: 0, unscheduled: 0 });
+});
+
+test("fill as scheduled counts an unscheduled day of a leave of absence as a day off by right, as its marks do", () => {
+  // The server leaves the missing-schedule mark off a day of a leave of absence with nothing recorded: no schedule is owed then.
+  const r = fillSchedule([{ ...cell("away|1", "NO_SCHEDULE"), unscheduled: false, offWork: true }, cell("unscheduled|1", "NO_SCHEDULE")], {});
+  expect(r.drafts).toEqual({});
+  expect(r.skipped).toEqual({ rest: 0, leave: 1, recorded: 0, locked: 0, unscheduled: 1 });
+});
+
+test("a sheet cell is short of a schedule by its mark, not its plan, so a leave of absence fills as a day off by right", () => {
+  type GridRow = components["schemas"]["AttendanceGridRow"];
+  const row = (cells: GridRow["cells"]): GridRow => ({
+    employee_id: "p", name: "Person", own: false, month_state: { state: "OPEN" }, cells,
+    totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
+  });
+  const day = { date: "2026-10-01", plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
+  const away = row([{ ...day, marks: [], off_work: "LEAVE_OF_ABSENCE" }]);
+  const short = row([{ ...day, marks: ["NO_SCHEDULE"] }]);
+  expect([cellFacts("away|1", away, 0, false), cellFacts("short|1", short, 0, false)].map((c) => [c.unscheduled, c.offWork])).toEqual([[false, true], [true, false]]);
+  const r = fillSchedule([cellFacts("away|1", away, 0, false), cellFacts("short|1", short, 0, false)], {});
+  expect(r.skipped).toEqual({ rest: 0, leave: 1, recorded: 0, locked: 0, unscheduled: 1 });
 });
 
 test("one value fills a selection with each cell's base, skipping the own row", () => {

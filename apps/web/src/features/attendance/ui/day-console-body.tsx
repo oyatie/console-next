@@ -10,7 +10,7 @@ import type { BoardRow, DayBoard, ScheduleTree } from "../api";
 import type { ATTENDANCE_MARK } from "../../../lib/labels";
 import { baseOf, ledgerParts } from "../domain/grid";
 import { pageState } from "../domain/month-state";
-import { dayPaneHead, monthText, type DayDockMode } from "../present";
+import { adjustedText, dayPaneHead, monthText, onLeaveNote, useDeclaredHours, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { DayBars } from "./day-bar";
 import { DayConsoleRail, DayGroupSections, DayLedgerStats, DayOpenPaneBody, DaySavePaneBody } from "./day-console-rail";
@@ -80,6 +80,9 @@ export function DayConsoleBody({
   onSetOpen,
 }: Props) {
   const ledger = ledgerParts(b.ledger);
+  // A scope of people all on a leave of absence still lists their groups, but nobody is there to record.
+  const nobody = !b.groups.length || b.ledger.people === 0;
+  const declaredHours = useDeclaredHours();
   const openCount = b.marks.blocking + b.marks.decision;
   const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
   return (
@@ -116,16 +119,17 @@ export function DayConsoleBody({
                 onSelect={selectedMark => onGo({ mark: selectedMark, issues: true, unscheduled: undefined })}
               />
             ) : null}
-            {b.groups.length > 0 ? (
+            {!nobody ? (
               <div className="muted t-xs">
-                <strong>{t("attendanceRecords.grammar.label")}</strong> · <bdi id={grammarHintId}>{t("attendanceRecords.grammar.hint")}</bdi>
+                <strong>{t("attendanceRecords.grammar.label")}</strong> · <bdi id={grammarHintId}>{t("attendanceRecords.grammar.hint")}{declaredHours && <> · {t("attendanceRecords.grammar.hoursHint")}</>}</bdi>
               </div>
             ) : null}
-            {!b.groups.length ? (
+            {nobody ? (
               issues || unscheduled || Boolean(entityId) || Boolean(wp) ? (
                 <EmptyState
                   title={t("attendanceRecords.empty.filteredTitle")}
                   reason={t("attendanceRecords.board.noIssues")}
+                  meta={onLeaveNote(b.ledger.on_leave)}
                   actions={
                     <Button
                       onClick={() =>
@@ -147,6 +151,7 @@ export function DayConsoleBody({
                 <EmptyState
                   title={t("attendanceRecords.empty.title")}
                   reason={t("attendanceRecords.empty.reason")}
+                  meta={onLeaveNote(b.ledger.on_leave)}
                   actions={
                     <Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>
                       {t("attendanceRecords.empty.toSchedule")}
@@ -208,7 +213,7 @@ export function DayConsoleBody({
                     onSaved={(r, keys) => {
                       store.saved(keys);
                       onSetSave(false);
-                      onSetNote(t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }));
+                      onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted, (id) => rows.find((row) => row.employee_id === id)?.name)].join(" · "));
                     }}
                   />
                 ),

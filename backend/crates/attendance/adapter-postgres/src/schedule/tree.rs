@@ -19,6 +19,7 @@ use super::org::{Person, load_org, load_roster};
 use super::preview::visible;
 use super::universe::{Universe, today_kst};
 use crate::PgAttendanceStore;
+use crate::records::day::owing_no_schedule;
 
 use super::read::{own_layer, summary};
 
@@ -43,11 +44,15 @@ impl PgAttendanceStore {
                         .into_iter()
                         .filter(|p| visible(&caller, &u, p))
                         .collect();
+                    let ids: Vec<Uuid> = roster.iter().map(|p| p.id).collect();
+                    let excused = owing_no_schedule(tx, caller.org_id, date, &ids).await?;
                     let mut counts: HashMap<Uuid, (i64, i64)> = HashMap::new();
                     let mut unscheduled = 0;
                     for p in &roster {
                         let chain = p.unit.map(|x| u.org.chain(x)).unwrap_or_default();
-                        let missing = i64::from(winner(&u.layers_for(p), date).is_none());
+                        let missing = i64::from(
+                            winner(&u.layers_for(p), date).is_none() && !excused.contains(&p.id),
+                        );
                         for id in [p.legal_entity_id, p.workplace_id, p.crew]
                             .into_iter()
                             .flatten()

@@ -51,6 +51,13 @@ impl OrgUnitWritePort for PgOrgUnitWritePort {
         attributes: serde_json::Value,
     ) -> OrgUnitWriteFuture<'tx> {
         Box::pin(async move {
+            // A dissolved unit's heads leave office with it.
+            let dissolved_on = (attributes["status"] == "dissolved")
+                .then(|| attributes["effective_from"].as_str())
+                .flatten()
+                .and_then(|on| {
+                    time::Date::parse(on, &time::format_description::well_known::Iso8601::DATE).ok()
+                });
             let (query, action_key) = match org_unit_id {
                 None => (
                     OrgUnitQuery::Create {
@@ -91,6 +98,14 @@ impl OrgUnitWritePort for PgOrgUnitWritePort {
                     KernelError::internal("org-unit write failed")
                 }
             })?;
+            if let (Some(on), Some(unit)) = (dissolved_on, org_unit_id) {
+                console_entity_adapter_postgres::end_unit_heads_in_tx(tx, unit, on)
+                    .await
+                    .map_err(|error| {
+                        tracing::error!(error = %error, "ending a dissolved unit's heads failed");
+                        KernelError::internal("org-unit write failed")
+                    })?;
+            }
             receipt.result()["org_unit_id"]
                 .as_str()
                 .and_then(|id| uuid::Uuid::parse_str(id).ok())

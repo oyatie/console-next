@@ -199,6 +199,10 @@ pub struct EmployeeDetailResponse {
     /// Expand: facts recorded before classification, without changing the N-1 profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending_employment: Option<EmployeeEmploymentDetail>,
+    /// With no employment profile: the reveal mask of the phone kept on the
+    /// person (an import without an employment type). Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phone_e164: Option<String>,
     /// Lifecycle events recordable now (empty once EXITED, and for callers
     /// without `employee_directory_manage`). Exits are not listed: they go
     /// through `/api/v1/hr/exit-cases`.
@@ -252,6 +256,7 @@ impl EmployeeDetailResponse {
             employment.phone_e164 = None;
             employment.base_pay = None;
         }
+        self.phone_e164 = None;
         self.allowed_events.clear();
         self.allowed_scheduled_events.clear();
         self.warnings

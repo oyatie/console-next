@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [run_id, applied, crews, held]
+properties:
+  run_id:
+    $ref: '#/components/schemas/Uuid'
+  applied:
+    type: boolean
+    description: False for the preview (nothing written).
+  crews:
+    type: array
+    items:
+      $ref: '#/components/schemas/EmployeeImportCrew'
+  held:
+    type: array
+    description: People with a crew in the file who are not placed at a workplace today.
+    items:
+      $ref: '#/components/schemas/EmployeeImportCrewPerson'

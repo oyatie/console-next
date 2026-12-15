@@ -64,6 +64,8 @@
       "src/features/people/ui/roster-saved-content.tsx",
       "src/features/people/ui/roster-unit-panel.tsx",
       "src/features/people/ui/roster-console-panel.tsx",
+      "src/features/settings/ui/approval-delegations-panel.tsx",
+      "src/features/settings/ui/approval-policies-panel.tsx",
       "src/features/settings/ui/overtime-attestation-panel.tsx",
       "src/features/settings/ui/policy-edit-sheet.tsx",
       "src/features/settings/ui/policy-inspector.tsx",
@@ -133,6 +135,7 @@
     "css_budget_kb": 32,
     "deferred": [
       "src/features/access/ui/policy-draft-page.tsx",
+      "src/features/approvals/ui/approval-print.tsx",
       "src/features/payroll/ui/run-lifecycle-pane.tsx",
       "src/features/payroll/ui/run-lifecycle-sheets.tsx",
       "src/ui/external-url-host.tsx"

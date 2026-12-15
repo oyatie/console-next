@@ -235,7 +235,8 @@ fn verify_year(day: Date) -> Result<(), KernelError> {
     } else {
         Err(KernelError::validation(
             "employer insurance schedule is qualified for 2026 and 2027 assessment months",
-        ))
+        )
+        .with_code("employer_insurance_year_unsupported"))
     }
 }
 

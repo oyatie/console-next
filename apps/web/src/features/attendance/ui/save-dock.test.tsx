@@ -13,6 +13,12 @@ vi.mock("./use-preview", async importOriginal => {
   return { ...actual, usePreview: vi.fn(actual.usePreview) };
 });
 
+// Hours entry is released, so typed hours are sendable drafts.
+vi.mock("../../../lib/release-toggles", async importOriginal => ({
+  ...await importOriginal<typeof import("../../../lib/release-toggles")>(),
+  useReleaseToggle: (name: string) => name === "attendance-declared-hours",
+}));
+
 beforeAll(() => loadCatalog("ko"));
 
 function render(drafts: Drafts) {
@@ -48,6 +54,30 @@ test("a resolved preview requires evidence before Save is enabled", () => {
   const save = html.match(/<button[^>]*>.*?<\/button>/g)?.find(button => button.includes(t("attendanceRecords.save.commit", { count: 1 })));
   expect(save).toContain('aria-disabled="true"');
   expect(save).toContain(t("attendanceRecords.save.commit", { count: 1 }));
+});
+
+function previewed(approves: number[]) {
+  vi.mocked(usePreview).mockReturnValueOnce({
+    data: {
+      cells: approves.map((n, i) => ({ employee_id: "person", work_date: `2026-10-0${i + 6}`, status: "OK" as const, ...(n ? { approves_minutes: n } : {}) })),
+      ok: approves.length, unchanged: 0, refused: 0, conflicts: 0, closes: { blocking: 0, decision: 0, info: 0 }, opens: { blocking: 0, decision: 0, info: 0 },
+    },
+    stale: undefined, error: undefined, pending: false,
+  });
+}
+
+test("the dock says the save approves the typed overtime the server's preview counts for the saver", () => {
+  previewed([120, 60]);
+  const html = render({ "person|2026-10-06": { value: "8h+2", base: null }, "person|2026-10-07": { value: "8h+1", base: null } });
+  expect(html).toContain(t("attendanceRecords.save.commit", { count: 2 }));
+  expect(html).toContain(t("attendance.hours.approves", { open: "3:00" }));
+});
+
+test("no approval line shows when the preview gives none, as for a person outside the saver's scope", () => {
+  previewed([0]);
+  const html = render({ "person|2026-10-06": { value: "8h+2", base: null } });
+  expect(html).toContain(t("attendanceRecords.save.commit", { count: 1 }));
+  expect(html).not.toContain(t("attendance.hours.approves", { open: "2:00" }).split("2:00")[0]);
 });
 
 test("Console day view: the save body inside the record pane adds no landmark of its own", () => {

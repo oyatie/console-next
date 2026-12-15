@@ -14,8 +14,9 @@ export const splitKey = (key: string) => {
 export type Draft = { value: string; base: string | null };
 export type Drafts = Readonly<Record<string, Draft>>;
 type DraftState = { ok: true } | { ok: false; code: DraftCode; at?: number };
-export const draftState = (d: Draft, planKind: string | undefined): DraftState => {
-  const p = parseDraft(d.value, undefined, false, { kind: planKind });
+/** `hours`: hours without clock times are taken (released); otherwise they are refused as before. */
+export const draftState = (d: Draft, planKind: string | undefined, hours = false): DraftState => {
+  const p = parseDraft(d.value, undefined, false, { kind: planKind, hours });
   return p.ok ? { ok: true } : { ok: false, code: p.code, at: p.at };
 };
 
@@ -26,7 +27,16 @@ export const draftState = (d: Draft, planKind: string | undefined): DraftState =
 export const baseOf = (drafts: Drafts, key: string, current: string | null) => (key in drafts ? drafts[key]!.base : current);
 
 /** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). */
-export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean };
+export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean };
+
+/** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
+export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
+
+/** Column `c` of a month-grid row as the selection's actions read it: short of a schedule by its mark, never its plan. */
+export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], c: number, closed: boolean): CellFacts {
+  const cell = row.cells[c];
+  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed, offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks) };
+}
 
 /** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted. */
 export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts) {
@@ -39,16 +49,18 @@ export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts)
   return { drafts: next, skipped };
 }
 
-/** Fill as scheduled (A3-fill): only empty work days; rest days, holidays, saved days, own and closed cells are skipped. */
+/** Fill as scheduled (A3-fill): only empty work days; rest days, holidays, days off by right, saved days, own and closed cells are skipped. */
 export function fillSchedule(cells: readonly CellFacts[], drafts: Drafts) {
   const next: Record<string, Draft> = { ...drafts };
-  const skipped = { rest: 0, recorded: 0, locked: 0, unscheduled: 0 };
+  const skipped = { rest: 0, leave: 0, recorded: 0, locked: 0, unscheduled: 0 };
   let filled = 0;
   for (const c of cells) {
     if (c.own || c.closed) skipped.locked += 1;
-    else if (c.planKind === "NO_SCHEDULE") skipped.unscheduled += 1;
-    else if (c.planKind !== "WORK") skipped.rest += 1;
+    else if (c.unscheduled) skipped.unscheduled += 1;
+    else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skipped.rest += 1;
     else if (c.entryId) skipped.recorded += 1;
+    // An unscheduled day without the mark is a day of a leave of absence, off work by right.
+    else if (c.offWork || c.planKind !== "WORK") skipped.leave += 1;
     else {
       next[c.key] = { value: "=", base: baseOf(drafts, c.key, null) };
       filled += 1;

@@ -15,6 +15,8 @@ fn acks() -> Value {
     json!({"privacy_notice_ack":true,"korean_labor_law_ack":true,"payroll_cutoff_ack":true,"retirement_settlement_ack":true})
 }
 
+#[path = "legal_guards_api/contract_schedule.rs"]
+mod contract_schedule;
 #[path = "legal_guards_api/renewal.rs"]
 mod renewal;
 async fn fixture(pool: &PgPool) -> (Ctx, String, String, String) {

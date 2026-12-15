@@ -1,12 +1,13 @@
 // How an org change reads: its title, its operations, its history, its rail and the next step it asks of the viewer.
 // changeTitle may move to reference/org/present.ts when the tree (W0) needs it too.
 import type { components } from "@console/api/schema";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../lib/labels";
 import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-title";
 import { todayKst } from "../../lib/pure/today";
 import { addDays, daysBetween, nextWeekday } from "../../ui/date/days";
+import { ownRefusal } from "../../reference/crud/present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Summary = components["schemas"]["OrgChangeSummary"];
@@ -73,6 +74,7 @@ export function eventTitle(e: components["schemas"]["OrgChangeEvent"]): { title:
   // decisions #26: under approval.policy none a submit records (and applies or schedules) the change; nothing is submission.
   if (e.action === "submit" && e.reason === "approval.policy=none") return { title: t("orgChange.event.recorded", { actor: who }) };
   if (e.action === "cancel" && e.fromStatus === "APPROVED") return { title: t("orgChange.event.unschedule", { actor: who }), detail: e.reason };
+  if (e.action === "cancel" && e.fromStatus === "IN_APPROVAL") return { title: t("orgChange.event.withdraw", { actor: who }), detail: e.reason };
   if (e.action === "effectuate.refused") return { title: t("orgChange.event.refused"), detail: e.reason };
   const id = EVENT[e.action as keyof typeof EVENT] as (typeof EVENT)[keyof typeof EVENT] | undefined;
   const detail = e.action === "cancel" ? e.reason : undefined;
@@ -108,11 +110,13 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
   const submitted = d.events.find((e) => e.action === "submit")?.at ?? d.createdAt;
   const scheduled = d.status === "APPROVED" || d.effectiveDate > todayKst(new Date(submitted));
   const applies = d.applies_at ? fmtDateTime(d.applies_at) : date;
+  // A change withdrawn from approval stopped at its approval, not at its draft.
+  const withdrawn = routed && d.status === "CANCELLED" && [...d.events].reverse().find((e) => e.action === "cancel")?.fromStatus === "IN_APPROVAL";
   const steps = [
-    { key: "draft", label: t(d.status === "CANCELLED" ? "orgChange.rail.cancelled" : routed ? "orgChange.rail.draft" : "orgChange.rail.recorded") },
+    { key: "draft", label: t(d.status === "CANCELLED" && !withdrawn ? "orgChange.rail.cancelled" : routed ? "orgChange.rail.draft" : "orgChange.rail.recorded") },
     ...(routed
       ? [
-          { key: "approval", label: t(d.status === "REJECTED" ? "orgChange.rail.rejected" : "orgChange.rail.approval", { n: approved, total }) },
+          { key: "approval", label: t(d.status === "REJECTED" ? "orgChange.rail.rejected" : withdrawn ? "orgChange.rail.withdrawn" : "orgChange.rail.approval", { n: approved, total }) },
           { key: "approved", label: t("orgChange.rail.approved") },
         ]
       : scheduled ? [{ key: "approved", label: t("orgChange.rail.scheduled", { date }) }] : []),
@@ -124,7 +128,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
         ]
       : []),
   ];
-  const current = { DRAFT: "draft", PRECHECKED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" }[d.status];
+  const current = withdrawn ? "approval" : ({ DRAFT: "draft", PRECHECKED: "draft", RETURNED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" } as Record<string, string>)[d.status] ?? "draft";
   return { steps, current, failed: d.status === "REJECTED" || d.status === "CANCELLED" };
 }
 
@@ -132,8 +136,9 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
 export type NextStep =
   | { kind: "submit" }
   | { kind: "draftReadOnly" }
-  | { kind: "decide"; step: Step; n: number; total: number; next?: Step; prev?: Step; prevByMe: boolean }
-  | { kind: "awaitDecision"; step: Step; drafter: boolean }
+  | { kind: "returnedReadOnly" }
+  | { kind: "decide"; step: Step; n: number; total: number; next?: Step; prev?: Step; prevByMe: boolean; withdraw: boolean }
+  | { kind: "awaitDecision"; step: Step; drafter: boolean; withdraw: boolean }
   | { kind: "scheduled"; days: number; canTouch: boolean }
   | { kind: "awaitApply" }
   | { kind: "settle"; open: Item[]; canArchive: boolean }
@@ -144,19 +149,29 @@ export type NextStep =
   | { kind: "cancelled" };
 
 type Feature = "org_change_draft" | "org_change_approve" | "org_change_apply";
+
+/** A draft takes edits and submits; a change returned for changes does too, but only from its drafter. */
+export const editableChange = (d: Pick<Detail, "status" | "draftedBy">, me: string | undefined) =>
+  d.status === "DRAFT" || d.status === "PRECHECKED" || (d.status === "RETURNED" && !!me && d.draftedBy === me);
+
 export function nextStep(d: Detail, ctx: { me?: string; can: (f: Feature) => boolean; today: string; routed?: boolean }): NextStep {
   const rejectedAt = d.approvalSteps.find((s) => s.decision === "REJECTED");
   switch (d.status) {
     case "DRAFT":
     case "PRECHECKED":
       return ctx.can("org_change_draft") ? { kind: "submit" } : { kind: "draftReadOnly" };
+    case "RETURNED":
+      // Returned for changes: the server lets only its drafter edit and resubmit it.
+      return editableChange(d, ctx.me) && ctx.can("org_change_draft") ? { kind: "submit" } : { kind: "returnedReadOnly" };
     case "IN_APPROVAL": {
       const i = d.approvalSteps.findIndex((s) => s.decision === "PENDING");
       const step = d.approvalSteps[i]!;
       const drafter = d.draftedBy === ctx.me;
-      if (!ctx.me || drafter || !ctx.can("org_change_approve")) return { kind: "awaitDecision", step, drafter };
+      // Its drafter withdraws it, and so does whoever administers org changes (the drafter is told why).
+      const withdraw = !!ctx.me && (drafter || ctx.can("org_change_apply"));
+      if (!ctx.me || drafter || !ctx.can("org_change_approve")) return { kind: "awaitDecision", step, drafter, withdraw };
       const prev = d.approvalSteps[i - 1];
-      return { kind: "decide", step, n: i + 1, total: d.approvalSteps.length, next: d.approvalSteps[i + 1], prev, prevByMe: !!prev && prev.decidedBy === ctx.me };
+      return { kind: "decide", step, n: i + 1, total: d.approvalSteps.length, next: d.approvalSteps[i + 1], prev, prevByMe: !!prev && prev.decidedBy === ctx.me, withdraw };
     }
     case "APPROVED": {
       // org-02: a scheduled change applies by itself at the time served by its settings and can be moved or cancelled before it;
@@ -174,6 +189,7 @@ export function nextStep(d: Detail, ctx: { me?: string; can: (f: Feature) => boo
     case "APPLIED": return { kind: "applied" };
     case "ARCHIVED": return { kind: "archived" };
     case "CANCELLED": return { kind: "cancelled" };
+    default: return { kind: "draftReadOnly" };
   }
 }
 
@@ -206,3 +222,9 @@ export function submitWords(d: Pick<Detail, "effectiveDate">, routed: boolean, t
     consequence: [later ? t("orgPropose.consequence.directDated", { date: fmtDate(d.effectiveDate) }) : t("orgPropose.consequence.direct"), t("orgPropose.consequence.directUndo")].join(" "),
   };
 }
+
+/** CommandError's `own` for appointing and ending heads: the server's refusals in this panel's words, else the shared end refusals. */
+export const headRefusal = (code: string) => {
+  const id = `org.heads.refused.${code}`;
+  return isMessageId(id) ? t(id) : ownRefusal(code);
+};

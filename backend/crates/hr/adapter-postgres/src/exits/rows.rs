@@ -61,6 +61,14 @@ pub fn exit_case_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeExitCase
             "UNCERTIFIED_DRAFT".to_owned()
         };
 
+        // A package derived before the contract schedule was read assumed the standard week.
+        let daily_wage_basis = ordinary_daily_wage_won.map(|_| {
+            statutory_basis["ordinary_daily_wage"]["basis"]
+                .as_str()
+                .unwrap_or("STANDARD_WEEK_ASSUMED")
+                .to_owned()
+        });
+
         // 0093 MEDIUM (label plumbing is a backend deliverable): the generated
         // insurance-loss and approval payloads are the documents a human can
         // actually file with MOEL/NHIS, so the EFFECTIVE certification status
@@ -87,6 +95,7 @@ pub fn exit_case_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeExitCase
             monthly_ordinary_wage_won,
             ordinary_daily_wage_won,
             statutory_daily_wage_milliwon,
+            daily_wage_basis,
             missing_source_fields: row.try_get("missing_source_fields")?,
             statutory_basis,
             insurance_loss_payload,

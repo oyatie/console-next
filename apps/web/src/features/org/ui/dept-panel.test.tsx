@@ -6,7 +6,8 @@ import type { Node, Place } from "../../../reference/org/domain/structure";
 import { UnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { DeptPanel } from "./dept-panel";
 
-const { counts } = vi.hoisted(() => ({ counts: vi.fn(() => "shared-unit-counts") }));
+const { counts, toggleState } = vi.hoisted(() => ({ counts: vi.fn(() => "shared-unit-counts"), toggleState: { orgChrome: false } }));
+vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: (name: string) => name === "org-chrome" && toggleState.orgChrome }));
 vi.mock("../../../reference/org/present", () => ({ unitCounts: counts }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useNavigate: () => vi.fn() }) }));
@@ -15,7 +16,10 @@ vi.mock("../../../reference/org/ui/structure-members", () => ({ Members: () => n
 vi.mock("../../../reference/org/ui/order-buttons", () => ({ OrderButtons: () => null }));
 vi.mock("./unit-history", () => ({ UnitHistory: () => null }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => counts.mockClear());
+beforeEach(() => {
+  counts.mockClear();
+  toggleState.orgChrome = false;
+});
 
 const child: Node = { id: "child", kind: "DEPARTMENT", name: "품질팀", children: [], headcount: 136, direct_headcount: 136, dispatched_headcount: 0, chips: [] };
 const node: Node = { ...child, id: "unit", name: "본사", children: [child], headcount: 148, direct_headcount: 12, code: "HQ" };
@@ -61,6 +65,11 @@ test("historical department facts offer no edit actions", () => {
 
 test.each([true, false])("department name edit preserves a refused server draft decision (setup %s)", setup => {
   expect(render(setup, false, false)).not.toContain('id="act-dept-rename"');
+});
+
+test.each([[false, 1], [true, 0]] as const)("org-chrome toggle=%s renders department kind chip %i time(s)", (enabled, count) => {
+  toggleState.orgChrome = enabled;
+  expect(render(false).match(new RegExp(`<span class="chip chip--neutral">${t("orgUnit.kind")}</span>`, "g")) ?? []).toHaveLength(count);
 });
 
 test("department employee anchors and headings follow the glossary", () => {

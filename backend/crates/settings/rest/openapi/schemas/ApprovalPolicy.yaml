@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+  - id
+  - doc_class
+  - version
+  - due_mode
+  - default_step_business_days
+  - allow_return
+  - allow_delegation
+  - active
+  - configured
+  - created_by
+  - created_at
+  - steps
+properties:
+  id:
+    allOf: [{$ref: '#/components/schemas/Uuid'}]
+    nullable: true
+  doc_class:
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - org_structure
+    - payroll_run
+    - leave
+    - attendance_close
+    - people_correction
+    - exit
+    - appointment
+    - general
+  version:
+    type: integer
+    minimum: 0
+  due_mode:
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - LEGAL_DEADLINE
+    - BUSINESS_DAYS
+  default_step_business_days:
+    type: integer
+    minimum: 1
+    maximum: 30
+  allow_return:
+    type: boolean
+  allow_delegation:
+    type: boolean
+  active:
+    type: boolean
+  configured:
+    type: boolean
+  created_by:
+    allOf: [{$ref: '#/components/schemas/Uuid'}]
+    nullable: true
+  created_at:
+    allOf: [{$ref: '#/components/schemas/Timestamp'}]
+    nullable: true
+  steps:
+    type: array
+    items:
+      $ref: '#/components/schemas/ApprovalPolicyStep'

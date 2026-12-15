@@ -115,6 +115,13 @@ export function fmtTimeKst(v: unknown) {
   return d && Number.isFinite(d.getTime()) ? `${fmt().time.format(d)} KST` : "—";
 }
 
+/** A record's time as a history rail shows it: today's clock time, or the date of a record from an earlier Korean day. */
+export function fmtRecordTime(v: unknown, now = new Date()) {
+  const d = parseTimestamp(v);
+  if (!d) return "—";
+  return isoDay(d) === isoDay(now) ? t("format.todayAt", { time: fmt().time.format(d) }) : fmtDate(v);
+}
+
 /** Compatibility export for callers owned by other lanes. */
 export const fmtDateTimeShort = fmtDateTime;
 /** Full record timestamp with the business time zone visible (fmtDateTime already carries KST). */

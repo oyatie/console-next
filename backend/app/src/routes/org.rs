@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use axum::Router;
-use console_orgchange_adapter_postgres::PgOrgChangeStore;
+use console_orgchange_adapter_postgres::{OrgChangeReleases, PgOrgChangeStore};
 use console_orgchange_rest::OrgChangeRestState;
 use console_settings_adapter_postgres::PgSettingsStore;
 use console_settings_rest::SettingsRestState;
@@ -14,12 +14,25 @@ use super::TenantDeps;
 use crate::lifecycle;
 use crate::wiring::orgchange_ports::{PgEmploymentTransferPort, PgOrgUnitWritePort};
 
+/// Approvers return a request to its drafter (with bulk decisions and printing).
+const RETURNS_RELEASE: &str = "approvals-return-bulk-print";
+/// Tenants save approval policies and delegations, and routes follow saved policies.
+const POLICIES_RELEASE: &str = "approval-policies-ui";
+
+fn released(deps: &TenantDeps<'_>, name: &str) -> bool {
+    deps.state.config.release_toggles.iter().any(|t| t == name)
+}
+
 /// The org-change store with its ports, as every route that runs its commands uses it.
 pub(super) fn org_change_store(deps: &TenantDeps<'_>) -> PgOrgChangeStore {
     let (state, pool) = (deps.state, deps.pool);
     let mut org_changes = PgOrgChangeStore::new(pool.clone())
         .with_employment_transfer(Arc::new(PgEmploymentTransferPort))
-        .with_org_unit_write(Arc::new(PgOrgUnitWritePort));
+        .with_org_unit_write(Arc::new(PgOrgUnitWritePort))
+        .with_releases(OrgChangeReleases {
+            returns: released(deps, RETURNS_RELEASE),
+            policies: released(deps, POLICIES_RELEASE),
+        });
     if let Some(passkeys) = state.policy_step_up.clone() {
         org_changes = org_changes.with_sole_holder_decision(Arc::new(
             crate::wiring::orgchange_sole_holder::PgSoleHolderDecisionPort(passkeys),
@@ -47,10 +60,13 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
         // Settings registry + reason-code catalog (BW-00/07): reads for any
         // signed-in member; every write is a Cedar `enforce_action` call.
         .merge(
-            console_settings_rest::router(SettingsRestState::new(
-                PgSettingsStore::new(pool.clone()),
-                state.jwt_verifier.clone(),
-            ))
+            console_settings_rest::router(
+                SettingsRestState::new(
+                    PgSettingsStore::new(pool.clone()),
+                    state.jwt_verifier.clone(),
+                )
+                .with_approval_policies_released(released(deps, POLICIES_RELEASE)),
+            )
             .layer(axum::middleware::from_fn(settings_plan_metrics)),
         )
         // Period locks (BW-15): lock, unlock with a second person, relock.

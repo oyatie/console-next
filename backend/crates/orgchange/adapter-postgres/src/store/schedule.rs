@@ -3,19 +3,46 @@ use crate::*;
 use std::sync::Mutex;
 
 const MAX_DUE_PER_ORG_TICK: usize = 200;
+const SELECT_DUE_SQL: &str = "SELECT id, code, kind, status, target_kind, target_ref, target_label, effective_date, reason, proposal, preflight, headcount, site_count, team_count, supersedes_id, drafted_by, created_at, updated_at, schedule_attempt_count, schedule_next_attempt_at FROM org_change_requests WHERE status = 'APPROVED' AND effective_date <= $1 AND (schedule_next_attempt_at IS NULL OR schedule_next_attempt_at <= $2) ORDER BY COALESCE(schedule_next_attempt_at, to_timestamp(0)) ASC, effective_date ASC, created_at ASC, id ASC LIMIT 1 FOR UPDATE SKIP LOCKED";
+const SELECT_LOCKED_VERSION_SQL: &str = "SELECT drafted_by, status, effective_date, updated_at, schedule_attempt_count, schedule_next_attempt_at FROM org_change_requests WHERE id = $1 FOR UPDATE SKIP LOCKED";
+const UPDATE_BACKOFF_SQL: &str = "UPDATE org_change_requests SET schedule_attempt_count = $2, schedule_next_attempt_at = $3 WHERE id = $1 AND status = 'APPROVED' AND effective_date = $4 AND updated_at = $5 AND schedule_attempt_count = $6 AND schedule_next_attempt_at IS NOT DISTINCT FROM $7";
 
 /// Bounded exponential backoff for refused scheduled org changes:
 /// 5m, 10m, 20m, 40m, 80m, 160m, capped at 6 hours (360m).
 pub(crate) fn schedule_backoff(attempt_count: i32) -> time::Duration {
     let shift = attempt_count.saturating_sub(1).clamp(0, 7).cast_unsigned();
-    let minutes = (5_i64 << shift).min(360);
-    time::Duration::minutes(minutes)
+    time::Duration::minutes((5_i64 << shift).min(360))
 }
 
 enum ClaimOutcome {
     Empty,
     Applied,
     Deferred,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ClaimedScheduleVersion {
+    id: Uuid,
+    effective_date: Date,
+    updated_at: OffsetDateTime,
+    attempts: i32,
+    next_attempt_at: Option<OffsetDateTime>,
+}
+
+impl ClaimedScheduleVersion {
+    fn from_row(id: Uuid, row: &PgRow) -> Result<Self, PgOrgChangeError> {
+        Ok(Self {
+            id,
+            effective_date: row.try_get("effective_date")?,
+            updated_at: row.try_get("updated_at")?,
+            attempts: row.try_get("schedule_attempt_count")?,
+            next_attempt_at: row.try_get("schedule_next_attempt_at")?,
+        })
+    }
+
+    fn matches(self, status: OrgChangeStatus, current: Self) -> bool {
+        status == OrgChangeStatus::Approved && current == self
+    }
 }
 
 /// A scheduled change (APPROVED, its effective date not come) is its drafter's to
@@ -62,9 +89,7 @@ pub(crate) async fn reschedule_in_tx(
         .into());
     }
     sqlx::query(
-        "UPDATE org_change_requests SET effective_date = COALESCE($2, effective_date), \
-         reason = COALESCE($3, reason), schedule_attempt_count = 0, \
-         schedule_next_attempt_at = NULL, updated_at = $4 WHERE id = $1",
+        "UPDATE org_change_requests SET effective_date = COALESCE($2, effective_date), reason = COALESCE($3, reason), schedule_attempt_count = 0, schedule_next_attempt_at = NULL, updated_at = $4 WHERE id = $1",
     )
     .bind(id)
     .bind(patch.effective_date)
@@ -73,15 +98,17 @@ pub(crate) async fn reschedule_in_tx(
     .execute(tx.as_mut())
     .await?;
     let moved = lock_request(tx, id).await?;
+    let detail = format!("effectiveDate={}", moved.effective_date);
+    let approved = Some(OrgChangeStatus::Approved);
     insert_event(
         tx,
         org,
         id,
         actor,
         "reschedule",
-        Some(OrgChangeStatus::Approved),
-        Some(OrgChangeStatus::Approved),
-        Some(&format!("effectiveDate={}", moved.effective_date)),
+        approved,
+        approved,
+        Some(&detail),
         now,
     )
     .await?;
@@ -131,13 +158,7 @@ impl PgOrgChangeStore {
                 Box::pin(async move {
                     let at = apply_time_in_tx(tx, org, now).await?;
                     let through = due_through(today, now, at);
-                    tracing::info!(
-                        org = %org,
-                        key = SettingKey::OrgChangeApplyTime.as_str(),
-                        value = %at,
-                        %through,
-                        "scheduled org change apply time resolved"
-                    );
+                    tracing::info!(org = %org, key = SettingKey::OrgChangeApplyTime.as_str(), value = %at, %through, "scheduled org change apply time resolved");
                     Ok::<_, PgOrgChangeError>(through)
                 })
             })
@@ -145,11 +166,7 @@ impl PgOrgChangeStore {
             let through = match through {
                 Ok(through) => through,
                 Err(error) => {
-                    tracing::warn!(
-                        org = %org,
-                        error = %error.message(),
-                        "due org change boundary could not be resolved; retrying next run"
-                    );
+                    tracing::warn!(org = %org, error = %error.message(), "due org change boundary could not be resolved; retrying next run");
                     continue;
                 }
             };
@@ -159,11 +176,7 @@ impl PgOrgChangeStore {
                     Ok(ClaimOutcome::Deferred) => {}
                     Ok(ClaimOutcome::Empty) => break,
                     Err(error) => {
-                        tracing::warn!(
-                            org = %org,
-                            error = %error.message(),
-                            "scheduled org change tick stopped early for org"
-                        );
+                        tracing::warn!(org = %org, error = %error.message(), "scheduled org change tick stopped early for org");
                         break;
                     }
                 }
@@ -181,35 +194,24 @@ impl PgOrgChangeStore {
         now: OffsetDateTime,
     ) -> Result<ClaimOutcome, PgOrgChangeError> {
         let (people, units) = (self.employment_transfer(), self.org_unit_write.clone());
-        let claimed = Arc::new(Mutex::new(None::<Uuid>));
+        let claimed = Arc::new(Mutex::new(None::<ClaimedScheduleVersion>));
         let claimed_in_tx = Arc::clone(&claimed);
         let outcome = with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let row = sqlx::query(
-                    "SELECT id, code, kind, status, target_kind, target_ref, target_label, \
-                            effective_date, reason, proposal, preflight, headcount, site_count, \
-                            team_count, supersedes_id, drafted_by, created_at, updated_at \
-                     FROM org_change_requests \
-                     WHERE status = 'APPROVED' \
-                       AND effective_date <= $1 \
-                       AND (schedule_next_attempt_at IS NULL OR schedule_next_attempt_at <= $2) \
-                     ORDER BY COALESCE(schedule_next_attempt_at, to_timestamp(0)) ASC, \
-                              effective_date ASC, created_at ASC, id ASC \
-                     LIMIT 1 \
-                     FOR UPDATE SKIP LOCKED",
-                )
-                .bind(through)
-                .bind(now)
-                .fetch_optional(tx.as_mut())
-                .await?;
+                let row = sqlx::query(SELECT_DUE_SQL)
+                    .bind(through)
+                    .bind(now)
+                    .fetch_optional(tx.as_mut())
+                    .await?;
                 let Some(row) = row else {
                     return Ok::<_, PgOrgChangeError>((ClaimOutcome::Empty, vec![]));
                 };
                 let id: Uuid = row.try_get("id")?;
-                if let Ok(mut slot) = claimed_in_tx.lock() {
-                    *slot = Some(id);
-                }
                 let request = request_row(&row)?;
+                let version = ClaimedScheduleVersion::from_row(id, &row)?;
+                if let Ok(mut slot) = claimed_in_tx.lock() {
+                    *slot = Some(version);
+                }
                 let actor = UserId::from_uuid(request.drafted_by);
                 let audits = effectuate_in_tx(
                     tx,
@@ -231,28 +233,24 @@ impl PgOrgChangeStore {
         match outcome {
             Ok(status) => Ok(status),
             Err(error) => {
-                let claimed_id = claimed.lock().ok().and_then(|slot| *slot);
-                let Some(id) = claimed_id else {
+                let Some(version) = claimed.lock().ok().and_then(|slot| *slot) else {
                     return Err(error);
                 };
-                tracing::warn!(
-                    org = %org,
-                    change = %id,
-                    error = %error.message(),
-                    "scheduled org change did not apply; scheduling retry backoff"
-                );
-                self.record_attempt_failure(org, id, &error, now).await?;
+                tracing::warn!(org = %org, change = %version.id, error = %error.message(), "scheduled org change did not apply; scheduling retry backoff");
+                self.record_attempt_failure(org, version, &error, now)
+                    .await?;
                 Ok(ClaimOutcome::Deferred)
             }
         }
     }
 
     /// Records the refusal reason (once per distinct non-internal reason) and
-    /// advances exponential backoff so stuck requests yield queue slots.
+    /// advances exponential backoff only when the request still matches the
+    /// exact version claimed before the failed apply transaction rolled back.
     async fn record_attempt_failure(
         &self,
         org: OrgId,
-        id: Uuid,
+        claimed: ClaimedScheduleVersion,
         error: &PgOrgChangeError,
         now: OffsetDateTime,
     ) -> Result<(), PgOrgChangeError> {
@@ -260,60 +258,43 @@ impl PgOrgChangeStore {
         let detail: String = error.message().chars().take(500).collect();
         with_org_conn(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let row = sqlx::query(
-                    "SELECT drafted_by, status, schedule_attempt_count \
-                     FROM org_change_requests \
-                     WHERE id = $1 \
-                     FOR UPDATE SKIP LOCKED",
-                )
-                .bind(id)
-                .fetch_optional(tx.as_mut())
-                .await?;
+                let row = sqlx::query(SELECT_LOCKED_VERSION_SQL)
+                    .bind(claimed.id)
+                    .fetch_optional(tx.as_mut())
+                    .await?;
                 let Some(row) = row else {
                     return Ok(());
                 };
                 let status =
                     OrgChangeStatus::from_db(row.try_get::<String, _>("status")?.as_str())?;
-                if status != OrgChangeStatus::Approved {
+                if !claimed.matches(status, ClaimedScheduleVersion::from_row(claimed.id, &row)?) {
                     return Ok(());
                 }
-                let attempts: i32 = row.try_get("schedule_attempt_count")?;
-                let next_attempts = attempts.saturating_add(1);
+                let next_attempts = claimed.attempts.saturating_add(1);
                 let next_attempt_at = now + schedule_backoff(next_attempts);
-                sqlx::query(
-                    "UPDATE org_change_requests \
-                     SET schedule_attempt_count = $2, schedule_next_attempt_at = $3 \
-                     WHERE id = $1",
-                )
-                .bind(id)
-                .bind(next_attempts)
-                .bind(next_attempt_at)
-                .execute(tx.as_mut())
-                .await?;
-                if record_event {
-                    let seen: bool = sqlx::query_scalar(
-                        "SELECT EXISTS (SELECT 1 FROM org_change_events WHERE request_id = $1 \
-                         AND action = 'effectuate.refused' AND reason = $2)",
-                    )
-                    .bind(id)
-                    .bind(&detail)
-                    .fetch_one(tx.as_mut())
+                let updated = sqlx::query(UPDATE_BACKOFF_SQL)
+                    .bind(claimed.id)
+                    .bind(next_attempts)
+                    .bind(next_attempt_at)
+                    .bind(claimed.effective_date)
+                    .bind(claimed.updated_at)
+                    .bind(claimed.attempts)
+                    .bind(claimed.next_attempt_at)
+                    .execute(tx.as_mut())
                     .await?;
-                    if !seen {
-                        let drafted_by: Uuid = row.try_get("drafted_by")?;
-                        insert_event(
-                            tx,
-                            org,
-                            id,
-                            UserId::from_uuid(drafted_by),
-                            "effectuate.refused",
-                            None,
-                            None,
-                            Some(&detail),
-                            now,
-                        )
-                        .await?;
-                    }
+                if updated.rows_affected() != 1 || !record_event {
+                    return Ok(());
+                }
+                let seen: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM org_change_events WHERE request_id = $1 AND action = 'effectuate.refused' AND reason = $2)",
+                )
+                .bind(claimed.id)
+                .bind(&detail)
+                .fetch_one(tx.as_mut())
+                .await?;
+                if !seen {
+                    let drafter = UserId::from_uuid(row.try_get("drafted_by")?);
+                    insert_event(tx, org, claimed.id, drafter, "effectuate.refused", None, None, Some(&detail), now).await?;
                 }
                 Ok(())
             })
@@ -324,8 +305,9 @@ impl PgOrgChangeStore {
 
 #[cfg(test)]
 mod backoff_tests {
-    use super::schedule_backoff;
-    use time::Duration;
+    use super::{ClaimedScheduleVersion, OrgChangeStatus, schedule_backoff};
+    use time::{Duration, OffsetDateTime, macros::date};
+    use uuid::Uuid;
 
     #[test]
     fn backoff_scales_exponentially_and_caps_at_six_hours() {
@@ -338,5 +320,49 @@ mod backoff_tests {
         assert_eq!(schedule_backoff(7), Duration::minutes(320));
         assert_eq!(schedule_backoff(8), Duration::minutes(360));
         assert_eq!(schedule_backoff(100), Duration::minutes(360));
+    }
+
+    #[test]
+    fn claimed_version_rejects_any_concurrent_schedule_mutation() {
+        let base_date = date!(2026 - 10 - 05);
+        let base_ts = OffsetDateTime::UNIX_EPOCH + Duration::days(100);
+        let next_ts = Some(base_ts + Duration::minutes(5));
+        let claimed = ClaimedScheduleVersion {
+            id: Uuid::from_u128(1),
+            effective_date: base_date,
+            updated_at: base_ts,
+            attempts: 1,
+            next_attempt_at: next_ts,
+        };
+        assert!(claimed.matches(OrgChangeStatus::Approved, claimed));
+        assert!(!claimed.matches(OrgChangeStatus::Cancelled, claimed));
+        assert!(!claimed.matches(
+            OrgChangeStatus::Approved,
+            ClaimedScheduleVersion {
+                effective_date: base_date + Duration::days(1),
+                ..claimed
+            }
+        ));
+        assert!(!claimed.matches(
+            OrgChangeStatus::Approved,
+            ClaimedScheduleVersion {
+                updated_at: base_ts + Duration::seconds(1),
+                ..claimed
+            }
+        ));
+        assert!(!claimed.matches(
+            OrgChangeStatus::Approved,
+            ClaimedScheduleVersion {
+                attempts: 0,
+                ..claimed
+            }
+        ));
+        assert!(!claimed.matches(
+            OrgChangeStatus::Approved,
+            ClaimedScheduleVersion {
+                next_attempt_at: None,
+                ..claimed
+            }
+        ));
     }
 }

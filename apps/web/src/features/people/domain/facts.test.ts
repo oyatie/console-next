@@ -35,7 +35,7 @@ test("a facts patch tests each changed value as read, then writes it; pay and un
 });
 
 test("a contract needs its kind's terms: a fixed term an end, a labour contract a wage above 0 and weekly hours", () => {
-  const ok = { kind: "FIXED_TERM", start: "2026-10-01", end: "2027-09-30", wage: "3000000", unit: "MONTHLY", hours: "40" } as const;
+  const ok = { kind: "FIXED_TERM", start: "2026-10-01", end: "2027-09-30", wage: "3000000", unit: "MONTHLY", hours: "40", daily: "", days: "", paid: "" } as const;
   expect(contractIssues(ok)).toEqual({});
   expect(contractIssues({ ...ok, end: "" })).toEqual({ end: "required" });
   expect(contractIssues({ ...ok, end: "2026-09-01" })).toEqual({ end: "endBeforeStart" });
@@ -44,7 +44,27 @@ test("a contract needs its kind's terms: a fixed term an end, a labour contract 
   expect(contractIssues({ ...ok, hours: "200" })).toEqual({ hours: "hoursRange" });
   // A freelance service contract is not a labour contract: no weekly hours, and a fee of 0 is the server's call.
   expect(contractIssues({ ...ok, kind: "FREELANCE_SERVICE", end: "", wage: "0", hours: "" })).toEqual({});
-  expect(contractIssues({ kind: null, start: "", end: "", wage: "", unit: null, hours: "" })).toEqual({ kind: "required", start: "required", wage: "required", unit: "required" });
+  expect(contractIssues({ kind: null, start: "", end: "", wage: "", unit: null, hours: "", daily: "", days: "", paid: "" })).toEqual({ kind: "required", start: "required", wage: "required", unit: "required" });
+});
+
+test("a working day is recorded whole or not at all, and fits its week", () => {
+  const four = { kind: "OPEN_ENDED", start: "2026-10-01", end: "", wage: "3000000", unit: "MONTHLY", hours: "32", daily: "8", days: "4", paid: "6.4" } as const;
+  expect(contractIssues(four)).toEqual({});
+  expect(contractIssues({ ...four, paid: "0" })).toEqual({});
+  expect(contractIssues({ ...four, days: "", paid: "" })).toEqual({ days: "scheduleWhole", paid: "scheduleWhole" });
+  expect(contractIssues({ ...four, daily: "25", days: "8", paid: "-1" })).toEqual({ daily: "dailyRange", days: "daysRange", paid: "paidRange" });
+  expect(contractIssues({ ...four, days: "3" })).toEqual({ hours: "weekFit" });
+  expect(contractIssues({ ...four, hours: "6" })).toEqual({ hours: "weekFit", paid: "paidAboveWeek" });
+  // Paid hours off (the weekly holiday, a paid day off besides) are at most the working week; a whole paid week
+  // typed in is refused.
+  expect(contractIssues({ ...four, paid: "14.4" })).toEqual({});
+  expect(contractIssues({ ...four, paid: "40" })).toEqual({ paid: "paidAboveWeek" });
+  expect(contractIssues({ ...four, paid: "200" })).toEqual({ paid: "paidRange" });
+  expect(contractIssues({ ...four, kind: "FREELANCE_SERVICE", hours: "" })).toEqual({ hours: "required" });
+  // The server keeps a recorded working day when a correction states none, so the form does not offer to clear it.
+  const cleared = { ...four, daily: "", days: "", paid: "" };
+  expect(contractIssues(cleared)).toEqual({});
+  expect(contractIssues(cleared, true)).toEqual({ daily: "scheduleKept", days: "scheduleKept", paid: "scheduleKept" });
 });
 
 test("weekly hours become minutes", () => {

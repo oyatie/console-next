@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: After-work approval of the overtime still open on a declared entry (hours without clock times), in the
+  minutes the server counts, or the cancellation of one such approval named in cancels_id.
+additionalProperties: false
+required: [work_date, entry_id, reason]
+properties:
+  work_date: { type: string, format: date }
+  entry_id: { type: string, format: uuid, description: The declared entry the approval is for; it must be the day's current entry. }
+  reason: { type: string, minLength: 1, maxLength: 2000 }
+  cancels_id: { type: [string, "null"], format: uuid }

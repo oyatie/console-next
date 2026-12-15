@@ -5,10 +5,8 @@
 
 use console_hr_domain::contract::{
     ContractKind, ContractRow, ContractTerms, correction_terms, in_force, overlapping,
-    validate_terms,
 };
 use console_hr_domain::profile::enums::PayUnit;
-use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
@@ -27,7 +25,7 @@ use crate::profile::date_text;
 use crate::{HrError, HrService};
 mod refusal;
 mod terms;
-pub use terms::ContractRows;
+pub use terms::{ContractRows, contract_standard_hours_in_tx};
 
 const MANAGE: Feature = Feature::EmployeeDirectoryManage;
 
@@ -39,6 +37,11 @@ pub struct RecordContractRequest {
     pub wage_won: i64,
     pub pay_unit: PayUnit,
     pub weekly_minutes: Option<i32>,
+    /// The working day: recorded all together or not at all. A correction that omits them keeps
+    /// the corrected row's.
+    pub daily_minutes: Option<i32>,
+    pub scheduled_days_per_week: Option<i32>,
+    pub weekly_paid_minutes: Option<i32>,
     /// The row this one corrects; omitted for a new contract or a renewal.
     pub supersedes_id: Option<Uuid>,
 }
@@ -52,6 +55,9 @@ pub struct ContractView {
     pub wage_won: i64,
     pub pay_unit: PayUnit,
     pub weekly_minutes: Option<i32>,
+    pub daily_minutes: Option<i32>,
+    pub scheduled_days_per_week: Option<i32>,
+    pub weekly_paid_minutes: Option<i32>,
     pub supersedes_id: Option<Uuid>,
     /// Set when a later row corrected this one; it then leaves the history.
     pub superseded_by: Option<Uuid>,
@@ -138,6 +144,9 @@ fn view(all: &[Stored], stored: &Stored, today: Date) -> ContractView {
         wage_won: row.terms.wage_won,
         pay_unit: row.terms.pay_unit,
         weekly_minutes: row.terms.weekly_minutes,
+        daily_minutes: row.terms.daily_minutes,
+        scheduled_days_per_week: row.terms.scheduled_days_per_week,
+        weekly_paid_minutes: row.terms.weekly_paid_minutes,
         supersedes_id: row.supersedes_id,
         superseded_by: rows
             .iter()
@@ -148,14 +157,15 @@ fn view(all: &[Stored], stored: &Stored, today: Date) -> ContractView {
     }
 }
 
-async fn require_employee(
+pub(crate) async fn require_employee(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_id: Uuid,
     employee_id: Uuid,
     lock: bool,
 ) -> Result<(), HrError> {
     // A record locks the head: concurrent records for one person serialize
-    // here, so the overlap check sees every committed row (ME-13).
+    // here, so the overlap check sees every committed row (ME-13). Settlement
+    // figures take the same lock, so no contract lands while they are computed or filed.
     let sql = if lock {
         "SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR UPDATE"
     } else {
@@ -175,27 +185,7 @@ async fn require_employee(
 }
 
 pub(crate) use terms::insert_row;
-
-fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms, HrError> {
-    let terms = ContractTerms {
-        kind: request.kind,
-        start_date: parse_yyyy_mm_dd(&request.start_date)?,
-        end_date: request
-            .end_date
-            .as_deref()
-            .map(parse_yyyy_mm_dd)
-            .transpose()?,
-        wage_won: request.wage_won,
-        pay_unit: request.pay_unit,
-        weekly_minutes: request.weekly_minutes,
-        daily_minutes: None,
-        scheduled_days_per_week: None,
-        weekly_paid_minutes: None,
-        terms_effective_from: None,
-    };
-    validate_terms(&terms)?;
-    Ok(terms)
-}
+use terms::terms_of;
 
 impl HrService {
     /// Wages are compensation: the manager tier, as in the employee detail,

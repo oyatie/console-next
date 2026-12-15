@@ -66,6 +66,11 @@ pub const NAMED_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "console-hr-adapter-postgres",
+        "console-attendance-adapter-postgres",
+        "attendance owns crews: the crews an applied import names are made and joined through its in-transaction API",
+    ),
+    (
+        "console-hr-adapter-postgres",
         "console-settings-adapter-postgres",
         "ADR-004/ADR-006 (BW-19): resolve_in_tx and validate_reason_in_tx inside the registration tx",
     ),

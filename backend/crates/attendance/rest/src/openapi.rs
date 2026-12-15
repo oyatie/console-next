@@ -20,6 +20,15 @@ const EXTERNAL_SCHEMAS: &[&str] = &["Uuid"];
 
 const PATHS: &[PathItem] = &[
     PathItem {
+        path: "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__attendance__people__employee_id__declared-overtime-decisions.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/people/{employee_id}/overtime-decisions",
         operations: &[
             Operation {
@@ -371,6 +380,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/AttendanceOvertimeDecisionInput.yaml"),
     },
     NamedYaml {
+        name: "AttendanceDeclaredOvertimeDecisionInput",
+        body: include_str!("../openapi/schemas/AttendanceDeclaredOvertimeDecisionInput.yaml"),
+    },
+    NamedYaml {
         name: "AssignAttendanceSubstituteRequest",
         body: include_str!("../openapi/schemas/AssignAttendanceSubstituteRequest.yaml"),
     },
@@ -401,6 +414,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceCloseBoard",
         body: include_str!("../openapi/schemas/AttendanceCloseBoard.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceCloseBlockedBody",
+        body: include_str!("../openapi/schemas/AttendanceCloseBlockedBody.yaml"),
     },
     NamedYaml {
         name: "AttendanceCloseCheck",
@@ -461,6 +478,18 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceDaySpec",
         body: include_str!("../openapi/schemas/AttendanceDaySpec.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceDeclaredHours",
+        body: include_str!("../openapi/schemas/AttendanceDeclaredHours.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceMinuteBuckets",
+        body: include_str!("../openapi/schemas/AttendanceMinuteBuckets.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceSaveAdjustment",
+        body: include_str!("../openapi/schemas/AttendanceSaveAdjustment.yaml"),
     },
     NamedYaml {
         name: "AttendanceEntry",

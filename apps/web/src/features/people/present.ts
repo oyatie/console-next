@@ -3,6 +3,7 @@ import type { components } from "@console/api/schema";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtKrw, fmtNumber } from "@console/i18n/format";
 import type { IneligibleSeverance } from "./domain/severance";
+import type { Contract } from "./domain/facts";
 import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
 import { phoneDisplay } from "../../lib/pure/formats";
 import type { ChangeRequest, LifecycleEvent } from "./api";
@@ -280,4 +281,11 @@ export function severanceLabel(eligibility: IneligibleSeverance): string {
   const { num, den } = eligibility.threshold;
   const threshold = num % den === 0 ? fmtNumber(num / den) : `${fmtNumber(num)}/${fmtNumber(den)}`;
   return t(eligibility.reason === "UNDER_SERVICE_YEARS" ? "exit.settlement.notEligible.serviceYears" : "exit.settlement.notEligible.weeklyHours", { threshold });
+}
+
+/** A contract row's working day, or that it records none, so a daily wage assumes a standard week; null with no working week. */
+export function workingDayText(c: Pick<Contract, "weekly_minutes" | "daily_minutes" | "scheduled_days_per_week" | "weekly_paid_minutes">): string | null {
+  if (c.weekly_minutes == null) return null;
+  const { daily_minutes: daily, scheduled_days_per_week: days, weekly_paid_minutes: paid } = c;
+  return daily != null && days != null && paid != null ? t("facts.contracts.day", { daily: daily / 60, days, paid: paid / 60 }) : t("facts.contracts.dayNotRecorded");
 }

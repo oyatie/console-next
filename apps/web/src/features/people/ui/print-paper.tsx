@@ -30,7 +30,7 @@ export function PrintPaper({ c, parts, at }: { c: Card; parts: readonly string[]
   const k = d.classification;
   const events = (c.events.data?.items ?? []).filter((x) => x.state !== "CANCELLED").sort((a, b) => b.effective_date.localeCompare(a.effective_date));
   const records = (c.records.data?.items ?? []).filter((x) => !x.voided && HISTORY.includes(x.section));
-  const phone = (d.employment ?? d.pending_employment)?.phone_e164;
+  const phone = (d.employment ?? d.pending_employment)?.phone_e164 ?? d.phone_e164;
   const birth = c.facts.data?.birth_date ?? "";
   const reveal = (key: string, v: string) => (key === "birth" ? birth : key === "address" && r?.address ? r.address : v);
   return (

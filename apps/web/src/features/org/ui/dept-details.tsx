@@ -7,6 +7,7 @@ import { get } from "../../../lib/query";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useFocusInside } from "../../../lib/react/use-focus-inside";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { STRUCTURE_READS } from "../../../reference/org/api";
 import type { Node } from "../../../reference/org/domain/structure";
 import { Composer } from "../../../ui/composer/composer";
@@ -17,6 +18,7 @@ import { PersonLabel } from "../../../reference/person/ui/person-label";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { ownRefusal } from "../../../reference/crud/present";
 import { appointHead } from "../api";
+import { HeadAppointmentsPanel } from "./head-appointments-panel";
 import css from "../../../reference/org/ui/structure.module.css";
 
 /** The code rule the server checks (the org change's): 1–30 letters, digits, '.', '_' or '-'. */
@@ -30,6 +32,7 @@ const LIVE: ("ACTIVE" | "ON_LEAVE")[] = ["ACTIVE", "ON_LEAVE"];
  * and is shown as concurrent. The unit's own members are offered first; typing searches everyone.
  */
 export function DeptDetails({ node, onDone, appoint = false }: { node: Node; onDone: () => void; appoint?: boolean }) {
+  const headAppointmentsEnabled = useReleaseToggle("org-head-appointments");
   const [opened] = useState(node);
   const [code, setCode] = useState(opened.code ?? "");
   const [head, setHead] = useState<string | null>(opened.head?.employee_id ?? null);
@@ -73,6 +76,7 @@ export function DeptDetails({ node, onDone, appoint = false }: { node: Node; onD
         {!appoint && <Field label={t("orgUnit.fact.code")} required={null} hint={t("orgUnit.code.hint")} error={bad ? t("orgUnit.code.invalid") : undefined}>
           {(p) => <TextInput {...p} maxLength={30} value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onDone()} />}
         </Field>}
+        {headAppointmentsEnabled && <HeadAppointmentsPanel targetKind="ORG_UNIT" targetId={opened.id} memberUnitId={opened.id} />}
       </div>
     </Composer>
   );

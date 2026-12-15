@@ -1,2 +1,3 @@
 type: string
-enum: [TIMES, CLOCK_IN_ONLY, ABSENT, OUTSIDE_WORK, BUSINESS_TRIP, VOID]
+description: Known entry kinds; a client must tolerate kinds it does not know.
+x-extensible-enum: [TIMES, CLOCK_IN_ONLY, ABSENT, OUTSIDE_WORK, BUSINESS_TRIP, DECLARED, VOID]

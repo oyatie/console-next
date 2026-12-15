@@ -84,6 +84,7 @@ pub(crate) struct UpdateOrgChangeDraftRequest {
 pub(crate) enum WireDecision {
     Approved,
     Rejected,
+    Returned,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +99,10 @@ pub(crate) struct OrgChangeDecisionRequest {
     pub(crate) through_step: Option<Uuid>,
     #[serde(default, rename = "step_up")]
     pub(crate) step_up: Option<serde_json::Value>,
+    #[serde(default, rename = "reason_code")]
+    pub(crate) reason_code: Option<String>,
+    #[serde(default, rename = "sole_holder_acknowledged")]
+    pub(crate) sole_holder_acknowledged: bool,
 }
 
 #[derive(Deserialize)]
@@ -110,6 +115,8 @@ pub(crate) struct CompleteSettlementItemRequest {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct CancelOrgChangeRequest {
+    /// Absent reads as blank, so it gets the same specific refusal.
+    #[serde(default)]
     pub(crate) reason: String,
 }
 

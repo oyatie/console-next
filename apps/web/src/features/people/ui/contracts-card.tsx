@@ -9,6 +9,7 @@ import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import type { Contract } from "../domain/facts";
 import { contractsQuery } from "../api";
+import { workingDayText } from "../present";
 import { ContractForm } from "./contract-form";
 
 type Employee = components["schemas"]["Employee"];
@@ -63,7 +64,7 @@ function Row({ c, onCorrect }: { c: Contract; onCorrect?: () => void }) {
       {c.superseded_by && <Chip tone="neutral">{t("facts.contracts.superseded")}</Chip>}
       <span className="num muted">{t("facts.contracts.period", { start: fmtDate(c.start_date), end })}</span>
       <span className="num">{t("facts.contracts.wage", { unit: label(PAY_UNIT, c.pay_unit), amount: fmtNumber(c.wage_won) })}</span>
-      {c.weekly_minutes != null && <span className="num muted">{t("facts.contracts.weekly", { hours: c.weekly_minutes / 60 })}</span>}
+      {c.weekly_minutes != null && <span className="num muted">{t("facts.contracts.weekly", { hours: c.weekly_minutes / 60 })} · {workingDayText(c)}</span>}
       {onCorrect && <Button variant="ghost" onClick={onCorrect}>{t("facts.contracts.correct")}</Button>}
     </li>
   );

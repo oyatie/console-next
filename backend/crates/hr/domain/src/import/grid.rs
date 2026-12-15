@@ -64,6 +64,9 @@ impl GridRow {
 pub struct GridSheet {
     pub name: String,
     pub rows: Vec<GridRow>,
+    /// The 0-based columns the workbook hides, ascending: shown as hidden,
+    /// never read differently.
+    pub hidden_columns: Vec<u32>,
 }
 
 /// `0` → `A`, `25` → `Z`, `26` → `AA`.

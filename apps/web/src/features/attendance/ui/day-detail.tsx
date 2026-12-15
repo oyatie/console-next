@@ -13,7 +13,7 @@ import { previewEntries, type BoardRow, type DayBoard, type DayWithPlannedVsActu
 import { baseOf, cellKey, draftState, readPaste, splitKey, type PasteResult } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { duration } from "../domain/minutes";
-import { entryText, refusalText, shiftText } from "../present";
+import { boardGroupMeta, entryText, refusalText, shiftText, useDeclaredHours } from "../present";
 import css from "./records.module.css";
 import { MarkChip } from "./mark-chip";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
@@ -43,7 +43,8 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
   }, []);
   const [pasting, setPasting] = useState<PendingPaste | null>(null);
   const kindOf = usePlanKinds(rows, date);
-  const cells = Object.entries(store.drafts).filter(([k, d]) => draftState(d, kindOf(k)).ok).map(([k, d]) => ({ ...splitKey(k), value: d.value, base_entry_id: d.base ?? undefined }));
+  const declaredHours = useDeclaredHours();
+  const cells = Object.entries(store.drafts).filter(([k, d]) => draftState(d, kindOf(k), declaredHours).ok).map(([k, d]) => ({ ...splitKey(k), value: d.value, base_entry_id: d.base ?? undefined }));
   const preview = usePreview(cells.length ? cells : null, previewEntries);
   const after = useMemo(() => new Map(preview.data?.cells.map(c => [c.employee_id, c])), [preview.data]);
   const recognised = (r: BoardRow) => {
@@ -52,7 +53,6 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
     const a = after.get(r.employee_id);
     return a?.after ? t("attendanceRecords.detail.provisional", { value: duration(a.after.recognition.recognised) }) : a?.code ? refusalText(a.code) : "";
   };
-  const groupMeta = (g: DayBoard["groups"][number]) => t("attendanceRecords.board.groupMeta", { people: g.people, normal: g.normal, unscheduled: g.no_schedule, blocking: g.marks.blocking, decision: g.marks.decision });
   const columns: LongColumn<BoardRow>[] = [
     { id: "number", width: 120, header: t("attendanceRecords.grid.number"), cell: (r) => r.employee_number ?? "" },
     { id: "name", width: 160, rowHeader: true, header: t("attendanceRecords.grid.name"), cell: (r) => r.name },
@@ -62,7 +62,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
       cell: (r) => {
         const k = cellKey(r.employee_id, date);
         const d = store.drafts[k];
-        const s = d ? draftState(d, r.day.plan.kind) : null;
+        const s = d ? draftState(d, r.day.plan.kind, declaredHours) : null;
         if (r.own) return t("attendanceRecords.grid.ownRow");
         return (
           <Field label={t("attendanceRecords.detail.inputFor", { name: r.name })} required={null} error={s && !s.ok ? refusalText(s.code) : undefined}>
@@ -71,7 +71,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         );
       },
     },
-    { id: "recorded", width: 160, header: t("attendanceRecords.detail.recorded"), cell: (r) => (r.day.entry ? entryText(r.day.entry.kind, r.day.entry.segments) : "–") },
+    { id: "recorded", width: 160, header: t("attendanceRecords.detail.recorded"), cell: (r) => (r.day.entry ? entryText(r.day.entry.kind, r.day.entry.segments, r.day.entry.declared) : "–") },
     { id: "recognised", width: 160, header: t("attendanceRecords.detail.recognised"), cell: recognised },
     { id: "result", width: 160, header: t("attendanceRecords.detail.result"), cell: (r) => r.day.marks.filter(m => m !== "NO_SCHEDULE").map((m) => <MarkChip key={m} mark={m} />) },
     { id: "source", width: 160, header: t("attendanceRecords.detail.source"), cell: (r) => (r.day.entry ? <Chip>{t(`attendanceRecords.source.${r.day.entry.source}`)}</Chip> : "–") },
@@ -139,12 +139,12 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         rows={rows}
         rowId={r => r.employee_id}
         columns={columns.map(({ header, cell }) => ({ header, cell }))}
-        groups={board.groups.map(g => ({ id: `${g.workplace_id}-${g.unit_id}`, header: <>{g.name} · {groupMeta(g)}</>, rows: g.rows }))}
+        groups={board.groups.map(g => ({ id: `${g.workplace_id}-${g.unit_id}`, header: <>{g.name} · {boardGroupMeta(g)}</>, rows: g.rows }))}
       /> : <>
         <Field label={t("attendanceSchedule.person.find")} required={null}>
           {p => <TextInput {...p} value={query} onChange={e => setQuery(e.target.value)} />}
         </Field>
-        {board.groups.map(g => <DetailGroup key={`${board.date}-${g.workplace_id}-${g.unit_id}`} group={g} columns={columns} query={query} meta={groupMeta(g)} />)}
+        {board.groups.map(g => <DetailGroup key={`${board.date}-${g.workplace_id}-${g.unit_id}`} group={g} columns={columns} query={query} meta={boardGroupMeta(g)} />)}
       </>}
 
       {pasting && <PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.date.slice(0, 7)} onClose={() => setPasting(null)} onAccept={acceptPaste} />}

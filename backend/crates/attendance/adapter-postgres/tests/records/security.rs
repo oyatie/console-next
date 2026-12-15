@@ -134,7 +134,8 @@ async fn different_tenant_and_lower_scope_refuse_all_record_operations(owner: Pg
                             value: "9-17".into(),
                             long_span_confirmed: false,
                             reason: "scope test".into(),
-                            evidence: paper()
+                            evidence: paper(),
+                            hours: None,
                         }
                     )
                     .await

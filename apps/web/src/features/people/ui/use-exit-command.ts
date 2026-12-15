@@ -87,6 +87,8 @@ export function useExitCommand<I>(opts: {
     locked: cmd.isPending || lookup.isPending || phase.kind === "lost" || phase.kind === "elsewhere",
     error: phase.kind === "lost" || conflictHandled ? null : cmd.error,
     lookupError: lookup.error,
+    /** Clears an answered refusal (one another command of the form has since dealt with). */
+    reset: cmd.reset,
   };
 }
 

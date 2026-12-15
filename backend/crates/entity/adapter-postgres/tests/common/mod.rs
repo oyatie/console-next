@@ -199,9 +199,12 @@ pub fn port() -> std::sync::Arc<dyn console_entity_adapter_postgres::OrgUnitSetu
 
 /// A legal entity with two workplaces (headquarters, factory):
 /// (entity, [(workplace, its own unit); 2]).
+/// The fixtures' corporation name: in Hangul, as the commercial registry writes one.
+pub const ENTITY_NAME: &str = "주식회사 가나";
+
 pub async fn two_workplaces(store: &PgEntityStore, actor: &Actor) -> (Uuid, [(Uuid, Uuid); 2]) {
     let entity = store
-        .create_entity(&cmd(actor), corporation("주식회사 가나", "000211-0006241"))
+        .create_entity(&cmd(actor), corporation(ENTITY_NAME, "000211-0006241"))
         .await
         .unwrap()
         .record

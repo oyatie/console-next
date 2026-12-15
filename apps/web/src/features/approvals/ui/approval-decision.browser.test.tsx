@@ -39,7 +39,7 @@ const other = { ...served, id: "approval-2", title: "Purchase request", document
 const RECORDED = {
   APPROVE: { answer: { decision: "APPROVED", status: "APPROVED" }, receipt: "approvals.receipt.approvedFinal" },
   REJECT: { answer: { decision: "REJECTED", status: "REJECTED" }, receipt: "approvals.receipt.rejected" },
-  RETURN: { answer: { decision: "RETURNED", status: "DRAFT" }, receipt: "approvals.receipt.recorded" },
+  RETURN: { answer: { decision: "RETURNED", status: "DRAFT" }, receipt: "approvals.receipt.returned" },
 } as const;
 type Decision = keyof typeof RECORDED;
 /**
@@ -71,6 +71,7 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
   // One page serves every test: each starts from a fresh load with only its own answers routed.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route("**/approval-decision-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Approval decision</title><main id="root"></main><script type="module" src="${fixture}"></script></html>` }));
+  await page.route(url => url.pathname === "/api/v1/release-toggles", route => route.fulfill({ json: { enabled: ["approvals", "approvals-return-bulk-print"] } }));
   await page.route(url => url.pathname === "/api/v1/approvals/approval-1", route => route.fulfill({ json: document() }));
   await page.route(url => url.pathname === "/api/v1/approvals/approval-2", route => route.fulfill({ json: browse ? { ...other, my_actions: { kind: "none" } } : other }));
   await page.route(url => url.pathname === "/api/v1/approvals", route => {

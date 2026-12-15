@@ -18,6 +18,7 @@ use super::{
     ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_closed_months,
 };
 use crate::PgAttendanceStore;
+use crate::records::day::owing_no_schedule;
 
 const READ_SQL: &str = "SELECT l.id, l.scope_kind, COALESCE(l.legal_entity_id, l.workplace_id, l.org_unit_id, l.crew_id, l.employee_id) AS scope_id, \
      l.pattern_id, p.name AS pattern_name, l.effective_from, l.effective_to, l.rotation_start, l.start_choice, l.reason, \
@@ -152,7 +153,9 @@ async fn plan(
     });
     branches.extend(reached.map(|p| branch_of(&u, p)));
     let closed = closed_months(tx, &branches).await?;
-    let p = preview(caller, &u, &roster, input, today_kst(), &closed)?;
+    let ids: Vec<Uuid> = roster.iter().map(|p| p.id).collect();
+    let excused = owing_no_schedule(tx, caller.org_id, input.effective_from, &ids).await?;
+    let p = preview(caller, &u, &roster, &excused, input, today_kst(), &closed)?;
     Ok((u, p))
 }
 

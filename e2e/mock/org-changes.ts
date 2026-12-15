@@ -16,7 +16,7 @@ export function orgChanges(count: number, long = false): S["OrgChangeSummary"][]
   }));
 }
 
-export function orgChange(state: OrgChangeState): S["OrgChangeDetail"] {
+export function orgChange(state: OrgChangeState): Omit<S["OrgChangeDetail"], "status"> & { status: (typeof recordStatuses)[keyof typeof recordStatuses] | "APPLIED" } {
   const summary = orgChanges(1, state === "long")[0]!;
   const status = Object.entries(recordStatuses).find(([key]) => key === state)?.[1] ?? "APPLIED";
   const approval = status === "IN_APPROVAL" || status === "REJECTED";

@@ -52,3 +52,21 @@ test("the exception sheet returns keyboard focus to its opener without a write",
   await browserExpect(opener).toBeFocused();
   await browserExpect(page.getByText(t("uiOverrideSheet.mark"), { exact: true })).toBeVisible();
 });
+
+test("the exception cannot be approved until the decider confirms what deciding alone means", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}sole-holder-test`);
+  await page.getByRole("button", { name: t("orgChange.sole.open"), exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: t("orgChange.sole.open"), exact: true });
+  const commit = dialog.getByRole("button", { name: new RegExp(t("orgChange.sole.approve")) });
+  const acknowledge = dialog.getByRole("checkbox", { name: t("orgChange.sole.acknowledge", { count: 2 }), exact: true });
+  await browserExpect(commit).toBeDisabled();
+  await browserExpect(dialog).toContainText(t("orgChange.sole.acknowledgeMissing"));
+  await acknowledge.check();
+  await browserExpect(commit).toBeEnabled();
+  await browserExpect(dialog).not.toContainText(t("orgChange.sole.acknowledgeMissing"));
+  // Reopening asks again.
+  await pressEscapeIn(page, dialog);
+  await page.getByRole("button", { name: t("orgChange.sole.open"), exact: true }).click();
+  await browserExpect(acknowledge).not.toBeChecked();
+  await browserExpect(commit).toBeDisabled();
+});

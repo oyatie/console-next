@@ -83,7 +83,7 @@ const kindOf = (c: Change, today: string): MarkerKind | undefined =>
   c.status === "APPROVED" ? (c.effectiveDate <= today ? "due" : "scheduled")
   : c.status === "IN_APPROVAL" ? "inApproval"
   : c.status === "SETTLING" ? "settling"
-  : c.status === "DRAFT" || c.status === "PRECHECKED" ? "draft"
+  : c.status === "DRAFT" || c.status === "PRECHECKED" || c.status === "RETURNED" ? "draft"
   : undefined;
 
 /**

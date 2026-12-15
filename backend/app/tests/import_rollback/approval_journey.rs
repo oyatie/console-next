@@ -4,6 +4,7 @@ use super::*;
 async fn rollback_routed_http_request_refuses_the_requester_then_a_second_holder_applies_with_live_frames(
     pool: PgPool,
 ) {
+    let _slots = crate::driver_slots::every_driver_slot().await;
     let i = import_fixture::importer(pool.clone()).await;
     let second = user(&pool, i.org(), "SUPER_ADMIN").await;
     for id in [i.f.principal.user_id, second] {
@@ -80,6 +81,7 @@ async fn rollback_routed_http_request_refuses_the_requester_then_a_second_holder
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn rollback_http_run_policy_and_step_up_refusal_matrix(pool: PgPool) {
+    let _slots = crate::driver_slots::every_driver_slot().await;
     for code in [
         "import_run_not_applied",
         "import_run_predates_ledger",
@@ -191,6 +193,7 @@ async fn rollback_http_run_policy_and_step_up_refusal_matrix(pool: PgPool) {
 async fn declined_or_withdrawn_rollback_requests_refresh_the_run_without_reversing_it(
     pool: PgPool,
 ) {
+    let _slots = crate::driver_slots::every_driver_slot().await;
     for decision in ["DECLINE", "WITHDRAW"] {
         let i = import_fixture::importer(pool.clone()).await;
         let second = user(&pool, i.org(), "SUPER_ADMIN").await;

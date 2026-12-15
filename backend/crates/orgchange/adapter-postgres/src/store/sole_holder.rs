@@ -37,34 +37,18 @@ pub(super) async fn sole_holder_facts_in_tx(
     let step: Option<Uuid> = sqlx::query_scalar(
         "SELECT s.id FROM org_change_approval_steps s JOIN org_change_requests r ON r.id=s.request_id \
          WHERE r.org_id=$1 AND r.id=$2 AND r.status='IN_APPROVAL' AND s.decision='PENDING' \
+           AND s.round = (SELECT COALESCE(MAX(m.round), 1) FROM org_change_approval_steps m \
+                          WHERE m.org_id=r.org_id AND m.request_id=r.id) \
          ORDER BY s.step_order LIMIT 1",
     ).bind(org.as_uuid()).bind(id).fetch_optional(tx.as_mut()).await?;
-    let now = sqlx::query_scalar("SELECT now()")
-        .fetch_one(tx.as_mut())
-        .await?;
-    let settings = console_settings_adapter_postgres::resolve_in_tx(
-        tx.as_mut(),
-        org,
-        &[SettingKey::AuthzSoleHolderMode],
-        None,
-        now,
-    )
-    .await?;
-    let code = |key| {
-        settings
-            .get(&key)
-            .and_then(|v| v.as_ref().ok())
-            .map(|v| v.value)
-    };
     let mut facts = org_change_sole_holder::Facts {
-        holds_permission: viewer.decision.holds_permission,
+        holds_permission: viewer.decision.holds_permission && !viewer.delegated,
         identities_bound: viewer.decision.identities_bound,
         requires_exception: viewer.decision.actor_is_drafter
             || viewer.decision.actor_decided_prior_step,
         routed: approval_routes_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyOrgStructure)
             .await?,
-        sole_holder_allowed: code(SettingKey::AuthzSoleHolderMode)
-            == Some(SettingValue::Code("step_up_notice_review")),
+        sole_holder_allowed: sole_holder_allowed_in_tx(tx, org).await?,
         pending: step.is_some(),
         other_holder: false,
     };
@@ -87,7 +71,7 @@ pub(super) async fn sole_holder_facts_in_tx(
             return Ok(None);
         };
         let f = candidate.decision;
-        if !f.holds_permission {
+        if !f.holds_permission || candidate.delegated {
             continue;
         }
         if !f.identities_bound {
@@ -114,8 +98,31 @@ pub(super) async fn sole_holder_facts_in_tx(
         .map(|step| (step, facts.other_holder)))
 }
 
+/// Whether the tenant lets a sole holder decide alone, with a step-up and a notice.
+pub(super) async fn sole_holder_allowed_in_tx(
+    tx: Tx<'_, '_>,
+    org: OrgId,
+) -> Result<bool, PgOrgChangeError> {
+    let now = sqlx::query_scalar("SELECT now()")
+        .fetch_one(tx.as_mut())
+        .await?;
+    let settings = console_settings_adapter_postgres::resolve_in_tx(
+        tx.as_mut(),
+        org,
+        &[SettingKey::AuthzSoleHolderMode],
+        None,
+        now,
+    )
+    .await?;
+    Ok(settings
+        .get(&SettingKey::AuthzSoleHolderMode)
+        .and_then(|v| v.as_ref().ok())
+        .map(|v| v.value)
+        == Some(SettingValue::Code("step_up_notice_review")))
+}
+
 // This is only a superset; the ordinary fact loader and Cedar decide each candidate.
-async fn approval_candidates_in_tx(
+pub(super) async fn approval_candidates_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     actor: UserId,

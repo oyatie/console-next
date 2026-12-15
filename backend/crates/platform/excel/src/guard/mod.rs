@@ -104,3 +104,6 @@ mod tests;
 
 #[cfg(test)]
 mod dimension_tests;
+
+#[cfg(test)]
+mod hidden_columns_tests;

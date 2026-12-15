@@ -139,7 +139,22 @@ pub(crate) async fn close_one(
         .bind(closed_on)
         .execute(tx.as_mut())
         .await?;
+    if !registration {
+        end_heads(tx, id, closed_on).await?;
+    }
     Ok(())
+}
+
+/// A closed workplace has no head: its appointments end with the legacy column it clears,
+/// the day before the closure date. Reopening restores neither.
+async fn end_heads(
+    tx: &mut Tx<'_>,
+    workplace: Uuid,
+    closed_on: time::Date,
+) -> Result<(), PgEntityError> {
+    let kind = console_entity_domain::head_appointments::HeadTargetKind::Workplace;
+    crate::head_timeline::lock_target(tx, kind, workplace).await?;
+    crate::head_timeline::end_from(tx, kind, workplace, closed_on, true, true).await
 }
 
 /// After a workplace revision (MR-14): CLOSED sets `closed_on` to its closure
@@ -175,6 +190,7 @@ pub(crate) async fn apply_workplace_status(
             .bind(on)
             .execute(tx.as_mut())
             .await?;
+            end_heads(tx, id, on).await?;
             dissolve_sites(tx, actor, "workplace_id", id, today, port).await
         }
         (OperatingStatus::Closed, Some(on), Some(_)) => {
@@ -183,7 +199,8 @@ pub(crate) async fn apply_workplace_status(
                 .bind(on)
                 .execute(tx.as_mut())
                 .await?;
-            Ok(())
+            // An earlier closure date ends the heads earlier; a later one restores nobody.
+            end_heads(tx, id, on).await
         }
         (OperatingStatus::Closed, None, _) | (_, _, None) => Ok(()),
         (_, _, Some(_)) => {

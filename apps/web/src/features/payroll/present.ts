@@ -40,6 +40,20 @@ export type PayslipDraft = components["schemas"]["PayrollPayslipDraft"];
 export type Instrument = components["schemas"]["PayrollStatutoryInstrument"];
 export const instrumentCited = (instrument: Instrument, provenance: string = instrument.name_ko) => cited({ instrument_ko: instrument.name_ko, article_ko: instrument.article_ko, promulgation_ko: instrument.promulgation_ko, enforced_on: instrument.enforced_on, source_url: instrument.url, retrieved_on: instrument.retrieved_on, provenance_ko: provenance });
 export const contractCited = (contract: PayslipDraft["contract"]) => !!contract?.source_note.trim() && Number.isSafeInteger(contract.amount_won);
+type MinimumCheck = NonNullable<PayslipDraft["minimum_wage_check"]>;
+/**
+ * The monthly standard hours the minimum-wage check used, by source, and a line when the contract's working day and the
+ * contract wage's stored hours differ by more than an hour (more than the rounding of one week).
+ */
+export function standardHoursText(check: Pick<MinimumCheck, "monthly_standard_hours" | "monthly_standard_hours_source">, stored: number | undefined) {
+  const hours = check.monthly_standard_hours;
+  if (hours == null) return null;
+  const working = check.monthly_standard_hours_source === "CONTRACT_WORKING_DAY";
+  return {
+    hours: t(working ? "payroll.employee.standardHours.workingDay" : "payroll.employee.standardHours.contractWage", { hours }),
+    differ: working && stored != null && Math.abs(stored - hours) > 1 ? t("payroll.employee.standardHours.differ", { stored, hours }) : null,
+  };
+}
 type Deduction = NonNullable<PayslipDraft["deductions"]>[number];
 export const deductionSourcesCited = (row: Deduction) => instrumentCited(row.instrument, row.provenance_ko) && (!row.share_instrument || instrumentCited(row.share_instrument, row.provenance_ko));
 export const deductionCited = (row: Deduction) => !row.blocked_by && Number.isSafeInteger(row.employee_won) && deductionSourcesCited(row);

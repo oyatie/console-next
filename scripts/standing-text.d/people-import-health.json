@@ -1,13 +1,13 @@
 {
   "baseline": {
-    "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": 131,
+    "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": 133,
     "apps/web/src/features/people/ui/data-health-page.tsx#DataHealthPage": 7,
     "apps/web/src/features/people/ui/unplaced-console.tsx#UnplacedConsole": 57
   },
   "newScreens": {
     "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": {
-      "FACT": 89,
-      "REFUSAL": 29,
+      "FACT": 91,
+      "REFUSAL": 27,
       "EMPTY": 5,
       "LEGAL": 4,
       "RECEIPT": 6,
@@ -29,5 +29,8 @@
       "RECEIPT": 3,
       "EXPLANATION": 0
     }
+  },
+  "boards": {
+    "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": "d-pattern-wizard"
   }
 }

@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test } from "vitest";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { IMPORT_CLASSIFICATION } from "../../../lib/labels";
 import type { ImportPreview } from "../domain/contract";
 import { initialPicks } from "../domain/steps";
@@ -32,6 +32,20 @@ test("classification effects read tones from the registry while retaining their 
     expect(out).toContain('<span class="chip chip--info">위치 정보(가림)</span>');
   } finally {
     tones.restricted = original;
+    client.clear();
+  }
+});
+
+test("a column no field takes stays listed under its letter as not imported and not stored", () => {
+  const client = new QueryClient();
+  const marker: ImportPreview = { ...preview, columns: [{ source_header: "Synthetic marker", normalized_header: "synthetic_marker", column: "I", target: null, classification: "restricted", preview_allowed: false }] };
+  try {
+    const out = renderToStaticMarkup(<QueryClientProvider client={client}>
+      <PreviewStep preview={marker} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
+    </QueryClientProvider>);
+    // The sheet's only column: its letter, its header, and both answers.
+    for (const shown of ["<span class=\"code\">I</span>", "Synthetic marker", t("import.col.notImported"), t("import.class.restricted")]) expect(out).toContain(shown);
+  } finally {
     client.clear();
   }
 });

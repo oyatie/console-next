@@ -30,6 +30,7 @@ pub fn confirmed_mapping(
             confirmed.sheets.insert(
                 sheet.name.clone(),
                 SheetMappingRequest {
+                    two_digit_year_base: None,
                     header_row: Some(header_row + 1),
                     columns: columns
                         .iter()

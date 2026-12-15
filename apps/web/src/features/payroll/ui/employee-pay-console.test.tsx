@@ -46,3 +46,16 @@ test("a refused draft returns to the person's card, not only home", () => {
   expect(html).toContain(t("common.denied.title.plain"));
   expect(html).toContain(`<span data-href="/people?sel=e1">${t("payroll.employee.person")}</span>`);
 });
+
+test("the minimum-wage section names the hours it used and says when the contract wage records other hours", () => {
+  const instrument = { name_ko: "Minimum Wage Act", article_ko: "Article 6", promulgation_ko: "Notice", url: "https://www.law.go.kr/", enforced_on: "2026-01-01", retrieved_on: "2026-10-01" };
+  Object.assign(draft, {
+    contract: { id: "w1", effective_from: "2025-03-02", wage_kind: "MONTHLY", amount_won: 3_000_000, monthly_standard_hours: 209, source_note: "Synthetic contract" },
+    minimum_wage_check: { hourly_floor_won: 10_320, monthly_209h_floor_won: 2_156_880, monthly_standard_hours: 174, monthly_standard_hours_source: "CONTRACT_WORKING_DAY", effective_hourly_won: 17_241, passes: true, instrument },
+  });
+  try {
+    const html = render();
+    expect(html).toContain(t("payroll.employee.standardHours.workingDay", { hours: 174 }));
+    expect(html).toContain(t("payroll.employee.standardHours.differ", { stored: 209, hours: 174 }));
+  } finally { Object.assign(draft, { contract: null, minimum_wage_check: null }); }
+});

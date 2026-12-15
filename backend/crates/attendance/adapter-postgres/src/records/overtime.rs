@@ -183,9 +183,12 @@ impl PgAttendanceStore {
                 let p = person(tx, employee, date, &access).await?;
                 let decisions = history(tx, org, employee, date).await?;
                 let sources = super::overtime_register::sources(tx, org, &p, date).await?;
+                let minutes_approvals =
+                    super::overtime_minutes::minutes_approvals(tx, org, employee, date).await?;
                 Ok(console_attendance_application::overtime::OvertimeRegister {
                     decisions,
                     sources,
+                    minutes_approvals,
                 })
             })
         })

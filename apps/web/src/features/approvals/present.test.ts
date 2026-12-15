@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, proposalDiffs, relatedApprovalLinks } from "./present";
+import { approvalQueueContextFromPages, approvalRouteSteps, bulkEligible, bulkSelectAll, bulkToggle, decisionRefusalText, dueDaysRemaining, MAX_BULK_APPROVALS, proposalDiffs, relatedApprovalLinks } from "./present";
 import type { ApprovalDocument, ApprovalItem, ApprovalPage } from "./api";
 
 afterEach(() => i18n.set("ko"));
@@ -165,4 +165,96 @@ test("approvalQueueContextFromPages derives exact total and neighbors without in
     prevId: "d2",
     nextId: undefined,
   });
+});
+
+test("dueDaysRemaining computes KST whole-day deltas for overdue, today, future, and invalid values", () => {
+  const now = new Date("2026-12-09T03:00:00Z"); // 2026-12-09 12:00 KST
+  expect(dueDaysRemaining(null, now)).toBeNull();
+  expect(dueDaysRemaining(undefined, now)).toBeNull();
+  expect(dueDaysRemaining("not-a-date", now)).toBeNull();
+  expect(dueDaysRemaining("2026-12-07T09:00:00Z", now)).toBe(-2);
+  expect(dueDaysRemaining("2026-12-09T14:59:00Z", now)).toBe(0);
+  expect(dueDaysRemaining("2026-12-12T00:00:00Z", now)).toBe(3);
+});
+
+test("decisionRefusalText, approvalRouteSteps, and relatedApprovalLinks cover bulk refusals, delegation, and return", async () => {
+  await loadCatalog("en");
+  i18n.set("en");
+  expect(decisionRefusalText("step_up_required")).toBe(t("approvals.bulk.stepUpRequired"));
+  expect(decisionRefusalText("bulk_decision_disabled")).toBe(t("approvals.bulk.disabled"));
+  expect(decisionRefusalText("approval_delegation_sod_violation")).toBe(t("approvals.viewer.delegationSod"));
+
+  const doc: ApprovalDocument = {
+    id: "org_change:oc-99",
+    box: "completed",
+    title: "Org Reorg",
+    summary: "Summary",
+    source: { key: "org_change", label: "Organization change" },
+    status: { key: "RETURNED", label: "Returned", tone: "warn" },
+    requested_at: "2026-12-01T09:00:00Z",
+    facts: [],
+    route: [
+      {
+        id: "s1",
+        label: "Executive",
+        assignee: "Lee",
+        state: "failed",
+        decision: "RETURNED",
+        acted_as_delegate_for: { id: "u-ceo", name: "Choi" },
+      },
+    ],
+    body: [],
+    revision: 1,
+    fingerprint: "fp-99",
+    consequence: "final",
+    opinion_max: 500,
+    my_actions: { kind: "none" },
+    viewer: { kind: "org_change", id: "oc-99" },
+  };
+  const steps = approvalRouteSteps(doc, true);
+  expect(steps[0]?.who).toContain(t("approvals.delegate.for", { name: "Choi" }));
+  // Delegate marks ship with the returns release: until then the route names the decider alone.
+  expect(approvalRouteSteps(doc, false)[0]?.who).toBe("Executive · Lee");
+  expect(steps[0]?.meta).toBe(t("approvals.status.returned"));
+
+  const links = relatedApprovalLinks(doc);
+  expect(links).toEqual([
+    {
+      key: "viewer-oc-99",
+      kind: "Organization change",
+      label: t("approvals.openSource"),
+      to: "/org/changes/$id",
+      params: { id: "oc-99" },
+    },
+  ]);
+});
+
+const bulkRow = (n: number, patch: Partial<ApprovalItem> = {}): ApprovalItem => ({
+  id: `org_change:bulk-${n}`, box: "pending", title: `Change ${n}`, summary: "", document_no: `OC-${n}`,
+  source: { key: "org_change", label: "Organization change" }, status: { key: "IN_APPROVAL", label: "In approval", tone: "info" },
+  requester: { id: "u-req", name: "Requester" }, requested_at: "2026-12-01T01:00:00Z", revision: 1, facts: [], route: [], ...patch,
+});
+
+test("bulk select all stops at the server's batch limit and skips rows it cannot send as listed", () => {
+  const rows = [
+    bulkRow(0, { revision: undefined }),
+    bulkRow(1, { step_up_required: true }),
+    bulkRow(2, { decision_refusal: "approval_head_unresolved" }),
+    ...Array.from({ length: MAX_BULK_APPROVALS + 5 }, (_, i) => bulkRow(i + 3)),
+  ];
+  expect(MAX_BULK_APPROVALS).toBe(50);
+  expect(rows.slice(0, 3).some(bulkEligible)).toBe(false);
+  const all = bulkSelectAll(rows);
+  expect(all).toHaveLength(MAX_BULK_APPROVALS);
+  expect(all[0]).toBe("org_change:bulk-3");
+  expect(all).not.toContain("org_change:bulk-0");
+});
+
+test("a row past the batch limit stays unchecked and unchecking frees a place", () => {
+  const full = Array.from({ length: MAX_BULK_APPROVALS }, (_, i) => `id-${i}`);
+  expect(bulkToggle(full, "id-extra", true)).toEqual(full);
+  const freed = bulkToggle(full, "id-0", false);
+  expect(freed).toHaveLength(MAX_BULK_APPROVALS - 1);
+  expect(bulkToggle(freed, "id-extra", true)).toContain("id-extra");
+  expect(bulkToggle(["id-1"], "id-1", true)).toEqual(["id-1"]);
 });

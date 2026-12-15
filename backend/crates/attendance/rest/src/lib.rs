@@ -66,44 +66,8 @@ pub const ATTENDANCE_WEEK52_PATH: &str = "/api/v1/attendance/week52";
 pub const ATTENDANCE_WEEK52_ACK_PATH: &str = "/api/v1/attendance/week52/acks";
 pub const ATTENDANCE_ME_EXCEPTIONS_PATH: &str = "/api/v1/attendance/me/exceptions";
 pub const ATTENDANCE_ME_WEEK52_PATH: &str = "/api/v1/attendance/me/week52";
-pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
-    ATTENDANCE_EXCEPTIONS_PATH,
-    ATTENDANCE_EXCEPTION_DETAIL_PATH,
-    ATTENDANCE_EXCEPTION_RESOLVE_PATH,
-    ATTENDANCE_SUBSTITUTIONS_PATH,
-    ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH,
-    ATTENDANCE_SUBSTITUTION_CANCEL_PATH,
-    ATTENDANCE_CLOSES_PATH,
-    ATTENDANCE_CLOSE_PREFLIGHT_PATH,
-    ATTENDANCE_CLOSE_AMEND_PATH,
-    ATTENDANCE_WEEK52_PATH,
-    ATTENDANCE_WEEK52_ACK_PATH,
-    ATTENDANCE_ME_EXCEPTIONS_PATH,
-    ATTENDANCE_ME_WEEK52_PATH,
-    schedule::PATTERNS_PATH,
-    schedule::PATTERN_RETIRE_PATH,
-    schedule::TREE_PATH,
-    schedule::CALENDAR_PATH,
-    schedule::LAYERS_PATH,
-    schedule::LAYERS_PREVIEW_PATH,
-    schedule::LAYER_CANCEL_PATH,
-    schedule::CREWS_PATH,
-    schedule::CREW_MEMBERS_PATH,
-    schedule::HOLIDAYS_PATH,
-    schedule::HOLIDAYS_PREVIEW_PATH,
-    schedule::HOLIDAY_RETIRE_PATH,
-    schedule::ME_SCHEDULE_PATH,
-    overtime::PATH,
-    records::DAYS_PATH,
-    records::MONTH_PATH,
-    records::PERSON_MONTH_PATH,
-    records::ENTRIES_PREVIEW_PATH,
-    records::ENTRIES_PATH,
-    records::BATCH_UNDO_PATH,
-    punch_import::BATCH_IMPORT_PATH,
-    records::ENTRY_CORRECT_PATH,
-    records::ENTRY_VOID_PATH,
-];
+mod route_paths;
+pub use route_paths::ATTENDANCE_ROUTE_PATHS;
 const READ: Feature = Feature::EmployeeDirectoryRead;
 const EXCEPTION_MANAGE: Feature = Feature::AttendanceExceptionManage;
 const SUBSTITUTION_MANAGE: Feature = Feature::AttendanceSubstitutionManage;
@@ -879,13 +843,26 @@ async fn cancel_substitution(
 }
 
 #[derive(Serialize)]
-struct CloseCheckDto {
+pub(crate) struct CloseCheckDto {
     key: String,
     ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     warn: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mark: Option<console_attendance_domain::records::Mark>,
+}
+impl From<console_attendance_application::CloseCheckRead> for CloseCheckDto {
+    fn from(c: console_attendance_application::CloseCheckRead) -> Self {
+        Self {
+            key: c.key,
+            ok: c.ok,
+            warn: c.warn,
+            note: c.note,
+            mark: c.mark,
+        }
+    }
 }
 #[derive(Serialize)]
 struct CloseAmendmentDto {
@@ -929,16 +906,7 @@ impl From<MonthCloseRead> for MonthCloseDto {
                 .branch_id
                 .map(|i| i.to_string())
                 .unwrap_or_else(|| "org".into()),
-            checks: v
-                .checks
-                .into_iter()
-                .map(|c| CloseCheckDto {
-                    key: c.key,
-                    ok: c.ok,
-                    warn: c.warn,
-                    note: c.note,
-                })
-                .collect(),
+            checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
             attested_by: v.attested_by.to_string(),
             attested_at: v.attested_at.to_offset(UtcOffset::UTC),
             period_lock_id: v.period_lock_id.map(|i| i.to_string()),
@@ -966,16 +934,7 @@ impl From<ClosePreflightRead> for ClosePreflightDto {
                 .branch_id
                 .map(|i| i.to_string())
                 .unwrap_or_else(|| "org".into()),
-            checks: v
-                .checks
-                .into_iter()
-                .map(|c| CloseCheckDto {
-                    key: c.key,
-                    ok: c.ok,
-                    warn: c.warn,
-                    note: c.note,
-                })
-                .collect(),
+            checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
             can_close: v.can_close,
         }
     }
@@ -1302,11 +1261,12 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            13 + 13 + 9 + 1,
-            "13 manager paths, 13 schedule paths, 9 record/import paths, and 1 overtime decision resource"
+            13 + 13 + 9 + 2,
+            "13 manager paths, 13 schedule paths, 9 record/import paths, and 2 overtime decision resources"
         );
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::DECLARED_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH));

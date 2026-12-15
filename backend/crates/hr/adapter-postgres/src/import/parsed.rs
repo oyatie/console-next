@@ -31,6 +31,9 @@ pub struct EmployeeCanonicalFields {
     pub worksite_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worksite_address: Option<String>,
+    /// The crew the person works in at their workplace (joined after apply, on its own confirmation).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crew: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hire_date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

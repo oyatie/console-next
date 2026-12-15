@@ -20,6 +20,7 @@ use super::{Out, completed_job, e, planned};
 async fn regression_an_inline_apply_whose_request_is_dropped_still_finishes(
     pool: PgPool,
 ) -> Out<()> {
+    let _slots = crate::driver_slots::every_driver_slot().await;
     let org = Uuid::new_v4();
     sqlx::query("INSERT INTO organizations (id, slug, name) VALUES ($1, $2, 'R3 hire-02')")
         .bind(org)
@@ -91,6 +92,7 @@ async fn regression_an_inline_apply_whose_request_is_dropped_still_finishes(
 /// grace, and the job still reaches done once the roster is free.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_async_apply_past_the_grace_answers_its_job_and_finishes(pool: PgPool) -> Out<()> {
+    let _slots = crate::driver_slots::every_driver_slot().await;
     let org = Uuid::new_v4();
     sqlx::query("INSERT INTO organizations (id, slug, name) VALUES ($1, $2, 'R3 grace')")
         .bind(org)

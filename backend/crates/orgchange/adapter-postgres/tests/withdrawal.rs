@@ -10,19 +10,28 @@ use console_platform_test_support::{
 use sqlx::PgPool;
 use uuid::Uuid;
 
+#[path = "../../../../test-support/org_change_fixtures.rs"]
+#[allow(dead_code)]
+mod org_change_fixtures;
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn withdrawal_is_drafter_only_and_keeps_the_approval_chain(pool: PgPool) {
+async fn withdrawal_belongs_to_the_drafter_and_keeps_the_approval_chain(pool: PgPool) {
     let org = OrgId::new();
-    let ops = seed_org_and_super_admin(&pool, *org.as_uuid(), "withdrawal").await;
+    seed_org_and_super_admin(&pool, *org.as_uuid(), "withdrawal").await;
     let maker = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "maker").await;
+    // Not the drafter and without the grant that administers org changes: the change is
+    // not theirs to see, so the refusal is the one an unknown id gets.
+    let other = seed_active_user(&pool, *org.as_uuid(), "ADMIN", "other").await;
     let (id, _) = request(&pool, org, maker).await;
     let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
     let before = snapshot(&pool, id).await;
-    let refusal = scope_org(org, store.cancel(ops, id, "Other drafter".into()))
+    let refusal = scope_org(org, store.cancel(other, id, "Other drafter".into()))
         .await
         .unwrap_err();
     assert!(
-        matches!(refusal, PgOrgChangeError::Domain(e) if e.code == Some("org_change.refuse.not_drafter"))
+        matches!(&refusal, PgOrgChangeError::Domain(e) if e.code == Some("org_change.refuse.missing_grant")
+            && e.kind == console_kernel_core::ErrorKind::NotFound),
+        "{refusal:?}"
     );
     assert_eq!(snapshot(&pool, id).await, before);
     let cancelled = scope_org(
@@ -35,6 +44,11 @@ async fn withdrawal_is_drafter_only_and_keeps_the_approval_chain(pool: PgPool) {
     let after = snapshot(&pool, id).await;
     assert_eq!(after[1], before[1]);
     assert_eq!(after[2].as_i64(), Some(before[2].as_i64().unwrap() + 1));
+    assert_eq!(
+        notices(&pool, maker).await,
+        Vec::<(String, String)>::new(),
+        "nobody is told of their own withdrawal"
+    );
     let unrelated = UserId::new();
     assert!(
         scope_org(org, store.cancel(unrelated, id, "Unknown account".into()))
@@ -42,6 +56,70 @@ async fn withdrawal_is_drafter_only_and_keeps_the_approval_chain(pool: PgPool) {
             .is_err()
     );
     assert_eq!(snapshot(&pool, id).await, after);
+}
+
+/// A holder of the grant that administers org changes withdraws any change in approval,
+/// with a reason; the record names them and the drafter, and the drafter is told why.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_administrator_withdraws_a_change_with_a_reason_the_drafter_is_told(pool: PgPool) {
+    let org = OrgId::new();
+    seed_org_and_super_admin(&pool, *org.as_uuid(), "withdrawal-admin").await;
+    let maker = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "maker").await;
+    let admin = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "admin").await;
+    org_change_fixtures::grant_levels(&pool, admin, "org", &["view", "edit"]).await;
+    let (id, _) = request(&pool, org, maker).await;
+    let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
+    let before = snapshot(&pool, id).await;
+    let refusal = scope_org(org, store.cancel(admin, id, "  ".into()))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&refusal, PgOrgChangeError::Domain(e) if e.code == Some("org_change.refuse.reason_required")),
+        "{refusal:?}"
+    );
+    assert_eq!(snapshot(&pool, id).await, before);
+
+    let reason = "The unit is being restructured";
+    let withdrawn = scope_org(org, store.cancel(admin, id, reason.into()))
+        .await
+        .unwrap();
+    assert_eq!(withdrawn.summary.status, OrgChangeStatus::Cancelled);
+    let event = withdrawn.events.last().unwrap();
+    assert_eq!(
+        (event.actor, event.action.as_str()),
+        (*admin.as_uuid(), "cancel")
+    );
+    assert_eq!(event.reason.as_deref(), Some(reason));
+    let audit: (Uuid, serde_json::Value) = sqlx::query_as(
+        "SELECT actor, after_snap FROM audit_events WHERE action = 'org_change.cancel' AND target_id = $1",
+    )
+    .bind(id.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audit.0, *admin.as_uuid());
+    assert_eq!(audit.1["drafted_by"], serde_json::json!(maker.as_uuid()));
+    assert_eq!(
+        notices(&pool, maker).await,
+        vec![("org_change.withdrawn".to_owned(), reason.to_owned())]
+    );
+    // Cancelling another's unsubmitted draft withdraws nothing, so nobody is told.
+    let draft: Uuid = sqlx::query_scalar("INSERT INTO org_change_requests(org_id,code,kind,status,target_kind,target_ref,target_label,effective_date,reason,proposal,drafted_by,idempotency_key,request_fingerprint) VALUES($1,'OC-2026-0002','REORG','DRAFT','REGION','region','Region',CURRENT_DATE,'Review','[]',$2,$3,repeat('a',64)) RETURNING id")
+        .bind(org.as_uuid()).bind(maker.as_uuid()).bind(Uuid::new_v4().to_string()).fetch_one(&pool).await.unwrap();
+    let cancelled = scope_org(org, store.cancel(admin, draft, "Duplicate draft".into()))
+        .await
+        .unwrap();
+    assert_eq!(cancelled.summary.status, OrgChangeStatus::Cancelled);
+    assert_eq!(notices(&pool, maker).await.len(), 1);
+}
+
+/// The drafter's notices: (category, body).
+async fn notices(pool: &PgPool, user: UserId) -> Vec<(String, String)> {
+    sqlx::query_as("SELECT category, body FROM notifications WHERE recipient_user_id = $1")
+        .bind(user.as_uuid())
+        .fetch_all(pool)
+        .await
+        .unwrap()
 }
 
 async fn snapshot(pool: &PgPool, id: Uuid) -> serde_json::Value {

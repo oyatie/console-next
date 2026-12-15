@@ -37,6 +37,7 @@ pub(super) async fn planned(pool: &PgPool, org: Uuid, ops: UserId) -> Out<(Uuid,
     );
     let text = |t: &str| Cell::Text(t.into());
     let sheet = GridSheet {
+        hidden_columns: Vec::new(),
         name: "명부".into(),
         rows: vec![
             GridRow {

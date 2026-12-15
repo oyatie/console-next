@@ -14,6 +14,7 @@ export type ImportDecisions = S["EmployeeImportDecisions"] & { company_map?: Rec
 export type ImportDeferred = NonNullable<ImportRow["deferred"]>[number];
 export type ImportCandidate = NonNullable<ImportRow["candidates"]>[number];
 export type ImportReport = S["EmployeeImportReport"];
+export type ImportCrews = S["EmployeeImportCrews"];
 /** The apply job of a run (W11): queued → applying → settling → done, or failed with its refusal. */
 export type ApplyJob = S["EmployeeImportApplyJob"];
 export type NewPerson = NonNullable<ImportRow["new_person"]>;

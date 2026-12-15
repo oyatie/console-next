@@ -23,6 +23,7 @@ import {
   contractCited,
   draftBlockers,
   instrumentCited,
+  standardHoursText,
   type PayslipDraft,
 } from "../present";
 import { ContractWageForm } from "./contract-wage-form";
@@ -50,6 +51,7 @@ export function EmployeePayConsole() {
   const blockers = data ? draftBlockers(data) : [];
   const minimum = data?.minimum_wage_check;
   const minimumCited = Boolean(minimum && instrumentCited(minimum.instrument));
+  const hours = minimum ? standardHoursText(minimum, contract?.monthly_standard_hours) : null;
   const earningsCited = Boolean(
     data &&
       contractCited(contract ?? null) &&
@@ -237,6 +239,8 @@ export function EmployeePayConsole() {
                       ? t("payroll.employee.unavailable")
                       : amount(minimum.effective_hourly_won, minimumCited),
                 },
+                ...(hours ? [{ key: "hours", label: t("payroll.employee.hours"), value: hours.hours }] : []),
+                ...(hours?.differ ? [{ key: "hoursDiffer", label: t("payroll.employee.standardHours.differLabel"), value: hours.differ }] : []),
               ]}
             />
             <SourceConsole instrument={minimum.instrument} />

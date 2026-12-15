@@ -4,7 +4,7 @@ use console_hr_adapter_postgres::directory::read_filters::EmployeeListQuery;
 use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
 
-use crate::import_fixture::{importer, line};
+use crate::import_fixture::{DRIVER_SLOTS, importer, line};
 use crate::kst_day;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -193,10 +193,13 @@ async fn two_applies_at_once_write_and_settle_once(pool: PgPool) {
         .preview("명부.xlsx", &[line("E-1", "김일"), coming])
         .await;
     let plan = im.dry_run(run, Decisions::default()).await;
+    // Both requests take a driver slot: no other test in this process may hold one meanwhile.
+    let slots = DRIVER_SLOTS.acquire_many(2).await.unwrap();
     let (a, b) = tokio::join!(
-        im.apply(run, &plan.dry_run_digest),
-        im.apply(run, &plan.dry_run_digest)
+        im.apply_holding_slot(run, &plan.dry_run_digest),
+        im.apply_holding_slot(run, &plan.dry_run_digest)
     );
+    drop(slots);
     assert!(a.is_ok() || b.is_ok(), "one driver must finish the run");
     for result in [a, b] {
         match result {

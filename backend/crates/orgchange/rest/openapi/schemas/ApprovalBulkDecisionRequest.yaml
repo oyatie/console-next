@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [items]
+properties:
+  items:
+    type: array
+    minItems: 1
+    maxItems: 50
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, revision, decision]
+      properties:
+        id: {type: string, description: Canonical source-prefixed approval document ID.}
+        revision: {type: integer, minimum: 1, description: Seen revision integer of the document.}
+        decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
+        reason_code: {type: string, nullable: true}
+        comment: {type: string, nullable: true}

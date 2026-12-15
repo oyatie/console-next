@@ -28,6 +28,7 @@ pub(crate) fn grid(name: &str, cells: &[(u32, u32, Cell)]) -> GridSheet {
     }
     rows.sort_by_key(|r| r.index);
     GridSheet {
+        hidden_columns: Vec::new(),
         name: name.into(),
         rows,
     }
@@ -283,6 +284,7 @@ fn an_unrecognised_sheet_is_reported_and_keeps_no_cell_until_mapped() {
         sheets: BTreeMap::from([(
             "업무일지".into(),
             SheetMappingRequest {
+                two_digit_year_base: None,
                 header_row: Some(1),
                 columns: BTreeMap::from([("B".into(), Some("name".into())), ("C".into(), None)]),
                 skip: None,

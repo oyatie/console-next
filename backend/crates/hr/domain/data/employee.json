@@ -220,6 +220,29 @@
       "code_catalogue": null
     },
     {
+      "target": "crew",
+      "aliases": [
+        "근무조",
+        "교대조",
+        "crew",
+        "shift_crew",
+        "shiftcrew"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "label_ids": {
+        "ko": "import.target.crew",
+        "en": "import.target.crew"
+      },
+      "value_type": "code",
+      "format": "catalogue_label",
+      "example": "Synthetic catalogue label",
+      "code_catalogue": {
+        "source": "tenant",
+        "resource": "attendance_crews"
+      }
+    },
+    {
       "target": "hire_date",
       "aliases": [
         "입사일",
@@ -582,7 +605,11 @@
         "주민등록번호",
         "주민번호",
         "rrn",
-        "resident_registration_number"
+        "resident_registration_number",
+        "외국인등록번호",
+        "주민등록번호/외국인등록번호",
+        "Alien Registration No.",
+        "Foreigner registration number"
       ],
       "classification": "restricted",
       "required": false,

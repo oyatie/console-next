@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Screen-only copy loads with the locale catalog, after sign-in.
 export const enCommon = {
+  "common.failed.code.contract_schedule_incomplete": "The contract records only part of its working day. Record its daily hours, working days a week and paid hours off together, then try again.",
+  "common.failed.code.contract_terms_ambiguous": "More than one contract covers the exit date. Correct the contract history, then calculate again.",
+  "common.failed.code.settlement_inputs_changed": "The contract or the wage figures changed after this settlement was calculated. Calculate it again, then submit.",
+  "common.failed.code.settlement_inputs_unverified": "This settlement was calculated before its inputs could be checked. Calculate it again.",
+  "common.failed.code.contract_terms_date_lost": "A replacement contract in the history moves its effective date earlier than the contract it replaces. Correct the contract history, then calculate again.",
+  "common.failed.code.contract_schedule_invalid": "The contract's working day does not fit its week, or its paid hours off are more than its weekly hours. Correct its daily hours, working days a week and paid hours off, then try again.",
   "common.failed.code.membership_changed": "The pay group changed. Select the employee again to confirm the new assignment.",
   "common.failed.code.pay_group_membership_frozen": "This change overlaps a frozen payroll period or a closed run. Select another effective date.",
   "common.failed.code.pay_group_roster_ambiguous": "This legal entity has more than one pay group, so who belongs to each group is not known yet.",
@@ -109,6 +115,12 @@ export const enCommon = {
   "common.failed.code.cannot_revoke_self": "You cannot revoke your own platform operator access.",
   "common.failed.code.last_platform_operator": "At least one active platform operator must remain.",
   "common.failed.code.passkey_required": "Confirm with a passkey to continue.",
+  "common.failed.code.approval_return_not_allowed": "This approval route does not allow requesting changes. Approve or reject the document instead.",
+  "common.failed.code.reason_code_required": "Choose a reason from the list, then try again.",
+  "common.failed.code.reason_code_invalid": "The chosen reason is not offered for this action. Choose another reason, then try again.",
+  "common.failed.code.approval_step_assigned_elsewhere": "This step is now assigned to someone else. Reopen the document to see who decides it.",
+  "common.failed.code.acknowledge_sole_holder": "Confirm that you are deciding as the only person who can approve, then decide again.",
+  "common.failed.code.approval_step_undecidable": "A step on this route can be decided by nobody but you. Give someone else approval rights, or change the approval route, then submit again.",
   "common.failed.code.leave.promotion.period_slot_occupied": "A statutory leave notice for another leave period is already recorded for this round.",
   "common.failed.code.hr.export.register_as_of_unsupported": "The worker register export is only available for today’s current state, not for a past date.",
   "common.failed.code.audit.export.support_forbidden": "Support sessions cannot export audit logs.",

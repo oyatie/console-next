@@ -197,6 +197,9 @@ pub struct WorkplaceView {
     /// Appointed workplace head (BG-3); `None` = vacant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub head: Option<crate::OrgUnitHeadRef>,
+    /// Active leadership appointments (primary, co-head, acting) as of the read date.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub heads: Vec<crate::OrgUnitHeadAppointmentRef>,
     pub is_primary: bool,
     pub is_head_office: bool,
     pub needs_confirmation: bool,

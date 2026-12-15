@@ -46,13 +46,15 @@ pub fn readiness(facts: impl Into<ModulePrerequisites>, phase: TenantPhase) -> V
     } else {
         None
     };
+    // Schedules carry no phase rule, so attendance is set up alongside the people it places.
+    let attendance = people.or((!f.has_employee).then_some("register_employee"));
     [
         ("home", None),
         ("org", None),
         ("access", None),
         ("people", people),
         ("exits", operating),
-        ("attendance", operating),
+        ("attendance", attendance),
         ("statutory", operating),
     ]
     .into_iter()

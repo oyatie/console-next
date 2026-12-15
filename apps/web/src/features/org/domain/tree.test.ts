@@ -54,6 +54,8 @@ test("markerOf: the most urgent kind, its earliest change, and the count of the 
   expect(m).toMatchObject({ kind: "inApproval", count: 2, more: 1 });
   expect(markerOf([change("s", "APPROVED", "2026-12-01"), change("t", "APPROVED", "2026-11-01")], "2026-10-02")).toMatchObject({ kind: "scheduled", change: { id: "t" } });
   expect(markerOf([change("s", "APPROVED", "2026-10-02")], "2026-10-02")?.kind).toBe("due");
+  // Returned for changes, it is back with its drafter: marked like a draft, never dropped from the tree.
+  expect(markerOf([change("r", "RETURNED")], "2026-10-02")).toMatchObject({ kind: "draft", change: { id: "r" } });
 });
 
 test("historyLines: what changed between revisions, newest first", () => {

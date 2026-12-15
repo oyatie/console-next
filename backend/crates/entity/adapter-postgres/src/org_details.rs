@@ -80,3 +80,22 @@ pub(crate) async fn head_available(tx: &mut Tx<'_>, employee: Uuid) -> Result<bo
     .fetch_one(tx.as_mut())
     .await?)
 }
+
+/// Record the corresponding PRIMARY appointment row when department details write a head.
+pub(crate) async fn record_head(
+    tx: &mut Tx<'_>,
+    run: &Run<'_>,
+    unit: Uuid,
+    head: Option<Uuid>,
+) -> Result<(), PgEntityError> {
+    crate::head_appointments::sync_primary_appointment_in_tx(
+        tx,
+        run.actor.org,
+        console_entity_domain::head_appointments::HeadTargetKind::OrgUnit,
+        unit,
+        head,
+        run.today,
+        Some(*run.actor.user.as_uuid()),
+    )
+    .await
+}

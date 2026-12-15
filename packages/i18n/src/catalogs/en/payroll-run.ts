@@ -60,6 +60,7 @@ export const enPayrollRun = {
   "payrollRun.exceptions.entry": "Time entry {id}",
   "payrollRun.exceptions.rejection": "Application decision {id}",
   "payrollRun.exceptions.interval": "{start}–{end} pending settlement",
+  "payrollRun.exceptions.typed": "{hours} of typed overtime pending approval",
   "payrollRun.exceptions.confirm": "Confirm",
   "payrollRun.exceptions.hold": "Hold to next run",
   "payrollRun.exceptions.holdReason": "Hold reason",
@@ -75,5 +76,6 @@ export const enPayrollRun = {
   "payrollRun.error.nothing_calculated": "This run has no calculated pay, so there is nothing to submit.",
   "payrollRun.error.preflight_blocked": "Resolve all hard preflight blockers before closing attendance.",
   "payrollRun.error.assessment_year_split": "This run's base period ends in a different year from its attribution month, so its employee and employer premiums would use two years' rates. Set the pay group's base pay period to start on the 1st of the current month, or on a day from the 2nd to the 28th of the previous month, so the period ends in the attribution month. The change applies only to runs created afterwards; this run keeps its period.",
+  "payrollRun.error.employer_insurance_year_unsupported": "The employer premium rates do not cover this payroll month's year yet. Employer premiums can be added once that year's rates are published.",
   "payrollRun.error.payroll.refuse.identity_unbound": "Your sign-in account must be linked to an employee record to run payroll actions.",
 } as const;

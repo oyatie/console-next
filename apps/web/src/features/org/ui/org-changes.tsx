@@ -92,7 +92,7 @@ export function OrgChanges({ history }: { history?: { chip: ReactNode; body: Rea
           card: "title",
           cell: (c) => {
             const days = daysBetween(today, c.effectiveDate);
-            const ahead = days > 0 && (c.status === "DRAFT" || c.status === "PRECHECKED" || c.status === "IN_APPROVAL" || c.status === "APPROVED");
+            const ahead = days > 0 && (c.status === "DRAFT" || c.status === "PRECHECKED" || c.status === "RETURNED" || c.status === "IN_APPROVAL" || c.status === "APPROVED");
             return <time dateTime={c.effectiveDate} className={`num ${css.nowrap}`}>{fmtDate(c.effectiveDate)}{ahead && <> · {t("orgChange.rel.ahead", { days })}</>}</time>;
           },
         },

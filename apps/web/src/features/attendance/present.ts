@@ -1,17 +1,31 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
-import { ATTENDANCE_MARK } from "../../lib/labels";
+import { useReleaseToggle } from "../../lib/release-toggles";
 import { fmtDate, fmtDateTime, fmtMonth, fmtWeekday } from "@console/i18n/format";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, Entry, Mark, Pattern } from "./api";
+import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern } from "./api";
+import { declaredText, markTone } from "./domain/day";
+import { BUCKETS, totals, typedHours, type BucketKey } from "./domain/buckets";
+
+type BoardGroup = Pick<DayBoard["groups"][number], "people" | "normal" | "no_schedule" | "marks" | "rest" | "on_leave">;
+/** How many people on a leave of absence were set apart from a head count; nothing when none were. */
+export const onLeaveNote = (count: number | undefined) => (count ? t("attendanceRecords.ledger.onLeave", { count }) : null);
+/** A day board group's line, then its days off and the people set apart, as the board draws them; a group of people all on leave shows only that note. */
+export const boardGroupMeta = (g: BoardGroup) => [
+  g.people > 0 ? t("attendanceRecords.board.groupMeta", { people: g.people, normal: g.normal, unscheduled: g.no_schedule, blocking: g.marks.blocking, decision: g.marks.decision }) : null,
+  g.rest ? t("attendanceRecords.board.rest", { count: g.rest }) : null,
+  onLeaveNote(g.on_leave),
+].filter(Boolean).join(" · ");
+/** The day board's head count label, with people on a leave of absence set apart. */
+export const subjectsLabel = (scope: string, onLeave: number | undefined) => [scope, onLeaveNote(onLeave)].filter(Boolean).join(" · ");
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
-export function toneCounts(marks: readonly string[]) {
+export function toneCounts(marks: readonly string[], declared = false) {
   const n = { blocking: 0, decision: 0, info: 0 };
   for (const mark of marks) {
-    const tone = ATTENDANCE_MARK.tone?.[mark as Mark];
+    const tone = markTone(mark, declared);
     if (tone === "danger") n.blocking += 1;
     else if (tone === "warn") n.decision += 1;
     else if (tone === "info") n.info += 1;
@@ -27,12 +41,12 @@ export const dayText = (d: string) => fmtDate(d);
 export const weekdayText = (d: string) => fmtWeekday(d);
 export const dateText = (d: string) => fmtDate(d, { weekday: "short" });
 
-/** What the day sheet is doing to one person-day: reading it, correcting it, or voiding it. */
-export type DayDockMode = "view" | "correct" | "void";
+/** What the day sheet is doing to one person-day: reading it, correcting it, voiding it, or entering its hours as work lines. */
+export type DayDockMode = "view" | "correct" | "void" | "hours";
 
 /** The record pane head of a person-day in each mode: its title (also the pane's name) and whose day it is. */
 export function dayPaneHead(mode: DayDockMode, date: string, person?: { name: string; employee_number?: string | null }) {
-  const title = mode === "correct" ? t("attendanceRecords.correct.title") : mode === "void" ? t("attendanceRecords.void.title") : t("attendanceRecords.day.title", { date: dateText(date) });
+  const title = mode === "correct" ? t("attendanceRecords.correct.title") : mode === "void" ? t("attendanceRecords.void.title") : mode === "hours" ? t("attendance.hours.title") : t("attendanceRecords.day.title", { date: dateText(date) });
   return { label: title, title, meta: person && (mode === "view" ? `${person.name} ${person.employee_number ?? ""}`.trim() : `${person.name} · ${dateText(date)}`) };
 }
 
@@ -66,12 +80,52 @@ export const refusalText = (code: string) => {
   return id ? t(id) : undefined;
 };
 
-/** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", or its kind (absent, outside work …). */
-export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[]): string {
-  if (kind === "TIMES") return segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
+/** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
+export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours, breakMinutes?: number): string {
+  if (kind === "TIMES") {
+    const spans = segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
+    return breakMinutes ? t("attendance.hours.entry.withBreak", { value: spans, break: duration(breakMinutes) }) : spans;
+  }
   if (kind === "CLOCK_IN_ONLY") return t("attendanceRecords.entry.inOnly", { time: clockText(segments[0]?.start ?? 0) });
-  return t(`attendanceRecords.entry.${kind}`);
+  if (kind === "DECLARED" && declared) {
+    const sum = totals(declared);
+    const words = [declaredText(declared)];
+    if (sum.holiday) words.push(t("attendanceRecords.entry.declaredHoliday"));
+    if (sum.night) words.push(t("attendanceRecords.entry.declaredNight", { hours: typedHours(sum.night) }));
+    return t("attendanceRecords.entry.declared", { hours: words.join(" ") });
+  }
+  const id = `attendanceRecords.entry.${kind}`;
+  return isMessageId(id) ? t(id) : kind;
 }
+
+const ADJUSTED = { SPLIT: "attendance.hours.adjusted.split", BREAK_ADDED: "attendance.hours.adjusted.break", REST_DAY_NOT_HOLIDAY: "attendance.hours.adjusted.restDay" } as const;
+
+const ADJUSTED_SHOWN = 5;
+/**
+ * What the server changed or read differently in saved days, a sentence each naming the person (`nameOf`; unnamed when
+ * the screen does not know them) and the day; past five sentences the rest are counted. A kind this console does not know
+ * is left out.
+ */
+export function adjustedText(
+  adjusted: readonly { employee_id: string; work_date: string; kind: string; minutes: number }[] | undefined,
+  nameOf: (employeeId: string) => string | undefined,
+): string[] {
+  const all = (adjusted ?? []).flatMap((a) => {
+    const id = ADJUSTED[a.kind as keyof typeof ADJUSTED];
+    if (!id) return [];
+    const name = nameOf(a.employee_id);
+    const date = dateText(a.work_date);
+    return [t(id, { date: name ? t("attendance.hours.adjusted.whose", { name, date }) : date, minutes: duration(a.minutes) })];
+  });
+  return all.length > ADJUSTED_SHOWN ? [...all.slice(0, ADJUSTED_SHOWN), t("attendance.hours.adjusted.more", { n: all.length - ADJUSTED_SHOWN })] : all;
+}
+
+/** A day's classified minutes, the buckets above zero: "Regular 8:00 · Holiday · overtime · night 2:00"; "" when none. */
+export const bucketsText = (b: Partial<Record<BucketKey, number>>) =>
+  BUCKETS.filter((k) => (b[k] ?? 0) > 0).map((k) => `${t(`attendance.hours.bucket.${k}`)} ${duration(b[k]!)}`).join(" · ");
+
+/** Hours without clock times are taken (the `attendance-declared-hours` release toggle); reads always show them. */
+export const useDeclaredHours = () => useReleaseToggle("attendance-declared-hours");
 
 /** People as a count: "28 people". */
 export const peopleText = (n: number) => t("attendance.people", { count: n });
@@ -128,3 +182,29 @@ export function plannedVsActualSummaryText(pva: AttendancePlannedVsActual): stri
     provenanceLabel(pva.source_provenance),
   ].join(" · ");
 }
+
+type CloseCheck = ClosePreflight["checks"][number];
+
+/** What a close check checks, with its count; each blocking mark row names its mark. */
+export function closeCheckLabel(c: CloseCheck): string {
+  const count = Number(c.note ?? 0);
+  if (!Number.isFinite(count)) return c.note ?? c.key;
+  if (c.key === "blocking_marks" && c.mark) return t("attendanceClose.check.mark", { mark: t(`attendanceRecords.mark.${c.mark}`), count });
+  const id = c.key === "not_already_closed" && !c.ok ? "attendanceClose.check.already_closed" : `attendanceClose.check.${c.key}`;
+  return isMessageId(id) ? t(id, { count }) : c.note ?? c.key;
+}
+
+/** What a close check means and what to do about it, said under its label; a check this screen does not know has none. */
+export function closeCheckDetail(c: CloseCheck): string | undefined {
+  const count = Number(c.note ?? 0);
+  const id = c.key === "blocking_marks" && c.mark ? `attendanceClose.detail.mark.${c.mark}`
+    : c.key === "not_already_closed" && !c.ok ? "attendanceClose.detail.already_closed"
+    : `attendanceClose.detail.${c.key}`;
+  return Number.isFinite(count) && isMessageId(id) ? t(id, { count }) : undefined;
+}
+
+/** A refused close names the checks that held it, from the refusal's own rows. */
+export const closeRefusal = (error: unknown) => (code: string): string | undefined => {
+  const checks = code === "close_blocked" ? closeBlockedOf(error) : [];
+  return checks.length > 0 ? t("attendanceClose.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
+};

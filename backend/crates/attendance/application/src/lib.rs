@@ -14,12 +14,14 @@ pub mod week52;
 pub use week52::{Week52Limits, Week52Read, Week52Tone, validate_week52_start, week52_tone};
 // --- lane: ATT-BUILD ---
 pub mod calendar;
+mod close_checks;
 mod inputs;
 pub mod overtime;
 pub mod punch_import;
 pub mod records;
 pub mod records_read;
 pub mod schedule;
+pub use close_checks::{CloseCheckRead, CloseChecks};
 pub use inputs::{CallerScope, ListSubstitutions, validate_idempotency_key, validate_text};
 pub use self_service::{
     ListOwnExceptions, OwnAttendanceExceptionPage, OwnAttendanceExceptionRead,
@@ -194,31 +196,12 @@ pub struct AcknowledgeWeek52 {
     pub week_start: Date,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CloseChecks {
-    pub open_exceptions: i64,
-    pub pending_leave: i64,
-    pub already_closed: bool,
-}
-impl CloseChecks {
-    #[must_use]
-    pub const fn ready(&self) -> bool {
-        self.open_exceptions == 0 && !self.already_closed
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Week52Input {
     pub employee_id: Uuid,
     pub week_start: Date,
     pub current_hours: f64,
     pub projected_hours: f64,
     pub acknowledged_at: Option<OffsetDateTime>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CloseCheckRead {
-    pub key: String,
-    pub ok: bool,
-    pub warn: Option<bool>,
-    pub note: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloseAmendmentRead {
@@ -403,25 +386,6 @@ mod tests {
             org_wide: true,
         };
         assert!(ensure_scope(&caller, None).is_ok());
-    }
-    #[test]
-    fn close_requires_no_open_exception() {
-        assert!(
-            !CloseChecks {
-                open_exceptions: 1,
-                pending_leave: 0,
-                already_closed: false
-            }
-            .ready()
-        );
-        assert!(
-            CloseChecks {
-                open_exceptions: 0,
-                pending_leave: 2,
-                already_closed: false
-            }
-            .ready()
-        );
     }
     #[test]
     fn week52_start_must_be_an_iso_monday() {

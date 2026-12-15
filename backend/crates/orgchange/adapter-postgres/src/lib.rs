@@ -92,6 +92,15 @@ pub struct PgOrgChangeStore {
     /// composition root. `None` fails the `*_ORG_UNIT` ops closed at apply.
     org_unit_write: Option<Arc<dyn OrgUnitWritePort>>,
     sole_holder_decision: Option<Arc<dyn SoleHolderDecisionPort>>,
+    releases: OrgChangeReleases,
+}
+
+/// Writes a previous release cannot read stay off until that release is gone:
+/// a RETURNED request or step, and a route planned from a saved policy.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OrgChangeReleases {
+    pub returns: bool,
+    pub policies: bool,
 }
 
 impl PgOrgChangeStore {
@@ -102,7 +111,20 @@ impl PgOrgChangeStore {
             employment_transfer: None,
             org_unit_write: None,
             sole_holder_decision: None,
+            releases: OrgChangeReleases::default(),
         }
+    }
+
+    /// Turn on the writes the previous release cannot read.
+    #[must_use]
+    pub const fn with_releases(mut self, releases: OrgChangeReleases) -> Self {
+        self.releases = releases;
+        self
+    }
+
+    #[must_use]
+    pub const fn releases(&self) -> OrgChangeReleases {
+        self.releases
     }
 
     /// Wire passkey verification and governed sole-holder exception recording.

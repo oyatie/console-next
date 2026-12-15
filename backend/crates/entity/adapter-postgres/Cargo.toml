@@ -30,6 +30,9 @@ console-ontology-canonical-domain = { path = "../../ontology/canonical-domain" }
 # The BW-06 governed exceptions behind the identifier-correction port, as the app wires it.
 console-governance-adapter-postgres.workspace = true
 console-governance-domain.workspace = true
+# Org changes on a department, withdrawn across its dissolution and the undo.
+console-orgchange-adapter-postgres.workspace = true
+console-platform-request-context.workspace = true
 console-platform-test-support.workspace = true
 tokio.workspace = true
 

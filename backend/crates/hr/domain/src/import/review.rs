@@ -53,6 +53,9 @@ pub struct ReviewItem {
     /// Expected format hint for inline cell repair (for example `"YYYY-MM-DD"`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expected_format: Option<&'static str>,
+    /// `unit_to_create`: the workplace the department would be created in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workplace_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -116,6 +119,7 @@ impl Builder<'_> {
             resolution: res,
             candidates: Vec::new(),
             expected_format: None,
+            workplace_id: None,
         });
     }
 
@@ -158,6 +162,7 @@ impl Builder<'_> {
             ),
             candidates: Vec::new(),
             expected_format: None,
+            workplace_id: None,
         });
     }
 }
@@ -196,6 +201,7 @@ pub fn review_queue(
             resolution: res,
             candidates: Vec::new(),
             expected_format: None,
+            workplace_id: None,
         });
     }
     for (row, plan) in rows.iter().zip(plans) {
@@ -285,6 +291,11 @@ pub fn review_queue(
                 Some("employee_number"),
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
+        }
+        // A new person's phone is kept, typed or not; a person on file keeps theirs
+        // (changed on their card). Said per person, never blocking.
+        if row.has_phone && matches!(plan.outcome, "update" | "unchanged") {
+            b.row(plan, "phone_unstored", false, Some("phone"), None);
         }
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan

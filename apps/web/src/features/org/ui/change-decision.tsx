@@ -18,6 +18,7 @@ import { commitLabel } from "../../../ui/composer/actions";
 import { Button } from "../../../ui/button/button";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
+import { ApiError } from "../../../reference/authz/api";
 import { changeCommands, changeQuery, changesByStatusQuery, me, refusalOf } from "../api";
 import type { NextStep } from "../present";
 import type { Note } from "./use-note";
@@ -104,7 +105,7 @@ export function ChangeDecision({ d, s, refetch, onNote, onReopen }: {
         onSubmit={() => { if (!rejecting || reason.trim()) decide.mutate(rejecting ? "REJECTED" : "APPROVED"); }}
         onClose={rejecting ? () => setRejecting(false) : undefined}
         secondary={!rejecting && <Button onClick={() => setRejecting(true)}>{commitLabel({ kind: "orgChange", mode: "reject" })}</Button>}
-        error={decide.error} notice={<CommandError error={decide.error} />}
+        error={decide.error} notice={<DecisionRefusal error={decide.error} changeId={d.id} />}
       >
         {rejecting && <>
           <Field label={t("orgChange.decide.reject.reason")} required example={t("orgChange.decide.reject.example")}>
@@ -122,6 +123,16 @@ export function ChangeDecision({ d, s, refetch, onNote, onReopen }: {
         </details>
       </Composer>
     </section>
+  );
+}
+
+/** A refused decision; one the tenant guards with a passkey is taken in Approvals, which asks for it, and this route cannot. */
+export function DecisionRefusal({ error, changeId }: { error: unknown; changeId: string }) {
+  const passkey = error instanceof ApiError && error.code === "passkey_step_up_required";
+  return (
+    <CommandError error={error} own={(code) => code === "passkey_step_up_required" ? t("orgChange.decide.passkeyInInbox") : undefined}>
+      {passkey && <Link to="/approvals/$approvalId" params={{ approvalId: `org_change:${changeId}` }} className="link">{t("orgChange.decide.openInInbox")}</Link>}
+    </CommandError>
   );
 }
 

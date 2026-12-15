@@ -10,6 +10,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { TextInput } from "../../../ui/field/text-input";
 import { amendClose, confirmClose, type ClosePreflight } from "../api";
+import { closeRefusal } from "../present";
 
 export function CloseConfirmSheet({
   month,
@@ -43,7 +44,7 @@ export function CloseConfirmSheet({
       onClose={onClose}
       pending={cmd.isPending}
       error={cmd.error}
-      notice={<CommandError error={cmd.error} />}
+      notice={<CommandError error={cmd.error} own={closeRefusal(cmd.error)} />}
       consequence={branchScope === "org" ? t("attendance.close.attestNote") : undefined}
       dirty={attest.length > 0}
       blocked={

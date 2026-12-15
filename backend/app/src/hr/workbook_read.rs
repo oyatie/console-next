@@ -1,6 +1,6 @@
 //! IMPORT-2 item 0: the one way an uploaded `.xlsx` becomes sheets. The
 //! container is walked and its real inflated size counted first
-//! (`guard::zip::check_dimensions`), then each sheet streams through calamine's cell
+//! (`guard::zip::check_dimensions_hidden_columns`, which also reads the hidden columns), then each sheet streams through calamine's cell
 //! reader under the box and cell caps; `worksheet_range` (which allocates the
 //! declared box) is never called. Runs on a blocking thread.
 
@@ -8,7 +8,7 @@ use std::io::Cursor;
 
 use calamine::{DataRef, DataType, Reader, Xlsx};
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
-use console_platform_excel::guard::zip::{check_dimensions, open_xlsx_checked};
+use console_platform_excel::guard::zip::{check_dimensions_hidden_columns, open_xlsx_checked};
 use console_platform_excel::guard::{CellBudget, WorkbookCaps, check_workbook_signature, codes};
 use http::StatusCode;
 use unicode_normalization::UnicodeNormalization;
@@ -52,6 +52,7 @@ fn cell(value: &DataRef<'_>) -> Option<Cell> {
 fn read_sheet(
     book: &mut Xlsx<Cursor<&[u8]>>,
     name: &str,
+    hidden_columns: Vec<u32>,
     budget: &mut CellBudget,
 ) -> Result<GridSheet, HrError> {
     let unreadable = |_| refused("workbook", "a worksheet could not be read");
@@ -91,6 +92,7 @@ fn read_sheet(
         row.cells.sort_by_key(|(col, _)| *col);
     }
     Ok(GridSheet {
+        hidden_columns,
         name: name.to_owned(),
         rows,
     })
@@ -111,7 +113,7 @@ pub fn read_workbook(bytes: &[u8], caps: &WorkbookCaps) -> Result<Vec<GridSheet>
         };
         refused(code, message)
     })?;
-    check_dimensions(bytes, caps).map_err(|code| {
+    let hidden = check_dimensions_hidden_columns(bytes, caps).map_err(|code| {
         let message = if code == codes::CORRUPT {
             "the workbook is damaged"
         } else {
@@ -125,7 +127,11 @@ pub fn read_workbook(bytes: &[u8], caps: &WorkbookCaps) -> Result<Vec<GridSheet>
     let names = book.sheet_names().clone();
     names
         .iter()
-        .map(|name| read_sheet(&mut book, name, &mut budget))
+        .enumerate()
+        .map(|(at, name)| {
+            let columns = hidden.get(at).cloned().unwrap_or_default();
+            read_sheet(&mut book, name, columns, &mut budget)
+        })
         .collect()
 }
 
@@ -143,6 +149,10 @@ pub async fn read_workbook_blocking(
 #[cfg(test)]
 #[path = "workbook_read_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "workbook_hidden_tests.rs"]
+mod hidden_tests;
 
 #[cfg(test)]
 #[path = "import_form_tests.rs"]

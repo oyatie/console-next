@@ -3,4 +3,5 @@ import type { enFormat } from "../en/format";
 export const koFormat: Record<keyof typeof enFormat, string> = {
   "format.notComputable": "산정 불가",
   "format.krw": "{amount, number}원",
+  "format.todayAt": "오늘 {time}",
 };

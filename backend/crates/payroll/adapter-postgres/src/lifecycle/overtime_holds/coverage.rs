@@ -4,6 +4,50 @@ use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+/// Held typed overtime is covered when the day's declared entry is still current and its
+/// active minutes approvals reach the minutes held. Settlement credit for typed minutes
+/// does not exist yet, so the approval is the evidence.
+pub(super) async fn declared_covered(
+    tx: &mut Transaction<'_, Postgres>,
+    run: Uuid,
+    exception: Uuid,
+    hold: &Value,
+) -> Result<bool, LifecycleError> {
+    let Some((org, month)) = sqlx::query_as::<_, (Uuid, time::Date)>(
+        "SELECT org_id,date_trunc('month',($3::jsonb->>'work_date')::date)::date FROM payroll_run_exceptions
+         WHERE run_id=$1 AND id=$2 AND employee_id=($3::jsonb->>'employee_id')::uuid",
+    )
+    .bind(run)
+    .bind(exception)
+    .bind(hold)
+    .fetch_optional(tx.as_mut())
+    .await?
+    else {
+        return Ok(false);
+    };
+    console_platform_db::period_lock::lock_attendance_month(tx, org, month).await?;
+    Ok(sqlx::query_scalar(
+        "WITH h AS (
+           SELECT $1::uuid AS org_id,($2::jsonb->>'employee_id')::uuid AS employee_id,
+             ($2::jsonb->>'work_date')::date AS work_date,($2::jsonb->>'entry_id')::uuid AS entry_id,
+             ($2::jsonb->>'minutes')::int AS minutes
+         ) SELECT h.entry_id=(
+             SELECT a.id FROM attendance_entries a JOIN attendance_batches b ON (b.org_id,b.id)=(a.org_id,a.batch_id)
+             WHERE a.org_id=h.org_id AND a.employee_id=h.employee_id AND a.work_date=h.work_date AND b.undone_at IS NULL
+             ORDER BY a.created_at DESC,a.id DESC LIMIT 1)
+           AND COALESCE((SELECT sum(a.minutes) FROM attendance_declared_overtime_approvals a
+             WHERE a.org_id=h.org_id AND a.employee_id=h.employee_id AND a.work_date=h.work_date
+               AND a.entry_id=h.entry_id AND a.cancels_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM attendance_declared_overtime_approvals c
+                               WHERE c.org_id=a.org_id AND c.cancels_id=a.id)),0)>=h.minutes
+         FROM h",
+    )
+    .bind(org)
+    .bind(hold)
+    .fetch_one(tx.as_mut())
+    .await?)
+}
+
 /// Every held minute of each component needs a verified credit or a current
 /// non-work disposition. Both may cover different parts of the same interval.
 pub(super) async fn covered(

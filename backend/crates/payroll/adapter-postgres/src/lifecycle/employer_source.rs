@@ -41,13 +41,13 @@ impl EmployerInsuranceSource {
             .as_ref()
             .map(|item| item.premium(day))
             .transpose()
-            .map_err(|e| LifecycleError::Validation(e.message))?;
+            .map_err(LifecycleError::Refused)?;
         let accident = self
             .workers_compensation
             .as_ref()
             .map(|item| item.premium(day))
             .transpose()
-            .map_err(|e| LifecycleError::Validation(e.message))?;
+            .map_err(LifecycleError::Refused)?;
         Ok(
             json!({ "legal_entity_id":self.legal_entity_id,"workplace_id": self.workplace_id,
             "assessment_month":month, "evidence_ref":self.evidence_ref.trim(),

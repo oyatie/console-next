@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: Hours recorded without clock times (entry kind DECLARED), in whole minutes as entered. Worked minutes sit in
+  buckets by the flags they carry, overtime, night and holiday, so a minute counts once whatever its flags; a bucket at
+  zero may be left out. break, late, early and away are not worked time. They are the break taken and the minutes late,
+  left early and stepped out. Every read classifies the buckets against the day's work schedule (AttendanceMinuteBuckets).
+additionalProperties: false
+properties:
+  plain: { type: integer, minimum: 0, maximum: 1440 }
+  night: { type: integer, minimum: 0, maximum: 1440 }
+  overtime: { type: integer, minimum: 0, maximum: 1440 }
+  overtime_night: { type: integer, minimum: 0, maximum: 1440 }
+  holiday: { type: integer, minimum: 0, maximum: 1440 }
+  holiday_night: { type: integer, minimum: 0, maximum: 1440 }
+  holiday_overtime: { type: integer, minimum: 0, maximum: 1440 }
+  holiday_overtime_night: { type: integer, minimum: 0, maximum: 1440 }
+  break: { type: integer, minimum: 0, maximum: 1440 }
+  late: { type: integer, minimum: 0, maximum: 1440 }
+  early: { type: integer, minimum: 0, maximum: 1440 }
+  away: { type: integer, minimum: 0, maximum: 1440 }

@@ -36,10 +36,12 @@ export type ApprovalDocument = ApprovalItem & {
   consequence: string;
   opinion_max: number;
   /** The server offers a decision only where its source command takes one from this viewer. */
-  my_actions: S["ApprovalDocumentDetail"]["my_actions"];
+  my_actions: S["ApprovalDocumentDetail"]["my_actions"] & { step_up_required?: boolean };
 };
 
-export type ApprovalDecision = S["ApprovalDecisionRequest"];
+export type ApprovalDecision = S["ApprovalDecisionRequest"] & {
+  step_up?: S["PasskeyStepUpAssertion"];
+};
 
 export type ApprovalPage = {
   items: ApprovalItem[];

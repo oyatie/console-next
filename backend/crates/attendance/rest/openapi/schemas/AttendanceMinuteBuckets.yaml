@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: The day's worked minutes by the flags each minute carries, as classified. Overtime is work past the
+  contractual minutes of a planned work day, or past the daily limit (8 hours) with no schedule or on a holiday; holiday
+  is work on a weekly, public or contractual holiday (not on a rest day); night is work between 22:00 and 06:00. Clock
+  times are classified minute by minute; hours entered without clock times take the flags as entered, the holiday flag
+  from the schedule, and the minutes past the limit move into overtime, night minutes first.
+required: [plain, night, overtime, overtime_night, holiday, holiday_night, holiday_overtime, holiday_overtime_night]
+properties:
+  plain: { type: integer, minimum: 0 }
+  night: { type: integer, minimum: 0 }
+  overtime: { type: integer, minimum: 0 }
+  overtime_night: { type: integer, minimum: 0 }
+  holiday: { type: integer, minimum: 0 }
+  holiday_night: { type: integer, minimum: 0 }
+  holiday_overtime: { type: integer, minimum: 0 }
+  holiday_overtime_night: { type: integer, minimum: 0 }

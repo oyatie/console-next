@@ -63,12 +63,19 @@ pub(crate) async fn record_if_self_prepared(
                 .await?;
 
                 let overtime: i64 = sqlx::query_scalar(
-                    "SELECT count(*) FROM attendance_overtime_approvals a \
+                    "SELECT count(*) FROM ( \
+                       SELECT a.org_id, a.employee_id, a.work_date FROM attendance_overtime_approvals a \
+                       WHERE a.recorded_by = $1 AND a.cancels_id IS NULL \
+                         AND NOT EXISTS (SELECT 1 FROM attendance_overtime_approvals c \
+                                         WHERE c.org_id = a.org_id AND c.cancels_id = a.id) \
+                       UNION ALL \
+                       SELECT a.org_id, a.employee_id, a.work_date FROM attendance_declared_overtime_approvals a \
+                       WHERE a.recorded_by = $1 AND a.cancels_id IS NULL \
+                         AND NOT EXISTS (SELECT 1 FROM attendance_declared_overtime_approvals c \
+                                         WHERE c.org_id = a.org_id AND c.cancels_id = a.id) \
+                     ) a \
                      JOIN employees emp ON emp.id = a.employee_id AND emp.org_id = a.org_id \
-                     WHERE a.recorded_by = $1 AND a.cancels_id IS NULL \
-                       AND NOT EXISTS (SELECT 1 FROM attendance_overtime_approvals c \
-                                       WHERE c.org_id = a.org_id AND c.cancels_id = a.id) \
-                       AND a.work_date >= $2 AND a.work_date < $3 \
+                     WHERE a.work_date >= $2 AND a.work_date < $3 \
                        AND ($4::uuid IS NULL OR emp.home_branch_id = $4)",
                 )
                 .bind(actor_user_id)

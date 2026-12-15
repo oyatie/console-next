@@ -26,6 +26,19 @@ impl OvertimeAction {
     }
 }
 
+/// An after-work approval of the overtime still open on a declared entry, in minutes the
+/// server counts, or the cancellation of one such approval.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeclaredOvertimeDecisionInput {
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub entry_id: Uuid,
+    pub reason: String,
+    #[serde(default)]
+    pub cancels_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NonWorkEvidence {
@@ -95,6 +108,33 @@ pub struct OvertimeWorkSource {
 pub struct OvertimeRegister {
     pub decisions: Vec<OvertimeDecision>,
     pub sources: Vec<OvertimeSourceRow>,
+    pub minutes_approvals: Vec<MinutesApprovalRead>,
+}
+
+/// An approval, in minutes, of overtime typed as hours, or the cancellation of one.
+#[derive(Debug, Serialize)]
+pub struct MinutesApprovalRead {
+    pub id: Uuid,
+    pub entry_id: Uuid,
+    pub minutes: i32,
+    pub approver_employee_id: Uuid,
+    pub reason: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub recorded_at: OffsetDateTime,
+    pub cancels_id: Option<Uuid>,
+    pub cancelled: bool,
+}
+
+/// Overtime typed as hours that payroll holds: the minutes still open on the day's declared
+/// entry at the cutoff. It has no window, because none was typed.
+#[derive(Debug, Serialize)]
+pub struct DeclaredHoldRow {
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub entry_id: Uuid,
+    pub minutes: u32,
+    pub settlement_state: &'static str,
 }
 
 #[derive(Debug, Serialize)]

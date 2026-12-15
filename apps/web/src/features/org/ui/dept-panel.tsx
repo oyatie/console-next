@@ -11,6 +11,7 @@ import { scheduledUnitChangesQuery } from "../api";
 import { get } from "../../../lib/query";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { UnitHistory } from "./unit-history";
 import { historyLines } from "../domain/tree";
 import { unitsQuery } from "../../../reference/org/api";
@@ -34,6 +35,7 @@ const route = getRouteApi("/app/org");
  */
 export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = false }: { place: Place; setup: boolean; onClose: () => void; as_of?: string; known_at?: string; readOnly?: boolean }) {
   const navigate = route.useNavigate();
+  const orgChrome = useReleaseToggle("org-chrome");
   const canEdit = useUnitEdit(setup, readOnly);
   const n = place.node;
   const detail = useQuery(get("/api/v1/org-units/{id}", { params: { path: { id: n.id } } }));
@@ -58,7 +60,7 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
       crumb={[...place.path, n.name]}
       icon={<Network size={18} aria-hidden />}
       title={n.name}
-      chips={<><Chip>{t("orgUnit.kind")}</Chip>{n.code && <span className={css.code}>{n.code}</span>}{as_of && <Chip>{t("orgStructure.asOf", { date: fmtDate(as_of) })}</Chip>}</>}
+      chips={<>{!orgChrome && <Chip>{t("orgUnit.kind")}</Chip>}{n.code && <bdi className={css.code}>{n.code}</bdi>}{as_of && <Chip>{t("orgStructure.asOf", { date: fmtDate(as_of) })}</Chip>}</>}
       anchors={[
         { id: "dept-basic", label: t("orgStructure.tab.basic") },
         ...(!readOnly ? [{ id: "dept-actions", label: t("orgStructure.tab.actions") }] : []),
@@ -91,8 +93,8 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
               label: t("orgUnit.fact.head"),
               value: h ? <>{h.name}{h.concurrent && ` ${t("orgUnit.head.concurrent")}`}{h.since && <Muted> · {t("orgUnit.head.since", { date: fmtDate(h.since) })}</Muted>}</> : <><Chip tone="warn">{t("structure.head.missing")}</Chip>{!readOnly && <Button variant="ghost" id="act-dept-head" onClick={() => void navigate({ search: s => ({ ...s, sel: n.id, act: "dept-head" }) })}>{t("structure.head.appoint")}</Button>}</>,
             },
-            { label: t("orgUnit.fact.code"), value: n.code ? <span className="num">{n.code}</span> : <Muted>{t("orgUnit.code.none")}</Muted> },
-            { label: t("orgUnit.fact.since"), value: <><span className="num">{since ? fmtDate(since) : "—"}</span>{!readOnly && <> <Muted>{t("orgStructure.corOnly")}</Muted></>}</> },
+            { label: t("orgUnit.fact.code"), value: n.code ? <bdi className="num">{n.code}</bdi> : <Muted>{t("orgUnit.code.none")}</Muted> },
+            { label: t("orgUnit.fact.since"), value: <><bdi className="num">{since ? fmtDate(since) : "—"}</bdi>{!readOnly && <> <Muted>{t("orgStructure.corOnly")}</Muted></>}</> },
           ]}
         />
       </Sec>
@@ -107,7 +109,7 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
               <li key={c.id}>
                 <Network size={14} aria-hidden />
                 <Button variant="ghost" className="btn--sm" onClick={() => select(c.id)}>{c.name}</Button>
-                <span className={css.right}>{t("orgStructure.peopleCount", { count: c.headcount })}</span>
+                <bdi className={css.right}>{t("orgStructure.peopleCount", { count: c.headcount })}</bdi>
                 {!readOnly && <OrderButtons parent={n} node={c} kind="DEPARTMENT" editing={ordering} />}
               </li>
             ))}

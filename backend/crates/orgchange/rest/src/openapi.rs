@@ -106,6 +106,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/approvals/bulk-decision",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__approvals__bulk-decision.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/approvals/{id}",
         operations: &[Operation {
             method: "get",
@@ -435,6 +442,23 @@ const PATHS: &[PathItem] = &[
                 "../openapi/paths/api__v1__employees__import__run_id__rows__source_key__identifier.put.yaml"
             ),
         }],
+    },
+    PathItem {
+        path: "/api/v1/employees/import/{run_id}/crews",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__import__run_id__crews.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__import__run_id__crews.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/employees/import/{run_id}/signoff",
@@ -1275,6 +1299,14 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/AppointmentNoticeSummary.yaml"),
     },
     NamedYaml {
+        name: "ApprovalBulkDecisionRequest",
+        body: include_str!("../openapi/schemas/ApprovalBulkDecisionRequest.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalBulkDecisionResponse",
+        body: include_str!("../openapi/schemas/ApprovalBulkDecisionResponse.yaml"),
+    },
+    NamedYaml {
         name: "ApprovalDecisionReceipt",
         body: include_str!("../openapi/schemas/ApprovalDecisionReceipt.yaml"),
     },
@@ -1621,6 +1653,18 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeImportCompanySummary",
         body: include_str!("../openapi/schemas/EmployeeImportCompanySummary.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportCrew",
+        body: include_str!("../openapi/schemas/EmployeeImportCrew.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportCrewPerson",
+        body: include_str!("../openapi/schemas/EmployeeImportCrewPerson.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportCrews",
+        body: include_str!("../openapi/schemas/EmployeeImportCrews.yaml"),
     },
     NamedYaml {
         name: "EmployeeImportDecisions",

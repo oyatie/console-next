@@ -47,6 +47,7 @@ export const enLifecycleTrail = {
   "lifecycle.refuse.evidence_required": "Provide evidence or a governed exception linked to this item.",
   "lifecycle.trail.openBlocking": "View open item",
   "lifecycle.refuse.close_blocked": "Complete all blocking items before closing.",
+  "lifecycle.refuse.severance_undecided": "Whether severance is owed is settled when the exit settlement is submitted. Submit the settlement first.",
   "lifecycle.refuse.deadline_unknown": "Deadlines come from the register. An unknown deadline cannot be entered as a date.",
   "lifecycle.refuse.withdrawn": "A withdrawn change cannot be decided. Check its current status in the change history.",
   "lifecycle.refuse.stale_version": "The change details have changed. Review the latest history before continuing.",

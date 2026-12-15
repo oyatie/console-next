@@ -74,10 +74,58 @@ async fn correct(
         .await
 }
 
+/// The phone fact and the ledger's old and new value of each phone correction.
+async fn phone_fact(pool: &PgPool, w: &World) -> (Option<String>, Vec<(Option<Value>, Value)>) {
+    let fact: Option<String> =
+        sqlx::query_scalar("SELECT console_employee_facts($1, $2)->>'phone'")
+            .bind(w.org)
+            .bind(w.in_a)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let ledger = sqlx::query_as(
+        "SELECT old_value, new_value FROM employee_corrections \
+         WHERE employee_id = $1 AND field = 'phone' ORDER BY created_at, id",
+    )
+    .bind(w.in_a)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (fact, ledger)
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_record_without_a_profile_names_the_gap(pool: PgPool) {
+async fn a_phone_without_a_profile_is_kept_on_the_person_and_type_still_needs_one(pool: PgPool) {
     let w = world(&pool).await;
-    let err = correct(&w, &pool, json!({"phone": "010-1234-0002"}), SECOND)
+    let done = correct(&w, &pool, json!({"phone": "010-1234-0002"}), SECOND)
+        .await
+        .unwrap();
+    assert_eq!(done.applied, vec!["phone".to_owned()]);
+    let again = correct(&w, &pool, json!({"phone": "010-1234-5678"}), SECOND)
+        .await
+        .unwrap();
+    assert_eq!(again.applied, vec!["phone".to_owned()]);
+    assert_eq!(
+        phone_fact(&pool, &w).await,
+        (
+            Some("+821012345678".into()),
+            vec![
+                (None, json!("+821012340002")),
+                (Some(json!("+821012340002")), json!("+821012345678")),
+            ]
+        )
+    );
+    let profiles: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM employee_employment_profiles WHERE employee_id = $1",
+    )
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(profiles, 0, "a phone makes no profile");
+
+    // The employment type and pay still need a profile.
+    let err = correct(&w, &pool, json!({"employment_type": "contract"}), SECOND)
         .await
         .unwrap_err();
     assert_eq!(

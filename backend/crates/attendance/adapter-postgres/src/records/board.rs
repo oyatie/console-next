@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, future::Future, pin::Pin};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
-    BoardGroup, BoardRow, DayBoard, IssueGroup, Ledger, MarkCounts,
+    BoardGroup, BoardRow, DayBoard, DayRead, IssueGroup, Ledger, MarkCounts,
 };
 use console_attendance_domain::records::{EntryKind, Mark};
 use console_attendance_domain::schedule::{DayKind, Level};
@@ -16,6 +16,7 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+use super::board_ledger::{Counted, classify};
 use super::day::{count, day_read, evaluate_day};
 use super::decisions::DayRecords;
 use super::roster::{load_members, own_employee};
@@ -70,30 +71,11 @@ pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
     path.join(" › ")
 }
 
-fn classify(l: &mut Ledger, judged: bool, row: &BoardRow) {
-    let d = &row.day;
-    let work = d.plan.kind == DayKind::Work || d.plan.holiday_work;
-    let kind = d
-        .entry
+/// The day's live entry is hours without clock times.
+fn declared(day: &DayRead) -> bool {
+    day.entry
         .as_ref()
-        .map(|e| e.kind)
-        .filter(|k| *k != EntryKind::Void);
-    let slot = match (d.plan.kind, kind) {
-        (DayKind::NoSchedule, _) => &mut l.no_schedule,
-        (_, None) if !work => &mut l.rest,
-        (_, None) if !judged => &mut l.pending,
-        (_, None) => &mut l.no_record,
-        (_, Some(EntryKind::ClockInOnly)) => &mut l.missing_out,
-        (_, Some(EntryKind::Absent)) => &mut l.absent,
-        (_, Some(EntryKind::OutsideWork)) => &mut l.outside,
-        (_, Some(EntryKind::BusinessTrip)) => &mut l.trip,
-        _ if d.recognition.late_in + d.recognition.early_out + d.recognition.away > 0 => {
-            &mut l.late_or_early
-        }
-        _ => &mut l.normal,
-    };
-    *slot += 1;
-    l.people += 1;
+        .is_some_and(|e| e.kind == EntryKind::Declared)
 }
 
 impl PgAttendanceStore {
@@ -188,7 +170,7 @@ impl PgAttendanceStore {
                             today,
                             settings.for_entity(p.legal_entity_id)?,
                         );
-                        count(&mut marks, &e.marks);
+                        count(&mut marks, &e.marks, e.declared);
                         for mark in &e.marks {
                             issues
                                 .entry(*mark)
@@ -207,7 +189,7 @@ impl PgAttendanceStore {
                             day: day_read(date, e, entry),
                             month_state: closes.state(date, &[branch_of(&u, p)]),
                         };
-                        classify(&mut ledger, judged, &row);
+                        let counted = classify(&mut ledger, judged, &row.day);
                         let name = group_name(&u.org, p);
                         let g = groups
                             .entry((
@@ -223,15 +205,23 @@ impl PgAttendanceStore {
                                 people: 0,
                                 normal: 0,
                                 no_schedule: 0,
+                                rest: 0,
                                 marks: MarkCounts::default(),
                                 rows: Vec::new(),
                                 hidden: 0,
+                                on_leave: 0,
                             });
+                        if counted == Counted::OnLeave {
+                            g.on_leave += 1;
+                            continue;
+                        }
                         g.people += 1;
                         g.no_schedule += i64::from(row.day.plan.kind == DayKind::NoSchedule);
-                        count(&mut g.marks, &row.day.marks);
+                        count(&mut g.marks, &row.day.marks, declared(&row.day));
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
-                        if row.day.marks.is_empty() {
+                        if counted == Counted::DayOff {
+                            g.rest += 1;
+                        } else if row.day.marks.is_empty() {
                             g.normal += 1;
                         }
                         if (q.all_rows && !q.issues_only) || open || !row.day.marks.is_empty() {
@@ -252,7 +242,11 @@ impl PgAttendanceStore {
                         g.rows.sort_by_key(|r| {
                             (
                                 r.day.marks.is_empty(),
-                                r.day.marks.iter().map(|m| m.tone()).min(),
+                                r.day
+                                    .marks
+                                    .iter()
+                                    .map(|m| m.tone_on(declared(&r.day)))
+                                    .min(),
                                 r.employee_number.clone(),
                             )
                         });

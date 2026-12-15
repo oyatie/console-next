@@ -48,6 +48,12 @@ responses:
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
                   weekly_minutes:
                     type: [integer, 'null']
+                  daily_minutes:
+                    type: [integer, 'null']
+                  scheduled_days_per_week:
+                    type: [integer, 'null']
+                  weekly_paid_minutes:
+                    type: [integer, 'null']
                   supersedes_id:
                     type: [string, 'null']
                     format: uuid

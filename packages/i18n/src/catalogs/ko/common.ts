@@ -2,6 +2,12 @@
 // Screen-only copy loads with the locale catalog, after sign-in.
 import type { enCommon } from "../en/common";
 export const koCommon: Record<keyof typeof enCommon, string> = {
+  "common.failed.code.contract_schedule_incomplete": "계약에 근무 일정이 일부만 기록되어 있습니다. 1일 소정근로시간, 주 소정근로일수, 주휴 등 유급시간을 함께 기록한 뒤 다시 시도하십시오.",
+  "common.failed.code.contract_terms_ambiguous": "퇴직일에 적용되는 계약이 둘 이상입니다. 계약 이력을 정정한 뒤 다시 계산하십시오.",
+  "common.failed.code.settlement_inputs_changed": "정산을 계산한 뒤 계약이나 임금 자료가 바뀌었습니다. 다시 계산한 뒤 제출하십시오.",
+  "common.failed.code.settlement_inputs_unverified": "이 정산 금액은 입력값 확인 기능이 생기기 전에 계산되었습니다. 다시 계산하십시오.",
+  "common.failed.code.contract_terms_date_lost": "계약 이력에서 대체 계약의 적용일이 대체되는 계약보다 앞서 있습니다. 계약 이력을 정정한 뒤 다시 계산하십시오.",
+  "common.failed.code.contract_schedule_invalid": "계약의 근무 일정이 한 주에 맞지 않거나 주휴 등 유급시간이 주 소정근로시간을 넘습니다. 1일 소정근로시간, 주 소정근로일수, 주휴 등 유급시간을 정정한 뒤 다시 시도하십시오.",
   "common.failed.code.membership_changed": "급여 그룹이 변경됐습니다. 직원을 다시 선택해 배정을 확인하십시오.",
   "common.failed.code.pay_group_membership_frozen": "동결된 급여 기간이나 마감한 급여 계산과 겹칩니다. 다른 적용일을 선택하십시오.",
   "common.failed.code.pay_group_roster_ambiguous": "이 법인에는 급여 그룹이 둘 이상이라 그룹별 대상자를 아직 정할 수 없습니다.",
@@ -110,6 +116,12 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.cannot_revoke_self": "본인의 플랫폼 운영자 권한은 스스로 회수할 수 없습니다.",
   "common.failed.code.last_platform_operator": "최소 한 명의 활성 플랫폼 운영자는 남아 있어야 합니다.",
   "common.failed.code.passkey_required": "패스키로 본인 확인한 뒤 다시 실행하십시오.",
+  "common.failed.code.approval_return_not_allowed": "이 결재선은 보완 요청을 허용하지 않습니다. 승인하거나 반려하십시오.",
+  "common.failed.code.reason_code_required": "목록에서 사유를 선택한 뒤 다시 시도하십시오.",
+  "common.failed.code.reason_code_invalid": "선택한 사유는 이 작업에 쓸 수 없습니다. 다른 사유를 선택한 뒤 다시 시도하십시오.",
+  "common.failed.code.approval_step_assigned_elsewhere": "이 단계는 이제 다른 사람에게 배정되었습니다. 문서를 다시 열어 결재자를 확인하십시오.",
+  "common.failed.code.acknowledge_sole_holder": "결재할 수 있는 사람이 본인뿐임을 확인한 뒤 다시 결정하십시오.",
+  "common.failed.code.approval_step_undecidable": "이 결재선에는 기안자 말고는 결정할 사람이 없는 단계가 있습니다. 결재 권한을 다른 사람에게 주거나 결재선을 수정한 뒤 다시 상신하십시오.",
   "common.failed.code.leave.promotion.period_slot_occupied": "이 차수의 연차 사용 촉진 통지가 다른 사용기간으로 이미 기록되어 있습니다.",
   "common.failed.code.hr.export.register_as_of_unsupported": "근로자명부 내보내기는 현재 시점 기준으로만 내려받을 수 있습니다. 기준일 지정을 해제한 뒤 다시 시도하십시오.",
   "common.failed.code.audit.export.support_forbidden": "지원 세션에서는 감사 로그를 내보낼 수 없습니다.",

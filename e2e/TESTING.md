@@ -24,11 +24,10 @@ Known gaps:
   Passing these journeys does not prove setup navigation. The product owner must
   choose a setup entry point; then these callers should navigate through it.
 
-- `org-sole-holder-live.spec.ts` uses `helpers/sole-holder.ts` to bind the sole
-  administrator to an employee and natural person through SQL. The product
-  forbids self-binding, so this proves approval only after identity binding.
-  The first-run solo fallback remains a fixme until a governed self-binding
-  path has an owner decision and a backend implementation.
+- The sole-holder test in `first-run-solo.spec.ts` (`helpers/sole-holder.ts`)
+  links the lone administrator's account through the governed self-binding on
+  the employee's access tab, before go-live closes it. It sets the org-change
+  approval policy and the review period through the settings API, not a screen.
 
 - `second-person-fixture.ts::letGrantsAge` still backdates the grant ledger and
   role-definition timestamps for minimum-age scenarios. It is test-only; replace

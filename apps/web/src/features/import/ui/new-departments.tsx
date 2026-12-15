@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { useEffect, useRef } from "react";
+import { t } from "@console/i18n";
+import { fmtNumber } from "@console/i18n/format";
+import { Link } from "@tanstack/react-router";
+import { useCommand } from "../../../lib/react/command";
+import { CommandError } from "../../../lib/react/command-error";
+import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
+import { ApiError } from "../api";
+import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
+import { Card } from "../../../ui/card/card";
+import { Table } from "../../../ui/table";
+import { Toolbar } from "../../../ui/toolbar/toolbar";
+import type { ImportDryRun } from "../domain/contract";
+import { withValue, type Picks } from "../domain/steps";
+
+/**
+ * Departments the file names that its workplace does not have. During setup they are created there in one step, and
+ * the next check places their people; after go-live the org chart makes them (a change), or the people come in
+ * without a department and are placed later. Nothing is created until the person says so.
+ */
+export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDryRun; picks: Picks; busy: boolean; onResolve: (c: Picks) => void }) {
+  const items = dry.review.items.filter((i) => i.reason === "unit_to_create" && i.workplace_id && i.value);
+  const create = useCommand({
+    run: (_: undefined, key: string) => applySetup(key, items.map((i) => ({ op: "CREATE" as const, name: i.value!, workplace_id: i.workplace_id! }))),
+    invalidates: STRUCTURE_READS,
+    announce: () => t("importReview.newUnits.created", { count: items.length }),
+    // The card leaves once the check places its people: focus moves to the check's heading first.
+    onSuccess: () => { document.getElementById("import-dry")?.focus(); onResolve(picks); },
+  });
+  const afterGoLive = create.error instanceof ApiError && create.error.code === "phase_not_setup";
+  const org = useRef<HTMLAnchorElement>(null);
+  // After go-live the pressed Create gives way to the org chart link, which takes the focus.
+  useEffect(() => { if (afterGoLive) org.current?.focus(); }, [afterGoLive]);
+  if (items.length === 0) return null;
+  const withoutDepartment = () => onResolve(items.reduce((c, i) => withValue(c, "unit_map", i.resolution?.key ?? i.value!, null), picks));
+  return (
+    <Card titleId="import-new-departments" title={t("importReview.newUnits.title", { count: items.length })}>
+      <Table
+        label={t("importReview.newUnits.list")}
+        rows={items}
+        rowId={(i) => i.id}
+        columns={[
+          { header: t("importReview.newUnits.col.name"), cell: (i) => i.value },
+          { header: t("importReview.newUnits.col.people"), type: "num", cell: (i) => fmtNumber(i.rows) },
+        ]}
+      />
+      <Toolbar>
+        {!afterGoLive && (
+          <Button variant="primary" disabled={busy || create.isPending} onClick={() => create.mutate(undefined)}>
+            {t("importReview.newUnits.create", { count: items.length })}
+          </Button>
+        )}
+        {afterGoLive && <Link ref={org} to="/org" target="_blank" rel="noopener noreferrer" className={buttonClass("primary")}>{t("importReview.newUnits.openOrg")}</Link>}
+        {afterGoLive && <Button disabled={busy} onClick={() => onResolve(picks)}>{t("importReview.checkAgain")}</Button>}
+        <Button disabled={busy} onClick={withoutDepartment}>{t("importReview.newUnits.without")}</Button>
+      </Toolbar>
+      <CommandError error={create.error} />
+    </Card>
+  );
+}

@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { i18n, loadCatalog } from "./index";
-import { fmtDate, fmtDateInput, fmtDateShortWeekday, fmtDateTime, fmtDateTimeShort, fmtKrw, fmtMonth, fmtWeekday, parseTimestamp } from "./format";
+import { i18n, loadCatalog, t } from "./index";
+import { fmtDate, fmtDateInput, fmtDateShortWeekday, fmtDateTime, fmtDateTimeShort, fmtKrw, fmtMonth, fmtRecordTime, fmtWeekday, parseTimestamp } from "./format";
 
 beforeAll(() => loadCatalog("ko"));
 afterEach(() => i18n.set("ko"));
@@ -62,6 +62,13 @@ test("all timestamps use Korean business time, 24-hour time and a KST zone label
   expect(fmtDateTime("2026-09-30T05:45:53Z")).toBe("2026. 09. 30. 14:45 KST");
   expect(fmtDateTime("2026-10-02T07:40:00Z")).toBe("2026. 10. 02. 16:40 KST");
   expect(fmtDateTime(undefined)).toBe("—");
+});
+
+test("a record's time is today's clock time, or the date of a record from an earlier Korean day", () => {
+  const now = new Date("2026-11-05T15:30:00Z"); // 00:30 on 6 November in Korea
+  expect(fmtRecordTime("2026-11-05T15:10:00Z", now)).toBe(t("format.todayAt", { time: "00:10" }));
+  expect(fmtRecordTime("2026-11-05T14:50:00Z", now)).toBe(fmtDate("2026-11-05"));
+  expect(fmtRecordTime(undefined, now)).toBe("—");
 });
 
 test("English timestamps keep the same KST instant and label", () => {

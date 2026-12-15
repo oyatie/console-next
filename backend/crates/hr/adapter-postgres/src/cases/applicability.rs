@@ -31,6 +31,15 @@ fn evaluate(predicates: &[String], facts: &Facts) -> Option<bool> {
     }
     known.then_some(true)
 }
+/// Severance owed is known as soon as figures show it; none owed, only once the settlement is filed: figures
+/// can still change until then, and an item found not applicable never reopens.
+fn severance_owed(won: Option<i64>, filed: bool) -> Option<bool> {
+    match won {
+        Some(won) if won > 0 => Some(true),
+        Some(_) if filed => Some(false),
+        _ => None,
+    }
+}
 fn carried(group: bool, item: &str, severance: Option<&str>, annual: Option<&str>) -> Option<bool> {
     if !group {
         return Some(false);
@@ -51,7 +60,7 @@ pub(crate) async fn apply(
     let rows = sqlx::query(
         "SELECT i.id,i.item_key,i.status,i.status_code,i.mode,i.kind AS item_kind,l.event_type,i.due_rule_ref,t.applicability,c.variant,c.kind, \
            c.effective_date,e.hire_on,e.birth_date::text AS birth_date,p.employment_type,f.nationality, \
-           s.severance_pay_won,g.continuity,COALESCE(g.annual_leave_continuity,g.continuity) AS annual_continuity, \
+           s.severance_pay_won,COALESCE(s.status='SUBMITTED',false) AS filed,g.continuity,COALESCE(g.annual_leave_continuity,g.continuity) AS annual_continuity, \
            (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date AS today, \
            COALESCE(l.state='SCHEDULED',false) AS scheduled, \
            CASE WHEN COALESCE(c.legal_entity_id,anchor.legal_entity_id) IS NULL THEN NULL ELSE EXISTS( \
@@ -110,8 +119,7 @@ pub(crate) async fn apply(
             ),
             (
                 "SEVERANCE_ELIGIBLE".to_owned(),
-                row.try_get::<Option<i64>, _>("severance_pay_won")?
-                    .map(|won| won > 0),
+                severance_owed(row.try_get("severance_pay_won")?, row.try_get("filed")?),
             ),
             (
                 "SERVICE_GE_30_DAYS".to_owned(),
@@ -271,6 +279,15 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn severance_owed_is_known_from_figures_and_none_owed_only_once_filed() {
+        assert_eq!(severance_owed(Some(1), false), Some(true));
+        assert_eq!(severance_owed(Some(1), true), Some(true));
+        assert_eq!(severance_owed(Some(0), false), None);
+        assert_eq!(severance_owed(None, false), None);
+        assert_eq!(severance_owed(Some(0), true), Some(false));
     }
 
     #[test]
