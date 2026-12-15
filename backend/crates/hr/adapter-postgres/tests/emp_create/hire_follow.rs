@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use console_hr_adapter_postgres::HrError;
 use console_hr_adapter_postgres::clock::today_kst;
 use console_hr_adapter_postgres::corrections::SecondPersonContext;
-use console_hr_adapter_postgres::statutory::{FilingQuery, FilingTask, RegisterQuery};
+use console_hr_adapter_postgres::statutory::{FilingQuery, FilingTask};
 use console_kernel_core::{BranchScope, UserId};
 use console_platform_authz::{Principal, Role};
 use console_platform_test_support::soft_passkey::passkey_service;
@@ -18,6 +18,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::fixture::{Fixture, fixture};
+use super::hire_follow_reads::{exit_on_record, notice_owed, register_cells};
 
 const SECOND: SecondPersonContext = SecondPersonContext {
     other_eligible_holders: 1,
@@ -176,21 +177,6 @@ pub(super) async fn onboard(f: &Fixture, employee: Uuid) -> Value {
     serde_json::to_value(row).unwrap()
 }
 
-/// Notice for a dismissal ten days out, served today: owed only past the minimum service.
-async fn notice_owed(f: &Fixture, employee: Uuid) -> Option<bool> {
-    let query = serde_json::from_value(json!({
-        "effective_exit_date": (today_kst() + Duration::days(10)).to_string(),
-        "exit_reason_code": "DISCIPLINARY_DISMISSAL",
-        "dismissal_notice_served_on": today_kst().to_string(),
-    }))
-    .unwrap();
-    let guards =
-        f.hr.employee_exit_guards(f.principal.clone(), employee, query)
-            .await
-            .unwrap();
-    guards.notice_pay.and_then(|pay| pay.owed)
-}
-
 pub(super) async fn acquisitions(f: &Fixture, pool: &PgPool, employee: Uuid) -> Vec<FilingTask> {
     let mut conn = pool.acquire().await.unwrap();
     let register =
@@ -233,7 +219,12 @@ async fn hire_date_follows(pool: PgPool, operating: bool) {
             .unwrap();
     let card = serde_json::to_value(&detail.employee).unwrap();
     assert_eq!(card["status_since"], json!(corrected), "{card}");
-    assert_eq!(card["contract_start_date"], json!(corrected), "{card}");
+    let employment = &serde_json::to_value(&detail).unwrap()["employment"];
+    assert_eq!(
+        employment["contract_start_date"],
+        json!(corrected),
+        "{employment}"
+    );
 
     let row = onboard(&f, employee).await;
     assert_eq!(row["effective_date"], json!(corrected), "{row}");
@@ -252,32 +243,22 @@ async fn hire_date_follows(pool: PgPool, operating: bool) {
     assert_eq!(case["effective_date"], json!(corrected), "{case}");
     assert_eq!(case["corrected_from"], json!(entered), "{case}");
 
-    let register =
-        f.hr.worker_register(
-            f.principal.clone(),
-            RegisterQuery {
-                workplace_id: site,
-                as_of: today_kst().to_string(),
-                after: None,
-                limit: None,
-            },
-        )
-        .await
-        .unwrap();
-    let cells = &register
-        .items
-        .iter()
-        .find(|r| r.employee_id == employee)
-        .expect("on the register")
-        .cells;
+    let cells = register_cells(&f, site, employee).await;
     assert!(cells.contains(&corrected), "{cells:?}");
     assert!(!cells.contains(&entered), "{cells:?}");
-
     assert_eq!(
         notice_owed(&f, employee).await,
         Some(true),
         "two hundred days' service"
     );
+
+    exit_on_record(&pool, employee).await;
+    let cells = register_cells(&f, site, employee).await;
+    assert!(
+        cells.contains(&corrected),
+        "an exit since the backfill: {cells:?}"
+    );
+    assert!(!cells.contains(&entered), "{cells:?}");
 
     if operating {
         let lines = acquisitions(&f, &pool, employee).await;

@@ -5,6 +5,7 @@
 mod dates;
 mod fixture;
 mod hire_follow;
+mod hire_follow_reads;
 mod hire_follow_refusals;
 mod minimum;
 mod register;
