@@ -5,11 +5,16 @@ mod close_marks;
 mod closed_month;
 mod closed_month_db_guard;
 mod closed_month_order;
+mod closed_month_plans;
 mod conflict;
 mod decision_reads;
+mod declared;
+mod declared_approvals;
+mod declared_holds;
 mod detail;
 mod edits;
 mod evidence;
+mod filled_break;
 mod grammar;
 mod issues;
 mod long_spans;
@@ -27,6 +32,7 @@ mod security_support;
 #[path = "../schedule/support.rs"]
 mod support;
 mod thresholds;
+mod typed_buckets;
 mod unscheduled;
 
 mod week52;

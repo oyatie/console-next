@@ -3,9 +3,11 @@ use axum::{
     Json, Router,
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
-    routing::get,
+    routing::{get, post},
 };
-use console_attendance_application::overtime::{OvertimeDecisionInput, OvertimeRegister};
+use console_attendance_application::overtime::{
+    DeclaredOvertimeDecisionInput, OvertimeDecisionInput, OvertimeRegister,
+};
 use console_platform_authz::Feature;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -17,8 +19,13 @@ use crate::{
 
 pub const PATH: &str = "/api/v1/attendance/people/{employee_id}/overtime-decisions";
 
+pub const DECLARED_PATH: &str =
+    "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions";
+
 pub(crate) fn router() -> Router<AttendanceRestState> {
-    Router::new().route(PATH, get(list).post(decide))
+    Router::new()
+        .route(PATH, get(list).post(decide))
+        .route(DECLARED_PATH, post(decide_declared))
 }
 
 #[derive(Deserialize)]
@@ -77,6 +84,38 @@ async fn decide(
     let (id, fresh) = state
         .store
         .decide_overtime(
+            &read_scope(&p),
+            employee,
+            &idempotency(&headers)?,
+            input,
+            access::load!(
+                p.org_id,
+                *p.user_id.as_uuid(),
+                Feature::AttendanceOvertimeDecide
+            ),
+        )
+        .await
+        .map_err(RestError::schedule)?;
+    Ok((
+        if fresh {
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        },
+        Json(id),
+    ))
+}
+
+async fn decide_declared(
+    State(state): State<AttendanceRestState>,
+    headers: HeaderMap,
+    Path(employee): Path<Uuid>,
+    Json(input): Json<DeclaredOvertimeDecisionInput>,
+) -> Result<(StatusCode, Json<Uuid>), RestError> {
+    let p = principal(&state, &headers).await?;
+    let (id, fresh) = state
+        .store
+        .decide_declared_overtime(
             &read_scope(&p),
             employee,
             &idempotency(&headers)?,

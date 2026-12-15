@@ -105,6 +105,7 @@ export async function attendanceBoardState(page: Page, screen: typeof attendance
     await expect(page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true })).toBeVisible();
     await expect(page.getByText(t("attendanceRecords.mark.NO_RECORD"), { exact: true })).toBeVisible();
     await expect(page.getByText(/◆0/)).toHaveCount(0);
+    await expect(page.getByText("8h+2", { exact: true }).first()).toBeVisible();
   } else await expect(page.getByText(t("attendance.dayKind.WEEKLY_HOLIDAY"), { exact: true })).toBeVisible();
   await fits(page, `${screen.key}/${state}/${width}`);
   await expectAxe(page, `${screen.key}/${state}/${width}`);

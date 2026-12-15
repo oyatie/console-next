@@ -183,6 +183,7 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
         &mut review,
         run,
         &[],
+        &[],
     )
     .await
     .unwrap();
@@ -214,6 +215,7 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
             value: "9-20".into(),
             long_span_confirmed: false,
             base_entry_id: Some(entry),
+            hours: None,
         }],
         source: EntrySource::Manual,
         evidence: Evidence {

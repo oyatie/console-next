@@ -22,9 +22,20 @@ use console_attendance_application::records::{
 use console_attendance_application::records_read::{
     DayBoard, MonthGrid, PersonMonth, SavePreview, SaveReceipt,
 };
-use console_platform_authz::Principal;
+use console_platform_authz::{Feature, Principal};
 use serde_json::json;
 use uuid::Uuid;
+
+/// Whom the caller may decide overtime for: a save approves typed overtime only for them.
+macro_rules! may_approve {
+    ($p:expr) => {
+        access::load!(
+            $p.org_id,
+            *$p.user_id.as_uuid(),
+            Feature::AttendanceOvertimeDecide
+        )
+    };
+}
 
 use crate::schedule::{Body, WRITE, caller};
 use crate::{AttendanceQuery, AttendanceRestState, RestError, idempotency, parse_date, principal};
@@ -220,7 +231,12 @@ async fn preview(
     let c = caller(&p, WRITE)?;
     let preview = s
         .store
-        .preview_entries(&c, b)
+        .preview_entries_approving(
+            &c,
+            b,
+            // The preview says what the save would approve, by the save's own rule.
+            may_approve!(p),
+        )
         .await
         .map_err(RestError::schedule)?;
     for code in preview
@@ -240,10 +256,20 @@ async fn save(
     h: HeaderMap,
     Body(b): Body<SaveInput>,
 ) -> Written {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let p = principal(&s, &h).await?;
+    let c = caller(&p, WRITE)?;
     let key = idempotency(&h)?;
     Ok(written(
-        s.store.save_entries(&c, &key, b).await.map_err(refused)?,
+        s.store
+            .save_entries_approving(
+                &c,
+                &key,
+                b,
+                // Typed overtime is approved as typed when the typist may approve for the person.
+                may_approve!(p),
+            )
+            .await
+            .map_err(refused)?,
     ))
 }
 
@@ -268,11 +294,12 @@ async fn correct(
     Path(id): Path<Uuid>,
     Body(b): Body<CorrectInput>,
 ) -> Written {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let p = principal(&s, &h).await?;
+    let c = caller(&p, WRITE)?;
     let key = idempotency(&h)?;
     Ok(written(
         s.store
-            .correct_entry(&c, &key, id, b)
+            .correct_entry_approving(&c, &key, id, b, may_approve!(p))
             .await
             .map_err(refused)?,
     ))
@@ -327,6 +354,7 @@ mod tests {
             status: "REFUSED",
             code: Some("overtime_typed"),
             after: None,
+            approves_minutes: 0,
         };
         let (status, v) =
             body(refused(ScheduleStoreError::CellsRefused(vec![cell])).into_response()).await;

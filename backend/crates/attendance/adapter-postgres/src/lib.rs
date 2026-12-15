@@ -35,10 +35,11 @@ mod schedule;
 use keys::{event, fingerprint, idempotency_lock};
 mod records;
 mod resolve_exception;
+mod store;
 pub use records::{BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, RECORDS_PAGE_LIMIT};
 pub use records::{
-    payroll_overtime_holds, payroll_overtime_holds_for_employees, verify_overtime_component,
-    verify_overtime_source,
+    PayrollHolds, payroll_holds_for_employees, payroll_overtime_holds,
+    payroll_overtime_holds_for_employees, verify_overtime_component, verify_overtime_source,
 };
 pub use schedule::{DayKind, EmployeeScheduleSpan, ScheduleDaySummary, ScheduleStoreError};
 
@@ -82,12 +83,10 @@ use error::eligibility_guard_conflict;
 #[derive(Debug, Clone)]
 pub struct PgAttendanceStore {
     pool: PgPool,
+    /// Hours without clock times are written (`attendance-declared-hours` release toggle).
+    declared_hours: bool,
 }
 impl PgAttendanceStore {
-    #[must_use]
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
-    }
     #[must_use]
     pub fn pool(&self) -> &PgPool {
         &self.pool

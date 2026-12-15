@@ -5,10 +5,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use console_attendance_application::punch_import::{
-    GroupedPunch, ParsedPunchRow, PunchImportLongSpan, PunchImportRowError, build_cell_value,
+    GroupedPunch, ParsedPunchRow, PunchImportDeclaredKept, PunchImportLongSpan,
+    PunchImportRowError, build_cell_value,
 };
 use console_attendance_application::records::CellInput;
 use console_attendance_application::records_read::EntryRead;
+use console_attendance_domain::records::EntryKind;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
@@ -138,6 +140,7 @@ fn resolve_row(
     }
 }
 
+/// The cells the punches make and the row errors.
 pub(super) fn build_cells(
     rows: &[ParsedPunchRow],
     by_number: &HashMap<String, Option<Uuid>>,
@@ -184,6 +187,7 @@ pub(super) fn build_cells(
                     value,
                     base_entry_id: current.get(&(employee_id, work_date)).map(|e| e.id),
                     long_span_confirmed: confirmed_long_spans.contains(&(employee_id, work_date)),
+                    hours: None,
                 },
                 employee_number: group.employee_number,
                 source_rows,
@@ -193,6 +197,41 @@ pub(super) fn build_cells(
         }
     }
     (built, errors)
+}
+
+/// Takes out of the import the days that hold typed hours, whatever the punches would have
+/// made of them: a punch never replaces hours someone typed. Runs after `judge`, so a day
+/// outside the caller's scope has already been refused as any other row is and is never
+/// listed here.
+pub(super) fn keep_declared(
+    judged: &mut Vec<Judged>,
+    built: &[BuiltCell],
+    current: &HashMap<(Uuid, Date), EntryRead>,
+) -> Vec<PunchImportDeclaredKept> {
+    let mut kept = Vec::new();
+    judged.retain(|j| {
+        let key = (j.cell.employee_id, j.cell.work_date);
+        let typed = current
+            .get(&key)
+            .is_some_and(|e| e.kind == EntryKind::Declared);
+        if !typed {
+            return true;
+        }
+        if let Some(b) = built
+            .iter()
+            .find(|b| (b.cell.employee_id, b.cell.work_date) == key)
+        {
+            kept.push(PunchImportDeclaredKept {
+                employee_id: key.0,
+                employee_number: b.employee_number.clone(),
+                work_date: key.1,
+                value: b.cell.value.clone(),
+                source_rows: b.source_rows.clone(),
+            });
+        }
+        false
+    });
+    kept
 }
 
 pub(super) fn collect_judged_outcomes(
@@ -317,13 +356,15 @@ mod tests {
                     outcome: if is_long {
                         Outcome::Refused("span_too_long")
                     } else {
-                        Outcome::Write(
-                            EntryKind::Times,
-                            vec![Window {
+                        Outcome::Write(crate::records::cells::Write {
+                            kind: EntryKind::Times,
+                            segments: vec![Window {
                                 start: 540,
                                 end: 1080,
                             }],
-                        )
+                            declared: None,
+                            break_minutes: None,
+                        })
                     },
                     preview: CellPreview {
                         employee_id: b.cell.employee_id,
@@ -332,9 +373,11 @@ mod tests {
                         status: if is_long { "REFUSED" } else { "OK" },
                         code: is_long.then_some("span_too_long"),
                         after: None,
+                        approves_minutes: 0,
                     },
                     before: MarkCounts::default(),
                     after: MarkCounts::default(),
+                    adjusted: Vec::new(),
                 }
             })
             .collect();

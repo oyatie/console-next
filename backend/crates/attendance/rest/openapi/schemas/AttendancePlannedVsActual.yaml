@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
+description: overtime_minutes, night_minutes and holiday_minutes are the sums of the buckets carrying each flag, so a
+  minute that is both overtime and night counts in both.
 required: [scheduled_minutes, actual_worked_minutes, overtime_minutes, night_minutes, holiday_minutes, variance_minutes, source_provenance]
 properties:
   scheduled_minutes: { type: integer }
@@ -9,3 +11,4 @@ properties:
   holiday_minutes: { type: integer }
   variance_minutes: { type: integer }
   source_provenance: { type: string }
+  buckets: { $ref: '#/components/schemas/AttendanceMinuteBuckets' }

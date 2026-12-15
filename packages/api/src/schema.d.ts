@@ -2366,6 +2366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval */
+        post: operations["decideAttendanceDeclaredOvertime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/people/{employee_id}/month": {
         parameters: {
             query?: never;
@@ -18300,6 +18317,8 @@ export interface components {
             long_span_confirmed?: boolean;
             /** @description the entry the typist saw (If-Match); null = the day was empty */
             base_entry_id?: components["schemas"]["Uuid"];
+            /** @description Hours without clock times, in place of value (send value empty); taken only while hours entry is released. */
+            hours?: components["schemas"]["AttendanceDeclaredHours"];
         };
         AttendanceCellPreview: {
             employee_id: components["schemas"]["Uuid"];
@@ -18311,6 +18330,8 @@ export interface components {
             /** @description Effective employer confirmation threshold in minutes */
             long_span_minutes?: number;
             after?: components["schemas"]["AttendanceDay"];
+            /** @description Overtime typed as hours that this save would approve in the caller's name, as the save decides it: the caller is an employee other than the person and may decide overtime for them. Absent when none. */
+            approves_minutes?: number;
         };
         AttendanceCloseAmendment: {
             id: components["schemas"]["Uuid"];
@@ -18399,6 +18420,8 @@ export interface components {
             long_span_confirmed?: boolean;
             reason: string;
             evidence: components["schemas"]["AttendanceEvidence"];
+            /** @description Hours without clock times, in place of value (send value empty); taken only while hours entry is released. */
+            hours?: components["schemas"]["AttendanceDeclaredHours"];
         };
         AttendanceCrew: {
             id: components["schemas"]["Uuid"];
@@ -18468,11 +18491,42 @@ export interface components {
             kind: "WORK" | "WEEKLY_HOLIDAY" | "REST_DAY";
             shift?: components["schemas"]["AttendanceShift"];
         };
+        /** @description Hours recorded without clock times (entry kind DECLARED), in whole minutes as entered. Worked minutes sit in buckets by the flags they carry, overtime, night and holiday, so a minute counts once whatever its flags; a bucket at zero may be left out. break, late, early and away are not worked time. They are the break taken and the minutes late, left early and stepped out. Every read classifies the buckets against the day's work schedule (AttendanceMinuteBuckets). */
+        AttendanceDeclaredHours: {
+            plain?: number;
+            night?: number;
+            overtime?: number;
+            overtime_night?: number;
+            holiday?: number;
+            holiday_night?: number;
+            holiday_overtime?: number;
+            holiday_overtime_night?: number;
+            break?: number;
+            late?: number;
+            early?: number;
+            away?: number;
+        };
+        /** @description After-work approval of the overtime still open on a declared entry (hours without clock times), in the minutes the server counts, or the cancellation of one such approval named in cancels_id. */
+        AttendanceDeclaredOvertimeDecisionInput: {
+            /** Format: date */
+            work_date: string;
+            /**
+             * Format: uuid
+             * @description The declared entry the approval is for; it must be the day's current entry.
+             */
+            entry_id: string;
+            reason: string;
+            /** Format: uuid */
+            cancels_id?: string | null;
+        };
         AttendanceEntry: {
             id: components["schemas"]["Uuid"];
             batch_id: components["schemas"]["Uuid"];
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
+            declared?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day's reads leave this out. */
+            break_minutes?: number;
             /** @enum {string} */
             source: "MANUAL" | "BULK" | "PASTE" | "SCHEDULE" | "IMPORT" | "CORRECTION" | "VOID";
             /** @description Known evidence kinds; a client must tolerate kinds it does not know. */
@@ -18495,8 +18549,8 @@ export interface components {
                 };
             };
         };
-        /** @enum {string} */
-        AttendanceEntryKind: "TIMES" | "CLOCK_IN_ONLY" | "ABSENT" | "OUTSIDE_WORK" | "BUSINESS_TRIP" | "VOID";
+        /** @description Known entry kinds; a client must tolerate kinds it does not know. */
+        AttendanceEntryKind: string;
         AttendanceEvidence: {
             /** @enum {string} */
             kind: "PAPER_SHEET" | "SUPERVISOR_CONFIRM" | "DEVICE_FILE" | "EMPLOYEE_STATEMENT" | "WORK_OUTPUT" | "OTHER";
@@ -18560,6 +18614,9 @@ export interface components {
             entry_id?: components["schemas"]["Uuid"];
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
+            declared?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day's reads leave this out. */
+            break_minutes?: number;
             source?: string;
             recognised: number;
             unrecognised: number;
@@ -18788,6 +18845,17 @@ export interface components {
             decision: number;
             info: number;
         };
+        /** @description The day's worked minutes by the flags each minute carries, as classified. Overtime is work past the contractual minutes of a planned work day, or past the daily limit (8 hours) with no schedule or on a holiday; holiday is work on a weekly, public or contractual holiday (not on a rest day); night is work between 22:00 and 06:00. Clock times are classified minute by minute; hours entered without clock times take the flags as entered, the holiday flag from the schedule, and the minutes past the limit move into overtime, night minutes first. */
+        AttendanceMinuteBuckets: {
+            plain: number;
+            night: number;
+            overtime: number;
+            overtime_night: number;
+            holiday: number;
+            holiday_night: number;
+            holiday_overtime: number;
+            holiday_overtime_night: number;
+        };
         AttendanceMonthClose: {
             id: components["schemas"]["Uuid"];
             month: string;
@@ -18942,6 +19010,19 @@ export interface components {
                 prior_rejection_id: string | null;
                 prior_rejection_reason: string | null;
             }[];
+            /** @description Approvals in minutes of overtime typed as hours, and their cancellations, most recent first. An approval's id is what a cancellation names in cancels_id. */
+            minutes_approvals: {
+                id: components["schemas"]["Uuid"];
+                entry_id: components["schemas"]["Uuid"];
+                minutes: number;
+                approver_employee_id: components["schemas"]["Uuid"];
+                reason: string;
+                /** Format: date-time */
+                recorded_at: string;
+                /** Format: uuid */
+                cancels_id: string | null;
+                cancelled: boolean;
+            }[];
         };
         AttendancePattern: {
             id: components["schemas"]["Uuid"];
@@ -19006,6 +19087,7 @@ export interface components {
             holiday_name?: string;
             holiday_work: boolean;
         };
+        /** @description overtime_minutes, night_minutes and holiday_minutes are the sums of the buckets carrying each flag, so a minute that is both overtime and night counts in both. */
         AttendancePlannedVsActual: {
             scheduled_minutes: number;
             actual_worked_minutes: number;
@@ -19014,6 +19096,7 @@ export interface components {
             holiday_minutes: number;
             variance_minutes: number;
             source_provenance: string;
+            buckets?: components["schemas"]["AttendanceMinuteBuckets"];
         };
         AttendancePreviewInput: {
             cells: components["schemas"]["AttendanceCellInput"][];
@@ -19050,6 +19133,15 @@ export interface components {
                 threshold_minutes: number;
                 source_rows: number[];
                 confirmed: boolean;
+            }[];
+            /** @description Days recorded as hours without clock times that the import leaves as they are; punches never replace typed hours. Absent when there are none. */
+            declared_kept?: {
+                employee_id: components["schemas"]["Uuid"];
+                employee_number?: string | null;
+                /** Format: date */
+                work_date: string;
+                value: string;
+                source_rows: number[];
             }[];
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
@@ -19118,6 +19210,15 @@ export interface components {
             code: string;
             day: components["schemas"]["AttendanceDaySpec"];
         };
+        /** @description What the server changed or read differently in a saved day, one entry per kind. SPLIT is the minutes past the day's limit counted as overtime; BREAK_ADDED is the break taken from the legal minimum because clock times on a day with no work schedule came with none; REST_DAY_NOT_HOLIDAY is the minutes typed as holiday work on a rest day, kept as typed and counted as work, as a rest day is not a holiday (a contractual holiday is set in the work schedule). */
+        AttendanceSaveAdjustment: {
+            employee_id: components["schemas"]["Uuid"];
+            /** Format: date */
+            work_date: string;
+            /** @description Known kinds; a client must tolerate kinds it does not know. */
+            kind: string;
+            minutes: number;
+        };
         AttendanceSaveInput: {
             cells: components["schemas"]["AttendanceCellInput"][];
             /** @enum {string} */
@@ -19139,6 +19240,8 @@ export interface components {
             unchanged: number;
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
+            /** @description The saved days the server changed */
+            adjusted?: components["schemas"]["AttendanceSaveAdjustment"][];
         };
         AttendanceScheduleAssignInput: {
             targets: components["schemas"]["AttendanceScheduleTarget"][];
@@ -29245,6 +29348,17 @@ export interface components {
                     /** Format: uuid */
                     prior_rejection_id?: string | null;
                     prior_rejection_reason?: string | null;
+                    settlement_state: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
+                /** @description Overtime typed as hours that was still open at the attendance cutoff. It has no window, because none was typed; an approval of its minutes covers it. */
+                declared_holds?: ({
+                    /** Format: date */
+                    work_date: string;
+                    minutes: number;
+                    /** Format: uuid */
+                    entry_id: string;
                     settlement_state: string;
                 } & {
                     [key: string]: unknown;
@@ -40297,6 +40411,56 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    decideAttendanceDeclaredOvertime: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                employee_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceDeclaredOvertimeDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of the same intent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uuid"];
+                };
+            };
+            /** @description Permanent decision identifier */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uuid"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The entry is no longer the day's */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
         };
     };
     readAttendancePersonMonth: {

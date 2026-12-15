@@ -115,6 +115,7 @@ async fn correction_uses_the_same_confirmation_guard_and_preserves_history(owner
         long_span_confirmed: confirmed,
         reason: "Source checked".into(),
         evidence: paper(),
+        hours: None,
     };
     let result = w
         .store

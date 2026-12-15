@@ -10,7 +10,7 @@ const { drafts: fixtureDrafts } = JSON.parse(readFileSync(new URL("../../../../.
 test.each(fixtureDrafts.plan_kinds.flatMap((planKind) => fixtureDrafts.cases.flatMap((c) => c.raw.map((value) => ({
   planKind, value, expected: c.by_plan?.[planKind] ?? c.expect,
 })))))("$planKind + $value agrees with the server: $expected", ({ planKind, value, expected }) => {
-  const state = draftState({ value, base: null }, planKind);
+  const state = draftState({ value, base: null }, planKind, true);
   expect(state.ok ? "ok" : state.code).toBe(expected);
 });
 

@@ -6,7 +6,7 @@ import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/k
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
 import { ApiError } from "./api";
-import { boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, refusalText, subjectsLabel } from "./present";
+import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, entryText, refusalText, subjectsLabel, toneCounts } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
@@ -16,6 +16,7 @@ test("every parser and cell refusal has its own copy in both locales", async () 
     activity_not_stored: true,
     schedule_change_needed: true, already_day_off: true, no_shift_to_copy: true,
     clock_out_only_not_stored: true, leave_not_stored: true,
+    clock_without_end: true, hours_over_day: true, night_exceeds_hours: true, declared_contradicts_plan: true,
   } satisfies Record<DraftCode, true>;
   const codes = new Set(Object.keys(parseCodes));
   for (const file of ["grammar.rs", "mod.rs"]) {
@@ -132,4 +133,44 @@ test("the day board sets people on a leave of absence apart from its head count 
   } finally {
     i18n.set(previous);
   }
+});
+
+test("a day recorded as hours names its hours, words and missing clock times, and a missing schedule only informs", async () => {
+  await loadCatalog("ko");
+  const declared = (hours: string) => t("attendanceRecords.entry.declared", { hours });
+  expect(entryText("DECLARED", [], { plain: 480, overtime: 60, overtime_night: 60 }))
+    .toBe(declared(`8h+2 ${t("attendanceRecords.entry.declaredNight", { hours: "1h" })}`));
+  expect(entryText("DECLARED", [], { holiday: 300 }))
+    .toBe(declared(`5h ${t("attendanceRecords.entry.declaredHoliday")}`));
+  expect(entryText("SOMETHING_NEW", [])).toBe("SOMETHING_NEW");
+  expect(toneCounts(["NO_SCHEDULE", "UNAPPROVED_EXCESS"], true)).toEqual({ blocking: 0, decision: 1, info: 1 });
+  expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
+});
+
+test("a save receipt names the person and day the server split, gave a break or read holiday work on a rest day as work", async () => {
+  await loadCatalog("ko");
+  const KIM = "00000000-0000-4000-8000-000000000001";
+  const LEE = "00000000-0000-4000-8000-000000000002";
+  const nameOf = (id: string) => ({ [KIM]: "Kim" })[id];
+  const on = (name: string | undefined, d: string) => (name ? t("attendance.hours.adjusted.whose", { name, date: dateText(d) }) : dateText(d));
+  expect(adjustedText(undefined, nameOf)).toEqual([]);
+  const day = (employee_id: string, work_date: string, kind: string, minutes: number) => ({ employee_id, work_date, kind, minutes });
+  expect(
+    adjustedText([day(KIM, "2026-10-06", "SPLIT", 120), day(KIM, "2026-10-06", "BREAK_ADDED", 60), day(LEE, "2026-10-10", "REST_DAY_NOT_HOLIDAY", 600), day(KIM, "2026-10-07", "LATER_KIND", 30)], nameOf),
+  ).toEqual([
+    t("attendance.hours.adjusted.split", { date: on("Kim", "2026-10-06"), minutes: "2:00" }),
+    t("attendance.hours.adjusted.break", { date: on("Kim", "2026-10-06"), minutes: "1:00" }),
+    // A person the screen cannot name is left unnamed, never shown as an id.
+    t("attendance.hours.adjusted.restDay", { date: on(undefined, "2026-10-10"), minutes: "10:00" }),
+  ]);
+  expect(on("Kim", "2026-10-06")).toContain("Kim");
+  expect(t("attendance.hours.adjusted.restDay", { date: "10/10", minutes: "10:00" })).not.toBe("attendance.hours.adjusted.restDay");
+  // A large save names five changes and counts the rest.
+  const many = ["01", "02", "03", "04", "05", "06", "07"].map((d) => day(KIM, `2026-10-${d}`, "SPLIT", 60));
+  const note = adjustedText(many, nameOf);
+  expect(note).toHaveLength(6);
+  expect(note[4]).toBe(t("attendance.hours.adjusted.split", { date: on("Kim", "2026-10-05"), minutes: "1:00" }));
+  expect(note[5]).toBe(t("attendance.hours.adjusted.more", { n: 2 }));
+  expect(note[5]).toContain("2");
+  expect(adjustedText(many.slice(0, 5), nameOf)).toHaveLength(5);
 });

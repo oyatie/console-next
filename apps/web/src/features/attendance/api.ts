@@ -55,6 +55,8 @@ export const overtimeDecisionsQuery = (employee_id: string, work_date: string) =
   get("/api/v1/attendance/people/{employee_id}/overtime-decisions", { params: { path: { employee_id }, query: { work_date } } });
 export const recordOvertimeDecision = (employee_id: string, body: OvertimeDecisionInput, key: string) =>
   unwrap(api.POST("/api/v1/attendance/people/{employee_id}/overtime-decisions", { params: { path: { employee_id }, ...idem(key) }, body }));
+export const recordDeclaredOvertimeDecision = (employee_id: string, body: S["AttendanceDeclaredOvertimeDecisionInput"], key: string) =>
+  unwrap(api.POST("/api/v1/attendance/people/{employee_id}/declared-overtime-decisions", { params: { path: { employee_id }, ...idem(key) }, body }));
 export type Week52Row = S["AttendanceWeek52Row"];
 
 // Previews write nothing: they answer what a command would do, and the server re-checks it at commit.
@@ -85,6 +87,7 @@ export type BoardRow = S["AttendanceBoardRow"];
 export type DayBoard = S["AttendanceDayBoard"];
 export type IssueGroup = NonNullable<DayBoard["issue_groups"]>[number];
 export type Entry = S["AttendanceEntry"];
+export type DeclaredHours = S["AttendanceDeclaredHours"];
 export type Mark = S["AttendanceMark"];
 export type GridRow = S["AttendanceGridRow"];
 export type CellInput = S["AttendanceCellInput"];

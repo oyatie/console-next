@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
-required: [decisions, sources]
+required: [decisions, sources, minutes_approvals]
 properties:
   decisions: { type: array, items: { $ref: '#/components/schemas/AttendanceOvertimeDecision' } }
   sources:
@@ -23,3 +23,18 @@ properties:
         evidence_id: { type: [string, "null"], format: uuid }
         prior_rejection_id: { type: [string, "null"], format: uuid }
         prior_rejection_reason: { type: [string, "null"] }
+  minutes_approvals:
+    type: array
+    description: Approvals in minutes of overtime typed as hours, and their cancellations, most recent first. An approval's id is what a cancellation names in cancels_id.
+    items:
+      type: object
+      required: [id, entry_id, minutes, approver_employee_id, reason, recorded_at, cancels_id, cancelled]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        entry_id: { $ref: '#/components/schemas/Uuid' }
+        minutes: { type: integer, minimum: 1, maximum: 1440 }
+        approver_employee_id: { $ref: '#/components/schemas/Uuid' }
+        reason: { type: string }
+        recorded_at: { type: string, format: date-time }
+        cancels_id: { type: [string, "null"], format: uuid }
+        cancelled: { type: boolean }

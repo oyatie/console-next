@@ -204,7 +204,7 @@ export function DaySavePaneBody({
   kindOf: KindFn;
   month: string;
   onClose: () => void;
-  onSaved: (r: { saved: number; opens: { blocking: number; decision: number } }, keys: string[]) => void;
+  onSaved: (r: { saved: number; opens: { blocking: number; decision: number }; adjusted?: { employee_id: string; work_date: string; kind: string; minutes: number }[] }, keys: string[]) => void;
 }) {
   return (
     <SaveDock

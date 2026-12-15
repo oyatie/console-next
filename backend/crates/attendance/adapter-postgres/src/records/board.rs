@@ -70,6 +70,13 @@ pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
     path.join(" › ")
 }
 
+/// The day's live entry is hours without clock times.
+fn declared(day: &DayRead) -> bool {
+    day.entry
+        .as_ref()
+        .is_some_and(|e| e.kind == EntryKind::Declared)
+}
+
 /// Where `classify` put a person-day, for the group lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Counted {
@@ -211,7 +218,7 @@ impl PgAttendanceStore {
                             today,
                             settings.for_entity(p.legal_entity_id)?,
                         );
-                        count(&mut marks, &e.marks);
+                        count(&mut marks, &e.marks, e.declared);
                         for mark in &e.marks {
                             issues
                                 .entry(*mark)
@@ -258,7 +265,7 @@ impl PgAttendanceStore {
                         }
                         g.people += 1;
                         g.no_schedule += i64::from(row.day.plan.kind == DayKind::NoSchedule);
-                        count(&mut g.marks, &row.day.marks);
+                        count(&mut g.marks, &row.day.marks, declared(&row.day));
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
                         if counted == Counted::DayOff {
                             g.rest += 1;
@@ -283,7 +290,11 @@ impl PgAttendanceStore {
                         g.rows.sort_by_key(|r| {
                             (
                                 r.day.marks.is_empty(),
-                                r.day.marks.iter().map(|m| m.tone()).min(),
+                                r.day
+                                    .marks
+                                    .iter()
+                                    .map(|m| m.tone_on(declared(&r.day)))
+                                    .min(),
                                 r.employee_number.clone(),
                             )
                         });
@@ -340,6 +351,8 @@ mod tests {
                 batch_id: Uuid::nil(),
                 kind,
                 segments: Vec::new(),
+                declared: None,
+                break_minutes: None,
                 source: "MANUAL".into(),
                 evidence_kind: "PAPER_SHEET".into(),
                 reason: None,

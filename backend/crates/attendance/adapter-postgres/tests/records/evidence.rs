@@ -35,6 +35,7 @@ async fn work_output_is_kept_on_save_correction_void_and_history(owner: PgPool) 
                 long_span_confirmed: false,
                 reason: "작업 기록과 대조".into(),
                 evidence: work_output(),
+                hours: None,
             },
         )
         .await

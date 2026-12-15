@@ -20,6 +20,8 @@ COPY third-party/public-suffix-list ./third-party/public-suffix-list
 COPY scripts/font-subsets.mjs ./scripts/font-subsets.mjs
 COPY deploy/ci/api-probe.mjs ./deploy/ci/api-probe.mjs
 COPY backend/openapi/openapi.yaml ./backend/openapi/openapi.yaml
+# The attendance draft grammar imports the word list the server embeds.
+COPY backend/crates/attendance/domain/data/entry-words.json ./backend/crates/attendance/domain/data/entry-words.json
 RUN --network=none npm run build -w @console/web -w @console/ops
 ARG SOURCE_REVISION
 RUN --network=none node deploy/ci/api-probe.mjs backend/openapi/openapi.yaml "${SOURCE_REVISION}" > /src/api-probe.json

@@ -76,6 +76,7 @@ fn empty_receipt(
         error_count: errors.len(),
         errors,
         long_spans,
+        declared_kept: Vec::new(),
         closes: MarkCounts::default(),
         opens: MarkCounts::default(),
     }
@@ -141,8 +142,9 @@ impl PgAttendanceStore {
                         let mut judged = if built.is_empty() {
                             Vec::new()
                         } else {
-                            judge(tx, &caller, cell_inputs, Judging::Preview).await?
+                            judge(tx, &caller, cell_inputs, Judging::Preview, false).await?
                         };
+                        let declared_kept = resolve::keep_declared(&mut judged, &built, &current);
                         let (judged_errors, long_spans) =
                             resolve::collect_judged_outcomes(&mut judged, &built);
                         parse_errors.extend(judged_errors);
@@ -163,6 +165,7 @@ impl PgAttendanceStore {
                                 error_count: parse_errors.len(),
                                 errors: parse_errors,
                                 long_spans,
+                                declared_kept,
                                 closes,
                                 opens,
                             },
@@ -226,16 +229,13 @@ impl PgAttendanceStore {
                         &confirmed_set,
                     );
                     if !errors.is_empty() || built.is_empty() {
-                        return Ok((
-                            (
-                                empty_receipt(false, filename, parsed_rows, errors, Vec::new()),
-                                false,
-                            ),
-                            Vec::new(),
-                        ));
+                        let receipt =
+                            empty_receipt(false, filename, parsed_rows, errors, Vec::new());
+                        return Ok(((receipt, false), Vec::new()));
                     }
                     let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
-                    let mut judged = judge(tx, &caller, cell_inputs, Judging::Save).await?;
+                    let mut judged = judge(tx, &caller, cell_inputs, Judging::Save, false).await?;
+                    let declared_kept = resolve::keep_declared(&mut judged, &built, &current);
                     let (judged_errors, long_spans) =
                         resolve::collect_judged_outcomes(&mut judged, &built);
                     errors.extend(judged_errors);
@@ -253,6 +253,7 @@ impl PgAttendanceStore {
                     if imported_cells == 0 {
                         let mut receipt =
                             empty_receipt(false, filename, parsed_rows, Vec::new(), long_spans);
+                        receipt.declared_kept = declared_kept;
                         receipt.unchanged_cells = unchanged_cells;
                         receipt.closes = closes;
                         receipt.opens = opens;
@@ -282,6 +283,7 @@ impl PgAttendanceStore {
                                 error_count: 0,
                                 errors: Vec::new(),
                                 long_spans,
+                                declared_kept,
                                 closes,
                                 opens,
                             },

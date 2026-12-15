@@ -60,6 +60,7 @@ export const enPayrollRun = {
   "payrollRun.exceptions.entry": "Time entry {id}",
   "payrollRun.exceptions.rejection": "Application decision {id}",
   "payrollRun.exceptions.interval": "{start}–{end} pending settlement",
+  "payrollRun.exceptions.typed": "{hours} of typed overtime pending approval",
   "payrollRun.exceptions.confirm": "Confirm",
   "payrollRun.exceptions.hold": "Hold to next run",
   "payrollRun.exceptions.holdReason": "Hold reason",

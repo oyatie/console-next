@@ -78,6 +78,9 @@
     "/api/v1/attendance/patterns/{pattern_id}/retire": [
       "post"
     ],
+    "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions": [
+      "post"
+    ],
     "/api/v1/attendance/people/{employee_id}/month": [
       "get"
     ],
@@ -143,6 +146,8 @@
     "AttendanceDayBoard",
     "AttendanceDayKind",
     "AttendanceDaySpec",
+    "AttendanceDeclaredHours",
+    "AttendanceDeclaredOvertimeDecisionInput",
     "AttendanceEntry",
     "AttendanceEntryConflictBody",
     "AttendanceEntryKind",
@@ -166,6 +171,7 @@
     "AttendanceLedger",
     "AttendanceMark",
     "AttendanceMarkCounts",
+    "AttendanceMinuteBuckets",
     "AttendanceMonthClose",
     "AttendanceMonthCloseItem",
     "AttendanceMonthGrid",
@@ -190,6 +196,7 @@
     "AttendanceRecognition",
     "AttendanceRefusal",
     "AttendanceRotationSlot",
+    "AttendanceSaveAdjustment",
     "AttendanceSaveInput",
     "AttendanceSavePreview",
     "AttendanceSaveReceipt",

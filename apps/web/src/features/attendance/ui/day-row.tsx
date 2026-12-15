@@ -4,13 +4,12 @@ import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import type { BoardRow } from "../api";
-import { ATTENDANCE_MARK, labeled } from "../../../lib/labels";
-import { GLYPH } from "../domain/day";
+import { GLYPH, markTone } from "../domain/day";
 import { draftState, type Draft } from "../domain/grid";
 import { clock } from "../domain/minutes";
 import { monthOf } from "../domain/month";
 import { closed } from "../domain/month-state";
-import { problemText, refusalText } from "../present";
+import { problemText, refusalText, useDeclaredHours } from "../present";
 import { DayBar } from "./day-bar";
 import s from "./records.module.css";
 
@@ -20,11 +19,12 @@ import s from "./records.module.css";
  * evidence once for every row. The own row and a closed month's row are read-only.
  */
 export function DayRow({ row, draft, grammarHintId, onDraft, onOpen, onAssign }: { row: BoardRow; draft?: Draft; grammarHintId: string; onDraft: (value: string | null) => void; onOpen: () => void; onAssign: () => void }) {
+  const declaredHours = useDeclaredHours();
   const mark = row.day.marks[0];
-  const tone = mark ? labeled(ATTENDANCE_MARK, mark).tone : undefined;
+  const tone = mark ? markTone(mark, row.day.entry?.kind === "DECLARED") : undefined;
   const start = row.day.entry?.kind === "CLOCK_IN_ONLY" ? row.day.entry.segments[0]?.start : undefined;
   const typed = draft ? (start !== undefined ? draft.value.slice(draft.value.indexOf("-") + 1) : draft.value) : "";
-  const state = draft ? draftState(draft, row.day.plan.kind) : null;
+  const state = draft ? draftState(draft, row.day.plan.kind, declaredHours) : null;
   const inline = !row.own && !closed(row.month_state) && (mark === "MISSING_OUT" || mark === "NO_RECORD");
   const action = row.day.plan.kind === "NO_SCHEDULE" ? (
     <Button size="sm" onClick={onAssign}>{t("attendanceRecords.unscheduled.assign")}</Button>

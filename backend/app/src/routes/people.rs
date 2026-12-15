@@ -80,7 +80,14 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
 pub(super) fn mount_attendance(router: Router, deps: &TenantDeps<'_>) -> Router {
     router.merge(console_attendance_rest::router(
         console_attendance_rest::AttendanceRestState::new(
-            console_attendance_adapter_postgres::PgAttendanceStore::new(deps.pool.clone()),
+            console_attendance_adapter_postgres::PgAttendanceStore::new(deps.pool.clone())
+                .with_declared_hours(
+                    deps.state
+                        .config
+                        .release_toggles
+                        .iter()
+                        .any(|name| name == "attendance-declared-hours"),
+                ),
             deps.state.jwt_verifier.clone(),
         ),
     ))

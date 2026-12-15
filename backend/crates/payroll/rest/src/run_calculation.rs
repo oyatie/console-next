@@ -147,7 +147,7 @@ fn refresh_holds<'a, 'c>(
             return Ok(false);
         }
         let period = lifecycle::overtime_holds::attendance_period(tx, run).await?;
-        let holds = console_attendance_adapter_postgres::payroll_overtime_holds_for_employees(
+        let (holds, declared) = console_attendance_adapter_postgres::payroll_holds_for_employees(
             tx,
             period.org,
             &period.employees,
@@ -157,7 +157,7 @@ fn refresh_holds<'a, 'c>(
         )
         .await
         .map_err(attendance_error)?;
-        lifecycle::overtime_holds::sync_in_tx(tx, run, &holds).await
+        lifecycle::overtime_holds::sync_in_tx(tx, run, &holds, &declared).await
     })
 }
 fn attendance_error(

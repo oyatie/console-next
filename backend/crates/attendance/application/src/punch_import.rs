@@ -59,6 +59,20 @@ pub struct PunchImportLongSpan {
     pub confirmed: bool,
 }
 
+/// A day recorded as hours without clock times that the import leaves as it is: punches
+/// never replace hours someone typed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PunchImportDeclaredKept {
+    pub employee_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    /// The punches as the cell would have read them.
+    pub value: String,
+    pub source_rows: Vec<usize>,
+}
+
 /// Row-level parse or resolution error reported cleanly without partial writes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PunchImportRowError {
@@ -85,6 +99,8 @@ pub struct PunchBatchImportReceipt {
     pub error_count: usize,
     pub errors: Vec<PunchImportRowError>,
     pub long_spans: Vec<PunchImportLongSpan>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub declared_kept: Vec<PunchImportDeclaredKept>,
     pub closes: MarkCounts,
     pub opens: MarkCounts,
 }

@@ -2,6 +2,7 @@
 
 pub mod thresholds;
 
+use console_attendance_domain::records::Declared;
 use serde::{Deserialize, Serialize};
 use time::Date;
 use uuid::Uuid;
@@ -25,6 +26,9 @@ pub struct CellInput {
     pub long_span_confirmed: bool,
     #[serde(default)]
     pub base_entry_id: Option<Uuid>,
+    /// Hours entered by field, in place of `value`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<Declared>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -105,6 +109,9 @@ pub struct CorrectInput {
     pub long_span_confirmed: bool,
     pub reason: String,
     pub evidence: Evidence,
+    /// Hours entered by field, in place of `value`.
+    #[serde(default)]
+    pub hours: Option<Declared>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -2,21 +2,24 @@
 import { t } from "@console/i18n";
 import { GridCellBadge } from "../../../ui/person-day-grid/person-day-grid";
 import type { GridRow } from "../api";
-import { GLYPH, hours } from "../domain/day";
+import { GLYPH, declaredText, hours } from "../domain/day";
+import { totals } from "../domain/buckets";
 
 /** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
 export function consoleCellContent(cell: GridRow["cells"][number]) {
   const marks = cell.marks ?? [];
+  // Hours without clock times show as typed ("8h", "8h+2"); a missing schedule does not block them.
+  const declared = cell.entry_kind === "DECLARED" ? cell.declared : undefined;
   if (marks.length > 0) {
-    if (marks.includes("NO_RECORD") || marks.includes("MISSING_OUT") || marks.includes("NO_SCHEDULE")) {
+    if (marks.includes("NO_RECORD") || marks.includes("MISSING_OUT") || (marks.includes("NO_SCHEDULE") && !declared)) {
       return <GridCellBadge tone="blocking">{GLYPH.danger}</GridCellBadge>;
     }
     if (marks.includes("UNAPPROVED_EXCESS")) {
-      const ot = cell.unrecognised > 0 ? `+${hours(cell.unrecognised)}` : (GLYPH.warn ?? "◆");
+      const ot = declared ? declaredText(declared) : cell.unrecognised > 0 ? `+${hours(cell.unrecognised)}` : (GLYPH.warn ?? "◆");
       return <GridCellBadge tone="unapproved">{ot}</GridCellBadge>;
     }
     if (marks.includes("WORK_ON_REST_DAY")) {
-      return <GridCellBadge tone="unapproved">{t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>;
+      return <GridCellBadge tone="unapproved">{declared ? declaredText(declared) : t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>;
     }
     if (marks.includes("ABSENT")) {
       return <GridCellBadge tone="absent">{t("attendanceRecords.cell.ABSENT")}</GridCellBadge>;
@@ -34,8 +37,12 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
 
   if (cell.plan_kind !== "WORK" && cell.plan_kind !== "NO_SCHEDULE") {
     return cell.recognised > 0
-      ? <GridCellBadge tone="holiday">{t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>
+      ? <GridCellBadge tone="holiday">{declared ? declaredText(declared) : t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>
       : null;
+  }
+  if (declared) {
+    const text = declaredText(declared);
+    return totals(declared).overtime ? <GridCellBadge tone="overtime">{text}</GridCellBadge> : text;
   }
 
   if (!cell.entry_kind && cell.off_work === "ANNUAL_LEAVE") {

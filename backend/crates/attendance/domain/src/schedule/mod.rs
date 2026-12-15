@@ -9,7 +9,7 @@ mod pattern;
 mod resolve;
 
 pub use assign::{AssignRules, LayerReason, check_assign, check_cancel, month_of};
-pub use break_floor::BreakFloorRow;
+pub use break_floor::{BreakFloorRow, break_to_add};
 pub use pattern::{DaySpec, Derived, HolidayRule, PatternSpec, Shift, Slot, Window};
 pub use resolve::{DayKind, DayPlan, HolidayFact, HolidayKind, LayerRef, Level, plan_day, winner};
 

@@ -167,7 +167,10 @@ async fn load_totals(
                 today,
                 settings.for_entity(person.legal_entity_id)?,
             );
-            if day.plan.kind == DayKind::NoSchedule || entry.kind == EntryKind::ClockInOnly {
+            // Declared hours classify themselves; clock times need the schedule.
+            if (day.plan.kind == DayKind::NoSchedule && !day.declared)
+                || entry.kind == EntryKind::ClockInOnly
+            {
                 total = None;
                 break;
             }

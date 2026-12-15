@@ -10,6 +10,8 @@ export function classifyPaths(paths) {
     // The web contract gate reads both committed backend OpenAPI documents.
     if (/^packages\/i18n\/src\/catalogs\/[^/]+\/import\.ts$/.test(file)) affected.backend = affected.web = true;
     else if (file.startsWith("backend/openapi/")) affected.backend = affected.web = true;
+    // Both attendance entry grammars read the one word list.
+    else if (file === "backend/crates/attendance/domain/data/entry-words.json") affected.backend = affected.web = true;
     else if (/^(?:backend\/|Cargo\.[^/]+$|rust-toolchain(?:\.toml)?$|migrations\/|openapi(?:\/|\.))/.test(file)) affected.backend = true;
     else if (/^(?:apps\/|packages\/|e2e\/|package[^/]*\.json$)/.test(file)) affected.web = true;
     // The web source gate reads all reviewed docs. The program register and Cedar specs also feed Rust tests and code.

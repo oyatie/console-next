@@ -1,16 +1,19 @@
 //! Monthly work roster (A3-grid) and one person's month (A7-card).
 
+use std::collections::HashMap;
+
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
     GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
 };
+use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration, Month};
 use uuid::Uuid;
 
-use super::day::{add, day_read, evaluate_day, grid_cell};
+use super::day::{add, as_shown, day_read, evaluate_day, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
@@ -253,10 +256,19 @@ impl PgAttendanceStore {
                         d += Duration::days(1);
                     }
                     let month_state = Closes::load(tx).await?.state(first, &branches);
+                    // Each version shows as the day does: a filled break only while unscheduled.
+                    let kinds: HashMap<Date, DayKind> =
+                        days.iter().map(|d| (d.date, d.plan.kind)).collect();
                     let history = history(tx, employee, first, last)
                         .await?
                         .into_iter()
-                        .map(|(date, entry)| HistoryRow { date, entry })
+                        .map(|(date, entry)| HistoryRow {
+                            date,
+                            entry: match kinds.get(&date) {
+                                Some(kind) => as_shown(*kind, entry),
+                                None => entry,
+                            },
+                        })
                         .collect();
                     Ok(PersonMonth {
                         employee_id: employee,

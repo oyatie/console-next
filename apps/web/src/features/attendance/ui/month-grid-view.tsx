@@ -6,7 +6,7 @@ import { Button } from "../../../ui/button/button";
 import { at, indexOf, rectIn, type Range } from "../../../ui/sheet-grid/range";
 import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
-import { toneCounts } from "../present";
+import { toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
 import { baseOf, cellFacts, cellKey, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
@@ -57,6 +57,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   // The open editor carries its own person-day and the version on screen when typing began (the save's If-Match base):
   // a re-sort, filter or live insert while typing never commits it into another row or against a newer record.
   const [editing, setEditing] = useState<Editing | null>(null);
+  const declaredHours = useDeclaredHours();
   const [pasting, setPasting] = useState<PendingPaste | null>(null);
   const drafts: Drafts = store.drafts;
   const axes = { rows: rows.map((r) => r.employee_id), cols: days };
@@ -289,19 +290,19 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
         return (
           <>
             {shape.kind === "hours" ? shape.text : shape.kind === "code" ? t(`attendanceRecords.cell.${shape.code}`) : null}
-            {marks.length > 0 && <> <MarkGlyph mark={marks[0]!} /></>}
+            {marks.length > 0 && <> <MarkGlyph mark={marks[0]!} declared={cell.entry_kind === "DECLARED"} /></>}
           </>
         );
       }}
       look={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
-        return d ? (draftState(d, r.cells[c]?.plan_kind).ok ? "draft" : "refused") : r.own || closed(r.month_state) ? "locked" : undefined;
+        return d ? (draftState(d, r.cells[c]?.plan_kind, declaredHours).ok ? "draft" : "refused") : r.own || closed(r.month_state) ? "locked" : undefined;
       }}
       describe={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
         const cell = r.cells[c];
         const marks = (cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`)).join(", ");
-        const counts = toneCounts(cell?.marks ?? []);
+        const counts = toneCounts(cell?.marks ?? [], cell?.entry_kind === "DECLARED");
         return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : "", marks, blocking: counts.blocking });
       }}
       range={range}
