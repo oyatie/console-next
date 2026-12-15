@@ -59,3 +59,12 @@ test("the followed job's run is in the address when its progress is first drawn,
   await h.page.reload();
   await expect(h.page.locator("#step")).toHaveText("done");
 }, 60_000);
+
+test("a reload of a followed job's address re-attaches to the job this browser kept, so its finish is handled here", async () => {
+  await h.page.evaluate(() => localStorage.setItem("console.import.applyJob", JSON.stringify({ runId: "run-2", digest: "d" })));
+  // A hash change alone keeps the document: each address is loaded afresh, as a reload does.
+  const load = async (hash: string) => (await h.page.goto(`${h.url}${hash}`), await h.page.reload(), h.page.locator("#step"));
+  await expect(await load("#/people/import?mode=sheet&run=run-2")).toHaveText("job");
+  // Another run in the address is that run's result, whatever this browser kept.
+  await expect(await load("#/people/import?run=run-3")).toHaveText("done");
+}, 60_000);

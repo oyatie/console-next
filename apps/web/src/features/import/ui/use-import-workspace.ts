@@ -37,14 +37,21 @@ export function useImportWorkspace() {
   const [picks, setPicks] = useState<Picks | null>(null);
   const [dry, setDry] = useState<ImportDryRun | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
-  const [jobRun, setJobRun] = useState<string | null>(() => (run ? null : keptJob()?.runId ?? null));
+  // A kept job re-attaches here: with no run in the address, or with its own run there after a reload, so its finish
+  // is handled as on the screen that started it (a sheet's draft goes with it).
+  const [jobRun, setJobRun] = useState<string | null>(() => {
+    const kept = keptJob()?.runId ?? null;
+    return !run || run === kept ? kept : null;
+  });
   const [expired, setExpired] = useState(false);
   // The web sheet's rows live here, not in the sheet: the preview and dry run replace it on screen, and going back
   // must find every row as typed, registration numbers included (those are never written to the draft).
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // The sent file's row the dry run was on when it went back: the sheet opens on that person.
   const [land, setLand] = useState<number>();
-  const step = report ? "done" : jobRun ? "job" : run ? "done" : dry ? "dryrun" : preview ? "preview" : "upload";
+  // The address names the run on screen: the followed job while it is that job's run (or names none yet), else that run.
+  const following = jobRun !== null && (!run || run === jobRun);
+  const step = report ? "done" : following ? "job" : run ? "done" : dry ? "dryrun" : preview ? "preview" : "upload";
   const first = useRef(true);
   useEffect(() => {
     if (first.current) first.current = false;
@@ -70,7 +77,7 @@ export function useImportWorkspace() {
   // The followed job's run is in the address before its progress is drawn: a reload then reads the run from the
   // server, whatever this browser kept or cleared meanwhile.
   useLayoutEffect(() => {
-    if (jobRun && run !== jobRun) void navigate({ to: "/people/import", search: { mode, run: jobRun }, replace: true });
+    if (jobRun && !run) void navigate({ to: "/people/import", search: { mode, run: jobRun }, replace: true });
   }, [jobRun, run, mode, navigate]);
   const onJobFailed = useCallback(() => {
     setJobRun(null);
