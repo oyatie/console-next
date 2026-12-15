@@ -201,6 +201,7 @@ impl HrService {
         let org_units = self.org_units.clone();
         let applied = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                super::apply_drive_helpers::lift_serving_cap(tx).await?;
                 import_apply::require(tx, org, *actor.as_uuid()).await.map_err(HrError::from_kernel)?;
                 let mut audits = Vec::new();
                 match check_and_build(

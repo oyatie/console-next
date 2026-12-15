@@ -6,6 +6,7 @@
 
 mod apply_authorization;
 mod apply_progress;
+mod apply_timeout;
 mod atomic_apply;
 mod catalogue;
 mod company_names;
