@@ -28,7 +28,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HrError;
-use crate::requests::ChangeRequestResponse;
+use crate::requests::{ChangeRequestResponse, reason_code};
 
 pub use apply::apply_requested_correction_in_tx;
 pub(crate) use fields::normalize_value;
@@ -51,6 +51,18 @@ pub(crate) async fn in_setup(
             .await?;
     Ok(console_kernel_core::TenantPhase::from_db(phase.as_deref())
         == console_kernel_core::TenantPhase::Setup)
+}
+
+/// The reason the server records for an edit sent without one during SETUP (owner: setup asks
+/// no reason). After go-live a reason is still required.
+pub const SETUP_REASON: &str = "SETUP_ENTRY";
+
+/// The reason as sent; blank only during SETUP, which records [`SETUP_REASON`].
+pub(crate) fn reason_in_phase(raw: &str, setup: bool) -> Result<String, HrError> {
+    if setup && raw.trim().is_empty() {
+        return Ok(SETUP_REASON.to_owned());
+    }
+    reason_code(raw, "reason_code")
 }
 
 impl crate::HrService {
@@ -94,6 +106,8 @@ pub struct CorrectEmployeeRequest {
     /// The employee's `updated_at` as last read (RFC 3339).
     pub expected_updated_at: String,
     pub changes: Map<String, Value>,
+    /// Required after go-live; during SETUP it may be left out ([`SETUP_REASON`]).
+    #[serde(default)]
     pub reason_code: String,
     #[serde(default)]
     pub note: Option<String>,

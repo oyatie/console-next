@@ -1,6 +1,6 @@
 type: object
 additionalProperties: false
-required: [verdict, reason_code]
+required: [verdict]
 properties:
   verdict:
     type: string
@@ -11,5 +11,6 @@ properties:
     type: string
     minLength: 1
     maxLength: 100
+    description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
   step_up:
     $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'

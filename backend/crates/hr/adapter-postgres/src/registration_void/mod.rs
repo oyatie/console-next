@@ -31,12 +31,17 @@ use uuid::Uuid;
 
 use crate::requests::ChangeRequestResponse;
 
+/// The reason a setup delete records when none is given.
+pub const SETUP_DELETE: &str = "SETUP_DELETE";
+
 /// `DELETE /api/v1/employees/{id}` during SETUP.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupDeleteRequest {
     /// The employee's `updated_at` as last read (RFC 3339).
     pub expected_updated_at: String,
+    /// Setup asks no reason (owner): blank records [`SETUP_DELETE`].
+    #[serde(default)]
     pub reason_code: String,
     /// An EXITED person inside the worker register period: the actor confirms
     /// the tenant keeps its original register (onboarding design §7.3).

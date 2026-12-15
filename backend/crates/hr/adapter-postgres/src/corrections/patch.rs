@@ -18,14 +18,14 @@ use uuid::Uuid;
 use super::{
     CheckedChange, CorrectEmployeeRequest, CorrectionOutcome, FieldValue, LedgerMeta,
     LockedEmployee, SecondPersonContext, apply_fields_in_tx, check_against_record, check_change,
-    in_setup, lock_employee, refusal,
+    in_setup, lock_employee, reason_in_phase, refusal,
 };
 use crate::authz::{authorize_hr_person, hr_reach};
 use crate::digest::sha256_hex;
 use crate::own_record::own_record_guard;
 use crate::requests::cedar::sole_holder_cedar;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
-use crate::requests::{note, reason_code};
+use crate::requests::note;
 use crate::{HrError, HrService};
 
 fn check_changes(changes: &Map<String, Value>) -> Result<Vec<CheckedChange>, HrError> {
@@ -103,7 +103,7 @@ impl HrService {
         let changes = body.changes;
         let envelope = body.step_up;
         let passkeys = passkeys.clone();
-        let reason = reason_code(&body.reason_code, "reason_code")?;
+        let raw_reason = body.reason_code;
         let note = note(body.note.as_deref())?;
         let me = *principal.user_id.as_uuid();
         let org = principal.org_id;
@@ -119,7 +119,9 @@ impl HrService {
                         "employee changed since it was read; reload before correcting",
                     )));
                 }
-                let (low, high) = if in_setup(tx, org_uuid).await? {
+                let setup = in_setup(tx, org_uuid).await?;
+                let reason = reason_in_phase(&raw_reason, setup)?;
+                let (low, high) = if setup {
                     (checked.into_iter().map(|c| c.value).collect(), Vec::new())
                 } else {
                     split(checked, &head)
