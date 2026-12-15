@@ -34,13 +34,14 @@ test("월간 근무표: type, refuse, fix, paste, save with 근거, undo, correc
       original.call(this, key, value);
     };
   });
-  // Overtime needs clock times: `+2` is refused with the pointer to recording times, and the
-  // save stays disabled with its reason; nothing reaches the server.
+  // Overtime after clock times needs its own clock times: `9-18+2` is refused with the pointer to recording times, and
+  // the save stays disabled with its reason; nothing reaches the server. (Bare `+2` is a declared day once hours entry
+  // is released, attendance-declared-hours; this one is refused either way.)
   // The head takes the draft's count and save without a new line, so the month under it stays where it was.
   const summary = admin.getByRole("term").filter({ hasText: new RegExp(`^${t("attendance.monthConsole.summary.scope")}$`) });
   const summaryTop = (await summary.boundingBox())!.y;
   await cellOf(admin, "윤하준", date).click();
-  await admin.keyboard.type("+2");
+  await admin.keyboard.type("9-18+2");
   await admin.keyboard.press("Enter");
   await cellOf(admin, "윤하준", date).click();
   await expect(admin.getByText(/연장은 시각으로 기록합니다/).first()).toBeVisible();
