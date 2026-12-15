@@ -317,3 +317,9 @@ test("a director reads by role label with a formatted date; values outside a clo
     i18n.set("ko");
   }
 });
+
+test("a setup delete's reason reads as words in entity history, never the raw code", () => {
+  expect(historyValue("reason_code", "SETUP_DELETE")).toBe(t("empDoc.void.employee.reason.SETUP_DELETE"));
+  expect(changeLine({ field: "reason_code", before: null, after: "SETUP_ENTRY" })).not.toMatch(/SETUP_ENTRY/);
+  expect(historyValue("reason_code", "free text")).toBe("free text");
+});
