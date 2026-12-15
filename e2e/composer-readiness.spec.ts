@@ -47,7 +47,8 @@ test("empty composers explain their blocks, keep focus and reveal access field e
   const preview = admin.getByRole("button", { name: "0명 미리보기", exact: true });
   await blocked(preview, "부여할 사람을 한 명 이상 선택하십시오.");
   await expect(admin.getByRole("alert").filter({ hasText: "부여할 사람을 한 명 이상 선택하십시오." })).toBeVisible();
-  await expect(admin.getByText("사유를 선택하십시오.", { exact: true })).toBeVisible();
+  // Setup asks no grant reason: the server records its own.
+  await expect(admin.getByText("사유를 선택하십시오.", { exact: true })).toHaveCount(0);
 
   await go(admin, "/org/entities?add=true");
   const entity = admin.getByRole("dialog", { name: "법인 추가", exact: true });
