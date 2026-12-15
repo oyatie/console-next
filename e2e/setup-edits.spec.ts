@@ -96,12 +96,8 @@ test("a 법인 changed twice ahead of its date keeps both changes", { tag: "@fir
   expect(newest.main_phone?.display).toBe("02-555-0199");
 });
 
-// Backend bug (entity crate, found 2026-10-06): a workplace read carries no scheduled revisions (a 법인 read does), and
-// a revision must name the newest version, so once a change is scheduled for a later date every further change of
-// that workplace is refused as stale until the date passes. Expected to fail until the read carries `scheduled`.
 // Only an operating tenant dates a workplace change (setup fixes it as entered), so this one goes live first.
 test("a workplace change scheduled ahead does not block the next change", { tag: "@first-run" }, async ({ browser }) => {
-  test.fail(true, "backend: the workplace read has no scheduled revisions, so the next save is stale");
   const admin = await soloTenant(browser, "setupsched", "예약변경");
   await setupCompany(admin, "예약변경", "본사");
   const entityPage = new URL(admin.url()).pathname;
