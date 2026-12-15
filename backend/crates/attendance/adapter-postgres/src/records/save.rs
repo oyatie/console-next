@@ -1,6 +1,8 @@
 //! Preview and save: one batch, one transaction, at most 10,000 cells. A
 //! refused cell or a changed base saves nothing (A3-save, A12-conflict).
 
+use std::collections::BTreeMap;
+
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
     CellInput, Evidence, MAX_CELLS, PreviewInput, SaveInput,
@@ -38,12 +40,47 @@ pub(crate) fn check_evidence(e: &Evidence) -> Result<(), ScheduleStoreError> {
 }
 
 /// The person-days a batch writes as declared hours.
-pub(crate) fn declared_days(judged: &[Judged]) -> Vec<(Uuid, time::Date)> {
+fn is_declared_write(j: &Judged) -> bool {
+    matches!(&j.outcome, Outcome::Write(w) if w.kind == EntryKind::Declared)
+}
+
+fn declared_days(judged: &[Judged]) -> Vec<(Uuid, time::Date)> {
     judged
         .iter()
-        .filter(|j| matches!(&j.outcome, Outcome::Write(w) if w.kind == EntryKind::Declared))
+        .filter(|j| is_declared_write(j))
         .map(|j| (j.cell.employee_id, j.cell.work_date))
         .collect()
+}
+
+/// Approves the typed overtime a save leaves open where the caller may approve it, and only
+/// as the preview showed: each cell carries the minutes it was shown, and a save that would
+/// approve another amount is refused whole.
+pub(crate) async fn approve_as_shown<F>(
+    tx: &mut Transaction<'_, Postgres>,
+    caller: &CallerScope,
+    judged: &[Judged],
+    approve: F,
+) -> Result<Vec<AuditEvent>, ScheduleStoreError>
+where
+    F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a> + Send,
+{
+    let (events, approved) =
+        super::overtime_declared::approve_typed(tx, caller, &declared_days(judged), approve)
+            .await?;
+    let shown: BTreeMap<_, _> = judged
+        .iter()
+        .filter(|j| j.cell.approves_minutes > 0)
+        .map(|j| {
+            (
+                (j.cell.employee_id, j.cell.work_date),
+                j.cell.approves_minutes,
+            )
+        })
+        .collect();
+    if shown != approved {
+        return Err(ScheduleStoreError::Conflict(codes::APPROVAL_CHANGED));
+    }
+    Ok(events)
 }
 
 pub(crate) fn tally(judged: &[Judged]) -> (i64, i64) {
@@ -208,17 +245,9 @@ impl PgAttendanceStore {
                     if let Some((_, days)) =
                         super::overtime_declared::approvable(tx, &caller, &days, approve).await?
                     {
-                        // A day the batch writes twice is approved once, as its last write
-                        // leaves it: only when that write is typed hours.
-                        let mut seen = std::collections::HashSet::new();
-                        for j in judged.iter_mut().rev() {
-                            let Outcome::Write(w) = &j.outcome else {
-                                continue;
-                            };
+                        for j in &mut judged {
                             let key = (j.cell.employee_id, j.cell.work_date);
-                            if seen.insert(key)
-                                && w.kind == EntryKind::Declared
-                                && days.iter().any(|(e, d, _)| (*e, *d) == key)
+                            if is_declared_write(j) && days.iter().any(|(e, d, _)| (*e, *d) == key)
                             {
                                 j.preview.approves_minutes = j
                                     .preview
@@ -309,7 +338,7 @@ impl PgAttendanceStore {
                 let (saved, unchanged) = tally(&judged);
                 let (closes, opens) = deltas(&judged);
                 let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (input.source.as_str(), &input.evidence), &judged, None).await?;
-                events.extend(super::overtime_declared::approve_typed(tx, &caller, &declared_days(&judged), approve).await?);
+                events.extend(approve_as_shown(tx, &caller, &judged, approve).await?);
                 let adjusted = judged.iter().flat_map(|j| j.adjusted.iter().copied()).collect();
                 Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens, adjusted }, true), events))
             })

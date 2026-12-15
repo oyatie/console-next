@@ -33,6 +33,7 @@ async fn a_correction_keeps_both_values_and_a_void_can_be_restored(owner: PgPool
         reason: "출근부와 대조".into(),
         evidence: paper(),
         hours: None,
+        approves_minutes: 0,
     };
     let blank = CorrectInput {
         long_span_confirmed: false,
@@ -40,6 +41,7 @@ async fn a_correction_keeps_both_values_and_a_void_can_be_restored(owner: PgPool
         reason: " ".into(),
         evidence: paper(),
         hours: None,
+        approves_minutes: 0,
     };
     assert_eq!(
         code(w.store.correct_entry(&hr, &key(), first, blank).await),

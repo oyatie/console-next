@@ -57,7 +57,7 @@ impl PgAttendanceStore {
         caller: &CallerScope,
         key: &str,
         id: Uuid,
-        value: Option<(String, bool, Option<Declared>)>,
+        value: Option<(String, bool, Option<Declared>, u32)>,
         reason: String,
         evidence: Evidence,
         approve: F,
@@ -75,6 +75,12 @@ impl PgAttendanceStore {
                 .as_array_mut()
                 .ok_or(ScheduleStoreError::Corrupt("amend intent"))?
                 .push(json!(hours));
+        }
+        if let Some(shown) = value.as_ref().map(|v| v.3).filter(|m| *m > 0) {
+            intent
+                .as_array_mut()
+                .ok_or(ScheduleStoreError::Corrupt("amend intent"))?
+                .push(json!({ "approves_minutes": shown }));
         }
         if value.as_ref().is_some_and(|v| v.1) {
             intent
@@ -101,7 +107,7 @@ impl PgAttendanceStore {
                 }
                 sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
                 let (employee, date) = current_entry(tx, id).await?;
-                let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2) };
+                let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2), approves_minutes: value.as_ref().map_or(0, |v| v.3) };
                 let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }, hours).await?;
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);
@@ -110,7 +116,7 @@ impl PgAttendanceStore {
                 let (closes, opens) = deltas(&judged);
                 let source = if value.is_some() { "CORRECTION" } else { "VOID" };
                 let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (source, &evidence), &judged, Some((id, reason.as_str()))).await?;
-                events.extend(super::overtime_declared::approve_typed(tx, &caller, &super::save::declared_days(&judged), approve).await?);
+                events.extend(super::save::approve_as_shown(tx, &caller, &judged, approve).await?);
                 let adjusted = judged.iter().flat_map(|j| j.adjusted.iter().copied()).collect();
                 Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens, adjusted }, true), events))
             })
@@ -150,7 +156,12 @@ impl PgAttendanceStore {
             caller,
             key,
             id,
-            Some((input.value, input.long_span_confirmed, input.hours)),
+            Some((
+                input.value,
+                input.long_span_confirmed,
+                input.hours,
+                input.approves_minutes,
+            )),
             input.reason,
             input.evidence,
             approve,
