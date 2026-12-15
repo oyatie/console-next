@@ -87,7 +87,7 @@ export function EntityList() {
   );
   const trailingSections = list.data ? (
     <>
-      {!readOnly && <CorrectionRegister correctionId={correction} onSelect={(id) => void navigate({ search: (s) => ({ ...s, correction: id ?? undefined }), hash: "identifier-corrections", replace: true })} />}
+      {!readOnly && <CorrectionRegister flat correctionId={correction} onSelect={(id) => void navigate({ search: (s) => ({ ...s, correction: id ?? undefined }), hash: "identifier-corrections", replace: true })} />}
       <UnattachedWorkplaces entities={list.data.items} flat />
     </>
   ) : null;

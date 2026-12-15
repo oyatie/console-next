@@ -1,18 +1,20 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../a11y";
 import { go } from "../flows";
-import { tenantInSetup } from "../setup-flows";
+import { startOperations, tenantInSetup } from "../setup-flows";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "../helpers/import";
 import { many, plain, workbook } from "../helpers/import-layouts";
 import { gridRow, queue, rowsGrid } from "../helpers/import-queue";
 
 // A large roster through the import screens (IMPORT-2, BE-MIG W11): over import.apply.max_rows (2,000 by default) the
 // dry run is refused with both numbers and the way out; at the limit the dry run's rows are a virtualised grid (only
-// what is on screen is in the page) and a value shared by 666+ rows is one question.
+// what is on screen is in the page) and a value shared by 666+ rows is one question. The company is operating: during
+// setup the import plans the departments a roster names instead of asking about them.
 
 test("large files: 3,000 rows refused with the limit named; 2,000 rows virtualised, one question per shared value", { tag: ["@hr", "@negative"] }, async ({ browser }) => {
   test.setTimeout(240_000);
   const { admin } = await tenantInSetup(browser, "importbig", "대량상사", false, "대량 본점");
+  await startOperations(admin);
   await go(admin, "/people/import");
   await chooseWorkbook(admin, "전사명부_3000.xlsx", await workbook([plain("전사", many("BG", 3000, ["인사팀", "영업팀", "품질팀"]))]));
   await payPeriod(admin);

@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { randomUUID } from "node:crypto";
 import { bootKo } from "../../packages/i18n/src/catalogs/boot";
+import { loadCatalog, t } from "@console/i18n";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../a11y";
 import { firstSignIn, go } from "../flows";
@@ -23,7 +24,9 @@ async function source() {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-test("merged workbook company cells remain an explicit source queue and create no legal entities", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
+test.beforeAll(() => loadCatalog("ko"));
+
+test("merged workbook company cells: setup creates only the formal legal entity, and the list cell stays a source question", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
   const p = await openTenant(browser, "company-source", "가져오기 검증");
   const api = apiOf(p, bearerOf(p));
   await go(p, "/people/import");
@@ -31,8 +34,12 @@ test("merged workbook company cells remain an explicit source queue and create n
   await p.getByRole("button", { name: "명부 미리보기" }).click();
   await confirmImportColumns(p);
   await p.getByRole("button", { name: "모의 반영 실행" }).click();
+  // During setup the formal legal-entity name on the first row wins over its short GANATECH and is planned; the list
+  // value on the second row is never a legal entity: it stays a question that does not hold the apply.
   const alias = p.getByRole("grid", { name: "값 연결 · 소속 이름 후보" }).getByRole("row", { name: /^김예시,박예시/ });
   await expect(alias).toBeVisible();
+  await expect(alias).not.toContainText(t("importReview.blocking"));
+  await expect(p.getByRole("button", { name: t("import.apply", { insert: 2, update: 0 }) })).toBeEnabled();
   await alias.click();
   await expect(p.getByRole("region", { name: "소속 이름 확인 필요" })).toContainText("회사 값 “김예시,박예시”");
   await expect(p.getByText(/A4/).first()).toBeVisible();
@@ -57,12 +64,17 @@ test("merged workbook company cells remain an explicit source queue and create n
   await p.unroute(dryRoute);
   await p.getByRole("button", { name: "선택한 내용으로 다시 모의 반영" }).click();
   await expect(p.getByRole("alert")).toHaveCount(0);
-  await p.getByRole("button", { name: "명부 반영: 신규 2명 · 갱신 0명" }).click();
-  await expect(p.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible({ timeout: 60_000 });
-  expect((await (await api("/legal-entities")).json()).items).toHaveLength(0);
-  const people = (await (await api("/employees?limit=10")).json()).items as { name: string; company: string }[];
+  await p.getByRole("button", { name: t("import.apply", { insert: 2, update: 0 }) }).click();
+  await expect(p.getByRole("heading", { name: t("import.done.title") })).toBeVisible({ timeout: 60_000 });
+  const entities = (await (await api("/legal-entities")).json()).items as { current?: { name: string } | null; workplaces: { id: string }[] }[];
+  expect(entities.map((entity) => entity.current?.name)).toEqual(["주식회사 가나테크"]);
+  const people = (await (await api("/employees?limit=10")).json()).items as { name: string; company: string; workplace_id: string | null }[];
   expect(people.map((person) => person.name).sort()).toEqual(["김직원", "이직원"]);
   expect(people.every((person) => !["GANATECH", "김예시,박예시"].includes(person.company))).toBe(true);
+  // The first row's person is placed in the new legal entity (at a workplace named after it: the file names none); the
+  // second row's comes in unplaced.
+  expect(entities[0]!.workplaces.map((w) => w.id)).toContain(people.find((person) => person.name === "김직원")!.workplace_id);
+  expect(people.find((person) => person.name === "이직원")!.workplace_id).toBeNull();
   const reconcile = p.getByRole("group", { name: /^행별 대조/ });
   await reconcile.getByRole("row").filter({ hasText: "이직원" }).click();
   await expect(reconcile).toContainText("파일 소속 값 “김예시,박예시”");
@@ -103,7 +115,10 @@ test("merged workbook company cells remain an explicit source queue and create n
   await firstWorkplace(p, "가나테크", "본사");
   await go(p, "/people/unplaced");
   await p.getByRole("grid", { name: "미배치 처리" }).getByRole("row").filter({ hasText: "이직원" }).click();
-  await p.getByRole("button", { name: "사업장 직속 배치" }).click();
+  // Two legal entities now (the one the import created and the registered one): the search picks the workplace.
+  await p.getByRole("combobox", { name: t("unplaced.target.findLabel") }).fill("본사");
+  await p.getByRole("option", { name: /가나테크 › 본사/ }).click();
+  await p.getByRole("button", { name: t("unplaced.target.place") }).click();
   await expect(p.getByRole("status").filter({ hasText: "1명 배치 끝" })).toBeVisible();
   await go(p, reviewPath);
   // The queue re-reads once the placement event lands; select the row on the settled read.

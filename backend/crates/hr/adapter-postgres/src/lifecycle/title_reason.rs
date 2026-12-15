@@ -140,15 +140,19 @@ pub async fn validate_reason_code(
     validate_reason(domain, code, note, &tenant).map_err(|error| coded(error.into()))
 }
 
-/// The `lifecycle_cancel` reason of a correction or rescission.
+/// The `lifecycle_cancel` reason of a correction or rescission, as it is recorded: in SETUP
+/// none is asked (owner), so a blank one records the setup reason.
 pub(super) async fn check_void_reason(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: OrgId,
     reason_code: &str,
     note: Option<&str>,
-) -> Result<(), HrError> {
+) -> Result<String, HrError> {
     if note.is_some_and(|n| n.chars().count() > 1000) {
         return Err(HrError::validation("note must be at most 1000 characters"));
+    }
+    if reason_code.trim().is_empty() && crate::corrections::in_setup(tx, *org.as_uuid()).await? {
+        return Ok(crate::corrections::SETUP_REASON.to_owned());
     }
     validate_reason_code(
         tx,
@@ -158,5 +162,5 @@ pub(super) async fn check_void_reason(
         note,
     )
     .await
-    .map(|_| ())
+    .map(|_| reason_code.trim().to_owned())
 }

@@ -85,6 +85,8 @@ impl Op {
 #[serde(deny_unknown_fields)]
 pub struct Batch {
     pub(crate) operations: Vec<OpIn>,
+    /// Required after go-live; blank during SETUP records SETUP_ENTRY.
+    #[serde(default)]
     pub(crate) reason_code: String,
     #[serde(default)]
     pub(crate) reason_note: Option<String>,

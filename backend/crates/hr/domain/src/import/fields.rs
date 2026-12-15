@@ -14,6 +14,7 @@ pub struct EmployeeImportFieldDefinition<'a> {
     pub aliases: Vec<&'a str>,
     pub classification: Classification,
     pub required: bool,
+    pub tier: super::tier::Tier,
     pub label_ids: LabelIds,
     pub value_type: ValueType,
     pub format: ValueFormat,

@@ -20,7 +20,7 @@ export const enEmpRec = {
   "empRec.career.from": "From",
   "empRec.career.to": "To",
   "empRec.career.period": "Period",
-  "empRec.career.position": "Position",
+  "empRec.career.position": "Title",
   "empRec.career.duty": "Work",
   "empRec.career.leave_reason": "Reason for leaving",
   "empRec.education": "Education",

@@ -18,7 +18,15 @@ macro_rules! lifecycle_event_select {
         concat!(
             "SELECT l.id, l.employee_id, l.event_type, l.from_status, l.to_status, \
              l.from_company, l.to_company, l.from_org_unit, l.to_org_unit, \
-             l.from_position, l.to_position, l.effective_date, l.comment, l.comment_code, \
+             l.from_position, l.to_position,",
+            $crate::event_on!("l"),
+            "AS effective_date, CASE WHEN",
+            $crate::hire_date_corrected!("l"),
+            "THEN l.effective_date END AS corrected_from, COALESCE(",
+            $crate::hire_date_corrected!("l"),
+            "AND",
+            $crate::acquisition_filed!("l"),
+            ", false) AS acquisition_refile, l.comment, l.comment_code, \
              l.signoffs, l.created_by, u.display_name AS created_by_name, l.created_at, \
              (SELECT e.actor_kind FROM ordinary_audit_events e WHERE e.org_id=l.org_id AND e.actor=l.created_by AND e.created_at=l.created_at AND e.target_type='employee' AND e.target_id=l.employee_id::text AND e.outcome='ALLOWED' ORDER BY e.id DESC LIMIT 1) AS actor_kind, \
              (SELECT e.command_id FROM ordinary_audit_events e WHERE e.org_id=l.org_id AND e.actor=l.created_by AND e.created_at=l.created_at AND e.target_type='employee' AND e.target_id=l.employee_id::text AND e.outcome='ALLOWED' ORDER BY e.id DESC LIMIT 1) AS command_id, \
@@ -123,6 +131,8 @@ pub fn employee_lifecycle_event_from_row(
         group_transfer: group_transfer_view(&row)?,
         classification: columns_from_row(&row)?,
         effective_date: row.try_get("effective_date")?,
+        corrected_from: row.try_get("corrected_from")?,
+        acquisition_refile: row.try_get("acquisition_refile")?,
         // 0252 made comment nullable (reason_code-only rows); every
         // writer still requires a comment, so the wire keeps a string until a
         // code-only reason is admitted.

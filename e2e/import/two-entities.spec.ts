@@ -145,16 +145,17 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await expect(await openRow(admin, g2[1]!.number)).toContainText("발령으로 처리합니다");
   await expect(await openRow(admin, g2[2]!.number)).toContainText("같은 사번의 직원과 다릅니다");
   await expect(await openRow(admin, g2[3]!.number)).toContainText("날짜로 읽을 수 없습니다");
-  await expect(button(admin, /^명부 반영/)).toHaveAttribute("aria-disabled", "true");
-  await expect(admin.getByText(/반영을 막는 확인 필요 항목 2개를 처리하십시오/)).toBeVisible();
+  // During setup the two refused rows are held, not blocking: the apply opens for the rest. Each is still settled here.
+  await expect(button(admin, /^명부 반영/)).toBeEnabled();
   await expect(queue(admin).getByText("누구인지 확인(동명이인)")).toHaveCount(0);
-  await expectAccessible(admin, "import: second dry run, items that block");
+  await expectAccessible(admin, "import: second dry run, held rows");
 
-  for (const [what, why] of [["같은 사번의 직원과 다릅니다", "중복"], ["날짜로 읽을 수 없습니다", "형식 오류"]] as const) {
+  for (const what of ["같은 사번의 직원과 다릅니다", "날짜로 읽을 수 없습니다"]) {
     await openItem(admin, what);
     const exclude = panel(admin).getByRole("button", { name: "이번에는 제외" });
     if (await exclude.isVisible()) await exclude.click();
-    await panel(admin).getByRole("radiogroup", { name: /제외하는 이유/ }).getByText(why, { exact: true }).click();
+    // During setup a held row is left out with no reason asked.
+    await expect(panel(admin).getByRole("radiogroup", { name: /제외하는 이유/ })).toHaveCount(0);
     const excluded = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));
     await panel(admin).getByRole("button", { name: "이 행을 제외하고 다시 모의 반영" }).click();
     expect((await excluded).status()).toBe(200);

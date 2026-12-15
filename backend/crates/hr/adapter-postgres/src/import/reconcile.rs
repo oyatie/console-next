@@ -65,13 +65,15 @@ pub struct SheetFunnel {
 
 /// Placement reconciliation, one workplace (null: unplaced): the run's people
 /// there now, the people there the file did not name, and the total, current
-/// people only.
+/// people only; and of the total, those whose department text bound no department
+/// (none on the unplaced line, whose people are all unplaced already).
 #[derive(Debug, Serialize)]
 pub struct PlacementLine {
     pub workplace_id: Option<Uuid>,
     pub from_file: i64,
     pub outside_file: i64,
     pub now: i64,
+    pub department_unplaced: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -231,12 +233,14 @@ async fn placement(
     org: Uuid,
     run_id: Uuid,
 ) -> Result<Vec<PlacementLine>, HrError> {
-    let rows: Vec<(Option<Uuid>, i64, i64, i64)> = sqlx::query_as(concat!(
+    let rows: Vec<(Option<Uuid>, i64, i64, i64, i64)> = sqlx::query_as(concat!(
         plan_cte!(),
         ", people AS (SELECT DISTINCT employee_id FROM plan \
            WHERE employee_id IS NOT NULL AND outcome IN ('insert', 'update', 'unchanged')) \
          SELECT ea.workplace_id, count(*) FILTER (WHERE pp.employee_id IS NOT NULL), \
-           count(*) FILTER (WHERE pp.employee_id IS NULL), count(*) \
+           count(*) FILTER (WHERE pp.employee_id IS NULL), count(*), \
+           count(*) FILTER (WHERE ea.workplace_id IS NOT NULL AND e.org_unit_id IS NULL \
+             AND e.source_metadata ? 'unresolved_org_unit') \
          FROM employees e",
         assignment_lateral!(),
         " LEFT JOIN people pp ON pp.employee_id = e.id \
@@ -250,11 +254,12 @@ async fn placement(
     Ok(rows
         .into_iter()
         .map(
-            |(workplace_id, from_file, outside_file, now)| PlacementLine {
+            |(workplace_id, from_file, outside_file, now, department_unplaced)| PlacementLine {
                 workplace_id,
                 from_file,
                 outside_file,
                 now,
+                department_unplaced,
             },
         )
         .collect())

@@ -94,9 +94,10 @@ pub(crate) fn push_in_probation(builder: &mut QueryBuilder<Postgres>, as_of: Opt
 /// Joins `ep` (the `employment_heads` period applicable on `date`, falling back to `e`
 /// when no period row exists) and `ao` (status, dates, org unit, and position on `date`).
 pub(crate) fn push_as_of_lifecycle_join(builder: &mut QueryBuilder<Postgres>, date: Date) {
-    builder.push(
-        " LEFT JOIN LATERAL (SELECT \
-         COALESCE(h.hire_date, e.hire_on) AS hire_on, \
+    builder.push(concat!(
+        " LEFT JOIN LATERAL (SELECT COALESCE(",
+        crate::employment_start!(),
+        ", e.hire_on) AS hire_on, \
          CASE WHEN h.id IS NOT NULL THEN h.exit_date ELSE e.exit_on END AS exit_on, \
          CASE WHEN h.id IS NOT NULL AND EXISTS ( \
              SELECT 1 FROM employment_heads later \
@@ -105,11 +106,11 @@ pub(crate) fn push_as_of_lifecycle_join(builder: &mut QueryBuilder<Postgres>, da
          ) THEN 'ACTIVE' ELSE e.employment_status END AS period_status \
          FROM (SELECT 1) _as_of_period \
          LEFT JOIN LATERAL ( \
-             SELECT h.id, h.hire_date, h.exit_date \
+             SELECT h.id, h.org_id, h.employee_id, h.hire_date, h.exit_date \
              FROM employment_heads h \
              WHERE h.org_id = e.org_id AND h.employee_id = e.id AND h.hire_date IS NOT NULL \
-             ORDER BY (h.hire_date <= ",
-    );
+             ORDER BY (h.hire_date <= "
+    ));
     builder.push_bind(date);
     builder.push("::date AND (h.exit_date IS NULL OR h.exit_date >= ");
     builder.push_bind(date);

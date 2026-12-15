@@ -17,7 +17,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::AccessService;
-use crate::actor::{Actor, node_path, refuse_closed, validate_reason};
+use crate::actor::{Actor, node_path, reason_in_phase, refuse_closed};
 use crate::dto::{ScopeIn, StepUp, parse_scope};
 use crate::error::{AccessError, AccessResult};
 use crate::grants_store as store;
@@ -194,7 +194,7 @@ pub async fn preview(
             }
             actor.require_some_access(Level::Edit)?;
             let reason = body.reason_code.as_deref().unwrap_or_default();
-            validate_reason(tx, org, reason, body.reason_note.as_deref()).await?;
+            reason_in_phase(tx, org, phase, reason, body.reason_note.as_deref()).await?;
             let deadline =
                 crate::pending::sole_admin_deadline(tx, org, &console_kernel_core::FixedClock(now))
                     .await?;

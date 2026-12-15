@@ -53,6 +53,11 @@ pub fn validate_confirmation(
     Ok(())
 }
 
+/// The `company_workplaces` key of the open workplaces of the tenant's one legal entity,
+/// its primary first, kept only when the tenant has exactly one: a row naming no legal
+/// entity is that entity's.
+pub const SOLE_ENTITY_KEY: &str = "entity:sole";
+
 /// The `company_workplaces` key under which an open workplace's legal entity's workplaces
 /// are kept: a row naming no legal entity is read within its workplace's. A company key
 /// starts with a digit, so the two never meet.
@@ -86,6 +91,8 @@ pub fn append_company_review(
         .iter()
         .map(|p| (p.source_key.as_str(), p.outcome))
         .collect();
+    // One question per legal entity text, covering every row that names it.
+    let mut asked = std::collections::BTreeMap::<String, usize>::new();
     for row in rows {
         let Some(outcome) = relevant.get(row.source_key.as_str()) else {
             continue;
@@ -93,6 +100,12 @@ pub fn append_company_review(
         if !needs_confirmation(row, outcome, decisions) {
             continue;
         }
+        let key = company_key(row);
+        if let Some(at) = asked.get(&key) {
+            queue.items[*at].rows += 1;
+            continue;
+        }
+        asked.insert(key, queue.items.len());
         queue.items.push(ReviewItem {
             source_column: None,
             id: format!("{}#company_unconfirmed", row.source_key),
@@ -190,11 +203,13 @@ mod tests {
             company_workplaces: &std::collections::BTreeMap::new(),
             people: &[],
             units: &empty,
+            unit_paths: &empty,
             unit_workplaces: &std::collections::BTreeMap::new(),
             workplaces: &empty,
             today: time::macros::date!(2026 - 10 - 13),
             former_load_open: true,
             numbering: &numbering,
+            setup: false,
         };
         let plan = crate::import::plan_rows::plan_rows(
             std::slice::from_ref(&row),

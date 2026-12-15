@@ -106,6 +106,7 @@ fn dry_run_subjects(run: uuid::Uuid) -> String {
 async fn a_new_person_without_a_registration_number_is_refused_and_fixed_in_place(pool: PgPool) {
     let mut i = importer(pool).await;
     i.add_identity = false;
+    i.operating().await;
     let a = synthetic_rrn("kept");
     let file = roster(&[["Test One", &a, "", ""], ["Test Two", "", "", ""]]);
     let run = i

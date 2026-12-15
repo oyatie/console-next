@@ -17,7 +17,7 @@ export type VatUnit = "PER_WORKPLACE" | "CONSOLIDATED_PAYMENT";
  * The workplace add sheet's state and save (S5-create). Nothing is preselected: kind, withholding and social insurance are answered
  * (D7); business registration may stay unanswered (linked later) and opening date may stay empty (recorded as today).
  */
-export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; onSaved: (id: string, another: boolean) => void }) {
+export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup?: boolean; onSaved: (id: string, another: boolean) => void }) {
   const corp = e.biz_kind === "CORPORATION";
   const free = unheld(e);
   const unit = unitRegistration(e);
@@ -46,7 +46,10 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; onSav
     withholding: w.independentAccounts === null,
     insurance: ins === null || (ins === "JOINT" && joint === null),
   };
-  const ready = !Object.values(missing).some(Boolean) && Object.keys(problems).length === 0 && regOk && (!askVat || vat !== null);
+  const complete = !Object.values(missing).some(Boolean) && Object.keys(problems).length === 0 && regOk && (!askVat || vat !== null);
+  // In setup a name is enough: a workplace not answered in full is added by its name, the rest asked before go-live.
+  const named = Boolean(opts.setup) && !complete;
+  const ready = complete || (named && !missing.name);
 
   const headOffice = headOfficeSettled(e) ? false : evident ? true : w.headOffice;
   const body = (registrationId: string | null, openedOn?: string): CreateWorkplaceRequest & { kind_code?: string | null } => {
@@ -64,6 +67,7 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; onSav
   };
   const save = useCommand({
     run: async (another: boolean, key: string) => {
+      if (named) return { id: (await createWorkplace(stepKey(key, 2), e.id, { name: w.name.trim(), opened_on: w.openedOn || reg.today })).record.id, another };
       let registrationId = mode === "EXISTING" ? (chosen?.id ?? null) : mode === "UNIT_TAXATION_SUB" ? (unit?.id ?? null) : null;
       let openedOn = chosen?.current?.opened_on ?? undefined;
       if (mode === "NEW") {
@@ -94,6 +98,6 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; onSav
       opts.onSaved(out.id, out.another);
     },
   });
-  return { w, set, kind, setKind, ins, setIns, joint, setJoint, vat, setVat, reg, mode, free, unit, chosen, corp, askHeadOffice, askVat, evident, problems, missing, ready, save, today: reg.today };
+  return { w, set, kind, setKind, ins, setIns, joint, setJoint, vat, setVat, reg, mode, free, unit, chosen, corp, askHeadOffice, askVat, evident, problems, missing, named, ready, save, today: reg.today };
 }
 export type WorkplaceCreate = ReturnType<typeof useWorkplaceCreate>;

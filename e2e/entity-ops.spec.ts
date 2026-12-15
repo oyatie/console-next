@@ -48,8 +48,9 @@ test("a 사업장 records 휴업 with its expected end, then 재개, and moves o
   await panel.getByRole("button", { name: "주생산품 수정" }).click();
   const during = dialog(a, "주생산품 수정");
   await during.getByRole("textbox", { name: /^주생산품/ }).fill("정밀부품");
-  await fillDate(during, kstDate(0), "적용일");
-  await option(a, "변경 사유", "연락처 변경").click();
+  // In setup a fact is fixed as entered: no date or reason is asked.
+  await expect(during.getByLabel("적용일")).toHaveCount(0);
+  await expect(during.getByRole("radiogroup", { name: /변경 사유/ })).toHaveCount(0);
   await during.getByRole("button", { name: "변경 저장" }).click();
   await expect(during).toBeHidden({ timeout: 15_000 });
   await expect(panel).toContainText("정밀부품");
@@ -88,8 +89,8 @@ test("a 사업장 records 휴업 with its expected end, then 재개, and moves o
     const info = dialog(a, `${field} 수정`);
     await expect(info.getByRole("textbox", { name: /^사업장 이름/ })).toHaveCount(0); // only the one fact
     await info.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
-    await fillDate(info, kstDate(0), "적용일");
-    await option(a, "변경 사유", "연락처 변경").click();
+    await expect(info.getByLabel("적용일")).toHaveCount(0);
+    await expect(info.getByRole("radiogroup", { name: /변경 사유/ })).toHaveCount(0);
     await expect(info.getByRole("button", { name: "변경 저장" })).not.toHaveAttribute("aria-disabled", "true");
     const saved = a.waitForResponse((r) => r.request().method() === "PUT" && /\/api\/v1\/workplaces\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname));
     await info.getByRole("button", { name: "변경 저장" }).click();

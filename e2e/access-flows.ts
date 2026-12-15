@@ -104,10 +104,11 @@ export async function grantAccess(admin: Page, name: string, access: Access, sco
   await pick.getByRole("row", { name: scope }).first().click();
   await pick.getByRole("button", { name: "이 범위로 설정" }).click();
   await sheet.getByRole("button", { name: /^1년/ }).click();
-  // 적용 시작: from setup while the tenant is in it; once operating, as soon as permitted (nothing is preselected).
-  if (await sheet.getByRole("radio", { name: /^설정 단계부터/ }).count()) await chooseRadio(sheet, /^설정 단계부터/);
-  else await chooseRadio(sheet, new RegExp(`^${ko["accessGrants.start.NOW"]}`));
-  await chooseRadio(sheet, /^업무 배정·변경/);
+  // The start: from setup while the tenant is in it; once operating, as soon as permitted (nothing is preselected).
+  const setup = (await sheet.getByRole("radio", { name: /^설정 단계부터/ }).count()) > 0;
+  await chooseRadio(sheet, setup ? /^설정 단계부터/ : new RegExp(`^${ko["accessGrants.start.NOW"]}`));
+  // Setup asks no reason: the server records its own.
+  if (!setup) await chooseRadio(sheet, /^업무 배정·변경/);
   // Preview, passkey and apply are three round trips: allowed longer than one assertion under a loaded slot.
   const previewResponse = admin.waitForResponse((r) => r.url().endsWith("/access/grants/preview") && r.request().method() === "POST");
   await sheet.getByRole("button", { name: "패스키로 확인하고 부여 1건 저장" }).click();

@@ -21,14 +21,14 @@ const options = (...values: string[]) => values.map((value) => ({ value, label: 
 const form: Form = {
   version: 1, locale: "en", filename: "synthetic-form.xlsx", units: ["Ops"], companies: [], workplaces: [],
   columns: [
-    { key: "name", label: "Name", header: "Name *", required: true, kind: "text", format: "text" },
-    { key: "rrn", label: "Resident registration no.", header: "Resident registration no. *", required: true, kind: "identity", format: "resident_registration_number" },
-    { key: "id_type", label: "Identity type", header: "Identity type", required: false, kind: "choice", format: "text", options: options("RRN", "ARC", "DOMESTIC_RESIDENCE", "NOT_ISSUED") },
-    { key: "employee_number", label: "Employee number", header: "Employee number", required: false, kind: "text", format: "text" },
-    { key: "hire_date", label: "Hire date", header: "Hire date *", required: true, kind: "date", format: "iso_date" },
-    { key: "employment_status", label: "Employment status", header: "Employment status", required: false, kind: "choice", format: "text", options: options("ACTIVE", "PRE_HIRE") },
-    { key: "employment_type", label: "Employment type", header: "Employment type", required: false, kind: "choice", format: "text", options: options("REGULAR") },
-    { key: "org_unit", label: "Department", header: "Department", required: false, kind: "unit", format: "text" },
+    { key: "name", label: "Name", header: "Name *", required: true, tier: "required", kind: "text", format: "text" },
+    { key: "rrn", label: "Resident registration no.", header: "Resident registration no. *", required: true, tier: "required", kind: "identity", format: "resident_registration_number" },
+    { key: "id_type", label: "Identity type", header: "Identity type", required: false, tier: "optional" as const, kind: "choice", format: "text", options: options("RRN", "ARC", "DOMESTIC_RESIDENCE", "NOT_ISSUED") },
+    { key: "employee_number", label: "Employee number", header: "Employee number", required: false, tier: "optional", kind: "text", format: "text" },
+    { key: "hire_date", label: "Hire date", header: "Hire date *", required: true, tier: "required", kind: "date", format: "iso_date" },
+    { key: "employment_status", label: "Employment status", header: "Employment status", required: false, tier: "optional" as const, kind: "choice", format: "text", options: options("ACTIVE", "PRE_HIRE") },
+    { key: "employment_type", label: "Employment type", header: "Employment type", required: false, tier: "optional" as const, kind: "choice", format: "text", options: options("REGULAR") },
+    { key: "org_unit", label: "Department", header: "Department", required: false, tier: "optional", kind: "unit", format: "text" },
   ],
 };
 const at = (s: Sheet, i: number) => s.rows[i]!;
@@ -130,7 +130,7 @@ test.each(["en", "ko"] as const)("no spelling the importer reads for a choice co
     ...form,
     locale,
     columns: [...form.columns.filter((c) => c.kind !== "choice"), ...choices.map((c) => ({
-      key: c.key, label: c.label[locale], header: c.label[locale], required: false, kind: "choice", format: "text",
+      key: c.key, label: c.label[locale], header: c.label[locale], required: false, tier: "optional" as const, kind: "choice", format: "text",
       // As the server words them: the Korean form writes its Korean word, the English one the code.
       options: c.values.map((o) => ({ value: locale === "ko" ? ("ko" in o && o.ko ? o.ko : o.label.ko) : o.code, label: o.label[locale] })),
     }))],

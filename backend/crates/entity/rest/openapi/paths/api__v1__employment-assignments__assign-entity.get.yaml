@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- entity
+operationId: assignEntityCount
+summary: How many the one-click assign would place now
+description: The count the assign button promises, by the same rule as the assign itself, so the click places
+  exactly this many. With no legal entity named, only the people their department places; anyone the console will
+  not place by itself (a department in a legal entity with several workplaces and none of its own) is not counted
+  and stays on the go-live blocker. A read, asked without an Idempotency-Key. After go-live it counts nobody.
+security:
+- bearerAuth: []
+parameters:
+- name: legal_entity_id
+  in: query
+  required: false
+  description: The legal entity chosen for people whose department names none.
+  schema:
+    type: string
+    format: uuid
+responses:
+  '200':
+    description: How many the assign would place.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/AssignEntityResult'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Not permitted, or scope_tenant_wide_only for a grant over less than the whole tenant.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

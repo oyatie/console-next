@@ -1,3 +1,6 @@
+# The proposal a governed correction case serves. A case opens only after go-live, where the evidence and the
+# reason are required, so both stay required here. The correction POST bodies take IdentifierCorrectionInput,
+# which setup may send without them.
 type: object
 required:
 - field

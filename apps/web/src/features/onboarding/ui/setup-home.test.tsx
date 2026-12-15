@@ -126,6 +126,8 @@ test("Home keeps the server's department gap and one bulk fix for a solo admin",
   const html = render(checklist([step("org", true, "org::edit", { state: "attention", remedy: "assign_department", count: 3 })]));
   expect(html).toContain("부서 없는 직원 3명");
   expect(html.match(/href="\/people\?review=department"/g)).toHaveLength(1);
+  // The collapsed step's title is that fix: the rail's one link to the people without a department.
+  expect(html).toMatch(new RegExp(`<a[^>]*href="/people\\?review=department"[^>]*>${t("setup.step.org")}</a>`));
 });
 
 const railOf = (html: string) => html.match(/<section[^>]*aria-labelledby[^>]*>[\s\S]*?<\/section>/)![0];
@@ -277,7 +279,7 @@ test("fresh Home has no alert or danger tone and keeps go-live visible", () => {
 
 
 test("a blocker counting many employees offers its one bulk fix", () => {
-  preview.items = [{ code: "people_without_department", remedy: "assign_department", records: Array.from({ length: 2000 }, (_, i) => ({ kind: "employee", id: `employee-${i}`, legal_entity_id: "entity", name: `직원 ${i}` })) }];
+  preview.items = [{ code: "entity_unknown_people", remedy: "assign_department", records: Array.from({ length: 2000 }, (_, i) => ({ kind: "employee", id: `employee-${i}`, legal_entity_id: "entity", name: `직원 ${i}` })) }];
   const html = render(checklist([step("golive", true, "tenant_ops", { state: "blocked", count: 1 })]));
   expect(html.match(/href="\/people\?review=department"/g)).toHaveLength(1);
 });
@@ -327,6 +329,8 @@ test.each([
 });
 
 test("an uncatalogued step remedy never exposes its refusal code", () => {
-  const html = render(checklist([step("org", true, "org::edit", { state: "blocked", remedy: "future_refusal" })]));
-  expect(html).not.toContain("future_refusal");
+  expect(render(checklist([step("org", true, "org::edit", { state: "blocked", remedy: "future_refusal" })]))).not.toContain("future_refusal");
 });
+
+// A roster import creates the legal entities and workplaces it names: before any workplace, the step's way in is the import (once), never a wait.
+test("the employees step with no workplace yet opens on the import, once, and never reads as blocked", () => expect(((html: string) => [html.split('href="/people/import"').length, html.includes('href="/people/new"'), html.includes(t("setup.waiting", { step: t("setup.step.workplace") }))])(render(checklist([step("employees", true, "hr_basic::edit", { action: "import_roster" })])))).toEqual([2, false, false]));

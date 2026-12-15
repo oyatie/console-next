@@ -68,10 +68,9 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   await c.click(a.getByRole("menuitem", { name: /등록 취소/ }));
   const voiding = sheet(a);
   const commit = voiding.getByRole("button", { name: "직원 등록 1명 삭제", exact: true });
-  await commit.press("Enter"); // a check: nothing is chosen (aria-disabled, R9), so it goes to what is missing and cancels nothing
-  await expect(voiding.getByRole("radio", { checked: true })).toHaveCount(0);
-  await expect(voiding).toBeVisible();
-  await c.click(pick(voiding, /취소하는 이유/, "입사하지 않음"));
+  await expect(commit).toBeVisible();
+  // A setup delete asks no reason: the server records its own.
+  await expect(voiding.getByRole("radiogroup", { name: /취소하는 이유/ })).toHaveCount(0);
   const kept = voiding.getByText("원본 근로자 명부를 따로 보관하고 있습니다");
   if (await kept.isVisible()) await c.click(kept);
   await expectAccessible(a, "E9 void sheet");
@@ -83,8 +82,8 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   // The voided registration is kept apart from the exited: listed with its number (never reused) and the reason.
   await rosterStat(a, ko["people.stat.exited"]).button.click();
   await a.getByRole("group", { name: "퇴직자 목록" }).getByRole("button", { name: /^취소된 등록 1$/ }).click();
-  // A void in setup destroys the personal data at once (the name reads as destroyed), the reason stays.
-  await expect(a.getByRole("table", { name: "취소된 등록" }).getByRole("row").filter({ hasText: /입사/ })).toBeVisible();
+  // A delete in setup destroys the personal data at once (the name reads as destroyed); the row names it a setup delete.
+  await expect(a.getByRole("table", { name: "취소된 등록" }).getByRole("row").filter({ hasText: "운영 시작 전 삭제" })).toBeVisible();
   await expectAccessible(a, "E9 voided registrations");
 
   // E10-register: a workplace under its company, nothing preselected; the preview stays masked (light and dark).

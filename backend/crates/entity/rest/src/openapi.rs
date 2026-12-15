@@ -130,6 +130,23 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/employment-assignments/assign-entity",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employment-assignments__assign-entity.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employment-assignments__assign-entity.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/employment-assignments/map-company",
         operations: &[Operation {
             method: "post",
@@ -927,6 +944,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/IdentifierCorrectionCasePage.yaml"),
     },
     NamedYaml {
+        name: "IdentifierCorrectionInput",
+        body: include_str!("../openapi/schemas/IdentifierCorrectionInput.yaml"),
+    },
+    NamedYaml {
         name: "IdentifierCorrectionReason",
         body: include_str!("../openapi/schemas/IdentifierCorrectionReason.yaml"),
     },
@@ -989,6 +1010,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LegalEntityState",
         body: include_str!("../openapi/schemas/LegalEntityState.yaml"),
+    },
+    NamedYaml {
+        name: "AssignEntityRequest",
+        body: include_str!("../openapi/schemas/AssignEntityRequest.yaml"),
+    },
+    NamedYaml {
+        name: "AssignEntityResult",
+        body: include_str!("../openapi/schemas/AssignEntityResult.yaml"),
     },
     NamedYaml {
         name: "MapCompanyRequest",

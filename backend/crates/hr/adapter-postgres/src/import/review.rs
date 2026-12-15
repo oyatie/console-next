@@ -25,6 +25,10 @@ use crate::lifecycle::title_reason::coded;
 
 type Tx<'a, 'b> = &'a mut sqlx::Transaction<'b, Postgres>;
 
+/// A workplace's opening day, unless during setup (`$2`) it is a draft whose opening day nobody
+/// confirmed.
+const OPENS_UNLESS_DRAFT: &str = "SELECT entity_workplace_opens_on(w.id) FROM workplaces w WHERE w.id = $1 AND NOT ($2 AND w.needs_confirmation)";
+
 /// The status, leave-type and employee number answers name known codes and
 /// rows.
 ///
@@ -168,6 +172,11 @@ pub async fn review_of(
     console_hr_domain::import::company_review::append_company_review(
         &mut queue, rows, plans, decisions, &cell,
     );
+    // During setup an opening date is backfill: one note per workplace, not one per person.
+    let setting_up = crate::import::plan_facts::in_setup(tx, org).await?;
+    let mut noted = std::collections::HashSet::new();
+    // One read per workplace, not one per person.
+    let mut opens = std::collections::HashMap::<Uuid, Option<time::Date>>::new();
     for plan in plans {
         let Some(person) = &plan.new_person else {
             continue;
@@ -175,10 +184,22 @@ pub async fn review_of(
         let Some(workplace) = person.workplace_id else {
             continue;
         };
-        let opened: Option<time::Date> = sqlx::query_scalar("SELECT entity_workplace_opens_on($1)")
-            .bind(workplace)
-            .fetch_one(tx.as_mut())
-            .await?;
+        if setting_up && noted.contains(&workplace) {
+            continue;
+        }
+        // During setup a draft's opening date is a placeholder nobody has confirmed: none to note.
+        let opened = match opens.get(&workplace) {
+            Some(opened) => *opened,
+            None => {
+                let opened: Option<time::Date> = sqlx::query_scalar(OPENS_UNLESS_DRAFT)
+                    .bind(workplace)
+                    .bind(setting_up)
+                    .fetch_optional(tx.as_mut())
+                    .await?
+                    .flatten();
+                *opens.entry(workplace).or_insert(opened)
+            }
+        };
         // An undated person is placed from the day of the apply, as the settle does.
         let hire = person
             .hire_date
@@ -187,6 +208,7 @@ pub async fn review_of(
             .transpose()?
             .unwrap_or_else(crate::clock::today_kst);
         if let Some(opened) = opened.filter(|opened| hire < *opened) {
+            noted.insert(workplace);
             queue
                 .items
                 .push(console_hr_domain::import::review::ReviewItem {
@@ -233,6 +255,17 @@ pub async fn review_of(
     for (name, id) in open_workplaces(tx.as_mut(), org).await.map_err(coded)? {
         workplaces.entry(name).or_default().push(id);
     }
+    // Before go-live a row nobody settled is held and the rest apply: it keeps nothing closed,
+    // unless nothing would apply, which is asked about as after go-live.
+    let applies = plans.iter().any(writes);
+    if applies && crate::import::plan_facts::in_setup(tx, org).await? {
+        for item in queue.items.iter_mut().filter(|item| item.row.is_some()) {
+            item.blocking = false;
+        }
+        for group in &mut queue.groups {
+            group.blocking = false;
+        }
+    }
     super::review_place::place_review(
         &mut queue,
         (rows, plans),
@@ -243,4 +276,9 @@ pub async fn review_of(
     );
     with_candidates(&mut queue, &units, &workplaces);
     Ok(queue)
+}
+
+/// A row the apply writes (a new person or a change to one on file).
+fn writes(plan: &PlannedRow) -> bool {
+    matches!(plan.outcome, "insert" | "update")
 }

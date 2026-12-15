@@ -16,6 +16,7 @@ import { recordFix, type GoLiveRecord } from "../domain/rail";
 import { AcceptTerms } from "./terms";
 import { AddPasskey } from "./add-passkey";
 import { FixLink } from "./fix-link";
+import { AssignEntity } from "./go-live-assign";
 import s from "./go-live.module.css";
 
 const itemText = (x: GoLiveItem) => codeText(`setup.golive.item.${x.code}`, x.code, { count: x.count ?? 0 });
@@ -79,7 +80,8 @@ export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed
                   code={current.code}
                   title={itemText(current)}
                   owner={owner}
-                  actions={hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
+                  actions={current.code === "entity_unknown_people" ? <><AssignEntity /><FixLink code={current.remedy} /></>
+                    : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
                 >
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
                 </BlockedPanel>
@@ -102,7 +104,9 @@ export function Warnings({ items, changed = [] }: { items: GoLiveItem[]; changed
       <SectionHead level={2} id="warnings">{t("setup.golive.warnings")}</SectionHead>
       <div className={s.blockerList}>
         {items.map((x) => (
-          <Banner key={x.code} tone="warn" title={<>{changed.includes(x.code) && <Chip tone="warn">{t("setup.golive.changed")}</Chip>}{itemText(x)}</>} actions={<Fixes x={x} />} />
+          <div key={x.code} className={s.reminder}>
+            <Banner tone="warn" title={<>{changed.includes(x.code) && <Chip tone="warn">{t("setup.golive.changed")}</Chip>}{itemText(x)}</>} actions={<Fixes x={x} />} />
+          </div>
         ))}
       </div>
     </section>

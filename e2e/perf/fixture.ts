@@ -5,7 +5,7 @@ import { expect, type Browser, type Page, type PlaywrightTestOptions } from "@pl
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { bizRegNoChecksumOk, corpRegNoChecksumOk } from "../../apps/web/src/lib/pure/formats";
-import { chooseRadio, firstSignIn, go, kstDate, stepUp, takeCode } from "../flows";
+import { chooseRadio, firstSignIn, go, kstDate, routeReady, stepUp, takeCode } from "../flows";
 import { apiOf, bearerOf, headcount } from "../helpers/api";
 import { firstWorkplace } from "../helpers/entity";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "../helpers/import";
@@ -168,6 +168,9 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
   await admin.getByRole("button", { name: "역할 추가" }).click();
   expect((await role).status()).toBe(201);
   urls["/access/roles/$roleId"] = `/access/roles/${(await (await role).json()).id as string}`;
+  // The editor returns to the role list once the save's reads re-land; a navigation before that is overridden.
+  await admin.waitForURL(url => url.pathname === "/access/roles");
+  await routeReady(admin, "/access/roles");
 
   await go(admin, urls["/people/$id"]!);
   await hrAct(admin, "전보");

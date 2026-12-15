@@ -51,7 +51,7 @@ export const enEnum = {
   "enum.stepDecision.REJECTED": "Rejected",
   "enum.stepDecision.RETURNED": "Returned",
   "enum.settlement.TRANSFER_EMPLOYEES": "Transfer staff",
-  "enum.settlement.POSITIONS": "Settle positions",
+  "enum.settlement.POSITIONS": "Settle titles",
   "enum.settlement.COST_CENTERS": "Settle cost centers",
   "enum.settlement.CLOSE_OPEN_DOCS": "Close open documents",
   "enum.settlement.ASSETS": "Transfer assets",

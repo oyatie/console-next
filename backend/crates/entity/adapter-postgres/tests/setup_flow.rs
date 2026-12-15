@@ -3,10 +3,20 @@
 //! business registration → workplace in SETUP with no second person, audited and marked
 //! SETUP; then the OPERATING refusals and tenant isolation.
 
+#[path = "setup_flow/assign_count.rs"]
+mod assign_count;
+#[path = "setup_flow/assign_entity.rs"]
+mod assign_entity;
 mod common;
+#[path = "setup_flow/go_live_from_import.rs"]
+mod go_live_from_import;
+#[path = "setup_flow/import_drafts.rs"]
+mod import_drafts;
+#[path = "setup_flow/setup_mode.rs"]
+mod setup_mode;
 
 use common::*;
-use console_entity_application::{BindAssignment, VoidRecord};
+use console_entity_application::{AssignEntity, BindAssignment, VoidRecord};
 use console_entity_domain::codes::{VatUnitBasis, VatUnitMode};
 use console_entity_domain::workplace::WithholdingTarget;
 use sqlx::PgPool;

@@ -5,8 +5,18 @@ import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { AT, id } from "../../../../e2e/mock/fixtures";
 import { clearShifts } from "../../../../e2e/stability";
-import { browserEngine } from "../lib/browser-test";
+import { browserEngine, type Page } from "../lib/browser-test";
 import { navFixture, navModules } from "./nav.browser-fixture";
+
+/** Opens the shell at desktop width before attendance is ready: 인사 is in the menu and 근태 is not. */
+async function openSetupRail(page: Page, url: string) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url);
+  const rail = page.getByRole("navigation", { name: "주 메뉴" });
+  await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
+  await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+  return rail;
+}
 
 test("cached active support session stays visible when access and support refetches both fail", async () => {
   await loadCatalog("ko");
@@ -42,11 +52,7 @@ test("late module readiness stays cached until navigation, including return to a
     return route.fulfill({ json: modules });
   });
   try {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(server.resolvedUrls!.local[0]!);
-    const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
-    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+    const rail = await openSetupRail(page, server.resolvedUrls!.local[0]!);
     await rail.getByRole("link", { name: t("shell.link.people"), exact: true }).click();
     await element(page).toHaveURL(/\/people$/);
     expect(reads).toBe(1);
@@ -67,7 +73,7 @@ test("late module readiness stays cached until navigation, including return to a
   } finally { await browser.close(); await server.close(); }
 }, 60_000);
 
-test("a readiness command refreshes the shared modules cache once without a navigation read", async () => {
+test("a readiness command draws its entries with its own result, so a later navigation without input moves nothing", async () => {
   await loadCatalog("ko");
   const { server, browser, page, errors } = await navFixture();
   let ready = false, reads = 0;
@@ -80,14 +86,26 @@ test("a readiness command refreshes the shared modules cache once without a navi
     return route.fulfill({ json: {} });
   });
   try {
-    await page.goto(server.resolvedUrls!.local[0]!);
-    const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
-    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
-    const refreshed = page.waitForResponse("**/api/v1/onboarding/modules");
+    const rail = await openSetupRail(page, server.resolvedUrls!.local[0]!);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(600);
+    await page.evaluate(clearShifts);
+    // The menu in the first frame that paints the command's result.
+    const firstResultPaint = page.evaluate(() => new Promise<string[]>(resolve => {
+      const frame = () => document.body.textContent?.includes("Setup step recorded")
+        ? resolve(Array.from(document.querySelectorAll("header nav a"), a => a.textContent!.trim())) : requestAnimationFrame(frame);
+      requestAnimationFrame(frame);
+    }));
     await page.getByRole("button", { name: "Complete setup" }).click();
-    await refreshed;
-    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+    expect(await firstResultPaint).toContain("근태");
+    // A navigation no input started (a redirect, the browser's back button, e2e's go) finds the menu already drawn.
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => window.navigateNav("/org"));
+    await element(page).toHaveURL(/\/org$/);
+    await element(rail.getByRole("link", { name: "근태", exact: true })).toBeVisible();
+    await page.waitForTimeout(600);
+    // The new screen's own tab may move the strip's tail; no control moves (e2e/stability.ts).
+    expect((await page.evaluate(() => window.__shifts))!.filter(shift => shift.control)).toEqual([]);
     await rail.getByRole("link", { name: t("shell.link.people"), exact: true }).click();
     await element(rail.getByRole("link", { name: "근태", exact: true })).toBeVisible();
     await rail.getByRole("link", { name: new RegExp(`^${t("shell.link.todo")}`) }).click();

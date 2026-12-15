@@ -86,6 +86,14 @@ impl PgOnboardingStore {
                 .bind(json!(f))
                 .fetch_one(tx.as_mut())
                 .await?;
+                // Go-live confirms what setup drafted (the import's legal entities and workplaces):
+                // the preview blocked on anything still missing, so nothing else is asked.
+                sqlx::query("UPDATE legal_entities SET needs_confirmation = false WHERE needs_confirmation AND voided_at IS NULL AND biz_kind IS NOT NULL")
+                    .execute(tx.as_mut())
+                    .await?;
+                sqlx::query("UPDATE workplaces SET needs_confirmation = false WHERE needs_confirmation AND voided_at IS NULL AND default_branch_id IS NOT NULL")
+                    .execute(tx.as_mut())
+                    .await?;
                 sqlx::query("UPDATE legal_entities SET identity_locked_at = now() WHERE identity_locked_at IS NULL AND voided_at IS NULL")
                     .execute(tx.as_mut())
                     .await?;
@@ -136,7 +144,7 @@ fn go_live_facts(
         step_up: step_up_verified,
         entities_ready: f.entities_ready(),
         primary_workplaces_ready: f.primary_workplaces_ready(),
-        departments_ready: f.org_units > 0 && f.people_without_department == 0,
+        departments_ready: f.org_units > 0,
         org_change_route_resolvable: f.org_change_route_resolvable(),
         org_change_routed: f.org_change_routed,
         other_eligible_holders: f.other_eligible_holders,
@@ -214,7 +222,8 @@ mod tests {
             terms_accepted: true,
             ..Default::default()
         };
-        for (units, missing, allowed) in [(1, 0, true), (0, 0, false), (1, 2, false)] {
+        // People without a department are a reminder at go-live, never a refusal.
+        for (units, missing, allowed) in [(1, 0, true), (0, 0, false), (1, 2, true)] {
             f.org_units = units;
             f.people_without_department = missing;
             let facts = go_live_facts(&f, true, true, true);

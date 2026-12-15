@@ -41,6 +41,7 @@ properties:
   total_remuneration_won: { type: integer, format: int64, nullable: true, minimum: 0 }
   is_request: { type: boolean }
   acquired_on: { type: string, format: date, nullable: true }
+  corrected_hire_date: { type: string, format: date, description: "An acquisition already reported whose hire date was corrected since: the corrected date. Reporting it is a separate filing." }
   loss_options:
     type: array
     items:

@@ -3263,6 +3263,23 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/employment-assignments/assign-entity",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../entity/rest/openapi/paths/api__v1__employment-assignments__assign-entity.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../entity/rest/openapi/paths/api__v1__employment-assignments__assign-entity.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/employment-assignments/map-company",
         operations: &[Operation {
             method: "post",
@@ -4126,6 +4143,10 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../entity/rest/openapi/schemas/IdentifierCorrectionCasePage.yaml"),
     },
     NamedYaml {
+        name: "IdentifierCorrectionInput",
+        body: include_str!("../../entity/rest/openapi/schemas/IdentifierCorrectionInput.yaml"),
+    },
+    NamedYaml {
         name: "IdentifierCorrectionReason",
         body: include_str!("../../entity/rest/openapi/schemas/IdentifierCorrectionReason.yaml"),
     },
@@ -4188,6 +4209,14 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LegalEntityState",
         body: include_str!("../../entity/rest/openapi/schemas/LegalEntityState.yaml"),
+    },
+    NamedYaml {
+        name: "AssignEntityRequest",
+        body: include_str!("../../entity/rest/openapi/schemas/AssignEntityRequest.yaml"),
+    },
+    NamedYaml {
+        name: "AssignEntityResult",
+        body: include_str!("../../entity/rest/openapi/schemas/AssignEntityResult.yaml"),
     },
     NamedYaml {
         name: "MapCompanyRequest",

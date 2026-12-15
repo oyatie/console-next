@@ -175,6 +175,25 @@ impl EmployeeImportPreviewResponse {
     }
 }
 
+/// The records a setup import creates, counted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetupCreates {
+    pub legal_entities: usize,
+    pub workplaces: usize,
+    pub departments: usize,
+}
+
+impl SetupCreates {
+    #[must_use]
+    pub fn of(setup: &console_hr_domain::import::setup_org::SetupOrg) -> Option<Self> {
+        (!setup.is_empty()).then_some(Self {
+            legal_entities: setup.legal_entities.len(),
+            workplaces: setup.workplaces.len(),
+            departments: setup.departments.len(),
+        })
+    }
+}
+
 /// The dry run (BW-10): one planned row per candidate row, the counts, and
 /// the digest the apply must name.
 #[derive(Debug, Serialize)]
@@ -204,11 +223,16 @@ pub struct EmployeeImportDryRunSummary {
     pub review: ReviewQueue,
     /// IMPORT-2: `(decision, key)` entries filled from the tenant's memory.
     pub remembered: Vec<RememberedEntry>,
+    /// During setup: how many legal entities, workplaces and departments the file names
+    /// that the apply creates. Their people count as placed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setup_creates: Option<SetupCreates>,
     /// W02: employment type labels the catalog mapped (overridable).
     pub auto_mapped: Vec<AutoMapped>,
     /// W02: new people who come in with no employment type (the apply button names it).
     pub employment_type_empty_rows: usize,
-    /// W03: new people who come in unplaced, by reason (the apply button names it).
+    /// W03: new people who come in unplaced, by reason (the apply button names it): with no
+    /// workplace, or with a department text that bound no department.
     pub unplaced: Unplaced,
     /// W12: rows whose mobile phone is not stored: a person on file, whose
     /// phone is changed on the personnel card (a new person's phone is kept).

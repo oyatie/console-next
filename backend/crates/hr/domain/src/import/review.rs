@@ -316,6 +316,15 @@ pub fn review_queue(
                 last.expected_format = Some("YYYY-MM-DD");
             }
         }
+        // Before go-live a leave comes in without its start or type: flagged here for backfill.
+        for (flag, field) in [
+            ("leave_start_missing", "leave_start_date"),
+            ("leave_type_missing", "leave_type"),
+        ] {
+            if (plan.new_person.as_ref()).is_some_and(|p| p.data_health_flags.contains(&flag)) {
+                b.row(plan, flag, false, Some(field), None);
+            }
+        }
     }
     let mut items = b.items;
     items.sort_by_key(|item| !item.blocking);

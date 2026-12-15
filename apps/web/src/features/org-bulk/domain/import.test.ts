@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import ExcelJS from "exceljs";
 import type { OrgStructureNodeServed as Node } from "@console/api/pending";
-import { columnsReady, guessColumns, headerRow, readRows, type HeaderWords } from "./columns";
+import { columnsReady, guessColumns, headerRow, readRows, type HeaderWords, type SheetRow } from "./columns";
 import { importPlan } from "./import-plan";
 import { entityValues, openPicks, rowEntity, workplaceValues } from "./values";
 import { readDelimited, readXlsx } from "../../../lib/sheet-file";
@@ -151,4 +151,34 @@ test("default import words distinguish statutory workplaces from physical sites 
   expect(guessColumns(["company", "workplace", "department", "site", "branch"], undefined as unknown as HeaderWords).map((c) => c.role))
     .toEqual(["entity", "workplace", "path", "skip", "skip"]);
   expect(guessColumns(["사업소", "부서"]).map((c) => c.role)).toEqual(["workplace", "path"]);
+});
+
+describe("a department cell holding a path, as the org sheet's download writes it", () => {
+  const demo = [node("LEGAL_ENTITY", "E9", "Demo Co.", [node("WORKPLACE", "W9", "Head Office", [node("DEPARTMENT", "D9", "Sales HQ")])])];
+  const row = (line: number, path: string[], parent = ""): SheetRow => ({ line, entity: "Demo Co.", workplace: "Head Office", path, parent, code: "", head: "" });
+  const rows = [row(2, ["Sales HQ > Sales 3"]), row(3, ["Sales 4"], "Sales HQ \u203a Sales 1"), row(4, ["Sales HQ", "Sales 1"])];
+  const skipped = { ...row(5, ["Sales HQ > Sales 5"]), workplace: "Annex" };
+  const eItems = entityValues(rows, demo);
+  const items = [...eItems, ...workplaceValues(rows, demo, (r) => rowEntity(r, demo, {}, eItems))];
+  const p = importPlan(rows, demo, items, {});
+  it("refuses the row by that cell before anything is planned", () => {
+    expect(p.errors).toEqual([
+      { line: 2, kind: "pathInName", name: "Sales HQ > Sales 3" },
+      { line: 3, kind: "pathInName", name: "Sales HQ \u203a Sales 1" },
+    ]);
+    expect(p.lines).toEqual({ total: 3, apply: 1, error: 2, skipped: 0 });
+  });
+  it("leaves a row the person left out alone, path or not", () => {
+    const all = [...rows, skipped];
+    const eAll = entityValues(all, demo);
+    const iAll = [...eAll, ...workplaceValues(all, demo, (r) => rowEntity(r, demo, {}, eAll))];
+    const annex = iAll.find((i) => i.column === "workplace" && i.value === "Annex")!;
+    const q = importPlan(all, demo, iAll, { [annex.key]: { to: "skip" } });
+    expect(q.errors.map((e) => e.line)).toEqual([2, 3]);
+    expect(q.lines.skipped).toBe(1);
+  });
+  it("never plans a department named after a path", () => {
+    const names = p.byEntity.flatMap((b) => b.rows.map((r) => r.name));
+    expect(names).toEqual(["Head Office", "Sales HQ", "Sales 1"]);
+  });
 });

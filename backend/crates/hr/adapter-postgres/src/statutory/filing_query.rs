@@ -3,6 +3,7 @@ mod page;
 use page::{push_employee_join, push_page_order};
 
 use super::FilingQuery;
+use super::filing_hire::{ACQUIRED_ON, CORRECTED_HIRE, SOURCES};
 use crate::HrError;
 use crate::authz::{Tier, hr_reach_in, push_reach};
 use console_hr_domain::profile::enums::{EmploymentType, WorkerClassification};
@@ -69,7 +70,6 @@ const WHERE: &str = " WHERE l.state IN ('APPLIED','SCHEDULED') AND x.voided_at I
 
 // Group identical legal inputs before decoding; retain each task's own server identity.
 const ASSESSMENT_FIELDS: &str = "kind,insurer,effective_date,source_event_id,acquired_on,ended_on,requested_acquisition_on,applicability_facts,birth_date,employment_type,nationality,action,ei_action,recording_held";
-const ACQUIRED_ON: &str = "(SELECT max(h.effective_date::date)::text FROM employee_lifecycle_events h WHERE h.org_id=l.org_id AND h.employee_id=l.employee_id AND h.event_type IN ('ONBOARD','REHIRE','GROUP_TRANSFER') AND h.state='APPLIED' AND h.effective_date::date<=l.placement_date::date AND (l.source_type<>'GROUP_TRANSFER' OR l.kind NOT IN ('LOSE','SEPARATION_CERTIFICATE') OR h.effective_date::date<l.placement_date::date) AND NOT EXISTS(SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id=h.org_id AND v.voids_event_id=h.id AND v.state='APPLIED'))";
 const ENDED_ON: &str = "CASE WHEN (SELECT exits FROM presence) THEN (SELECT min(CASE WHEN h.event_type='GROUP_TRANSFER' THEN h.effective_date::date-1 ELSE h.effective_date::date END)::text FROM employee_lifecycle_events h WHERE h.org_id=l.org_id AND h.employee_id=l.employee_id AND h.event_type IN ('TERMINATE','OFFBOARD','GROUP_TRANSFER') AND h.state IN ('APPLIED','SCHEDULED') AND h.effective_date::date>l.source_on AND NOT EXISTS(SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id=h.org_id AND v.voids_event_id=h.id AND v.state='APPLIED')) END";
 const CASE_ID: &str = "CASE WHEN f.id IS NOT NULL THEN (SELECT i.case_id FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id WHERE i.org_id=l.org_id AND c.employee_id=l.employee_id AND i.filing_obligation_id=f.id AND c.state<>'CANCELLED' ORDER BY c.opened_at DESC LIMIT 1) END";
 const WORKPLACE_NAME: &str = "(SELECT w.name FROM workplace_revisions w WHERE w.org_id=l.org_id AND w.workplace_id=ea.workplace_id AND w.effective_from<=l.placement_date::date ORDER BY w.effective_from DESC,w.version DESC LIMIT 1)";
@@ -121,10 +121,9 @@ pub(super) async fn query_rows(
          presence AS MATERIALIZED (SELECT \
            EXISTS(SELECT 1 FROM insurance_filing_records WHERE org_id=(SELECT org_id FROM boundary)) AS receipts, \
            EXISTS(SELECT 1 FROM insurance_filing_requests WHERE org_id=(SELECT org_id FROM boundary)) AS requests, \
-           EXISTS(SELECT 1 FROM employee_lifecycle_events WHERE org_id=(SELECT org_id FROM boundary) AND event_type IN ('TERMINATE','OFFBOARD','GROUP_TRANSFER') AND state IN ('APPLIED','SCHEDULED')) AS exits), \
-         sources AS (SELECT id,org_id,employee_id,event_type,state,effective_date,created_at,from_org_unit_id,to_org_unit_id,to_workplace_id,NULL::text AS request_kind,NULL::uuid AS source_event_id,effective_date AS placement_date,event_type AS source_type,id AS voidable_event_id FROM employee_lifecycle_events WHERE org_id=(SELECT org_id FROM boundary) UNION ALL \
-           SELECT r.id,r.org_id,r.employee_id,'STATUTORY_REQUEST',p.state,r.anchor_on::text,r.created_at,p.from_org_unit_id,p.to_org_unit_id,p.to_workplace_id,r.filing_kind,r.source_event_id,p.effective_date,p.event_type,r.source_event_id FROM insurance_filing_requests r JOIN employee_lifecycle_events p ON p.org_id=r.org_id AND p.id=r.source_event_id WHERE r.filing_kind<>'ACQUIRE_REQUESTED' AND r.org_id=(SELECT org_id FROM boundary)), \
-         rules AS MATERIALIZED (SELECT DISTINCT * FROM jsonb_to_recordset(",
+           EXISTS(SELECT 1 FROM employee_lifecycle_events WHERE org_id=(SELECT org_id FROM boundary) AND event_type IN ('TERMINATE','OFFBOARD','GROUP_TRANSFER') AND state IN ('APPLIED','SCHEDULED')) AS exits), ",
+    ).push(SOURCES).push(
+        " rules AS MATERIALIZED (SELECT DISTINCT * FROM jsonb_to_recordset(",
     );
     q.push_bind(bounds).push(
         ") AS r(event_from date,event_until date,recording_held boolean,requires_workplace_change boolean,\
@@ -264,7 +263,8 @@ pub(super) async fn query_rows(
         .push(EI_ACTION)
         .push(" AS ei_action,")
         .push(REQUESTED_ON)
-        .push(" AS requested_acquisition_on,");
+        .push(" AS requested_acquisition_on,")
+        .push(CORRECTED_HIRE);
     if lightweight {
         // Acquisition owns its anchor; ended_on only affects birthday assessments.
         q.push("CASE WHEN l.kind='ACQUIRE' THEN NULL::text ELSE ")

@@ -9,6 +9,7 @@ export const koImportValues: Record<keyof typeof enImportValues, string> = {
   "importValues.col.place": "콘솔의 자리",
   "importValues.col.why": "왜",
   "importValues.none": "아직 선택하지 않음",
+  "importValues.toCreate": "추가 예정",
   "importValues.unplaced": "미배치로 둠",
   "importValues.empty": "비워 둠",
   "importValues.near": "“{value}”와 비슷한 이름",

@@ -12,13 +12,14 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { apply, changedRows, dryRun, importCode, lostAnswer, OTHER, readJob, retryAfterOf } from "../api";
 import type { ApplyJob, ImportDryRun, ImportPreview, ImportReport, ImportRow, ReviewItem } from "../domain/contract";
+import { withoutDepartment } from "../domain/changes";
 import { keepJob } from "../domain/job";
 
 const BUSY_WAIT_MS = 15_000;
 import { applyBlockers, deferredCount, reasonsMissing, type Picks } from "../domain/steps";
 import { rowOf } from "../domain/review";
 import { firstActionableRowKey, hasMappedSexColumn, triageCounts, type TriageBucket } from "../domain/triage";
-import { isValueItem, valueItem } from "../domain/values";
+import { isValueItem, unitToCreate, valueItem } from "../domain/values";
 import { importError, outcomeLabel } from "../present";
 import { ChangedCells } from "./changed-cells";
 import { DryRows } from "./dry-rows";
@@ -30,7 +31,6 @@ import { useExpiry } from "./use-expiry";
 import s from "./import.module.css";
 
 export type DryRunConsoleParts = {
-  summary: ReactNode;
   body: ReactNode;
   currentItem: ReviewItem | undefined;
   activeRow: ImportRow | undefined;
@@ -146,19 +146,22 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
 
   const counts = triageCounts(dry.rows);
   const sexMapped = hasMappedSexColumn(preview);
-  // A remembered or catalog-matched value is listed to be overridden: choosing it opens its answer like a served one.
-  const currentItem = asked.find((i) => i.id === sel) ?? valueItem(dry, sel);
+  // A value question as the value table groups it (its answer covers every row with its key), remembered and catalog-matched
+  // ones included; else a queue item.
+  const currentItem = valueItem(dry, sel) ?? asked.find((i) => i.id === sel);
   const activeRow =
     (selectedRowKey ? dry.rows.find((r) => r.source_key === selectedRowKey) : undefined)
     ?? (currentItem ? rowOf(dry, currentItem) : undefined)
     ?? (dry.rows.find((r) => r.source_key === firstActionableRowKey(dry)))
     ?? dry.rows[0];
 
+  const noDepartment = withoutDepartment(dry.rows);
   const consequenceBlock = (
     <>
       <p className={s.consequence}>{t("import.apply.consequence", { insert: dry.insert_candidates, update: dry.update_candidates, held })}</p>
-      {(dry.employment_type_empty_rows > 0 || dry.unplaced.rows > 0 || dry.phone_unstored_rows > 0) && (
+      {(dry.setup_creates || dry.employment_type_empty_rows > 0 || dry.unplaced.rows > 0 || dry.phone_unstored_rows > 0) && (
         <div className={s.filters} role="group" aria-label={applyLabel}>
+          {dry.setup_creates && <Chip tone="info">{t("import.apply.setupCreates", { entities: dry.setup_creates.legal_entities, workplaces: dry.setup_creates.workplaces, departments: dry.setup_creates.departments })}</Chip>}
           {dry.employment_type_empty_rows > 0 && <Chip tone="warn">{t("import.apply.emptyType", { count: dry.employment_type_empty_rows })}</Chip>}
           {dry.unplaced.rows > 0 && (
             <Chip tone="warn">
@@ -170,6 +173,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
           {dry.phone_unstored_rows > 0 && <Chip tone="neutral">{t("import.apply.phoneUnstored", { count: dry.phone_unstored_rows })}</Chip>}
         </div>
       )}
+      {noDepartment > 0 && <div className={s.filters}><Chip tone="neutral">{t("import.apply.noDepartment", { count: noDepartment })}</Chip></div>}
       {block.canSkip && (
         <Checks
           label={t("import.apply.skipUnresolvedLabel")}
@@ -220,7 +224,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
 
   if (consoleShell) {
     const summary = (
-      <Card titleId="import-dry" title={t("import.dry.title")} meta={`${t("import.stat.review")} ${fmtNumber(dry.review.count)}`} flush look="flush">
+      <Card titleId="import-dry" title={t("import.dry.title")} meta={`${t("import.stat.review")} ${fmtNumber(counts.warn + counts.blocker)}`} flush look="flush">
         <StatRow
           label={t("import.triage.label")}
           items={[
@@ -232,8 +236,10 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
         />
       </Card>
     );
+    // The result card leads the body in the page's flow: the cards after it never slide under it as the page scrolls.
     const body = (
       <>
+        {summary}
         <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
         <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
         <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
@@ -252,7 +258,6 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
     return (
       <>
         {consoleShell({
-          summary,
           body,
           currentItem,
           activeRow,
@@ -287,7 +292,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
       <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
       <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />
       <ChangedCells dry={dry} />
-      <DryRows rows={dry.rows} />
+      <DryRows rows={dry.rows} toCreate={(r) => unitToCreate(dry, r)} />
       <section className="card panel form" aria-label={applyLabel}>
         {consequenceBlock}
         {noticeBlock}

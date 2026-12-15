@@ -68,6 +68,7 @@ beforeAll(async () => {
           export const ENTITY_READS = [];
           export const stepKey = (k, n) => k + ':' + n;
           export const unserved = () => false;
+          export const readVersion = (r) => Math.max(r.current?.version ?? 0, ...(r.scheduled ?? []).map((x) => x.version));
           export const isStale = () => false;
           export const fieldIssues = () => [];
           export const addressQuery = () => read('/api/v1/regions', async () => ({ items: [] }));
@@ -87,22 +88,24 @@ beforeAll(async () => {
           import '/apps/web/src/app.css';
           await loadCatalog('ko');
           const mode = new URLSearchParams(location.search).get('mode') ?? 'first';
-          const field = mode === 'phone' ? 'phone' : 'openedOn';
+          const field = mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'name' ? 'name' : 'openedOn';
+          const current = {
+            version: 2,
+            effective_from: '2026-01-01',
+            name: '본사',
+            opened_on: mode === 'first' ? null : '2020-01-01',
+            status: 'CONTINUING',
+            is_construction_site: false,
+            address: { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
+          };
           const w = {
             id: 'wp-1',
             registration_id: null,
             not_registered_reason: null,
             is_abstract: false,
             insurance: [],
-            current: {
-              version: 2,
-              effective_from: '2026-01-01',
-              name: '본사',
-              opened_on: mode === 'first' ? null : '2020-01-01',
-              status: 'CONTINUING',
-              is_construction_site: false,
-              address: { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
-            },
+            current,
+            scheduled: mode === 'scheduled' ? [{ ...current, version: 3, effective_from: '2026-04-01', name: 'Seoul HQ' }] : [],
           };
           const e = { id: 'ent-1', registrations: [], workplaces: [w] };
           window.closedFlag = false;
@@ -111,7 +114,7 @@ beforeAll(async () => {
               e,
               w,
               field,
-              setup: true,
+              setup: new URLSearchParams(location.search).get('setup') !== '0',
               onClose: () => { window.closedFlag = true; },
             }),
           );
@@ -181,7 +184,7 @@ test("workplace first entry saves openedOn without asking effective date or reas
 });
 
 test("correcting an existing workplace openedOn requires ENTRY_CORRECTION", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=correct`);
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=correct&setup=0`);
   const openedLabel = t("workplace.field.openedOn");
   const title = t("uiRecordActions.of", { field: openedLabel, verb: t("uiRecordVerbs.verb.correct") });
   const dialog = page.getByRole("dialog", { name: title, exact: true });
@@ -202,7 +205,7 @@ test("correcting an existing workplace openedOn requires ENTRY_CORRECTION", asyn
 });
 
 test("revising another workplace field when openedOn is unchanged allows CONTACT_CHANGE", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=phone`);
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=phone&setup=0`);
   const phoneLabel = INFO_LABEL.phone();
   const title = t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") });
   const dialog = page.getByRole("dialog", { name: title, exact: true });
@@ -219,4 +222,40 @@ test("revising another workplace field when openedOn is unchanged allows CONTACT
   await saveButton.click();
   await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
   expect(await page.evaluate(() => (window as unknown as { insuranceWrites?: number }).insuranceWrites ?? 0)).toBe(0);
+});
+
+test("in setup a rename saves at once, as an entry correction of the record, with no date or reason asked", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=name`);
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const nameLabel = INFO_LABEL.name();
+  await dialog.getByRole("textbox", { name: new RegExp(`^${nameLabel}`) }).fill("Second Site");
+  expect(await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).count()).toBe(0);
+  expect(await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).count()).toBe(0);
+  const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
+  expect(await saveButton.getAttribute("aria-disabled")).toBeNull();
+  await saveButton.click();
+  await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
+  const saved = await page.evaluate(() => (window as unknown as { savedBody?: unknown }).savedBody);
+  expect(saved).toEqual({
+    workplaceId: "wp-1",
+    body: expect.objectContaining({ name: "Second Site", effective_from: "2026-01-01", reason_code: "ENTRY_CORRECTION", expected_version: 2 }),
+  });
+});
+
+test("a change dated on a scheduled one builds on it and names the newest version read", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=scheduled&setup=0`);
+  const phoneLabel = INFO_LABEL.phone();
+  const dialog = page.getByRole("dialog", { name: t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") }), exact: true });
+  await dialog.waitFor();
+  await dialog.getByRole("textbox", { name: new RegExp(`^${phoneLabel}`) }).fill("02-555-0178");
+  await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
+  await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).getByText(t("workplace.reason.CONTACT_CHANGE"), { exact: true }).click();
+  await dialog.getByRole("button", { name: t("entity.edit.save"), exact: true }).click();
+  await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
+  const saved = await page.evaluate(() => (window as unknown as { savedBody?: unknown }).savedBody);
+  expect(saved).toEqual({
+    workplaceId: "wp-1",
+    body: expect.objectContaining({ name: "Seoul HQ", phone: "+8225550178", effective_from: "2026-04-01", expected_version: 3 }),
+  });
 });

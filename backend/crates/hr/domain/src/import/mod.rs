@@ -14,9 +14,11 @@ pub mod rrn;
 pub mod cells;
 pub mod plan;
 pub mod plan_cells_id;
+mod plan_employer;
 pub mod plan_people;
 mod plan_place;
 pub mod plan_rows;
+pub mod setup_org;
 pub mod workbook;
 
 // --- lane: IMPORT-2 ---
@@ -40,6 +42,8 @@ pub mod plan_group;
 pub mod roster_cells;
 pub mod samples;
 pub mod summary;
+pub mod tier;
+pub mod unit_path;
 
 // --- lane: UX-R3 IMPORT ---
 pub mod sex;

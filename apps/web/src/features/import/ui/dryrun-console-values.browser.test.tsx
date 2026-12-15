@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { createServer, type ViteDevServer } from "vite";
-import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { openBrowserTestPage, startHarness } from "../../../lib/browser-test";
 
 // A value the catalog matched without asking is listed so it can be overridden: in the Console look, choosing its row opens
 // its answer in the inspector, as a served question's does.
@@ -41,46 +38,19 @@ createRoot(document.getElementById('root')).render(
 );
 `;
 
-let server: ViteDevServer;
-let browser: Browser;
-let page: Page;
+let h: Awaited<ReturnType<typeof startHarness>>;
 
 beforeAll(async () => {
   await loadCatalog("ko");
-  server = await createServer({
-    configFile: false,
-    cacheDir: ".cache/dryrun-console-values-test",
-    logLevel: "error",
-    define: { "process.env.VIRT_ON": "true" },
-    optimizeDeps: browserTestOptimizeDeps,
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
-    plugins: [{
-      name: "dryrun-console-values-plugin",
-      resolveId: (id) => (id === "/harness.js" ? "\0harness" : undefined),
-      load: (id) => (id === "\0harness" ? HARNESS_CODE : undefined),
-      configureServer: (vite) => {
-        vite.middlewares.use((req, res, next) => {
-          if (req.url !== "/") return next();
-          res.setHeader("Content-Type", "text/html");
-          res.end('<!doctype html><html lang="ko" data-experience="console"><head><title>Dry run</title></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
-        });
-      },
-    }],
-  });
-  await server.listen();
-  browser = await browserEngine().launch();
-  page = await browser.newPage();
+  h = await startHarness("dryrun-console-values", HARNESS_CODE);
 }, 60_000);
 
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-});
+afterAll(() => h?.close());
 
 test("choosing a catalog-matched value opens its answer in the Console inspector", async () => {
-  const values = page.getByRole("grid", { name: t("importValues.title", { kind: t("import.decision.employment_type_map") }) });
-  await openBrowserTestPage(page, server.resolvedUrls!.local[0]!, values);
-  const inspector = page.locator("section").filter({ has: page.locator("#import-inspector") });
+  const values = h.page.getByRole("grid", { name: t("importValues.title", { kind: t("import.decision.employment_type_map") }) });
+  await openBrowserTestPage(h.page, h.url, values);
+  const inspector = h.page.locator("section").filter({ has: h.page.locator("#import-inspector") });
   await expect(inspector.locator("#import-resolve")).toHaveCount(0);
   await values.getByRole("row").filter({ hasText: "Full-time" }).click();
   await expect(inspector.locator("section[aria-labelledby='import-resolve']")).toContainText("Full-time");

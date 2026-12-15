@@ -19,7 +19,11 @@ use crate::{PgEntityError, PgEntityStore, Tx, admit, audit};
 use std::sync::Arc;
 
 /// The workplace must belong to the legal entity and be open (MR-14: never closed).
-async fn check_pair(tx: &mut Tx<'_>, entity: Uuid, workplace: Uuid) -> Result<(), PgEntityError> {
+pub(crate) async fn check_pair(
+    tx: &mut Tx<'_>,
+    entity: Uuid,
+    workplace: Uuid,
+) -> Result<(), PgEntityError> {
     let closed: Option<bool> = sqlx::query_scalar(
         "SELECT w.closed_on IS NOT NULL OR e.closed_on IS NOT NULL FROM workplaces w JOIN legal_entities e ON e.id = w.legal_entity_id \
            WHERE w.id = $1 AND w.legal_entity_id = $2 AND w.voided_at IS NULL AND e.voided_at IS NULL",
@@ -309,7 +313,7 @@ impl PgEntityStore {
                     return Ok(((), vec![]));
                 }
                 let admitted = crate::record_end::admit_void(tx, "workplace_id", id).await?;
-                let reason = void_reason(cmd.reason_code.as_deref())?;
+                let reason = void_reason(cmd.reason_code.as_deref(), admitted)?;
                 let event = crate::workplace_tx::void_workplace_in_tx(
                     tx,
                     &actor,

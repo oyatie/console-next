@@ -8,7 +8,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
 import { EnumValue } from "../../../ui/enum-value";
 import { SectionHead } from "../../../ui/card/section-head";
-import { crewsQuery, runQuery } from "../api";
+import { applyJobQuery, crewsQuery, runQuery } from "../api";
 import { IMPORT_RUN_STATUS } from "../../../lib/labels";
 import type { ImportReport, ImportRow } from "../domain/contract";
 import { ImportCrews } from "./import-crews";
@@ -17,6 +17,7 @@ import { RegisterGaps } from "./register-gaps";
 import { JobStep } from "./job-step";
 import { RollbackPanel } from "./rollback-panel";
 import { HeldChanges } from "./held-changes";
+import { SkippedRows } from "./skipped-rows";
 
 /** What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). */
 export function DoneStep({ report, runId, planned = [], shellActions = false }: {
@@ -30,6 +31,8 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
   const run = useQuery({ ...runQuery(runId), refetchOnMount: "always" });
   // The crews card sits above the gaps and the rollback: they draw with its answer, so it never pushes them down.
   const crews = useQuery({ ...crewsQuery(runId), enabled: run.data?.status === "APPLIED" });
+  // Opened later (from the import list), the result reads the rows it held back from its finished job, only when it held some.
+  const job = useQuery({ ...applyJobQuery(runId), enabled: !report && run.data?.status === "APPLIED" && (run.data.apply_summary?.skipped ?? 0) > 0 });
   const navigate = useNavigate();
   const { refetch } = run;
   const completed = useCallback(() => void refetch(), [refetch]);
@@ -41,7 +44,7 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
     <QueryState q={run}>
     {(r) => {
       const summarySkipped = (r.apply_summary as ImportReport | null | undefined)?.skipped_rows;
-      const skippedRows: NonNullable<ImportReport["skipped_rows"]> = report?.skipped_rows ?? summarySkipped ?? [];
+      const skippedRows: NonNullable<ImportReport["skipped_rows"]> = report?.skipped_rows ?? job.data?.report?.skipped_rows ?? summarySkipped ?? [];
       return <>
     <section className="card panel" aria-labelledby="import-done">
       <h2 id="import-done" className="panel__title" tabIndex={-1}>{t(r.status === "APPLIED" ? "import.done.title" : "importRollback.run.title")}</h2>
@@ -77,7 +80,7 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
         {!shellActions && <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>}
       </div>}
     </section>
-    {r.status === "APPLIED" && <HeldChanges rows={planned} />}
+    {r.status === "APPLIED" && <><SkippedRows rows={skippedRows} /><HeldChanges rows={planned} /></>}
     {(r.status !== "APPLIED" || !crews.isPending) && <>
     {r.status === "APPLIED" && <ImportCrews runId={runId} />}
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}

@@ -10,11 +10,12 @@ use axum::http::HeaderMap;
 use console_entity_application::{Actor, EntityScope, Target};
 use console_entity_domain::Refusal;
 use console_kernel_core::{ErrorKind, KernelError, TraceContext};
+use console_platform_authz::access::NodeKind;
 use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
-use console_platform_authz::cedar_pbac::facts::scope::scope_facts;
-use console_platform_authz::cedar_pbac::facts::{Facts, evaluate_with_facts};
+use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
+use console_platform_authz::cedar_pbac::facts::evaluate_with_facts;
 use console_platform_authz::{
-    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal,
+    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal, Role,
     authorize_capability,
 };
 use uuid::Uuid;
@@ -59,7 +60,7 @@ pub(crate) fn may_manage(principal: &Principal, scope: &EntityScope, resource: &
         AuthorizationResource::org_wide(principal.org_id, "legal_entity"),
     )
     .with_subject_freshness(freshness);
-    let facts = scope_facts(Facts::new(), scope.granted(), resource);
+    let facts = legal_entity_manage::decision_facts(principal, scope.granted(), resource);
     matches!(
         evaluate_with_facts(&request, &bundle, &facts),
         CedarEvaluation::Allow { .. }
@@ -167,6 +168,44 @@ pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need)
     with_key(actor, headers)
 }
 
+/// A read over every person in the tenant: an [`actor`] of people whose
+/// `employee_directory_manage` grant names the whole tenant (tenant ops and the legacy holders
+/// hold it so).
+pub(crate) async fn tenant_people(s: &EntityRestState, headers: &HeaderMap) -> Result<Actor> {
+    let principal = principal(s, headers).await?;
+    if !tenant_wide(&principal, Feature::EmployeeDirectoryManage) {
+        return Err(KernelError::forbidden(
+            "this works on the whole tenant; a grant over all of it is needed",
+        )
+        .with_code("scope_tenant_wide_only")
+        .into());
+    }
+    let (actor, _) = actor(s, headers, Need::People, Target::Tenant).await?;
+    Ok(actor)
+}
+
+/// A write over every person in the tenant: [`tenant_people`] with its `Idempotency-Key`.
+pub(crate) async fn tenant_people_writer(
+    s: &EntityRestState,
+    headers: &HeaderMap,
+) -> Result<Actor> {
+    with_key(tenant_people(s, headers).await?, headers)
+}
+
+/// Whether `principal` holds `feature` over the whole tenant: tenant ops, or over all branches a
+/// legacy holder role or a grant naming the tenant.
+fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
+    principal.is_tenant_ops
+        || (principal.session_branches().is_all()
+            && (principal
+                .roles
+                .iter()
+                .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
+                || principal
+                    .scopes_for(feature)
+                    .any(|g| g.kind == NodeKind::Tenant)))
+}
+
 /// A legal entity, business registration or workplace writer:
 /// `legal_entity_manage` on `target`.
 pub(crate) async fn manager(
@@ -228,8 +267,8 @@ pub(crate) async fn manager_of(
 /// head and code): its one fact is a tenant-wide `org_change_apply` door (the
 /// ops account holds it).
 fn may_change_units(principal: &Principal) -> bool {
-    let holds = authorize_capability(principal, Action::new(Feature::OrgChangeApply)).is_ok();
-    let facts = Facts::new().bool("actor_holds_permission", holds);
+    let facts =
+        console_platform_authz::cedar_pbac::actions::org_unit_manage::decision_facts(principal);
     let resource = AuthorizationResource::org_wide(principal.org_id, "org_unit");
     console_platform_authz::cedar_pbac::enforce::enforce_action(
         principal,
@@ -265,3 +304,7 @@ pub(crate) async fn record_reader(
 ) -> Result<(Actor, bool)> {
     actor(s, headers, Need::Read, target).await
 }
+
+#[cfg(test)]
+#[path = "auth_tests.rs"]
+mod tests;

@@ -92,7 +92,7 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   await scope.getByRole("button", { name: "이 범위로 설정" }).click();
   await sheet.getByRole("button", { name: /^1년/ }).click();
   await chooseRadio(sheet, /^운영 시작과 함께/);
-  await chooseRadio(sheet, /^업무 배정·변경/);
+  await expect(sheet.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
   await expect(sheet).toContainText(/김인사님이 운영 시작부터 인사 조회 \(.*권한상사 및 하위/);
   await expectAccessible(admin, "grant sheet");
   await stepUp(sheet, "패스키로 확인하고 부여 1건 저장", admin.getByRole("status").filter({ hasText: "김인사님에게 부여 1건을 저장했습니다" }));

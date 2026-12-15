@@ -140,6 +140,11 @@ pub(super) fn existing(
     }
     if let Some(unit) = &row.org_unit
         && Some(unit) != person.org_unit.as_ref()
+        // Compared by legal entity and full path: the cell, read in the row's entity,
+        // still names the department on file.
+        && !(person.org_unit_id).is_some_and(|on_file| {
+            super::plan_place::namesakes(row, unit, (None, false), facts, decisions).contains(&on_file)
+        })
     {
         deferred.push(Deferred {
             field: "org_unit",

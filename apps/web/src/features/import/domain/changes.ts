@@ -19,3 +19,10 @@ export const heldChanges = (rows: readonly ImportRow[]): { key: string; name: st
   rows
     .filter((r) => r.outcome === "insert" || r.outcome === "update" || r.outcome === "unchanged")
     .flatMap((r) => (r.deferred ?? []).map((change) => ({ key: `${r.source_key}:${change.field}`, name: r.name, change })));
+
+/**
+ * New people still employed who come in with no department: what go-live asks about. Counted apart from the unplaced
+ * chip, which stops counting someone once their legal entity places them at a workplace.
+ */
+export const withoutDepartment = (rows: readonly ImportRow[]): number =>
+  rows.filter((r) => r.outcome === "insert" && r.new_person != null && r.new_person.status !== "EXITED" && !r.new_person.org_unit_id).length;

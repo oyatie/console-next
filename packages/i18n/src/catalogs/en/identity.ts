@@ -8,6 +8,7 @@ export const enIdentity = {
   "identity.different.note": "Clears the review flag. Both records stay",
   "identity.same": "The same person",
   "identity.same.note": "Merges this record into the one you pick. It cannot be undone, so it asks for your passkey, and another HR person confirms it when there is one",
+  "identity.same.noteSetup": "Merges this record into the one you pick. It cannot be undone",
   "identity.keep": "Record to keep",
   "identity.keep.group": "Employee records",
   "identity.keep.none": "No other record matches that name or number",

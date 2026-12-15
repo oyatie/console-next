@@ -52,5 +52,5 @@ export const koPayslip: Record<keyof typeof enPayslip, string> = {
   "payslip.print.employeeNumber": "사번",
   "payslip.print.company": "법인",
   "payslip.print.orgUnit": "소속",
-  "payslip.print.position": "직급",
+  "payslip.print.position": "직위",
 };

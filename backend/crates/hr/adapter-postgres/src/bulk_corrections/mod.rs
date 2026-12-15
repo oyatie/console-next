@@ -101,6 +101,8 @@ pub struct BulkCorrectionRequest {
     pub changes: Option<Map<String, Value>>,
     #[serde(default)]
     pub rows: Vec<BulkCorrectionRow>,
+    /// Required after go-live; blank during SETUP records SETUP_ENTRY.
+    #[serde(default)]
     pub reason_code: String,
     #[serde(default)]
     pub note: Option<String>,

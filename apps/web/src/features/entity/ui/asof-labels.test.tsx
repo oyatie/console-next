@@ -7,7 +7,7 @@ import type { LegalEntity, RegularWorkers } from "@console/api/pending";
 import { RecordAside } from "./record-aside";
 import { RegularHeadcount } from "./regular-headcount";
 
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}), useQueries: () => [] }));
 vi.mock("@tanstack/react-router", () => ({ Link: () => null }));
 vi.mock("../../../lib/pure/today", () => ({ todayKst: () => "2026-10-22" }));
 beforeAll(() => loadCatalog("ko"));

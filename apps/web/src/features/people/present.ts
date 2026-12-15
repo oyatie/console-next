@@ -32,8 +32,14 @@ export const nextEventText = (n: NextEvent) => t("people.nextEvent.value", { act
 /** A transfer's or promotion's reason code (or a rescission's) in words, before the note. */
 const coded = (x: LifecycleEvent, comment: string) => {
   const domain = x.event_type === "TRANSFER" ? "lifecycle_transfer" : x.event_type === "PROMOTE" ? "lifecycle_promote" : "lifecycle_cancel";
-  return x.reason_code ? `${reasonLabel(domain, x.reason_code)} · ${comment}` : comment;
+  // Without a note the server stores the code as the comment too: say it once.
+  return x.reason_code ? [reasonLabel(domain, x.reason_code), comment === x.reason_code ? "" : comment].filter(Boolean).join(" · ") : comment;
 };
+
+/** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
+const relocates = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => x.event_type === "TRANSFER" && Boolean(x.to_workplace_id);
+/** The receipt line a recorded lifecycle action reads with. */
+export const receiptKey = <K extends string>(kind: K, out: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => relocates(out) ? "lifecycle.receipt.RELOCATE" as const : `lifecycle.receipt.${kind}` as const;
 
 /**
  * How the history tells one event: who did what (scheduled or done), when it applies, and its outcome. `byId` finds
@@ -61,20 +67,23 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   // Applied events read as done; the rest were scheduled (and are pending, withdrawn or failed).
   const scheduledKinds = ["TRANSFER", "GROUP_TRANSFER", "PROMOTE", "LEAVE_OF_ABSENCE", "RETURN_FROM_LEAVE", "CONTRACT_RENEWAL", "TERMINATE"] as const;
   const kind = scheduledKinds.find((k) => k === x.event_type);
+  const verb = relocates(x) ? "RELOCATE" : kind;
+  // A department moved to another workplace keeps its people's unit: name it once, as where they went.
+  const once = relocates(x) && x.from_org_unit === x.to_org_unit;
   if (x.state !== "APPLIED" && kind) {
     const detail =
       x.state === "SCHEDULED" ? t("people.event.detail.scheduled", { date, comment })
       : x.state === "CANCELLED"
         ? x.superseded_by
           ? t("people.event.detail.superseded", { date, comment })
-          : t("people.event.detail.cancelled", { date, actor: actor(x.cancelled_by_name), at: fmtDateTime(x.cancelled_at), reason: x.cancel_reason ?? "—" })
+          : t("people.event.detail.cancelled", { date, actor: actor(x.cancelled_by_name), at: fmtDateTime(x.cancelled_at), reason: x.cancel_reason ? reasonLabel("lifecycle_cancel", x.cancel_reason) : "—" })
       : t("people.event.detail.failed", { date, reason: failureReason(x) });
-    return { title: t(`people.event.scheduled.${kind}`, v), detail: x.leave_type && labeled(LEAVE_TYPE, x.leave_type).code ? `${detail} · ${label(LEAVE_TYPE, x.leave_type)}` : detail, state: labeled(LIFECYCLE_STATE, x.state) };
+    return { title: t(`people.event.scheduled.${verb ?? kind}`, v), detail: x.leave_type && labeled(LEAVE_TYPE, x.leave_type).code ? `${detail} · ${label(LEAVE_TYPE, x.leave_type)}` : detail, state: labeled(LIFECYCLE_STATE, x.state) };
   }
   // A scheduled action that took effect did so on its date, by the scheduler: the recorder only scheduled it.
   const title =
-    kind && x.applied_at ? t(`people.event.applied.${kind}`, { ...v, date })
-    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : `people.event.${x.event_type}`, v);
+    verb && x.applied_at ? t(once ? "people.event.applied.RELOCATE.to" : `people.event.applied.${verb}`, { ...v, date })
+    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : once ? "people.event.RELOCATE.to" : relocates(x) ? "people.event.RELOCATE" : `people.event.${x.event_type}`, v);
   const group = x.group_transfer;
   const base = x.leave_type
     ? t("people.event.detail.leave", { date, type: label(LEAVE_TYPE, x.leave_type), comment })
@@ -289,3 +298,7 @@ export function workingDayText(c: Pick<Contract, "weekly_minutes" | "daily_minut
   const { daily_minutes: daily, scheduled_days_per_week: days, weekly_paid_minutes: paid } = c;
   return daily != null && days != null && paid != null ? t("facts.contracts.day", { daily: daily / 60, days, paid: paid / 60 }) : t("facts.contracts.dayNotRecorded");
 }
+
+/** The refusals the correction sheet words itself, each with what to do instead. */
+const HIRE_REFUSAL: Partial<Record<string, MessageId>> = { pre_hire_hire_date_needs_start: "empFix.hire.preHireStart", hire_date_after_contract_end: "empFix.hire.afterContractEnd", hire_date_after_first_placement_end: "empFix.hire.afterFirstPlacementEnd", hire_date_overlaps_earlier_placement: "empFix.hire.overlapsEarlierPlacement", job_title_unknown: "empFix.catalog.unavailable" };
+export const refusalText = (code: string) => { const id = HIRE_REFUSAL[code]; return id && t(id); };

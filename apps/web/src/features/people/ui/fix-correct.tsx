@@ -12,7 +12,7 @@ import { correctEmployee, isStale, type Correction, type CorrectionChanges } fro
 import { SheetConflict } from "./sheet-conflict";
 import { serviceSpan } from "../domain/card";
 import { CATALOG_FIELD, FIELD_CLASS, FIX_REASONS, HIGH_RISK, dayDiff, normalizeDate, type FixField } from "../domain/fix";
-import { fmtDay } from "../present";
+import { fmtDay, refusalText } from "../present";
 import { currentOf, draftText, toChange, useCatalogPending, type Draft } from "./use-fix-draft";
 import { FixValue } from "./fix-value";
 import type { Card } from "./use-card";
@@ -28,6 +28,7 @@ const REGISTER_NO: Partial<Record<FixField, number>> = { name: 1, sex: 2, birth_
  * and the shift; why (no default); what follows from it; then who confirms. A high-risk field goes to a second person
  * when one holds the grant (the value stays until then); a sole holder applies it after a passkey with a review flag.
  */
+
 export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field: FixField; onClose: () => void; onDone: (out: Correction) => void; lead?: ReactNode }) {
   const [v, setV] = useState<Draft>(null);
   const [why, setWhy] = useState<string | null>(null);
@@ -38,15 +39,16 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
   const label = t(`empFix.field.${field}`);
   const catalogPending = useCatalogPending(field in CATALOG_FIELD);
   const change = toChange(field, v, c);
-  const two = HIGH_RISK.has(field) && (field !== "group_service_start_date" || now.raw != null);
+  // In setup a correction applies at once (owner): no second person.
+  const two = !c.setup && HIGH_RISK.has(field) && (field !== "group_service_start_date" || now.raw != null);
   const run = useCommand({
-    run: () => correctEmployee(c.e.id, keep ? c.e.updated_at : opened.at, change as CorrectionChanges, why!),
+    run: () => correctEmployee(c.e.id, keep ? c.e.updated_at : opened.at, change as CorrectionChanges, why ?? undefined),
     invalidates: ["/api/v1/employees", "/api/v1/change-requests"],
     settle: true,
     onSuccess: onDone,
   });
   const stale = run.isError && isStale(run.error);
-  const missing = !change ? "value" : !why ? "why" : stale && keep === null ? "conflict" : null;
+  const missing = !change ? "value" : !why && !c.setup ? "why" : stale && keep === null ? "conflict" : null;
   const press = () => {
     if (missing) return void document.getElementById(`fix-${missing}`)?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
     if (stale && keep === false) return onClose();
@@ -64,11 +66,11 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       onClose={onClose}
       pending={run.isPending}
       loading={catalogPending}
-      notice={stale ? <div id="fix-conflict"><SheetConflict field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={setKeep} /></div> : run.isError && <CommandError error={run.error} own={(code) => code === "job_title_unknown" ? t("empFix.catalog.unavailable") : undefined} />}
+      notice={stale ? <div id="fix-conflict"><SheetConflict field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={setKeep} /></div> : run.isError && <CommandError error={run.error} own={refusalText} />}
       consequence={
         <>
-          <span><b>{change ? t("empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t("empFix.cons.pick")}</b></span>
-          <span className={s.s12}>{t(two ? "empFix.cons.two" : "empFix.cons.now")} {missing && t("empFix.cons.press")}</span>
+          <span><b>{change ? t("empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t(c.setup ? "empFix.cons.pick.setup" : "empFix.cons.pick")}</b></span>
+          <span className={s.s12}>{t(two ? "empFix.cons.two" : c.setup ? "empFix.cons.now.setup" : "empFix.cons.now")} {missing && t("empFix.cons.press")}</span>
         </>
       }
       action={{ kind: "profile", mode: "correct", count: 1 }}
@@ -86,13 +88,14 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
         <div id="fix-value"><FixValue c={c} field={field} value={v} onChange={setV} focus /></div>
         {shift != null && typedDate && <><span /><span className={s.ok}>{t("empFix.shift", { date: fmtDay(typedDate), days: Math.abs(shift), dir: shift < 0 ? "earlier" : "later" })}</span></>}
       </div></Surface>
-      <div id="fix-why">
+      {/* In setup no reason is asked (owner): the server records its own. */}
+      {!c.setup && <div id="fix-why">
         <ChipChoice label={t("empFix.why")} options={FIX_REASONS.map((r) => ({ value: r, label: t(`empFix.reason.${r}`) }))} value={why} onChange={setWhy} />
         <p className={s.note}>{t("empFix.law")}</p>
-      </div>
+      </div>}
       <Surface look="outline">
         <b>{t("empFix.follows")}</b>
-        <p className={s.note}>{t(field === "hire_date" ? "empFix.follows.hire" : "empFix.follows.none")}</p>
+        <p className={s.note}>{t(field !== "hire_date" ? "empFix.follows.none" : c.setup ? "empFix.follows.hire.setup" : "empFix.follows.hire")}</p>
         {span?.[0] && span[1] && <p className={s.note}>{t("empFix.derived.tenure", { from: t("empCard.tenure", span[0]), to: t("empCard.tenure", span[1]) })}</p>}
       </Surface>
       <p className={s.note}>{t("empFix.evidence")}</p>

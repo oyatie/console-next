@@ -10,13 +10,14 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Dialog } from "../../../ui/dialog";
-import { ENTITY_READS, reviseInsurance, reviseWorkplace, stepKey, unserved } from "../api";
+import { ENTITY_READS, readVersion, reviseInsurance, reviseWorkplace, stepKey, unserved } from "../api";
 import { workplaceInput } from "../domain/view";
 import { toAddr, toKr } from "../domain/record-values";
 import { InfoField, type InfoDraft, type InfoKey } from "./workplace-edit-fields";
 import { INFO_LABEL } from "../present";
 import { PathNote } from "../../../ui/record-actions/record-actions";
 import { emptyWorkplace, insuranceProblems, insurers, type WorkplaceDraft } from "../domain/workplace";
+import { editedState } from "../domain/workplace-change";
 import { InsuranceFields } from "./insurance-fields";
 
 const REASONS = ["RENAME", "CONTACT_CHANGE", "INSURANCE_ESTABLISHED", "INSURANCE_NUMBER", "ENTRY_CORRECTION"] as const;
@@ -24,7 +25,8 @@ const REASONS = ["RENAME", "CONTACT_CHANGE", "INSURANCE_ESTABLISHED", "INSURANCE
 /**
  * A dated change to one fact of a workplace (record-actions §3: the row's edit edits only that row's value): its name,
  * representative, main product, a contact, the mailing address, the opening date (a correction) or its insurance relations,
- * from a chosen date, with a reason. `clear` opens the mailing address already emptied. The workplace revision carries
+ * from a chosen date, with a reason. In setup (owner) a fact other than insurance is fixed as entered: no date, no reason,
+ * the same as a first entry. `clear` opens the mailing address already emptied. The workplace revision carries
  * its whole state with the one edit applied; insurance changes go as their own revision.
  */
 export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: InfoKey | "insurance"; clear?: boolean; setup: boolean; onClose: () => void }) {
@@ -55,6 +57,8 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
     opened_on: d.openedOn,
   };
   const firstEntry = field === "openedOn" && !base?.opened_on;
+  // Insurance relations keep their own dated chain, so they still ask in setup.
+  const asEntered = firstEntry || (props.setup && field !== "insurance");
   // Once recorded, the opening date is when the place opened: a different one is a correction, never a change.
   const openedFixed = Boolean(base?.opened_on && d.openedOn !== base.opened_on);
   const before = w.insurance.map((r) => ({ insurer: r.insurer, status: r.status === "ENDED" ? null : r.status, mgmtNo: r.mgmt_no?.value ?? "", establishedOn: r.established_on ?? "" }));
@@ -70,9 +74,10 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   const save = useCommand({
     run: async (_: undefined, key: string) => {
       const dated = {
-        effective_from: firstEntry ? (c?.effective_from ?? today) : from,
-        reason_code: firstEntry ? "ENTRY_CORRECTION" : reason!,
-        expected_version: c?.version ?? 0,
+        effective_from: asEntered ? (c?.effective_from ?? today) : from,
+        reason_code: asEntered ? "ENTRY_CORRECTION" : reason!,
+        // The newest revision read: a change already scheduled is built on below, not refused as stale.
+        expected_version: readVersion(w),
       };
       // Insurance first: when it cannot be recorded, nothing else is half-saved.
       if (insured)
@@ -80,7 +85,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
           if (unserved(x)) setInsuranceUnserved(true);
           throw x;
         });
-      if (contact && info) await reviseWorkplace(key, w.id, { ...info, ...dated });
+      if (contact && info && base) await reviseWorkplace(key, w.id, { ...editedState(workplaceInput(e, w, dated.effective_from), base, info), ...dated });
     },
     invalidates: ENTITY_READS,
     // Closes once the record has re-read (as the suspend and move sheets do): each fact is its own sheet, so the next one is
@@ -90,7 +95,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
     onSuccess: onClose,
   });
   const valid = name.trim() !== "" && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && d.openedOn !== "" && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
-  const ready = (contact || insured) && valid && (firstEntry || (from !== "" && reason !== null)) && (!openedFixed || reason === "ENTRY_CORRECTION");
+  const ready = (contact || insured) && valid && (asEntered || (from !== "" && reason !== null)) && (asEntered || !openedFixed || reason === "ENTRY_CORRECTION");
   const saveLabel = t(firstEntry ? "composer.verb.enter" : "entity.edit.save");
   return (
     <Dialog open title={t("uiRecordActions.of", { field: field === "insurance" ? t("workplace.field.insurance") : INFO_LABEL[field](), verb: t(clear ? "uiRecordActions.end.clear" : firstEntry ? "composer.verb.enter" : field === "openedOn" ? "uiRecordVerbs.verb.correct" : "uiRecordActions.edit") })} onClose={onClose}>
@@ -102,19 +107,19 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
         ) : (
           <InsuranceFields d={ins} set={(k, v) => setIns((x) => ({ ...x, [k]: v }))} problem={(k) => problems[k]} today={today} />
         )}
-        {!firstEntry && (
+        {!asEntered && (
           <div className="grid-3">
             <DateField label={t("entity.edit.from")} required value={from} onChange={setFrom} today={today} />
             <ChoiceField label={t("entity.edit.reason")} required options={REASONS.map((r) => ({ value: r, label: t(`workplace.reason.${r}`) }))} value={reason} onChange={setReason} />
           </div>
         )}
         {!(contact || insured) && <p className="muted">{t("entity.edit.nothing")}</p>}
-        {openedFixed && reason !== "ENTRY_CORRECTION" && <p className="notice">{t("entityOps.info.openedIsCorrection")}</p>}
+        {openedFixed && !asEntered && reason !== "ENTRY_CORRECTION" && <p className="notice">{t("entityOps.info.openedIsCorrection")}</p>}
         <PathNote path={firstEntry ? props.setup ? "setup" : "revision" : field === "openedOn" ? "correction" : props.setup ? "setup" : openedFixed ? "correction" : "revision"} />
         {!unserved(save.error) && <EntityError error={save.error} />}
         <div className="form__actions">
           <Button onClick={onClose}>{t("common.back")}</Button>
-          {ready ? <Button type="submit" variant="primary" disabled={save.isPending}>{saveLabel}</Button> : <DisabledReason layout="inline" reason={t("entity.edit.notReady")} control={(p) => <Button variant="primary" {...p}>{saveLabel}</Button>} />}
+          {ready ? <Button type="submit" variant="primary" disabled={save.isPending}>{saveLabel}</Button> : <DisabledReason layout="inline" reason={t(asEntered ? "entity.edit.notReady.asEntered" : "entity.edit.notReady")} control={(p) => <Button variant="primary" {...p}>{saveLabel}</Button>} />}
         </div>
       </Form>
     </Dialog>

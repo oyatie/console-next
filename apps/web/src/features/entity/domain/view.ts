@@ -82,9 +82,18 @@ export function registrationInput(e: LegalEntity, id: string): RegistrationInput
   };
 }
 
-/** A workplace's current state as a full input (null before it has one). */
-export function workplaceInput(e: LegalEntity, w: Workplace): WorkplaceInput | null {
-  const c = w.current;
+/**
+ * The state in force on `date`: the latest of the current one and those scheduled to start by then. A change dated
+ * after a scheduled one builds on it, so the scheduled change is carried, never silently undone.
+ */
+export function stateOn<S extends { effective_from: string; version: number }>(r: { current?: S | null; scheduled?: readonly S[] }, date: string) {
+  const states = [r.current, ...(r.scheduled ?? [])].filter((x): x is S => x != null && x.effective_from <= date);
+  return states.sort((a, b) => a.effective_from.localeCompare(b.effective_from) || a.version - b.version).at(-1) ?? r.current;
+}
+
+/** A workplace's state in force on `on` (today's when omitted) as a full input (null before it has one). */
+export function workplaceInput(e: LegalEntity, w: Workplace, on?: string): WorkplaceInput | null {
+  const c = on ? stateOn(w, on) : w.current;
   if (!c || !c.opened_on) return null;
   const holds = Boolean(w.registration_id) && registrationOf(e, w.registration_id)?.holder_workplace_id === w.id;
   const linked = c.same_address_as_registration ?? holds;

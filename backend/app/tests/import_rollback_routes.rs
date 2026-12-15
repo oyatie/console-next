@@ -77,6 +77,9 @@ async fn run_history_routes_are_authenticated_and_hide_unknown_runs(pool: PgPool
     assert_eq!(body["error"]["code"], "import_run_not_found");
 }
 
+/// The import harness writes a setup import's departments through this fixture's port.
+#[path = "../../crates/entity/adapter-postgres/tests/common/mod.rs"]
+mod entity_fixture;
 #[allow(dead_code)]
 #[path = "../../crates/hr/adapter-postgres/tests/emp_create/fixture.rs"]
 mod fixture;

@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::command::{Outcome, claim, finish};
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::workplace_tx::{create_workplace_in_tx, revise_workplace_in_tx};
+use crate::workplace_tx::revise_workplace_in_tx;
 use crate::{PgEntityError, PgEntityStore, Tx, admit, today_kst};
 use std::sync::Arc;
 
@@ -120,7 +120,7 @@ impl PgEntityStore {
                     return Ok((replay(tx, done).await?, vec![]));
                 }
                 let admitted = admit(tx, WriteClass::EntityStructure).await?;
-                let (id, events) = create_workplace_in_tx(
+                let (id, events) = crate::workplace_named::create_in_tx(
                     tx,
                     &actor,
                     admitted,

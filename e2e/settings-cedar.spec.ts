@@ -44,17 +44,16 @@ test("solo admin can write settings and add reason codes on Cedar, with negative
   const catalogJson = (await catalogRes.json()) as { items: { label_ko: string }[] };
   expect(catalogJson.items.some((i) => i.label_ko === "테스트 조직 개편")).toBe(true);
 
-  // 3. Negative refusal tests:
-  // a) Loosening without step-up -> 403 step_up_required
-  const loosenWithoutStepUp = await api(
+  // 3. A loosening during setup asks no step-up (after go-live it is refused 403 step_up_required without one).
+  const loosenInSetup = await api(
     "/settings/approval.policy.org_structure",
     "POST",
     { value: "none", reason_code: "POLICY_REVIEW" },
   );
-  expect(loosenWithoutStepUp.status()).toBe(403);
-  expect(await codeOf(loosenWithoutStepUp)).toBe("step_up_required");
+  expect(loosenInSetup.status()).toBe(201);
 
-  // b) Value outside legal bounds -> 422
+  // 4. Negative refusal tests:
+  // a) Value outside legal bounds -> 422
   const invalidValue = await api(
     "/settings/approval.policy.org_structure",
     "POST",
@@ -62,7 +61,7 @@ test("solo admin can write settings and add reason codes on Cedar, with negative
   );
   expect(invalidValue.status()).toBe(422);
 
-  // c) Closed governance reason domain -> 403 reason_domain_closed
+  // b) Closed governance reason domain -> 403 reason_domain_closed
   const closedDomain = await api(
     "/reason-codes",
     "POST",
@@ -71,7 +70,7 @@ test("solo admin can write settings and add reason codes on Cedar, with negative
   expect(closedDomain.status()).toBe(403);
   expect(await codeOf(closedDomain)).toBe("reason_domain_closed");
 
-  // d) Unauthenticated requests -> 401
+  // c) Unauthenticated requests -> 401
   const unauthenticated = await playwright.request.newContext({ baseURL });
   const unauthSetting = await unauthenticated.fetch("/api/v1/settings/approval.policy.org_structure", {
     method: "POST",

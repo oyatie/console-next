@@ -92,7 +92,9 @@ pub(crate) async fn write_resolution_in_tx(
     sqlx::query(
         "INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
          merged_into_employee_id, reason_code, resolved_by, change_request_id, \
-         step_up_assertion_id, review_required) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+         step_up_assertion_id, review_required, change_mode) VALUES ($1, $2, $3, $4, $5, $6, $7, \
+         $8, $9, CASE WHEN EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = $1 AND phase = 'SETUP') \
+         THEN 'SETUP' ELSE 'GOVERNED' END)",
     )
     .bind(org)
     .bind(resolution.employee_id)

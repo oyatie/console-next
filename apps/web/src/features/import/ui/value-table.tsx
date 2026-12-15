@@ -41,7 +41,7 @@ export function ValueTable({ dry, picks, busy, sel, onSel, onResolve, onSheets, 
   const answer = (r: ValueRow) => {
     const d = r.item.resolution!.decision;
     const v = heldAnswer(picks, r.item) ?? (dry.decisions[d as keyof typeof dry.decisions] as Record<string, unknown> | undefined)?.[r.item.resolution!.key] ?? r.auto;
-    if (v === undefined) return null;
+    if (v === undefined) return r.item.reason === "unit_to_create" ? t("importValues.toCreate") : null;
     if (v === null) return t(d === "unit_map" || d === "workplace_map" ? "importValues.unplaced" : "importValues.empty");
     if (typeof v !== "string") return "—";
     if (d === "unit_map") {
@@ -59,6 +59,7 @@ export function ValueTable({ dry, picks, busy, sel, onSel, onResolve, onSheets, 
     heldAnswer(picks, r.item) != null ? <Chip tone="info">{t("importValues.why.chosen")}</Chip>
     : r.remembered ? <Chip tone="info">{t("importValues.why.remembered")}</Chip>
     : r.auto ? <Chip tone="ok">{t("importValues.why.auto")}</Chip>
+    : r.item.reason === "unit_to_create" ? <Chip tone="info">{t("importReview.reason.unit_to_create")}</Chip>
     : <Chip tone={r.item.blocking ? "danger" : "warn"}>{t(r.item.blocking ? "importValues.why.blocking" : "importValues.why.open")}</Chip>;
   return (
     <>

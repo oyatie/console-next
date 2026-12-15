@@ -10,6 +10,7 @@ export const koIdentity: Record<keyof typeof enIdentity, string> = {
   "identity.different.note": "동일인 확인 표시를 해제합니다. 두 기록은 그대로 남습니다",
   "identity.same": "같은 사람입니다",
   "identity.same.note": "이 기록을 선택한 기록에 병합합니다. 되돌릴 수 없어 패스키로 한 번 더 확인하고, 다른 인사 담당자가 있으면 그 사람이 확인해야 병합됩니다",
+  "identity.same.noteSetup": "이 기록을 선택한 기록에 병합합니다. 되돌릴 수 없습니다",
   "identity.keep": "남길 기록",
   "identity.keep.group": "직원 기록",
   "identity.keep.none": "이름이나 사번으로 찾은 다른 기록이 없습니다",

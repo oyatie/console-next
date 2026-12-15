@@ -12,7 +12,6 @@ import { orgStructureRef } from "../../../reference/entity/api";
 import { personName } from "../../../reference/person/present";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
-import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Composer } from "../../../ui/composer/composer";
 import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
@@ -64,13 +63,13 @@ export function InviteWithRolesSheet({
   const reasons = useReasons();
   const today = todayKst();
   const [lines, setLines] = useState<DraftLine[]>(() => [blankLine(crypto.randomUUID())]);
-  const [when, setWhen] = useState<string | null>(null);
   const [start, setStart] = useState<Start>({ when: null, date: "" });
   const [reason, setReason] = useState<Reason>({ code: null, memo: "" });
   const [tried, setTried] = useState(false);
   const [pickingKey, setPickingKey] = useState<string | null>(null);
 
   const roles = rolesQ.data?.items ?? [];
+  // Setup (owner): an invitee's roles apply at once with no reason asked; only an operating grant picks its start and why.
   const setup = meAccess.data?.phase !== "OPERATING";
   const roots = (tree.data?.entities ?? []) as OrgNode[];
 
@@ -122,9 +121,7 @@ export function InviteWithRolesSheet({
 
   const grantProblems =
     gaps.some((g) => g.length > 0) ||
-    (setup && !when) ||
-    (!setup && startProblem(start, today)) ||
-    reasonProblem(reason, OTHER) !== null;
+    (!setup && (startProblem(start, today) || reasonProblem(reason, OTHER) !== null));
 
   const fromDate = !setup && start.when === "DATE" ? start.date : null;
   const buildBody = (): CreateAccessInviteBody => ({
@@ -136,10 +133,10 @@ export function InviteWithRolesSheet({
       scope: l.scope,
       ...(fromDate ? { valid_from: startToWire(fromDate) } : {}),
       valid_to: endToWire(l.end),
-      effective_in_setup: setup && when === "SETUP",
+      effective_in_setup: setup,
     })),
-    reason_code: reason.code,
-    reason_note: reason.memo.trim() || null,
+    reason_code: setup ? null : reason.code,
+    reason_note: setup ? null : reason.memo.trim() || null,
   });
 
   const submit = () => {
@@ -222,33 +219,18 @@ export function InviteWithRolesSheet({
           </Button>
         </div>
       </div>
-      {setup ? (
-        <div className={accessStyles.when}>
-          <ChoiceField
-            label={t("access.grant.when")}
-            required
-            options={(["GO_LIVE", "SETUP"] as const).map((k) => ({
-              value: k,
-              label: t(`access.grant.when.${k}`),
-              description: t(`access.grant.when.${k}.hint`),
-            }))}
-            value={when}
-            onChange={setWhen}
-            error={tried && !when ? t("access.grant.when.missing") : undefined}
-          />
-        </div>
-      ) : (
-        <StartPick value={start} onChange={setStart} today={today} tried={tried} />
+      {!setup && <StartPick value={start} onChange={setStart} today={today} tried={tried} />}
+      {!setup && (
+        <ReasonField
+          label={t("access.grant.reason")}
+          codes={reasons.codes}
+          other={OTHER}
+          value={reason}
+          onChange={setReason}
+          memoMax={200}
+          showErrors={tried}
+        />
       )}
-      <ReasonField
-        label={t("access.grant.reason")}
-        codes={reasons.codes}
-        other={OTHER}
-        value={reason}
-        onChange={setReason}
-        memoMax={200}
-        showErrors={tried}
-      />
     </Composer>
   );
 }

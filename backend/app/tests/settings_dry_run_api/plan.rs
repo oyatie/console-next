@@ -4,6 +4,7 @@ use super::*;
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn stale_expected_version_is_409_and_compares_now_not_scheduled_value(pool: PgPool) {
     let (org, service, token) = fixture(&pool).await;
+    operating(&pool, org).await;
     let write = |value| json!({"value": value, "reason_code": "POLICY_REVIEW"});
     let (status, current) = send(&service, "POST", PATH, Some(&token), Some(write(20))).await;
     assert_eq!(status, StatusCode::CREATED, "{current}");
@@ -88,6 +89,7 @@ async fn preview_explains_default_inherited_and_own_values_and_reach_at_effectiv
     pool: PgPool,
 ) {
     let (org, service, token) = fixture(&pool).await;
+    operating(&pool, org).await;
     let preview_path = format!("{PATH}?dry_run=true");
     let change = |value, scope| json!({"value": value, "scope_entity_id": scope, "reason_code": "POLICY_REVIEW"});
     let (status, plan) = send(
@@ -169,4 +171,13 @@ async fn preview_explains_default_inherited_and_own_values_and_reach_at_effectiv
         );
         assert_eq!(counts(&pool, org).await, before);
     }
+}
+
+/// Dated changes exist after go-live only: setup applies every change now.
+async fn operating(pool: &PgPool, org: Uuid) {
+    sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+        .bind(org)
+        .execute(pool)
+        .await
+        .unwrap();
 }

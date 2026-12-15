@@ -220,10 +220,16 @@ async fn placement_review_rejects_future_expired_superseded_and_missing_workplac
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn placement_review_at_two_thousand_people_stays_within_the_api_budget(pool: PgPool) {
+    // Autovacuum stays off: the reads are timed against the statistics taken below, never against
+    // none or ones it takes part-way through on a loaded machine.
+    seed(&pool, "DO $$ DECLARE r record; BEGIN FOR r IN SELECT c.oid::regclass AS t FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname='public' LOOP EXECUTE format('ALTER TABLE %s SET (autovacuum_enabled = false)', r.t); END LOOP; END $$".into()).await;
     let t = tenant(&pool).await;
     let actor = user(&pool, t.org, None).await;
     let w = world_count(&pool, t.org, actor, 2_000).await;
     place_except_last(&pool, &w).await;
+    // A live roster's tables carry planner statistics; without them this read is planned as
+    // if the tables were empty and takes tens of seconds.
+    seed(&pool, "ANALYZE".into()).await;
     let principal = support::principal(w.org, w.actor);
     for _ in 0..4 {
         t.hr.employee_facets(principal.clone(), query(json!({})))

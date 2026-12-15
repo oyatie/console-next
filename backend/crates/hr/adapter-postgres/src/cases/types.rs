@@ -84,6 +84,9 @@ pub struct LifecycleCase {
     pub state: String,
     pub trigger_id: Option<Uuid>,
     pub effective_date: String,
+    /// A hire case: the hire date as entered, when it was corrected since (`effective_date` is the corrected one).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrected_from: Option<String>,
     pub linked_case_id: Option<Uuid>,
     pub cancellation_reason: Option<String>,
     pub version: i64,

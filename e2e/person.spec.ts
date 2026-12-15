@@ -133,10 +133,12 @@ test("employee page: effective-date history, change a reservation, statutory pla
   await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("button", { name: "탭으로 열기", exact: true }).click();
   await expect(admin).toHaveURL(/\/people\/[0-9a-f-]{36}$/);
   const job = admin.getByRole("region", { name: "재직·배치" });
-  await expect(job).toContainText("미배치");
+  // A row naming no workplace goes to the legal entity's primary workplace, its department left for later.
+  await expect(job).toContainText("본사");
+  await expect(job).not.toContainText("미배치");
   await expect(admin.getByRole("region", { name: "소속 지점" })).toHaveCount(0);
   await expect(admin.getByRole("button", { name: /소속 지점 지정/ })).toHaveCount(0);
-  await expectAccessible(admin, "employee page: unplaced assignment");
+  await expectAccessible(admin, "employee page: primary workplace without a department");
 
   await go(admin, personPath);
 

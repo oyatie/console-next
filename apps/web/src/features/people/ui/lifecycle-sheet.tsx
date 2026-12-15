@@ -14,7 +14,7 @@ import { Receipt } from "../../../ui/receipt/receipt";
 import { User } from "lucide-react";
 import { LifecycleChanges } from "./lifecycle-changes";
 import { unitPath } from "../../../reference/org/present";
-import { orgStructureRef } from "../../../reference/entity/api";
+import { checklistRef, orgStructureRef } from "../../../reference/entity/api";
 import { exitGuardsQuery, fixedTermQuery, jobTitlesQuery, type LifecycleEvent } from "../api";
 import { appointmentMode, unitByName, type SheetVerb } from "../domain/lifecycle";
 import { moveKind } from "../domain/move";
@@ -144,6 +144,8 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
   const reasons = useQuery({ ...reasonCodesQuery(kind === "PROMOTE" ? "lifecycle_promote" : "lifecycle_transfer"), enabled: coded });
   const codes = useReasonCodesReady(kind === "TRANSFER" ? "lifecycle_transfer" : kind === "PROMOTE" ? "lifecycle_promote" : null);
   const voidNote = useNeedsNote("lifecycle_cancel", v0.voidCode);
+  // In setup a correction asks no reason (owner): the server records its own.
+  const askVoid = useQuery({ ...checklistRef, retry: false }).data?.phase !== "SETUP" && Boolean(correcting);
   // Each still-missing input, in screen order; the frame focuses the first after a refused submit.
   const missing = {
     unit: kind === "TRANSFER" && !v0.unit,
@@ -157,8 +159,8 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
     date: when === "none" || !inBounds(v0.date, b.min, b.max),
     reasonCode: coded && codes && (!v0.reasonCode || (demotion && v0.reasonCode !== DEMOTION_REASON)),
     comment: !v0.comment.trim(),
-    voidCode: Boolean(replaces || correcting) && !v0.voidCode,
-    voidNote: Boolean(correcting) && voidNote && !v0.voidNote.trim(),
+    voidCode: (Boolean(replaces) || askVoid) && !v0.voidCode,
+    voidNote: askVoid && voidNote && !v0.voidNote.trim(),
     acks: offer.required_signoffs.some((k) => !v0.acks[k]),
   };
   const count = Object.values(missing).filter(Boolean).length;
@@ -317,7 +319,7 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
           {dateControl}
         </section>
       )}
-      <LifecycleWhy kind={kind} v={v0} set={set} demotion={demotion} replaces={Boolean(replaces)} correcting={Boolean(correcting)} voidNote={voidNote} show={show} />
+      <LifecycleWhy kind={kind} v={v0} set={set} demotion={demotion} replaces={Boolean(replaces)} correcting={askVoid} voidNote={voidNote} show={show} />
     </Composer>
   );
 }

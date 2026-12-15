@@ -40,6 +40,7 @@ export function DeptNameInline({ parent, unit, setup = true, onDone }: { parent:
       if (out) noteChange({ id: out.id, code: out.code, message: changeReceipt(out.status, baseUnit ? t("orgChange.title.rename", { from: baseUnit.name, to: n }) : t("orgChange.title.create", { name: n }), out.code, state.values.effectiveDate) });
       else announce(setupDated(baseUnit ? t("orgUnit.rename.done", { from: baseUnit.name, name: n }) : t("orgUnit.add.done", { name: n, parent: baseParent.name }), state.values.effectiveDate).message);
       if (baseUnit) onDone(); else setName("");
+      // After go-live the unit the server created or renamed is selected (org-19); in setup an add stays for the next name.
       if (out?.select) void nav({ to: "/org", search: (q: Record<string, unknown>) => ({ ...q, sel: out.select, act: undefined }) });
     },
   });

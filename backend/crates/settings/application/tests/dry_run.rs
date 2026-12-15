@@ -20,6 +20,7 @@ struct Fake {
     inserted: usize,
     step_up_reads: usize,
     onboarding: bool,
+    setup: bool,
     verified: bool,
 }
 impl SettingsStore for Fake {
@@ -27,6 +28,7 @@ impl SettingsStore for Fake {
         Ok(StoreFacts {
             now: NOW,
             onboarding: self.onboarding,
+            setup: self.setup,
         })
     }
     async fn validate_reason(
@@ -295,3 +297,5 @@ async fn undeclared_facts_report_null_and_refuse_an_expected_default_version() {
 
 #[path = "dry_run/authorization.rs"]
 mod authorization;
+#[path = "dry_run/setup.rs"]
+mod setup;

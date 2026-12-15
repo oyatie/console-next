@@ -5,6 +5,7 @@
 //!   each, two branch ADMINs and two HR (SUPER_ADMIN) users ([`world`]).
 //! - PEOPLE-B directory reads ([`tenant`] and the helpers after it).
 
+pub mod go_live;
 pub mod passkey;
 
 use std::collections::BTreeSet;
@@ -41,7 +42,15 @@ pub struct World {
     pub hr_two: Uuid,
 }
 
+/// The BW-17 world after go-live: second-person routing and step-ups govern corrections there.
 pub async fn world(pool: &PgPool) -> World {
+    let w = setup_world(pool).await;
+    go_live::go_live(pool, w.org).await;
+    w
+}
+
+/// The same world before go-live (SETUP), where an admin's edits apply directly.
+pub async fn setup_world(pool: &PgPool) -> World {
     let (org, region, branch_a, branch_b) = (
         Uuid::new_v4(),
         Uuid::new_v4(),

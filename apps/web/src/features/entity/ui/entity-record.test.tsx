@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from "vitest";
 import type { LegalEntity } from "@console/api/pending";
 import { loadCatalog, t } from "@console/i18n";
 import { myAccessQuery } from "../../../reference/authz/api";
-import { ApiError, entityHistoryQuery, entityQuery } from "../api";
+import { ApiError, entityHistoryQuery, entityQuery, registrationHistoryQuery } from "../api";
 import { PagePhase } from "../../../ui/page/page-scope";
 import { EntityRecord } from "./entity-record";
 import { RegistryCard } from "./record-registry-card";
@@ -88,5 +88,29 @@ test("the shared phase holds the first record paint and later reads preserve its
   }
   await expect(client.fetchQuery({ ...entityQuery(entity.id), queryFn: async () => { throw new ApiError(503, "service_unavailable", "unavailable"); } })).rejects.toMatchObject({ status: 503 });
   expect(markup(false)).toContain(t("common.retry"));
+  client.clear();
+});
+
+test("the history tab counts the certificates' chains its panel lists, as the side column does", async () => {
+  const entity = {
+    id: "entity", biz_kind: "CORPORATION", can_manage: false,
+    current: { name: "Nuri", representatives: [], directors: [] },
+    registrations: [{ id: "reg-1", closed_on: null, brn: { value: "1234567890", display: "123-45-67890" }, current: { opened_on: "2020-01-01", business_types: [] }, verification: { status: "UNVERIFIED" } }],
+    workplaces: [], scheduled: [], identity_problems: [], name_reviews: [],
+    regular_workers: { value: null, status: "HOLD", live_headcount: 0, missing: [], basis: "LSA_DECREE_7_2" },
+  } as unknown as LegalEntity;
+  const revision = (version: number) => ({ version, effective_from: "2026-12-15", recorded_at: `2026-12-15T05:0${version}:00Z`, change_mode: "SETUP", changes: [] });
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
+  await client.fetchQuery({ ...entityQuery(entity.id), queryFn: async () => entity });
+  await client.fetchQuery({ ...entityHistoryQuery(entity.id), queryFn: async () => ({ items: [revision(2), revision(1)] }) });
+  await client.fetchQuery({ ...registrationHistoryQuery("reg-1"), queryFn: async () => ({ items: [revision(3), revision(0), revision(1)] }) });
+  const root = createRootRoute();
+  const app = createRoute({ getParentRoute: () => root, id: "app" });
+  const detail = createRoute({ getParentRoute: () => app, path: "/org/entities/$id", validateSearch: (search) => search });
+  const router = createRouter({ routeTree: root.addChildren([app.addChildren([detail])]), history: createMemoryHistory({ initialEntries: [`/org/entities/${entity.id}?tab=overview`] }) });
+  await router.load();
+  const out = renderToStaticMarkup(<QueryClientProvider client={client}><RouterContextProvider router={router}><EntityRecord id={entity.id} /></RouterContextProvider></QueryClientProvider>);
+  const tabs = out.slice(out.indexOf('role="tablist"')).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(tabs).toContain(`${t("entityRecord.tab.history")} 5 `);
   client.clear();
 });

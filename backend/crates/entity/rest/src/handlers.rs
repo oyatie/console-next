@@ -5,16 +5,17 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use console_entity_application::{
-    AsOfQuery, BindAssignment, CloseCorrection, CloseLegalEntity, CloseWithdrawal, CreateWorkplace,
-    EntityRoles, LegalEntityRevision, LegalEntityView, MapCompanyText, RegistrationRevision,
-    RegistrationStatusInput, SettleNameReview, Target, VoidRecord, WorkplaceRevision,
+    AsOfQuery, AssignEntity, BindAssignment, CloseCorrection, CloseLegalEntity, CloseWithdrawal,
+    CreateWorkplace, EntityRoles, LegalEntityRevision, LegalEntityView, MapCompanyText,
+    RegistrationRevision, RegistrationStatusInput, SettleNameReview, Target, VoidRecord,
+    WorkplaceRevision,
 };
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::EntityRestState;
-use crate::auth::{Gate, Need, actor, manager, read_gate, writer};
+use crate::auth::{Gate, Need, actor, manager, read_gate, tenant_people_writer, writer};
 use crate::error::RestError;
 use crate::org_setup::port;
 
@@ -298,6 +299,31 @@ pub(crate) async fn unmapped_companies(
 ) -> Result<Response> {
     let (a, _) = actor(&s, &h, Need::People, Target::Tenant).await?;
     Ok(Json(json!({ "items": s.store.unmapped_companies(&a).await? })).into_response())
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct AssignEntityCountQuery {
+    legal_entity_id: Option<Uuid>,
+}
+
+/// How many the one-click assign would place now: what its button promises.
+pub(crate) async fn assign_entity_count(
+    State(s): State<EntityRestState>,
+    h: HeaderMap,
+    Query(q): Query<AssignEntityCountQuery>,
+) -> Result<Response> {
+    let a = crate::auth::tenant_people(&s, &h).await?;
+    let placed = s.store.assign_entity_count(&a, q.legal_entity_id).await?;
+    Ok(Json(json!({ "placed": placed })).into_response())
+}
+
+pub(crate) async fn assign_entity(
+    State(s): State<EntityRestState>,
+    h: HeaderMap,
+    Json(b): Json<AssignEntity>,
+) -> Result<Response> {
+    let a = tenant_people_writer(&s, &h).await?;
+    Ok(Json(json!({ "placed": s.store.assign_entity(&a, b).await? })).into_response())
 }
 
 pub(crate) async fn map_company(

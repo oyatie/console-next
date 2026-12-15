@@ -30,6 +30,10 @@ export const numberSourceLabel = (s: string) => known(`import.numberSource.${s}`
 export const undatedOpening = (i: ReviewItem, row?: ImportRow) =>
   i.reason === "workplace_not_open_on_date" && row?.new_person != null && !row.new_person.hire_date;
 
+/** The text an item is about. An opening-date item carries the opening date (its placement day): it is about the file's hire date. */
+export const itemValue = (i: ReviewItem, row?: ImportRow) =>
+  i.reason === "workplace_not_open_on_date" ? (row?.new_person?.hire_date ?? null) : i.value;
+
 /** A needs-review reason: a queue reason, else a refusal code worded as one. */
 export const reviewReasonLabel = (i: ReviewItem, row?: ImportRow) => {
   if (undatedOpening(i, row)) return t("importReview.reason.workplace_not_open_on_date_undated");

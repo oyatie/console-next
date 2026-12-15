@@ -20,6 +20,7 @@ export const enImportReconcile = {
   "importReconcile.place.col.fromFile": "From the file",
   "importReconcile.place.col.outside": "Already there",
   "importReconcile.place.col.now": "Now",
+  "importReconcile.place.col.noUnit": "No department",
   "importReconcile.place.unplaced": "Unplaced",
   "importReconcile.place.total": "Total",
   "importReconcile.counts.confirmed": "Matches {n, number}",

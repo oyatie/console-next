@@ -201,17 +201,23 @@ async fn two_thousand_unplaced_people_have_a_named_setup_blocker_and_consistent_
     assert_eq!(c.summary.unplaced, 2000);
     assert_eq!(c.summary.entity_unknown, 2000);
     let p = store.preview(&a).await.unwrap();
-    let blocker = p
-        .blockers
+    let reminder = p
+        .warnings
         .iter()
         .find(|b| b.code == "people_without_department")
         .unwrap();
-    assert_eq!(blocker.count, Some(2000));
-    assert_eq!(blocker.records.len(), 2000);
-    assert_eq!(blocker.remedy, Some("assign_department"));
+    assert!(
+        !p.blockers
+            .iter()
+            .any(|b| b.code == "people_without_department")
+    );
+    assert_eq!(reminder.count, Some(2000));
+    assert_eq!(reminder.records.len(), 2000);
+    assert_eq!(reminder.remedy, Some("assign_department"));
     assert!(!p.warnings.iter().any(|w| w.code == "unplaced_people"));
+    // Payroll would leave them out: a blocker, not a reminder.
     let warning = p
-        .warnings
+        .blockers
         .iter()
         .find(|w| w.code == "entity_unknown_people")
         .unwrap();

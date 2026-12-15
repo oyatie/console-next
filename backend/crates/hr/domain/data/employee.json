@@ -19,6 +19,7 @@
       ],
       "classification": "canonical",
       "required": true,
+      "tier": "required",
       "label_ids": {
         "ko": "import.target.name",
         "en": "import.target.name"
@@ -46,6 +47,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.employee_number",
         "en": "import.target.employee_number"
@@ -85,6 +87,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.org_unit",
         "en": "import.target.org_unit"
@@ -112,6 +115,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.job",
         "en": "import.target.job"
@@ -136,6 +140,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.position",
         "en": "import.target.position"
@@ -162,6 +167,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "before_go_live",
       "label_ids": {
         "ko": "import.target.workplace",
         "en": "import.target.workplace"
@@ -185,6 +191,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.worksite_name",
         "en": "import.target.worksite_name"
@@ -211,6 +218,7 @@
       ],
       "classification": "location",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.worksite_address",
         "en": "import.target.worksite_address"
@@ -231,6 +239,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.crew",
         "en": "import.target.crew"
@@ -257,6 +266,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "required",
       "label_ids": {
         "ko": "import.target.hire_date",
         "en": "import.target.hire_date"
@@ -282,6 +292,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.exit_date",
         "en": "import.target.exit_date"
@@ -301,6 +312,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.sex",
         "en": "import.target.sex"
@@ -325,6 +337,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.contract_end_date",
         "en": "import.target.contract_end_date"
@@ -346,6 +359,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.probation_end_date",
         "en": "import.target.probation_end_date"
@@ -366,6 +380,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.birth_date",
         "en": "import.target.birth_date"
@@ -387,6 +402,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.leave_accrued",
         "en": "import.target.leave_accrued"
@@ -407,6 +423,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.leave_used",
         "en": "import.target.leave_used"
@@ -430,6 +447,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.leave_remaining",
         "en": "import.target.leave_remaining"
@@ -447,6 +465,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.work_days",
         "en": "import.target.work_days"
@@ -465,6 +484,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.regular_hours",
         "en": "import.target.regular_hours"
@@ -483,6 +503,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.overtime_hours",
         "en": "import.target.overtime_hours"
@@ -499,6 +520,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.night_hours",
         "en": "import.target.night_hours"
@@ -515,6 +537,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.holiday_hours",
         "en": "import.target.holiday_hours"
@@ -536,6 +559,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.employment_type",
         "en": "import.target.employment_type"
@@ -560,6 +584,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.company_brn",
         "en": "import.target.company_brn"
@@ -576,6 +601,7 @@
         "법인",
         "회사명",
         "법인명",
+        "상호",
         "company name",
         "entity",
         "소속회사",
@@ -589,6 +615,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "before_go_live",
       "label_ids": {
         "ko": "import.target.company",
         "en": "import.target.company"
@@ -615,6 +642,7 @@
       ],
       "classification": "restricted",
       "required": false,
+      "tier": "required",
       "label_ids": {
         "ko": "import.target.rrn",
         "en": "import.target.rrn"
@@ -642,6 +670,7 @@
       ],
       "classification": "restricted",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.phone",
         "en": "import.target.phone"
@@ -662,6 +691,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.employment_status",
         "en": "import.target.employment_status"
@@ -684,6 +714,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.leave_start_date",
         "en": "import.target.leave_start_date"
@@ -703,6 +734,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.leave_type",
         "en": "import.target.leave_type"
@@ -725,6 +757,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.leave_return_date",
         "en": "import.target.leave_return_date"
@@ -746,6 +779,7 @@
       ],
       "classification": "canonical",
       "required": false,
+      "tier": "optional",
       "label_ids": {
         "ko": "import.target.id_type",
         "en": "import.target.id_type"

@@ -138,7 +138,10 @@ pub(super) fn place_review(
     }
     to_create(queue, rows, plans);
     queue.items.sort_by_key(|item| !item.blocking);
-    queue.count = queue.items.len();
+    // A department offered for creation is the answer, one click away: no question.
+    queue.count = (queue.items.iter())
+        .filter(|item| item.reason != "unit_to_create")
+        .count();
     queue.blocking = queue.items.iter().filter(|item| item.blocking).count();
 }
 

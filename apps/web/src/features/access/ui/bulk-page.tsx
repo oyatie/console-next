@@ -81,8 +81,8 @@ export function BulkPage() {
   const ids = sel.kind === "ids" ? [...sel.ids] : [];
   const batch = (who: string[], line: DraftLine): Batch => ({
     operations: ready(line) ? who.map((id) => grantOp(id, line, ctx.setup && d.when === "SETUP")) : [],
-    reason_code: d.reason.code!,
-    reason_note: d.reason.memo.trim() || null,
+    reason_code: ctx.setup ? undefined : d.reason.code!,
+    reason_note: ctx.setup ? null : d.reason.memo.trim() || null,
   });
   const check = useCommand({ run: (who: string[]) => previewGrants(batch(who, d.line)), onSuccess: (p, who) => setPreview({ p, ids: who }) });
   const apply = useCommand({

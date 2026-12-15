@@ -1,6 +1,6 @@
 // Value links (spec E7-values): the dry run's value questions grouped by what they map (unit, workplace, type, status,
 // leave type), one row per text in the file, the tenant's remembered answers among them. Pure.
-import { IMPORT_STATUSES, LEAVE_TYPES, type ImportDryRun, type ReviewItem } from "./contract";
+import { IMPORT_STATUSES, LEAVE_TYPES, type ImportDryRun, type ImportRow, type ReviewItem } from "./contract";
 
 export const VALUE_DECISIONS = ["company_map", "unit_map", "workplace_map", "employment_type_map", "status_map", "leave_type_map"] as const;
 export type ValueDecision = (typeof VALUE_DECISIONS)[number];
@@ -27,7 +27,14 @@ export type ValueGroup = { decision: ValueDecision; rows: ValueRow[]; open: numb
 export function valueGroups(dry: ImportDryRun): ValueGroup[] {
   const served = dry.review.items.filter(isValueItem);
   return VALUE_DECISIONS.map((decision) => {
-    const asked = served.filter((i) => i.resolution!.decision === decision);
+    // Items that share an answer key are one question: one answer covers all their rows (the first served stands for them).
+    const byKey = new Map<string, ReviewItem>();
+    for (const i of served) {
+      if (i.resolution!.decision !== decision) continue;
+      const seen = byKey.get(i.resolution!.key);
+      byKey.set(i.resolution!.key, seen ? { ...seen, rows: seen.rows + i.rows, blocking: seen.blocking || i.blocking } : i);
+    }
+    const asked = [...byKey.values()];
     const keys = new Set(asked.map((i) => i.resolution!.key));
     const memory = dry.remembered.filter((r) => r.decision === decision && !keys.has(r.key)).map((r) => fromMemory(decision, r.key));
     // Labels the catalog mapped without asking (BE-MIG W02): listed, never silent, and overridable like any answer.
@@ -39,10 +46,15 @@ export function valueGroups(dry: ImportDryRun): ValueGroup[] {
         ...memory.map((item) => ({ item, remembered: true })),
         ...auto.map((a) => ({ item: { ...fromMemory(decision, a.value), id: `auto:${a.value}`, reason: "auto_mapped", rows: a.rows }, remembered: false, auto: a.code })),
       ],
-      open: asked.length,
+      // A department offered for creation is answered by the offer, not left to choose.
+      open: asked.filter((i) => i.reason !== "unit_to_create").length,
     };
   }).filter((g) => g.rows.length > 0);
 }
+
+/** Whether the row's department is offered for creation at its workplace: it is placed there once created. */
+export const unitToCreate = (dry: ImportDryRun, r: ImportRow) =>
+  !!r.unit_name && dry.review.items.some((i) => i.reason === "unit_to_create" && i.value === r.unit_name && i.workplace_id === r.new_person?.workplace_id);
 
 /** The value row's item by its id, a served question's or one memory or the catalog answered, so each opens and is answered alike. */
 export const valueItem = (dry: ImportDryRun, id: string | null) =>

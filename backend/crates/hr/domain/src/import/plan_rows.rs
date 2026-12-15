@@ -279,6 +279,12 @@ fn new_person(
                         .company_workplaces
                         .get(&super::company_review::company_key(row))
                         .is_some_and(|places| places.contains(w))
+            })
+            // Naming no workplace, their employer's: its one workplace, else its primary.
+            .or_else(|| {
+                let (primary, places) = super::plan_employer::employer(row, facts, decisions);
+                let one = places.and_then(|p| (p.len() == 1).then(|| p[0]));
+                row.workplace.is_none().then(|| one.or(primary)).flatten()
             });
         (row.org_unit.clone(), None, None, at_exit, None)
     } else {
@@ -287,7 +293,10 @@ fn new_person(
         };
         left = at.left;
         (
-            row.org_unit.clone().filter(|_| at.unit.is_some()),
+            // A path the file gives records the department under its own name.
+            (row.org_unit.as_deref())
+                .filter(|_| at.unit.is_some())
+                .map(|text| super::unit_path::unit_name(text, facts.units).to_owned()),
             at.unit,
             at.unresolved,
             at.workplace,
@@ -296,10 +305,6 @@ fn new_person(
     };
     // Read within the employer once it is confirmed: not unknown yet, so not asked about.
     let waiting = plan_place::awaits_employer(row, decisions);
-    let mut data_health_flags = Vec::new();
-    if hire.is_none() {
-        data_health_flags.push("missing_hire_date");
-    }
     PlannedRow {
         new_person: Some(NewPerson {
             employee_number: row.employee_number.clone(),
@@ -313,7 +318,16 @@ fn new_person(
             migrated_former: status == "EXITED",
             workplace_id: workplace,
             employment_type: kind,
+            data_health_flags: plan_status::backfill(
+                row,
+                hire.is_none(),
+                facts.setup && leave.is_some(),
+                facts.setup && unmapped.is_some(),
+            ),
             unresolved_org_unit: unresolved.clone(),
+            org_unit_path: (row.org_unit.as_deref())
+                .map(|text| super::unit_path::unit_path(text, facts.units))
+                .unwrap_or_default(),
             leave,
             unplaced_reason: if left {
                 Some("unit_left_unplaced")
@@ -328,7 +342,6 @@ fn new_person(
             contract_end_date,
             probation_end_date,
             id_type,
-            data_health_flags,
         }),
         unit_name: unresolved.filter(|_| !left && !waiting),
         workplace_name: workplace_name.filter(|_| !waiting),

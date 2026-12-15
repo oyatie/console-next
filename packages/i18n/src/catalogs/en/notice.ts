@@ -16,7 +16,7 @@ export const enNotice = {
   "notice.doc.section": "{n, number}. {kind} ({count, number})",
   "notice.doc.col.name": "Name",
   "notice.doc.col.number": "Employee no.",
-  "notice.doc.col.before": "Unit · position before",
+  "notice.doc.col.before": "Unit · title before",
   "notice.doc.col.after": "Appointment",
   "notice.doc.foot": "{date} · CEO, {entity}",
   "notice.doc.issued": "Written by {name} at {at}",

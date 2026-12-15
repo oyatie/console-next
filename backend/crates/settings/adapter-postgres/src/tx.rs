@@ -21,6 +21,9 @@ use uuid::Uuid;
 pub(crate) struct PgSettingsTx<'a, 'c> {
     pub(crate) tx: &'a mut Transaction<'c, Postgres>,
     pub(crate) org: OrgId,
+    /// A write holds the setup phase it reads; a preview reads it without a lock, so it never
+    /// takes a transaction id.
+    pub(crate) write: bool,
 }
 
 #[must_use]
@@ -55,8 +58,22 @@ pub(crate) async fn require_live_scope(
     Ok(())
 }
 
+/// The reason recorded for a setting changed during SETUP without one.
+const SETUP_REASON: &str = "SETUP_ENTRY";
+
 impl SettingsStore for PgSettingsTx<'_, '_> {
     async fn facts(&mut self) -> Result<StoreFacts, KernelError> {
+        // A write reads the phase under a share lock: a go-live racing it waits for it to commit,
+        // so a loosening never takes the setup path once the tenant is live.
+        let phase: Option<String> = sqlx::query_scalar(if self.write {
+            "SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE"
+        } else {
+            "SELECT phase FROM tenant_phase WHERE org_id = $1"
+        })
+        .bind(self.org.as_uuid())
+        .fetch_optional(self.tx.as_mut())
+        .await
+        .map_err(db_error)?;
         let row = sqlx::query(
             "SELECT clock_timestamp() AS now, tenant_setting_onboarding($1) AS onboarding",
         )
@@ -67,6 +84,7 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         Ok(StoreFacts {
             now: row.try_get("now").map_err(db_error)?,
             onboarding: row.try_get("onboarding").map_err(db_error)?,
+            setup: phase.as_deref() == Some("SETUP"),
         })
     }
 
@@ -75,6 +93,28 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         code: &str,
         note: Option<&str>,
     ) -> Result<ValidReason, KernelError> {
+        // Setup asks no reason (owner): a blank one records SETUP_ENTRY. A write reads the phase
+        // FOR SHARE so go-live waits; a preview reads it without a lock, as in facts().
+        if code.trim().is_empty() {
+            let setup: Option<bool> = sqlx::query_scalar(if self.write {
+                "SELECT phase = 'SETUP' FROM tenant_phase WHERE org_id = $1 FOR SHARE"
+            } else {
+                "SELECT phase = 'SETUP' FROM tenant_phase WHERE org_id = $1"
+            })
+            .bind(self.org.as_uuid())
+            .fetch_optional(self.tx.as_mut())
+            .await
+            .map_err(db_error)?;
+            if setup == Some(true) {
+                return Ok(ValidReason {
+                    domain: ReasonDomain::SettingsChange,
+                    code: SETUP_REASON.to_owned(),
+                    note: None,
+                    involuntary: false,
+                    notice_required: false,
+                });
+            }
+        }
         validate_reason_in_tx(
             self.tx.as_mut(),
             self.org,
@@ -228,6 +268,10 @@ fn insert_error(row: &NewOverride, error: sqlx::Error) -> ChangeError {
 }
 
 #[cfg(test)]
+#[path = "tx_phase_tests.rs"]
+mod phase_tests;
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
@@ -249,20 +293,24 @@ mod tests {
             .fetch_one(tx.as_mut())
             .await
             .unwrap();
-        let error = PgSettingsTx { tx: &mut tx, org }
-            .insert(NewOverride {
-                key: "approval.delegation.max_days".parse().unwrap(),
-                scope_entity_id: Some(entity),
-                value: SettingValue::Int(10),
-                effective_from: now,
-                set_by: user,
-                reason_code: "POLICY_REVIEW".into(),
-                reason_note: None,
-                step_up_assertion_id: None,
-                now,
-            })
-            .await
-            .unwrap_err();
+        let error = PgSettingsTx {
+            tx: &mut tx,
+            org,
+            write: true,
+        }
+        .insert(NewOverride {
+            key: "approval.delegation.max_days".parse().unwrap(),
+            scope_entity_id: Some(entity),
+            value: SettingValue::Int(10),
+            effective_from: now,
+            set_by: user,
+            reason_code: "POLICY_REVIEW".into(),
+            reason_note: None,
+            step_up_assertion_id: None,
+            now,
+        })
+        .await
+        .unwrap_err();
         let ChangeError::Refused(error) = error else {
             panic!("{error:?}")
         };

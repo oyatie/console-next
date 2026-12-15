@@ -12,7 +12,8 @@ export type OutlineShape = { by: "indent" | "path"; depth: number; kindColumn: b
 /** One name as it is compared everywhere: NFC, outer whitespace dropped. Nothing else is folded (no fuzzy match). */
 export const nameKey = (s: string) => s.normalize("NFC").trim();
 
-const PATH_SEP = /\s*[>›]\s*/;
+/** What joins the levels of a written path ("Sales HQ > Sales 1"); never part of one department's name. */
+export const PATH_SEP = /\s*[>›]\s*/;
 
 /** Leading indent in levels: each tab is one level; space widths count by their rank (2·6·10 spaces read as 0·1·2). */
 function indents(lines: string[]): number[] {

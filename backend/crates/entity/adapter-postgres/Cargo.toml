@@ -32,6 +32,9 @@ console-governance-adapter-postgres.workspace = true
 console-governance-domain.workspace = true
 # Org changes on a department, withdrawn across its dissolution and the undo.
 console-orgchange-adapter-postgres.workspace = true
+# Go-live from an import-built organisation.
+console-onboarding-adapter-postgres.workspace = true
+console-onboarding-domain.workspace = true
 console-platform-request-context.workspace = true
 console-platform-test-support.workspace = true
 tokio.workspace = true

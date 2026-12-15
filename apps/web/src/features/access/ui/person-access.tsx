@@ -44,7 +44,7 @@ function CanDo({ entries, order, grants, roots }: { entries: AccessEffectiveEntr
     seen.add(r.grant_id);
     const g = grants.find((x) => x.id === r.grant_id);
     const by = personName(ctx.accounts.find((a) => a.id === g?.granted_by)?.display_name);
-    const reason = reasons.codes.find((c) => c.code === g?.reason_code)?.label ?? g?.reason_code ?? "";
+    const reason = reasons.codes.find((c) => c.code === g?.reason_code)?.label ?? (g?.reason_code ? codeText(`accessCodes.reason.${g.reason_code}`, g.reason_code) : "");
     return t("access.person.source", { role: r.role_name_ko, by, on: g ? fmtDateTime(g.granted_at) : "", until: untilText(r.valid_to), reason });
   };
   const reached = order.filter((d) => entries.some((e) => e.domain === d));

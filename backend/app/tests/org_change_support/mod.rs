@@ -44,6 +44,16 @@ pub(super) async fn assert_unbound_refusal(
     .unwrap();
 }
 
+#[path = "../support/go_live.rs"]
+mod go_live;
+
+/// The shared test tenant past go-live: the routes these tests exercise hold once it is live.
+pub(super) async fn live_one(pool: &PgPool) -> OrgId {
+    let org = OrgId::one();
+    go_live::go_live(pool, *org.as_uuid()).await;
+    org
+}
+
 pub(super) async fn seed_user(pool: &PgPool, org: OrgId, role: &str) -> UserId {
     let user = UserId::new();
     sqlx::query(

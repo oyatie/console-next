@@ -2,34 +2,27 @@
 //! insert, update with a field diff, unchanged, excluded with a reason, or
 //! what is still unresolved — and stores the plan, its digest and the
 //! operator's decisions on the run. Nothing is written to `employees`.
-use crate::clock::today_kst;
 use crate::digest::sha256_hex;
 use crate::directory::access_log::import_dry_run_event;
 use crate::directory::create::require_assignable_org_unit;
-use crate::employee_number::facts::numbering;
-use crate::import::apply::active_org_units_by_name;
 use crate::import::apply_drive::refuse_while_running;
 use crate::import::apply_job::require_row_limit;
 use crate::import::identities;
-use crate::import::plan_facts::{
-    former_load_open, import_row, people_for_rows, placement_facts, units_named,
-};
+pub use crate::import::plan_run::{RunPlan, plan_run};
 use crate::import::review::{check_import2_decisions, remembered_for_run, review_of};
 use crate::import::store::{import_run_for_update, load_candidate_import_rows};
 use crate::import::types::{
     CompanyImportSummary, DataImportRunRecord, EmployeeImportDryRunSummary, ImportDryRunRequest,
-    StoredEmployeeImportRow,
+    SetupCreates, StoredEmployeeImportRow,
 };
 use crate::lifecycle::title_reason::coded;
 use crate::{HrError, HrService};
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
-use console_hr_domain::import::plan::{Decisions, GROUP_ANSWERS, ImportRow, PlanFacts, PlannedRow};
+use console_hr_domain::import::plan::{Decisions, GROUP_ANSWERS, ImportRow, PlannedRow};
 use console_hr_domain::import::plan_group::group_key_ok;
-use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::review::ReviewQueue;
-use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::summary::{
-    auto_mapped, employment_type_empty_rows, phone_unstored_rows, unplaced,
+    auto_mapped, employment_type_empty_rows, not_offered, phone_unstored_rows, unplaced,
 };
 use console_hr_domain::profile::enums::EmploymentType;
 use console_kernel_core::{KernelError, OrgId};
@@ -41,52 +34,7 @@ use serde_json::json;
 use sqlx::Postgres;
 use std::collections::BTreeMap;
 use uuid::Uuid;
-/// The plan of a run's candidate rows with `decisions`, against the live roster.
-pub async fn plan_run(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    org_uuid: Uuid,
-    run_id: Uuid,
-    decisions: &Decisions,
-    vault: Option<&dyn RrnVault>,
-) -> Result<
-    (
-        Vec<StoredEmployeeImportRow>,
-        Vec<ImportRow>,
-        Vec<PlannedRow>,
-    ),
-    HrError,
-> {
-    let mut stored = load_candidate_import_rows(tx, org_uuid, run_id).await?;
-    crate::import::cells_repair::apply_cell_repairs_to_stored(&mut stored, &decisions.cells);
-    let hashes = identities::run_hash_candidates(tx, org_uuid, run_id, vault).await?;
-    let phones = crate::import::phones::run_keys(tx, org_uuid, run_id).await?;
-    let mut rows: Vec<_> = stored
-        .iter()
-        .map(|row| import_row(row, (&hashes, &phones)))
-        .collect();
-    let people = people_for_rows(tx, org_uuid, &mut rows).await?;
-    let units = units_named(active_org_units_by_name(tx).await?, &rows);
-    let bindable = units
-        .values()
-        .flatten()
-        .chain(decisions.unit_map.values().flatten());
-    let (unit_workplaces, workplaces) = placement_facts(tx, org_uuid, bindable.copied()).await?;
-    let numbering = numbering(tx, org_uuid).await?;
-    let company_workplaces =
-        crate::import::company::company_places(tx, org_uuid, decisions).await?;
-    let facts = PlanFacts {
-        company_workplaces: &company_workplaces,
-        people: &people,
-        units: &units,
-        unit_workplaces: &unit_workplaces,
-        workplaces: &workplaces,
-        today: today_kst(),
-        former_load_open: former_load_open(tx, org_uuid).await?,
-        numbering: &numbering,
-    };
-    let planned = plan_rows(&rows, &facts, decisions);
-    Ok((stored, rows, planned))
-}
+
 /// sha-256 of the planned rows as the dry run returned them.
 pub fn plan_digest(rows: &[PlannedRow]) -> Result<String, HrError> {
     let bytes = serde_json::to_vec(rows)
@@ -94,8 +42,12 @@ pub fn plan_digest(rows: &[PlannedRow]) -> Result<String, HrError> {
     Ok(sha256_hex(&bytes))
 }
 /// Every decision names a row of this run; exclusion reasons are BW-07
-/// `import_exclude` codes; mapped units are ACTIVE units of this tenant,
-/// mapped workplaces open ones, mapped employment types known codes.
+/// `import_exclude` codes (during setup, where no reason is asked, the setup entry
+/// code too); mapped units are ACTIVE units of this tenant, mapped workplaces open
+/// ones, mapped employment types known codes.
+/// The reason a setup exclusion records: during setup the console asks none.
+pub const SETUP_ENTRY: &str = "SETUP_ENTRY";
+
 async fn check_decisions(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: OrgId,
@@ -128,11 +80,16 @@ async fn check_decisions(
             "group_answers.{key} cannot be {answer}"
         )));
     }
+    let setup = crate::import::plan_facts::in_setup(tx, *org.as_uuid()).await?;
     for exclusion in decisions
         .exclusions
         .values()
         .chain(decisions.group_exclusions.values())
     {
+        // The setup code carries no note: one with a note is checked, and refused, as any other code.
+        if setup && exclusion.reason_code.trim() == SETUP_ENTRY && exclusion.note.is_none() {
+            continue;
+        }
         validate_reason_in_tx(
             tx.as_mut(),
             org,
@@ -213,13 +170,14 @@ fn summarize(
         unresolved_org_units: unresolved,
         auto_mapped: auto_mapped(import_rows, &rows, &decisions),
         employment_type_empty_rows: employment_type_empty_rows(&rows),
-        unplaced: unplaced(&rows),
+        unplaced: unplaced(not_offered(import_rows, &rows, &review)),
         phone_unstored_rows: phone_unstored_rows(import_rows, &rows),
         dry_run_digest,
         decisions,
         rows,
         review,
         remembered: Vec::new(),
+        setup_creates: None,
     }
 }
 impl HrService {
@@ -262,19 +220,16 @@ impl HrService {
                 check_decisions(tx, org, &stored, &operator).await?;
                 let (decisions, remembered) =
                     remembered_for_run(tx, org_uuid, &stored, &operator).await?;
-                let (stored, import_rows, rows) =
-                    plan_run(tx, org_uuid, run_id, &decisions, rrn_vault.as_deref()).await?;
+                let RunPlan {
+                    stored,
+                    rows: import_rows,
+                    plan: rows,
+                    answers,
+                    setup,
+                } = plan_run(tx, org_uuid, run_id, &decisions, rrn_vault.as_deref()).await?;
                 let digest = plan_digest(&rows)?;
-                let review = review_of(
-                    tx,
-                    org_uuid,
-                    run_id,
-                    &stored,
-                    &import_rows,
-                    &rows,
-                    &decisions,
-                )
-                .await?;
+                let review =
+                    review_of(tx, org_uuid, run_id, &stored, &import_rows, &rows, &answers).await?;
                 let mut summary = summarize(
                     run_id,
                     &run,
@@ -285,6 +240,7 @@ impl HrService {
                     review,
                 );
                 summary.remembered = remembered;
+                summary.setup_creates = SetupCreates::of(&setup);
                 sqlx::query(
                     "UPDATE data_import_runs SET status = 'DRY_RUN', dry_run_summary = $3, \
                             dry_run_digest = $4, dry_run_decisions = $5, updated_at = now() \

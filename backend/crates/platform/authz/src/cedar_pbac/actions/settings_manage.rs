@@ -4,9 +4,10 @@
 //!
 //! Settings writes are decided in Cedar: tightening applies immediately, while
 //! loosening requires a passkey step-up and takes effect after a 24-hour notice
-//! period. The action schema declares `actor_holds_permission`, `direction`,
-//! and `step_up` as required facts. Fail-closed: unenrolled or denied requests
-//! cannot change settings.
+//! period, except during setup (before go-live), when no step-up is asked. The
+//! action schema declares `actor_holds_permission`, `direction`, `step_up` and
+//! `setup` as required facts. Fail-closed: unenrolled or denied requests cannot
+//! change settings.
 
 use super::super::action_schema::{ActionSchema, FactType, RequiredFact};
 use super::super::facts::scope::SCOPE_BLOCK;
@@ -23,14 +24,21 @@ pub const STEP_UP: RequiredFact = RequiredFact {
     ty: FactType::Bool,
 };
 
+/// The tenant is in setup (before go-live): a loosening needs no step-up (owner).
+pub const SETUP: RequiredFact = RequiredFact {
+    name: "setup",
+    ty: FactType::Bool,
+};
+
 pub const SCHEMA: ActionSchema = ActionSchema {
     denial_codes: &["out_of_scope", "scope_tenant_wide_only", "step_up_required"],
     feature: Feature::SettingsManage,
-    version: "2026-10-settings-manage-v3",
+    version: "2026-12-settings-manage-v4",
     facts: &[
         ACTOR_HOLDS_PERMISSION,
         DIRECTION,
         STEP_UP,
+        SETUP,
         SCOPE_BLOCK[0],
         SCOPE_BLOCK[1],
         SCOPE_BLOCK[2],
@@ -51,14 +59,14 @@ forbid(principal, action == Action::"settings_manage", resource)
 when {
   (principal.is_tenant_ops || context.actor_holds_permission) &&
   (context.scope_tenant || context.scope_entities.containsAny(context.resource_entities)) &&
-  context.direction == "loosen" && !context.step_up
+  context.direction == "loosen" && !context.step_up && !context.setup
 };
 permit(principal, action == Action::"settings_manage", resource)
 when {
   principal.org == resource.org &&
   (principal.is_tenant_ops || context.actor_holds_permission) &&
   (context.scope_tenant || context.scope_entities.containsAny(context.resource_entities)) &&
-  (context.direction != "loosen" || context.step_up)
+  (context.direction != "loosen" || context.step_up || context.setup)
 };
 "#,
 };
@@ -98,7 +106,8 @@ mod tests {
             let facts = crate::cedar_pbac::facts::scope::scope_facts(Facts::new(), None, &[])
                 .bool("actor_holds_permission", true)
                 .string("direction", dir)
-                .bool("step_up", false);
+                .bool("step_up", false)
+                .bool("setup", false);
             assert!(matches!(
                 decide(org, org, &facts),
                 CedarEvaluation::Allow { .. }
@@ -112,18 +121,38 @@ mod tests {
         let without_step_up = crate::cedar_pbac::facts::scope::scope_facts(Facts::new(), None, &[])
             .bool("actor_holds_permission", true)
             .string("direction", "loosen")
-            .bool("step_up", false);
+            .bool("step_up", false)
+            .bool("setup", false);
         let res = decide(org, org, &without_step_up);
         assert!(matches!(res, CedarEvaluation::Deny { .. }));
 
         let with_step_up = crate::cedar_pbac::facts::scope::scope_facts(Facts::new(), None, &[])
             .bool("actor_holds_permission", true)
             .string("direction", "loosen")
-            .bool("step_up", true);
+            .bool("step_up", true)
+            .bool("setup", false);
         assert!(matches!(
             decide(org, org, &with_step_up),
             CedarEvaluation::Allow { .. }
         ));
+    }
+
+    #[test]
+    fn in_setup_a_loosening_needs_no_step_up_and_after_go_live_it_does() {
+        let org = OrgId::new();
+        for (setup, allowed) in [(true, true), (false, false)] {
+            let facts = crate::cedar_pbac::facts::scope::scope_facts(Facts::new(), None, &[])
+                .bool("actor_holds_permission", true)
+                .string("direction", "loosen")
+                .bool("step_up", false)
+                .bool("setup", setup);
+            let res = decide(org, org, &facts);
+            assert_eq!(
+                matches!(res, CedarEvaluation::Allow { .. }),
+                allowed,
+                "{res:?}"
+            );
+        }
     }
 
     #[test]
@@ -133,7 +162,8 @@ mod tests {
         let facts = crate::cedar_pbac::facts::scope::scope_facts(Facts::new(), None, &[])
             .bool("actor_holds_permission", false)
             .string("direction", "tighten")
-            .bool("step_up", false);
+            .bool("step_up", false)
+            .bool("setup", false);
         assert!(matches!(
             decide(org, org, &facts),
             CedarEvaluation::Deny { .. }
@@ -142,7 +172,8 @@ mod tests {
         let ok_facts = crate::cedar_pbac::facts::scope::scope_facts(Facts::new(), None, &[])
             .bool("actor_holds_permission", true)
             .string("direction", "tighten")
-            .bool("step_up", false);
+            .bool("step_up", false)
+            .bool("setup", false);
         assert!(matches!(
             decide(org, other, &ok_facts),
             CedarEvaluation::Deny { .. }
@@ -157,7 +188,8 @@ mod tests {
         let facts = crate::cedar_pbac::facts::scope::scope_facts(Facts::new(), None, &[])
             .bool("actor_holds_permission", false)
             .string("direction", "tighten")
-            .bool("step_up", false);
+            .bool("step_up", false)
+            .bool("setup", false);
         for (resource_org, allowed) in [(org, true), (OrgId::new(), false)] {
             let request = AuthorizationRequest::new(
                 principal.clone(),
@@ -194,7 +226,8 @@ mod tests {
             )
             .bool("actor_holds_permission", true)
             .string("direction", "tighten")
-            .bool("step_up", false);
+            .bool("step_up", false)
+            .bool("setup", false);
             assert_eq!(
                 matches!(decide(org, org, &facts), CedarEvaluation::Allow { .. }),
                 allowed

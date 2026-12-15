@@ -8,7 +8,7 @@
 //!   writes)
 //! - Scoped grants writing tenant-wide return 403 `scope_tenant_wide_only`
 //! - Scoped grants writing outside their scope return 403 `out_of_scope`
-//! - Loosening without step-up returns 403 `step_up_required`
+//! - Loosening without step-up returns 403 `step_up_required`, except during setup
 //! - Closed reason domains return 403 `reason_domain_closed`
 //! - Enforces Cedar PBAC via `enforce_action`
 
@@ -29,6 +29,7 @@ fn authorize_settings(
     principal: &Principal,
     direction: Direction,
     step_up: bool,
+    setup: bool,
     resource_entities: &[uuid::Uuid],
 ) -> Result<(), KernelError> {
     let granted = if principal.is_tenant_ops {
@@ -53,7 +54,8 @@ fn authorize_settings(
                 Direction::Neutral => "neutral",
             },
         )
-        .bool("step_up", step_up);
+        .bool("step_up", step_up)
+        .bool("setup", setup);
     enforce_action(
         principal,
         Feature::SettingsManage,
@@ -64,7 +66,14 @@ fn authorize_settings(
 
 /// Authority at the requested scope, independently of registry order or step-up freshness.
 pub fn can_change(principal: &Principal, resource_entities: &[uuid::Uuid]) -> bool {
-    authorize_settings(principal, Direction::Neutral, true, resource_entities).is_ok()
+    authorize_settings(
+        principal,
+        Direction::Neutral,
+        true,
+        false,
+        resource_entities,
+    )
+    .is_ok()
 }
 
 /// Authorizes a setting change through Cedar `settings_manage`.
@@ -73,6 +82,7 @@ pub fn authorize_change(principal: &Principal, facts: &ChangeFacts) -> Result<()
         principal,
         facts.direction,
         facts.step_up,
+        facts.setup,
         &facts.resource_entities,
     )
 }

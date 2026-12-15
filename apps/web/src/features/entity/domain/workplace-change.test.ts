@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { KrAddress, WorkplaceInput } from "@console/api/pending";
-import { moveChange, statusChange, statusProblems } from "./workplace-change";
+import { editedState, moveChange, statusChange, statusProblems } from "./workplace-change";
 
 const base = { name: "평택공장", same_address_as_registration: true, address: null, opened_on: "2020-03-02", status: "CONTINUING", status_since: null } as unknown as WorkplaceInput;
 const addr = { source: "MANUAL_UNVERIFIED", road_addr_part1: "경기도 평택시 포승읍 평택항로 2" } as KrAddress;
@@ -23,4 +23,11 @@ test("negative: a 휴업 needs its start and reason; an end never precedes the s
 test("regression: company-07 이전 is a dated change of the workplace's own address; a 정정 applies from when the current one began", () => {
   expect(moveChange(base, addr, "MOVE", "2026-12-01", "2020-03-02")).toMatchObject({ same_address_as_registration: false, address: addr, effective_from: "2026-12-01", reason_code: "RELOCATION" });
   expect(moveChange(base, addr, "CORRECTION", "2026-12-01", "2020-03-02")).toMatchObject({ effective_from: "2020-03-02", reason_code: "CORRECTION" });
+});
+
+test("a one-fact edit on a scheduled change's day keeps that change and sends only what the form changed", () => {
+  const scheduled = { ...base, name: "Seoul HQ", phone: null } as WorkplaceInput;
+  const edited = { ...base, phone: "+8225550178" } as WorkplaceInput;
+  expect(editedState(scheduled, base, edited)).toEqual({ ...base, name: "Seoul HQ", phone: "+8225550178" });
+  expect(editedState(null, base, edited)).toEqual(edited);
 });

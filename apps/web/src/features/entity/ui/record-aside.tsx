@@ -1,6 +1,6 @@
 import { ENTITY_PHASE, labeled } from "../../../lib/labels";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Ban, FileText, Trash2, TriangleAlert } from "lucide-react";
 import type { EntityDocument, LegalEntity, Revision } from "@console/api/pending";
 import { t } from "@console/i18n";
@@ -9,7 +9,7 @@ import { todayKst } from "../../../lib/pure/today";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { StatRow } from "../../../ui/key-value/key-value";
-import { entityEndQuery, entityHistoryQuery, registrationChecksQuery } from "../api";
+import { entityEndQuery, entityHistoryQuery, registrationChecksQuery, registrationHistoryQuery } from "../api";
 import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { refusalText } from "../../../reference/crud/present";
 import { NtsCheck } from "./nts-check";
@@ -44,13 +44,19 @@ export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: Le
   const endQ = useQuery(entityEndQuery(e.id));
   const end = endQ.data;
   const erase = end ? end.delete.allowed : setup;
+  // The certificates' chains carry the number corrections and their own field changes (the business address): the column tells them too.
   const history = useQuery({ ...entityHistoryQuery(e.id), retry: false });
+  const regs = useQueries({ queries: e.registrations.map((r) => ({ ...registrationHistoryQuery(r.id), retry: false })) });
   // The check card's own read (NtsCheck asks the same key): the column waits for it with the others.
   const checks = useQuery({ ...registrationChecksQuery(primary?.id ?? ""), enabled: Boolean(primary) && lock !== "asof" });
   // Drawn before its cards' reads answered, the column moved under the pointer as each landed: the check card's loading
   // block, the history's loading line and the close card's guess gave way to answers of other heights.
-  const answered = useAnswered(checks, history, endQ);
-  const items: Revision[] = history.data?.items ?? [];
+  const answered = useAnswered(checks, history, endQ, ...regs);
+  const own: Revision[] = history.data?.items ?? [];
+  const certs = regs.flatMap((q) => q.data?.items ?? []);
+  // A certificate's first revision is the entity's registration, already told by the entity's own.
+  const items = [...own, ...certs.filter((r) => r.version !== 1)].sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
+  const shown = items.slice(0, 4);
   const left = todos(e);
   const todo = left.length > 0 ? <p className={s.todo}><TriangleAlert size={14} aria-hidden /> {t("entityRecord.state.todos", { count: left.length, first: left[0] })}</p> : null;
   const card = flat ? undefined : "card";
@@ -87,18 +93,19 @@ export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: Le
           <div className={s.cardHead}>
             <h2 id="hist-title" className={s.cardTitle}>{t("entityRecord.history.title")}</h2>
             <span className="grow" />
-            {history.isSuccess && <Button variant="ghost" onClick={() => onTab("history")}>{t("entityRecord.history.all", { count: items.length })}</Button>}
+            {history.isSuccess && <Button variant="ghost" onClick={() => onTab("history")}>{t("entityRecord.history.all", { count: own.length + certs.length })}</Button>}
           </div>
           <QueryState q={history}>{() => <ol className={s.timeline}>
-            {[...e.scheduled].reverse().filter((x) => !items.slice(0, 4).some((r) => r.version === x.version)).map((x) => (
+            {[...e.scheduled].reverse().filter((x) => !shown.some((r) => own.includes(r) && r.version === x.version)).map((x) => (
               <li key={`s${x.version}`} data-t="plan"><span className={s.when}>{t("entityRecord.history.scheduled", { date: fmtDate(x.effective_from) })}</span><b>{t("entityRecord.history.scheduledWhat")}</b></li>
             ))}
-            {items.slice(0, 4).map((r) => {
-              const kind = revisionKind(r);
+            {shown.map((r) => {
+              // A ledgered identifier correction (version 0) is a correction whatever its reason.
+              const kind = r.version === 0 ? "corrected" : revisionKind(r);
               const derived = kind === "derived" || kind === "declared";
               const future = r.effective_from > (e.as_of ?? todayKst());
               return (
-                <li key={r.version} data-t={kind === "corrected" ? "fix" : kind === "created" ? "new" : "rev"}>
+                <li key={`${r.recorded_at}-${r.version}`} data-t={kind === "corrected" ? "fix" : kind === "created" ? "new" : "rev"}>
                   {/* The record time is an instant: its day is Korea's, never the UTC date's (TS-21). */}
                   <span className={s.when}>{fmtDateTime(r.recorded_at)}{r.effective_from !== recordedDay(r.recorded_at) && ` · ${t(future ? "entityRecord.history.scheduled" : "entityRecord.history.from", { date: fmtDate(r.effective_from) })}`}</span>
                   <b>{t(`entityRecord.history.${kind}`)}</b>

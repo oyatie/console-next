@@ -97,4 +97,5 @@ export const koReason: Record<keyof typeof enReason, string> = {
   "reason.sign_in_id_change.SYSTEM_DEFAULT": "자동 부여",
   "reason.settings_change.POLICY_REVIEW": "운영 기준 검토",
   "reason.settings_change.OTHER": "기타",
+  "reason.settings_change.SETUP_ENTRY": "운영 시작 전 설정",
 };

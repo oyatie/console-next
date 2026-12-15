@@ -74,7 +74,10 @@ export function SetupHome({ c, formDownload }: { c: Checklist; formDownload?: Re
       case "people": return s.remedy === "security_contact_store_pending" ? null : <Button variant={variant} onClick={() => setContact(true)}>{t("setup.action.people")}</Button>;
       // governance-20: one more passkey, added here in one press (a step-up with the one this account holds).
       case "passkey": return <AddPasskey count={s.count ?? 0} primary={s.key === current} />;
-      case "employees": return <Link to="/people/new" search={{}} className={buttonClass(variant)}>{t("setup.action.employees")}</Link>;
+      // Before any workplace the one-person form has nowhere to place someone; the import creates what its roster names.
+      case "employees": return s.action === "import_roster"
+        ? <Link to="/people/import" className={buttonClass(variant)}>{t("setup.action.import")}</Link>
+        : <Link to="/people/new" search={{}} className={buttonClass(variant)}>{t("setup.action.employees")}</Link>;
       case "roles": return <Link to="/access/roles/new" className={buttonClass(variant)}>{t("setup.action.roles")}</Link>;
       case "golive": return s.state === "blocked" ? <DisabledReason
         control={p => <Button {...p} variant={variant}>{t("setup.golive.start")}</Button>}
@@ -174,7 +177,7 @@ export function SetupHome({ c, formDownload }: { c: Checklist; formDownload?: Re
         ) : s.key === "employees" && s.state !== "done" ? (
           <>
             {formDownload}
-            <Link to="/people/import" className={buttonClass()}>{t("setup.action.import")}</Link>
+            {s.action !== "import_roster" && <Link to="/people/import" className={buttonClass()}>{t("setup.action.import")}</Link>}
             <Link to="/people/import" search={{ mode: "sheet" }} className={buttonClass()}>{t("importEntry.open")}</Link>
             {s.skippable && s.state !== "attention" && <Button variant="ghost" onClick={() => skip.mutate("employees")}>{t("setup.skip.employees")}</Button>}
           </>

@@ -17,22 +17,22 @@ const REASONS = ["DUPLICATE", "TEST_ENTRY", "NOT_OURS"] as const;
 /**
  * workplace delete: a mistaken workplace nothing ever used is removed (in either phase; one that was used is closed instead,
  * CRUD). Anything still there — its department or people placed directly — is named first, and the delete waits until it
- * has been moved. The server's refusal is said in words.
+ * has been moved. In setup nothing else is asked (owner); after go-live it asks why. The server's refusal is said in words.
  */
-export function WorkplaceDeleteSheet({ place, onClose, onDone }: { place: Place; onClose: () => void; onDone: () => void }) {
+export function WorkplaceDeleteSheet({ place, setup, onClose, onDone }: { place: Place; setup: boolean; onClose: () => void; onDone: () => void }) {
   const n = place.node;
   const [reason, setReason] = useState<string | null>(null);
   const units = descendants(n).length;
   const people = direct(n);
   const blocked = units + people > 0;
   const run = useCommand({
-    run: (_: undefined, key: string) => voidWorkplace(key, n.id, reason!),
+    run: (_: undefined, key: string) => voidWorkplace(key, n.id, reason ?? undefined),
     invalidates: STRUCTURE_READS,
     announce: () => t("orgStructure.wp.deleted", { name: n.name }),
     onSuccess: onDone,
   });
   const reasonId = "wp-delete-reason";
-  const ready = !blocked && reason !== null;
+  const ready = !blocked && (setup || reason !== null);
   return (
     <Sheet
       open
@@ -62,7 +62,7 @@ export function WorkplaceDeleteSheet({ place, onClose, onDone }: { place: Place;
         </>
       }
     >
-      <ChoiceField label={t("orgStructure.wp.deleteWhyLabel")} required options={REASONS.map((r) => ({ value: r, label: t(`orgStructure.void.${r}`) }))} value={reason} onChange={setReason} />
+      {!setup && <ChoiceField label={t("orgStructure.wp.deleteWhyLabel")} required options={REASONS.map((r) => ({ value: r, label: t(`orgStructure.void.${r}`) }))} value={reason} onChange={setReason} />}
     </Sheet>
   );
 }

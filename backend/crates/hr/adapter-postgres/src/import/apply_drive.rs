@@ -19,6 +19,7 @@ use crate::import::apply_job::{ApplyJob, DriverSlot, progress_audit, read_job, w
 use crate::import::apply_progress;
 use crate::import::apply_report::final_report;
 use crate::import::settle::{Chunk, SETTLE_CHUNK_ROWS, settle_chunk, settle_keys};
+use crate::import::setup_create::create_setup_org;
 use crate::import::types::{EmployeeImportApplyRequest, EmployeeImportReport};
 use crate::metrics::record_hr_import;
 use crate::{HrError, HrService};
@@ -104,11 +105,14 @@ impl HrService {
                             ..ApplyJob::queued(run_id, &digest, principal.user_id)
                         },
                     },
-                    Checked::Apply(_) => ApplyJob {
-                        total: settle_keys(tx, org, run_id).await?.len(),
-                        skip_unresolved,
-                        ..ApplyJob::queued(run_id, &digest, principal.user_id)
-                    },
+                    Checked::Apply(_, setup) => {
+                        may_create(&principal, &setup)?;
+                        ApplyJob {
+                            total: settle_keys(tx, org, run_id).await?.len(),
+                            skip_unresolved,
+                            ..ApplyJob::queued(run_id, &digest, principal.user_id)
+                        }
+                    }
                 };
                 apply_progress::reset(tx, org_uuid, &started).await?;
                 write_job(tx, org_uuid, &started).await?;
@@ -194,9 +198,12 @@ impl HrService {
         };
         let progress_pool = self.pool.clone();
         let rrn_vault = self.rrn_vault.clone();
+        let org_units = self.org_units.clone();
         let applied = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                super::apply_drive_helpers::lift_serving_cap(tx).await?;
                 import_apply::require(tx, org, *actor.as_uuid()).await.map_err(HrError::from_kernel)?;
+                let mut audits = Vec::new();
                 match check_and_build(
                     tx,
                     *org.as_uuid(),
@@ -214,10 +221,12 @@ impl HrService {
                             return Ok((report, Vec::new()));
                         }
                     }
-                    Checked::Apply(rows) => {
+                    Checked::Apply(rows, setup) => {
                         if capability.is_none() {
                             return Err(conflict("apply_interrupted", "the apply stopped before it wrote anything; send it again", json!([])));
                         }
+                        let (rows, created) = create_setup_org(tx, (org, actor, run_id), rows, &setup, org_units.as_deref()).await?;
+                        audits.extend(created);
                         let trace = TraceContext::generate();
                         sqlx::query("SELECT * FROM import_api.apply_employee_import_batch($1,$2,$3,$4,$5,$6,$7,$8,$9)")
                             .bind(org.as_uuid()).bind(run_id).bind(format!("run:{run_id}"))
@@ -255,7 +264,7 @@ impl HrService {
                 let report = read_job(tx, *org.as_uuid(), run_id).await?
                     .and_then(|job| job.report)
                     .ok_or_else(|| HrError::internal("completed import has no report"))?;
-                Ok((report, Vec::new()))
+                Ok((report, audits))
             })
         }).await;
         let report = match applied {
@@ -290,3 +299,38 @@ impl HrService {
         }
     }
 }
+
+/// The organisation a setup apply creates is written by whoever may write it, through the
+/// doors the organisation screens use: `legal_entity_manage` for legal entities and
+/// workplaces, `org_unit_manage` (with the org change grant as its fact) for departments.
+/// The import door is already tenant-wide, so the legal entity grant is asked tenant-wide.
+fn may_create(
+    principal: &Principal,
+    setup: &console_hr_domain::import::setup_org::SetupOrg,
+) -> Result<(), HrError> {
+    use console_platform_authz::cedar_pbac::actions::legal_entity_manage::decision_facts;
+    use console_platform_authz::cedar_pbac::enforce::enforce_action;
+    use console_platform_authz::{AuthorizationResource, Feature};
+    let org = principal.org_id;
+    if !setup.legal_entities.is_empty() || !setup.workplaces.is_empty() {
+        // As the legal entity screens decide it: a new record has no ids yet, so only a reach
+        // over the whole tenant creates one.
+        let facts = decision_facts(principal, None, &[]);
+        let resource = AuthorizationResource::org_wide(org, "legal_entity");
+        enforce_action(principal, Feature::LegalEntityManage, resource, &facts)
+            .map_err(HrError::from_kernel)?;
+    }
+    if !setup.departments.is_empty() {
+        let facts =
+            console_platform_authz::cedar_pbac::actions::org_unit_manage::decision_facts(principal);
+        let resource = AuthorizationResource::org_wide(org, "org_unit");
+        enforce_action(principal, Feature::OrgUnitManage, resource, &facts)
+            .map_err(HrError::from_kernel)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "apply_drive_grants_tests.rs"]
+mod grants_tests;

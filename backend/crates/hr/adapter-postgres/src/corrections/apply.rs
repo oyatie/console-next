@@ -21,7 +21,10 @@ pub async fn apply_requested_correction_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     request: &ChangeRequestResponse,
-    holders: super::SecondPersonContext,
+    (holders, org_units): (
+        super::SecondPersonContext,
+        Option<&dyn console_entity_adapter_postgres::OrgUnitSetupWritePort>,
+    ),
 ) -> Result<Vec<AuditEvent>, HrError> {
     match ChangeRequestKind::parse(&request.kind)? {
         ChangeRequestKind::ProfileCorrection => {
@@ -33,8 +36,13 @@ pub async fn apply_requested_correction_in_tx(
             apply_requested_merge_in_tx(tx, principal, request).await
         }
         ChangeRequestKind::ImportRollback => {
-            crate::import::rollback::apply_requested_rollback_in_tx(tx, principal, request, holders)
-                .await
+            crate::import::rollback::apply_requested_rollback_in_tx(
+                tx,
+                principal,
+                request,
+                (holders, org_units),
+            )
+            .await
         }
         ChangeRequestKind::EmployeeVoid => {
             crate::registration_void::apply_requested_void_in_tx(tx, principal, request).await

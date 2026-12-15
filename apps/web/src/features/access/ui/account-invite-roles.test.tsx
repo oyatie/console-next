@@ -6,6 +6,7 @@ import type { Sheet } from "../../../ui/sheet/sheet";
 import type { CreateAccessInviteBody } from "../api/access-invite";
 import { InviteWithRolesSheet } from "./account-invite-roles";
 
+const me = vi.hoisted(() => ({ phase: "OPERATING" }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (q: unknown) => {
     const key = JSON.stringify(q);
@@ -19,7 +20,7 @@ vi.mock("@tanstack/react-query", () => ({
       return { data: { domains: [], levels: [], scope_kinds: [{ kind: "TENANT", enforceable: true }], reason_domain: "role_change" } };
     }
     if (key.includes("/access/me")) {
-      return { data: { phase: "OPERATING" } };
+      return { data: { phase: me.phase } };
     }
     return { data: { items: [], entities: [] }, isError: false };
   },
@@ -57,6 +58,22 @@ test("invite with roles renders role grant lines, operating start choices, and r
   expect(html).toContain(t("access.grant.lines"));
   expect(html).toContain(t("accessGrants.start"));
   expect(html).toContain(t("access.grant.reason"));
+});
+
+test("in setup an invitation's roles apply at once, with no question of when or why", () => {
+  me.phase = "SETUP";
+  try {
+    const html = renderToStaticMarkup(
+      <InviteWithRolesSheet accountFields={<div />} displayName="Park Staff" normalizedLogin="park" accountBlockedWhy={null}
+        onTriedAccount={vi.fn()} onFocusInvalid={vi.fn()} onClose={vi.fn()} onIssued={vi.fn()} />,
+    );
+    expect(html).toContain(t("access.grant.lines"));
+    expect(html).not.toContain(t("access.grant.when"));
+    expect(html).not.toContain(t("accessGrants.start"));
+    expect(html).not.toContain(t("access.grant.reason"));
+  } finally {
+    me.phase = "OPERATING";
+  }
 });
 
 test("recovering an uncertain invitation sends the frozen intent and key directly to create", async () => {

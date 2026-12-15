@@ -39,7 +39,7 @@ export function BulkForm({ roles, setup, today, value, onChange, tried, gaps, pi
           error={tried && !value.when ? t("access.grant.when.missing") : undefined}
         />
       )}
-      <ReasonField label={t("access.grant.reason")} codes={reasons.codes} other="OTHER" value={value.reason} onChange={(reason) => onChange({ ...value, reason })} memoMax={200} showErrors={tried} />
+      {!setup && <ReasonField label={t("access.grant.reason")} codes={reasons.codes} other="OTHER" value={value.reason} onChange={(reason) => onChange({ ...value, reason })} memoMax={200} showErrors={tried} />}
       {children}
     </Card>
   );

@@ -74,12 +74,14 @@ test("BL-014: setup people have departments, stale preview re-arms, and post-liv
   await admin.unroute("**/api/v1/onboarding/go-live");
   await admin.getByRole("button", { name: "운영 시작", exact: true }).click();
   await expect(admin).toHaveURL(/\/$/);
+  // After go-live a department the console lacks is offered to add; applied without it, the person comes in unplaced (a
+  // row naming no department is placed under the one workplace).
   await go(admin, "/people/import");
-  await chooseWorkbook(admin, "운영추가.xlsx", await workbook([plain("미리보기정밀", [{ name: "운영미배치", number: "UP-LATE", hired: kstDate() }])]));
+  await chooseWorkbook(admin, "운영추가.xlsx", await workbook([plain("미리보기정밀", [{ name: "운영미배치", number: "UP-LATE", unit: "미정팀", hired: kstDate() }])]));
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
   await confirmImportColumns(admin);
   await admin.getByRole("button", { name: "모의 반영 실행" }).click();
-  await expect(admin.getByText(/미배치 1명/).first()).toBeVisible();
+  await expect(admin.getByRole("region", { name: "추가할 부서 1개" })).toContainText("미정팀");
   await admin.getByRole("button", { name: "명부 반영: 신규 1명 · 갱신 0명" }).click();
   await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible();
   await go(admin, "/");

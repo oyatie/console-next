@@ -59,15 +59,16 @@ async fn setup_queue_and_home_agree_on_departments_and_future_first_placements(p
         .call("GET", "/api/v1/onboarding/go-live/preview", None)
         .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    let blocker = preview["blockers"]
+    // A department is a backfill: go-live lists the people as a reminder and never waits on them.
+    let reminder = preview["warnings"]
         .as_array()
         .unwrap()
         .iter()
         .find(|b| b["code"] == "people_without_department")
-        .expect("setup department gaps have a named blocker");
-    assert_eq!(blocker["count"], 1);
-    assert_eq!(blocker["remedy"], "assign_department");
-    assert_eq!(blocker["records"][0]["id"], department_gap.to_string());
+        .expect("setup department gaps have a named reminder");
+    assert_eq!(reminder["count"], 1);
+    assert_eq!(reminder["remedy"], "assign_department");
+    assert_eq!(reminder["records"][0]["id"], department_gap.to_string());
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

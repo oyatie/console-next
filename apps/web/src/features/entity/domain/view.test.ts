@@ -154,6 +154,16 @@ describe("the current state as the input a dated revision sends", () => {
     expect(workplaceInput(e, wp({ current: undefined }))).toBeNull();
   });
 
+  test("a workplace's input on a date is its state in force then: a change scheduled by that day, else today's", () => {
+    const current = { ...wpState, version: 1, effective_from: "2026-01-01" };
+    const scheduled = [{ ...wpState, version: 2, effective_from: "2026-04-01", name: "Seoul HQ" }];
+    const w = wp({ current, scheduled });
+    expect(workplaceInput(entity(), w, "2026-04-01")?.name).toBe("Seoul HQ");
+    expect(workplaceInput(entity(), w, "2026-05-01")?.name).toBe("Seoul HQ");
+    expect(workplaceInput(entity(), w, "2026-03-31")?.name).toBe(wpState.name);
+    expect(workplaceInput(entity(), w)?.name).toBe(wpState.name);
+  });
+
   test("edits preserve the recorded address link independently of certificate custody", () => {
     const e = entity();
     const own = wp({ current: { ...wpState, same_address_as_registration: false } });

@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A roster that names its entity and workplace once, above the header (a
-//! label and, further right, its value). The whole file is held until that
-//! entity and workplace are set up and the entity confirmed once; the same
-//! run then continues without a new upload. Departments are matched in that
-//! workplace only; one it does not have is listed to create there.
+//! label and, further right, its value). During setup the file creates what it
+//! names and the console lacks; departments are matched in that workplace only.
 
 use console_entity_adapter_postgres::PgEntityStore;
 use console_entity_application::Actor;
-use console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::grid::GridSheet;
 use console_hr_domain::import::plan::Decisions;
@@ -119,20 +116,10 @@ pub(crate) async fn department(
         .org_unit_id
 }
 
-fn reasons(plan: &EmployeeImportDryRunSummary) -> Vec<(&'static str, bool, Option<i32>)> {
-    let mut found: Vec<_> = plan
-        .review
-        .items
-        .iter()
-        .filter(|i| i.reason != "employee_number_missing")
-        .map(|i| (i.reason, i.blocking, i.row))
-        .collect();
-    found.sort_unstable();
-    found
-}
-
+/// During setup nothing holds the file: its label's entity and workplace, and the departments
+/// the workplace lacks, are created with its people, and everyone is placed there.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_file_waits_for_its_entity_and_the_same_run_continues_once_it_is_set_up(pool: PgPool) {
+async fn during_setup_the_label_creates_its_entity_workplace_and_departments(pool: PgPool) {
     let i = importer(pool).await;
     let run = i
         .preview(
@@ -143,134 +130,23 @@ async fn the_file_waits_for_its_entity_and_the_same_run_continues_once_it_is_set
         .await
         .unwrap()
         .run_id;
-    let held = i.dry_run(run, Decisions::default()).await;
-    assert_eq!(
-        reasons(&held)
-            .into_iter()
-            .filter(|r| r.1)
-            .collect::<Vec<_>>(),
-        [("file_company_unknown", true, None)]
-    );
-    let unknown = held
-        .review
-        .items
-        .iter()
-        .find(|i| i.reason == "file_company_unknown")
-        .unwrap();
+    let plan = i.dry_run(run, Decisions::default()).await;
+    assert_eq!(plan.review.blocking, 0, "{:?}", plan.review.items);
+    let creates = plan.setup_creates.as_ref().unwrap();
     assert_eq!(
         (
-            unknown.cell.as_deref(),
-            unknown.value.as_deref(),
-            unknown.rows
+            creates.legal_entities,
+            creates.workplaces,
+            creates.departments
         ),
-        (Some("D1"), Some(ENTITY), 3)
+        (1, 1, 2)
     );
-    let refused = i.apply(run, &held.dry_run_digest).await.unwrap_err();
-    assert_eq!(refused.code, "import_unresolved");
-
-    let (site, store) = set_up(&i, SITE).await;
-    let team = department(&i, &store, TEAM, site).await;
-    let asked = i.dry_run(run, Decisions::default()).await;
-    let company = asked
-        .review
-        .items
-        .iter()
-        .find(|i| i.reason == "company_unconfirmed")
-        .unwrap_or_else(|| panic!("{:?}", asked.review.items));
-    assert_eq!(
-        (company.blocking, company.row, company.rows),
-        (true, None, 3)
-    );
-    assert_eq!(
-        asked
-            .review
-            .items
-            .iter()
-            .filter(|i| i.reason == "company_unconfirmed")
-            .count(),
-        1,
-        "one answer for the whole file"
-    );
-    let mut decisions = Decisions::default();
-    decisions.company_map.insert(
-        company.resolution.as_ref().unwrap().key.clone(),
-        Some(company.candidates[0].id),
-    );
-    let placed = i.dry_run(run, decisions.clone()).await;
-    assert_eq!(placed.review.blocking, 0, "{:?}", placed.review.items);
-    let to_create = placed
-        .review
-        .items
-        .iter()
-        .find(|i| i.reason == "unit_to_create")
-        .unwrap();
-    assert_eq!(
-        (
-            to_create.value.as_deref(),
-            to_create.workplace_id,
-            to_create.rows
-        ),
-        (Some(NEW_TEAM), Some(site), 1)
-    );
-    let place = |name: &str| {
-        let row = placed.rows.iter().find(|r| r.name == name).unwrap();
-        let person = row.new_person.as_ref().unwrap();
-        (person.workplace_id, person.org_unit_id)
-    };
-    assert_eq!(place("Avery Stone"), (Some(site), Some(team)));
-    assert_eq!(place("Blair Hart"), (Some(site), None));
-    assert_eq!(place("Casey Moore"), (Some(site), None));
-
-    // Brought in without a department instead: no longer one to create, still at the workplace.
-    let mut without = decisions.clone();
-    without
-        .unit_map
-        .insert(to_create.resolution.as_ref().unwrap().key.clone(), None);
-    let unplaced = i.dry_run(run, without).await;
-    assert_eq!(unplaced.review.blocking, 0, "{:?}", unplaced.review.items);
-    assert!(
-        unplaced
-            .review
-            .items
-            .iter()
-            .all(|i| i.reason != "unit_to_create")
-    );
-    let casey = unplaced
-        .rows
-        .iter()
-        .find(|r| r.name == "Casey Moore")
-        .unwrap()
-        .new_person
-        .as_ref()
-        .unwrap();
-    assert_eq!(
-        (casey.workplace_id, casey.org_unit_id, casey.unplaced_reason),
-        (Some(site), None, Some("unit_left_unplaced"))
-    );
-
-    // The person confirms the list and the department is created; the next check places them.
-    let new_team = department(&i, &store, NEW_TEAM, site).await;
-    let ready = i.dry_run(run, decisions).await;
-    assert!(
-        ready
-            .review
-            .items
-            .iter()
-            .all(|i| i.reason != "unit_to_create")
-    );
-    assert_eq!(
-        ready
-            .rows
-            .iter()
-            .find(|r| r.name == "Casey Moore")
-            .unwrap()
-            .new_person
-            .as_ref()
-            .unwrap()
-            .org_unit_id,
-        Some(new_team)
-    );
-    i.apply(run, &ready.dry_run_digest).await.unwrap();
+    let at: Vec<Option<Uuid>> = (plan.rows.iter())
+        .map(|r| r.new_person.as_ref().unwrap().workplace_id)
+        .collect();
+    assert!(at.iter().all(|w| w.is_some() && *w == at[0]), "{at:?}");
+    let report = i.apply(run, &plan.dry_run_digest).await.unwrap();
+    assert_eq!(report.unplaced.unwrap().rows, 0);
     assert_eq!(
         i.count("SELECT count(*) FROM employment_assignments WHERE org_id = $1 AND superseded_at IS NULL")
             .await,
