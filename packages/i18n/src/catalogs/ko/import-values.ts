@@ -21,6 +21,6 @@ export const koImportValues: Record<keyof typeof enImportValues, string> = {
   "importValues.why.blocking": "선택할 것 · 반영 막음",
   "importValues.why.chosen": "고름",
   "importValues.why.remembered": "전에 선택한 값",
-  "importValues.basis.registration_number": "등록번호 일치",
-  "importValues.basis.alias": "약칭 후보",
+  "importValues.basis.registration_number": "같은 등록번호",
+  "importValues.basis.alias": "같은 이름",
 };

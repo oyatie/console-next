@@ -64,6 +64,8 @@ export const enImportReview = {
   "importReview.reason.file_workplace_unknown": "Workplace not set up",
   "importReview.reason.unit_to_create": "Department to create",
   "importReview.setup.company": "Set up the company",
+  "importReview.company.proposed": "Proposed employer",
+  "importReview.company.confirm": "Confirm for {count, plural, one {# row} other {# rows}}",
   "importReview.crews.assigned": "{count, plural, one {# crew assigned} other {# crews assigned}}",
   "importReview.crews.title": "{count, plural, one {# crew in the file} other {# crews in the file}}",
   "importReview.crews.list": "Crews",
