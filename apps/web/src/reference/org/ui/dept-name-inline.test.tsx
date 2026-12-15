@@ -17,13 +17,14 @@ beforeEach(() => { seen.nav.mockReset(); seen.onSuccess = undefined; });
 const node = (id: string): Node => ({ id, name: id, kind: "DEPARTMENT", children: [], headcount: 0, direct_headcount: 0, dispatched_headcount: 0, chips: [] });
 const applied = { id: "change", code: "OC-1", status: "APPLIED", sent: "sent", select: "created" };
 
-// In setup an added department leaves the field open for the next name; after go-live the same add must too, not
-// select the new department (which swaps the panel, and its open field, for the new one's).
-test("an add applied after go-live keeps the field open for the next name", () => {
+// org-19: an add applied after go-live leaves the user on the chart with the department the server created selected.
+test("an add applied after go-live selects the department the server created", () => {
   const done = vi.fn();
   renderToStaticMarkup(<DeptNameInline parent={node("parent")} setup={false} onDone={done} />);
   seen.onSuccess!(applied, { name: "Purchasing" });
-  expect(seen.nav).not.toHaveBeenCalled();
+  expect(seen.nav).toHaveBeenCalledTimes(1);
+  const { to, search } = seen.nav.mock.calls[0]![0] as { to: string; search: (q: object) => object };
+  expect([to, search({ view: "chart", act: "x" })]).toEqual(["/org", { view: "chart", sel: "created", act: undefined }]);
   expect(done).not.toHaveBeenCalled();
 });
 
