@@ -24,6 +24,17 @@ use uuid::Uuid;
 
 use crate::fixture::{Fixture, fixture};
 
+/// The process's apply driver slots, shared by every test in this binary: a test waits here for
+/// one around each apply or rollback it drives, instead of being shed with 503 `import_apply_busy`.
+static DRIVER_SLOTS: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(console_hr_adapter_postgres::import::apply_job::MAX_DRIVERS);
+
+/// Runs `drive`, which takes one driver slot, while holding one of [`DRIVER_SLOTS`].
+pub async fn with_driver_slot<F: std::future::Future>(drive: F) -> F::Output {
+    let _slot = DRIVER_SLOTS.acquire().await.unwrap();
+    drive.await
+}
+
 #[path = "../support/confirmed_mapping.rs"]
 mod confirmation;
 #[path = "../support/synthetic_identity.rs"]
@@ -52,6 +63,7 @@ pub fn grid(name: &str, cells: &[(u32, u32, &str)]) -> GridSheet {
     }
     rows.sort_by_key(|r| r.index);
     GridSheet {
+        hidden_columns: Vec::new(),
         name: name.into(),
         rows,
     }
@@ -219,18 +231,16 @@ impl Importer {
     }
 
     pub async fn apply(&self, run: Uuid, digest: &str) -> Result<EmployeeImportReport, HrError> {
-        self.f
-            .hr
-            .apply_import(
-                self.f.principal.clone(),
-                self.store.clone(),
-                run,
-                EmployeeImportApplyRequest {
-                    dry_run_digest: digest.into(),
-                    skip_unresolved: false,
-                },
-            )
-            .await
+        with_driver_slot(self.f.hr.apply_import(
+            self.f.principal.clone(),
+            self.store.clone(),
+            run,
+            EmployeeImportApplyRequest {
+                dry_run_digest: digest.into(),
+                skip_unresolved: false,
+            },
+        ))
+        .await
     }
 
     /// Preview with no mapping, dry run with `decisions`, apply.

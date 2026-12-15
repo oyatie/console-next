@@ -125,6 +125,10 @@ export const checkRow = (runId: string, sourceKey: string, body: { state: "CONFI
 /** The HR sign-off, bound to the open count on screen; rows still open need the explicit acknowledgement (428 without). */
 export const signOff = (runId: string, body: { expected_open_count: number; acknowledge_open: boolean; note?: string | null }) =>
   unwrap(api.POST("/api/v1/employees/import/{run_id}/signoff", { params: onRun(runId), body }));
+/** What confirming the run's crews would make, join and hold (nothing written), and the confirmation itself. */
+export const crewsQuery = (runId: string) => get("/api/v1/employees/import/{run_id}/crews", { params: onRun(runId) });
+export const assignCrews = (runId: string, key: string) =>
+  unwrap(api.POST("/api/v1/employees/import/{run_id}/crews", { params: { ...onRun(runId), ...idem(key) } }));
 /** A row someone marked since it was read (409 stale_revision): the rows are read again. */
 export const staleRow = (e: unknown) => e instanceof ApiError && e.code === "stale_revision";
 /** The refusal code of a failed import call (null for a lost one). */

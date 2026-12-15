@@ -118,3 +118,59 @@ fn shape_target_reads_only_whole_columns() {
         Some("rrn")
     );
 }
+
+#[test]
+fn a_column_with_values_and_no_header_is_listed_under_its_letter_and_stays_once_confirmed() {
+    let grid = sheet(
+        "s",
+        &[
+            &["Name", "", "Note", ""],
+            &["Test One", "#REF!", "x", ""],
+            &["Test Two", "0", "y", ""],
+        ],
+    );
+    let SheetDetection::Mapped {
+        header_row,
+        columns,
+    } = detect(&grid, &BTreeMap::new(), None).unwrap()
+    else {
+        panic!("not mapped");
+    };
+    let listed = |columns: &[crate::import::detect::ColumnPlan]| {
+        columns
+            .iter()
+            .map(|c| (c.column, c.label.clone(), c.target))
+            .collect::<Vec<_>>()
+    };
+    // Column D holds nothing at all and stays out.
+    assert_eq!(
+        listed(&columns),
+        [
+            (0, "Name".into(), Some("name")),
+            (1, String::new(), None),
+            (2, "Note".into(), None),
+        ]
+    );
+    let request = crate::import::detect::SheetMappingRequest {
+        two_digit_year_base: None,
+        header_row: Some(header_row + 1),
+        columns: [("A", Some("name")), ("B", None), ("C", None)]
+            .into_iter()
+            .map(|(letter, target)| (letter.to_owned(), target.map(str::to_owned)))
+            .collect(),
+        skip: None,
+    };
+    let SheetDetection::Mapped { columns, .. } =
+        detect(&grid, &BTreeMap::new(), Some(&request)).unwrap()
+    else {
+        panic!("not mapped");
+    };
+    assert_eq!(
+        listed(&columns),
+        [
+            (0, "Name".into(), Some("name")),
+            (1, String::new(), None),
+            (2, "Note".into(), None),
+        ]
+    );
+}

@@ -11,6 +11,11 @@ properties:
   pending_employment:
     description: Facts recorded before employment classification; absent once classified.
     $ref: '#/components/schemas/EmployeePendingEmploymentDetail'
+  phone_e164:
+    type: string
+    description: With no employment profile (an import without an employment type), the reveal mask of the phone kept
+      on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or
+      pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage.
   allowed_events:
     type: array
     description: Lifecycle events the server accepts for this employee right now, computed by the same state rules

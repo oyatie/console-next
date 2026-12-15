@@ -8,10 +8,14 @@ use uuid::Uuid;
 
 #[path = "emp_ui_routes/harness.rs"]
 mod harness;
+
+#[path = "support/driver_slots.rs"]
+mod driver_slots;
 use harness::{Caller, keys, router, token, user};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn run_history_routes_are_authenticated_and_hide_unknown_runs(pool: PgPool) {
+    let _slots = driver_slots::every_driver_slot().await;
     let org = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO organizations (id, slug, name) VALUES ($1, $2, 'Import rollback test')",
@@ -104,6 +108,7 @@ async fn applied_run(i: &import_fixture::Importer) -> Uuid {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn rollback_http_preview_ack_stale_execute_and_repeated_execute(pool: PgPool) {
+    let _slots = driver_slots::every_driver_slot().await;
     let i = import_fixture::importer(pool.clone()).await;
     let run = applied_run(&i).await;
     let keys = keys();
@@ -156,6 +161,7 @@ async fn rollback_http_preview_ack_stale_execute_and_repeated_execute(pool: PgPo
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn rollback_http_refuses_blockers_and_preserves_the_applied_batch(pool: PgPool) {
+    let _slots = driver_slots::every_driver_slot().await;
     let i = import_fixture::importer(pool.clone()).await;
     let run = applied_run(&i).await;
     sqlx::query(
@@ -204,6 +210,7 @@ async fn rollback_http_refuses_blockers_and_preserves_the_applied_batch(pool: Pg
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn rollback_all_four_routes_refuse_scoped_management_grants(pool: PgPool) {
+    let _slots = driver_slots::every_driver_slot().await;
     use console_kernel_core::{BranchId, BranchScope};
     use console_platform_authz::{
         EffectiveFeatureGrant, Feature, PermissionLevel, Principal, Role,

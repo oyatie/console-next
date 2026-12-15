@@ -11,6 +11,8 @@ use uuid::Uuid;
 
 #[path = "support/chaos.rs"]
 mod chaos;
+#[path = "support/driver_slots.rs"]
+mod driver_slots;
 #[path = "support/http.rs"]
 mod support;
 use chaos::{arm_kill, arm_slow, disarm, kill_running};
@@ -61,6 +63,7 @@ fn roster() -> (Vec<u8>, Vec<console_hr_domain::import::grid::GridSheet>) {
     (
         out,
         vec![GridSheet {
+            hidden_columns: Vec::new(),
             name: "Sheet1".into(),
             rows,
         }],
@@ -202,6 +205,7 @@ async fn finishes_once(pool: &PgPool, org: Uuid, ctx: &Ctx, apply: &str, body: &
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn apply_killed_inside_the_batch_writes_nothing_and_reapplies_once(pool: PgPool) {
+    let _slots = driver_slots::every_driver_slot().await;
     let (org, ctx, apply, body) = setup(&pool).await;
     arm_kill(&pool, "employees", "AFTER INSERT", "true").await;
     let (status, died) = ctx.call("POST", &apply, Some(body.clone())).await;
@@ -215,6 +219,7 @@ async fn apply_killed_inside_the_batch_writes_nothing_and_reapplies_once(pool: P
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn apply_killed_in_the_settle_is_finished_by_the_reapply(pool: PgPool) {
+    let _slots = driver_slots::every_driver_slot().await;
     let (org, ctx, apply, body) = setup(&pool).await;
     arm_kill(
         &pool,
@@ -245,6 +250,7 @@ async fn apply_killed_in_the_settle_is_finished_by_the_reapply(pool: PgPool) {
 /// connection): nothing of it stays, and the reapply finishes the run.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn apply_terminated_from_outside_mid_batch_writes_nothing_and_reapplies_once(pool: PgPool) {
+    let _slots = driver_slots::every_driver_slot().await;
     let (org, ctx, apply, body) = setup(&pool).await;
     arm_slow(&pool, "employees", "AFTER INSERT", "true", 0.5).await;
     let killer = async {

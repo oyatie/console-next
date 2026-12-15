@@ -135,6 +135,10 @@
     "/api/v1/employees/import/{run_id}/rows/{source_key}/identifier": [
       "put"
     ],
+    "/api/v1/employees/import/{run_id}/crews": [
+      "get",
+      "post"
+    ],
     "/api/v1/employees/import/{run_id}/signoff": [
       "post"
     ],
@@ -530,6 +534,9 @@
     "EmployeeImportColumn",
     "EmployeeImportCompanyConfirmation",
     "EmployeeImportCompanySummary",
+    "EmployeeImportCrew",
+    "EmployeeImportCrewPerson",
+    "EmployeeImportCrews",
     "EmployeeImportDecisions",
     "EmployeeImportDryRunSummary",
     "EmployeeImportForm",

@@ -13,21 +13,19 @@ use console_hr_domain::import::classification::{
     normalize_header_label,
 };
 use console_hr_domain::import::detect::ColumnPlan;
-use console_hr_domain::import::grid::{Cell, GridRow, GridSheet, cell_ref, column_letter};
-use console_hr_domain::import::normalize::employee_number;
+use console_hr_domain::import::grid::{Cell, GridSheet, cell_ref, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{import_phone, is_summary_row};
-use console_hr_domain::import::rrn::is_rrn_value;
 use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
-use console_hr_domain::import::sex::sex_of_text;
 
-use crate::import::sheet_identity::{ExtractedIdentity, extract_row_identity};
+use crate::import::sheet_canonical::{DECIMAL_TARGETS, Targets, canonical};
+use crate::import::sheet_identity::extract_row_identity;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::import::canonical::normalized_decimal_text;
 use crate::import::header::allowed_column_target;
-use crate::import::parsed::{EmployeeCanonicalFields, ImportRowStatus, ParsedEmployeeImportRow};
+use crate::import::parsed::{ImportRowStatus, ParsedEmployeeImportRow};
 use crate::import::persist::persistable_import_row;
 use crate::import::types::EmployeeImportColumn;
 
@@ -87,93 +85,17 @@ fn keys(columns: &[ColumnPlan]) -> Vec<String> {
         .collect()
 }
 
-fn column(plan: &ColumnPlan, key: &str) -> EmployeeImportColumn {
+fn column(plan: &ColumnPlan, key: &str, sheet: &GridSheet) -> EmployeeImportColumn {
     let classification = employee_import_column_classification(key, plan.target);
     EmployeeImportColumn {
         source_header: plan.label.trim().to_owned(),
         normalized_header: key.to_owned(),
+        column: Some(column_letter(plan.column)),
+        hidden: sheet.hidden_columns.binary_search(&plan.column).is_ok(),
         target: plan.target.map(ToOwned::to_owned),
         preview_allowed: classification == "canonical" || classification == "retained",
         classification: classification.to_owned(),
         notice: None,
-    }
-}
-
-struct Targets<'a>(&'a [ColumnPlan]);
-
-impl Targets<'_> {
-    fn column(&self, target: &str) -> Option<u32> {
-        self.0
-            .iter()
-            .find(|c| c.target == Some(target))
-            .map(|c| c.column)
-    }
-
-    fn text(&self, row: &GridRow, target: &str) -> Option<String> {
-        let text = row.text(self.column(target)?);
-        (!text.is_empty() && !is_rrn_value(&text)).then_some(text)
-    }
-}
-
-/// The targets read as decimals (leave balances; days and hours of the period).
-const DECIMAL_TARGETS: [&str; 8] = [
-    "leave_accrued",
-    "leave_used",
-    "leave_remaining",
-    "work_days",
-    "regular_hours",
-    "overtime_hours",
-    "night_hours",
-    "holiday_hours",
-];
-
-fn canonical(row: &GridRow, t: &Targets<'_>, id: ExtractedIdentity) -> EmployeeCanonicalFields {
-    let text = |target: &str| t.text(row, target);
-    let decimal = |target: &str| text(target).and_then(|v| normalized_decimal_text(&v));
-    let exit_date = text("exit_date");
-    EmployeeCanonicalFields {
-        place_targets_split: true,
-        company_brn: text("company_brn"),
-        employee_number: text("employee_number").and_then(|v| employee_number(&v)),
-        org_unit: text("org_unit"),
-        job: text("job"),
-        position: text("position"),
-        workplace: text("workplace"),
-        worksite_name: text("worksite_name"),
-        worksite_address: text("worksite_address"),
-        hire_date: text("hire_date"),
-        employment_status: if exit_date.is_some() {
-            "EXITED"
-        } else {
-            "ACTIVE"
-        }
-        .to_owned(),
-        exit_date,
-        birth_date: text("birth_date"),
-        // Intentional policy: derive sex from the 7th digit (odd = MALE, even = FEMALE) when omitted.
-        sex: text("sex")
-            .as_deref()
-            .and_then(sex_of_text)
-            .or(id.rrn_sex.as_deref())
-            .map(str::to_owned),
-        contract_end_date: text("contract_end_date"),
-        probation_end_date: text("probation_end_date"),
-        employment_type: text("employment_type"),
-        leave_accrued: decimal("leave_accrued"),
-        leave_used: decimal("leave_used"),
-        leave_remaining: decimal("leave_remaining"),
-        work_days: decimal("work_days"),
-        regular_hours: decimal("regular_hours"),
-        overtime_hours: decimal("overtime_hours"),
-        night_hours: decimal("night_hours"),
-        holiday_hours: decimal("holiday_hours"),
-        status: text("employment_status"),
-        leave_start_date: text("leave_start_date"),
-        leave_type: text("leave_type"),
-        leave_return_date: text("leave_return_date"),
-        id_type: id.id_type_stored,
-        inferred_id_type: id.inferred_id_type,
-        rrn_validation_error: id.rrn_validation_error,
     }
 }
 
@@ -184,6 +106,7 @@ pub fn sheet_rows(
     header_row: u32,
     plans: &[ColumnPlan],
     source: &str,
+    two_digit_year_base: Option<time::Date>,
 ) -> SheetRows {
     let plans: Vec<ColumnPlan> = plans
         .iter()
@@ -195,8 +118,11 @@ pub fn sheet_rows(
         })
         .collect();
     let keys = keys(&plans);
-    let columns: Vec<EmployeeImportColumn> =
-        plans.iter().zip(&keys).map(|(p, k)| column(p, k)).collect();
+    let columns: Vec<EmployeeImportColumn> = plans
+        .iter()
+        .zip(&keys)
+        .map(|(p, k)| column(p, k, sheet))
+        .collect();
     let restricted: BTreeSet<&str> = columns
         .iter()
         .filter(|c| {
@@ -217,6 +143,15 @@ pub fn sheet_rows(
         row,
         cell,
     };
+    let place = crate::import::sheet_place::SheetPlace::read(
+        sheet,
+        header_row,
+        (
+            targets.column("company").is_some(),
+            targets.column("workplace").is_some(),
+        ),
+        &mut out.notes,
+    );
     let mut unavailable = false;
     for row in sheet
         .rows
@@ -252,12 +187,13 @@ pub fn sheet_rows(
                 }
             }
         }
-        let cells: BTreeMap<&str, String> = plans
+        let mut cells: BTreeMap<&str, String> = plans
             .iter()
             .filter_map(|p| Some((p.target?, p.column)))
             .filter(|(_, c)| row.get(*c).is_some())
             .map(|(t, c)| (t, cell_ref(c, row.index)))
             .collect();
+        place.cells(&mut cells);
         let extracted = extract_row_identity(
             ctx,
             &sheet.name,
@@ -287,15 +223,21 @@ pub fn sheet_rows(
         // column or nothing; never the sheet's name. The apply derives the
         // person's legal entity from the workplace the plan places them at
         // (`company`), else "legal entity undetermined".
-        let mapped_company = targets.text(row, "company");
-        let company_source = if mapped_company.is_some() {
-            "mapped_column"
-        } else {
-            "none"
+        // A sheet that labels its legal entity above the header gives it to every row.
+        let (company, company_source) = match (targets.text(row, "company"), &place.company) {
+            (Some(text), _) => (text, "mapped_column"),
+            (None, Some((text, _))) => (text.clone(), "file_label"),
+            (None, None) => (String::new(), "none"),
         };
         out.rows.push(ParsedEmployeeImportRow {
-            company: mapped_company.unwrap_or_default(),
-            canonical: name.as_ref().map(|_| canonical(row, &targets, extracted)),
+            company,
+            canonical: name.as_ref().map(|_| {
+                let mut fields = canonical(row, &targets, extracted, two_digit_year_base);
+                if let Some((text, _)) = &place.workplace {
+                    fields.workplace = Some(text.clone());
+                }
+                fields
+            }),
             row_status: if name.is_some() { ImportRowStatus::Candidate } else { ImportRowStatus::Preserved },
             name,
             source_filename: ctx.filename.to_owned(),
@@ -312,6 +254,8 @@ pub fn sheet_rows(
                 "header_normalization": "trim_remove_whitespace_for_storage_schema_catalog_for_matching",
                 "mapping_source": source,
                 "company_source": company_source,
+                // The sheet is one place only when a label names its workplace.
+                "place_source": place.workplace.is_some().then_some("file"),
                 "company_column": targets.0.iter().find(|c| c.target == Some("company")).map(|c| c.label.as_str()),
                 "dropped_restricted_columns": dropped,
                 "cells": cells,

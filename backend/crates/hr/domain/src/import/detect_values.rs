@@ -79,8 +79,8 @@ pub fn suggest_from_values(sheet: &GridSheet, header_row: u32, columns: &mut Vec
             columns[at].source = MappingSource::Values;
         }
     }
-    // A column with neither a header nor a suggestion is no column at all.
-    columns.retain(|plan| !plan.label.is_empty() || plan.target.is_some());
+    // A column with values but neither a header nor a suggestion stays listed
+    // under its letter, mapped to nothing: the operator sees every column.
 }
 
 #[cfg(test)]

@@ -21,6 +21,13 @@ properties:
   header_row:
     type: integer
     minimum: 1
+  sample_rows:
+    type: array
+    description: In the response only (never stored) — the rows (1-based) of the first data rows under the header,
+      at most three, that each column's samples are read from.
+    items:
+      type: integer
+      minimum: 1
   columns:
     type: array
     items:
@@ -32,6 +39,34 @@ properties:
           description: Column letter.
         label:
           type: string
+          description: Empty for a column that holds values under no header; it is listed under its letter.
+        hidden:
+          type: boolean
+          description: The workbook hides the column. Absent when it does not.
+        filled:
+          type: integer
+          minimum: 0
+          description: How many cells under the header hold a value (a count, never the values). Absent on runs read
+            before columns carried it.
+        samples:
+          type: array
+          description: In the response only (never stored or logged) — the column's cell in each of sample_rows, null
+            when empty. The column's header is read once, in its NFKC form, lowercased, without spaces or
+            punctuation. A registration-number column (a foreigner registration number included) shows the
+            registration mask and a birth-date column the birth-date mask; a column whose header is on the personal
+            list is all "••••". Otherwise a cell is "••••" when it is longer than 256 characters before trimming or
+            holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx
+            counted as digits) is shown, and that includes free text under an unrecognised header. A cell with more
+            is shown only when it is whole a date (YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD or YYYYMMDD, a real day from
+            1900), that date and a time of day (HH:MM or HH:MM:SS, hours 00-23), a range of two such dates, a
+            thousands-grouped amount (3,500,000), or its mapped target's own format - an
+            employee number of up to four letters, an optional - or _ and 4 to 10 digits not starting with 0; a
+            business registration number written 3-2-5; an org unit or job code of one to four letters, an optional -
+            or _ and 1 to 6 digits. A known limit - ten bare digits under employee_number are shown, as they cannot be
+            told from a mobile number that lost its leading 0. Anything else is "••••". Shown text is as typed, cut
+            at 40 characters.
+          items:
+            type: [string, 'null']
         target:
           type: [string, 'null']
         source:
@@ -43,7 +78,8 @@ properties:
   header_candidates:
     type: array
     description: needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like
-      cells only.
+      cells only. A row may be data, so each cell's label follows the samples rule with no header, "••••" where
+      that rule hides it.
     items:
       type: object
       required: [row, cells]

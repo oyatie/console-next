@@ -41,11 +41,11 @@ const rows = {
   events: [eventsQuery("emp-1"), { items: [{ id: "ev-1", event_type: "ONBOARD", state: "APPLIED", effective_date: "2026-01-02" }] }],
 } as const;
 
-async function pane({ modules, certificates, answer = [] }: { modules: boolean; certificates?: number; answer?: readonly (keyof typeof rows)[] }) {
+async function pane({ modules, certificates, answer = [], person = {} }: { modules: boolean; certificates?: number; answer?: readonly (keyof typeof rows)[]; person?: object }) {
   const client = new QueryClient();
   // Each read answered as the server would, before the pane draws.
   const answered = (query: object, data: unknown) => client.fetchQuery({ ...query, queryFn: async () => data } as never);
-  await answered(employeeQuery("emp-1"), detail);
+  await answered(employeeQuery("emp-1"), { ...detail, ...person });
   await answered(myAccessQuery, {});
   if (modules) await answered(modulesQuery, {});
   if (certificates !== undefined) await answered(certificatesQuery("emp-1"), { items: Array.from({ length: certificates }, (_, n) => ({ id: `c${n}` })) });
@@ -81,4 +81,9 @@ test("the record pane draws its end actions once every row above them has landed
     expect(await pane({ modules: true, certificates: 0, answer: all.filter(read => read !== pending) }), `${pending} pending`).not.toContain(ends);
   }
   expect(await pane({ modules: true, answer: all }), "certificates pending").not.toContain(ends);
+});
+
+test("the record pane shows a phone kept on the person when there is no employment profile", async () => {
+  const html = await pane({ modules: true, certificates: 0, answer: Object.keys(rows) as (keyof typeof rows)[], person: { employment: null, pending_employment: null, phone_e164: "010-••••-5678" } });
+  expect(html).toContain("010-••••-5678");
 });

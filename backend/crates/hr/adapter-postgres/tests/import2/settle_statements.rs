@@ -7,7 +7,7 @@
 //! person unappointed.
 
 use std::sync::{
-    Arc,
+    Arc, OnceLock,
     atomic::{AtomicUsize, Ordering},
 };
 
@@ -26,8 +26,19 @@ use crate::mig_job::body;
 use crate::shared;
 
 /// Every SQLx statement the future runs.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Statements(Arc<AtomicUsize>);
+
+impl Default for Statements {
+    fn default() -> Self {
+        // Kept registered for the process: while a scoped collector is the only registered
+        // dispatcher, another test thread that first reaches an SQLx callsite caches it as off
+        // for every thread, and this future's statements go uncounted.
+        static DISPATCH: OnceLock<tracing::Dispatch> = OnceLock::new();
+        DISPATCH.get_or_init(|| tracing::Dispatch::new(Self(Arc::default())));
+        Self(Arc::default())
+    }
+}
 
 impl Subscriber for Statements {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {

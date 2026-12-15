@@ -76,6 +76,13 @@ pub struct CompanyImportSummary {
 pub struct EmployeeImportColumn {
     pub source_header: String,
     pub normalized_header: String,
+    /// The column's letter in the first sheet that read it; `None` on runs
+    /// read before columns carried one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub column: Option<String>,
+    /// The workbook hides the column.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     pub classification: String,
@@ -203,9 +210,8 @@ pub struct EmployeeImportDryRunSummary {
     pub employment_type_empty_rows: usize,
     /// W03: new people who come in unplaced, by reason (the apply button names it).
     pub unplaced: Unplaced,
-    /// W12: rows whose mobile phone is not stored (a new person with no
-    /// employment type; a person on file, whose phone is changed on the
-    /// personnel card).
+    /// W12: rows whose mobile phone is not stored: a person on file, whose
+    /// phone is changed on the personnel card (a new person's phone is kept).
     pub phone_unstored_rows: usize,
 }
 

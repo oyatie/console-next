@@ -103,6 +103,7 @@ pub fn append_company_review(
             }),
             candidates: vec![],
             expected_format: None,
+            workplace_id: None,
         });
     }
     queue.count = queue.items.len();

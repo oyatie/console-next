@@ -24,7 +24,7 @@ pub fn is_stripped_zero_rrn(text: &str) -> bool {
         && (1..=days_in_month(year, month)).contains(&day)
 }
 
-fn days_in_month(year: u32, month: u32) -> u32 {
+pub(crate) fn days_in_month(year: u32, month: u32) -> u32 {
     match month {
         2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
             29

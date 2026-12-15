@@ -208,7 +208,12 @@ async fn a_dead_driver_is_failed_before_the_write_and_resumed_after(pool: PgPool
         .await
         .unwrap();
     age(&i, run).await;
-    assert_eq!(i.f.hr.resume_stale_applies().await.unwrap(), 1);
+    assert_eq!(
+        crate::harness::with_driver_slot(i.f.hr.resume_stale_applies())
+            .await
+            .unwrap(),
+        1
+    );
     let job = i.f.hr.apply_job(org, run).await.unwrap();
     assert_eq!(job.state, "failed");
     assert_eq!(job.error.unwrap()["code"], "apply_interrupted");
@@ -232,7 +237,12 @@ async fn a_dead_driver_is_failed_before_the_write_and_resumed_after(pool: PgPool
     .await
     .unwrap();
     age(&i, run).await;
-    assert_eq!(i.f.hr.resume_stale_applies().await.unwrap(), 1);
+    assert_eq!(
+        crate::harness::with_driver_slot(i.f.hr.resume_stale_applies())
+            .await
+            .unwrap(),
+        1
+    );
     assert_eq!(i.f.hr.apply_job(org, run).await.unwrap().state, "done");
     assert_eq!(
         i.count("SELECT count(*) FROM employee_employment_profiles WHERE org_id = $1")
@@ -241,7 +251,9 @@ async fn a_dead_driver_is_failed_before_the_write_and_resumed_after(pool: PgPool
         "a resumed settle never doubles"
     );
     assert_eq!(
-        i.f.hr.resume_stale_applies().await.unwrap(),
+        crate::harness::with_driver_slot(i.f.hr.resume_stale_applies())
+            .await
+            .unwrap(),
         0,
         "nothing left to resume"
     );

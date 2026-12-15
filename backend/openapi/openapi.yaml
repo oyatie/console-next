@@ -10344,8 +10344,13 @@ paths:
                 mapping:
                   type: string
                   description: 'IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns":
-                    {"<column letter>": "<target>" | null}, "skip": bool | null}}}. skip true is remembered for the
-                    sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip.
+                    {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null}}}.
+                    skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns),
+                    imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the
+                    base date the operator approves for the sheet''s YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates:
+                    each reads as the one day in the hundred years up to it, unless the same two digits could also be a
+                    day in the ten years after it; without it, or for such a value, the dry run asks for four digits
+                    (two_digit_year).
                     Columns need header_row; the sheet needs
                     a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target,
                     mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range,
@@ -10575,6 +10580,93 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/import/{run_id}/crews:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - employees
+      operationId: previewEmployeeImportCrews
+      summary: What confirming an applied import's crews would make, join and hold
+      description: >-
+        Reads the crew column of the run's applied rows. Each person would join the crew of that name at the workplace
+        they are placed at today, made there when it has none; one already in it is left as is, one in another crew
+        today or later is held. Nothing is written. Requires employee_directory_manage org-wide and the attendance crew
+        grant over every workplace named.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeImportCrews'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: import_not_applied or apply_in_progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - employees
+      operationId: assignEmployeeImportCrews
+      summary: Make and join the crews an applied import names
+      description: >-
+        The confirmed preview, as one transaction: crews the workplace lacks are made, people join from today, people
+        already in the crew are left as they are, and people in another crew (today or later) are held. No schedule or
+        pattern is made and no membership is ended. Every crew's workplace must be in the caller's attendance crew
+        scope, else 403 and nothing is written. Audited data_import.crews with the attendance crew events. A replay of
+        the same Idempotency-Key answers what the first call did; a key used for another run is 409.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 200
+      responses:
+        '200':
+          description: What was made, joined and held (a replay answers the first call's result).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeImportCrews'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: import_not_applied, apply_in_progress, or the Idempotency-Key was used for another run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
   /api/v1/employees/import/{run_id}/dry-run:
@@ -11545,7 +11637,8 @@ paths:
         `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a
         record without one needs `base_pay` in the same change (422). A record
         without an employment profile is 409 `employee_profile_missing` for
-        profile fields; a merged record is 409 `employee_merged`. Worker register
+        profile fields other than `phone`, which is then kept on the person (read
+        back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register
         items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`,
         `address`, `careers` and `register_note` apply at once and may be
         cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit
@@ -49056,6 +49149,11 @@ components:
         pending_employment:
           description: Facts recorded before employment classification; absent once classified.
           $ref: '#/components/schemas/EmployeePendingEmploymentDetail'
+        phone_e164:
+          type: string
+          description: With no employment profile (an import without an employment type), the reveal mask of the phone kept
+            on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or
+            pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage.
         allowed_events:
           type: array
           description: Lifecycle events the server accepts for this employee right now, computed by the same state rules
@@ -49724,6 +49822,14 @@ components:
           type: string
         normalized_header:
           type: string
+          description: Unique within the run (a repeated or unlabelled header carries its column letter); the key of
+            sample_rows values.
+        column:
+          type: string
+          description: The column's letter in the first sheet that read it. Absent on runs read before columns carried one.
+        hidden:
+          type: boolean
+          description: The workbook hides the column. Absent when it does not.
         target:
           type: string
           nullable: true
@@ -49807,6 +49913,68 @@ components:
         skipped:
           type: integer
           minimum: 0
+    EmployeeImportCrew:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [workplace_id, workplace_name, name, created, joined, unchanged, held]
+      properties:
+        workplace_id:
+          $ref: '#/components/schemas/Uuid'
+        workplace_name:
+          type: string
+        name:
+          type: string
+          description: The crew's name as the file writes it (matched in the workplace ignoring case and outer spaces).
+        crew_id:
+          description: Absent in a preview of a crew still to make.
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        created:
+          type: boolean
+          description: Made by the command (in a preview, to be made).
+        joined:
+          type: integer
+          description: People who joined (in a preview, who would join) from today.
+        unchanged:
+          type: integer
+          description: People already in this crew today, left as they are.
+        held:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrewPerson'
+    EmployeeImportCrewPerson:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [employee_id, name, reason]
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        reason:
+          type: string
+          description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
+            characters) or crew_unplaced (not placed at a workplace today).
+    EmployeeImportCrews:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [run_id, applied, crews, held]
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        applied:
+          type: boolean
+          description: False for the preview (nothing written).
+        crews:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrew'
+        held:
+          type: array
+          description: People with a crew in the file who are not placed at a workplace today.
+          items:
+            $ref: '#/components/schemas/EmployeeImportCrewPerson'
     EmployeeImportDecisions:
       type: object
       additionalProperties: false
@@ -50030,8 +50198,8 @@ components:
         phone_unstored_rows:
           type: integer
           minimum: 0
-          description: 'W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the
-            employment profile), or a person on file (their phone is changed on the personnel card).'
+          description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
+            card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'
     EmployeeImportForm:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -50598,6 +50766,13 @@ components:
             (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
+            phone_unstored (non-blocking) names a person on file whose phone the import does not change.
+            A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
+            file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
+            certified legal entity of that name is set up; resolution company_map picks the one the label means),
+            company_unconfirmed (one answer for the file) or
+            file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they
+            are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id.
         blocking:
           type: boolean
         sheet:
@@ -50650,6 +50825,9 @@ components:
                 x-extensible-enum: [same_name, normalized, path, suffix, registration_number, alias]
               alias:
                 type: [string, 'null']
+        workplace_id:
+          $ref: '#/components/schemas/Uuid'
+          description: unit_to_create only. The workplace the department would be created directly in.
         expected_format:
           type: string
           description: Expected format hint for inline cell repair (for example YYYY-MM-DD).
@@ -51005,6 +51183,13 @@ components:
         header_row:
           type: integer
           minimum: 1
+        sample_rows:
+          type: array
+          description: In the response only (never stored) — the rows (1-based) of the first data rows under the header,
+            at most three, that each column's samples are read from.
+          items:
+            type: integer
+            minimum: 1
         columns:
           type: array
           items:
@@ -51016,6 +51201,34 @@ components:
                 description: Column letter.
               label:
                 type: string
+                description: Empty for a column that holds values under no header; it is listed under its letter.
+              hidden:
+                type: boolean
+                description: The workbook hides the column. Absent when it does not.
+              filled:
+                type: integer
+                minimum: 0
+                description: How many cells under the header hold a value (a count, never the values). Absent on runs read
+                  before columns carried it.
+              samples:
+                type: array
+                description: In the response only (never stored or logged) — the column's cell in each of sample_rows, null
+                  when empty. The column's header is read once, in its NFKC form, lowercased, without spaces or
+                  punctuation. A registration-number column (a foreigner registration number included) shows the
+                  registration mask and a birth-date column the birth-date mask; a column whose header is on the personal
+                  list is all "••••". Otherwise a cell is "••••" when it is longer than 256 characters before trimming or
+                  holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx
+                  counted as digits) is shown, and that includes free text under an unrecognised header. A cell with more
+                  is shown only when it is whole a date (YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD or YYYYMMDD, a real day from
+                  1900), that date and a time of day (HH:MM or HH:MM:SS, hours 00-23), a range of two such dates, a
+                  thousands-grouped amount (3,500,000), or its mapped target's own format - an
+                  employee number of up to four letters, an optional - or _ and 4 to 10 digits not starting with 0; a
+                  business registration number written 3-2-5; an org unit or job code of one to four letters, an optional -
+                  or _ and 1 to 6 digits. A known limit - ten bare digits under employee_number are shown, as they cannot be
+                  told from a mobile number that lost its leading 0. Anything else is "••••". Shown text is as typed, cut
+                  at 40 characters.
+                items:
+                  type: [string, 'null']
               target:
                 type: [string, 'null']
               source:
@@ -51027,7 +51240,8 @@ components:
         header_candidates:
           type: array
           description: needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like
-            cells only.
+            cells only. A row may be data, so each cell's label follows the samples rule with no header, "••••" where
+            that rule hides it.
           items:
             type: object
             required: [row, cells]

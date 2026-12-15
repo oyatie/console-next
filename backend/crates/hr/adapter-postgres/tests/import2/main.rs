@@ -9,7 +9,15 @@ mod apply_progress;
 mod atomic_apply;
 mod catalogue;
 mod company_names;
+mod crews;
+mod crews_grant;
+mod crews_rollback;
+#[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
+mod entity_fixture;
 mod field_reveal;
+mod file_place;
+mod file_place_entity;
+mod file_place_hold;
 #[path = "../emp_create/fixture.rs"]
 mod fixture;
 mod flow;
@@ -23,6 +31,9 @@ mod mig_roster;
 mod mig_unplaced;
 mod mig_values;
 mod number;
+mod off_columns;
+mod phone_untyped;
+mod phone_untyped_card;
 mod prehire_cells_and_id;
 mod prehire_nbsp_uniqueness;
 mod prehire_step_up_rollback;

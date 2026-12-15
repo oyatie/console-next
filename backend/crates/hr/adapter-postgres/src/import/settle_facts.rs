@@ -72,6 +72,27 @@ async fn profile(
     Ok(done.rows_affected() == 1)
 }
 
+/// A new person's mobile phone with no employment type, so no profile: kept as
+/// their phone fact, which needs none (as self-service keeps it). A rollback
+/// voids the person, and the void clears the fact with the rest of their history.
+async fn phone_fact(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    (org, actor, employee): (Uuid, Uuid, Uuid),
+    phone: &str,
+) -> Result<(), HrError> {
+    sqlx::query(
+        "SELECT console_revise_person_facts($1, console_employee_person($1, $2), \
+         jsonb_build_object('phone', $3::text), $4)",
+    )
+    .bind(org)
+    .bind(employee)
+    .bind(phone)
+    .bind(actor)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}
+
 /// Each new person's sex as their first worker register record,
 /// with its ledger row naming the run (once: a replayed settle writes nothing
 /// new). One statement per step for the whole chunk, not per person.
@@ -215,6 +236,11 @@ pub async fn record_import_facts(
                 super::effects::record(tx, org, run, *employee, "profile_created", *employee)
                     .await?;
                 recorded.profiles += 1;
+            }
+            if person["employment_type"].as_str().is_none()
+                && let Some(phone) = phone
+            {
+                phone_fact(tx, who, phone).await?;
             }
             if let Some(sex) = person["sex"].as_str() {
                 sexes.push((*employee, sex));

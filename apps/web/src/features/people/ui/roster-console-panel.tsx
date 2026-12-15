@@ -148,7 +148,7 @@ function ConsolePeek({
     who,
     today,
     gradeRole,
-    phone: m?.phone_e164,
+    phone: m?.phone_e164 ?? d.phone_e164,
     rrnRecorded: rrnRead.data?.recorded,
     rrnMasked: rrnRead.data?.masked,
   });

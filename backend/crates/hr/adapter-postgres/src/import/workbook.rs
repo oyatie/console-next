@@ -12,6 +12,7 @@ use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::sheet_memory_key;
+use console_hr_domain::import::samples::{SAMPLE_ROWS, SampleColumn};
 
 use serde_json::{Value, json};
 
@@ -87,6 +88,23 @@ pub fn parse_workbook(
         // explicit choice, or an import that lifts a remembered skip, is
         // remembered.
         let operator = mapping.sheets.get(&sheet.name);
+        let two_digit_year_base = operator
+            .and_then(|m| m.two_digit_year_base.as_deref())
+            .map(|text| {
+                console_hr_domain::text::parse_yyyy_mm_dd(text)
+                    .ok()
+                    .filter(|base| *base <= crate::clock::today_kst())
+                    .ok_or_else(|| {
+                        unprocessable(
+                            "mapping_invalid",
+                            format!(
+                                "sheet {}: the two-digit-year base date is a YYYY-MM-DD day no later than today",
+                                sheet.name
+                            ),
+                        )
+                    })
+            })
+            .transpose()?;
         let memo = sheet_memory_key(&sheet.name);
         let was_skipped = memory.get(&memo).and_then(Option::as_deref) == Some("skip");
         let mapped = operator.is_some_and(|m| m.header_row.is_some() || !m.columns.is_empty());
@@ -146,7 +164,8 @@ pub fn parse_workbook(
                     } else {
                         "catalog"
                     };
-                    let out = sheet_rows(ctx, sheet, *header_row, plans, source);
+                    let out =
+                        sheet_rows(ctx, sheet, *header_row, plans, source, two_digit_year_base);
                     rows = out.rows.len();
                     for column in out.columns {
                         columns
@@ -202,13 +221,14 @@ pub fn parse_workbook(
     Ok(parsed)
 }
 
-/// The report of one sheet. `with_candidates`: the response only — the
-/// header candidates of an unmapped sheet are never stored with the run.
+/// The report of one sheet. `shown`: the response only — the header
+/// candidates of an unmapped sheet and the masked samples of a mapped one are
+/// never stored with the run.
 pub fn sheet_report(
     sheet: &GridSheet,
     detection: &SheetDetection,
     rows: usize,
-    with_candidates: bool,
+    shown: bool,
 ) -> Value {
     let status = match detection {
         SheetDetection::Empty => "empty",
@@ -223,19 +243,53 @@ pub fn sheet_report(
             columns,
         } => {
             report["header_row"] = json!(header_row + 1);
-            report["columns"] = json!(
+            let samples: Vec<_> = sheet
+                .rows
+                .iter()
+                .filter(|r| r.index > *header_row && !r.is_blank())
+                .take(SAMPLE_ROWS)
+                .collect();
+            if shown {
+                report["sample_rows"] =
+                    json!(samples.iter().map(|r| r.index + 1).collect::<Vec<_>>());
+            }
+            report["columns"] =
+                json!(
                 columns
                     .iter()
-                    .map(|c| json!({
-                        "column": column_letter(c.column),
-                        "label": c.label,
-                        "target": c.target,
-                        "source": c.source,
-                    }))
+                    .map(|c| {
+                        let mut report = json!({
+                            "column": column_letter(c.column),
+                            "label": c.label,
+                            "target": c.target,
+                            "source": c.source,
+                            // A count of the cells under the header that hold a value, never a value.
+                            "filled": sheet.rows.iter().filter(|r| {
+                                r.index > *header_row
+                                    && !crate::import::sheet::cell_json(r.get(c.column)).is_null()
+                            }).count(),
+                        });
+                        if sheet.hidden_columns.binary_search(&c.column).is_ok() {
+                            report["hidden"] = true.into();
+                        }
+                        if shown {
+                            let column = SampleColumn::new(&c.label, c.target);
+                            report["samples"] = json!(samples
+                                .iter()
+                                .map(|r| column.sample(&r.text(c.column)))
+                                .collect::<Vec<_>>());
+                        }
+                        report
+                    })
                     .collect::<Vec<_>>()
             );
         }
-        SheetDetection::NeedsMapping { candidates } if with_candidates => {
+        SheetDetection::NeedsMapping { candidates } if shown => {
+            // A candidate row may be data, so its cells are shown as samples are.
+            let (mut candidates, column) = (candidates.clone(), SampleColumn::new("", None));
+            for cell in candidates.iter_mut().flat_map(|c| c.cells.iter_mut()) {
+                cell.label = column.sample(&cell.label).unwrap_or_default();
+            }
             report["header_candidates"] = json!(candidates);
         }
         _ => {}
@@ -250,3 +304,11 @@ mod confirmation_tests;
 #[cfg(test)]
 #[path = "workbook_place_tests.rs"]
 mod place_tests;
+
+#[cfg(test)]
+#[path = "workbook_candidate_tests.rs"]
+mod candidate_tests;
+
+#[cfg(test)]
+#[path = "workbook_year_tests.rs"]
+mod year_tests;

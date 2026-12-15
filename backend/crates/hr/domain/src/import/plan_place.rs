@@ -29,6 +29,34 @@ pub(super) fn unit(
     (id, id.is_none().then(|| name.clone()))
 }
 
+/// The department named `name` in workplace `at` only: the operator's answer
+/// when it is a department there (or leaves it unplaced), else the one
+/// department of that name there. A name only another workplace has is a
+/// department to create here, never a move to that workplace.
+fn unit_at(
+    name: Option<&String>,
+    at: Uuid,
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> (Option<Uuid>, Option<String>) {
+    let Some(name) = name else {
+        return (None, None);
+    };
+    let here = |id: &Uuid| facts.unit_workplaces.get(id) == Some(&at);
+    let id = match decisions.unit_map.get(name) {
+        Some(None) => None,
+        Some(Some(answer)) if here(answer) => Some(*answer),
+        _ => facts.units.get(name).and_then(|ids| {
+            let mut found = ids.iter().filter(|id| here(id));
+            match (found.next(), found.next()) {
+                (Some(id), None) => Some(*id),
+                _ => None,
+            }
+        }),
+    };
+    (id, id.is_none().then(|| name.clone()))
+}
+
 /// The workplace of a current person: the one the unit sits in, else the one
 /// the workplace text names (the operator's answer, else the one open
 /// workplace of that exact name). `Err` when the two disagree; the second
@@ -75,10 +103,68 @@ pub(super) fn current_place(
             left: false,
         });
     }
-    let (unit, unresolved) = unit(row.org_unit.as_ref(), facts, decisions);
     let text = row.workplace.as_ref();
     let company_places = facts.company_workplaces.get(&key);
-    let place = match workplace(unit, text, facts, decisions) {
+    // Only a labelled workplace is the sheet's one place; an entity labelled alone places as a column does.
+    let place = if row.file_place && text.is_some() {
+        // The entity's workplaces only: another entity's workplace of that name is not this one.
+        let theirs: std::collections::BTreeMap<String, Vec<Uuid>>;
+        let scoped = match company_places {
+            Some(places) if company.is_some() => {
+                theirs = facts
+                    .workplaces
+                    .iter()
+                    .map(|(name, ids)| {
+                        let ids = ids.iter().filter(|id| places.contains(id)).copied();
+                        (name.clone(), ids.collect::<Vec<_>>())
+                    })
+                    .filter(|(_, ids)| !ids.is_empty())
+                    .collect();
+                &PlanFacts {
+                    workplaces: &theirs,
+                    ..*facts
+                }
+            }
+            _ => facts,
+        };
+        let (at, named) = workplace(None, text, scoped, decisions)?;
+        let (unit, unresolved) = match at {
+            Some(at) => unit_at(row.org_unit.as_ref(), at, facts, decisions),
+            None => (None, row.org_unit.clone()),
+        };
+        Place {
+            unit,
+            unresolved,
+            workplace: at,
+            named,
+            left: false,
+        }
+    } else {
+        let (unit, unresolved) = unit(row.org_unit.as_ref(), facts, decisions);
+        placed(row, unit, unresolved, company, facts, decisions)?
+    };
+    if company.is_some()
+        && place
+            .workplace
+            .is_some_and(|w| company_places.is_none_or(|places| !places.contains(&w)))
+    {
+        return Err(());
+    }
+    Ok(place)
+}
+
+/// [`current_place`] of a row that names its own place: the department's
+/// workplace, else the named one; `Err` on a conflict no group answer settles.
+fn placed(
+    row: &ImportRow,
+    unit: Option<Uuid>,
+    unresolved: Option<String>,
+    company: Option<Uuid>,
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> Result<Place, ()> {
+    let text = row.workplace.as_ref();
+    Ok(match workplace(unit, text, facts, decisions) {
         Ok((at, named)) => Place {
             unit,
             unresolved,
@@ -113,15 +199,7 @@ pub(super) fn current_place(
             }
             _ => return Err(()),
         },
-    };
-    if company.is_some()
-        && place
-            .workplace
-            .is_some_and(|w| company_places.is_none_or(|places| !places.contains(&w)))
-    {
-        return Err(());
-    }
-    Ok(place)
+    })
 }
 
 /// Where [`current_place`] puts a person; `left`: the department is left
@@ -150,9 +228,19 @@ pub(super) fn unplaced_reason(
     let Some(name) = &row.org_unit else {
         return workplace.is_none().then_some("no_place");
     };
+    // A sheet with one place counts the departments of that workplace only.
+    let counted = |id: &&Uuid| {
+        !row.file_place || workplace.is_none_or(|w| facts.unit_workplaces.get(*id) == Some(&w))
+    };
     Some(match decisions.unit_map.get(name) {
         Some(None) => "unit_left_unplaced",
-        _ if facts.units.get(name).is_some_and(|ids| ids.len() > 1) => "unit_ambiguous",
+        _ if facts
+            .units
+            .get(name)
+            .is_some_and(|ids| ids.iter().filter(counted).count() > 1) =>
+        {
+            "unit_ambiguous"
+        }
         _ => "unit_unknown",
     })
 }

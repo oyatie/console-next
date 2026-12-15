@@ -23,6 +23,11 @@ use uuid::Uuid;
 
 use crate::fixture::{Fixture, fixture};
 
+/// The process's apply driver slots, shared by every test in this binary: an apply waits here for
+/// one instead of being shed with 503 `import_apply_busy`, and a test that needs them all takes all.
+pub static DRIVER_SLOTS: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(console_hr_adapter_postgres::import::apply_job::MAX_DRIVERS);
+
 #[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
 mod entity_fixture;
 #[path = "../support/mirror_vault.rs"]
@@ -239,6 +244,16 @@ impl Importer {
     }
 
     pub async fn apply(&self, run: Uuid, digest: &str) -> Result<EmployeeImportReport, HrError> {
+        let _slot = DRIVER_SLOTS.acquire().await.unwrap();
+        self.apply_holding_slot(run, digest).await
+    }
+
+    /// [`Self::apply`] for a caller that already holds a [`DRIVER_SLOTS`] permit.
+    pub async fn apply_holding_slot(
+        &self,
+        run: Uuid,
+        digest: &str,
+    ) -> Result<EmployeeImportReport, HrError> {
         self.f
             .hr
             .apply_import(

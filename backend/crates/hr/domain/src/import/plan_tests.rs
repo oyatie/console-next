@@ -302,6 +302,9 @@ fn an_excluded_row_is_only_excluded() {
 #[path = "plan_place_tests.rs"]
 mod place;
 
+#[path = "plan_file_place_tests.rs"]
+mod file_place;
+
 #[path = "plan_import2_tests.rs"]
 mod import2;
 

@@ -5,8 +5,7 @@ use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-#[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
-mod entity_fixture;
+use crate::entity_fixture;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn imported_company_and_representatives_remain_source_cells_in_confirmation_queue(

@@ -62,8 +62,7 @@ async fn large_routed_decision_executes_as_the_approved_actor_in_a_job(pool: PgP
             .status,
         "ROLLBACK_RUNNING"
     );
-    i.f.hr
-        .drive_import_rollback(i.f.principal.org_id, run)
+    crate::harness::with_driver_slot(i.f.hr.drive_import_rollback(i.f.principal.org_id, run))
         .await
         .unwrap();
     let actors: (Uuid, Uuid, i64) = sqlx::query_as("SELECT rollback_requested_by,rolled_back_by, \

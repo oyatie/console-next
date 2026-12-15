@@ -8,6 +8,7 @@ use crate::import::grid::{Cell, GridRow, GridSheet, column_letter};
 
 fn sheet(name: &str, rows: &[&[&str]]) -> GridSheet {
     GridSheet {
+        hidden_columns: Vec::new(),
         name: name.into(),
         rows: rows
             .iter()
@@ -72,6 +73,7 @@ fn restricted_headers_cannot_remap_and_poisoned_memory_is_ignored() {
         ],
     );
     let req = |col: &str, target: Option<&str>| SheetMappingRequest {
+        two_digit_year_base: None,
         header_row: Some(1),
         columns: BTreeMap::from([(col.into(), target.map(Into::into))]),
         skip: Some(false),
@@ -137,6 +139,7 @@ fn punctuation_split_restricted_headers_reject_remap_while_worksite_address_succ
     for (header, target) in restricted_cases {
         let s = sheet("s", &[&[name, &header], &["A", "SECRET_PII_CELL"]]);
         let req = SheetMappingRequest {
+            two_digit_year_base: None,
             header_row: Some(1),
             columns: BTreeMap::from([("B".into(), Some(target.into()))]),
             skip: Some(false),
@@ -148,6 +151,7 @@ fn punctuation_split_restricted_headers_reject_remap_while_worksite_address_succ
 
     let ok_sheet = sheet("s", &[&[name, worksite_addr], &["A", "Plant 1 Road"]]);
     let ok_req = SheetMappingRequest {
+        two_digit_year_base: None,
         header_row: Some(1),
         columns: BTreeMap::from([
             ("A".into(), Some("name".into())),

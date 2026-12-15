@@ -5,6 +5,7 @@ pub mod classification;
 pub mod company_review;
 pub mod fields;
 pub mod fields_org;
+pub mod file_place;
 pub mod pii;
 pub mod rollback;
 pub mod rrn;
@@ -37,6 +38,7 @@ pub mod rrn_value;
 pub mod names;
 pub mod plan_group;
 pub mod roster_cells;
+pub mod samples;
 pub mod summary;
 
 // --- lane: UX-R3 IMPORT ---

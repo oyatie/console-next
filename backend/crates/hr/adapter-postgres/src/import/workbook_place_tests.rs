@@ -9,6 +9,7 @@ use uuid::Uuid;
 fn confirmed_place_bindings_preserve_mixed_values_and_unknowns_for_per_value_review() {
     for target in ["workplace", "worksite_name"] {
         let sheet = GridSheet {
+            hidden_columns: Vec::new(),
             name: "Synthetic".into(),
             rows: [
                 ["name", "workplace"],

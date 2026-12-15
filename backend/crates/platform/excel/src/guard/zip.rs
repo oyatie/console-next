@@ -8,7 +8,7 @@
 //! headers before parsing worksheets.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::Cursor;
 
 use calamine::{Xlsx, XlsxError};
@@ -212,10 +212,14 @@ pub fn scan_zip(bytes: &[u8], caps: &WorkbookCaps) -> Result<ZipStats, &'static 
     scan_entries(bytes, &list, caps)
 }
 
+/// What the preflight read: the container, its entries, and each `<sheet>`'s
+/// hidden columns in workbook order.
+type Screened<'a> = (ZipStats, Vec<Entry<'a>>, Vec<Vec<u32>>);
+
 fn check_dimensions_with_entries<'a>(
     bytes: &'a [u8],
     caps: &WorkbookCaps,
-) -> Result<(ZipStats, Vec<Entry<'a>>), &'static str> {
+) -> Result<Screened<'a>, &'static str> {
     let list = entries(bytes, caps)?;
     let stats = scan_entries(bytes, &list, caps)?;
     let expected: Vec<(&[u8], u64)> = list.iter().map(|e| (e.name, e.declared)).collect();
@@ -275,26 +279,31 @@ fn check_dimensions_with_entries<'a>(
         }
         Ok(true)
     })?;
-    let mut sheets = 0usize;
-    let mut screened = HashSet::new();
+    let mut screened = HashMap::<String, Vec<u32>>::new();
+    let mut hidden = Vec::new();
     super::dimension::tags(&part("xl/workbook.xml")?, |name, attrs| {
         if name == b"sheet" {
-            sheets += 1;
-            if sheets > caps.max_entries {
+            // One list per sheet so far: this sheet would be the next.
+            if hidden.len() >= caps.max_entries {
                 return Err(codes::TOO_MANY_ENTRIES);
             }
+            let mut columns = Vec::new();
             for (key, id) in super::dimension::attributes(attrs).ok_or(codes::CORRUPT)? {
                 if key.splitn(2, |b| *b == b':').last() == Some(b"id".as_slice()) {
                     let path = relationships.get(id).ok_or(codes::CORRUPT)?;
-                    if screened.insert(path.to_ascii_lowercase()) {
-                        super::dimension::check(&part(path)?)?;
+                    let key = path.to_ascii_lowercase();
+                    if !screened.contains_key(&key) {
+                        let found = super::dimension::check_hidden_columns(&part(path)?)?;
+                        screened.insert(key.clone(), found);
                     }
+                    columns.clone_from(&screened[&key]);
                 }
             }
+            hidden.push(columns);
         }
         Ok(true)
     })?;
-    Ok((stats, list))
+    Ok((stats, list, hidden))
 }
 
 /// Run [`scan_zip`], verify `ZipArchive` entry parity, and preflight XML
@@ -303,7 +312,20 @@ fn check_dimensions_with_entries<'a>(
 /// # Errors
 /// Returns a refusal code from [`codes`] on ZIP container, archive mismatch, or XML failure.
 pub fn check_dimensions(bytes: &[u8], caps: &WorkbookCaps) -> Result<ZipStats, &'static str> {
-    check_dimensions_with_entries(bytes, caps).map(|(stats, _)| stats)
+    check_dimensions_with_entries(bytes, caps).map(|(stats, _, _)| stats)
+}
+
+/// [`check_dimensions`], answering each sheet's hidden columns (0-based,
+/// sorted): one list per `<sheet>` of the workbook, in the order calamine
+/// lists the sheets.
+///
+/// # Errors
+/// As [`check_dimensions`].
+pub fn check_dimensions_hidden_columns(
+    bytes: &[u8],
+    caps: &WorkbookCaps,
+) -> Result<Vec<Vec<u32>>, &'static str> {
+    check_dimensions_with_entries(bytes, caps).map(|(_, _, hidden)| hidden)
 }
 
 /// Open `calamine::Xlsx` while confirming the opened `ZipArchive` exposes the
@@ -335,7 +357,7 @@ pub fn open_xlsx_guarded<'a>(
     bytes: &'a [u8],
     caps: &WorkbookCaps,
 ) -> Result<Xlsx<Cursor<&'a [u8]>>, &'static str> {
-    let (_, list) = check_dimensions_with_entries(bytes, caps)?;
+    let (_, list, _) = check_dimensions_with_entries(bytes, caps)?;
     let expected: Vec<(&[u8], u64)> = list.iter().map(|e| (e.name, e.declared)).collect();
     Xlsx::open_with_zip_check(Cursor::new(bytes), |opened| {
         verify_archive_manifest(&expected, opened)

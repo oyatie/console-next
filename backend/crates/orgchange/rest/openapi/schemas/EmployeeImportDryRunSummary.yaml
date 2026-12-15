@@ -117,5 +117,5 @@ properties:
   phone_unstored_rows:
     type: integer
     minimum: 0
-    description: 'W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the
-      employment profile), or a person on file (their phone is changed on the personnel card).'
+    description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
+      card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'

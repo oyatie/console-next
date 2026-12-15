@@ -63,14 +63,30 @@ impl ProfileValues {
 /// Writes the corrected profile values. `value_of` is `None` for a field not
 /// in the correction and `Some(None)` for one cleared (only the probation end
 /// date). base_pay also fills base_pay_won once a pay unit is (or becomes)
-/// recorded (the E5 pair).
+/// recorded (the E5 pair). With no profile, a phone alone is kept on the
+/// person (as self-service keeps it); any other field needs the profile.
 pub(crate) async fn update_in_tx(
     tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    employee_id: Uuid,
+    (org, actor, employee_id): (Uuid, Uuid, Uuid),
     has_profile: bool,
     value_of: impl Fn(&str) -> Option<Option<String>>,
 ) -> Result<(), HrError> {
+    let phone_only = PROFILE_FIELDS
+        .iter()
+        .all(|field| *field == "phone" || value_of(field).is_none());
+    if let (false, true, Some(Some(phone))) = (has_profile, phone_only, value_of("phone")) {
+        sqlx::query(
+            "SELECT console_revise_person_facts($1, COALESCE(console_employee_person($1, $2), \
+             console_bind_employee_person($1, $2, $4)), jsonb_build_object('phone', $3::text), $4)",
+        )
+        .bind(org)
+        .bind(employee_id)
+        .bind(phone)
+        .bind(actor)
+        .execute(tx.as_mut())
+        .await?;
+        return Ok(());
+    }
     if !has_profile {
         return Err(refusal(
             StatusCode::CONFLICT,

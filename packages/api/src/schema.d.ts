@@ -5055,6 +5055,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/import/{run_id}/crews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What confirming an applied import's crews would make, join and hold
+         * @description Reads the crew column of the run's applied rows. Each person would join the crew of that name at the workplace they are placed at today, made there when it has none; one already in it is left as is, one in another crew today or later is held. Nothing is written. Requires employee_directory_manage org-wide and the attendance crew grant over every workplace named.
+         */
+        get: operations["previewEmployeeImportCrews"];
+        put?: never;
+        /**
+         * Make and join the crews an applied import names
+         * @description The confirmed preview, as one transaction: crews the workplace lacks are made, people join from today, people already in the crew are left as they are, and people in another crew (today or later) are held. No schedule or pattern is made and no membership is ended. Every crew's workplace must be in the caller's attendance crew scope, else 403 and nothing is written. Audited data_import.crews with the attendance crew events. A replay of the same Idempotency-Key answers what the first call did; a key used for another run is 409.
+         */
+        post: operations["assignEmployeeImportCrews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/import/{run_id}/dry-run": {
         parameters: {
             query?: never;
@@ -5404,7 +5428,7 @@ export interface paths {
         head?: never;
         /**
          * Correct employee master data
-         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile is 409 `employee_profile_missing` for profile fields; a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Read them with GET /employees/{id}/personal-facts.
+         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile is 409 `employee_profile_missing` for profile fields other than `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Read them with GET /employees/{id}/personal-facts.
          */
         patch: operations["correctEmployee"];
         trace?: never;
@@ -22543,6 +22567,8 @@ export interface components {
             employment: components["schemas"]["EmployeeEmploymentDetail"] | null;
             /** @description Facts recorded before employment classification; absent once classified. */
             pending_employment?: components["schemas"]["EmployeePendingEmploymentDetail"];
+            /** @description With no employment profile (an import without an employment type), the reveal mask of the phone kept on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage. */
+            phone_e164?: string;
             /** @description Lifecycle events the server accepts for this employee right now, computed by the same state rules POST /api/v1/employees/{id}/lifecycle-events enforces (empty once EXITED, and empty for callers without employee_directory_manage, and empty on the caller's own record, people-self-33). Exits are not listed; they go through /api/v1/hr/exit-cases. */
             allowed_events: components["schemas"]["AllowedLifecycleEvent"][];
             /** @description Lifecycle events schedulable for an effective_date after schedule_after, computed by the same rules against the employee as they will stand after their last SCHEDULED event (e.g. RETURN_FROM_LEAVE after a scheduled LEAVE_OF_ABSENCE). Empty when nothing is scheduled (allowed_events then covers every date), once an exit is scheduled, for callers without employee_directory_manage, and on the caller's own record. */
@@ -22883,7 +22909,12 @@ export interface components {
         };
         EmployeeImportColumn: {
             source_header: string;
+            /** @description Unique within the run (a repeated or unlabelled header carries its column letter); the key of sample_rows values. */
             normalized_header: string;
+            /** @description The column's letter in the first sheet that read it. Absent on runs read before columns carried one. */
+            column?: string;
+            /** @description The workbook hides the column. Absent when it does not. */
+            hidden?: boolean;
             target?: string | null;
             /**
              * @description `restricted` columns are dropped at import: their values are never stored and never appear in preview `values`. A column no field takes is always `restricted`; `retained` (raw text kept without a field) is no longer produced and appears only on runs made before that rule.
@@ -22911,6 +22942,35 @@ export interface components {
             inserted: number;
             updated: number;
             skipped: number;
+        };
+        EmployeeImportCrew: {
+            workplace_id: components["schemas"]["Uuid"];
+            workplace_name: string;
+            /** @description The crew's name as the file writes it (matched in the workplace ignoring case and outer spaces). */
+            name: string;
+            /** @description Absent in a preview of a crew still to make. */
+            crew_id?: components["schemas"]["Uuid"] | null;
+            /** @description Made by the command (in a preview, to be made). */
+            created: boolean;
+            /** @description People who joined (in a preview, who would join) from today. */
+            joined: number;
+            /** @description People already in this crew today, left as they are. */
+            unchanged: number;
+            held: components["schemas"]["EmployeeImportCrewPerson"][];
+        };
+        EmployeeImportCrewPerson: {
+            employee_id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters) or crew_unplaced (not placed at a workplace today). */
+            reason: string;
+        };
+        EmployeeImportCrews: {
+            run_id: components["schemas"]["Uuid"];
+            /** @description False for the preview (nothing written). */
+            applied: boolean;
+            crews: components["schemas"]["EmployeeImportCrew"][];
+            /** @description People with a crew in the file who are not placed at a workplace today. */
+            held: components["schemas"]["EmployeeImportCrewPerson"][];
         };
         EmployeeImportDecisions: {
             /** @description Source company alias candidate to a certificate-confirmed primary workplace; null keeps it unresolved. */
@@ -23008,7 +23068,7 @@ export interface components {
             /** @description W02: new people who come in with no employment type (the apply button names it). */
             employment_type_empty_rows: number;
             unplaced: components["schemas"]["EmployeeImportUnplaced"];
-            /** @description W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the employment profile), or a person on file (their phone is changed on the personnel card). */
+            /** @description W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel card). A new person's phone is kept, on the employment profile or, with no employment type, as their phone fact. */
             phone_unstored_rows: number;
         };
         /** @description The standardized employee import form in the requester's language (Accept-Language), from one server description that the workbook download writes, the web spreadsheet draws and the importer reads back. */
@@ -23282,7 +23342,7 @@ export interface components {
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -23308,6 +23368,8 @@ export interface components {
                 basis: string;
                 alias?: string | null;
             }[];
+            /** @description unit_to_create only. The workplace the department would be created directly in. */
+            workplace_id?: components["schemas"]["Uuid"];
             /** @description Expected format hint for inline cell repair (for example YYYY-MM-DD). */
             expected_format?: string;
         };
@@ -23461,15 +23523,24 @@ export interface components {
              */
             source?: "remembered";
             header_row?: number;
+            /** @description In the response only (never stored) — the rows (1-based) of the first data rows under the header, at most three, that each column's samples are read from. */
+            sample_rows?: number[];
             columns?: {
                 /** @description Column letter. */
                 column: string;
+                /** @description Empty for a column that holds values under no header; it is listed under its letter. */
                 label: string;
+                /** @description The workbook hides the column. Absent when it does not. */
+                hidden?: boolean;
+                /** @description How many cells under the header hold a value (a count, never the values). Absent on runs read before columns carried it. */
+                filled?: number;
+                /** @description In the response only (never stored or logged) — the column's cell in each of sample_rows, null when empty. The column's header is read once, in its NFKC form, lowercased, without spaces or punctuation. A registration-number column (a foreigner registration number included) shows the registration mask and a birth-date column the birth-date mask; a column whose header is on the personal list is all "••••". Otherwise a cell is "••••" when it is longer than 256 characters before trimming or holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx counted as digits) is shown, and that includes free text under an unrecognised header. A cell with more is shown only when it is whole a date (YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD or YYYYMMDD, a real day from 1900), that date and a time of day (HH:MM or HH:MM:SS, hours 00-23), a range of two such dates, a thousands-grouped amount (3,500,000), or its mapped target's own format - an employee number of up to four letters, an optional - or _ and 4 to 10 digits not starting with 0; a business registration number written 3-2-5; an org unit or job code of one to four letters, an optional - or _ and 1 to 6 digits. A known limit - ten bare digits under employee_number are shown, as they cannot be told from a mobile number that lost its leading 0. Anything else is "••••". Shown text is as typed, cut at 40 characters. */
+                samples?: (string | null)[];
                 target?: string | null;
                 /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
                 source: string;
             }[];
-            /** @description needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like cells only. */
+            /** @description needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like cells only. A row may be data, so each cell's label follows the samples rule with no header, "••••" where that rule hides it. */
             header_candidates?: {
                 row: number;
                 cells: {
@@ -45165,7 +45236,7 @@ export interface operations {
                      * @description Last day (YYYY-MM-DD) of the pay period, not before pay_period_start. With pay_period_start, or not at all.
                      */
                     pay_period_end?: string;
-                    /** @description IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns": {"<column letter>": "<target>" | null}, "skip": bool | null}}}. skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip. Columns need header_row; the sheet needs a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target, mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range, mapping_name_required, mapping_duplicate_target, mapping_restricted_column. */
+                    /** @description IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns": {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null}}}. skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the base date the operator approves for the sheet's YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates: each reads as the one day in the hundred years up to it, unless the same two digits could also be a day in the ten years after it; without it, or for such a value, the dry run asks for four digits (two_digit_year). Columns need header_row; the sheet needs a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target, mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range, mapping_name_required, mapping_duplicate_target, mapping_restricted_column. */
                     mapping?: string;
                 };
             };
@@ -45337,6 +45408,77 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    previewEmployeeImportCrews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeImportCrews"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description import_not_applied or apply_in_progress. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    assignEmployeeImportCrews: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                run_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was made, joined and held (a replay answers the first call's result). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeImportCrews"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description import_not_applied, apply_in_progress, or the Idempotency-Key was used for another run. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
         };
     };

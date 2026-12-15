@@ -28,6 +28,7 @@ fn sheet(text: &str) -> GridSheet {
         })
         .collect();
     GridSheet {
+        hidden_columns: Vec::new(),
         name: "Sheet1".to_owned(),
         rows,
     }

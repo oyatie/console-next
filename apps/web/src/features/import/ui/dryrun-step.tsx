@@ -24,6 +24,7 @@ import { ChangedCells } from "./changed-cells";
 import { DryRows } from "./dry-rows";
 import { ReviewGroups } from "./review-groups";
 import { ReviewQueue } from "./review-queue";
+import { NewDepartments } from "./new-departments";
 import { ValueTable } from "./value-table";
 import { useExpiry } from "./use-expiry";
 import s from "./import.module.css";
@@ -233,6 +234,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
     );
     const body = (
       <>
+        <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
         <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
         <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
         <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
@@ -280,6 +282,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
           ))}
         </div>
       </section>
+      <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
       <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />
       <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
       <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />
