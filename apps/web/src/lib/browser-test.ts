@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { DepOptimizationOptions } from "vite";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
+import { createServer, type DepOptimizationOptions } from "vite";
 import type { Locator, Page } from "@playwright/test";
 import { chromium, expect, firefox, webkit } from "@playwright/test";
 import { e2eBrowser } from "../../../../e2e/browser";
@@ -47,3 +49,34 @@ export async function pressEscapeIn(page: Page, dialog: Locator) {
 /** The trigger of the `SelectField` with this label: its name is the shown value, a space, then the label. */
 export const selectTrigger = (page: Page, label: string) =>
   page.getByRole("button", { name: new RegExp(` ${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });
+
+/**
+ * Serves `code` as the page's module at `/` (any query string) from a Vite dev server, and opens a browser page for it.
+ * `name` keys the dependency cache, so two test files never share one.
+ */
+export async function startHarness(name: string, code: string) {
+  const server = await createServer({
+    configFile: false,
+    cacheDir: `.cache/${name}-test`,
+    logLevel: "error",
+    define: { "process.env.VIRT_ON": "true" },
+    optimizeDeps: browserTestOptimizeDeps,
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
+    plugins: [{
+      name: `${name}-plugin`,
+      resolveId: (id) => (id === "/harness.js" ? "\0harness" : undefined),
+      load: (id) => (id === "\0harness" ? code : undefined),
+      configureServer: (vite) => {
+        vite.middlewares.use((req, res, next) => {
+          if (req.url?.split("?")[0] !== "/") return next();
+          res.setHeader("Content-Type", "text/html");
+          res.end('<!doctype html><html lang="ko" data-experience="console"><head><title>Harness</title></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
+        });
+      },
+    }],
+  });
+  await server.listen();
+  const browser = await browserEngine().launch();
+  const page = await browser.newPage();
+  return { url: server.resolvedUrls!.local[0]!, page, close: async () => { await browser.close(); await server.close(); } };
+}
