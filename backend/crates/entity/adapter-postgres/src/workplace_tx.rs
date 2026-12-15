@@ -131,6 +131,16 @@ pub(crate) async fn revise_workplace_in_tx(
     crate::ensure_version(env.expected_version, version)?;
     let facts = lock_entity(tx, entity).await?;
     let today = today_kst(tx).await?;
+    let latest: Option<time::Date> = sqlx::query_scalar(
+        "SELECT max(effective_from) FROM workplace_revisions WHERE workplace_id = $1",
+    )
+    .bind(id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if latest.is_some_and(|d| d > today && effective_from < d) {
+        let code = console_entity_domain::reissue::WORKPLACE_CHANGE_SCHEDULED;
+        return Err(Refusal::field("effective_from", code).into());
+    }
     if rev.input.registration_id.is_some() && rev.input.registration_id != registration {
         return Err(Refusal::field("registration_id", "use_registration_change").into());
     }
