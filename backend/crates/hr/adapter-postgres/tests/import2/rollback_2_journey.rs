@@ -44,6 +44,17 @@ async fn rollback_dependency_kinds_block_the_entire_batch(pool: PgPool) {
             }
             _ => unreachable!(),
         }
+        // In setup a later edit or a work record goes back with the run; after go-live it holds it.
+        if matches!(kind, "work_record" | "changed_since") {
+            let setup =
+                i.f.hr
+                    .preview_import_rollback(i.f.principal.clone(), run)
+                    .await
+                    .unwrap();
+            let blockers = serde_json::to_value(&setup.blockers).unwrap();
+            assert_eq!(blockers, serde_json::json!([]), "{kind} in setup");
+            i.operating().await;
+        }
         let preview =
             i.f.hr
                 .preview_import_rollback(i.f.principal.clone(), run)
@@ -69,63 +80,6 @@ async fn rollback_dependency_kinds_block_the_entire_batch(pool: PgPool) {
         )
         .await;
     }
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn rollback_rechecks_a_changed_employee_after_preview(pool: PgPool) {
-    use console_hr_domain::import::rollback::BlockerKind;
-    use console_platform_test_support::soft_passkey::passkey_service;
-    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-    let i = importer(pool).await;
-    let (run, employee) = updated_job_run(&i, None).await;
-    let preview =
-        i.f.hr
-            .preview_import_rollback(i.f.principal.clone(), run)
-            .await
-            .unwrap();
-    assert!(preview.blockers.is_empty());
-    let version: OffsetDateTime =
-        sqlx::query_scalar("SELECT updated_at FROM employees WHERE org_id=$1 AND id=$2")
-            .bind(i.org())
-            .bind(employee)
-            .fetch_one(&i.owner)
-            .await
-            .unwrap();
-    let correction = serde_json::from_value(serde_json::json!({
-        "expected_updated_at": version.format(&Rfc3339).unwrap(),
-        "changes": {"job": "생산 관리"}, "reason_code": "DATA_ENTRY_ERROR",
-    }))
-    .unwrap();
-    i.f.hr
-        .correct_employee(
-            i.f.principal.clone(),
-            &passkey_service(),
-            employee,
-            correction,
-            SOLO,
-        )
-        .await
-        .unwrap();
-    let changed =
-        i.f.hr
-            .preview_import_rollback(i.f.principal.clone(), run)
-            .await
-            .unwrap();
-    assert_eq!(changed.blockers.len(), 1, "{:?}", changed.blockers);
-    let blocker = &changed.blockers[0];
-    assert_eq!(blocker.employee_id, employee);
-    assert_eq!(blocker.kind, BlockerKind::ChangedSince);
-    assert_eq!(blocker.field.as_deref(), Some("job"));
-    assert_ne!(changed.preview_digest, preview.preview_digest);
-    assert_refused(
-        &i,
-        run,
-        command(&preview.preview_digest),
-        SOLO,
-        409,
-        "import_rollback_blocked",
-    )
-    .await;
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

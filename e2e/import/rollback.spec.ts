@@ -128,7 +128,7 @@ test("SETUP rollback acknowledges two new people and one form-record update, the
   await expect(rollbackPanel(admin).getByRole("status")).toContainText(/되돌렸습니다/);
 });
 
-test("a later correction blocks every inverse row and a forced rollback writes nothing", { tag: ["@hr", "@negative"] }, async ({ browser }) => {
+test("in setup a later correction goes back with the run and a stale plan writes nothing", { tag: ["@hr", "@negative"] }, async ({ browser }) => {
   test.setTimeout(300_000);
   const { admin } = await tenantInSetup(browser, "rollbackblocked", "차단상사", false, "본점");
   const api = apiOf(admin, bearerOf(admin));
@@ -147,39 +147,45 @@ test("a later correction blocks every inverse row and a forced rollback writes n
   await phone.fill("010-1234-0002");
   await phone.press("Enter");
   await expect(admin.getByRole("status").filter({ hasText: "저장했습니다" })).toBeVisible();
-  const unrelated = await (await api(`/employee-import-runs/${run}/rollback/preview`, "POST")).json() as { blockers: unknown[] };
+  const unrelated = await (await api(`/employee-import-runs/${run}/rollback/preview`, "POST")).json() as { blockers: unknown[]; preview_digest: string };
   expect(unrelated.blockers, "a later correction of a field this run did not set is preserved").toEqual([]);
   const employee = await (await api(record.replace(/^\/people\//, "/employees/"))).json() as { employee: { id: string; updated_at: string } };
-  const refreshed = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === `/api/v1/employee-import-runs/${run}/rollback/preview`);
+  const preview = (r: { request(): { method(): string }; url(): string }) =>
+    r.request().method() === "POST" && new URL(r.url()).pathname === `/api/v1/employee-import-runs/${run}/rollback/preview`;
+  const refreshed = admin.waitForResponse(preview);
   await go(admin, `/people/import?run=${run}`);
   expect((await refreshed).status()).toBe(200);
   const panel = rollbackPanel(admin);
+  const execute = panel.getByRole("button", { name: /^되돌리기(?: 실행)?$/, exact: true });
   await panel.getByRole("checkbox").press("Space");
-  await expect(panel.getByRole("button", { name: /^되돌리기(?: 실행)?$/, exact: true })).toBeEnabled();
+  await expect(execute).toBeEnabled();
   let navigations = 0;
   admin.on("request", r => { if (r.isNavigationRequest()) navigations += 1; });
   // A frame within OWN_ECHO_MS of this tab's own write is that write's echo (lib/live): the other session corrects after it.
   await admin.waitForTimeout(OWN_ECHO_MS);
+  const replanned = admin.waitForResponse(preview, { timeout: 10_000 });
   const corrected = await api(`/employees/${employee.employee.id}`, "PATCH", {
     expected_updated_at: employee.employee.updated_at,
     changes: { job: "생산 관리" }, reason_code: "INPUT_ERROR",
   });
   expect(corrected.status()).toBe(200);
-  await expect(panel.getByRole("alert")).toContainText("아무것도 되돌리지 않았습니다", { timeout: 10_000 });
-  await expect(panel.getByRole("checkbox")).toHaveCount(0);
+  // In setup the correction does not hold the rollback: the plan is read again and asks to be acknowledged anew.
+  expect((await replanned).status()).toBe(200);
+  await expect(panel.getByRole("table")).toHaveCount(0);
+  await expect(panel.getByRole("checkbox")).not.toBeChecked();
+  await expect(execute).toBeDisabled();
   expect(navigations).toBe(0);
-  const blocker = panel.getByRole("table").getByRole("link", { name: "RB-EDIT", exact: true });
-  await expect(blocker).toHaveAttribute("href", record);
-  await expect(panel.getByRole("button", { name: /^되돌리기(?: 실행)?$/, exact: true })).toBeDisabled();
-  await expectAccessible(admin, "rollback blocked by later correction, light and dark");
-  const before = await (await api(`/employee-import-runs/${run}`)).json();
-  const plan = await (await api(`/employee-import-runs/${run}/rollback/preview`, "POST")).json() as { preview_digest: string };
   const forced = await api(`/employee-import-runs/${run}/rollback`, "POST", {
-    preview_digest: plan.preview_digest, acknowledged: true,
+    preview_digest: unrelated.preview_digest, acknowledged: true,
   }, { "Idempotency-Key": crypto.randomUUID() });
-  expect([forced.status(), await codeOf(forced)]).toEqual([409, "import_rollback_blocked"]);
-  expect(await (await api(`/employee-import-runs/${run}`)).json()).toEqual(before);
+  expect([forced.status(), await codeOf(forced)]).toEqual([409, "rows_changed_since_preview"]);
   expect(await headcount(api)).toBe(2);
+  await panel.getByRole("checkbox").press("Space");
+  await execute.click();
+  await expect(panel.getByRole("status")).toContainText(/되돌렸습니다/);
+  expect(await headcount(api)).toBe(1);
+  const after = await (await api(`/employees/${employee.employee.id}`)).json() as { employee: { job: string | null } };
+  expect(after.employee.job, "the later correction went back with the run").toBe("설비 관리");
 });
 
 test("OPERATING rollback waits for another holder and reaches done through the live import frame", { tag: ["@hr", "@negative"] }, async ({ browser }) => {

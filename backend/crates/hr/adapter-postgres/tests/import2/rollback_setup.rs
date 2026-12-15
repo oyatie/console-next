@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! In setup a run's rollback takes later setup edits and work records with it (owner: history
+//! never blocks a setup undo); after go-live they hold it (rollback_2_journey).
+use super::*;
+
+/// In setup an edit made after the preview does not hold the rollback: the old preview is stale,
+/// and the new one takes the edit back with the run.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_rollback_takes_a_later_edit_back_with_the_run(pool: PgPool) {
+    use console_platform_test_support::soft_passkey::passkey_service;
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+    let i = importer(pool).await;
+    let (run, employee) = updated_job_run(&i, None).await;
+    let preview =
+        i.f.hr
+            .preview_import_rollback(i.f.principal.clone(), run)
+            .await
+            .unwrap();
+    assert!(preview.blockers.is_empty());
+    let version: OffsetDateTime =
+        sqlx::query_scalar("SELECT updated_at FROM employees WHERE org_id=$1 AND id=$2")
+            .bind(i.org())
+            .bind(employee)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+    let correction = serde_json::from_value(serde_json::json!({
+        "expected_updated_at": version.format(&Rfc3339).unwrap(),
+        "changes": {"job": "생산 관리"}, "reason_code": "DATA_ENTRY_ERROR",
+    }))
+    .unwrap();
+    i.f.hr
+        .correct_employee(
+            i.f.principal.clone(),
+            &passkey_service(),
+            employee,
+            correction,
+            SOLO,
+        )
+        .await
+        .unwrap();
+    let changed =
+        i.f.hr
+            .preview_import_rollback(i.f.principal.clone(), run)
+            .await
+            .unwrap();
+    assert!(changed.blockers.is_empty(), "{:?}", changed.blockers);
+    assert_ne!(changed.preview_digest, preview.preview_digest);
+    assert_refused(
+        &i,
+        run,
+        command(&preview.preview_digest),
+        SOLO,
+        409,
+        "rows_changed_since_preview",
+    )
+    .await;
+    let fresh = command(&changed.preview_digest);
+    (i.f.hr
+        .rollback_import(i.f.principal.clone(), run, fresh, None, SOLO))
+    .await
+    .unwrap();
+    let (job, before): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT e.job, s.before->>'job' FROM employees e JOIN import_run_row_snapshots s \
+           ON s.org_id = e.org_id AND s.employee_id = e.id AND s.run_id = $3 \
+         WHERE e.org_id = $1 AND e.id = $2",
+    )
+    .bind(i.org())
+    .bind(employee)
+    .bind(run)
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    assert!(before.is_some());
+    assert_eq!(job, before, "the later edit went back with the run");
+}
+
+/// In setup a work record does not hold the run's rollback: the person it registered is voided
+/// with the record kept as history.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_work_record_goes_back_with_the_run(pool: PgPool) {
+    let i = importer(pool).await;
+    let run = applied(&i).await;
+    sqlx::query(
+        "INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,effective_date,from_status,to_status,comment,created_by) \
+         SELECT org_id,id,'PROMOTE',hire_date,'ACTIVE','ACTIVE','test',$2 FROM employees WHERE org_id=$1",
+    )
+    .bind(i.org())
+    .bind(*i.f.principal.user_id.as_uuid())
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let preview =
+        i.f.hr
+            .preview_import_rollback(i.f.principal.clone(), run)
+            .await
+            .unwrap();
+    assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
+    let body = command(&preview.preview_digest);
+    (i.f.hr
+        .rollback_import(i.f.principal.clone(), run, body, None, SOLO))
+    .await
+    .unwrap();
+    let left = i
+        .count("SELECT count(*) FROM employees WHERE org_id = $1 AND voided_at IS NULL")
+        .await;
+    assert_eq!(left, 0);
+    let kept = i
+        .count("SELECT count(*) FROM employee_lifecycle_events WHERE org_id = $1 AND event_type = 'PROMOTE'")
+        .await;
+    assert_eq!(kept, 1);
+}

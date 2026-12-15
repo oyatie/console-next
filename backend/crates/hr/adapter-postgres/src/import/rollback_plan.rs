@@ -151,7 +151,9 @@ pub(super) async fn load(
                     live[field].as_str()
                 };
                 let expected = change["to"].as_str();
-                if current != expected {
+                // In setup a later edit goes back with the run (owner: history never blocks a
+                // setup undo); after go-live it holds the rollback.
+                if !setup && current != expected {
                     blockers.push(Blocker {
                         employee_id: id,
                         employee_number: number.clone(),
@@ -201,10 +203,14 @@ pub(super) async fn load(
                 .collect(),
         });
     }
-    blockers.extend(crate::import::rollback_dependencies::blockers(tx, org, run, applied).await?);
+    let later =
+        crate::import::rollback_dependencies::blockers(tx, (org, run, applied), setup).await?;
+    blockers.extend(later);
     let visible: std::collections::BTreeSet<_> = inverse.iter().map(|r| r.employee_id).collect();
+    // A person the run expected and nobody sees now: after go-live a change to hold on; in setup
+    // a registration already cancelled, with nothing left to reverse.
     for id in row.try_get::<Vec<Uuid>, _>("expected_people")? {
-        if !visible.contains(&id) {
+        if !setup && !visible.contains(&id) {
             blockers.push(Blocker {
                 employee_id: id,
                 employee_number: None,

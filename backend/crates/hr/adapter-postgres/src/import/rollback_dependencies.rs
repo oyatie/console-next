@@ -8,12 +8,13 @@ use sqlx::{Postgres, Row, Transaction};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
-/// The blockers later work raises against rolling back `run` (applied at `applied`).
+/// The blockers later work raises against rolling back `run` (applied at `applied`). In setup a
+/// later edit and a work record go back with the run (owner: history never blocks a setup undo);
+/// a merged identity, a later run and a linked account still hold it.
 pub(super) async fn blockers(
     tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    run: Uuid,
-    applied: OffsetDateTime,
+    (org, run, applied): (Uuid, Uuid, OffsetDateTime),
+    setup: bool,
 ) -> Result<Vec<Blocker>, HrError> {
     let mut blockers = Vec::new();
     let dependencies=sqlx::query("/* import_rollback:blockers */ WITH people AS ( \
@@ -43,8 +44,9 @@ pub(super) async fn blockers(
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employee_employment_profiles ep ON ep.org_id=f.org_id AND ep.employee_id=f.target_id \
           WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created' AND f.target_digest IS DISTINCT FROM encode(sha256(convert_to(to_jsonb(ep)::text,'UTF8')),'hex')) OR \
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employee_register_facts rf ON rf.org_id=f.org_id AND rf.employee_id=f.target_id \
-          WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='register_fact' AND rf.updated_at>p.settled) OR EXISTS(SELECT 1 FROM employee_identity_resolutions m WHERE m.org_id=$1 AND m.employee_id=p.id \
-          AND m.merged_into_employee_id IS NOT NULL) AS changed_since, \
+          WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='register_fact' AND rf.updated_at>p.settled) AS changed_since, \
+        EXISTS(SELECT 1 FROM employee_identity_resolutions m WHERE m.org_id=$1 AND m.employee_id=p.id \
+          AND m.merged_into_employee_id IS NOT NULL) AS merged, \
         EXISTS(SELECT 1 FROM employee_corrections c JOIN data_import_runs cr ON cr.org_id=c.org_id AND cr.id=c.import_run_id \
           WHERE c.org_id=$1 AND c.employee_id=p.id AND c.reason_code='IMPORT_ROLLBACK' AND cr.status='ROLLED_BACK' \
             AND c.created_at=p.updated_at) AS rollback_version \
@@ -56,15 +58,17 @@ pub(super) async fn blockers(
         let updated: OffsetDateTime = d.try_get("updated_at")?;
         let settled: Option<OffsetDateTime> = d.try_get("settled")?;
         let facts = rollback::Dependencies {
-            work_record_runs: if d.try_get("work_record")? {
+            work_record_runs: if !setup && d.try_get("work_record")? {
                 vec![None]
             } else {
                 vec![]
             },
-            changed_since: d.try_get::<bool, _>("changed_since")?
-                || (inserted
-                    && settled.is_none_or(|s| updated > s)
-                    && !d.try_get::<bool, _>("rollback_version")?),
+            changed_since: d.try_get::<bool, _>("merged")?
+                || (!setup
+                    && (d.try_get::<bool, _>("changed_since")?
+                        || (inserted
+                            && settled.is_none_or(|s| updated > s)
+                            && !d.try_get::<bool, _>("rollback_version")?))),
             later_run: d.try_get("later_run")?,
             account_linked: d.try_get("account_linked")?,
         };

@@ -167,8 +167,10 @@ async fn rollback_http_refuses_blockers_and_preserves_the_applied_batch(pool: Pg
     let _slots = driver_slots::every_driver_slot().await;
     let i = import_fixture::importer(pool.clone()).await;
     let run = applied_run(&i).await;
+    // After go-live a later edit holds the rollback (in setup it goes back with the run).
     sqlx::query(
-        "UPDATE employees SET position='과장',updated_at=clock_timestamp() WHERE org_id=$1",
+        "WITH live AS (UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1) \
+         UPDATE employees SET position='Manager',updated_at=clock_timestamp() WHERE org_id=$1",
     )
     .bind(i.org())
     .execute(&pool)
