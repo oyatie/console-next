@@ -146,6 +146,7 @@ export const enImport = {
   "import.done.held.field": "Field",
   "import.done.held.change": "File says",
   "import.done.held.route": "How it is made",
+  "import.done.skipped": "Not applied: {count, plural, one {# row} other {# rows}}. Correct them in the file and import it again",
   "import.done.announce": "Roster applied: {inserted, number} new, {updated, number} updated",
   "import.summary": "{inserted, number} new · {updated, number} updated · {skipped, number} skipped",
   "import.again": "Import another roster",
