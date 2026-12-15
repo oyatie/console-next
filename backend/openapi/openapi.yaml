@@ -46724,7 +46724,8 @@ components:
             replace_reason_code) in the same transaction. Naming any other event is 409 scheduled_replace_mismatch.
         replace_reason_code:
           type: [string, 'null']
-          description: Required with replaces_event_id (422 reason_code_required). A lifecycle_cancel code.
+          description: Required with replaces_event_id after go-live (422 reason_code_required); during setup it may be
+            left out and is recorded as SETUP_ENTRY. A lifecycle_cancel code.
         leave_type:
           type: [string, 'null']
           description: Required for LEAVE_OF_ABSENCE (422 leave_type_required; leave_type_invalid for another value);

@@ -21336,7 +21336,7 @@ export interface components {
             expected_contract_end_date?: string | null;
             /** @description BW-11. A future-dated event of a kind and date that is already SCHEDULED is 409 scheduled_conflict (error.refusals[0] = {event_id, event_type, effective_date, recorded_by}) unless this names that event; it is then CANCELLED (superseded_by this event, cancel_reason_code replace_reason_code) in the same transaction. Naming any other event is 409 scheduled_replace_mismatch. */
             replaces_event_id?: components["schemas"]["Uuid"] | null;
-            /** @description Required with replaces_event_id (422 reason_code_required). A lifecycle_cancel code. */
+            /** @description Required with replaces_event_id after go-live (422 reason_code_required); during setup it may be left out and is recorded as SETUP_ENTRY. A lifecycle_cancel code. */
             replace_reason_code?: string | null;
             /**
              * @description Required for LEAVE_OF_ABSENCE (422 leave_type_required; leave_type_invalid for another value); 422 on any other event. WORK_INJURY is industrial accident medical care and does not require expected_return_date.

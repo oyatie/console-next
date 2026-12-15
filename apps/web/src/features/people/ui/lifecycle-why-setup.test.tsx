@@ -11,8 +11,8 @@ vi.mock("@tanstack/react-query", async (original) => ({
 }));
 
 beforeAll(() => loadCatalog("ko"));
-const why = (setup: boolean, demotion = false) => renderToStaticMarkup(
-  <LifecycleWhy kind={demotion ? "PROMOTE" : "TRANSFER"} v={EMPTY} set={() => {}} demotion={demotion} replaces={false} correcting={false} voidNote={false} show={() => false} setup={setup} />,
+const why = (setup: boolean, demotion = false, replaces = false) => renderToStaticMarkup(
+  <LifecycleWhy kind={demotion ? "PROMOTE" : "TRANSFER"} v={EMPTY} set={() => {}} demotion={demotion} replaces={replaces} correcting={false} voidNote={false} show={() => false} setup={setup} />,
 );
 
 test("fixing a department during setup asks no reason code and no note", () => {
@@ -31,4 +31,9 @@ test("a demotion during setup keeps its code and note: the server still asks the
   const html = why(true, true);
   expect(html).toContain(t("lifecycle.reasonCode"));
   expect(html).toContain(t("lifecycle.reason.note"));
+});
+
+test("replacing a scheduled change asks why the first one goes only after go-live", () => {
+  expect(why(true, false, true)).not.toContain(t("lifecycle.replace.reason"));
+  expect(why(false, false, true)).toContain(t("lifecycle.replace.reason"));
 });
