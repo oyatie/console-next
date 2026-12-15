@@ -104,6 +104,7 @@ export const enLifecycle = {
   "lifecycle.cancel.consequence": "Withdraws this reservation. {name}’s record does not change; the withdrawal and its reason stay in the history. It cannot be undone",
   "lifecycle.receipt.scheduled": "Scheduled {name}’s {action} for {date}",
   "lifecycle.receipt.TRANSFER": "Transferred {name} to {unit}",
+  "lifecycle.receipt.RELOCATE": "Relocated {name} to {unit}",
   "lifecycle.receipt.PROMOTE": "Promoted {name} to {position}",
   "lifecycle.receipt.LEAVE_OF_ABSENCE": "Placed {name} on leave",
   "lifecycle.receipt.RETURN_FROM_LEAVE": "Returned {name} from leave",

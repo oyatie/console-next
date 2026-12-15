@@ -5,6 +5,7 @@ import { i18n, loadCatalog, t } from "@console/i18n";
 import type { GoLiveItem } from "@console/api/pending";
 import { ApiError, goLiveReceiptQuery } from "../api";
 import { GoLive } from "./go-live";
+import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
 
 const state = vi.hoisted(() => ({
   receiptError: null as unknown,
@@ -205,7 +206,9 @@ test("operating phase renders the go-live receipt with recorded values and histo
   expect(html).toContain('dateTime="2026-11-04T09:00:00Z"');
   expect(html).not.toContain("운영을 시작하면 바뀌는 것");
   expect(html).not.toContain("운영 시작부터 적용되는 역할");
-  expect(html).toContain("퇴직, 휴직, 급여 확정을 사용할 수 있습니다");
+  expect(html).toContain("급여 계산과 퇴직 정산을 사용할 수 있습니다");
+  // Exits and leave are recorded in setup too: go-live claims only what it unlocks.
+  expect(t("setup.golive.becomes.exits_leave_payroll_available")).not.toContain(label(LIFECYCLE_EVENT, "LEAVE_OF_ABSENCE"));
   expect(html).not.toContain("할 수 있게 됩니다");
   expect(html).toContain('href="/org/history"');
   expect(html).not.toContain("이미 운영 중입니다");

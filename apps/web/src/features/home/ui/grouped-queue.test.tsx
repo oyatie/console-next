@@ -176,6 +176,16 @@ for (const locale of ["ko", "en"] as const) test(`row reasons add state without 
   } finally { i18n.set("ko"); }
 });
 
+// After 인사 확인 the HQ confirmation is the reader's own next step, never a wait on someone else.
+for (const locale of ["ko", "en"] as const) test(`an HR-confirmed exit's ${locale} reason names the HQ confirmation step it opens`, async () => {
+  await loadCatalog(locale);
+  i18n.set(locale);
+  try {
+    const reason = t("home.inbox.reason.hr_exit_confirm_hq").toLowerCase();
+    expect(reason).toContain(t("exit.action.confirm_exit_hq").toLowerCase());
+  } finally { i18n.set("ko"); }
+});
+
 const taskCell = (markup: string) => markup.match(/<td\b[^>]*>(.*?)<\/td>/s)![1]!;
 
 test.each(["대상 제목", "명부 항목 빠짐"])("context reason omits a repeated row title: %s", reason => {

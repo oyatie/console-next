@@ -332,3 +332,6 @@ test("an uncatalogued step remedy never exposes its refusal code", () => {
   const html = render(checklist([step("org", true, "org::edit", { state: "blocked", remedy: "future_refusal" })]));
   expect(html).not.toContain("future_refusal");
 });
+
+// A roster import creates the legal entities and workplaces it names: before any workplace, the step's way in is the import (once), never a wait.
+test("the employees step with no workplace yet opens on the import, once, and never reads as blocked", () => expect(((html: string) => [html.split('href="/people/import"').length, html.includes('href="/people/new"'), html.includes(t("setup.waiting", { step: t("setup.step.workplace") }))])(render(checklist([step("employees", true, "hr_basic::edit", { action: "import_roster" })])))).toEqual([2, false, false]));

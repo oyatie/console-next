@@ -86,7 +86,7 @@ export const enHome = {
   "home.inbox.reason.org_change_rejected": "An organization change was rejected",
   "home.inbox.reason.org_change_settle": "An organization change needs follow-up work",
   "home.inbox.reason.hr_exit_confirm": "An exit is awaiting confirmation",
-  "home.inbox.reason.hr_exit_confirm_hq": "An exit is awaiting head-office confirmation",
+  "home.inbox.reason.hr_exit_confirm_hq": "Your step: confirm exit as HQ",
   "home.inbox.reason.hr_exit_settle": "Exit settlement needs preparation",
   "home.inbox.reason.hr_request": "A change request is awaiting review",
   "home.inbox.reason.contract_renewal": "A contract is approaching its end date",

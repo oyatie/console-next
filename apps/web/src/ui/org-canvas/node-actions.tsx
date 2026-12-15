@@ -18,5 +18,5 @@ export function CanvasToolbar({ anchor, label, ready, onSize, children }: { anch
 
 /** A selected box's visible menu, with a readable pointer target. */
 export function NodeActions({ children }: { children: ReactNode }) {
-  return <div className={css.corner}>{children}</div>;
+  return <div className={css.corner} data-corner>{children}</div>;
 }
