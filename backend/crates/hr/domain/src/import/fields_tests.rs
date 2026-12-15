@@ -101,3 +101,50 @@ fn typed_catalogue_rejects_unknown_keys_at_every_metadata_boundary() {
         );
     }
 }
+
+/// The words come from the catalogue, so this test holds no Korean text: the department
+/// is read both as its bare word and after the affiliation word (both aliases), and every
+/// legal entity or workplace word that has a "name" form is read after that word too.
+#[test]
+fn an_affiliation_header_names_the_entity_and_the_workplace_as_it_names_the_department() {
+    let aliases = |target: &str| {
+        crate::import::classification::employee_import_field_for_target(target)
+            .unwrap()
+            .aliases
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<String>>()
+    };
+    let units = aliases("org_unit");
+    let pairs: Vec<(&String, &String)> = units
+        .iter()
+        .flat_map(|a| units.iter().map(move |b| (a, b)))
+        .filter(|(a, b)| units.contains(&format!("{a}{b}")))
+        .collect();
+    let [(affiliation, department)] = pairs[..] else {
+        panic!("one affiliation word: {pairs:?}")
+    };
+    let suffix = units
+        .iter()
+        .find_map(|u| {
+            u.strip_prefix(department.as_str())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap();
+    for target in ["company", "workplace"] {
+        let words = aliases(target);
+        let named: Vec<_> = words
+            .iter()
+            .filter(|w| words.contains(&format!("{w}{suffix}")))
+            .collect();
+        assert!(!named.is_empty(), "{target}");
+        for word in named {
+            let header = format!("{affiliation}{word}");
+            assert_eq!(
+                employee_import_target_for_header(&header),
+                Some(target),
+                "{header}"
+            );
+        }
+    }
+}

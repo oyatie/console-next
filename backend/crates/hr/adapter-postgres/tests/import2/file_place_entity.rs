@@ -3,6 +3,7 @@
 //! roster with an entity column does; a roster whose label names the workplace
 //! while a column names several entities asks about each entity.
 
+use console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
@@ -59,7 +60,7 @@ async fn an_entity_labelled_alone_places_its_people_in_their_departments(pool: P
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_labelled_workplace_with_an_entity_column_asks_about_each_entity(pool: PgPool) {
     let i = importer(pool).await;
-    set_up(&i, SITE).await;
+    let (site, _) = set_up(&i, SITE).await;
     let other = "Synthetic Trading";
     let sheet = grid(
         "Roster",
@@ -118,14 +119,21 @@ async fn a_labelled_workplace_with_an_entity_column_asks_about_each_entity(pool:
         .unwrap()
         .run_id;
     let held = i.dry_run(run, Decisions::default()).await;
-    assert!(
-        held.review
+    let holds = |plan: &EmployeeImportDryRunSummary| -> Vec<String> {
+        plan.review
             .items
             .iter()
-            .any(|i| i.reason == "file_workplace_unknown" && i.row.is_none() && i.blocking),
-        "{:?}",
-        held.review.items
-    );
+            .filter(|i| i.reason == "file_workplace_unknown" && i.row.is_none() && i.blocking)
+            .map(|i| i.resolution.as_ref().unwrap().key.clone())
+            .collect()
+    };
+    // One question per entity: an answer for one entity's people never places the other's.
+    let keys = holds(&held);
+    assert_eq!(keys.len(), 2, "{:?}", held.review.items);
+    let mut answer = Decisions::default();
+    answer.workplace_map.insert(keys[0].clone(), Some(site));
+    let still = i.dry_run(run, answer).await;
+    assert_eq!(holds(&still), keys[1..], "{:?}", still.review.items);
 }
 
 /// An entity-only label naming an entity not set up yet asks on each row without holding the

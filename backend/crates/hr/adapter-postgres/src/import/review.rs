@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_entity_adapter_postgres::employment_hire::open_workplaces;
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
-use console_hr_domain::import::names::with_candidates;
+use console_hr_domain::import::names::{answer_key, with_candidates};
 use console_hr_domain::import::normalize::known_code;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlannedRow};
 use console_hr_domain::import::review::{ReviewQueue, review_queue};
@@ -18,6 +18,7 @@ use crate::HrError;
 use crate::directory::create::require_assignable_org_unit;
 use crate::import::apply::active_org_units_by_name;
 use crate::import::memory::{merge, remembered_values};
+use crate::import::plan_facts::import_row;
 use crate::import::preview::notes_from;
 use crate::import::types::{RememberedEntry, StoredEmployeeImportRow};
 use crate::lifecycle::title_reason::coded;
@@ -75,8 +76,25 @@ pub async fn remembered_for_run(
     let texts = |pick: fn(&StoredEmployeeImportRow) -> Option<&String>| -> BTreeSet<String> {
         stored.iter().filter_map(pick).cloned().collect()
     };
-    let units = texts(|r| r.canonical.org_unit.as_ref());
-    let places = texts(|r| r.canonical.workplace_text());
+    // A remembered answer is kept under the text alone, so it is recalled only for a row whose
+    // answer key is that text: one that names no legal entity (nor, for a department, a
+    // workplace). It never places a legal entity's people, whichever entity it was given for.
+    let rows: Vec<ImportRow> = stored
+        .iter()
+        .map(|row| import_row(row, (&BTreeMap::new(), &BTreeSet::new())))
+        .collect();
+    let bare = |unit: bool| -> BTreeSet<String> {
+        rows.iter()
+            .filter_map(|row| {
+                let text = if unit { &row.org_unit } else { &row.workplace };
+                text.as_ref()
+                    .filter(|text| answer_key(row, text, unit) == **text)
+                    .cloned()
+            })
+            .collect()
+    };
+    let units = bare(true);
+    let places = bare(false);
     let kinds = texts(|r| r.canonical.employment_type.as_ref());
     let statuses = texts(|r| r.canonical.status.as_ref());
     let mut leaves = texts(|r| r.canonical.leave_type.as_ref());

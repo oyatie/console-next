@@ -3,14 +3,14 @@
 //! The entity, labelled or the one a column names throughout, is one answer
 //! for the whole file, never one per row; the file is held (an item without a row keeps apply closed) while
 //! the entity or the workplace is not set up, and the same run continues once
-//! they are, or once the importer picks the entity a label means. A department the workplace does not have is listed to create
-//! there, with the workplace it would go in.
+//! they are, or once the importer picks the entity a label means. A department a row's workplace does not have is listed to
+//! create there, with the workplace it would go in, whether one label or a column names that workplace.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use console_entity_adapter_postgres::name_evidence::CompanyCandidate;
 use console_hr_domain::import::company_review::company_key;
-use console_hr_domain::import::names::bound_name;
+use console_hr_domain::import::names::{answer_key, bound_name};
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlannedRow};
 use console_hr_domain::import::review::{Resolution, ReviewItem, ReviewQueue};
 use uuid::Uuid;
@@ -101,60 +101,77 @@ pub(super) fn place_review(
                 })
                 .filter(|(_, ids)| !ids.is_empty())
                 .collect();
-            let answered = decisions
-                .workplace_map
-                .get(text)
-                .is_some_and(Option::is_some);
-            if bound_name(text, &index).is_none() && !answered {
+            // One question per answer key: each entity's people are answered on their own.
+            let mut keys = BTreeMap::<String, usize>::new();
+            for (row, _) in &people {
+                *keys.entry(answer_key(row, text, false)).or_default() += 1;
+            }
+            let several = keys.len() > 1;
+            let open = keys.into_iter().filter(|(key, _)| {
+                !decisions
+                    .workplace_map
+                    .get(key)
+                    .is_some_and(Option::is_some)
+            });
+            for (key, rows) in open.filter(|_| bound_name(text, &index).is_none()) {
                 queue.items.retain(|item| {
-                    item.reason != "workplace_unmapped" || item.value.as_deref() != Some(text)
+                    item.reason != "workplace_unmapped"
+                        || item.resolution.as_ref().is_none_or(|r| r.key != key)
                 });
+                let item = held("file_workplace_unknown", "workplace", text);
                 queue.items.push(ReviewItem {
+                    id: if several {
+                        format!("{}#{key}", item.id)
+                    } else {
+                        item.id.clone()
+                    },
+                    rows,
                     resolution: Some(Resolution {
                         decision: "workplace_map",
-                        key: text.to_owned(),
+                        key,
                         choices: Vec::new(),
                     }),
-                    ..held("file_workplace_unknown", "workplace", text)
+                    ..item
                 });
             }
         }
-        to_create(queue, &people);
     }
+    to_create(queue, rows, plans);
     queue.items.sort_by_key(|item| !item.blocking);
     queue.count = queue.items.len();
     queue.blocking = queue.items.iter().filter(|item| item.blocking).count();
 }
 
-/// A department every person of the sheet who names it would be placed under
-/// at the file's one workplace, were it there: listed to create there.
-fn to_create(queue: &mut ReviewQueue, people: &[(&ImportRow, &PlannedRow)]) {
-    let sites: BTreeSet<Uuid> = people
-        .iter()
-        .filter_map(|(_, plan)| plan.new_person.as_ref()?.workplace_id)
-        .collect();
-    let [site] = sites.into_iter().collect::<Vec<_>>()[..] else {
-        return;
-    };
+/// A department every person who names it (under one answer key: the same legal entity
+/// and workplace text) would be placed under at one workplace, were it there: listed to
+/// create there.
+fn to_create(queue: &mut ReviewQueue, rows: &[ImportRow], plans: &[PlannedRow]) {
     for item in queue
         .items
         .iter_mut()
         .filter(|item| item.reason == "unit_unmapped")
     {
-        let mut naming = people
+        let Some(key) = item.resolution.as_ref().map(|r| r.key.as_str()) else {
+            continue;
+        };
+        let mut sites = BTreeSet::new();
+        let unknown = rows
             .iter()
-            .filter(|(_, plan)| plan.unit_name.is_some() && plan.unit_name == item.value)
-            .peekable();
-        let missing_here = naming.peek().is_some()
-            && naming.all(|(_, plan)| {
+            .zip(plans)
+            .filter(|(row, plan)| {
+                plan.unit_name
+                    .as_ref()
+                    .is_some_and(|name| answer_key(row, name, true) == key)
+            })
+            .all(|(_, plan)| {
                 plan.new_person.as_ref().is_some_and(|person| {
-                    person.workplace_id == Some(site)
-                        && person.unplaced_reason == Some("unit_unknown")
+                    sites.insert(person.workplace_id);
+                    person.unplaced_reason == Some("unit_unknown")
                 })
             });
-        if missing_here {
+        if let (true, [Some(site)]) = (unknown, &sites.into_iter().collect::<Vec<_>>()[..]) {
             item.reason = "unit_to_create";
-            item.workplace_id = Some(site);
+            item.workplace_id = Some(*site);
         }
     }
 }

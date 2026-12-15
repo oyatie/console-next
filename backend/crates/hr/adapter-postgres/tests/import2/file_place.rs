@@ -50,7 +50,7 @@ pub(crate) fn roster(entity: &str, site: &str) -> GridSheet {
     grid("Roster", &cells)
 }
 
-fn actor(i: &Importer) -> Actor {
+pub(crate) fn actor(i: &Importer) -> Actor {
     Actor {
         org: i.f.principal.org_id,
         user: i.f.principal.user_id,

@@ -114,6 +114,15 @@ pub async fn company_places(
             })?;
         places.insert(key.clone(), candidate.workplaces.clone());
     }
+    // A row naming no legal entity is read within the one its workplace belongs to.
+    for candidate in &confirmed {
+        for workplace in &candidate.workplaces {
+            places.insert(
+                console_hr_domain::import::company_review::workplace_entity_key(*workplace),
+                candidate.workplaces.clone(),
+            );
+        }
+    }
     Ok(places)
 }
 
