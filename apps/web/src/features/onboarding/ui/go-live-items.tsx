@@ -104,7 +104,9 @@ export function Warnings({ items, changed = [] }: { items: GoLiveItem[]; changed
       <SectionHead level={2} id="warnings">{t("setup.golive.warnings")}</SectionHead>
       <div className={s.blockerList}>
         {items.map((x) => (
-          <Banner key={x.code} tone="warn" title={<>{changed.includes(x.code) && <Chip tone="warn">{t("setup.golive.changed")}</Chip>}{itemText(x)}</>} actions={<Fixes x={x} />} />
+          <div key={x.code} className={s.reminder}>
+            <Banner tone="warn" title={<>{changed.includes(x.code) && <Chip tone="warn">{t("setup.golive.changed")}</Chip>}{itemText(x)}</>} actions={<Fixes x={x} />} />
+          </div>
         ))}
       </div>
     </section>
