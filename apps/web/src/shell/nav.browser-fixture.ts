@@ -46,7 +46,7 @@ export async function navFixture(engine = chromium, style: "console" = "console"
           const me=useQuery(navigationRead(meQuery));
           window.__navFacts={phase:me.data?.tenant?.phase,state:me.status};
           const complete=useCommand({run:()=>skipStep('org'),invalidates:SETUP_READS});
-          return React.createElement(React.Fragment,null,React.createElement(PageHead,{title:'Setup'}),React.createElement(Link,{to:'/setup/go-live'},'Start operations'),React.createElement(Link,{to:'/people/period-locks'},'Period locks'),React.createElement('button',{onClick:()=>complete.mutate()},'Complete setup'));
+          return React.createElement(React.Fragment,null,React.createElement(PageHead,{title:'Setup'}),React.createElement(Link,{to:'/setup/go-live'},'Start operations'),React.createElement(Link,{to:'/people/period-locks'},'Period locks'),React.createElement('button',{onClick:()=>complete.mutate()},'Complete setup'),complete.isSuccess&&React.createElement('p',null,'Setup step recorded'));
         }
         const routes=paths.map(path=>createRoute({getParentRoute:()=>root,path,staticData:{access:path==='/settings'?{domain:'settings',level:'view'}:'signed-in'},component:Fixture}));
         const router=createRouter({routeTree:root.addChildren([...routes,createRoute({getParentRoute:()=>root,path:'/setup/go-live',staticData:{access:'signed-in'},component:GoLive})])});

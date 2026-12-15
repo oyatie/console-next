@@ -4,8 +4,11 @@ import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
-import { failure } from "./fixtures";
+import { failure, inbox, modules as readiness, screenAccess, user } from "./fixtures";
 import { screens } from "../states/registry";
+import { homeSetupChecklist, homeSetupScreen } from "../states/home-setup";
+import { clearShifts, expectStable, recordShifts } from "../stability";
+import { go } from "../flows";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -44,4 +47,46 @@ test("shared shell support: refused read still answers the rail", async ({ page 
   await expect(rail.getByRole("link", { name: t("shell.link.audit"), exact: true })).toHaveCount(0);
   await expect(rail.getByRole("status")).toHaveCount(0);
   expect(fixture.unexpected).toEqual([]);
+});
+
+test("a setup command that turns a module ready draws its rail entry with its answer, so a later navigation moves nothing", async ({ page }) => {
+  await page.addInitScript(recordShifts);
+  const fixture = await mockScreen(page, homeSetupScreen, "empty");
+  const setup = homeSetupChecklist("first");
+  setup.steps = [{ ...setup.steps[0]!, key: "overtime", needs: "attendance::approve", action: "confirm_overtime_rule", can_act: true, skippable: true }];
+  setup.total = 1;
+  let ready = false;
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/", "SETUP"), is_ops: true } });
+  await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: { ...user, is_tenant_ops: true, tenant: { name: "Assembly test", phase: "SETUP", go_live_at: null } } });
+  await mockRoute(page, "get", "/api/v1/onboarding/checklist", () => ({ status: 200, json: setup }));
+  await mockRoute(page, "get", "/api/v1/me/action-inbox", () => ({ status: 200, json: { ...inbox(0), setup } }));
+  await mockRoute(page, "get", "/api/v1/onboarding/modules", () => ({ status: 200, json: readiness.ready.map(module =>
+    module.key === "attendance" && !ready ? { ...module, ready: false, unblock: "register_employee" as const } : module) }));
+  await mockRoute(page, "post", "/api/v1/onboarding/steps/{step}/skip", () => {
+    setup.steps[0] = { ...setup.steps[0]!, state: "done", skippable: false };
+    setup.done = 1;
+    ready = true;
+    return { status: 204 };
+  });
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const rail = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
+    const attendance = rail.getByRole("link", { name: t("shell.link.attendance"), exact: true });
+    await expect(rail.getByRole("link", { name: t("shell.link.settings"), exact: true })).toBeVisible();
+    await expect(attendance).toHaveCount(0);
+    await page.evaluate(clearShifts);
+    await page.getByRole("button", { name: t("setup.skip.overtime") }).click();
+    await expect(page.locator("[data-step-state]")).toHaveText(t("uiSetupRail.state.done"));
+    // The entry the command made ready is drawn with the command's answer, not at a later screen.
+    await expect.soft(attendance).toBeVisible();
+    // Past the command's own second (e2e/stability.ts), a navigation no input started (go, a redirect, the browser's
+    // back button) would count any menu move as unattended.
+    await page.waitForTimeout(1200);
+    await expectStable(page, "readiness command");
+    await go(page, "/inbox");
+    await expect(attendance).toBeVisible();
+    await expectStable(page, "navigation after a readiness command");
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
 });

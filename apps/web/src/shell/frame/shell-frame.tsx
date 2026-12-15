@@ -29,6 +29,7 @@ import { meQuery } from "../../features/account/api";
 import { useMainScrollRestoration } from "../scroll-restoration";
 import { checklistQuery, modulesQuery } from "../../features/onboarding/api";
 import { canReadSetupChecklist } from "../../features/onboarding/domain/phase";
+import { railRefreshed } from "../../lib/react/command";
 import { fixFor } from "../../features/onboarding/domain/rail";
 import { useExperienceSync } from "../../experience/store";
 import { InviteWithRolesSlot, type InviteWithRolesSlotProps } from "../../reference/authz/ui/use-invite-roles-slot";
@@ -72,6 +73,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const { pathname } = useLocation();
   const claims = useSyncExternalStore(session.subscribe, () => session.claims);
   const stream = useSyncExternalStore(streamReady.subscribe, streamReady.get);
+  const railRevision = useSyncExternalStore(railRefreshed.subscribe, railRefreshed.get);
   const active = Boolean(session.token) && stream;
   const restore = useQuery({ ...read("/api/v1/auth/token/refresh", refresh), enabled: false });
   const restoring = !claims && restore.isPending;
@@ -112,7 +114,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const ready = !access.isPending && !support.isPending && !me.isPending && (!checklistEnabled || !checklist.isPending) && (!modulesEnabled || !modules.isPending);
   const setupTargets = checklist.data?.steps.filter(s => s.state !== "blocked")
     .flatMap(s => { const target = fixFor(s.action); return target ? [target.to] : []; });
-  const [railTargets, setRailTargets] = useState<{ key: typeof railKey; pathname: string; phase: typeof phase; tenantName?: string; linked?: boolean; value: typeof setupTargets; modules: typeof modules.data | null; access: typeof access.data; supportApproval: boolean }>();
+  const [railTargets, setRailTargets] = useState<{ key: typeof railKey; pathname: string; revision: number; phase: typeof phase; tenantName?: string; linked?: boolean; value: typeof setupTargets; modules: typeof modules.data | null; access: typeof access.data; supportApproval: boolean }>();
   const modulesFault = modules.isError && !isAnswer(modules.error);
   const supportFault = support.isError && !isAnswer(support.error);
   const checklistFault = checklistEnabled && checklist.isError && !isAnswer(checklist.error);
@@ -132,9 +134,10 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const recovery = useMemo(() => ({ register: registerFailure, retry: retryShell }), [registerFailure, retryShell]);
   const bannerRecovery = useMemo(() => ({ register: () => () => {}, retry: retryShell }), [retryShell]);
   const answered = ready && access.isSuccess && me.isSuccess && !supportFault;
-  // Late readiness reads reveal entries on the next navigation, never between inputs.
-  // A cold fault has no readiness snapshot; its first answer can recover immediately after retry.
-  if (answered && (railTargets?.key !== railKey || railTargets?.pathname !== pathname || modules.isSuccess && railTargets.modules == null)) setRailTargets({ key: railKey, pathname, phase, tenantName: me.data?.tenant?.name, linked: me.data?.employee_link_status === "LINKED", value: setupTargets,
+  // Late readiness reads reveal entries on the next navigation, or with the result of the user's own command that re-read
+  // them (lib/react/command), never between inputs. A cold fault has no readiness snapshot; its first answer can recover
+  // immediately after retry.
+  if (answered && (railTargets?.key !== railKey || railTargets?.pathname !== pathname || railTargets.revision !== railRevision || modules.isSuccess && railTargets.modules == null)) setRailTargets({ key: railKey, pathname, revision: railRevision, phase, tenantName: me.data?.tenant?.name, linked: me.data?.employee_link_status === "LINKED", value: setupTargets,
     access: access.data, supportApproval: support.isSuccess && !!support.data?.can_approve,
     modules: modules.isSuccess ? modules.data : modulesFault && savedRail.key === railKey ? savedRail.answer?.context.modules : undefined });
   const answer = useMemo(() => answered && railTargets?.access ? { access: railTargets.access, supportApproval: railTargets.supportApproval,
