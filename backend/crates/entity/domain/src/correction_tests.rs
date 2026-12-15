@@ -41,6 +41,20 @@ fn correction_is_canonical_and_needs_evidence() {
 }
 
 #[test]
+fn the_governed_payload_and_step_up_line_keep_their_bytes() {
+    // A governed exception's fingerprint and an ops step-up are computed over exactly these.
+    let ok = validate_correction(&crn_fix(), false, OPERATING).unwrap();
+    assert_eq!(
+        serde_json::to_string(&ok.governed_payload()).unwrap(),
+        r#"{"field":"crn","value":"0002110006241","document_id":"00000000-0000-0000-0000-000000000000"}"#
+    );
+    assert_eq!(
+        ok.ops_step_up_line(),
+        "ENTITY_IDENTIFIER_CORRECTION\ncrn\n0002110006241\n00000000-0000-0000-0000-000000000000"
+    );
+}
+
+#[test]
 fn in_setup_a_correction_needs_neither_evidence_nor_a_reason() {
     // Owner: setup asks no reason and no evidence; an unexplained setup correction reads as an entry typo.
     let bare = IdentifierCorrectionInput {
