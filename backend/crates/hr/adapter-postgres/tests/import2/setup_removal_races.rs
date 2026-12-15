@@ -244,24 +244,41 @@ async fn the_re_point_moves_only_the_people_the_removal_counted(pool: PgPool) {
     }
 }
 
-/// While an apply or a rollback holds the recording lock, a removal is refused at once rather than
-/// left waiting past the request's statement timeout.
+/// A removal waits out a short holder of the recording lock (a number being recorded, an apply
+/// starting), and is refused once a holder keeps it past two seconds (an apply holds it for its
+/// whole transaction, longer than a request may wait).
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_removal_is_refused_at_once_while_the_recording_lock_is_held(pool: PgPool) {
+async fn a_removal_waits_two_seconds_for_the_recording_lock(pool: PgPool) {
     let i = importer(pool).await;
     let (w, _) = staffed(&i).await;
-    let mut gate = i.owner.begin().await.unwrap();
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(format!("employee_rrn:{}", i.org()))
-        .execute(gate.as_mut())
-        .await
-        .unwrap();
+    let hold = || async {
+        let mut gate = i.owner.begin().await.unwrap();
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!("employee_rrn:{}", i.org()))
+            .execute(gate.as_mut())
+            .await
+            .unwrap();
+        gate
+    };
+    let gate = hold().await;
+    let start = std::time::Instant::now();
     let removing =
         i.f.hr
             .setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3));
     let refused = tokio::time::timeout(std::time::Duration::from_secs(10), removing)
         .await
-        .expect("the removal waited for the lock");
+        .expect("the removal waited past its bound");
     assert_eq!(refused.unwrap_err().code, "import_applying");
+    assert!(start.elapsed() >= std::time::Duration::from_millis(1500));
     gate.rollback().await.unwrap();
+    let gate = hold().await;
+    let release = async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        gate.commit().await.unwrap();
+    };
+    let removing =
+        i.f.hr
+            .setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3));
+    let (removed, ()) = tokio::join!(removing, release);
+    assert_eq!(removed.unwrap().cancelled, 3);
 }

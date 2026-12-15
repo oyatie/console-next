@@ -185,9 +185,9 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
                 // The tenant's recording lock before any unit or person, as an apply (its start, its
-                // driver and its settle chunks) and both rollbacks take it, so none interleave. Not
-                // waited for: an apply holds it longer than a request may wait.
-                if !crate::import::identities::try_lock_recording(tx, org).await? {
+                // driver and its settle chunks) and both rollbacks take it, so none interleave.
+                // Waited for two seconds at most: an apply holds it longer than a request may wait.
+                if !crate::import::identities::lock_recording_within(tx, org, "2s").await? {
                     return Err(refused(
                         StatusCode::CONFLICT,
                         "import_applying",

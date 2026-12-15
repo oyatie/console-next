@@ -238,21 +238,39 @@ pub async fn run_hash_candidates(
     Ok(out)
 }
 
-/// Serialize form and import writers: the blind-index indexes are not unique.
-/// [`lock_recording`] without the wait: false when someone holds it (an apply holds it for its
-/// whole transaction, longer than a request may wait).
-pub(crate) async fn try_lock_recording(
+/// [`lock_recording`] waiting at most `wait` (a Postgres interval such as `2s`): false when it is
+/// still held then. A short holder (a number recorded, a row staged, an apply starting) is waited
+/// out; an apply holds it for its whole transaction, longer than a request may wait. A false
+/// leaves the transaction aborted, so the caller refuses.
+pub(crate) async fn lock_recording_within(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
+    wait: &str,
 ) -> Result<bool, HrError> {
-    Ok(
-        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(format!("employee_rrn:{org}"))
-            .fetch_one(tx.as_mut())
-            .await?,
-    )
+    let previous: String = sqlx::query_scalar("SELECT current_setting('lock_timeout')")
+        .fetch_one(tx.as_mut())
+        .await?;
+    sqlx::query("SELECT set_config('lock_timeout', $1, true)")
+        .bind(wait)
+        .execute(tx.as_mut())
+        .await?;
+    let taken = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{org}"))
+        .execute(tx.as_mut())
+        .await;
+    match taken {
+        Ok(_) => {}
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("55P03") => return Ok(false),
+        Err(e) => return Err(e.into()),
+    }
+    sqlx::query("SELECT set_config('lock_timeout', $1, true)")
+        .bind(previous)
+        .execute(tx.as_mut())
+        .await?;
+    Ok(true)
 }
 
+/// Serialize form and import writers: the blind-index indexes are not unique.
 pub(crate) async fn lock_recording(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
