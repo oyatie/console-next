@@ -112,6 +112,7 @@ export const enAccessCodes = {
   "accessCodes.caveat.exit_settlement_branch": "Exit settlement and closing still follow the branch",
   "accessCodes.refusal.scope_node_closed": "A closed entity or workplace cannot be a scope",
   "accessCodes.reason.PROMOTION_OR_REASSIGNMENT": "New or changed duties",
+  "accessCodes.reason.SETUP_ENTRY": "Granted during setup",
   "accessCodes.reason.EXIT_OR_LEAVE": "Exit or leave",
   "accessCodes.reason.ACCESS_CLEANUP": "Access cleanup",
   "accessCodes.reason.ERROR_CORRECTION": "Correcting a mistaken grant",

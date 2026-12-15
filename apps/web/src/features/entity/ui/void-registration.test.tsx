@@ -4,7 +4,8 @@ import { test } from "vitest";
 import { options, previewPath, voidPath, registrationVoidBrowser, type Reply } from "../../../../../../e2e/registration-void.browser";
 
 const h = registrationVoidBrowser();
-const { dialog, confirm, open, choose, mount } = h;
+const { dialog, confirm, open, mount } = h;
+const reasonRadio = () => h.page.getByRole("radio", { name: "중복 등록", exact: true });
 
 test("blocking workplaces are a list of links to their entity panels", async () => {
   h.preview = async () => ({ json: options({ delete: { allowed: false, refusal: "record_in_use" }, linked_workplaces: Array.from({ length: 14 }, (_, i) => ({ id: `wp-${i}`, name: `연결 사업장 ${i + 1}` })) }) });
@@ -19,27 +20,30 @@ test("blocking workplaces are a list of links to their entity panels", async () 
   expect(h.writes).toEqual([]);
 });
 
-for (const [label, code] of [["중복 등록", "DUPLICATE"], ["시험 입력", "TEST_ENTRY"], ["다른 사업자의 등록증", "WRONG_DOCUMENT"]]) {
-  test(`mounted certificate menu → ${label} → registration void`, async () => {
-    await mount();
-    await open();
-    await expect(dialog()).toContainText("000-81-00028");
-    await expect(dialog()).toContainText("개정 이력 7건");
-    await expect(confirm()).toBeDisabled();
-    // The blocked control stays focusable but cannot send even a programmatic click.
-    await confirm().evaluate((button: HTMLButtonElement) => button.click());
-    expect(h.writes).toEqual([]);
-    await choose(label);
-    await expect(confirm()).toBeEnabled();
-    await confirm().click();
-    await expect(dialog()).toHaveCount(0);
-    expect(h.reads).toContain(previewPath);
-    expect(h.writes).toHaveLength(1);
-    expect(new URL(h.writes[0]!.url()).pathname).toBe(voidPath);
-    expect(h.writes[0]!.postDataJSON()).toEqual({ reason_code: code });
-    expect(h.writes[0]!.headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
-  });
-}
+test("in setup the certificate menu deletes the registration with no reason asked", async () => {
+  await mount();
+  await open();
+  await expect(dialog()).toContainText("000-81-00028");
+  await expect(dialog()).toContainText("개정 이력 7건");
+  await expect(reasonRadio()).toHaveCount(0);
+  await expect(confirm()).toBeEnabled();
+  await confirm().click();
+  await expect(dialog()).toHaveCount(0);
+  expect(h.reads).toContain(previewPath);
+  expect(h.writes).toHaveLength(1);
+  expect(new URL(h.writes[0]!.url()).pathname).toBe(voidPath);
+  expect(h.writes[0]!.postDataJSON()).toEqual({});
+  expect(h.writes[0]!.headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+test("after go-live the reason field is shown, and stays disabled with the deletion", async () => {
+  h.preview = async () => ({ json: options({ phase: "OPERATING" }) });
+  await mount();
+  await open();
+  await expect(reasonRadio()).toBeDisabled();
+  await expect(confirm()).toBeDisabled();
+  expect(h.writes).toEqual([]);
+});
 
 test.each([
   ["linked workplace despite allowed flag", options({ linked_workplaces: [{ id: "wp-1", name: "서버에서 읽은 본점" }] }), "서버에서 읽은 본점"],
@@ -48,15 +52,11 @@ test.each([
   ["denied without refusal", options({ delete: { allowed: false, refusal: null } }), "삭제 미리보기를 읽지 못했습니다"],
   ["revoked grant", options({ can_manage: false }), "이 계정에는 이 일을 할 권한이 없습니다"],
   ["operating", options({ phase: "OPERATING" }), "삭제할 수 없습니다"],
-])("choosing a reason cannot bypass %s", async (_name, end, message) => {
+])("a blocked preview cannot be confirmed: %s", async (_name, end, message) => {
   h.preview = async () => ({ json: end });
   await mount();
   await open();
   await expect(dialog()).toContainText("개정 이력 7건");
-  const radio = h.page.getByRole("radio", { name: "중복 등록", exact: true });
-  await expect(radio).toBeDisabled();
-  await radio.evaluate((input: HTMLInputElement) => input.click());
-  await expect(radio).not.toBeChecked();
   await expect(dialog()).toContainText(message);
   await expect(confirm()).toBeDisabled();
   await confirm().evaluate((button: HTMLButtonElement) => button.click());
@@ -97,7 +97,6 @@ test("a cached preview stays blocked while loading or failed; retry reads curren
     h.preview = async () => ({ json: options() });
     await dialog().getByRole("button", { name: "삭제 미리보기 다시 읽기" }).click();
     await expect(dialog()).toContainText("개정 이력 7건");
-    await choose();
     await expect(confirm()).toBeEnabled();
     expect(h.writes).toEqual([]);
   } finally {
@@ -112,7 +111,6 @@ test("pending submission blocks dismissal and repeat confirmation until success"
   try {
     await mount();
     await open();
-    await choose();
     await expect(confirm()).toBeEnabled();
     await confirm().click();
     await expect(confirm()).toBeDisabled();
@@ -134,7 +132,6 @@ test("a command refusal keeps the dialog open and shows the server's reason", as
   h.submit = async () => ({ status: 409, json: { error: { code: "record_in_use", message: "record_in_use" } } });
   await mount();
   await open();
-  await choose();
   await expect(confirm()).toBeEnabled();
   await confirm().click();
   await expect(dialog().getByRole("alert")).toContainText("이 기록을 쓰는 곳이 있어 삭제할 수 없습니다");
@@ -142,18 +139,15 @@ test("a command refusal keeps the dialog open and shows the server's reason", as
   expect(h.writes).toHaveLength(1);
 });
 
-test("cancel closes without submitting and reopening requires a new preview and reason", async () => {
+test("cancel closes without submitting and reopening requires a new preview", async () => {
   await mount();
   await open();
-  await choose();
   await expect(confirm()).toBeEnabled();
   await dialog().getByRole("button", { name: "돌아가기", exact: true }).click();
   await expect(dialog()).toHaveCount(0);
   h.preview = async () => ({ json: options({ can_manage: false, revisions: 8 }) });
   await open();
   await expect(dialog()).toContainText("개정 이력 8건");
-  await expect(h.page.getByRole("radio", { name: "중복 등록", exact: true })).not.toBeChecked();
-  await expect(h.page.getByRole("radio", { name: "중복 등록", exact: true })).toBeDisabled();
   await expect(confirm()).toBeDisabled();
   expect(h.writes).toEqual([]);
 });
@@ -178,7 +172,6 @@ test("an allowed preview becomes blocked while an active refresh is fetching", a
   try {
     await mount();
     await open();
-    await choose();
     await expect(confirm()).toBeEnabled();
     h.preview = () => held;
     await h.page.evaluate(() => window.dispatchEvent(new Event("registration-preview-refresh")));
@@ -194,7 +187,6 @@ test("an allowed preview becomes blocked while an active refresh is fetching", a
 test("an offline active refresh blocks an earlier allowed preview until the fresh read lands", async () => {
   await mount();
   await open();
-  await choose();
   await expect(confirm()).toBeEnabled();
   // Query tracks the offline event; navigator.onLine can change before its listener runs.
   await h.page.evaluate(() => {
@@ -222,9 +214,9 @@ test.each([1280, 390])("preview changes keep the dialog and controls in place at
   try {
     await mount();
     await open();
-    await expect(h.page.getByRole("radio", { name: "중복 등록", exact: true })).toBeVisible();
+    await expect(confirm()).toBeVisible();
     await h.page.evaluate(() => document.fonts.ready);
-    const bounds = async () => Promise.all([dialog().boundingBox(), confirm().boundingBox(), dialog().getByText("중복 등록", { exact: true }).boundingBox()]);
+    const bounds = async () => Promise.all([dialog().boundingBox(), confirm().boundingBox()]);
     const loading = await bounds();
     release({ status: 503, json: { error: { code: "unavailable", message: "unavailable" } } });
     const retry = dialog().getByRole("button", { name: "삭제 미리보기 다시 읽기" });
@@ -236,8 +228,6 @@ test.each([1280, 390])("preview changes keep the dialog and controls in place at
     expect(await bounds()).toEqual(loading);
     h.preview = async () => ({ json: options() });
     await h.page.evaluate(() => window.dispatchEvent(new Event("registration-preview-refresh")));
-    await expect(h.page.getByRole("radio", { name: "중복 등록", exact: true })).toBeEnabled();
-    await choose();
     await expect(confirm()).toBeEnabled();
     expect(await bounds()).toEqual(loading);
   } finally { release({ json: options() }); }
@@ -267,7 +257,7 @@ test.each([
   await mount();
   await open();
   await expect(dialog().getByText(message, { exact: false })).toHaveCount(1);
-  await expect(dialog().getByRole("radio", { name: "중복 등록", exact: true })).toBeDisabled();
+  await expect(reasonRadio()).toHaveCount(0);
   await expect(confirm()).toBeDisabled();
   expect(h.writes).toEqual([]);
 });
@@ -292,23 +282,12 @@ test("each certificate menu includes its own registration number", async () => {
 });
 
 
-test("the reason choices and submitted code come from the tenant catalog", async () => {
-  const code = "T_00000000000000000000000000000001";
-  h.catalog = [{ code, system: false, active: true, requires_note: false, label_ko: "회사에서 정한 사유", label_en: null }];
-  await mount();
-  await open();
-  await choose("회사에서 정한 사유");
-  await confirm().click();
-  await expect(dialog()).toHaveCount(0);
-  expect(h.writes[0]!.postDataJSON()).toEqual({ reason_code: code });
-});
 
 
 test("a failed refresh after a command refusal never says no request was sent", async () => {
   h.submit = async () => ({ status: 409, json: { error: { code: "record_in_use", message: "in use" } } });
   await mount();
   await open();
-  await choose();
   h.preview = async () => ({ status: 503, json: { error: { code: "unavailable", message: "unavailable" } } });
   await confirm().click();
   await expect(dialog().getByRole("button", { name: "삭제 미리보기 다시 읽기" })).toBeVisible();
@@ -317,11 +296,9 @@ test("a failed refresh after a command refusal never says no request was sent", 
 });
 
 
-test("an unavailable reason catalog cannot authorize a deletion", async () => {
+test("in setup a deletion does not wait on the reason catalog", async () => {
   await mount();
   await h.page.route("**/api/v1/reason-codes?**", (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "unavailable" } } }));
   await open();
-  await expect(confirm()).toBeDisabled();
-  await confirm().evaluate((button: HTMLButtonElement) => button.click());
-  expect(h.writes).toEqual([]);
+  await expect(confirm()).toBeEnabled();
 });

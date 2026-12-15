@@ -156,7 +156,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
       reissue: (registrationId) => void navigate({ search: (search) => ({ ...search, reissue: registrationId }) }),
       attach: (registrationId) => { if (!readOnly) setSheet(<OriginalSheet entityId={e.id} registrationId={registrationId} onClose={close} />); },
       close: () => { if (!readOnly) setSheet(<CloseSheet e={e} depts={depts} onClose={close} />); },
-      remove: () => { if (!readOnly) setSheet(<VoidEntity e={e} onClose={close} />); },
+      remove: () => { if (!readOnly) setSheet(<VoidEntity e={e} operating={operating} onClose={close} />); },
     };
     const primary = primaryRegistration(e);
     const docs = docsQ.isSuccess ? docsQ.data.items : null;

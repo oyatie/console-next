@@ -72,7 +72,7 @@ export function AccessCheckBreakdown({
   const provenanceText = (row: EffectiveGrantSummary) => {
     const grant = grants.find((g) => g.id === row.grant_id);
     const by = personName(accounts.find((a) => a.id === grant?.granted_by)?.display_name);
-    const reason = reasonCodes.find((c) => c.code === grant?.reason_code)?.label ?? grant?.reason_code ?? "";
+    const reason = reasonCodes.find((c) => c.code === grant?.reason_code)?.label ?? (grant?.reason_code ? codeText(`accessCodes.reason.${grant.reason_code}`, grant.reason_code) : "");
     return t("access.person.source", {
       role: row.role_name_ko,
       by,

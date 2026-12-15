@@ -60,7 +60,7 @@ test("invite with roles renders role grant lines, operating start choices, and r
   expect(html).toContain(t("access.grant.reason"));
 });
 
-test("in setup an invitation's roles apply at once, with no question of when", () => {
+test("in setup an invitation's roles apply at once, with no question of when or why", () => {
   me.phase = "SETUP";
   try {
     const html = renderToStaticMarkup(
@@ -70,6 +70,7 @@ test("in setup an invitation's roles apply at once, with no question of when", (
     expect(html).toContain(t("access.grant.lines"));
     expect(html).not.toContain(t("access.grant.when"));
     expect(html).not.toContain(t("accessGrants.start"));
+    expect(html).not.toContain(t("access.grant.reason"));
   } finally {
     me.phase = "OPERATING";
   }
