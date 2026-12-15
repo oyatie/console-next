@@ -66,14 +66,12 @@ fn company_evidence_contains_placement_and_unknown_aliases_stay_unplaced() {
                 .insert("workplace_conflict".into(), answer.into());
         }
         // Another entity's department of that name is never taken: unplaced, and asked about.
-        let plan = world.plan(std::slice::from_ref(&input), &decisions);
-        let person = plan[0].new_person.as_ref().unwrap();
-        assert_eq!(
-            (person.org_unit_id, person.workplace_id),
-            (None, None),
-            "{answer:?}"
-        );
-        assert_eq!(plan[0].unit_name, input.org_unit);
+        let plan = &world.plan(std::slice::from_ref(&input), &decisions)[0];
+        let at = plan
+            .new_person
+            .as_ref()
+            .map(|p| (p.org_unit_id, p.workplace_id));
+        assert_eq!((at, &plan.unit_name), (Some((None, None)), &input.org_unit));
     }
     input.org_unit = None;
     input.workplace = Some("다른법인".into());
