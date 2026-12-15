@@ -23496,6 +23496,16 @@ export interface components {
                 record: string;
                 since: string;
             }[];
+            /** @description During setup, the legal entities, workplaces and departments the run created that still stand. The rollback removes them with its people; one someone else is placed in stays. */
+            removes?: {
+                legal_entities: components["schemas"]["EmployeeImportRollbackRemoval"][];
+                workplaces: components["schemas"]["EmployeeImportRollbackRemoval"][];
+                departments: components["schemas"]["EmployeeImportRollbackRemoval"][];
+            };
+        };
+        EmployeeImportRollbackRemoval: {
+            id: components["schemas"]["Uuid"];
+            name: string;
         };
         EmployeeImportRollbackRequest: {
             preview_digest: string;
