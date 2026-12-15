@@ -176,9 +176,13 @@ pub(super) async fn query_rows(
     }
     if let Some(ids) = &selected {
         // Restrict native event keys before the per-person lateral; the full task key is checked below.
-        q.push(" AND l.id IN (SELECT split_part(value, ':', 2)::uuid FROM unnest(")
-            .push_bind(ids.clone())
-            .push("::text[]) AS selected(value))");
+        // A bound array is a plain filter the planner pushes into each `sources` branch, so only the
+        // selected events resolve their filing date; a join to the unnested keys resolved them all.
+        let events: Vec<uuid::Uuid> = ids
+            .iter()
+            .filter_map(|id| id.split(':').nth(1)?.parse().ok())
+            .collect();
+        q.push(" AND l.id = ANY(").push_bind(events).push(")");
     }
     for (column, value) in [
         ("ea.workplace_id", query.workplace_id),
@@ -263,8 +267,7 @@ pub(super) async fn query_rows(
         .push(EI_ACTION)
         .push(" AS ei_action,")
         .push(REQUESTED_ON)
-        .push(" AS requested_acquisition_on,")
-        .push(CORRECTED_HIRE);
+        .push(" AS requested_acquisition_on,");
     if lightweight {
         // Acquisition owns its anchor; ended_on only affects birthday assessments.
         q.push("CASE WHEN l.kind='ACQUIRE' THEN NULL::text ELSE ")
@@ -277,6 +280,8 @@ pub(super) async fn query_rows(
         })
         .push(" AS ended_on");
     } else {
+        // Only a task's detail names the corrected hire date; the cohort rank never reads it.
+        q.push(CORRECTED_HIRE);
         q.push(ACQUIRED_ON).push(" AS acquired_on,").push(ENDED_ON).push(" AS ended_on,")
             .push("f.id AS filing_obligation_id,").push(CASE_ID).push(" AS lifecycle_case_id,")
             .push(WORKPLACE_NAME).push(" AS workplace_name,")
