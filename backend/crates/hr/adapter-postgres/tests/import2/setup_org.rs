@@ -178,6 +178,20 @@ async fn the_rollback_removes_what_the_apply_created(pool: PgPool) {
     let i = importer(pool).await;
     let (run, plan) = dry(&i, "two-entities.xlsx", &roster(1)).await;
     i.apply(run, &plan.dry_run_digest).await.unwrap();
+    // The preview names what goes with the people.
+    let preview = (i.f.hr)
+        .preview_import_rollback(i.f.principal.clone(), run)
+        .await
+        .unwrap();
+    let removes = preview
+        .removes
+        .expect("a setup rollback lists what it removes");
+    let names = |list: &[console_hr_adapter_postgres::import::rollback::Named]| {
+        list.iter().map(|n| n.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&removes.legal_entities), [FIRST, SECOND]);
+    assert_eq!(names(&removes.workplaces), [SITE, SITE]);
+    assert_eq!(names(&removes.departments), [TEAM, TEAM]);
     roll_back(&i, run).await;
     assert_eq!(
         (
@@ -190,7 +204,7 @@ async fn the_rollback_removes_what_the_apply_created(pool: PgPool) {
 }
 
 /// Rolls `run` back, as its only operator during setup.
-async fn roll_back(i: &Importer, run: Uuid) {
+pub(crate) async fn roll_back(i: &Importer, run: Uuid) {
     let preview = (i.f.hr)
         .preview_import_rollback(i.f.principal.clone(), run)
         .await

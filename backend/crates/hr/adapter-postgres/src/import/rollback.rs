@@ -69,6 +69,23 @@ pub struct RollbackPreview {
     pub blockers: Vec<Blocker>,
     pub preview_digest: String,
     pub allowed: Vec<&'static str>,
+    /// During setup: what the run created for the organisation and removes with its people.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removes: Option<SetupRemovals>,
+}
+
+/// The legal entities, workplaces and departments a setup run created that still stand.
+#[derive(Debug, Default, Serialize)]
+pub struct SetupRemovals {
+    pub legal_entities: Vec<Named>,
+    pub workplaces: Vec<Named>,
+    pub departments: Vec<Named>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Named {
+    pub id: Uuid,
+    pub name: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -157,8 +174,12 @@ impl HrService {
         let start = std::time::Instant::now();
         let result = with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
-                let loaded = plan::load(tx, &principal, run, None, false).await?;
-                Ok(loaded.preview)
+                let mut preview = plan::load(tx, &principal, run, None, false).await?.preview;
+                if preview.mode == "SETUP" {
+                    let org = *principal.org_id.as_uuid();
+                    preview.removes = super::setup_removals::setup_removals(tx, org, run).await?;
+                }
+                Ok(preview)
             })
         })
         .await;

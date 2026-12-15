@@ -554,6 +554,7 @@
     "EmployeeImportReviewQueue",
     "EmployeeImportRollbackOutcome",
     "EmployeeImportRollbackPreview",
+    "EmployeeImportRollbackRemoval",
     "EmployeeImportRollbackRequest",
     "EmployeeImportRun",
     "EmployeeImportRunPage",
