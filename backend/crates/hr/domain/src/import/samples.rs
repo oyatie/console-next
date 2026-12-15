@@ -8,8 +8,8 @@
 //! [`DIGITS`] digits (mask characters counted) is shown, free text under an
 //! unrecognised header included; one with more is shown only when it is whole a
 //! day on the calendar (`calendar_date`), that day and a time of day (`clock`), a
-//! range of two days, a thousands-grouped amount of at most 12 digits or its
-//! mapped target's own format. Shown text is as typed, cut short.
+//! range of two days, a thousands-grouped amount of at most 12 digits (fraction
+//! included) or its mapped target's own format. Shown text is as typed, cut short.
 
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
@@ -215,18 +215,20 @@ fn clock(time: &str) -> bool {
         Some(time) => (time.trim_end(), 1..=12),
         None => (upper.as_str(), 0..=23),
     };
-    let (time, fraction) = time.split_once('.').unwrap_or((time, "0"));
+    let (time, fraction) = time
+        .split_once('.')
+        .map_or((time, None), |(t, f)| (t, Some(f)));
     let parts: Vec<&[u8]> = time.as_bytes().split(|b| *b == b':').collect();
     let within = |part: &[u8], count: RangeInclusive<usize>, values: RangeInclusive<u32>| {
         count.contains(&part.len()) && number(part).is_some_and(|n| values.contains(&n))
     };
     match parts.as_slice() {
-        [h, m] => fraction == "0" && within(h, 1..=2, hours) && within(m, 2..=2, 0..=59),
+        [h, m] => fraction.is_none() && within(h, 1..=2, hours) && within(m, 2..=2, 0..=59),
         [h, m, s] => {
             within(h, 1..=2, hours)
                 && within(m, 2..=2, 0..=59)
                 && within(s, 2..=2, 0..=59)
-                && digits(fraction, 1..=3)
+                && fraction.is_none_or(|f| digits(f, 1..=3))
         }
         _ => false,
     }
@@ -245,9 +247,9 @@ fn grouped_amount(text: &str) -> bool {
     let (whole, fraction) = text.split_once('.').unwrap_or((text, "0"));
     let mut groups = whole.split(',');
     let first = groups.next().unwrap_or_default();
-    // Thirteen digits and more could be a registration number grouped in threes.
+    // Thirteen digits and more, fraction counted, could be a registration number.
     whole.contains(',')
-        && whole.bytes().filter(u8::is_ascii_digit).count() <= 12
+        && text.bytes().filter(u8::is_ascii_digit).count() <= 12
         && digits(first, 1..=3)
         && !first.starts_with('0')
         && groups.all(|group| digits(group, 3..=3))
