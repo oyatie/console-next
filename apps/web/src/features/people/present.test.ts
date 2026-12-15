@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import type { ChangeRequest, LifecycleEvent } from "./api";
-import { employeeWarningText, describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, placeText, reasonText, subjectText, valueText, workingDayText } from "./present";
+import { employeeWarningText, describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, placeText, reasonText, receiptKey, subjectText, valueText, workingDayText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -139,4 +139,29 @@ test("a contract row says its working day, or that it records none and the daily
   expect(workingDayText({ ...week, daily_minutes: null, scheduled_days_per_week: null, weekly_paid_minutes: null })).toBe(t("facts.contracts.dayNotRecorded"));
   // A contract with no working week (a service contract, a mandate) has no working day to state.
   expect(workingDayText({ weekly_minutes: null, daily_minutes: null, scheduled_days_per_week: null, weekly_paid_minutes: null })).toBeNull();
+});
+
+// A transfer that moves the person to another workplace (to_workplace_id) is a relocation: done, waiting or applied.
+test.each([{}, { state: "SCHEDULED" }, { applied_at: "2026-10-15T00:00:05Z" }] as const)("a workplace move reads as a relocation, never a unit transfer (%o)", (x) => {
+  const relocation = describeEvent(event({ ...x, to_workplace_id: "wp-2" }), "Synthetic employee").title;
+  const transfer = describeEvent(event(x), "Synthetic employee").title;
+  expect(relocation).toContain(t("lifecycle.menu.relocate"));
+  expect(transfer).not.toContain(t("lifecycle.menu.relocate"));
+  expect(relocation).not.toBe(transfer);
+});
+
+test("the receipt of a workplace move names a relocation", () => {
+  expect(receiptKey("TRANSFER", { event_type: "TRANSFER", to_workplace_id: "wp-2" })).toBe("lifecycle.receipt.RELOCATE");
+  expect(receiptKey("TRANSFER", { event_type: "TRANSFER" })).toBe("lifecycle.receipt.TRANSFER");
+  expect(receiptKey("PROMOTE", { event_type: "PROMOTE" })).toBe("lifecycle.receipt.PROMOTE");
+  expect(t("lifecycle.receipt.RELOCATE", { name: "A", unit: "B" })).toContain(t("lifecycle.menu.relocate"));
+});
+
+test("a setup rescission and a setup cancellation read the setup label, never the raw code", () => {
+  const rescind = describeEvent(event({ event_type: "RESCIND", reason_code: "SETUP_ENTRY", comment: "SETUP_ENTRY", voids_event_id: undefined }), "Synthetic employee");
+  expect(rescind.detail).toContain(t("requests.reason.SETUP_ENTRY"));
+  expect(rescind.detail).not.toContain("SETUP_ENTRY");
+  const cancelled = describeEvent(event({ state: "CANCELLED", cancel_reason: "SETUP_ENTRY", cancelled_by_name: "Synthetic admin", cancelled_at: "2026-10-02T01:00:00Z" }), "Synthetic employee");
+  expect(cancelled.detail).toContain(t("requests.reason.SETUP_ENTRY"));
+  expect(cancelled.detail).not.toContain("SETUP_ENTRY");
 });

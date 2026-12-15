@@ -143,7 +143,8 @@ function buildCardMeta({
           {d.employment?.employment_type ? <Chip>{label(EMPLOYMENT_TYPE, d.employment.employment_type)}</Chip> : null}
           {next ? <Chip tone="info">{t("people.nextEvent.chip")}</Chip> : null}
           {c.manage ? <BindingReviewChip subjectId={e.id} required={e.identity_review_required} onOpen={() => open("identity")} /> : e.identity_review_required ? <Chip tone="warn">{t("people.identityReview")}</Chip> : null}
-          {certsCount != null ? <Chip tone="outline">{t("people.panel.certsCount", { count: certsCount })}</Chip> : null}
+          {/* null: the read is out; its chip's place is held so the name row never widens (and wraps the actions) late. */}
+          {certsCount !== undefined ? <Chip tone="outline" className={certsCount === null ? s.held : undefined}>{t("people.panel.certsCount", { count: certsCount ?? 0 })}</Chip> : null}
         </>
       ),
       actions: c.editable ? (

@@ -88,7 +88,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.reason.org_change_rejected": "조직 변경이 반려되었습니다",
   "home.inbox.reason.org_change_settle": "조직 변경 후 정리가 필요합니다",
   "home.inbox.reason.hr_exit_confirm": "퇴직 확인을 기다립니다",
-  "home.inbox.reason.hr_exit_confirm_hq": "퇴직 본사 확인을 기다립니다",
+  "home.inbox.reason.hr_exit_confirm_hq": "본사 퇴직 확인 차례입니다",
   "home.inbox.reason.hr_exit_settle": "퇴직 정산 준비가 필요합니다",
   "home.inbox.reason.hr_request": "변경 요청이 검토를 기다립니다",
   "home.inbox.reason.contract_renewal": "계약 만료가 다가옵니다",

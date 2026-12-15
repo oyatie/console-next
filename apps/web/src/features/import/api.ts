@@ -16,6 +16,8 @@ const idem = (key: string) => ({ header: { "Idempotency-Key": key } });
 
 /** The reason domain a left-out row picks from (BW-07) and its Other code, which needs a note. */
 export const EXCLUDE_REASONS = "import_exclude";
+/** The reason a row left out during setup records: in setup no reason is asked. */
+export const SETUP_ENTRY = "SETUP_ENTRY";
 export const OTHER = "OTHER";
 export const NOTE_MAX = 1000;
 /** The server refuses a larger upload (registry import.upload.max_mib, 16 by default); the drop zone answers first. */

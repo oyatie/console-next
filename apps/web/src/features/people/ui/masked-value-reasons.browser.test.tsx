@@ -32,7 +32,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-// Opened before its reason codes answer, the reveal drew 보기 and 취소 under an empty list; the chips then pushed them down.
+// Opened before its reason codes answer, the reveal drew its two buttons under an empty list; the chips then pushed them down.
 test("the reasons and the actions draw together, so codes answering after the open move no button", async () => {
   const held = Promise.withResolvers<void>();
   await page.route("**/api/v1/reason-codes?**", async (route) => {
