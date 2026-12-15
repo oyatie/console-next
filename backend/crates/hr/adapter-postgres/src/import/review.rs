@@ -25,8 +25,9 @@ use crate::lifecycle::title_reason::coded;
 
 type Tx<'a, 'b> = &'a mut sqlx::Transaction<'b, Postgres>;
 
-/// A workplace's opening day, unless it is a draft whose opening day nobody confirmed.
-const OPENS_UNLESS_DRAFT: &str = "SELECT entity_workplace_opens_on(w.id) FROM workplaces w WHERE w.id = $1 AND NOT w.needs_confirmation";
+/// A workplace's opening day, unless during setup (`$2`) it is a draft whose opening day nobody
+/// confirmed.
+const OPENS_UNLESS_DRAFT: &str = "SELECT entity_workplace_opens_on(w.id) FROM workplaces w WHERE w.id = $1 AND NOT ($2 AND w.needs_confirmation)";
 
 /// The status, leave-type and employee number answers name known codes and
 /// rows.
@@ -186,12 +187,13 @@ pub async fn review_of(
         if setting_up && noted.contains(&workplace) {
             continue;
         }
-        // A workplace whose opening date nobody has confirmed yet (a draft) has none to note.
+        // During setup a draft's opening date is a placeholder nobody has confirmed: none to note.
         let opened = match opens.get(&workplace) {
             Some(opened) => *opened,
             None => {
                 let opened: Option<time::Date> = sqlx::query_scalar(OPENS_UNLESS_DRAFT)
                     .bind(workplace)
+                    .bind(setting_up)
                     .fetch_optional(tx.as_mut())
                     .await?
                     .flatten();
