@@ -328,3 +328,6 @@ mod answers;
 
 #[path = "plan_scope_tests.rs"]
 mod scope;
+
+#[path = "plan_answer_scope_tests.rs"]
+mod answer_scope;
