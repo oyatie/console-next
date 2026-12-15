@@ -8,6 +8,7 @@ import { planRegistration } from "../domain/plan";
 import { entityInput, unheld, unitRegistration, workplaceInput, workplaceName } from "../domain/view";
 import type { RegMode } from "../domain/workplace";
 import { useEntityDraft } from "./use-entity-draft";
+import { entityName } from "../../../reference/entity/domain/names";
 import type { VatUnit } from "./use-workplace-create";
 
 /** Resolve an unanswered workplace with a registration or a not-required answer. */
@@ -19,11 +20,12 @@ type Fields = { regMode: RegMode | null; registrationId: string | null; subSeria
  * read from an upload), recorded, then linked from a date (its opening date by default) with its own step key, so a retry after a
  * failed link does not record the certificate twice.
  */
-export function useWorkplaceAttach(e: LegalEntity, wp: Workplace, onDone: () => void) {
+export function useWorkplaceAttach(e: LegalEntity, wp: Workplace, onDone: () => void, start: RegMode | null = null) {
   const free = unheld(e);
   const unit = unitRegistration(e);
-  const reg = useEntityDraft({ scope: "registration", bizKind: e.biz_kind ?? null });
-  const [w, setW] = useState<Fields>({ regMode: null, registrationId: null, subSerial: "", notRegisteredReason: null, isAbstract: false });
+  // The name it is known by is the certificate's printed name to start from; the operator corrects it if it differs.
+  const reg = useEntityDraft({ scope: "registration", bizKind: e.biz_kind ?? null, name: entityName(e) });
+  const [w, setW] = useState<Fields>({ regMode: start, registrationId: null, subSerial: "", notRegisteredReason: null, isAbstract: false });
   const [vat, setVat] = useState<VatUnit | null>(null);
   const [from, setFrom] = useState("");
   const [addedReg, setAddedReg] = useState<string | null>(null);
