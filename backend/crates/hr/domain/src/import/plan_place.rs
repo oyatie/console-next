@@ -6,8 +6,7 @@
 use uuid::Uuid;
 
 use super::names::answer_key;
-use super::normalize::employment_type_code;
-use super::plan::{Decisions, Deferred, ImportRow, PlanFacts};
+use super::plan::{Decisions, ImportRow, PlanFacts};
 
 /// The department a current person is bound to, and the file's department text when it
 /// binds none (the operator's "unplaced", an unknown or an ambiguous name). `at`: the
@@ -177,6 +176,17 @@ pub(super) fn current_place(
         let (unit, unresolved) = unit_in_place(row, scoped, decisions);
         placed(row, unit, unresolved, company, scoped, decisions)?
     };
+    let mut place = place;
+    // A department cell naming a workplace (no department of that name): placed there, unasked.
+    if place.unit.is_none()
+        && !place.left
+        && place.named.is_none()
+        && let Some(at) = named_workplace(row, facts, decisions)
+        && place.workplace.is_none_or(|w| w == at)
+    {
+        place.unresolved = None;
+        place.workplace = Some(at);
+    }
     if company.is_some()
         && place
             .workplace
@@ -185,6 +195,28 @@ pub(super) fn current_place(
         return Err(());
     }
     Ok(place)
+}
+
+/// The workplace a department cell names when the row's legal entity has no department of
+/// that name: one of that entity's workplaces (any, for a row naming no entity) whose name
+/// it is, unless the operator answered the cell.
+pub(super) fn named_workplace(
+    row: &ImportRow,
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> Option<Uuid> {
+    let name = row.org_unit.as_ref()?;
+    if decisions
+        .unit_map
+        .contains_key(&answer_key(row, name, true))
+        || !namesakes(row, name, (None, false), facts, decisions).is_empty()
+    {
+        return None;
+    }
+    match entity_workplaces(row, facts, decisions, false) {
+        Some(own) => super::names::bound_name(name, &own),
+        None => super::names::bound_name(name, facts.workplaces),
+    }
 }
 
 /// A row naming an employer that is not confirmed: nothing in it is placed until it is.
@@ -293,6 +325,9 @@ pub(super) fn unplaced_reason(
     if unit.is_some() {
         return workplace.is_none().then_some("workplace_unknown");
     }
+    if workplace.is_some() && workplace == named_workplace(row, facts, decisions) {
+        return None;
+    }
     let Some(name) = &row.org_unit else {
         return workplace.is_none().then_some("no_place");
     };
@@ -303,32 +338,4 @@ pub(super) fn unplaced_reason(
         _ if namesakes(row, name, at, facts, decisions).len() > 1 => "unit_ambiguous",
         _ => "unit_unknown",
     })
-}
-
-/// The employment type code of the row: the operator's answer, else the code
-/// or a label with one meaning (W02, reported as `auto_mapped`). A label
-/// nobody mapped stays empty and comes back deferred (`value_map`), which the
-/// review queue makes a blocking question.
-pub(super) fn employment_type(
-    text: Option<&String>,
-    decisions: &Decisions,
-) -> (Option<String>, Option<Deferred>) {
-    let Some(value) = text else {
-        return (None, None);
-    };
-    if let Some(answer) = decisions.employment_type_map.get(value) {
-        return (answer.clone(), None);
-    }
-    match employment_type_code(value) {
-        Some(code) => (Some(code.to_owned()), None),
-        None => (
-            None,
-            Some(Deferred {
-                field: "employment_type",
-                from: None,
-                to: Some(value.clone()),
-                route: "value_map",
-            }),
-        ),
-    }
 }
