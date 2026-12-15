@@ -15,7 +15,7 @@ pub(crate) async fn records(
     let sql = concat!(
         current!(),
         ", reviewed AS (SELECT *, employed AND (org_unit_id IS NULL OR org_unit_id NOT IN (SELECT department_unit_ids())) AND id NOT IN (SELECT supervised_without_department_employee_ids()) AS no_department FROM people) \
-        SELECT id::text, (SELECT p.name FROM person_employees_current p WHERE p.org_id=reviewed.org_id AND p.id=reviewed.id) AS name, legal_entity_id::text AS entity, no_department, \
+        SELECT id::text, (SELECT p.name FROM person_employees_current p WHERE p.org_id=reviewed.org_id AND p.id=reviewed.id) AS name, legal_entity_id::text AS entity, employed, no_department, \
         unplaced, \
         (org_unit_id IS NULL AND source_metadata ? 'unresolved_org_unit') AS department_missing \
         FROM reviewed WHERE no_department OR legal_entity_id IS NULL OR unplaced \
@@ -25,7 +25,8 @@ pub(crate) async fn records(
     let mut out = Records::new();
     for r in rows {
         let entity: Option<String> = r.try_get("entity")?;
-        let unknown = entity.is_none();
+        // The people the headline counts: someone starting later is not on payroll yet.
+        let unknown = entity.is_none() && r.try_get::<bool, _>("employed")?;
         let record = Record {
             kind: "employee".into(),
             id: r.try_get("id")?,
@@ -75,14 +76,17 @@ pub(crate) async fn breakdown(
         SELECT 'legal_entity' AS kind, e.id, e.id AS entity, e.sort_order AS e_order, e.created_at AS e_created, \
           NULL::int AS w_order, NULL::timestamptz AS w_created, \
           COALESCE((SELECT name FROM legal_entity_revisions r WHERE r.legal_entity_id = e.id ORDER BY version DESC LIMIT 1), '') AS name, \
-          (SELECT count(*) FROM people WHERE legal_entity_id = e.id) AS people, \
+          (SELECT count(*) FROM people WHERE employed AND legal_entity_id = e.id) AS people, \
           (SELECT count(*) FROM units WHERE legal_entity_id = e.id) AS units \
           FROM legal_entities e WHERE voided_at IS NULL AND closed_on IS NULL \
         UNION ALL SELECT 'workplace', w.id, w.legal_entity_id, le.sort_order, le.created_at, w.sort_order, w.created_at, \
           COALESCE((SELECT name FROM workplace_revisions r WHERE r.workplace_id = w.id ORDER BY version DESC LIMIT 1), ''), \
-          (SELECT count(*) FROM people WHERE workplace_id = w.id), (SELECT count(*) FROM units WHERE workplace_id = w.id) \
+          (SELECT count(*) FROM people WHERE employed AND workplace_id = w.id), (SELECT count(*) FROM units WHERE workplace_id = w.id) \
           FROM workplaces w LEFT JOIN legal_entities le ON le.id = w.legal_entity_id \
-          WHERE w.voided_at IS NULL AND w.closed_on IS NULL) \
+          WHERE w.voided_at IS NULL AND w.closed_on IS NULL \
+        UNION ALL SELECT 'legal_entity_unknown', '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid, \
+          NULL::int, 'infinity'::timestamptz, NULL::int, NULL::timestamptz, '', count(*), 0::bigint \
+          FROM people WHERE employed AND legal_entity_id IS NULL HAVING count(*) > 0) \
         SELECT kind, id::text, entity::text, name, people, units FROM nodes \
         ORDER BY e_order NULLS LAST, e_created, entity, kind, w_order NULLS LAST, w_created, id"
     );
@@ -111,7 +115,7 @@ pub(crate) async fn counts(
         "SELECT count(*) FILTER (WHERE unplaced), \
          count(*) FILTER (WHERE org_unit_id IS NULL AND source_metadata ? 'unresolved_org_unit'), \
          count(*) FILTER (WHERE employed AND (org_unit_id IS NULL OR org_unit_id NOT IN (SELECT department_unit_ids())) AND id NOT IN (SELECT supervised_without_department_employee_ids())), \
-         count(*) FILTER (WHERE legal_entity_id IS NULL) FROM people"))
+         count(*) FILTER (WHERE employed AND legal_entity_id IS NULL) FROM people"))
         .fetch_one(tx.as_mut()).await?;
     Ok([row.0, row.1, row.2, row.3])
 }

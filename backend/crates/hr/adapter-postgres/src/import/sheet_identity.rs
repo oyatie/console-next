@@ -46,13 +46,7 @@ pub(super) fn extract_row_identity(
     };
 
     if name_present && let Some((column, cell)) = rrn_col_cell {
-        let parsed = Rrn::parse(&cell.text());
-        rrn_sex = parsed
-            .as_ref()
-            .ok()
-            .and_then(|rrn| sex_of_rrn(rrn.digits()))
-            .map(str::to_owned);
-        match parsed {
+        match Rrn::parse(&cell.text()) {
             Err(_) => out
                 .notes
                 .push(note("rrn_invalid", Some(cell_ref(column, row_index)))),
@@ -61,7 +55,9 @@ pub(super) fn extract_row_identity(
                     .push(note("rrn_mod11_invalid", Some(cell_ref(column, row_index))));
                 rrn_validation_error = Some("rrn_mod11_invalid".to_owned());
             }
+            // Only a number that passes states a sex.
             Ok(rrn) => {
+                rrn_sex = sex_of_rrn(rrn.digits()).map(str::to_owned);
                 inferred_id_type =
                     infer_id_type_from_seventh(rrn.seventh_digit()).map(|t| t.as_str().to_owned());
                 let staged_id_type = match explicit_id_type {

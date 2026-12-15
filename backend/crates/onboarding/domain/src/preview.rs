@@ -129,15 +129,16 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
     if f.org_units == 0 {
         blockers.push(item("no_department", 0, "add_department"));
     }
-    if f.phase_is_setup && f.people_without_department > 0 {
-        blockers.push(item(
-            "people_without_department",
-            f.people_without_department,
-            "assign_department",
-        ));
-    }
     if !f.org_change_route_resolvable() {
         blockers.push(item("no_org_change_approver", 0, "invite_executive"));
+    }
+    // Payroll leaves out a person with no legal entity, so go-live waits for one (owner).
+    if f.entity_unknown_people > 0 {
+        blockers.push(item(
+            "entity_unknown_people",
+            f.entity_unknown_people,
+            "place_people",
+        ));
     }
 
     let mut warnings = Vec::new();
@@ -207,19 +208,19 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
         "review_org_changes",
     );
     warn(f.employees == 0, "no_employees_yet", 0, "register_employee");
+    // A department is a backfill (owner): go-live lists the people and never waits on them.
+    warn(
+        f.phase_is_setup && f.people_without_department > 0,
+        "people_without_department",
+        f.people_without_department,
+        "assign_department",
+    );
     warn(
         f.unplaced_people > 0 && (!f.phase_is_setup || f.people_without_department == 0),
         "unplaced_people",
         f.unplaced_people,
         "place_people",
     );
-    warn(
-        f.entity_unknown_people > 0,
-        "entity_unknown_people",
-        f.entity_unknown_people,
-        "place_people",
-    );
-
     warn(
         f.unresolved_departments > 0 && (!f.phase_is_setup || f.people_without_department == 0),
         "unresolved_departments",
@@ -278,10 +279,6 @@ pub fn backstop(
         (f.primary_workplaces_ready(), "primary_workplaces_ready"),
         (f.org_units > 0, "org_units"),
         (
-            f.people_without_department == 0,
-            "people_without_department",
-        ),
-        (
             f.org_change_route_resolvable(),
             "org_change_route_resolvable",
         ),
@@ -295,6 +292,7 @@ pub fn backstop(
         ),
         (f.terms_accepted, "terms_accepted"),
         (f.access_admin_holders > 0, "access_admin_holders"),
+        (f.entity_unknown_people == 0, "entity_unknown_people"),
         (digest_matches, "preview_digest_matches"),
     ];
     checks
@@ -307,6 +305,10 @@ pub fn backstop(
 #[cfg(test)]
 #[path = "preview_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "preview_entity_tests.rs"]
+mod entity_tests;
 
 #[cfg(test)]
 #[path = "registration_tests.rs"]

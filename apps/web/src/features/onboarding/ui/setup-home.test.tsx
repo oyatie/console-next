@@ -277,7 +277,7 @@ test("fresh Home has no alert or danger tone and keeps go-live visible", () => {
 
 
 test("a blocker counting many employees offers its one bulk fix", () => {
-  preview.items = [{ code: "people_without_department", remedy: "assign_department", records: Array.from({ length: 2000 }, (_, i) => ({ kind: "employee", id: `employee-${i}`, legal_entity_id: "entity", name: `직원 ${i}` })) }];
+  preview.items = [{ code: "entity_unknown_people", remedy: "assign_department", records: Array.from({ length: 2000 }, (_, i) => ({ kind: "employee", id: `employee-${i}`, legal_entity_id: "entity", name: `직원 ${i}` })) }];
   const html = render(checklist([step("golive", true, "tenant_ops", { state: "blocked", count: 1 })]));
   expect(html.match(/href="\/people\?review=department"/g)).toHaveLength(1);
 });

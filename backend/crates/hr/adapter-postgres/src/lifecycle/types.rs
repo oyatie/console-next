@@ -94,6 +94,13 @@ pub struct EmployeeLifecycleEventResponse {
     #[serde(flatten)]
     pub classification: ClassificationColumns,
     pub effective_date: String,
+    /// The opening event's date as entered, when the hire date was corrected since;
+    /// `effective_date` then carries the corrected one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrected_from: Option<String>,
+    /// The acquisition was already reported with the entered date: correcting it is a separate report.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub acquisition_refile: bool,
     pub comment: String,
     /// Catalog code for a system-authored line; absent on legacy and user-written notes.
     #[serde(skip_serializing_if = "Option::is_none")]

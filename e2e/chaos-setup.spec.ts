@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { apiAs, faultNext, NETWORK_ERROR, online, sent, soloTenant, statusError } from "./chaos";
-import { go, kstDate, option } from "./flows";
+import { go, option } from "./flows";
 import { reviseFact } from "./helpers/entity";
 import { box } from "./structure-flows";
 import { fillEntity, pickKind, registerEntity, registerWorkplace, setupRail, workplaceSheet } from "./setup-flows";
@@ -131,8 +131,9 @@ test("edits on a bad connection: a failed 법인 or 사업장 change keeps the d
   await panel.getByRole("button", { name: "전화 수정" }).click();
   const wEdit = admin.getByRole("dialog", { name: "전화 수정" });
   await wEdit.getByLabel("전화").fill("031-555-0102");
-  await wEdit.getByLabel("적용일").fill(kstDate());
-  await option(admin, "변경 사유", "연락처 변경").click();
+  // In setup the fact is fixed as entered: no date or reason is asked.
+  await expect(wEdit.getByLabel("적용일")).toHaveCount(0);
+  await expect(wEdit.getByRole("radiogroup", { name: /변경 사유/ })).toHaveCount(0);
   const wSends = sent(admin, /\/api\/v1\/workplaces\/[^/]+$/, "PUT");
   await faultNext(admin, /\/api\/v1\/workplaces\/[^/]+$/, "offline", "PUT");
   await wEdit.getByRole("button", { name: "변경 저장" }).click();

@@ -106,7 +106,12 @@ where
         .validate_reason(&cmd.reason_code, cmd.reason_note.as_deref())
         .await?;
     let facts = store.facts().await?;
-    let effective_from = cmd.effective_from.unwrap_or(facts.now);
+    // Setup applies now: a date after go-live would land with no step-up or wait.
+    let effective_from = if facts.setup {
+        facts.now
+    } else {
+        cmd.effective_from.unwrap_or(facts.now)
+    };
     let (chain, rows) = store.rows(key, cmd.scope_entity_id).await?;
     // Check authority before version or loosening refusals reveal the current value.
     authorize_change(&ChangeFacts {
@@ -116,6 +121,7 @@ where
         step_up: dry_run,
         step_up_assertion_id: cmd.step_up_assertion_id,
         scope_entity_id: cmd.scope_entity_id,
+        setup: facts.setup,
     })?;
     let current = match resolve_chain(key, &rows, &chain, facts.now) {
         Ok(resolved) => Some(resolved),
@@ -156,7 +162,7 @@ where
         facts.onboarding,
         target_layer,
     )?;
-    let needs_step_up = accepted.direction == Direction::Loosen;
+    let needs_step_up = accepted.direction == Direction::Loosen && !facts.setup;
     let delayed = needs_step_up && !facts.onboarding;
     let step_up = dry_run
         || store
@@ -175,6 +181,7 @@ where
         step_up,
         step_up_assertion_id: cmd.step_up_assertion_id,
         scope_entity_id: cmd.scope_entity_id,
+        setup: facts.setup,
     })?;
     let source = current_version.and_then(|version| match version {
         SettingVersionId::Override(id) => rows

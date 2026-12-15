@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { PencilLine } from "lucide-react";
-import { t } from "@console/i18n";
+import { t, type MessageId } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { todayKst } from "../../../lib/pure/today";
@@ -28,6 +28,9 @@ const REGISTER_NO: Partial<Record<FixField, number>> = { name: 1, sex: 2, birth_
  * and the shift; why (no default); what follows from it; then who confirms. A high-risk field goes to a second person
  * when one holds the grant (the value stays until then); a sole holder applies it after a passkey with a review flag.
  */
+/** Refusals this sheet words itself. */
+const HIRE_REFUSAL: Partial<Record<string, MessageId>> = { pre_hire_hire_date_needs_start: "empFix.hire.preHireStart", hire_date_after_contract_end: "empFix.hire.afterContractEnd", job_title_unknown: "empFix.catalog.unavailable" };
+
 export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field: FixField; onClose: () => void; onDone: (out: Correction) => void; lead?: ReactNode }) {
   const [v, setV] = useState<Draft>(null);
   const [why, setWhy] = useState<string | null>(null);
@@ -64,7 +67,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       onClose={onClose}
       pending={run.isPending}
       loading={catalogPending}
-      notice={stale ? <div id="fix-conflict"><SheetConflict field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={setKeep} /></div> : run.isError && <CommandError error={run.error} own={(code) => code === "job_title_unknown" ? t("empFix.catalog.unavailable") : undefined} />}
+      notice={stale ? <div id="fix-conflict"><SheetConflict field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={setKeep} /></div> : run.isError && <CommandError error={run.error} own={(code) => { const id = HIRE_REFUSAL[code]; return id && t(id); }} />}
       consequence={
         <>
           <span><b>{change ? t("empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t("empFix.cons.pick")}</b></span>

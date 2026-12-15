@@ -9,6 +9,7 @@ pub mod apply;
 pub(crate) mod catalog;
 mod fields;
 mod head;
+mod hire_follow;
 mod id_type;
 pub mod identity;
 pub mod merge;
@@ -35,6 +36,22 @@ pub(crate) use head::{LockedEmployee, lock_employee, read_employee};
 pub(crate) use write::{
     FieldValue, LedgerMeta, apply_fields_in_tx, check_against_record, ledger_value,
 };
+
+/// Whether the tenant is in SETUP, where an admin's correction applies as entered: every
+/// field now, with no second person, step-up or review flag (owner: nothing governs before
+/// go-live). Read `FOR SHARE` so a concurrent go-live waits for this write.
+pub(crate) async fn in_setup(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: Uuid,
+) -> Result<bool, HrError> {
+    let phase: Option<String> =
+        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
+            .bind(org)
+            .fetch_optional(tx.as_mut())
+            .await?;
+    Ok(console_kernel_core::TenantPhase::from_db(phase.as_deref())
+        == console_kernel_core::TenantPhase::Setup)
+}
 
 impl crate::HrService {
     /// The pool, for the REST caller that computes the [`SecondPersonContext`]

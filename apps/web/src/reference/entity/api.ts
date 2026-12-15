@@ -28,6 +28,9 @@ export const changesQuery = get("/api/v1/org-changes", { params: { query: { limi
 /** Binds an employee to a legal entity and workplace from a date; a change of entity is refused (that is a group transfer). */
 export const bindAssignment = (key: string, body: AllPaths["/api/v1/employment-assignments"]["post"]["requestBody"]["content"]["application/json"]) =>
   unwrap(api.POST("/api/v1/employment-assignments", { params: { header: { "Idempotency-Key": key } }, body }));
+/** Places everyone with no legal entity at one (its primary workplace unless named), each from their own hire date. */
+export const assignEntity = (key: string, body: AllPaths["/api/v1/employment-assignments/assign-entity"]["post"]["requestBody"]["content"]["application/json"]) =>
+  unwrap(api.POST("/api/v1/employment-assignments/assign-entity", { params: { header: { "Idempotency-Key": key } }, body }));
 /** Road-name address search through the server (juso.go.kr; the key stays on the server). */
 export const addressSearchRef = (q: string) => get("/api/v1/ref/address-search", { params: { query: { q } } });
 

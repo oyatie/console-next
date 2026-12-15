@@ -33,6 +33,8 @@ export const koPerson: Record<keyof typeof enPerson, string> = {
   "person.history.today": "오늘 · {date}",
   "person.history.showCancelled": "취소된 기록 포함 ({count, number}건)",
   "person.history.recorded": "기록 {actor} · {at}",
+  "person.history.correctedFrom": "정정 전 {date}",
+  "person.history.acquisitionRefile": "취득일 정정 신고는 따로",
   "person.history.dueToday": "오늘 반영 대기",
   "person.history.edit": "{action} 예약 변경",
   "person.history.exitCancel": "퇴직 건에서 취소",

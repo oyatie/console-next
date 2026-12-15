@@ -163,3 +163,39 @@ async fn regression_end_options_name_the_open_exit_cases(owner: PgPool) {
         .unwrap();
     assert!(plant.open_exit_cases.is_empty());
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_workplace_is_deleted_without_a_reason_and_after_go_live_one_is_asked(
+    owner: PgPool,
+) {
+    const SETUP_ORG: Uuid = Uuid::from_u128(0xA100_0000_0000_0000_0000_0000_0C0D_0102);
+    let (store, actor) = tenant(&owner, SETUP_ORG, "A").await;
+    let (_, [(_, _), (plant, _)]) = two_workplaces(&store, &actor).await;
+    let none = || VoidRecord { reason_code: None };
+    // Setup (owner): a delete asks nothing; the record keeps a setup-delete marker as its reason.
+    store
+        .void_workplace(&cmd(&actor), plant, none(), port())
+        .await
+        .unwrap();
+    assert!(voided(&owner, plant).await);
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT void_reason_code FROM workplaces WHERE id = $1")
+            .bind(plant)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    assert_eq!(stored.as_deref(), Some("SETUP_DELETE"));
+
+    const LIVE_ORG: Uuid = Uuid::from_u128(0xA200_0000_0000_0000_0000_0000_0C0D_0103);
+    let (store, actor) = tenant(&owner, LIVE_ORG, "B").await;
+    let (_, [(_, _), (later, _)]) = two_workplaces(&store, &actor).await;
+    set_operating(&owner, LIVE_ORG).await;
+    let (_, fields, _) = code(
+        store
+            .void_workplace(&cmd(&actor), later, none(), port())
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(fields, [("reason_code".to_owned(), "required")]);
+    assert!(!voided(&owner, later).await);
+}

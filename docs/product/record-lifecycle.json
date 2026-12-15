@@ -3018,6 +3018,7 @@
      "st": "ok",
      "be": [
       "POST /api/v1/employment-assignments",
+      "POST /api/v1/employment-assignments/assign-entity",
       "POST /api/v1/employment-assignments/map-company"
      ]
     },

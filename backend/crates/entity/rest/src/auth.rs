@@ -10,12 +10,13 @@ use axum::http::HeaderMap;
 use console_entity_application::{Actor, EntityScope, Target};
 use console_entity_domain::Refusal;
 use console_kernel_core::{ErrorKind, KernelError, TraceContext};
+use console_platform_authz::access::NodeKind;
 use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
-use console_platform_authz::cedar_pbac::facts::scope::scope_facts;
+use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
 use console_platform_authz::cedar_pbac::facts::{Facts, evaluate_with_facts};
 use console_platform_authz::{
-    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal,
-    authorize_capability,
+    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal, Role,
+    authorize_capability, authorize_org_wide,
 };
 use uuid::Uuid;
 
@@ -59,7 +60,7 @@ pub(crate) fn may_manage(principal: &Principal, scope: &EntityScope, resource: &
         AuthorizationResource::org_wide(principal.org_id, "legal_entity"),
     )
     .with_subject_freshness(freshness);
-    let facts = scope_facts(Facts::new(), scope.granted(), resource);
+    let facts = legal_entity_manage::decision_facts(principal, scope.granted(), resource);
     matches!(
         evaluate_with_facts(&request, &bundle, &facts),
         CedarEvaluation::Allow { .. }
@@ -165,6 +166,33 @@ fn with_key(mut actor: Actor, headers: &HeaderMap) -> Result<Actor> {
 pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need) -> Result<Actor> {
     let (actor, _) = actor(s, headers, need, Target::Tenant).await?;
     with_key(actor, headers)
+}
+
+/// A write over every person in the tenant: `employee_directory_manage` over all branches through
+/// a grant naming the whole tenant (tenant ops and the legacy holders hold it so).
+pub(crate) async fn tenant_people_writer(
+    s: &EntityRestState,
+    headers: &HeaderMap,
+) -> Result<Actor> {
+    let principal = principal(s, headers).await?;
+    let feature = Feature::EmployeeDirectoryManage;
+    authorize_org_wide(&principal, Action::new(feature))?;
+    let tenant_wide = principal.is_tenant_ops
+        || principal
+            .roles
+            .iter()
+            .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
+        || principal
+            .scopes_for(feature)
+            .any(|g| g.kind == NodeKind::Tenant);
+    if !tenant_wide {
+        return Err(KernelError::forbidden(
+            "this works on the whole tenant; a grant over all of it is needed",
+        )
+        .with_code("scope_tenant_wide_only")
+        .into());
+    }
+    with_key(actor_of(&principal), headers)
 }
 
 /// A legal entity, business registration or workplace writer:

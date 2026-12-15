@@ -3,7 +3,7 @@
     "apps/web/src/auth/LoginRecovery.tsx#RecoveryLoginBody": 11,
     "apps/web/src/auth/SetupPasskeyRecovery.tsx#SetupPasskeyRecovery": 19,
     "apps/web/src/features/account/ui/ops-security-card.tsx#OpsSecurityCard": 32,
-    "apps/web/src/features/access/ui/account-invite-roles.tsx#InviteWithRolesSheet": 58
+    "apps/web/src/features/access/ui/account-invite-roles.tsx#InviteWithRolesSheet": 57
   },
   "newScreens": {
     "apps/web/src/auth/LoginRecovery.tsx#RecoveryLoginBody": {

@@ -130,6 +130,14 @@ function hostNight(now) {
   return start > now ? start - 24 * hour : start;
 }
 
+// Host nights on which production may move once more after its first publish, each named by its start and why. An entry
+// changes nothing once its night has ended, and a test fails while any is more than 7 days old, so the list stays short.
+export const secondMoveNights = [
+  {night:'2026-12-14T21:00:00Z', reason:'second production move for the client import release'},
+];
+
+export const staleNights = now => secondMoveNights.filter(({night}) => now - Date.parse(night) > 7 * 24 * hour);
+
 const promotionRuns = 'GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs';
 const promotionsSince = (owner, repo, since) => ({owner, repo, per_page:100, workflow_id:'promote.yml', event:'workflow_run',
   created:`>=${new Date(since).toISOString().replace(/\.\d+Z$/, 'Z')}`});
@@ -169,6 +177,15 @@ const awaiting = (watch, promotion) => Object.defineProperty({suites:[], pending
 
 const lastPublish = found => found.filter(entry => entry.sha).sort((a, b) => b.at - a.at)[0];
 
+// When this host night's publishes leave production no move: one publish, or two on a listed night. It gives the newest
+// publish and the rule, which planning and publishing both name.
+function nightSpent(found, night) {
+  const tonight = found.filter(entry => entry.sha && entry.at >= night);
+  const twice = secondMoveNights.some(entry => Date.parse(entry.night) === night);
+  if (tonight.length < (twice ? 2 : 1)) return;
+  return {last:lastPublish(tonight), rule:twice ? 'at most twice this host night, by its listed exception' : 'at most once a night'};
+}
+
 // The nightly run tests its own commit: nothing when that commit's platform run is not green or it was refused before.
 // It calls no suite (`skip`) when the commit is the one production publishes, when production was already published this
 // host night, or when another nightly run at the commit is still in progress. It waits, calling no suite, while the
@@ -191,7 +208,8 @@ export async function planNightly(github, repository, sha, run, root = '.', now 
   const found = await promotions(github, repository, Math.min(night - 24 * hour, Date.parse(proven?.created_at) || Infinity));
   const last = lastPublish(found);
   if (last?.sha === sha) return {suites:[], skip:`${sha} is the commit production publishes, from promotion run ${last.run.id}`};
-  if (last?.at >= night) return {suites:[], skip:`promotion run ${last.run.id} published production this host night, and production moves at most once a night`};
+  const spent = nightSpent(found, night);
+  if (spent) return {suites:[], skip:`promotion run ${spent.last.run.id} published production this host night, and production moves ${spent.rule}`};
   if (proven) {
     // A promotion not started 12 hours after its nightly run ended, longer than any schedule delay measured here, never will.
     const watch = {nightly:proven.id, since:proven.created_at, expires:Date.parse(proven.updated_at) + 12 * hour};
@@ -257,10 +275,10 @@ export async function publishEnvironment({github, proof, environment, predicate,
   }
   if (environment === 'production') {
     const night = hostNight(now);
-    const last = lastPublish(await promotions(github, proof.repository, night - 24 * hour));
-    if (last?.at >= night) {
+    const spent = nightSpent(await promotions(github, proof.repository, night - 24 * hour), night);
+    if (spent) {
       return {published:false, code:'PROMOTE_ONCE_A_NIGHT',
-        summary:`production not published: promotion run ${last.run.id} published ${last.sha} this host night, and production moves at most once a night`};
+        summary:`production not published: promotion run ${spent.last.run.id} published ${spent.last.sha} this host night, and production moves ${spent.rule}`};
     }
   }
   const {runs:suiteRuns, refusals, pending} = await collectSuiteRuns(github, environment, proof, {root:candidateRoot});

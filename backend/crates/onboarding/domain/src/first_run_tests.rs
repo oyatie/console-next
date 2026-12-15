@@ -61,10 +61,7 @@ fn post_live_unplaced_people_are_a_warning_and_change_the_digest() {
         after.blockers.iter().map(|b| b.code).collect::<Vec<_>>(),
         ["already_operating"]
     );
-    assert_eq!(
-        backstop(&f, true, true, false, true),
-        ["phase", "people_without_department"]
-    );
+    assert_eq!(backstop(&f, true, true, false, true), ["phase"]);
     assert!(after.warnings.iter().any(|i| i.code == "unplaced_people"
         && i.count == Some(18)
         && i.remedy == Some("place_people")));

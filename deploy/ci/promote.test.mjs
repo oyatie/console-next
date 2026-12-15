@@ -721,6 +721,77 @@ test('production publishes at most once a host night', async () => {
   }
 });
 
+// A listed host night lets production move once more after its first publish, and no more. The entry changes nothing once
+// its night has ended, and the night before it keeps the rule. Planning and publishing read the rule alike. With no night
+// listed, the once-a-night tests cover the rule alone.
+test('a listed host night allows a second production publish but not a third; planning and publishing agree', async () => {
+  const {planNightly, secondMoveNights} = await api();
+  const hour = 60 * 60 * 1000;
+  const [first, second] = ['e'.repeat(40), 'f'.repeat(40)];
+  const listed = new Set(secondMoveNights.map(({night}) => Date.parse(night)));
+  for (const {night} of secondMoveNights) {
+    const start = Date.parse(night);
+    const at = offset => new Date(start + offset * hour).toISOString();
+    assert.ok(!listed.has(start - 24 * hour) && !listed.has(start + 24 * hour), 'the nights around a listed one are unlisted');
+    for (const [publishes, now, refusedBy, rule] of [
+      // A publish 3h25m into the night, as at 00:25Z, leaves the night's one extra move for later that day.
+      [[{published:first, at:at(3 + 25 / 60)}], at(13), undefined],
+      // That second publish uses it: a third is refused.
+      [[{published:first, at:at(3 + 25 / 60)}, {published:second, at:at(14)}], at(15), 1, 'at most twice this host night, by its listed exception'],
+      // The night before keeps the rule.
+      [[{published:first, at:at(3 + 25 / 60 - 24)}], at(13 - 24), 0, 'at most once a night'],
+      // Once the listed night has ended, the entry changes nothing.
+      [[{published:first, at:at(3 + 25 / 60)}, {published:second, at:at(24.5)}], at(25), 1, 'at most once a night'],
+    ]) {
+      const row = JSON.stringify([night, publishes, now]);
+      const evidence = () => {
+        const suites = candidateEvidence();
+        return {suites, runs:publishes.map((publish, index) => suites.addPromotion(90 + index, publish))};
+      };
+      const published = evidence();
+      const fixture = await publishingFixture({github:published.suites.github, now:Date.parse(now)});
+      // With no nightly run proving the commit, planning proves it afresh unless the night's rule refuses it.
+      const planned = evidence();
+      planned.suites.runs['nightly.yml'] = [];
+      try {
+        const result = await fixture.publish();
+        const plan = await planNightly(planned.suites.github, repository, sha, {id:9999, attempt:1}, historyRoot, Date.parse(now));
+        if (refusedBy === undefined) {
+          assert.equal(result.published, true, row);
+          assert.deepEqual(plan, {suites:['e2e-live.yml', 'route-load.yml']}, row);
+          continue;
+        }
+        const {id} = published.runs[refusedBy];
+        assert.equal(planned.runs[refusedBy].id, id, row);
+        assert.deepEqual(result, {published:false, code:'PROMOTE_ONCE_A_NIGHT',
+          summary:`production not published: promotion run ${id} published ${publishes[refusedBy].published} this host night, and production moves ${rule}`}, row);
+        assert.deepEqual(fixture.calls, [], row);
+        assert.deepEqual(plan, {suites:[], skip:`promotion run ${id} published production this host night, and production moves ${rule}`}, row);
+      } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+    }
+  }
+});
+
+// Each entry is dated: it names a host night's start, 21:00 UTC, and why, and is stale more than 7 days after that start.
+test('a listed host night starts at 21:00 UTC, gives its reason and is stale 7 days after it began', async () => {
+  const {secondMoveNights, staleNights} = await api();
+  const day = 24 * 60 * 60 * 1000;
+  for (const entry of secondMoveNights) {
+    assert.match(entry.night, /^\d{4}-\d{2}-\d{2}T21:00:00Z$/);
+    assert.equal(Date.parse(entry.night) % day, 21 * day / 24, entry.night);
+    assert.ok(typeof entry.reason === 'string' && entry.reason.trim().length > 0, entry.night);
+    const start = Date.parse(entry.night);
+    assert.equal(staleNights(start + 7 * day).includes(entry), false, entry.night);
+    assert.equal(staleNights(start + 7 * day + 1).includes(entry), true, entry.night);
+  }
+});
+
+// The list empties itself: this fails once a listed night is more than 7 days old, until the entry is removed.
+test('no listed second-move night is more than 7 days old', async () => {
+  const {staleNights} = await api();
+  assert.deepEqual(staleNights(Date.now()), [], 'remove the stale entries from secondMoveNights in deploy/ci/promote.mjs');
+});
+
 test('a promotion names the run that woke it, and its publish job ends with a step only a moved channel runs', () => {
   const named = github => rendered(workflow['run-name'], {github});
   assert.equal(named({event_name:'workflow_run', event:{workflow_run:{name:'Nightly production candidate', id:77}}}),

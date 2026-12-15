@@ -13,14 +13,41 @@ use uuid::Uuid;
 
 pub use console_platform_db::settings_read::{ResolvedSettings, load_rows_in_tx, resolve_in_tx};
 
-/// Whether the `approval.policy.<class>` key `key` routes the change through
-/// its approval route (decisions #26), tenant-wide, at the database's `now()`
-/// (the clock `effective_from` is stamped with). Fail closed: any value but
-/// `none` (and an unresolved key) reads as `route`.
+/// Whether a change of class `key` (an `approval.policy.<class>` key) goes
+/// through its approval route now. Nothing routes while the tenant is in SETUP
+/// (owner: policy is not a blocker before go-live); after it, as
+/// [`approval_route_configured_in_tx`]. The phase is read under a share lock, so
+/// a go-live racing the caller's write waits for it to commit; call it inside
+/// that write's transaction, never a read-only one.
 ///
 /// # Errors
 /// As [`load_rows_in_tx`].
 pub async fn approval_routes_in_tx(
+    conn: &mut PgConnection,
+    org: OrgId,
+    key: SettingKey,
+) -> Result<bool, KernelError> {
+    let phase: Option<String> =
+        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
+            .bind(org.as_uuid())
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(db_error)?;
+    if phase.as_deref() == Some("SETUP") {
+        return Ok(false);
+    }
+    approval_route_configured_in_tx(conn, org, key).await
+}
+
+/// Whether the `approval.policy.<class>` key `key` routes the change through
+/// its approval route (decisions #26), tenant-wide, at the database's `now()`
+/// (the clock `effective_from` is stamped with), whatever the phase: what holds
+/// from go-live. Fail closed: any value but `none` (and an unresolved key) reads
+/// as `route`.
+///
+/// # Errors
+/// As [`load_rows_in_tx`].
+pub async fn approval_route_configured_in_tx(
     conn: &mut PgConnection,
     org: OrgId,
     key: SettingKey,

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+- legal_entity_id
+properties:
+  legal_entity_id:
+    type: string
+    format: uuid
+  workplace_id:
+    type: string
+    format: uuid
+    description: Left out, the legal entity's primary workplace.

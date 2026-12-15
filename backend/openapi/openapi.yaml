@@ -14153,6 +14153,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/employment-assignments/assign-entity:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: assignEntity
+      summary: Place everyone with no legal entity at one legal entity
+      description: Every current person with no assignment is placed at the legal entity, at its primary workplace unless
+        one is named, each from their own hire date (the go-live blocker's fix). People already placed are left as they are.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignEntityRequest'
+      responses:
+        '200':
+          description: How many were placed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignEntityResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Refused with a stable code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/employment-assignments/map-company:
     post:
       tags:
@@ -42097,6 +42150,29 @@ components:
       additionalProperties: false
       required: [site, role, cover_date, from_minutes, to_minutes, covered_employee_id, reason_kind, worker_employee_id]
       properties: { site: { type: string }, branch_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }, role: { type: string }, cover_date: { type: string, format: date }, from_minutes: { type: integer, minimum: 0, maximum: 1439 }, to_minutes: { type: integer, minimum: 1, maximum: 1440 }, covered_employee_id: { $ref: '#/components/schemas/Uuid' }, reason_kind: { type: string }, reason_detail: { type: string, nullable: true }, worker_employee_id: { $ref: '#/components/schemas/Uuid' }, exception_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] } }
+    AssignEntityRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - legal_entity_id
+      properties:
+        legal_entity_id:
+          type: string
+          format: uuid
+        workplace_id:
+          type: string
+          format: uuid
+          description: Left out, the legal entity's primary workplace.
+    AssignEntityResult:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - placed
+      properties:
+        placed:
+          type: integer
+          format: int64
     AssignSubstituteRequest:
       type: object
       required:
@@ -51594,6 +51670,15 @@ components:
           description: EMPLOYMENT_TYPE_CHANGE only, the employment type after.
         effective_date:
           type: string
+          description: The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the
+            hire date as corrected since; corrected_from then carries the date that was entered.
+        corrected_from:
+          type: string
+          description: Present when the hire date was corrected after this opening event was recorded; the date as entered.
+        acquisition_refile:
+          type: boolean
+          description: Present and true when a social-insurance acquisition was already reported with the entered date; reporting the
+            corrected date is a separate filing.
         comment_code:
           type: [string, 'null']
           description: System-authored comment catalog code; absent on legacy or user-written notes.
@@ -54880,7 +54965,7 @@ components:
         people_without_department:
           type: integer
           format: int64
-          description: People employed today without a live department; counted from blocker records.
+          description: People employed today without a live department; counted from their go-live reminder's records.
         unresolved_departments:
           type: integer
           format: int64
@@ -54965,6 +55050,8 @@ components:
             properties:
               kind:
                 type: string
+                description: legal_entity, workplace, or legal_entity_unknown (one last row for the people employed today with no
+                  legal entity; its id and legal_entity_id are the nil UUID).
               id:
                 type: string
               name:
@@ -54974,6 +55061,7 @@ components:
               people:
                 type: integer
                 format: int64
+                description: People employed today, the same people the headline counts.
               units:
                 type: integer
                 format: int64
@@ -55609,8 +55697,6 @@ components:
       required:
       - field
       - value
-      - document_id
-      - reason_code
       properties:
         field:
           type: string
@@ -55625,9 +55711,11 @@ components:
         document_id:
           type: string
           format: uuid
-          description: The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept.
+          description: The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept. Required after
+            go-live; during setup it may be left out.
         reason_code:
           $ref: '#/components/schemas/IdentifierCorrectionReason'
+          description: Required after go-live; during setup it may be left out and is recorded as TYPO_AT_ENTRY.
         exception_id:
           type:
           - string
@@ -56200,6 +56288,7 @@ components:
         total_remuneration_won: { type: integer, format: int64, nullable: true, minimum: 0 }
         is_request: { type: boolean }
         acquired_on: { type: string, format: date, nullable: true }
+        corrected_hire_date: { type: string, format: date, description: "An acquisition already reported whose hire date was corrected since: the corrected date. Reporting it is a separate filing." }
         loss_options:
           type: array
           items:
@@ -57934,6 +58023,9 @@ components:
           nullable: true
         effective_date:
           type: "string"
+        corrected_from:
+          type: "string"
+          description: "A hire case whose hire date was corrected: the date as entered (effective_date is the corrected one)."
         linked_case_id:
           type: "string"
           format: "uuid"
@@ -71010,7 +71102,7 @@ components:
         people_without_department:
           type: integer
           format: int64
-          description: People employed today without a live department; counted from blocker records.
+          description: People employed today without a live department; counted from their go-live reminder's records.
         unresolved_departments:
           type: integer
           format: int64
@@ -71020,6 +71112,7 @@ components:
         entity_unknown_people:
           type: integer
           format: int64
+          description: People employed today with no legal entity; payroll would leave them out, so go-live waits for them.
         tenant_roles:
           type: integer
           format: int64
@@ -74129,12 +74222,12 @@ components:
           - $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
     VoidRecordRequest:
       type: object
-      required:
-      - reason_code
       properties:
         reason_code:
           type: string
           maxLength: 100
+          description: Why the record is deleted. Required after go-live; during setup it may be left out and is recorded as
+            SETUP_DELETE.
     VoidSettlementRequest:
       type: object
       required:

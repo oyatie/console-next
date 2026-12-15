@@ -8,7 +8,7 @@ import { apiOf, bearerOf } from "./helpers/api";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
 import { workbook, withRrn } from "./helpers/import-layouts";
 import { settled } from "./helpers/import-queue";
-import { registerBranch, REGISTRATION_FIXTURES, tenantInSetup } from "./setup-flows";
+import { registerBranch, registerEntity, REGISTRATION_FIXTURES, SECOND, tenantInSetup } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -38,6 +38,9 @@ test("placement follows confirmed workplace or physical-site bindings, with reme
   test.setTimeout(300_000);
   const { admin } = await tenantInSetup(browser, "place", "배치상사", false, "본사", "none");
   await registerBranch(admin, "배치상사", "판교지점", REGISTRATION_FIXTURES.branch_primary.brn);
+  // A second legal entity: a row naming no 사업장 then has no one legal entity to take it, and comes in unplaced.
+  await go(admin, "/org/entities/new");
+  await registerEntity(admin, "배치물류", false, undefined, SECOND);
   const api = apiOf(admin, bearerOf(admin));
   await admin.setViewportSize({ width: 1440, height: 900 });
   await forgetResize(admin);

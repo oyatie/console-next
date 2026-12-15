@@ -4,9 +4,11 @@
 //! SETUP; then the OPERATING refusals and tenant isolation.
 
 mod common;
+#[path = "setup_flow/setup_mode.rs"]
+mod setup_mode;
 
 use common::*;
-use console_entity_application::{BindAssignment, VoidRecord};
+use console_entity_application::{AssignEntity, BindAssignment, VoidRecord};
 use console_entity_domain::codes::{VatUnitBasis, VatUnitMode};
 use console_entity_domain::workplace::WithholdingTarget;
 use sqlx::PgPool;

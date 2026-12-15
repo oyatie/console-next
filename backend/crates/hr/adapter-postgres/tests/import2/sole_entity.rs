@@ -4,6 +4,8 @@
 //! department sits elsewhere. Former employees take the same legal entity. People and
 //! numbers are synthetic.
 
+use console_entity_application::CloseLegalEntity;
+use console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
@@ -14,8 +16,8 @@ use crate::file_place::{ENTITY, actor, department, entity};
 use crate::harness::synthetic_identity::synthetic_rrn;
 use crate::harness::{Importer, importer, table};
 
-/// Three people, the last a former employee; the second in Sales.
-async fn import(i: &Importer) -> (Uuid, Vec<(Option<Uuid>, Option<Uuid>)>, String) {
+/// Three people, the last a former employee; the second in Sales; the run and its plan.
+async fn plan(i: &Importer) -> (Uuid, EmployeeImportDryRunSummary) {
     let header = [
         "name",
         "rrn",
@@ -60,7 +62,12 @@ async fn import(i: &Importer) -> (Uuid, Vec<(Option<Uuid>, Option<Uuid>)>, Strin
         .await)
         .unwrap()
         .run_id;
-    let plan = i.dry_run(run, Decisions::default()).await;
+    (run, i.dry_run(run, Decisions::default()).await)
+}
+
+/// The file of [`plan`], placed with no question: each row's (department, workplace).
+async fn import(i: &Importer) -> (Uuid, Vec<(Option<Uuid>, Option<Uuid>)>, String) {
+    let (run, plan) = self::plan(i).await;
     assert_eq!(plan.review.items.len(), 0, "{:?}", plan.review.items);
     let placed = (plan.rows.iter())
         .map(|r| {
@@ -123,4 +130,38 @@ async fn one_legal_entity_with_two_workplaces_uses_its_primary(pool: PgPool) {
         ]
     );
     applied_under_the_entity(&i, run, &digest).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_closed_legal_entity_beside_one_open_one_leaves_the_rows_unfilled(pool: PgPool) {
+    // regression: with one legal entity closed and one open, a row naming none was filled with
+    // the open one, so a former employee of the closed one would be written to the other.
+    let i = importer(pool).await;
+    let (old_site, store) =
+        entity(&i, (ENTITY, "000211-0006241", "000-81-00009"), "Old Site").await;
+    let old: Uuid = sqlx::query_scalar("SELECT legal_entity_id FROM workplaces WHERE id = $1")
+        .bind(old_site)
+        .fetch_one(&i.owner)
+        .await
+        .unwrap();
+    let today: String = sqlx::query_scalar("SELECT entity_today()::text")
+        .fetch_one(&i.owner)
+        .await
+        .unwrap();
+    let close = CloseLegalEntity {
+        closed_on: Some(today),
+        reason_code: Some("BUSINESS_CLOSED".into()),
+    };
+    let port = entity_fixture::port();
+    (store
+        .close_entity(&entity_fixture::cmd(&actor(&i)), old, close, port)
+        .await)
+        .unwrap();
+    let open = (&*format!("{ENTITY} 2"), "000211-0006259", "000-81-00071");
+    let (open_site, _) = entity(&i, open, "Head Office").await;
+    let (_, plan) = plan(&i).await;
+    let filled: Vec<_> = (plan.rows.iter())
+        .filter(|r| r.new_person.as_ref().and_then(|p| p.workplace_id) == Some(open_site))
+        .collect();
+    assert!(filled.is_empty(), "{filled:?}");
 }

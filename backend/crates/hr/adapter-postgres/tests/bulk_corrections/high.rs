@@ -7,8 +7,51 @@ use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::support::{SECOND, world};
+use crate::support::{SECOND, setup_world, world};
 use crate::{SOLE, commit, count, owner, preview, request, row, selection, step_up, text};
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_high_fields_apply_now_for_any_holder_count(pool: PgPool) {
+    let w = setup_world(&pool).await;
+    for id in [w.in_a, w.in_b] {
+        owner(
+            &pool,
+            "UPDATE employees SET hire_date = '2024-01-01' WHERE id = $1",
+            id,
+        )
+        .await;
+    }
+    let refuse = SecondPersonContext {
+        sole_holder_refuse: true,
+        ..SOLE
+    };
+    for (n, holders) in [(1, SECOND), (2, SOLE), (3, refuse)] {
+        let body = selection(json!({ "hire_date": format!("2024-02-0{n}") }), &[]);
+        let p = preview(&w, &body, holders).await;
+        assert_eq!(
+            (p.counts.pending, p.counts.refused, p.step_up_required),
+            (0, 0, false),
+            "{holders:?}"
+        );
+        let paths: Vec<&str> = row(&p, w.in_a).fields.iter().map(|f| f.path).collect();
+        assert_eq!(paths, vec!["NOW"]);
+        commit(&w, &body, &p.preview_digest, &format!("setup-{n}"), holders)
+            .await
+            .unwrap();
+        assert_eq!(
+            text(&pool, "hire_date", w.in_a).await,
+            Some(format!("2024-02-0{n}"))
+        );
+    }
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM change_requests WHERE kind = 'PROFILE_CORRECTION'"
+        )
+        .await,
+        0
+    );
+}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn high_fields_wait_for_a_second_person_per_employee(pool: PgPool) {

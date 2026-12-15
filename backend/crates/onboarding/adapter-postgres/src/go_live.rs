@@ -136,7 +136,7 @@ fn go_live_facts(
         step_up: step_up_verified,
         entities_ready: f.entities_ready(),
         primary_workplaces_ready: f.primary_workplaces_ready(),
-        departments_ready: f.org_units > 0 && f.people_without_department == 0,
+        departments_ready: f.org_units > 0,
         org_change_route_resolvable: f.org_change_route_resolvable(),
         org_change_routed: f.org_change_routed,
         other_eligible_holders: f.other_eligible_holders,
@@ -214,7 +214,8 @@ mod tests {
             terms_accepted: true,
             ..Default::default()
         };
-        for (units, missing, allowed) in [(1, 0, true), (0, 0, false), (1, 2, false)] {
+        // People without a department are a reminder at go-live, never a refusal.
+        for (units, missing, allowed) in [(1, 0, true), (0, 0, false), (1, 2, true)] {
             f.org_units = units;
             f.people_without_department = missing;
             let facts = go_live_facts(&f, true, true, true);

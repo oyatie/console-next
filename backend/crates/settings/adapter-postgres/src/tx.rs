@@ -57,6 +57,14 @@ pub(crate) async fn require_live_scope(
 
 impl SettingsStore for PgSettingsTx<'_, '_> {
     async fn facts(&mut self) -> Result<StoreFacts, KernelError> {
+        // The phase under a share lock: a go-live racing this write waits for it to commit, so a
+        // loosening never takes the setup path once the tenant is live.
+        let phase: Option<String> =
+            sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
+                .bind(self.org.as_uuid())
+                .fetch_optional(self.tx.as_mut())
+                .await
+                .map_err(db_error)?;
         let row = sqlx::query(
             "SELECT clock_timestamp() AS now, tenant_setting_onboarding($1) AS onboarding",
         )
@@ -67,6 +75,7 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         Ok(StoreFacts {
             now: row.try_get("now").map_err(db_error)?,
             onboarding: row.try_get("onboarding").map_err(db_error)?,
+            setup: phase.as_deref() == Some("SETUP"),
         })
     }
 
@@ -226,6 +235,10 @@ fn insert_error(row: &NewOverride, error: sqlx::Error) -> ChangeError {
     }
     db_error(error).into()
 }
+
+#[cfg(test)]
+#[path = "tx_phase_tests.rs"]
+mod phase_tests;
 
 #[cfg(test)]
 mod tests {

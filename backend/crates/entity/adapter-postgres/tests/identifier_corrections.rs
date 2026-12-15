@@ -4,6 +4,8 @@
 
 mod common;
 mod corrections_support;
+#[path = "identifier_corrections/setup_mode.rs"]
+mod setup_mode;
 
 use common::*;
 use console_entity_application::LegalEntityRevision;

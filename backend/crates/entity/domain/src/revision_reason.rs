@@ -55,6 +55,8 @@ system_reasons! {
     LegalEntityCloseWithdrawn => "LEGAL_ENTITY_CLOSE_WITHDRAWN",
     // A setup batch undone.
     SetupUndo => "SETUP_UNDO",
+    // A record deleted during setup with no reason given (owner: setup asks for none).
+    SetupDelete => "SETUP_DELETE",
 }
 
 impl SystemReason {

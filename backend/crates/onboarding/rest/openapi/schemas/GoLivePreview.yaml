@@ -49,6 +49,8 @@ properties:
       properties:
         kind:
           type: string
+          description: legal_entity, workplace, or legal_entity_unknown (one last row for the people employed today with no
+            legal entity; its id and legal_entity_id are the nil UUID).
         id:
           type: string
         name:
@@ -58,6 +60,7 @@ properties:
         people:
           type: integer
           format: int64
+          description: People employed today, the same people the headline counts.
         units:
           type: integer
           format: int64

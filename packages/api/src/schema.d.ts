@@ -6118,6 +6118,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employment-assignments/assign-entity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place everyone with no legal entity at one legal entity
+         * @description Every current person with no assignment is placed at the legal entity, at its primary workplace unless one is named, each from their own hire date (the go-live blocker's fix). People already placed are left as they are.
+         */
+        post: operations["assignEntity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employment-assignments/map-company": {
         parameters: {
             query?: never;
@@ -18263,6 +18283,19 @@ export interface components {
             worker_employee_id: components["schemas"]["Uuid"];
             exception_id?: components["schemas"]["Uuid"] | null;
         };
+        AssignEntityRequest: {
+            /** Format: uuid */
+            legal_entity_id: string;
+            /**
+             * Format: uuid
+             * @description Left out, the legal entity's primary workplace.
+             */
+            workplace_id?: string;
+        };
+        AssignEntityResult: {
+            /** Format: int64 */
+            placed: number;
+        };
         AssignSubstituteRequest: {
             /** Format: uuid */
             source_equipment_id: string;
@@ -23704,7 +23737,12 @@ export interface components {
             from_employment_type?: components["schemas"]["EmploymentType"];
             /** @description EMPLOYMENT_TYPE_CHANGE only, the employment type after. */
             to_employment_type?: components["schemas"]["EmploymentType"];
+            /** @description The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the hire date as corrected since; corrected_from then carries the date that was entered. */
             effective_date: string;
+            /** @description Present when the hire date was corrected after this opening event was recorded; the date as entered. */
+            corrected_from?: string;
+            /** @description Present and true when a social-insurance acquisition was already reported with the entered date; reporting the corrected date is a separate filing. */
+            acquisition_refile?: boolean;
             /** @description System-authored comment catalog code; absent on legacy or user-written notes. */
             comment_code?: string | null;
             comment: string;
@@ -25480,7 +25518,7 @@ export interface components {
             own_passkeys: number;
             /**
              * Format: int64
-             * @description People employed today without a live department; counted from blocker records.
+             * @description People employed today without a live department; counted from their go-live reminder's records.
              */
             people_without_department?: number;
             /** Format: int64 */
@@ -25514,11 +25552,15 @@ export interface components {
             facts: components["schemas"]["SetupFacts"];
             digest: string;
             breakdown: {
+                /** @description legal_entity, workplace, or legal_entity_unknown (one last row for the people employed today with no legal entity; its id and legal_entity_id are the nil UUID). */
                 kind: string;
                 id: string;
                 name: string;
                 legal_entity_id: string;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description People employed today, the same people the headline counts.
+                 */
                 people: number;
                 /** Format: int64 */
                 units: number;
@@ -25838,10 +25880,11 @@ export interface components {
             value: string;
             /**
              * Format: uuid
-             * @description The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept.
+             * @description The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept. Required after go-live; during setup it may be left out.
              */
-            document_id: string;
-            reason_code: components["schemas"]["IdentifierCorrectionReason"];
+            document_id?: string;
+            /** @description Required after go-live; during setup it may be left out and is recorded as TYPO_AT_ENTRY. */
+            reason_code?: components["schemas"]["IdentifierCorrectionReason"];
             /**
              * Format: uuid
              * @description After go-live, the approved or sole-holder recorded governed exception for exactly this correction.
@@ -26165,6 +26208,11 @@ export interface components {
             is_request: boolean;
             /** Format: date */
             acquired_on: string | null;
+            /**
+             * Format: date
+             * @description An acquisition already reported whose hire date was corrected since: the corrected date. Reporting it is a separate filing.
+             */
+            corrected_hire_date?: string;
             loss_options: {
                 code: string;
                 label: string;
@@ -27100,6 +27148,8 @@ export interface components {
             /** Format: uuid */
             trigger_id: string | null;
             effective_date: string;
+            /** @description A hire case whose hire date was corrected: the date as entered (effective_date is the corrected one). */
+            corrected_from?: string;
             /** Format: uuid */
             linked_case_id: string | null;
             cancellation_reason: string | null;
@@ -33116,14 +33166,17 @@ export interface components {
             own_passkeys: number;
             /**
              * Format: int64
-             * @description People employed today without a live department; counted from blocker records.
+             * @description People employed today without a live department; counted from their go-live reminder's records.
              */
             people_without_department?: number;
             /** Format: int64 */
             unresolved_departments?: number;
             /** Format: int64 */
             unplaced_people: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description People employed today with no legal entity; payroll would leave them out, so go-live waits for them.
+             */
             entity_unknown_people: number;
             /** Format: int64 */
             tenant_roles: number;
@@ -34492,7 +34545,8 @@ export interface components {
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         VoidRecordRequest: {
-            reason_code: string;
+            /** @description Why the record is deleted. Required after go-live; during setup it may be left out and is recorded as SETUP_DELETE. */
+            reason_code?: string;
         };
         VoidSettlementRequest: {
             reason: string;
@@ -48049,6 +48103,61 @@ export interface operations {
                 };
             };
             /** @description Refused with a stable code and reasons[] naming the remedy (e.g. phase_not_setup → submit_org_change). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}]. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    assignEntity: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. A retry with the same key and request replays the first result; the same key with another request is 409 idempotency_key_reused. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignEntityRequest"];
+            };
+        };
+        responses: {
+            /** @description How many were placed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignEntityResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Refused with a stable code. */
             409: {
                 headers: {
                     [name: string]: unknown;
