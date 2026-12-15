@@ -3,7 +3,7 @@
 //! workplace or department the file names and the console lacks is planned as a new record,
 //! and the rows are planned against the console as it will be, so nothing about them is
 //! asked. A legal entity is found by its business registration number when the row gives
-//! one, else by its name with the corporate form set aside ("(주)" and "주식회사"); the one
+//! one, else by its name with the corporate form set aside (as the legal entity screens compare); the one
 //! record found binds silently, a draft or one without a certificate included. A name or a
 //! number several records share, or one a closed legal entity bears, is still asked about.
 //!
