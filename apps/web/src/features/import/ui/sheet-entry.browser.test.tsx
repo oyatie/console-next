@@ -34,7 +34,7 @@ beforeAll(async () => {
       const choice = (...values) => values.map((value) => ({ value, label: value + ' label' }));
       const form = {
         version: 2, locale: 'ko', filename: 'synthetic-form.xlsx', units: [],
-        companies: ['주식회사 가나', '주식회사 나라'], workplaces: ['본사'],
+        companies: ['Entity Alpha Ltd.', 'Entity Beta Ltd.'], workplaces: ['Head Office'],
         columns: [
           { key: 'name', label: 'Name', header: 'Name *', required: true, kind: 'text', format: 'text' },
           { key: 'rrn', label: 'Registration no.', header: 'Registration no. *', required: true, kind: 'identity', format: 'resident_registration_number' },
@@ -161,16 +161,16 @@ test("the legal entity column lists the tenant's legal entities, and the workpla
   await expect(page.getByRole("grid", { name: t("importEntry.title") }).getByRole("columnheader", { name: "Legal entity" })).toBeVisible();
   const company = page.locator("#grid-0-6");
   await company.click();
-  await page.keyboard.type("주식회사");
-  await expect(company.getByRole("option")).toHaveText(["주식회사 가나", "주식회사 나라"]);
+  await page.keyboard.type("Entity");
+  await expect(company.getByRole("option")).toHaveText(["Entity Alpha Ltd.", "Entity Beta Ltd."]);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(company).toHaveText("주식회사 나라");
+  await expect(company).toHaveText("Entity Beta Ltd.");
   const workplace = page.locator("#grid-0-7");
   await workplace.click();
-  await page.keyboard.type("본");
-  await expect(workplace.getByRole("option")).toHaveText(["본사"]);
+  await page.keyboard.type("Head");
+  await expect(workplace.getByRole("option")).toHaveText(["Head Office"]);
   await page.keyboard.press("Escape");
 });
 

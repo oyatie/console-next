@@ -111,7 +111,10 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
         "=HYPERLINK(\"x\")".to_owned(),
         "North, South \"Site\"".to_owned(),
     ];
-    let entities = vec!["주식회사 가나".to_owned(), "주식회사 나라".to_owned()];
+    let entities = vec![
+        "Synthetic Entity A".to_owned(),
+        "Synthetic Entity B".to_owned(),
+    ];
     let form = form_for(true, units, entities.clone(), tricky.clone());
     let mut book = read(&form);
     let roster = book.sheet(0).unwrap();

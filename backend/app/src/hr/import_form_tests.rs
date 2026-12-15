@@ -133,7 +133,7 @@ fn filled(form: &EmployeeImportForm) -> (Vec<u8>, usize) {
     }
     text("employee_number", 2, "0012");
     text("org_unit", 2, "Team Synthetic");
-    text("company", 2, "주식회사 가나");
+    text("company", 2, "Synthetic Entity A");
     text("workplace", 2, "Synthetic Site");
     text("phone", 2, "010-1234-5678");
     let last = u32::try_from(people).unwrap() + 2;
@@ -157,7 +157,7 @@ fn a_filled_form_maps_every_column_by_key_and_imports_with_no_question() {
         let form = form_for(
             ko,
             vec!["Team Synthetic".into()],
-            vec!["주식회사 가나".into()],
+            vec!["Synthetic Entity A".into()],
             vec!["Synthetic Site".into()],
         );
         let (bytes, people) = filled(&form);
@@ -208,7 +208,7 @@ fn a_filled_form_maps_every_column_by_key_and_imports_with_no_question() {
         assert_eq!(first.employee_number.as_deref(), Some("0012"));
         let places = (first.org_unit.as_deref(), first.workplace.as_deref());
         assert_eq!(places, (Some("Team Synthetic"), Some("Synthetic Site")));
-        assert_eq!(parsed.rows[0].company, "주식회사 가나");
+        assert_eq!(parsed.rows[0].company, "Synthetic Entity A");
         let last = parsed.rows[people - 1].canonical.as_ref().unwrap();
         let last = (last.hire_date.as_deref(), last.inferred_id_type.as_deref());
         assert_eq!(last, (None, Some("ARC")));

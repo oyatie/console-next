@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Two legal entities that each have a workplace named 본사: a roster naming each
-//! person's entity places them at their own entity's 본사 once each entity is
+//! Two legal entities that each have a workplace of the same name: a roster naming each
+//! person's entity places them at their own entity's head office once each entity is
 //! confirmed, and the standard form, downloaded and filled in, comes back with no
 //! mapping question at all. People and numbers are synthetic.
 
@@ -8,36 +8,42 @@ use std::io::Cursor;
 
 use console_hr_adapter_postgres::import::form_book::write_form;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
+use console_hr_domain::import::form::form_columns;
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
 use console_hr_domain::import::plan::Decisions;
 use console_platform_excel::umya_spreadsheet::{self, reader};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::file_place::{department, entity};
+use crate::file_place::{ENTITY, department, entity};
 use crate::harness::synthetic_identity::synthetic_rrn;
 use crate::harness::{Importer, importer, table};
 
-const HEAD: &str = "본사";
+const HEAD: &str = "Head Office";
 /// `(name, corporate no., business no.)`, as the entity fixture registers one.
-type Registered = (&'static str, &'static str, &'static str);
-/// Each entity and the two departments of its 본사.
-const ENTITIES: [(Registered, [&str; 2]); 2] = [
-    (
-        ("주식회사 가나", "000211-0006241", "000-81-00009"),
-        ["영업팀", "재무팀"],
-    ),
-    (
-        ("주식회사 나라", "000211-0006259", "000-81-00071"),
-        ["개발팀", "생산팀"],
-    ),
-];
+type Registered = (String, &'static str, &'static str);
 
-/// Each entity's 본사 and its departments.
+/// Two certified corporations, each with the two departments of its head office. A
+/// corporation is offered as an employer only under a Hangul name, so the second is
+/// named after the fixture's.
+fn entities() -> [(Registered, [&'static str; 2]); 2] {
+    [
+        (
+            (ENTITY.to_owned(), "000211-0006241", "000-81-00009"),
+            ["Sales", "Finance"],
+        ),
+        (
+            (format!("{ENTITY} 2"), "000211-0006259", "000-81-00071"),
+            ["Engineering", "Production"],
+        ),
+    ]
+}
+
+/// Each entity's head office and its departments.
 async fn two_entities(i: &Importer) -> Vec<(Uuid, [Uuid; 2])> {
     let mut out = Vec::new();
-    for (registered, teams) in ENTITIES {
-        let (head, store) = entity(i, registered, HEAD).await;
+    for ((name, crn, brn), teams) in entities() {
+        let (head, store) = entity(i, (&name, crn, brn), HEAD).await;
         let first = department(i, &store, teams[0], head).await;
         let second = department(i, &store, teams[1], head).await;
         out.push((head, [first, second]));
@@ -46,18 +52,19 @@ async fn two_entities(i: &Importer) -> Vec<(Uuid, [Uuid; 2])> {
 }
 
 /// Each person: `(name, entity, department)`, two per entity.
-fn people() -> Vec<(String, &'static str, &'static str)> {
+fn people() -> Vec<(String, String, &'static str)> {
     let mut out = Vec::new();
-    for ((entity, ..), teams) in ENTITIES {
+    for ((entity, ..), teams) in entities() {
         for team in teams {
-            out.push((format!("홍길동{}", out.len() + 1), entity, team));
+            let name = format!("Synthetic Person {}", out.len() + 1);
+            out.push((name, entity.clone(), team));
         }
     }
     out
 }
 
 /// Runs the dry run, answers each entity question with its one candidate, and checks
-/// that nothing else was asked and every person is in their department at their own 본사.
+/// that nothing else was asked and every person is in their department at their own head office.
 async fn confirm_each_entity(i: &Importer, run: Uuid, places: &[(Uuid, [Uuid; 2])]) -> String {
     let asked = i.dry_run(run, Decisions::default()).await;
     let mut decisions = Decisions::default();
@@ -104,15 +111,26 @@ async fn two_entities_with_a_head_office_of_the_same_name_each_place_their_own_p
     let numbers: Vec<(String, String)> = (1..=people.len())
         .map(|n| (format!("F-{n}"), synthetic_rrn(&format!("F-{n}"))))
         .collect();
-    let mut rows = vec![vec![
-        "성명 *",
-        "주민등록번호 *",
-        "사번",
-        "입사일 *",
-        "부서",
-        "법인",
-        "사업장",
-    ]];
+    // The form's own Korean headers, as a roster copied from it carries them.
+    let columns = form_columns(true);
+    let header = |key: &str| {
+        columns
+            .iter()
+            .find(|c| c.key == key)
+            .unwrap()
+            .header
+            .as_str()
+    };
+    let keys = [
+        "name",
+        "rrn",
+        "employee_number",
+        "hire_date",
+        "org_unit",
+        "company",
+        "workplace",
+    ];
+    let mut rows = vec![keys.map(header).to_vec()];
     for ((name, entity, team), (number, rrn)) in people.iter().zip(&numbers) {
         rows.push(vec![name, rrn, number, "2024-03-04", team, entity, HEAD]);
     }
@@ -120,7 +138,7 @@ async fn two_entities_with_a_head_office_of_the_same_name_each_place_their_own_p
     let run = i
         .preview(
             "entities.xlsx",
-            &[table("직원 명부", 0, &sheet)],
+            &[table("Roster", 0, &sheet)],
             &WorkbookMappingRequest::default(),
         )
         .await
@@ -133,7 +151,7 @@ async fn two_entities_with_a_head_office_of_the_same_name_each_place_their_own_p
             "SELECT count(*) FROM employment_assignments WHERE org_id = $1 \
              AND workplace_id = '{head}' AND superseded_at IS NULL"
         );
-        assert_eq!(i.count(&sql).await, 2, "two people at each 본사");
+        assert_eq!(i.count(&sql).await, 2, "two people at each head office");
     }
 }
 
@@ -180,8 +198,8 @@ async fn a_downloaded_form_filled_in_imports_with_no_mapping_question(pool: PgPo
             .employee_import_form(&i.f.principal, true)
             .await
             .unwrap();
-    // Both entities, and the workplace name they share once: the entity says which one.
-    assert_eq!(form.companies, ENTITIES.map(|((name, ..), _)| name));
+    // Both entities, and the workplace name they share once: the row's entity says which one.
+    assert_eq!(form.companies, entities().map(|((name, ..), _)| name));
     assert_eq!(form.workplaces, [HEAD]);
     let bytes = write_form(&form).unwrap();
     let mut book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
@@ -200,7 +218,7 @@ async fn a_downloaded_form_filled_in_imports_with_no_mapping_question(pool: PgPo
             ("employee_number", &number),
             ("hire_date", "2024-03-04"),
             ("org_unit", team),
-            ("company", entity),
+            ("company", &entity),
             ("workplace", HEAD),
         ] {
             roster.cell_mut((at(key), row)).set_value_string(value);
@@ -210,7 +228,7 @@ async fn a_downloaded_form_filled_in_imports_with_no_mapping_question(pool: PgPo
     umya_spreadsheet::writer::xlsx::write_writer(&book, &mut filled).unwrap();
     let preview = i
         .preview_unconfirmed(
-            "직원_가져오기_양식.xlsx",
+            &form.filename,
             &grid_of(filled),
             &WorkbookMappingRequest::default(),
         )
