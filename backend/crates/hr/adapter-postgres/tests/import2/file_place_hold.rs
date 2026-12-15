@@ -36,6 +36,8 @@ async fn a_blank_or_unknown_workplace_holds_the_file_with_its_cell(pool: PgPool)
     );
 
     set_up(&i, "Another Site").await;
+    // After go-live: during setup the certified entity binds and the workplace is created.
+    i.operating().await;
     let run = i
         .preview(
             "labelled.xlsx",
@@ -85,6 +87,8 @@ async fn a_blank_or_unknown_workplace_holds_the_file_with_its_cell(pool: PgPool)
 async fn an_unknown_entity_label_is_answered_with_the_entity_it_means(pool: PgPool) {
     let i = importer(pool).await;
     let (site, _) = set_up(&i, SITE).await;
+    // After go-live: during setup an entity the console lacks is created, not asked about.
+    i.operating().await;
     let run = i
         .preview(
             "labelled.xlsx",

@@ -76,6 +76,18 @@ pub struct Importer {
     pub workplace: Uuid,
 }
 
+impl Importer {
+    /// The tenant has gone live: a name the file uses and the console lacks is asked about,
+    /// where during setup the import creates it.
+    pub async fn operating(&self) {
+        sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+            .bind(*self.f.principal.org_id.as_uuid())
+            .execute(&self.owner)
+            .await
+            .unwrap();
+    }
+}
+
 pub async fn importer(pool: PgPool) -> Importer {
     let options = pool.connect_options().as_ref().clone();
     let command = PgPoolOptions::new()

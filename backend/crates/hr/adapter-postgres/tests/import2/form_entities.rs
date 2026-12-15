@@ -107,6 +107,8 @@ async fn two_entities_with_a_head_office_of_the_same_name_each_place_their_own_p
 ) {
     let i = importer(pool).await;
     let places = two_entities(&i).await;
+    // After go-live each entity is confirmed once; during setup the certified names bind unasked.
+    i.operating().await;
     let people = people();
     let numbers: Vec<(String, String)> = (1..=people.len())
         .map(|n| (format!("F-{n}"), synthetic_rrn(&format!("F-{n}"))))
@@ -193,6 +195,8 @@ async fn a_downloaded_form_filled_in_imports_with_no_mapping_question(pool: PgPo
     // Uploaded exactly as filled in.
     i.add_identity = false;
     let places = two_entities(&i).await;
+    // After go-live each entity is confirmed once; during setup the certified names bind unasked.
+    i.operating().await;
     let form =
         i.f.hr
             .employee_import_form(&i.f.principal, true)

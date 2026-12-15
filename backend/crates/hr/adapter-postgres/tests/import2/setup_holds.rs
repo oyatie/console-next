@@ -184,6 +184,8 @@ async fn in_setup_a_file_whose_every_row_is_held_is_asked_first(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_legal_entity_name_is_asked_once_for_all_its_people(pool: PgPool) {
     let i = importer(pool).await;
+    // After go-live: during setup each name the console lacks is created, not asked about.
+    i.operating().await;
     let header: &[&str] = &["name", "hire_date", "company"];
     let mut rows = vec![header];
     let people: Vec<[String; 3]> = (1..=5)
