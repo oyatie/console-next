@@ -243,6 +243,9 @@ impl HrService {
                         "personal-field recording denied",
                     ));
                 }
+                // The tenant's recording lock before the person's row, as the import takes them:
+                // the row is later upgraded to FOR UPDATE, so two writers in the other order deadlock.
+                crate::import::identities::lock_recording(tx, *org.as_uuid()).await?;
                 super::writable_subject(tx, *org.as_uuid(), employee, correction.is_some()).await?;
                 let who = (*org.as_uuid(), actor, employee);
                 let recorded_at = match &correction {

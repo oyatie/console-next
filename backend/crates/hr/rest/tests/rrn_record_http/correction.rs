@@ -267,3 +267,42 @@ async fn a_correction_keeps_a_domestic_residence_holders_identity_type(pool: PgP
         .unwrap();
     assert_eq!(kept, "DOMESTIC_RESIDENCE");
 }
+
+/// Two corrections of one person at once take the tenant's recording lock before the person's
+/// row: the second waits and finds the number already corrected (no deadlock, no 500). Both are
+/// held at the lock until each is waiting there, so the race is the same every run.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn two_corrections_at_once_run_one_after_the_other(pool: PgPool) {
+    let mut f = fixture(&pool).await;
+    setup(&pool, &f).await;
+    let id = f.ids[0];
+    let first = body(&pool, &mut f, id).await;
+    assert_eq!(put(app(&f, true), id, first).await.0, StatusCode::CREATED);
+    let a = send(&pool, &mut f, id, THIRD, json!({"correct": true})).await;
+    let b = send(&pool, &mut f, id, THIRD, json!({"correct": true})).await;
+    let mut gate = pool.begin().await.unwrap();
+    let key = format!("employee_rrn:{}", f.principal.org_id.as_uuid());
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(key)
+        .execute(gate.as_mut())
+        .await
+        .unwrap();
+    let (one, two) = (app(&f, true), app(&f, true));
+    let race = tokio::spawn(async move { tokio::join!(put(one, id, a), put(two, id, b)) });
+    let waiting = "SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database \
+        WHERE d.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted";
+    for _ in 0..500 {
+        let n: i64 = sqlx::query_scalar(waiting).fetch_one(&pool).await.unwrap();
+        if n == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    gate.commit().await.unwrap();
+    let (a, b) = race.await.unwrap();
+    let mut statuses = [a.0, b.0];
+    statuses.sort();
+    let both = (&a.1, &b.1);
+    let expected = [StatusCode::CREATED, StatusCode::UNPROCESSABLE_ENTITY];
+    assert_eq!(statuses, expected, "{both:?}");
+}
