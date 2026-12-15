@@ -177,7 +177,8 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
       }
       overlays={
         <>
-          {granting && account && e && !e.is_ops && ctx.cat.data && ctx.rolesLoaded && (
+          {/* Who I am carries the phase that decides whether a reason is asked: the sheet waits for it. */}
+          {granting && account && e && !e.is_ops && ctx.cat.data && ctx.rolesLoaded && ctx.me && (
             <GrantSheet account={account} me={ctx.me} ops={ctx.ops} opsIds={ctx.opsIds} cat={ctx.cat.data} roles={ctx.roles} setup={ctx.setup} onClose={() => onGrant(false)} onGranted={(m, _made, id) => (onGrant(false), setDone(m), setOperationId(id))} />
           )}
           <GrantChange key={changing ? `${changing.g.id}:${changing.mode}` : "none"} grant={changing?.g ?? null} mode={changing?.mode} onClose={() => setChanging(null)} onDone={(m) => (setChanging(null), setDone(m), setOperationId(undefined))} />
