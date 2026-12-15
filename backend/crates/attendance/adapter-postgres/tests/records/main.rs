@@ -14,6 +14,7 @@ mod grammar;
 mod issues;
 mod long_spans;
 mod month_grid_summary;
+mod off_work_days;
 mod overtime;
 mod overtime_holds;
 mod overtime_source;

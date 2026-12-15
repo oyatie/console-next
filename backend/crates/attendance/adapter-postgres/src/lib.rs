@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use console_attendance_application::{
     self as app, AcknowledgeWeek52, AmendClose, AssignSubstitute, AttendanceEvidence,
     AttendanceExceptionRead, AttendanceObjectLink, AttendancePage, AttendanceSubstitutionRead,
-    CallerScope, CancelSubstitution, CloseAmendmentRead, CloseChecks, CloseMonth,
-    ClosePreflightRead, ExceptionResolutionRead, ListExceptions, ListSubstitutions, MonthCloseRead,
-    RaiseException, SubstitutionCandidateFacts, SubstitutionCandidateQuery,
-    SubstitutionCandidateRead, Week52AcknowledgementRead,
+    CallerScope, CancelSubstitution, CloseAmendmentRead, CloseMonth, ClosePreflightRead,
+    ExceptionResolutionRead, ListExceptions, ListSubstitutions, MonthCloseRead, RaiseException,
+    SubstitutionCandidateFacts, SubstitutionCandidateQuery, SubstitutionCandidateRead,
+    Week52AcknowledgementRead,
 };
 use console_attendance_domain::{
     AttendanceDateRange, ExceptionKind, HistoricalAbsence, StrictDurationEvent,
@@ -24,7 +24,9 @@ use sqlx::{PgPool, Postgres, Row, Transaction};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
+mod close_checks;
 mod close_self_approval;
+use close_checks::{close_checks, decode_close_checks};
 mod self_service;
 mod week52;
 // --- lane: ATT-BUILD ---
@@ -859,39 +861,6 @@ fn legacy_v1_substitution_fingerprint(
     json!({"v":1,"orgId":caller.org_id,"branchPresent":command.branch_id.is_some(),"branchId":command.branch_id,"coverDate":command.window.cover_date,"from":command.window.from_minutes,"to":command.window.to_minutes,"coveredEmployeeId":command.covered_employee_id,"reasonKind":command.reason_kind,"reasonDetailPresent":command.reason_detail.is_some(),"reasonDetail":command.reason_detail,"site":command.site,"role":command.role,"workerEmployeePresent":worker_employee_id.is_some(),"workerEmployeeId":worker_employee_id,"workerName":worker_name,"workerType":worker_type,"workerRatePresent":worker_rate.is_some(),"workerRate":worker_rate,"exceptionPresent":command.exception_id.is_some(),"exceptionId":command.exception_id})
 }
 
-async fn close_checks(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    month: Date,
-    branch: Option<Uuid>,
-) -> Result<CloseChecks, AttendanceStoreError> {
-    let next = month_after(month)?;
-    // The grid reads the same sources the counts below do; one it cannot read makes the check unavailable.
-    let blocking_marks =
-        records::close_marks::blocking_marks(tx, org, month, next - Duration::days(1), branch)
-            .await
-            .map_err(|error| match error {
-                crate::ScheduleStoreError::Sql(source) => {
-                    AttendanceStoreError::CloseSourceUnavailable(source)
-                }
-                other => other.into(),
-            })?;
-    let open:i64=sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
-    let pending:i64=sqlx::query_scalar("SELECT count(*) FROM leave_requests WHERE status IN ('pending','PENDING') AND start_date < $2 AND end_date >= $1 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
-    let closed: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM attendance_month_closes WHERE month=$1 AND (branch_id IS NULL OR branch_id=$2))",
-    )
-    .bind(month)
-    .bind(branch)
-    .fetch_one(tx.as_mut())
-    .await?;
-    Ok(CloseChecks {
-        open_exceptions: open,
-        pending_leave: pending,
-        already_closed: closed,
-        blocking_marks: Some(blocking_marks),
-    })
-}
 async fn exception_by_id(
     tx: &mut Transaction<'_, Postgres>,
     id: Uuid,
@@ -994,41 +963,6 @@ async fn close_amendment_read(
         created_at: r.try_get("created_at")?,
     })
 }
-fn decode_close_checks(value: &Value) -> Result<CloseChecks, AttendanceStoreError> {
-    let open_exceptions = value
-        .get("open_exceptions")
-        .and_then(Value::as_i64)
-        .ok_or(AttendanceStoreError::Conflict)?;
-    let pending_leave = value
-        .get("pending_leave")
-        .and_then(Value::as_i64)
-        .ok_or(AttendanceStoreError::Conflict)?;
-    let already_closed = value
-        .get("already_closed")
-        .and_then(Value::as_bool)
-        .ok_or(AttendanceStoreError::Conflict)?;
-    // Closes recorded before blocking marks were checked carry no such key.
-    let blocking_marks: Option<BTreeMap<console_attendance_domain::records::Mark, i64>> =
-        match value.get("blocking_marks") {
-            None => None,
-            Some(marks) => Some(
-                serde_json::from_value(marks.clone())
-                    .map_err(|_| AttendanceStoreError::Conflict)?,
-            ),
-        };
-    if open_exceptions < 0
-        || pending_leave < 0
-        || blocking_marks.iter().flatten().any(|(_, count)| *count < 0)
-    {
-        return Err(AttendanceStoreError::Conflict);
-    }
-    Ok(CloseChecks {
-        open_exceptions,
-        pending_leave,
-        already_closed,
-        blocking_marks,
-    })
-}
 async fn close_read(
     tx: &mut Transaction<'_, Postgres>,
     r: &sqlx::postgres::PgRow,
@@ -1120,41 +1054,6 @@ mod tests {
             fingerprint(&substitution_fingerprint(caller, &changed))
         );
     }
-    #[test]
-    fn close_checks_decoder_rejects_missing_wrong_and_negative_values() {
-        assert!(
-            decode_close_checks(
-                &json!({"open_exceptions": 0, "pending_leave": 0, "already_closed": false})
-            )
-            .is_ok()
-        );
-        assert!(decode_close_checks(&json!({"open_exceptions": 0, "pending_leave": 0})).is_err());
-        let marks = |value: Value| {
-            decode_close_checks(&json!({"open_exceptions": 0, "pending_leave": 0, "already_closed": false, "blocking_marks": value}))
-                .map(|c| c.blocking_marks)
-        };
-        assert_eq!(marks(json!({})).unwrap(), Some(BTreeMap::new()));
-        assert_eq!(
-            marks(json!({"NO_RECORD": 2})).unwrap(),
-            Some([(console_attendance_domain::records::Mark::NoRecord, 2)].into())
-        );
-        assert!(marks(json!({"NOT_A_MARK": 1})).is_err());
-        assert!(marks(json!({"NO_RECORD": -1})).is_err());
-        assert!(marks(json!([])).is_err());
-        assert!(
-            decode_close_checks(
-                &json!({"open_exceptions": "0", "pending_leave": 0, "already_closed": false})
-            )
-            .is_err()
-        );
-        assert!(
-            decode_close_checks(
-                &json!({"open_exceptions": -1, "pending_leave": 0, "already_closed": false})
-            )
-            .is_err()
-        );
-    }
-
     #[test]
     fn month_after_advances_december_and_rejects_an_unrepresentable_next_month() {
         let december = Date::from_calendar_date(2026, Month::December, 1).unwrap();
