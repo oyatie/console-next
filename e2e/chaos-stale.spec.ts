@@ -5,6 +5,7 @@ import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
 import { reviseFact } from "./helpers/entity";
 import { setupCompany } from "./setup-flows";
+import { clearShifts } from "./stability";
 
 // Two administrators on one record, and a session that ends while a change is being typed: a save made against
 // what is no longer the newest revision is refused, says so, loses nothing typed, and the next try starts from what
@@ -18,7 +19,7 @@ async function change(page: Page, scope: "entity" | "workplace", field: string, 
   if (scope === "entity") {
     const edit = await reviseFact(page, field, "rev");
     await edit.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
-    return { edit, save: "변경 기록", back: "취소", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
+    return { edit, save: "변경 기록", back: "내 값 버리고 닫기", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
   }
   await page.getByRole("complementary", { name: "본사" }).getByRole("button", { name: `${field} 수정` }).click();
   const edit = page.getByRole("dialog", { name: `${field} 수정` });
@@ -35,6 +36,8 @@ test("two administrators change one 법인 and one 사업장: the later save is 
   const b = await firstSignIn(browser, await inviteAccount(a, "박관리", "full"));
   await setupCompany(a, "동시변경", "본사");
   const entityPage = new URL(a.url()).pathname;
+  // B's checks judge the 법인 page from its arrival on: Home reflowing while A set the company up is not their subject.
+  await b.evaluate(clearShifts);
   await go(b, entityPage);
   await expect(b.getByRole("heading", { name: /동시변경/, level: 1 })).toBeVisible();
 
@@ -51,7 +54,7 @@ test("two administrators change one 법인 and one 사업장: the later save is 
     await expect(B.edit.getByRole("alert").first()).toContainText(scope === "entity" ? "다른 사람이 먼저 이 법인을 변경해 저장해서" : "다른 사람이 먼저 변경해 저장하지 않았습니다");
     await expect(B.input).toHaveValue(theirs);
     await expectAccessible(b, `${scope} edit refused as stale`);
-    // Reopened, the form starts from A's saved value, and B's change, made again, lands on top of it.
+    // Dropped and reopened, the form starts from A's saved value, and B's change, made again, lands on top of it.
     await B.edit.getByRole("button", { name: B.back }).click();
     await expect(B.edit).toBeHidden();
     const again = await change(b, scope, field, theirs);
