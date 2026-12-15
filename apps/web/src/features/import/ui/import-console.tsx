@@ -21,7 +21,6 @@ import { StepLine } from "../../../ui/step-line/step-line";
 import type { ApplyJob } from "../domain/contract";
 import { importError } from "../present";
 import { DoneStep } from "./done-step";
-import { FormDownload } from "./form-download";
 import type { DryRunConsoleParts } from "./dryrun-step";
 import { ImportConsoleInspector } from "./import-console-inspector";
 import { JobStep } from "./job-step";
@@ -168,17 +167,17 @@ export function ImportConsole() {
         <QueryState q={references} layout="form" own={() => t("import.reference.failed", { name: failedName })}>
           {() => (
             <>
-              {/* Three ways in, side by side: the form to fill in, any file, or the sheet right here. */}
+              {/* Three ways in, asked once: a file, a pasted list, or the sheet right here. The form to fill in sits with the file pick. */}
               <div role="group" aria-label={t("setup.paste.source")} className="row wrap">
-                <FormDownload />
-                <Button aria-pressed={mode !== "sheet"} onClick={() => mode === "sheet" && setMode()}>{t("importEntry.upload")}</Button>
+                <Button aria-pressed={!mode} onClick={() => mode && setMode()}>{t("importEntry.upload")}</Button>
+                <Button aria-pressed={mode === "paste"} onClick={() => setMode("paste")}>{t("setup.path.paste")}</Button>
                 <Button aria-pressed={mode === "sheet"} onClick={() => setMode("sheet")}>{t("importEntry.open")}</Button>
               </div>
               {mode === "sheet" ? (
                 <Suspense fallback={<ReadSkeleton layout="grid" />}>
                   <SheetEntry sheet={sheet} onSheet={setSheet} onPreview={startPreview} land={land} />
                 </Suspense>
-              ) : <UploadStep paste={mode === "paste"} onPreview={startPreview} />}
+              ) : <UploadStep key={mode ?? "file"} paste={mode === "paste"} onPreview={startPreview} />}
               <RecentRuns />
             </>
           )}

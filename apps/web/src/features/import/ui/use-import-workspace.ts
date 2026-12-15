@@ -70,7 +70,7 @@ export function useImportWorkspace() {
   const onJobFailed = useCallback(() => setJobRun(null), []);
   // A sheet's upload comes with the mapping it was read by, so reading the same file again binds the same columns.
   const startPreview = (p: ImportPreview, file: Source, m: Mapping = {}) => (setSource(file), setMapping(m), setPreview(p), setPicks(initialPicks()));
-  const setMode = (m?: "sheet") => void navigate({ to: "/people/import", search: m ? { mode: m } : {}, replace: true });
+  const setMode = (m?: "sheet" | "paste") => void navigate({ to: "/people/import", search: m ? { mode: m } : {}, replace: true });
 
   return {
     references,
