@@ -5,7 +5,7 @@
 
 use uuid::Uuid;
 
-use super::{World, row};
+use super::super::{World, row};
 use crate::import::company_review::company_key;
 use crate::import::names::answer_key;
 use crate::import::plan::{Decisions, ImportRow, PlannedRow};

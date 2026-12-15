@@ -11,6 +11,9 @@ use super::{World, person, row};
 use crate::import::plan::{Decisions, ImportRow, PlannedRow};
 use crate::import::review::review_queue;
 
+#[path = "plan_answer_scope_tests.rs"]
+mod answers;
+
 const A: &str = "Entity A";
 const B: &str = "Entity B";
 const HEAD: &str = "Head Office";
