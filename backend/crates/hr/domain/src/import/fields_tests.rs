@@ -111,7 +111,9 @@ fn an_affiliation_header_names_the_entity_and_the_workplace_as_it_names_the_depa
         crate::import::classification::employee_import_field_for_target(target)
             .unwrap()
             .aliases
-            .clone()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<String>>()
     };
     let units = aliases("org_unit");
     let pairs: Vec<(&String, &String)> = units
