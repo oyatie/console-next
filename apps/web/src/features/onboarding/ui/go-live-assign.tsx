@@ -5,7 +5,6 @@ import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
-import { Muted } from "../../../ui/muted/muted";
 import { SelectField } from "../../../ui/select/select-field";
 import { assignEntity } from "../../../reference/entity/api";
 import { entitiesRef } from "../../../reference/entity/api/reads";
@@ -27,7 +26,6 @@ export function AssignEntity({ count }: { count: number }) {
   return <>
     {open.length > 1 && <SelectField label={t("setup.golive.assign.entity")} placeholder={t("setup.golive.assign.placeholder")}
       options={open.map((e) => ({ id: e.id, label: entityName(e) }))} value={entity} onChange={setChosen} />}
-    <Muted>{t("setup.golive.assign.how")}</Muted>
     <Button variant="primary" aria-disabled={!entity || undefined} disabled={run.isPending} onClick={() => entity && run.mutate(undefined)}>
       {t("setup.golive.assign.run", { count })}
     </Button>

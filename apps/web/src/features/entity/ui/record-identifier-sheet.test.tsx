@@ -7,7 +7,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { IdentifierSheet } from "./record-identifier-sheet";
 
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [] } }) }));
-vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <span>{children}</span> }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: false, error: null, mutate: vi.fn() }) }));
 vi.mock("../../../ui/sheet/sheet", () => ({
   Sheet: ({ children, consequence, actions }: { children: ReactNode; consequence: ReactNode; actions: ReactNode }) => <section>{children}<footer>{consequence}{actions}</footer></section>,

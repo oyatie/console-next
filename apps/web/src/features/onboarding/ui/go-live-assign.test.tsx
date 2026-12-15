@@ -1,14 +1,15 @@
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import type { GoLivePreview } from "@console/api/pending";
 import { loadCatalog, t } from "@console/i18n";
-import { entitiesRef } from "../../../reference/entity/api/reads";
 import { Blockers } from "./go-live-items";
 import { GoLiveDetails } from "./go-live-details";
 
 beforeAll(() => loadCatalog("ko"));
+const read = vi.hoisted(() => ({ items: [] as unknown[] }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: read.items } }) }));
+vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: false, error: null, mutate: vi.fn() }) }));
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
 const entity = (id: string, name: string) => ({ id, closed_on: null, current: { name }, workplaces: [], registrations: [] });
 const blocker = { code: "entity_unknown_people", count: 2, remedy: "place_people", records: [
@@ -17,11 +18,8 @@ const blocker = { code: "entity_unknown_people", count: 2, remedy: "place_people
 ] };
 
 function render(entities: ReturnType<typeof entity>[]) {
-  const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
-  client.setQueryData(entitiesRef.queryKey, { items: entities });
-  return renderToStaticMarkup(<QueryClientProvider client={client}><RouterContextProvider router={router}>
-    <Blockers items={[blocker]} />
-  </RouterContextProvider></QueryClientProvider>);
+  read.items = entities;
+  return renderToStaticMarkup(<RouterContextProvider router={router}><Blockers items={[blocker]} /></RouterContextProvider>);
 }
 
 test("with one legal entity the blocker places everyone in one click, with nothing to choose", () => {

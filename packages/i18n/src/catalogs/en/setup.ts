@@ -202,7 +202,6 @@ export const enSetup = {
   "setup.golive.details.legal_entity_unknown": "No legal entity",
   "setup.golive.assign.entity": "Legal entity",
   "setup.golive.assign.placeholder": "Choose a legal entity",
-  "setup.golive.assign.how": "At its primary workplace, from each person's hire date.",
   "setup.golive.assign.run": "{count, plural, one {Assign # person} other {Assign # people}}",
   "setup.golive.assign.done": "{count, plural, one {# person assigned} other {# people assigned}} to the legal entity.",
   "setup.golive.details.person": "Person",

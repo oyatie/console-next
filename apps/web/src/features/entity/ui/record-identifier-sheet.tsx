@@ -70,7 +70,7 @@ export function IdentifierSheet({ e: opened, field, registrationId, operating, o
         complete ? (
           <span><span className={s.old}>{old?.display}</span>{ARROW}<b>{fmt.display(value)}</b> {t(operating ? "entityRecord.id.consequenceOperating" : "entityRecord.id.consequenceSetup")}</span>
         ) : (
-          <Muted>{t(operating ? "entityRecord.id.typeFirst" : "entityRecord.id.typeFirstSetup")}</Muted>
+          <Muted>{t("entityRecord.id.typeFirst")}</Muted>
         )
       }
       actions={

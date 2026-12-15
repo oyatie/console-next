@@ -204,7 +204,6 @@ export const koSetup: Record<keyof typeof enSetup, string> = {
   "setup.golive.details.legal_entity_unknown": "법인 미정",
   "setup.golive.assign.entity": "법인",
   "setup.golive.assign.placeholder": "법인 선택",
-  "setup.golive.assign.how": "대표 사업장에, 각자의 입사일부터 지정합니다.",
   "setup.golive.assign.run": "{count, number}명 법인 지정",
   "setup.golive.assign.done": "{count, number}명을 법인에 지정했습니다.",
   "setup.golive.details.person": "직원",
