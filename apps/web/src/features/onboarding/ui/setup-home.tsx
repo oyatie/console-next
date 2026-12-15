@@ -150,7 +150,8 @@ export function SetupHome({ c, formDownload }: { c: Checklist; formDownload?: Re
       // Done with something to look at: the action is the fix (when it has a screen), not the step's first act again.
       blocker: s.state === "blocked" ? <>
         {waiting ? t("setup.waiting", { step: t(waiting) }) : s.key === "golive" && !collapsed && s.can_act ? undefined : line}
-        {s.key === "golive" && blockers && <ul data-setup-blockers>
+      </> : undefined,
+      list: s.key === "golive" && s.state === "blocked" && blockers ? <ul data-setup-blockers>
           {blockers.slice(0, 5).map((b) => {
             const text = codeText(`setup.golive.item.${b.code}`, t("setup.golive.blockers"), { count: b.count ?? 0 });
             const record = b.records[0];
@@ -161,8 +162,7 @@ export function SetupHome({ c, formDownload }: { c: Checklist; formDownload?: Re
             </li>;
           })}
           {blockers.length > 5 && <li><Link to="/setup/go-live">{t("setup.golive.more", { count: blockers.length - 5 })}</Link></li>}
-        </ul>}
-      </> : undefined,
+        </ul> : undefined,
       action: s.can_act && !waiting ? (s.state === "attention" && fixFor(s.remedy) ? <FixLink code={s.remedy} /> : action(s)) : undefined,
       remedy: s.can_act && !waiting && s.remedy && s.key !== "golive" ? remedy(s.remedy, false) : undefined,
       secondary:

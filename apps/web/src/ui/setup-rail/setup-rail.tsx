@@ -26,6 +26,8 @@ export type SetupStepView = {
   remedy?: ReactNode;
   /** A secondary action, e.g. "later" for an optional step or an import alternative. */
   secondary?: ReactNode;
+  /** A list under the step that stays below it even while it is closed, e.g. what still holds go-live. */
+  list?: ReactNode;
 };
 export type SetupGroup = { key: string; title: string; steps: readonly SetupStepView[] };
 
@@ -76,7 +78,7 @@ export function SetupRail({ title, summary, groups }: { title: string; summary?:
               {g.steps.map((x) => {
                 const Icon = ICON[x.state];
                 return (
-                  <li key={x.key} className={s.step} data-state={x.state} data-step tabIndex={-1} aria-current={x.key === current ? "step" : undefined}>
+                  <li key={x.key} className={s.step} data-state={x.state} data-collapsed={x.collapsed || undefined} data-step tabIndex={-1} aria-current={x.key === current ? "step" : undefined}>
                     <Icon size={18} className={s.icon} aria-hidden />
                     <span className={s.title}>{x.title}</span>
                     <span className={`chip chip--${TONE[x.state]} ${s.badge}`} data-step-state={x.state}>{t(`uiSetupRail.state.${x.state}`)}</span>
@@ -88,6 +90,7 @@ export function SetupRail({ title, summary, groups }: { title: string; summary?:
                       <div className={s.detail}><span>{(!x.collapsed || (!x.locked && x.state === "attention")) && x.detail}</span>{x.state === "blocked" && (!x.collapsed || !x.locked) && x.blocker != null && <>{x.blocker}{x.remedy}</>}</div>
                       {(!x.collapsed || x.locked) && x.owner != null && <small className={s.owner} data-step-owner>{x.owner}</small>}
                     </div>}
+                    {x.list != null && <div className={`${s.detail} ${s.list}`}>{x.list}</div>}
                   </li>
                 );
               })}
