@@ -88,17 +88,8 @@ async fn a_legal_entity_whose_person_was_group_transferred_out_goes_by_moving_it
         );
         assert_eq!(e.company, name, "{}", e.id);
     }
-    // The employment periods payroll and insurance read: every open employment is at the
-    // receiving entity, and so is every live placement.
-    let open: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT DISTINCT legal_entity_id FROM employment_heads \
-          WHERE org_id = $1 AND valid_to IS NULL AND employee_id IS NOT NULL",
-    )
-    .bind(i.org())
-    .fetch_all(&i.owner)
-    .await
-    .unwrap();
-    assert_eq!(open, vec![to]);
+    // The placements payroll reads a person's legal entity from (pay group membership, the run
+    // roster): every live placement is at the receiving entity.
     let placed: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT legal_entity_id FROM employment_assignments \
           WHERE org_id = $1 AND superseded_at IS NULL",
@@ -117,8 +108,8 @@ async fn a_legal_entity_whose_person_was_group_transferred_out_goes_by_moving_it
     assert!(voided);
 }
 
-/// Removing the legal entity someone was group-transferred into moves their open employment back
-/// with them; after go-live the guard refuses that re-point.
+/// An open employment period at the removed legal entity (as the period backfill writes one) goes
+/// with its person to the receiving entity; after go-live the guard refuses that re-point.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_open_employment_follows_its_people_in_setup_and_keeps_its_entity_after_go_live(
     pool: PgPool,
@@ -128,8 +119,7 @@ async fn an_open_employment_follows_its_people_in_setup_and_keeps_its_entity_aft
     let person = avery(&i, team).await;
     let name = format!("{ENTITY} 2");
     let (other, _) = entity(&i, (&name, "000211-0006259", "000-81-00071"), "Second Site").await;
-    transfer(&i, person, other).await;
-    let (home, away): (Uuid, Uuid) = sqlx::query_as(
+    let (from, to): (Uuid, Uuid) = sqlx::query_as(
         "SELECT (SELECT legal_entity_id FROM workplaces WHERE id = $1), \
                 (SELECT legal_entity_id FROM workplaces WHERE id = $2)",
     )
@@ -138,35 +128,38 @@ async fn an_open_employment_follows_its_people_in_setup_and_keeps_its_entity_aft
     .fetch_one(&i.owner)
     .await
     .unwrap();
-    let open = || async {
-        sqlx::query_scalar::<_, Uuid>(
-            "SELECT legal_entity_id FROM employment_heads WHERE employee_id = $1 AND valid_to IS NULL",
-        )
-        .bind(person)
-        .fetch_one(&i.owner)
-        .await
-        .unwrap()
+    let period: Uuid = sqlx::query_scalar(
+        "INSERT INTO employment_heads (org_id, valid_from, employee_id, hire_date, legal_entity_id) \
+         VALUES ($1, '2024-03-04', $2, '2024-03-04', $3) RETURNING id",
+    )
+    .bind(i.org())
+    .bind(person)
+    .bind(from)
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    let entity_of = || async {
+        sqlx::query_scalar::<_, Uuid>("SELECT legal_entity_id FROM employment_heads WHERE id = $1")
+            .bind(period)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap()
     };
-    assert_eq!(
-        open().await,
-        away,
-        "the transfer opened an employment at the receiving entity"
-    );
     let whole = SetupRemovalPlace {
-        legal_entity_id: Some(away),
+        legal_entity_id: Some(from),
         ..SetupRemovalPlace::default()
     };
     let moving = SetupRemovalRequest {
-        move_to_workplace_id: Some(w),
-        ..removal(whole, 1)
+        move_to_workplace_id: Some(other),
+        ..removal(whole, 3)
     };
     let done =
         i.f.hr
             .setup_remove_place(i.f.principal.clone(), moving)
             .await
             .unwrap();
-    assert_eq!(done.moved, 1);
-    assert_eq!(open().await, home);
+    assert_eq!(done.moved, 3);
+    assert_eq!(entity_of().await, to);
     let (company, placed): (String, Uuid) = sqlx::query_as(
         "SELECT e.company, a.legal_entity_id FROM employees e JOIN employment_assignments a \
            ON a.employee_id = e.id AND a.superseded_at IS NULL AND a.valid_to IS NULL WHERE e.id = $1",
@@ -175,18 +168,17 @@ async fn an_open_employment_follows_its_people_in_setup_and_keeps_its_entity_aft
     .fetch_one(&i.owner)
     .await
     .unwrap();
-    assert_eq!((company.as_str(), placed), (ENTITY, home));
+    assert_eq!((company, placed), (name, to));
     i.operating().await;
-    let refused = sqlx::query(
-        "UPDATE employment_heads SET legal_entity_id = $2 WHERE employee_id = $1 AND valid_to IS NULL",
-    )
-    .bind(person)
-    .bind(away)
-    .execute(&i.owner)
-    .await
-    .unwrap_err();
+    let refused = sqlx::query("UPDATE employment_heads SET legal_entity_id = $2 WHERE id = $1")
+        .bind(period)
+        .bind(from)
+        .execute(&i.owner)
+        .await
+        .unwrap_err();
     assert!(
         refused.to_string().contains("employment_head_immutable"),
         "{refused}"
     );
+    assert_eq!(entity_of().await, to);
 }

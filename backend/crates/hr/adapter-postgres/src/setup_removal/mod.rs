@@ -228,7 +228,9 @@ impl HrService {
                                 .await
                                 .map_err(entity_error)?;
                         if let RemovedPlace::Entity(from) = place {
-                            repoint_employments(tx, org, (from, entity)).await?;
+                            let placed: Vec<Uuid> =
+                                touched.iter().filter(|p| p.placed).map(|p| p.id).collect();
+                            repoint_employments(tx, org, (from, entity), &placed).await?;
                         }
                         done.moved = count(moved.len());
                     }
@@ -278,12 +280,13 @@ impl HrService {
     }
 }
 
-/// A legal entity's people moved to `to`: their open employments go there too, with the receiving
-/// entity's name as their company.
+/// A legal entity's people moved to `to`: their open employments go there too, and the receiving
+/// entity's name becomes the company of those and of the people placed there until now.
 async fn repoint_employments(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: Uuid,
     (from, to): (Uuid, Uuid),
+    placed: &[Uuid],
 ) -> Result<(), HrError> {
     let today = crate::registration_void::today_kst_in(tx).await?;
     let label = console_entity_adapter_postgres::employment_moves::entity_label(
@@ -300,6 +303,7 @@ async fn repoint_employments(
         org,
         (from, to),
         &label,
+        placed,
     )
     .await?;
     Ok(())
