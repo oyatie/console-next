@@ -232,7 +232,8 @@ async fn a_removal_waits_for_a_queued_rollback(pool: PgPool) {
 }
 
 /// A removal and a rollback each take the tenant's recording lock before any unit or person, so
-/// they run one after the other: whichever goes second is refused, and neither deadlocks.
+/// they never interleave: the rollback waits for the lock, and the removal is refused while it is
+/// held. Once the rollback has run, the removal finds its people changed.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_removal_and_a_rollback_run_one_after_the_other(pool: PgPool) {
     use console_hr_adapter_postgres::corrections::SecondPersonContext;
@@ -268,7 +269,6 @@ async fn a_removal_and_a_rollback_run_one_after_the_other(pool: PgPool) {
         .await
         .unwrap();
     let hr = &i.f.hr;
-    let removing = hr.setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3));
     let rolling = hr.rollback_import(i.f.principal.clone(), run, body, None, solo);
     let release = async {
         for _ in 0..200 {
@@ -279,16 +279,20 @@ async fn a_removal_and_a_rollback_run_one_after_the_other(pool: PgPool) {
             .fetch_one(&i.owner)
             .await
             .unwrap();
-            if waiting == 2 {
+            if waiting == 1 {
+                let removing = cancel(workplace(w), 3);
+                let refused = hr.setup_remove_place(i.f.principal.clone(), removing).await;
+                assert_eq!(refused.unwrap_err().code, "import_applying");
                 return gate.commit().await.unwrap();
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        panic!("the removal and the rollback did not both wait for the recording lock");
+        panic!("the rollback did not wait for the recording lock");
     };
-    let (removed, rolled, ()) = tokio::join!(removing, rolling, release);
-    let statuses = [removed.map(|_| 200), rolled.map(|_| 200)]
-        .map(|r| r.unwrap_or_else(|e| e.status.as_u16()));
-    let (first, second) = (statuses.contains(&200), statuses.contains(&409));
-    assert!(first && second, "{statuses:?}");
+    let (rolled, ()) = tokio::join!(rolling, release);
+    rolled.unwrap();
+    let after = hr
+        .setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3))
+        .await;
+    assert_eq!(after.unwrap_err().code, "removal_people_changed");
 }

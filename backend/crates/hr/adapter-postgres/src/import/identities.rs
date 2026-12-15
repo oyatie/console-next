@@ -239,6 +239,20 @@ pub async fn run_hash_candidates(
 }
 
 /// Serialize form and import writers: the blind-index indexes are not unique.
+/// [`lock_recording`] without the wait: false when someone holds it (an apply holds it for its
+/// whole transaction, longer than a request may wait).
+pub(crate) async fn try_lock_recording(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<bool, HrError> {
+    Ok(
+        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!("employee_rrn:{org}"))
+            .fetch_one(tx.as_mut())
+            .await?,
+    )
+}
+
 pub(crate) async fn lock_recording(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,

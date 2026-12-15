@@ -243,3 +243,25 @@ async fn the_re_point_moves_only_the_people_the_removal_counted(pool: PgPool) {
         other => panic!("moved someone the removal did not count: {other:?}"),
     }
 }
+
+/// While an apply or a rollback holds the recording lock, a removal is refused at once rather than
+/// left waiting past the request's statement timeout.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_removal_is_refused_at_once_while_the_recording_lock_is_held(pool: PgPool) {
+    let i = importer(pool).await;
+    let (w, _) = staffed(&i).await;
+    let mut gate = i.owner.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{}", i.org()))
+        .execute(gate.as_mut())
+        .await
+        .unwrap();
+    let removing =
+        i.f.hr
+            .setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3));
+    let refused = tokio::time::timeout(std::time::Duration::from_secs(10), removing)
+        .await
+        .expect("the removal waited for the lock");
+    assert_eq!(refused.unwrap_err().code, "import_applying");
+    gate.rollback().await.unwrap();
+}
