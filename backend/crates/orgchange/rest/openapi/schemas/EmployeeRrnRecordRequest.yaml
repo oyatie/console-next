@@ -13,3 +13,15 @@ properties:
     description: Optional explicit identity document type paired with the registration number.
   step_up:
     $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+  correct:
+    type: boolean
+    default: false
+    description: Replace the number on record. The replaced number stays in history as its mask and blind index only; a number another person holds now is refused (409 rrn_in_use), the same number again is 422 rrn_unchanged.
+  reason_code:
+    type: string
+    maxLength: 100
+    description: The correction's reason. During setup none is needed (recorded as SETUP_ENTRY); after go-live it is required.
+  note:
+    type: string
+    maxLength: 1000
+    description: A note given with the correction.

@@ -40,6 +40,14 @@ pub struct RrnRecordRequest {
     pub id_type: Option<String>,
     #[serde(default)]
     pub step_up: Option<MobilePasskeyStepUpEnvelope>,
+    /// Replace the number on record (its mask and blind index stay in history).
+    #[serde(default)]
+    pub correct: bool,
+    /// The correction's reason: none during setup, required after go-live.
+    #[serde(default)]
+    pub reason_code: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 impl std::fmt::Debug for RrnRecordRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -87,7 +95,7 @@ impl HrService {
         let authorized = principal.clone();
         let passkeys = passkeys.cloned();
         let vault_available = vault.is_some();
-        let (rrn, effective_id_type) = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
+        let (rrn, effective_id_type, correction) = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let within_rate = govern::within_rate(tx, &authorized, &["employee.rrn_record"]).await?;
                 let manages = directory(tx, &authorized).await?;
@@ -141,6 +149,14 @@ impl HrService {
                     ));
                 }
                 require_employee(tx, *org.as_uuid(), employee).await?;
+                let correction = if request.correct {
+                    let setup = crate::corrections::in_setup(tx, *org.as_uuid()).await?;
+                    let raw = request.reason_code.as_deref().unwrap_or_default();
+                    let reason = crate::corrections::reason_in_phase(raw, setup)?;
+                    Some((reason, crate::requests::note(request.note.as_deref())?))
+                } else {
+                    None
+                };
                 let rrn = Rrn::parse(&request.rrn).map_err(|_| {
                     govern::refused(
                         http::StatusCode::UNPROCESSABLE_ENTITY,
@@ -199,9 +215,10 @@ impl HrService {
                     DirectoryAccess::RrnRecord,
                     &[employee],
                     me,
-                    json!({"operation":"record", "field":"RRN"}),
+                    json!({"operation": if correction.is_some() { "correct" } else { "record" }, "field": "RRN",
+                           "reason_code": correction.as_ref().map(|c| &c.0)}),
                 )?;
-                Ok(((rrn, effective_id_type), vec![event]))
+                Ok(((rrn, effective_id_type, correction), vec![event]))
             })
         })
         .await?;
@@ -227,15 +244,24 @@ impl HrService {
                         "personal-field recording denied",
                     ));
                 }
-                let recorded_at = crate::import::identities::record_form(
-                    tx,
-                    *org.as_uuid(),
-                    actor,
-                    employee,
-                    sealed,
-                    &v2_candidates,
-                )
-                .await?;
+                let who = (*org.as_uuid(), actor, employee);
+                let recorded_at = match &correction {
+                    Some((reason, note)) => {
+                        let why = (reason.as_str(), note.as_deref());
+                        crate::import::identities::correct_form(
+                            tx,
+                            who,
+                            sealed,
+                            &v2_candidates,
+                            why,
+                        )
+                        .await?
+                    }
+                    None => {
+                        crate::import::identities::record_form(tx, who, sealed, &v2_candidates)
+                            .await?
+                    }
+                };
                 set_employee_id_type_in_tx(
                     tx,
                     IdRegisteredWrite {
@@ -253,6 +279,7 @@ impl HrService {
                     employee_id: employee,
                     recorded: true,
                     can_record: false,
+                    can_correct: true,
                     masked: Some(mask::rrn()),
                     source: Some("FORM".into()),
                     recorded_at: Some(recorded_at),

@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::import::caps::settings_in_tx;
-pub(crate) use crate::import::identities_form::record_form;
+pub(crate) use crate::import::identities_form::{correct_form, record_form};
 pub use crate::import::identities_record::record;
 use crate::import::sheet::StagedIdentity;
 

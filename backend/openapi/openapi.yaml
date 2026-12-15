@@ -13879,7 +13879,7 @@ paths:
       tags: [employees]
       operationId: recordEmployeeRrn
       summary: Record an employee's resident registration number
-      description: 'Tenant-wide employee_directory_manage through Cedar, with a fresh PII_RECORD passkey bound only to the employee id. The access record commits before sealing and writing. Existing numbers cannot be corrected here. No number or blind index enters the audit or response.'
+      description: 'Tenant-wide employee_directory_manage through Cedar, with a fresh PII_RECORD passkey bound only to the employee id. The access record commits before sealing and writing. A number on record is replaced only with correct=true; the replaced one stays in history as its mask and blind index. No number or blind index enters the audit or response.'
       security:
       - bearerAuth: []
       parameters:
@@ -13913,9 +13913,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: rrn_already_recorded or rrn_in_use; no other employee identity is returned.
+          description: rrn_already_recorded (without correct) or rrn_in_use; no other employee identity is returned.
         '422':
-          description: rrn_invalid.
+          description: rrn_invalid, rrn_unchanged, or a correction after go-live without a reason (validation).
         '429':
           description: rrn_record_rate_limited; this actor reached the configured rolling-hour recording limit.
         '503':
@@ -52200,6 +52200,18 @@ components:
           description: Optional explicit identity document type paired with the registration number.
         step_up:
           $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+        correct:
+          type: boolean
+          default: false
+          description: Replace the number on record. The replaced number stays in history as its mask and blind index only; a number another person holds now is refused (409 rrn_in_use), the same number again is 422 rrn_unchanged.
+        reason_code:
+          type: string
+          maxLength: 100
+          description: The correction's reason. During setup none is needed (recorded as SETUP_ENTRY); after go-live it is required.
+        note:
+          type: string
+          maxLength: 1000
+          description: A note given with the correction.
     EmployeeRrnRevealRequest:
       type: object
       additionalProperties: false
@@ -52238,6 +52250,9 @@ components:
         can_record:
           type: boolean
           description: Cedar permits org-wide recording; false when a number already exists.
+        can_correct:
+          type: boolean
+          description: Cedar permits org-wide recording and a number exists, so it can be corrected (correct=true).
         masked:
           type: [string, 'null']
           description: Policy-controlled display mask; fully masked by default.

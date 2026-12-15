@@ -34,6 +34,8 @@ pub struct RrnStatus {
     pub employee_id: Uuid,
     pub recorded: bool,
     pub can_record: bool,
+    /// The actor may correct the number on record (a fresh PII_RECORD passkey still applies).
+    pub can_correct: bool,
     /// The display policy mask, independent of the legacy stored column.
     pub masked: Option<String>,
     /// `IMPORT` or `FORM`.
@@ -119,10 +121,12 @@ impl HrService {
                 .await?;
                 let me = actor_employee_id(tx, &principal).await?;
                 let event = access_event(&principal, DirectoryAccess::Detail, &[employee_id], me, json!({ "view": "rrn_masked" }))?;
+                let manages = record::directory(tx, &principal).await?;
                 let status = RrnStatus {
                     employee_id,
                     recorded: row.is_some(),
-                    can_record: row.is_none() && record::directory(tx, &principal).await?,
+                    can_record: row.is_none() && manages,
+                    can_correct: row.is_some() && manages,
                     masked: row.as_ref().map(|_| mask::rrn()),
                     source: row.as_ref().map(|r| r.1.clone()),
                     recorded_at: row.map(|r| r.2),
