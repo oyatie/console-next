@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { apiAs, faultNext, soloTenant } from "./chaos";
-import { firstSignIn, go, kstDate, option } from "./flows";
+import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
 import { reviseFact } from "./helpers/entity";
 import { setupCompany } from "./setup-flows";
@@ -23,16 +23,14 @@ async function change(page: Page, scope: "entity" | "workplace", field: string, 
   await page.getByRole("complementary", { name: "본사" }).getByRole("button", { name: `${field} 수정` }).click();
   const edit = page.getByRole("dialog", { name: `${field} 수정` });
   await edit.getByLabel(field).fill(value);
-  await edit.getByLabel("적용일").fill(kstDate());
-  await option(page, "변경 사유", "연락처 변경").click();
+  // In setup a workplace fact is fixed as entered: no date or reason is asked.
+  await expect(edit.getByLabel("적용일")).toHaveCount(0);
+  await expect(edit.getByRole("radiogroup", { name: /변경 사유/ })).toHaveCount(0);
   return { edit, save: "변경 저장", back: "돌아가기", input: edit.getByLabel(field) };
 }
 
-// governance-01 (no preset roles): the second administrator is now a tenant-role holder (조직 등록·수정 over 회사 전체),
-// and the 법인 record still reads restricted for anyone but a legacy title (entity/rest auth.rs may_manage), so its
-// 고치기 cannot be built and nothing is sent. Expected to fail until the ENTITY lane's ask lands (lane-corrections,
-// UX-R1 ACCESS); then this marker comes off.
-test.fail("two administrators change one 법인 and one 사업장: the later save is refused as stale and recovers", { tag: "@chaos" }, async ({ browser }) => {
+// The second administrator is a tenant-role holder (조직 등록·수정 over 회사 전체): that grant manages the 법인 record.
+test("two administrators change one 법인 and one 사업장: the later save is refused as stale and recovers", { tag: "@chaos" }, async ({ browser }) => {
   const a = await soloTenant(browser, "chaosstale", "동시변경");
   const b = await firstSignIn(browser, await inviteAccount(a, "박관리", "full"));
   await setupCompany(a, "동시변경", "본사");
@@ -44,9 +42,6 @@ test.fail("two administrators change one 법인 and one 사업장: the later sav
     if (scope === "workplace") for (const p of [a, b]) await p.getByRole("tab", { name: /^사업장 \d/ }).click();
     // Both open the change on the same revision; A saves first.
     const A = await change(a, scope, field, mine);
-    // The expected failure, at once rather than at the test's timeout (which test.fail does not count as a failure):
-    // backend cedar_pbac/actions/legal_entity_manage.rs still permits only the legacy SUPER_ADMIN/EXECUTIVE roles.
-    if (scope === "entity") await expect(b.getByRole("button", { name: `${field} 수정`, exact: true })).toBeVisible();
     const B = await change(b, scope, field, theirs);
     await A.edit.getByRole("button", { name: A.save }).click();
     await expect(A.edit).toBeHidden();

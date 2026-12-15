@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { box } from "./structure-flows";
 import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
-import { chooseRadio, option } from "./flows";
+import { option } from "./flows";
 import { addWorkplaceFromEntity, openUnit, panel, sheet } from "./helpers/structure";
 import { pickKind, tenantInSetup, typeAddress } from "./setup-flows";
 test.beforeAll(() => loadCatalog("ko"));
@@ -67,7 +67,7 @@ test("사업장: add with no defaults, the panel, change the representative work
   await expect(pangyo.getByRole("definition").filter({ hasText: /^대표 사업장$/ })).toBeVisible();
   expect(c.done("change the representative workplace")).toBeLessThanOrEqual(3);
 
-  // 5. A 사업장 entered by mistake is deleted in setup, with a reason; it leaves the chart.
+  // 5. A 사업장 entered by mistake is deleted in setup, with no reason asked; it leaves the chart.
   const extra = await addWorkplaceFromEntity(admin, /사업장구조/);
   await extra.getByLabel("사업장 이름").fill("연습사업장");
   await pickKind(extra);
@@ -79,8 +79,8 @@ test("사업장: add with no defaults, the panel, change the representative work
   const practice = await openUnit(admin, "연습사업장");
   await practice.getByRole("button", { name: "삭제" }).click();
   const del = sheet(admin, "연습사업장 삭제");
-  await expect(del.getByRole("button", { name: "연습사업장 삭제" })).toHaveAttribute("aria-disabled", "true");
-  await chooseRadio(del, /^연습으로 넣음/);
+  await expect(del.getByRole("button", { name: "연습사업장 삭제" })).not.toHaveAttribute("aria-disabled", "true");
+  await expect(del.getByRole("radiogroup", { name: /삭제 사유/ })).toHaveCount(0);
   await expectAccessible(admin, "delete workplace (setup)");
   await del.getByRole("button", { name: "연습사업장 삭제" }).click();
   await expect(del).toBeHidden();
