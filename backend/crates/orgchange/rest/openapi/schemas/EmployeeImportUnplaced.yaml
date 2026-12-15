@@ -1,7 +1,9 @@
 type: object
 description: 'W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced,
   workplace_unknown, no_place): everyone the unplaced list shows, with no workplace or with a department text that
-  bound no department, even at a workplace.'
+  bound no department, even at a workplace. In a dry run, people whose department is offered for creation
+  (unit_to_create) are not counted: the offer places them once the department is created. The apply report counts
+  them when it was not.'
 required: [rows, by_reason]
 properties:
   rows:

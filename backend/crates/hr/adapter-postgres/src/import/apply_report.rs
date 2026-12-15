@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::import::types::{EmployeeImportReport, RegisterGaps, SkippedImportRow};
+use console_hr_domain::import::summary::Unplaced;
 
 /// The leave command's report plus what the settle and the plan add.
 pub async fn final_report(
@@ -32,7 +33,9 @@ pub async fn final_report(
     let mut report: EmployeeImportReport = serde_json::from_value(summary)
         .map_err(|e| HrError::internal(format!("invalid employee import report: {e}")))?;
     report.org_units_bound = usize::try_from(bound).unwrap_or_default();
-    report.unplaced = unplaced.and_then(|u| serde_json::from_value(u).ok());
+    // From the planned rows, not the dry run's count: a department offered for creation
+    // that was not created leaves its people unplaced.
+    report.unplaced = unplaced.map(|_| applied_unplaced(rows.as_ref()));
     report.skipped_rows = rows
         .as_ref()
         .and_then(Value::as_array)
@@ -54,6 +57,19 @@ pub async fn final_report(
         })
         .collect();
     Ok(report)
+}
+
+/// The new people of the planned rows who come in unplaced, by reason.
+fn applied_unplaced(rows: Option<&Value>) -> Unplaced {
+    let mut out = Unplaced::default();
+    for reason in (rows.and_then(Value::as_array).into_iter().flatten())
+        .filter(|row| row["outcome"] == "insert")
+        .filter_map(|row| row["new_person"]["unplaced_reason"].as_str())
+    {
+        out.rows += 1;
+        *out.by_reason.entry(reason.to_owned()).or_default() += 1;
+    }
+    out
 }
 
 /// The register items the run's new people lack now, read in the settle's last

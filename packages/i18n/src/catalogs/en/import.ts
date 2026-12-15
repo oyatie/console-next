@@ -108,6 +108,7 @@ export const enImport = {
   "import.rows.held": "{field}: {before} → {after} · {route}",
   "import.rows.refused": "{field}: {why}",
   "import.rows.unitName": "Department {name} was not found; the person comes in unplaced",
+  "import.rows.unitToCreate": "Placed in {name} once it is created from the departments to create",
   "import.rows.workplaceName": "Workplace {name} was not found; the person comes in without a workplace",
   "import.rows.unplaced": "Unplaced",
   "import.rows.entityUndecided": "Legal entity not decided",

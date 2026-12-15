@@ -6,6 +6,8 @@ properties:
   count:
     type: integer
     minimum: 0
+    description: The questions to answer, every item but a department offered for creation (unit_to_create), which
+      the offer answers.
   blocking:
     type: integer
     minimum: 0

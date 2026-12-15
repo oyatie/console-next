@@ -18,7 +18,7 @@ const BUSY_WAIT_MS = 15_000;
 import { applyBlockers, deferredCount, reasonsMissing, type Picks } from "../domain/steps";
 import { rowOf } from "../domain/review";
 import { firstActionableRowKey, hasMappedSexColumn, triageCounts, type TriageBucket } from "../domain/triage";
-import { isValueItem, valueItem } from "../domain/values";
+import { isValueItem, unitToCreate, valueItem } from "../domain/values";
 import { importError, outcomeLabel } from "../present";
 import { ChangedCells } from "./changed-cells";
 import { DryRows } from "./dry-rows";
@@ -287,7 +287,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
       <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
       <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />
       <ChangedCells dry={dry} />
-      <DryRows rows={dry.rows} />
+      <DryRows rows={dry.rows} toCreate={(r) => unitToCreate(dry, r)} />
       <section className="card panel form" aria-label={applyLabel}>
         {consequenceBlock}
         {noticeBlock}

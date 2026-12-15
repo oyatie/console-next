@@ -212,6 +212,9 @@ async fn the_file_waits_for_its_entity_and_the_same_run_continues_once_it_is_set
         ),
         (Some(NEW_TEAM), Some(site), 1)
     );
+    // The offer is the answer: neither a question nor counted unplaced.
+    let open = placed.review.items.len() - 1;
+    assert_eq!((placed.review.count, placed.unplaced.rows), (open, 0));
     let place = |name: &str| {
         let row = placed.rows.iter().find(|r| r.name == name).unwrap();
         let person = row.new_person.as_ref().unwrap();
@@ -247,6 +250,7 @@ async fn the_file_waits_for_its_entity_and_the_same_run_continues_once_it_is_set
         (casey.workplace_id, casey.org_unit_id, casey.unplaced_reason),
         (Some(site), None, Some("unit_left_unplaced"))
     );
+    assert_eq!(unplaced.unplaced.rows, 1);
 
     // The person confirms the list and the department is created; the next check places them.
     let new_team = department(&i, &store, NEW_TEAM, site).await;

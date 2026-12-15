@@ -117,6 +117,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.rows.held": "{field}: {before} → {after} · {route}",
   "import.rows.refused": "{field}: {why}",
   "import.rows.unitName": "부서 {name|을를} 찾지 못해 미배치로 들어옵니다",
+  "import.rows.unitToCreate": "추가할 부서에서 {name|을를} 추가하면 그 부서에 배치됩니다",
   "import.rows.workplaceName": "사업장 {name|을를} 찾지 못해 사업장 없이 들어옵니다",
   "import.rows.unplaced": "미배치",
   "import.rows.entityUndecided": "법인 미정",

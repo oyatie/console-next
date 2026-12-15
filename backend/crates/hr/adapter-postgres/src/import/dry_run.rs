@@ -29,7 +29,7 @@ use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::review::ReviewQueue;
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::summary::{
-    auto_mapped, employment_type_empty_rows, phone_unstored_rows, unplaced,
+    auto_mapped, employment_type_empty_rows, not_offered, phone_unstored_rows, unplaced,
 };
 use console_hr_domain::profile::enums::EmploymentType;
 use console_kernel_core::{KernelError, OrgId};
@@ -215,7 +215,7 @@ fn summarize(
         unresolved_org_units: unresolved,
         auto_mapped: auto_mapped(import_rows, &rows, &decisions),
         employment_type_empty_rows: employment_type_empty_rows(&rows),
-        unplaced: unplaced(&rows),
+        unplaced: unplaced(not_offered(import_rows, &rows, &review)),
         phone_unstored_rows: phone_unstored_rows(import_rows, &rows),
         dry_run_digest,
         decisions,

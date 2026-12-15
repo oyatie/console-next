@@ -28,6 +28,7 @@ export function DryRows({
   selectedKey,
   onSelectRow,
   inlineDetail = true,
+  toCreate,
 }: {
   rows: readonly ImportRow[];
   consoleMode?: boolean;
@@ -35,6 +36,8 @@ export function DryRows({
   selectedKey?: string | null;
   onSelectRow?: (key: string) => void;
   inlineDetail?: boolean;
+  /** Whether a row's department is offered for creation. */
+  toCreate?: (r: ImportRow) => boolean;
 }) {
   const n = tally(rows);
   const attention = rows.filter(needsLook).length;
@@ -111,7 +114,7 @@ export function DryRows({
         mobileLayout={consoleMode ? "compact" : "cards"}
         onRowAction={(id) => (setSel(id), onSelectRow?.(id))}
       />
-      {inlineDetail && (current ? <RowDetail r={current} /> : <p className={`muted ${s.inset}`}>{t("import.rows.pick")}</p>)}
+      {inlineDetail && (current ? <RowDetail r={current} toCreate={toCreate?.(current)} /> : <p className={`muted ${s.inset}`}>{t("import.rows.pick")}</p>)}
     </section>
   );
 }

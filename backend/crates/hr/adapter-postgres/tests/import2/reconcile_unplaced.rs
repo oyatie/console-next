@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The people an applied run leaves without a department, counted alike by the dry run,
-//! the apply, the migration check's placement lines and the unplaced list.
+//! The people an applied run leaves without a department, counted alike by the apply, the
+//! migration check's placement lines and the unplaced list.
 
 use console_hr_adapter_postgres::import::unplaced::UnplacedQuery;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
@@ -10,7 +10,7 @@ use sqlx::PgPool;
 use crate::harness::{decisions, importer, table};
 /// The placement lines count, at each workplace, the people whose department text
 /// bound no department; with the line of people at no workplace they add up to the
-/// unplaced list, and to the count the dry run and the apply name.
+/// unplaced list, and to the count the apply names.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_placement_line_counts_its_people_whose_department_bound_none(pool: PgPool) {
     let i = importer(pool).await;
@@ -65,13 +65,20 @@ async fn a_placement_line_counts_its_people_whose_department_bound_none(pool: Pg
         .map(|r| r.new_person.as_ref().unwrap().workplace_id)
         .collect();
     assert_eq!(placed, [Some(head), Some(head)]);
-    let counted = (
-        plan.unplaced.rows,
-        plan.unplaced.by_reason.get("unit_unknown"),
-    );
-    assert_eq!(counted, (1, Some(&1)));
+    // The dry run offers to create Unknown Team, so it counts nobody unplaced; applied
+    // without creating it, Avery Stone comes in unplaced, and every count says so.
+    let offered = plan
+        .review
+        .items
+        .iter()
+        .any(|x| x.reason == "unit_to_create");
+    assert_eq!((offered, plan.unplaced.rows), (true, 0));
     let report = i.apply(run, &plan.dry_run_digest).await.unwrap();
-    assert_eq!(report.unplaced.unwrap().rows, 1);
+    let applied = report.unplaced.unwrap();
+    assert_eq!(
+        (applied.rows, applied.by_reason.get("unit_unknown")),
+        (1, Some(&1))
+    );
     let rec =
         i.f.hr
             .import_reconcile(i.f.principal.clone(), run)
