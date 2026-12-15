@@ -156,3 +156,65 @@ async fn a_stale_queued_rollback_on_an_unapplied_run_holds_nothing(pool: PgPool)
             .await;
     assert_eq!(read.unwrap().people, 3);
 }
+
+/// The apply driver takes the recording lock before it writes anything: while it waits on the
+/// lock, its transaction has written no person.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_apply_driver_takes_the_recording_lock_before_it_writes(pool: PgPool) {
+    use crate::file_place::{SITE, set_up};
+    use crate::harness::{table, with_driver_slot};
+    use console_hr_adapter_postgres::import::apply_drive::Started;
+    use console_hr_adapter_postgres::import::types::EmployeeImportApplyRequest;
+    use console_hr_domain::import::detect::WorkbookMappingRequest;
+    let i = importer(pool).await;
+    set_up(&i, SITE).await;
+    let rows: [&[&str]; 2] = [
+        &["Employee Name", "Hire Date", "Workplace"],
+        &["Avery Stone", "2024-03-04", SITE],
+    ];
+    let sheet = [table("Roster", 0, &rows)];
+    let mapping = WorkbookMappingRequest::default();
+    let run = i
+        .preview("drive.xlsx", &sheet, &mapping)
+        .await
+        .unwrap()
+        .run_id;
+    let plan = i.dry_run(run, crate::harness::decisions()).await;
+    let body = EmployeeImportApplyRequest {
+        dry_run_digest: plan.dry_run_digest,
+        skip_unresolved: false,
+    };
+    let started = i.f.hr.start_apply(i.f.principal.clone(), run, body).await;
+    assert!(matches!(started.unwrap(), Started::Job(_)));
+    let mut gate = i.owner.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{}", i.org()))
+        .execute(gate.as_mut())
+        .await
+        .unwrap();
+    let release = async {
+        for _ in 0..200 {
+            // Writing a person takes RowExclusiveLock on employees until commit.
+            let wrote: Option<bool> = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation \
+                    WHERE l.pid = a.pid AND c.relname = 'employees' AND l.mode = 'RowExclusiveLock') \
+                   FROM pg_stat_activity a \
+                  WHERE a.datname = current_database() AND a.wait_event = 'advisory'",
+            )
+            .fetch_optional(&i.owner)
+            .await
+            .unwrap();
+            if let Some(wrote) = wrote {
+                assert!(!wrote, "the driver wrote before it took the recording lock");
+                return gate.commit().await.unwrap();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("the apply driver did not wait for the recording lock");
+    };
+    let driving =
+        i.f.hr
+            .drive_apply(Some(i.store.clone()), i.f.principal.org_id, run);
+    let (driven, ()) = tokio::join!(with_driver_slot(driving), release);
+    driven.unwrap();
+}
