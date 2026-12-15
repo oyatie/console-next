@@ -51,7 +51,7 @@ export function useUndoRegister() {
   return useCommand({
     run: ({ id, updatedAt }: { id: string; updatedAt: string }) =>
       // a fixed internal code; the setup delete takes any code, and no reason list exists for it yet.
-      setupDeleteEmployee(id, { expected_updated_at: updatedAt, reason_code: "REGISTRATION_UNDO", register_kept: false }),
+      setupDeleteEmployee(id, { expected_updated_at: updatedAt, reason_code: "REGISTRATION_UNDO" }),
     invalidates: REGISTER_READS,
   });
 }

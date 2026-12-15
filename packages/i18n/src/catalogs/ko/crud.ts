@@ -90,7 +90,6 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.person.reason.OTHER": "그 밖의 잘못 등록",
   "crud.person.attest": "근무 사실이 없는 잘못된 등록임을 확인했습니다",
   "crud.person.attestRecorded": "기록된 입사일({date})은 실제 근무를 나타내지 않는 잘못된 등록임을 확인했습니다",
-  "crud.person.registerKept": "원본 근로자 명부를 따로 보관하고 있습니다",
   "crud.bulkExit.open": "선택한 {count, number}명 퇴직",
   "crud.bulkExit.kicker": "퇴직 · {count, number}명",
   "crud.bulkExit.title": "{count, number}명 퇴직 보고",

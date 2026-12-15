@@ -5445,7 +5445,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a mistaken registration during SETUP (MR-26)
-         * @description Before go-live only (409 phase_not_setup after it; use POST /api/v1/employees/{id}/void). Org-wide employee_directory_manage. The record is voided and tombstoned in the same transaction: it leaves every read (lists, facets, export, org chart, detail 404), its employee number is freed, its personal data (name, contact, birth date, pay, the correction ledger's values, the person's name history) is destroyed, and the ids, dates and void facts stay as the tombstone listed by GET /api/v1/employees/voided. Scheduled personnel orders are cancelled and the legal entity · workplace assignment is withdrawn. An EXITED person within the worker register period (exit date + retention.labor.employee_register years, Labor Standards Act §42, Enforcement Decree §22②1) needs register_kept = true (409 exited_register_confirmation_required). Audited as employee.setup_delete with ids, employee number and the reason only.
+         * @description Before go-live only (409 phase_not_setup after it; use POST /api/v1/employees/{id}/void). Org-wide employee_directory_manage. The record is voided and tombstoned in the same transaction: it leaves every read (lists, facets, export, org chart, detail 404), its employee number is freed, its personal data (name, contact, birth date, pay, the correction ledger's values, the person's name history) is destroyed, and the ids, dates and void facts stay as the tombstone listed by GET /api/v1/employees/voided. Scheduled personnel orders are cancelled and the legal entity · workplace assignment is withdrawn. Before go-live the company's own register is the register of record, so an EXITED person within the worker register period goes without a question. Audited as employee.setup_delete with ids, employee number, the reason, and the register basis (setup_phase, inside_register_period).
          */
         delete: operations["setupDeleteEmployee"];
         options?: never;
@@ -22706,6 +22706,10 @@ export interface components {
              * @description Recorded first day, shown when the operator attests a mistaken historical registration.
              */
             recorded_hire_date?: string;
+            /**
+             * @deprecated
+             * @description Always false. Before go-live the company's own register is the register of record, so the setup delete asks nothing about it.
+             */
             register_confirmation_required: boolean;
             exit: components["schemas"]["EndOffer"];
             /** Format: uuid */
@@ -33165,10 +33169,10 @@ export interface components {
             /** @description Optional; a setup delete asks no reason and records SETUP_DELETE. */
             reason_code?: string;
             /**
-             * @description An EXITED person within the worker register period — the tenant keeps its original register.
-             * @default false
+             * @deprecated
+             * @description Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.
              */
-            register_kept: boolean;
+            register_kept?: boolean;
         };
         SetupFacts: {
             phase_is_setup: boolean;
@@ -33335,7 +33339,10 @@ export interface components {
             move_to_workplace_id?: components["schemas"]["Uuid"];
             /** @description Cancel the registrations of the people placed there instead of moving them. */
             cancel_registrations?: boolean;
-            /** @description The tenant keeps the original register of the former people still inside its period. */
+            /**
+             * @deprecated
+             * @description Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.
+             */
             register_kept?: boolean;
         };
         SetupStep: {
@@ -46371,7 +46378,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves, exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace. */
+            /** @description phase_not_setup, import_applying, import_rollback_queued, removal_people_changed, org_unit_scheduled_moves, removal_person_placed_elsewhere, entity_removal_person_transferred, removal_needs_group_transfer, removal_placement_unmapped, account_linked, employee_merged_into, stale_revision, record_in_use or site_is_a_workplace. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46455,7 +46462,7 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description phase_not_setup, exited_register_confirmation_required, or a stale expected_updated_at. */
+            /** @description phase_not_setup, account_linked, employee_merged_into, or a stale expected_updated_at. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -34,9 +34,8 @@ function CancelSheet({ e, onClose, onAct }: { e: Employee; onClose: () => void; 
   const navigate = useNavigate();
   const [why, setWhy] = useState<string | null>(null);
   const [attest, setAttest] = useState(false);
-  const [kept, setKept] = useState(false);
   const run = useCommand({
-    run: () => cancelRegistration(e.id, q.data!, why ?? undefined, attest, kept),
+    run: () => cancelRegistration(e.id, q.data!, why ?? undefined, attest),
     invalidates: ["/api/v1/employees", "/api/v1/org-structure", "/api/v1/hr/exit-cases"],
     announce: () => t("crud.person.cancelled", { name: e.name }),
     onSuccess: (out) => void (out.status === "PENDING" ? onClose() : navigate({ to: "/people", search: {} })),
@@ -45,7 +44,7 @@ function CancelSheet({ e, onClose, onAct }: { e: Employee; onClose: () => void; 
   // The sheet opens once the server has answered, so its actions land with it (no shift under the pointer).
   // A setup delete asks no reason (owner): the server records its own.
   const setup = o?.cancel_route === "DELETE";
-  const missing = !o ? null : !why && !setup ? "cancel-why" : o.attestation_required && !attest ? "cancel-attest" : o.register_confirmation_required && !kept ? "cancel-kept" : null;
+  const missing = !o ? null : !why && !setup ? "cancel-why" : o.attestation_required && !attest ? "cancel-attest" : null;
   const ready = o?.cancel.allowed && o.can_cancel;
   return (
     <Composer
@@ -81,7 +80,6 @@ function CancelSheet({ e, onClose, onAct }: { e: Employee; onClose: () => void; 
                 />
               </div>}
               {read.attestation_required && <div id="cancel-attest"><Check checked={attest} onChange={setAttest}>{read.void_basis === "ATTESTED_WITHIN_WINDOW" && read.recorded_hire_date && read.recorded_hire_date < todayKst() ? t("crud.person.attestRecorded", { date: fmtDate(read.recorded_hire_date) }) : t("crud.person.attest")}</Check></div>}
-              {read.register_confirmation_required && <div id="cancel-kept"><Check checked={kept} onChange={setKept}>{t("crud.person.registerKept")}</Check></div>}
             </>
           )
         }
