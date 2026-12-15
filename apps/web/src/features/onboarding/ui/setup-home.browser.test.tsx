@@ -59,8 +59,8 @@ async function rows(c: Checklist) {
   }));
 }
 
-// A first run as the server sends it, before and after another administrator registers the 법인 and its 사업장: the
-// workplace and org steps wait (blocked, with what they wait for) until then, and the org step opens after.
+// A first run as the server sends it, before and after another administrator registers the legal entity and its
+// workplace: the workplace and org steps wait (blocked, with what they wait for) until then, and the org step opens.
 const firstRun = (companySet: boolean): Checklist => {
   const steps = [
     step("entity", "company", companySet ? "done" : "todo"),
