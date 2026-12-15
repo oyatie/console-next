@@ -101,7 +101,10 @@ fn identity_phone_and_number_columns_are_text_and_dates_are_dates_with_help() {
         })
         .unwrap();
     let spec = form_spec().columns.iter().find(|c| c.key == "rrn").unwrap();
-    assert_eq!(help.prompt(), spec.prompt.as_ref().unwrap().get(true));
+    assert!(
+        help.prompt()
+            .ends_with(spec.prompt.as_ref().unwrap().get(true))
+    );
 }
 
 #[test]
@@ -290,3 +293,6 @@ fn with_a_name_list_empty_the_guide_says_to_type_each_name_as_the_console_regist
     let differ = ko.iter().zip(&listed).filter(|(a, b)| a != b).count();
     assert_eq!(differ, 2, "{ko:?}");
 }
+
+#[path = "form_book_tier_tests.rs"]
+mod tier;

@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The Korean form's own list words: each plans exactly as the code it stands for.
+//! The form against the planner. The Korean form's own list words each plan exactly as
+//! the code they stand for. A column the field catalogue makes required refuses or holds
+//! a new person's row without it, and no other column does.
 
 use super::{World, row};
-use crate::import::plan::Decisions;
+use crate::import::cells::name_key;
+use crate::import::form::form_columns;
+use crate::import::plan::{Decisions, ImportRow};
+use crate::import::tier::Tier;
 
 /// The word the Korean form's list writes for `code` in the `key` column.
 fn korean_word(key: &str, code: &str) -> String {
@@ -90,4 +95,47 @@ fn every_word_the_korean_form_writes_plans_as_its_code() {
         Some("WORK_INJURY"),
         "{injury:?}"
     );
+}
+
+/// A new person with the required columns only.
+fn bare() -> ImportRow {
+    ImportRow {
+        source_key: "a".into(),
+        sheet: "Employees".into(),
+        row: 2,
+        name: "Avery Stone".into(),
+        name_key: name_key("Avery Stone"),
+        rrn_hmac_v2: Some(b"rrn:a".to_vec()),
+        hire_date: Some("2024-03-04".into()),
+        ..ImportRow::default()
+    }
+}
+
+fn held(row: ImportRow) -> bool {
+    let plan = World::new(Vec::new()).plan(&[row], &Decisions::default());
+    plan[0].outcome == "refused"
+        || (plan[0].new_person.as_ref()).is_some_and(|p| !p.data_health_flags.is_empty())
+}
+
+#[test]
+fn a_new_person_with_only_the_required_columns_is_neither_refused_nor_held() {
+    assert!(!held(bare()));
+}
+
+#[test]
+fn a_new_person_missing_any_required_column_is_refused_or_held() {
+    for column in form_columns(false) {
+        if column.tier != Tier::Required {
+            continue;
+        }
+        let mut row = bare();
+        match column.key {
+            // The reader keeps a row without a name as raw data only; it never reaches the plan.
+            "name" => continue,
+            "rrn" => row.rrn_hmac_v2 = None,
+            "hire_date" => row.hire_date = None,
+            other => panic!("no planner check for the required column {other}"),
+        }
+        assert!(held(row), "{}", column.key);
+    }
 }

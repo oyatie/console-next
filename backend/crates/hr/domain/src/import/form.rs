@@ -13,6 +13,7 @@ use super::detect::{ColumnPlan, MappingSource, SheetDetection, known_target};
 use super::fields::{ValueFormat, ValueType};
 use super::grid::GridSheet;
 use super::pii::import_header_match_key;
+use super::tier::{SpecTiers, Tier};
 
 /// The marker's first cell: this workbook is our form.
 pub const FORM_ID: &str = "console.employee_import_form";
@@ -56,11 +57,11 @@ pub struct SpecOptions {
     pub values: Vec<SpecOption>,
 }
 
+/// Whether a column is required comes from its field's tier, not from here.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SpecColumn {
     pub key: String,
-    #[serde(default)]
-    pub required: bool,
     /// Equal to the web catalog's `import.target.<key>` (a web test keeps them equal).
     pub label: Text,
     /// Input help shown when the cell is selected.
@@ -81,6 +82,7 @@ pub struct FormSpec {
     /// Input help on every date column.
     pub date_prompt: Text,
     pub columns: Vec<SpecColumn>,
+    pub tiers: SpecTiers,
     pub instructions: SpecInstructions,
 }
 
@@ -90,13 +92,15 @@ pub struct SpecInstructions {
     pub ko: Vec<SpecLine>,
 }
 
-/// An instruction line, or the two a form writes when its department, legal entity and
-/// workplace lists all hold the console's names (`listed`) and when one is empty.
+/// An instruction line; the two a form writes when its department, legal entity and
+/// workplace lists all hold the console's names (`listed`) and when one is empty; or the
+/// legend the columns follow, listed by tier.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub enum SpecLine {
     Plain(String),
     Lists { listed: String, unlisted: String },
+    Tiers { tiers: String },
 }
 
 static SPEC: LazyLock<FormSpec> = LazyLock::new(|| {
@@ -128,6 +132,7 @@ pub struct FormColumn {
     /// The header cell as the workbook writes it (a required column carries ` *`).
     pub header: String,
     pub required: bool,
+    pub tier: Tier,
     pub kind: &'static str,
     pub format: &'static str,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -182,15 +187,17 @@ pub fn form_columns(ko: bool) -> Vec<FormColumn> {
                 _ => "text",
             };
             let label = column.label.get(ko).to_owned();
+            let required = field.tier == Tier::Required;
             Some(FormColumn {
                 key: field.target,
-                header: if column.required {
+                header: if required {
                     format!("{label} *")
                 } else {
                     label.clone()
                 },
                 label,
-                required: column.required,
+                required,
+                tier: field.tier,
                 kind,
                 format: format_name(&field.format),
                 options,
