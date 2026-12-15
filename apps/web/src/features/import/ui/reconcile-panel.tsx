@@ -47,7 +47,7 @@ export function ReconcilePanel({ runId }: { runId: string }) {
       <QueryState q={q}>
         {(r) => {
           const open = r.counts.needs_check + r.counts.unchecked;
-          const total = r.placement.reduce((a, p) => ({ from: a.from + p.from_file, out: a.out + p.outside_file, now: a.now + p.now }), { from: 0, out: 0, now: 0 });
+          const total = r.placement.reduce((a, p) => ({ from: a.from + p.from_file, out: a.out + p.outside_file, now: a.now + p.now, noUnit: a.noUnit + p.department_unplaced }), { from: 0, out: 0, now: 0, noUnit: 0 });
           return (
             <>
               <div className={s.reconcile}>
@@ -66,13 +66,14 @@ export function ReconcilePanel({ runId }: { runId: string }) {
                 <Card titleId="import-place" title={t("importReconcile.place.title")} level={3}>
                   <Table
                     label={t("importReconcile.place.title")}
-                    rows={[...r.placement.map((p) => ({ key: p.workplace_id ?? "none", name: workplace(p.workplace_id), from: p.from_file, out: p.outside_file, now: p.now })), { key: "total", name: t("importReconcile.place.total"), ...total }]}
+                    rows={[...r.placement.map((p) => ({ key: p.workplace_id ?? "none", name: workplace(p.workplace_id), from: p.from_file, out: p.outside_file, now: p.now, noUnit: p.department_unplaced })), { key: "total", name: t("importReconcile.place.total"), ...total }]}
                     rowId={(p) => p.key}
                     columns={[
                       { header: t("importReconcile.place.col.workplace"), cell: (p) => <b>{p.name}</b> },
                       { header: t("importReconcile.place.col.fromFile"), cell: (p) => <span className="num">{p.from}</span>, fit: true },
                       { header: t("importReconcile.place.col.outside"), cell: (p) => <span className="num">{p.out}</span>, fit: true },
                       { header: t("importReconcile.place.col.now"), cell: (p) => <span className="num">{p.now}</span>, fit: true },
+                      { header: t("importReconcile.place.col.noUnit"), cell: (p) => <span className="num">{p.noUnit}</span>, fit: true },
                     ]}
                   />
                 </Card>

@@ -23,6 +23,7 @@ export const koImportReconcile: Record<keyof typeof enImportReconcile, string> =
   "importReconcile.place.col.fromFile": "파일에서",
   "importReconcile.place.col.outside": "파일 밖 기존",
   "importReconcile.place.col.now": "지금 콘솔",
+  "importReconcile.place.col.noUnit": "부서 미배치",
   "importReconcile.place.unplaced": "미배치",
   "importReconcile.place.total": "합계",
   "importReconcile.counts.confirmed": "맞음 {n, number}",

@@ -50617,7 +50617,7 @@ components:
           type: array
           items:
             type: object
-            required: [workplace_id, from_file, outside_file, now]
+            required: [workplace_id, from_file, outside_file, now, department_unplaced]
             properties:
               workplace_id:
                 oneOf:
@@ -50629,6 +50629,10 @@ components:
                 type: integer
               now:
                 type: integer
+              department_unplaced:
+                type: integer
+                description: Of now, the people whose department text bound no department (0 on the line with no workplace,
+                  whose people are all unplaced). With that line's now they add up to the unplaced list.
         counts:
           $ref: '#/components/schemas/EmployeeImportReconcileCounts'
         signoff:
@@ -51303,7 +51307,8 @@ components:
     EmployeeImportUnplaced:
       type: object
       description: 'W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced,
-        workplace_unknown, no_place).'
+        workplace_unknown, no_place): everyone the unplaced list shows, with no workplace or with a department text that
+        bound no department, even at a workplace.'
       required: [rows, by_reason]
       properties:
         rows:
