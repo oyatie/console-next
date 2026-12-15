@@ -38,6 +38,7 @@ export const enCrud = {
   "crud.unit.moveAndDissolve": "Transfer the members and dissolve",
   "crud.unit.propose": "Dissolve as an org change",
   "crud.refused.unknown": "The server refused",
+  "crud.refused.not_found": "Already cancelled, or no longer on file",
   "crud.refused.org_unit_has_people_history": "{count, number} people were placed here, so it is not deleted · dissolve it to keep the history",
   "crud.refused.org_unit_has_history": "Other records (former sub-departments, access scopes, draft moves) point at it · dissolve it",
   "crud.refused.org_unit_change_open": "An org change about this department is open · finish or cancel it first",
@@ -101,4 +102,10 @@ export const enCrud = {
   "crud.bulkExit.openList": "Open exits",
   "crud.bulkExit.results": "Per person",
   "crud.bulkExit.reported": "Reported",
+  "crud.bulkCancel.open": "Cancel registration of {count, number} selected",
+  "crud.bulkCancel.kicker": "Cancel registration · {count, number}",
+  "crud.bulkCancel.title": "Cancel {count, plural, one {# registration} other {# registrations}}",
+  "crud.bulkCancel.consequence": "{count, plural, one {# person leaves} other {# people leave}} the roster and the structure, and their personal data is destroyed · this cannot be undone · audited",
+  "crud.bulkCancel.done": "Cancelled {ok, plural, one {# registration} other {# registrations}} · {refused, number} refused",
+  "crud.bulkCancel.refused": "Not cancelled · {count, number}",
 } as const;
