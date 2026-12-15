@@ -22,8 +22,8 @@ pub(crate) struct DayDecisions {
     pub not_work_sources: Vec<(OvertimeEvidenceKind, Uuid, Window)>,
     pub over_cap: Vec<Window>,
     pub approved_sources: Vec<(OvertimeEvidenceKind, Uuid, Window, bool)>,
-    /// After-the-fact approvals in minutes, of the current declared entry.
-    pub post_minutes: u32,
+    /// After-the-fact approvals in minutes, with the declared entry they approved.
+    pub post_minutes: Option<(Uuid, u32)>,
 }
 
 pub(crate) struct DayRecords {
@@ -145,7 +145,8 @@ impl DayRecords {
                 let approved = u32::try_from(approved)
                     .map_err(|_| ScheduleStoreError::Corrupt("approved minutes"))?;
                 let day = decisions.entry((employee, date)).or_default();
-                day.post_minutes = day.post_minutes.saturating_add(approved);
+                let (_, sum) = day.post_minutes.get_or_insert((entry, 0));
+                *sum = sum.saturating_add(approved);
             }
         }
         Ok(Self { entries, decisions })

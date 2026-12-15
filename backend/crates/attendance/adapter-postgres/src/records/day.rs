@@ -51,6 +51,11 @@ pub(crate) fn evaluate_day(
     let declared = entry
         .filter(|e| e.kind == EntryKind::Declared)
         .and_then(|e| e.declared);
+    // Approvals in minutes stay with the entry they approved: a draft replacing it has none.
+    let post_minutes = decisions
+        .post_minutes
+        .filter(|(id, _)| entry.is_some_and(|e| e.id == *id))
+        .map_or(0, |(_, m)| m);
     let (recorded, mut rec) = match declared {
         // Hours have no clock times to place a window on: approvals count in minutes.
         Some(d) => {
@@ -60,7 +65,7 @@ pub(crate) fn evaluate_day(
                 &plan,
                 d,
                 minutes(&decisions.prior),
-                minutes(&decisions.post) + decisions.post_minutes,
+                minutes(&decisions.post) + post_minutes,
             )
         }
         None => evaluate_with_decisions(
