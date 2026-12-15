@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -44,7 +44,7 @@ export function useImportWorkspace() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // The sent file's row the dry run was on when it went back: the sheet opens on that person.
   const [land, setLand] = useState<number>();
-  const step = report || run ? "done" : jobRun ? "job" : dry ? "dryrun" : preview ? "preview" : "upload";
+  const step = report ? "done" : jobRun ? "job" : run ? "done" : dry ? "dryrun" : preview ? "preview" : "upload";
   const first = useRef(true);
   useEffect(() => {
     if (first.current) first.current = false;
@@ -67,7 +67,15 @@ export function useImportWorkspace() {
     }
     void navigate({ to: "/people/import", search: { run: jobRun ?? preview!.run_id }, replace: true });
   }, [navigate, jobRun, preview, mode]);
-  const onJobFailed = useCallback(() => setJobRun(null), []);
+  // The followed job's run is in the address before its progress is drawn: a reload then reads the run from the
+  // server, whatever this browser kept or cleared meanwhile.
+  useLayoutEffect(() => {
+    if (jobRun && run !== jobRun) void navigate({ to: "/people/import", search: { mode, run: jobRun }, replace: true });
+  }, [jobRun, run, mode, navigate]);
+  const onJobFailed = useCallback(() => {
+    setJobRun(null);
+    void navigate({ to: "/people/import", search: { mode }, replace: true });
+  }, [mode, navigate]);
   // A sheet's upload comes with the mapping it was read by, so reading the same file again binds the same columns.
   const startPreview = (p: ImportPreview, file: Source, m: Mapping = {}) => (setSource(file), setMapping(m), setPreview(p), setPicks(initialPicks()));
   const setMode = (m?: "sheet" | "paste") => void navigate({ to: "/people/import", search: m ? { mode: m } : {}, replace: true });

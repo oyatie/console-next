@@ -11,6 +11,8 @@ import { applyJobQuery } from "../api";
 import type { ApplyJob, ImportReport } from "../domain/contract";
 import { keepJob, share } from "../domain/job";
 import { importError } from "../present";
+import { isAnswer } from "../../../lib/react/query-defaults";
+import { readFailureText } from "../../../lib/refusal";
 
 /** Why a job failed, in words (nothing was written by a failed job's refusal; the dry run is run again). */
 const failedWhy = (code?: string) => (code && isMessageId(`importJob.error.${code}`) ? t(`importJob.error.${code}` as "importJob.error.apply_interrupted") : (code && importError(code)) || t("importJob.error.other"));
@@ -31,17 +33,27 @@ export function JobStep({ runId, onDone, onFailed }: { runId: string; onDone: (r
     }
     if (job?.state === "failed") keepJob(null);
   }, [job, onDone]);
-  // No job for the kept run (another tenant's, or never started): nothing to follow.
-  const missing = q.isError;
+  // No job for the kept run (another tenant's, or never started): the server's refusal says so, and only that lets
+  // it go. A fault (5xx, network, throttle, deadline) keeps following the job: the screen offers a retry.
+  const missing = isAnswer(q.error) && ![408, 429].includes(q.error.status);
   useEffect(() => void (missing && (keepJob(null), onFailed())), [missing, onFailed]);
   const pct = Math.round((job ? share(job) : 0) * 100);
+  const failed = job?.state === "failed";
+  // A failed job goes back to the dry run; a fault reading the job says so over its progress and reads it again.
+  const fault = q.isError && !missing;
   return (
-    <Card titleId="import-job" title={job?.state === "failed" ? undefined : t("importJob.title")} label={t("importJob.failed")}>
-      {job?.state === "failed" ? (
-        <Banner tone="danger" live="assertive" title={t("importJob.failed")} actions={<Button variant="primary" onClick={onFailed}>{t("importJob.back")}</Button>}>
-          {failedWhy(job.error?.code)}
+    <Card titleId="import-job" title={failed ? undefined : t("importJob.title")} label={t("importJob.failed")}>
+      {(failed || fault) && (
+        <Banner
+          tone={failed ? "danger" : "warn"}
+          live={failed ? "assertive" : "polite"}
+          title={failed ? t("importJob.failed") : undefined}
+          actions={failed ? <Button variant="primary" onClick={onFailed}>{t("importJob.back")}</Button> : <Button onClick={() => void q.refetch()}>{t("common.retry")}</Button>}
+        >
+          {failed ? failedWhy(job?.error?.code) : readFailureText(q.error)}
         </Banner>
-      ) : (
+      )}
+      {!failed && (
         <>
           <p>{t(`importJob.state.${job?.state === "applying" || job?.state === "settling" ? job.state : "queued"}`)}</p>
           <p className="muted num" role="progressbar" aria-label={t("importJob.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
