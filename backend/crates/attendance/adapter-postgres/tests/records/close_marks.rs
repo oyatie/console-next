@@ -3,11 +3,16 @@
 
 use console_attendance_adapter_postgres::AttendanceStoreError;
 use console_attendance_application::CloseMonth;
+use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
 use console_attendance_domain::records::Mark;
 use sqlx::PgPool;
+use time::OffsetDateTime;
+use time::macros::date;
 
-use super::save::scheduled;
-use super::support::{future, rows, world};
+use super::declared::{allow, day};
+use super::declared_holds::payroll_holds_of;
+use super::save::{cell, save, scheduled};
+use super::support::{future, key, rows, world};
 
 pub(super) fn marks(
     checks: &[console_attendance_application::CloseCheckRead],
@@ -87,4 +92,106 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
         .await
         .unwrap();
     assert_eq!(marks(&listed[0].checks), [(None, true, Some("0".into()))]);
+}
+
+/// A day recorded as hours classifies itself with no schedule (eight hours regular, the rest
+/// overtime approved in minutes), so its missing schedule only informs the close, as it does
+/// the grid, and payroll treats its overtime as on any typed day: held while open, payable
+/// once approved, never waiting for a schedule.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_typed_day_without_a_schedule_lets_the_month_close_and_its_overtime_be_paid(
+    owner: PgPool,
+) {
+    let mut w = scheduled(owner).await;
+    w.store = w.store.clone().with_declared_hours(true);
+    // Seoul has no schedule, and its one person leaves after the first, so October holds one
+    // person-day there: ten typed hours.
+    let first = date!(2026 - 10 - 01);
+    sqlx::query("UPDATE employees SET exit_on=$2 WHERE id=$1")
+        .bind(w.people[2])
+        .bind(first)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![cell(&w, 2, first, "10h")]))
+        .await
+        .unwrap();
+    let (open, _, shown, entry) = day(&w, 2, first).await;
+    assert_eq!(open, 120, "eight hours are regular and two are overtime");
+    assert_eq!(shown, vec![Mark::NoSchedule, Mark::UnapprovedExcess]);
+
+    // rls-arming: ok owner adds a dated employer rule known before the cutoffs.
+    sqlx::query(
+        "INSERT INTO overtime_rule_attestations
+          (org_id,confirmed_on,rule_reference,worker_notice_method,recorded_by,created_at)
+        VALUES ($1,'2026-09-01','Rules A','Written',$2,now() - interval '1 day')",
+    )
+    .bind(w.org)
+    .bind(w.admin)
+    .execute(&w.owner)
+    .await
+    .unwrap();
+    let person = [w.people[2]];
+    let (windows, typed) = payroll_holds_of(&w, &person, Some(OffsetDateTime::now_utc())).await;
+    assert!(windows.is_empty(), "no window waits for a schedule");
+    assert_eq!(
+        typed
+            .iter()
+            .map(|r| (r.work_date, r.minutes, r.settlement_state))
+            .collect::<Vec<_>>(),
+        [(first, 120, "HELD")],
+        "open typed overtime is held as on a scheduled day"
+    );
+    // rls-arming: ok owner links the HR account to the first person's employee record.
+    sqlx::query("UPDATE users SET employee_id=$1 WHERE org_id=$2 AND id=$3")
+        .bind(w.people[0])
+        .bind(w.org)
+        .bind(w.admin)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    let approve = DeclaredOvertimeDecisionInput {
+        work_date: first,
+        entry_id: entry,
+        reason: "Supervisor confirmed the sheet".to_owned(),
+        cancels_id: None,
+    };
+    w.store
+        .decide_declared_overtime(&w.hr(), w.people[2], &key(), approve, allow)
+        .await
+        .unwrap();
+    let (open, approved, shown, _) = day(&w, 2, first).await;
+    assert_eq!((open, approved), (0, 120));
+    assert_eq!(shown, vec![Mark::NoSchedule]);
+    let register = w
+        .store
+        .overtime_decisions(&w.hr(), w.people[2], first, allow)
+        .await
+        .unwrap();
+    assert!(register.sources.is_empty());
+    assert_eq!(
+        register
+            .minutes_approvals
+            .iter()
+            .map(|a| a.minutes)
+            .collect::<Vec<_>>(),
+        [120]
+    );
+    let (windows, typed) = payroll_holds_of(&w, &person, Some(OffsetDateTime::now_utc())).await;
+    assert!(
+        windows.is_empty() && typed.is_empty(),
+        "approved, it is payable"
+    );
+
+    let seoul = CloseMonth {
+        month: "2026-10".into(),
+        branch_scope: Some(w.branches[1]),
+        attest: true,
+    };
+    let preflight = w.store.close_checks(&w.hr(), &seoul).await.unwrap();
+    assert!(preflight.can_close, "{:?}", preflight.checks);
+    assert_eq!(marks(&preflight.checks), [(None, true, Some("0".into()))]);
+    let closed = w.store.close_month(&w.hr(), seoul).await.unwrap();
+    assert_eq!(marks(&closed.checks), [(None, true, Some("0".into()))]);
 }

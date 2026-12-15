@@ -9,6 +9,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use time::macros::date;
 use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
 
 use super::declared::{THU, TUE, WED, day};
 use super::save::{cell, save, scheduled};
@@ -152,6 +153,15 @@ async fn the_database_refuses_typed_hours_whose_fields_are_not_numbers(owner: Pg
 
 /// What payroll holds for the first two people in October, as the runtime role reads it.
 async fn payroll_holds(w: &World, cutoff: Option<OffsetDateTime>) -> PayrollHolds {
+    payroll_holds_of(w, &[w.people[0], w.people[1]], cutoff).await
+}
+
+/// What payroll holds for `people` in October, as the runtime role reads it.
+pub(super) async fn payroll_holds_of(
+    w: &World,
+    people: &[Uuid],
+    cutoff: Option<OffsetDateTime>,
+) -> PayrollHolds {
     let mut tx = w.owner.begin().await.unwrap();
     sqlx::query("SET LOCAL ROLE console_rt")
         .execute(tx.as_mut())
@@ -165,7 +175,7 @@ async fn payroll_holds(w: &World, cutoff: Option<OffsetDateTime>) -> PayrollHold
     payroll_holds_for_employees(
         &mut tx,
         w.org,
-        &[w.people[0], w.people[1]],
+        people,
         date!(2026 - 10 - 01),
         date!(2026 - 10 - 31),
         cutoff,

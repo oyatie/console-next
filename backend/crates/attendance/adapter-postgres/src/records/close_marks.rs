@@ -44,7 +44,7 @@ pub(crate) async fn blocking_marks(
                 let thresholds = settings.for_entity(person.legal_entity_id)?;
                 let evaluated = evaluate_day(&u, &person, day, entry, &records, today, thresholds);
                 for mark in evaluated.marks {
-                    if mark.tone() == Tone::Blocking {
+                    if mark.tone_on(evaluated.declared) == Tone::Blocking {
                         *counts.entry(mark).or_insert(0) += 1;
                     }
                 }
