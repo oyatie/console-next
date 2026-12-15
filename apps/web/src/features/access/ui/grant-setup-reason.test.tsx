@@ -44,3 +44,9 @@ test("after go-live a grant, a change, a revoke and a role's removal still ask t
   expect(change(false)).toContain(t("access.grant.reason"));
   expect(retire(false)).toContain(t("access.roles.delete.reason"));
 });
+
+test("in setup a grant applies from setup unless the person picks go-live, so nothing is asked first", () => {
+  const html = sheet(true);
+  expect(html).toMatch(/<input[^>]*value="SETUP"[^>]*checked|<input[^>]*checked[^>]*value="SETUP"/);
+  expect(html).not.toContain(t("access.grant.when.missing"));
+});
