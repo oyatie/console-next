@@ -7,6 +7,7 @@ import { id, inbox, screenAccess, user } from "../mock/fixtures";
 import { previewData } from "../mock/onboarding";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
+import { entityRecord } from "./entity-record";
 import { homeSetupChecklist, homeSetupScreen } from "./home-setup";
 
 for (const locale of LOCALES) for (const width of [1440, 390]) {
@@ -64,6 +65,22 @@ for (const locale of LOCALES) for (const width of [1440, 390]) {
         await page.screenshot({ path: test.info().outputPath(`${locale}-${width}-${theme}.png`), fullPage: true });
       }
       await expectAxe(page, `missing registration/${locale}/${width}`);
+      // As after an import: a workplace and no registration. The certificate sheet opens over this list.
+      const imported = entityRecord("populated");
+      imported.registrations = [];
+      imported.workplaces = imported.workplaces.map(({ registration_id: _, ...w }) => w);
+      await mockRoute(page, "get", "/api/v1/legal-entities/{entityId}", { status: 200, json: imported });
+      await mockRoute(page, "get", "/api/v1/legal-entities/{entityId}/documents", { status: 200, json: { items: [] } });
+      await mockRoute(page, "get", "/api/v1/ref/lists/{key}/codes", request => ({ status: 200, json: {
+        list: { key: new URL(request.url()).pathname.split("/").at(-2)!, status: "NOT_LOADED" as const }, items: [],
+      } }));
+      await fix.click();
+      const sheet = page.getByRole("dialog");
+      await expect(sheet).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe("/setup/go-live");
+      await expect(sheet.getByLabel(t("entityCreate.field.corpName"))).toHaveValue(imported.current!.name);
+      await sheet.getByRole("button", { name: t("orgStructure.cancel"), exact: true }).click();
+      await expect(sheet).toHaveCount(0);
       fixed = true;
       await page.reload();
       await expect(page.locator('[data-blocker-row="entity_without_registration"]')).toHaveCount(0);
