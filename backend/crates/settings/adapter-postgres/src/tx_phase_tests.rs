@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A write that read the setup phase holds it: go-live waits until that write commits, so a
-//! loosening or an unrouted change never takes the setup path after the tenant went live.
+//! The setup phase in a settings write: the write holds the phase it read, so go-live waits until it
+//! commits, and a paid payroll ends the at-once loosening even before go-live.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use super::*;
 use console_settings_domain::SettingKey;
@@ -42,4 +42,36 @@ async fn a_routing_read_holds_the_setup_phase_it_read(pool: sqlx::PgPool) {
     .unwrap();
     assert!(!routed);
     assert!(go_live_waits(&pool, org).await);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_paid_payroll_ends_the_at_once_loosening_even_in_setup(pool: sqlx::PgPool) {
+    let org = OrgId::new();
+    let user =
+        console_platform_test_support::seed_org_and_super_admin(&pool, *org.as_uuid(), "paid")
+            .await;
+    let mut tx = pool.begin().await.unwrap();
+    // The run alone, without its pay group and lines: the loosening test reads only its status.
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO payroll_draft_runs (org_id,kind,pay_group_id,attribution_month,pay_date,period_start,period_end,\
+         variable_period_start,variable_period_end,source_label,status,created_by,submitted_by,submitted_at) \
+         VALUES ($1,'REGULAR',gen_random_uuid(),DATE '2026-11-01',DATE '2026-11-25',DATE '2026-11-01',DATE '2026-11-30',\
+         DATE '2026-11-01',DATE '2026-11-30','paid-in-setup','PAID',$2,$2,now())",
+    )
+    .bind(org.as_uuid())
+    .bind(user.as_uuid())
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let onboarding: bool = sqlx::query_scalar("SELECT tenant_setting_onboarding($1)")
+        .bind(org.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!onboarding);
 }
