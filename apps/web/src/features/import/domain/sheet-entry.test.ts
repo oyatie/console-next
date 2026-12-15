@@ -19,13 +19,13 @@ const offByOne = (n: string) => `${n.slice(0, -1)}${(Number(n.at(-1)) + 1) % 10}
 
 const options = (...values: string[]) => values.map((value) => ({ value, label: `${value} label` }));
 const form: Form = {
-  version: 1, locale: "en", filename: "synthetic-form.xlsx", units: ["Ops"], workplaces: [],
+  version: 1, locale: "en", filename: "synthetic-form.xlsx", units: ["Ops"], companies: [], workplaces: [],
   columns: [
     { key: "name", label: "Name", header: "Name *", required: true, kind: "text", format: "text" },
     { key: "rrn", label: "Resident registration no.", header: "Resident registration no. *", required: true, kind: "identity", format: "resident_registration_number" },
     { key: "id_type", label: "Identity type", header: "Identity type", required: false, kind: "choice", format: "text", options: options("RRN", "ARC", "DOMESTIC_RESIDENCE", "NOT_ISSUED") },
     { key: "employee_number", label: "Employee number", header: "Employee number", required: false, kind: "text", format: "text" },
-    { key: "hire_date", label: "Hire date", header: "Hire date", required: false, kind: "date", format: "iso_date" },
+    { key: "hire_date", label: "Hire date", header: "Hire date *", required: true, kind: "date", format: "iso_date" },
     { key: "employment_status", label: "Employment status", header: "Employment status", required: false, kind: "choice", format: "text", options: options("ACTIVE", "PRE_HIRE") },
     { key: "employment_type", label: "Employment type", header: "Employment type", required: false, kind: "choice", format: "text", options: options("REGULAR") },
     { key: "org_unit", label: "Department", header: "Department", required: false, kind: "unit", format: "text" },
@@ -92,7 +92,7 @@ test("text typed or pasted in decomposed form (as a macOS file name holds it) is
   expect(pasteRows(form, sheetOf(), sheetOf().rows, [[decomposed, "", "", decomposed]], 0, 0).rows[0]!.cells).toEqual({ name: composed, employee_number: composed });
 });
 
-test("a row with anything in it needs a name and a registration number; an empty hire date is fine", () => {
+test("a row with anything in it needs a name and a registration number; an empty hire date, though required, is the importer's to hold", () => {
   let s = sheetOf();
   expect(problems(at(s, 0))).toEqual({});
   s = typed(s, 0, { employee_number: "E-1" });

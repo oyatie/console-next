@@ -19,6 +19,7 @@ import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import { excludeReasonsQuery, EXCLUDE_REASONS, NOTE_MAX, NUMBER_MAX, OTHER } from "../api";
 import { EMPLOYMENT_TYPES, IMPORT_STATUSES, type ImportDryRun, type ImportRow, type ReviewItem } from "../domain/contract";
 import { answerOf, NEW_PERSON, NONE, withChoice, withNumber, withRowAnswer, type Picks } from "../domain/steps";
+import { soleCompanyCandidate } from "../domain/review";
 import { candidateBasisLabel, employeeStatusLabel, employmentTypeLabel, fieldLabel, idTypeLabel, importError, reasonLabel, refusalLabel } from "../present";
 import { useCellRepairCommand } from "./use-resolve-commands";
 import { useExpiry } from "./use-expiry";
@@ -117,16 +118,22 @@ export function ValuePick({ kind, text, picks, busy, onResolve, item }: Common &
         : [...(item?.resolution?.choices ?? []).filter((c) => EMPLOYMENT_TYPES.includes(c as never)), ...EMPLOYMENT_TYPES].filter((c, i, list) => list.indexOf(c) === i).map((c) => ({ value: c, label: employmentTypeLabel(c) }));
   const sourceText = item?.value ?? text;
   const near = item?.candidates ?? [];
+  const sole = kind === "company" && item ? soleCompanyCandidate(item) : undefined;
   return (
     <fieldset className={`form form__group ${s.plain}`} disabled={busy}>
-      {/* Near names the server found (BE-MIG W03): offered, never bound until picked; one click answers every row. */}
+      {/* Near names the server found (BE-MIG W03): offered, never bound until picked; one click answers every row. The
+          employer is a legal choice, so its one sure match is proposed and one click confirms it. */}
       {near.length > 0 && (
-        <div className={s.choices} role="group" aria-label={t("importValues.near", { value: sourceText })}>
-          {near.map((c) => (
-            <Button key={c.id} variant={answerOf(picks, decision, text) === c.id ? "primary" : "secondary"} aria-pressed={answerOf(picks, decision, text) === c.id} onClick={() => onResolve(withChoice(picks, decision, text, c.id))}>
-              {kind === "company" ? <EntityName name={c.name} alias={c.alias} /> : c.name} <span className="muted">{candidateBasisLabel(c.basis)}</span>
-            </Button>
-          ))}
+        <div className={s.choices} role="group" aria-label={sole ? t("importReview.company.proposed") : t("importValues.near", { value: sourceText })}>
+          {near.map((c) => {
+            const chosen = answerOf(picks, decision, text) === c.id;
+            return (
+              <Button key={c.id} variant={chosen || sole ? "primary" : "secondary"} aria-pressed={chosen} onClick={() => onResolve(withChoice(picks, decision, text, c.id))}>
+                {sole && !chosen && <>{t("importReview.company.confirm", { count: item?.rows ?? 1 })} · </>}
+                {kind === "company" ? <EntityName name={c.name} alias={c.alias} /> : c.name} <span className="muted">{candidateBasisLabel(c.basis)}</span>
+              </Button>
+            );
+          })}
         </div>
       )}
       <PickOne

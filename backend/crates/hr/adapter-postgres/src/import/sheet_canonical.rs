@@ -41,6 +41,15 @@ pub(super) const DECIMAL_TARGETS: [&str; 8] = [
     "holiday_hours",
 ];
 
+/// The targets whose two-digit years are read against the base date (`date` below).
+pub(super) const YEAR_READ: [&str; 2] = ["hire_date", "exit_date"];
+
+/// A date cell as read: a two-digit year against `base` as its four-digit day, else as written.
+pub(super) fn read_date(text: String, base: Option<time::Date>) -> String {
+    base.and_then(|base| read_two_digit_year(&text, base))
+        .map_or(text, |day| day.to_string())
+}
+
 pub(super) fn canonical(
     row: &GridRow,
     t: &Targets<'_>,
@@ -49,14 +58,7 @@ pub(super) fn canonical(
 ) -> EmployeeCanonicalFields {
     let text = |target: &str| t.text(row, target);
     let decimal = |target: &str| text(target).and_then(|v| normalized_decimal_text(&v));
-    // A two-digit year reads only against the base date the operator approved; else it stays a question.
-    let date = |target: &str| {
-        text(target).map(|v| {
-            two_digit_year_base
-                .and_then(|base| read_two_digit_year(&v, base))
-                .map_or(v, |day| day.to_string())
-        })
-    };
+    let date = |target: &str| text(target).map(|v| read_date(v, two_digit_year_base));
     let exit_date = date("exit_date");
     EmployeeCanonicalFields {
         place_targets_split: true,

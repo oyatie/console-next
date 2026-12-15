@@ -89,6 +89,8 @@ pub(crate) async fn judge(
         .map(|m| (m.id, m))
         .collect();
     let records = DayRecords::load(tx, caller.org_id, first, last, &ids).await?;
+    // A person-day sent twice has no one value to save: every cell for it is refused.
+    let twice = super::save_rules::sent_twice(&cells);
     let settings = RecordSettings::load(
         tx,
         caller.org_id,
@@ -113,6 +115,7 @@ pub(crate) async fn judge(
             None => refused(codes::NOT_ON_ROSTER),
             Some(p) if !visible(caller, &u, p) => return Err(ScheduleStoreError::Forbidden),
             Some(_) if own == Some(id) => refused(codes::OWN_ROW),
+            Some(_) if twice.contains(&(id, date)) => refused(codes::DAY_TWICE),
             Some(p) if !closes.open_for(date, branch_of(&u, p)) => {
                 refused(codes::ENTRY_MONTH_CLOSED)
             }

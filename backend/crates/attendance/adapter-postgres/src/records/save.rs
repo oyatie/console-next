@@ -6,7 +6,6 @@ use console_attendance_application::records::{
     CellInput, Evidence, MAX_CELLS, PreviewInput, SaveInput,
 };
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
-use console_attendance_domain::records::EntryKind;
 use console_attendance_domain::schedule::Window;
 use console_kernel_core::{AuditEvent, OrgId};
 use console_platform_db::{with_audits, with_org_snapshot};
@@ -16,6 +15,7 @@ use uuid::Uuid;
 
 use super::BoardAccessFuture;
 use super::cells::{Judged, Judging, Outcome, deltas, judge, refusal_of};
+use super::save_rules::{approve_as_shown, show_approvals};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
 
@@ -35,15 +35,6 @@ pub(crate) fn check_evidence(e: &Evidence) -> Result<(), ScheduleStoreError> {
         ));
     }
     Ok(())
-}
-
-/// The person-days a batch writes as declared hours.
-pub(crate) fn declared_days(judged: &[Judged]) -> Vec<(Uuid, time::Date)> {
-    judged
-        .iter()
-        .filter(|j| matches!(&j.outcome, Outcome::Write(w) if w.kind == EntryKind::Declared))
-        .map(|j| (j.cell.employee_id, j.cell.work_date))
-        .collect()
 }
 
 pub(crate) fn tally(judged: &[Judged]) -> (i64, i64) {
@@ -204,30 +195,7 @@ impl PgAttendanceStore {
                 Box::pin(async move {
                     let mut judged =
                         judge(tx, &caller, input.cells, Judging::Preview, hours).await?;
-                    let days = declared_days(&judged);
-                    if let Some((_, days)) =
-                        super::overtime_declared::approvable(tx, &caller, &days, approve).await?
-                    {
-                        // A day the batch writes twice is approved once, as its last write
-                        // leaves it: only when that write is typed hours.
-                        let mut seen = std::collections::HashSet::new();
-                        for j in judged.iter_mut().rev() {
-                            let Outcome::Write(w) = &j.outcome else {
-                                continue;
-                            };
-                            let key = (j.cell.employee_id, j.cell.work_date);
-                            if seen.insert(key)
-                                && w.kind == EntryKind::Declared
-                                && days.iter().any(|(e, d, _)| (*e, *d) == key)
-                            {
-                                j.preview.approves_minutes = j
-                                    .preview
-                                    .after
-                                    .as_ref()
-                                    .map_or(0, |a| a.recognition.excess_open);
-                            }
-                        }
-                    }
+                    show_approvals(tx, &caller, &mut judged, approve).await?;
                     let (ok, unchanged) = tally(&judged);
                     let (closes, opens) = deltas(&judged);
                     let refused = judged
@@ -309,7 +277,7 @@ impl PgAttendanceStore {
                 let (saved, unchanged) = tally(&judged);
                 let (closes, opens) = deltas(&judged);
                 let (batch, mut events) = write_batch(tx, &caller, (key.as_str(), print.as_str()), (input.source.as_str(), &input.evidence), &judged, None).await?;
-                events.extend(super::overtime_declared::approve_typed(tx, &caller, &declared_days(&judged), approve).await?);
+                events.extend(approve_as_shown(tx, &caller, &judged, approve).await?);
                 let adjusted = judged.iter().flat_map(|j| j.adjusted.iter().copied()).collect();
                 Ok(((SaveReceipt { batch_id: batch, saved, unchanged, closes, opens, adjusted }, true), events))
             })

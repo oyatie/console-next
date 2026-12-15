@@ -68,6 +68,8 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.reason.file_workplace_unknown": "등록되지 않은 사업장",
   "importReview.reason.unit_to_create": "추가할 부서",
   "importReview.setup.company": "법인 등록",
+  "importReview.company.proposed": "제안된 법인",
+  "importReview.company.confirm": "{count, number}행에 확정",
   "importReview.crews.assigned": "근무조 {count, number}개 배정함",
   "importReview.crews.title": "파일의 근무조 {count, number}개",
   "importReview.crews.list": "근무조",

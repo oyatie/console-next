@@ -59,7 +59,7 @@ fn mapped(detection: Option<SheetDetection>) -> Vec<(Option<&'static str>, Mappi
 }
 
 #[test]
-fn the_form_names_catalogue_fields_and_requires_only_a_name_and_a_number() {
+fn the_form_names_catalogue_fields_and_requires_a_name_a_number_and_a_hire_date() {
     for ko in [false, true] {
         let columns = form_columns(ko);
         assert_eq!(
@@ -72,7 +72,7 @@ fn the_form_names_catalogue_fields_and_requires_only_a_name_and_a_number() {
             .filter(|c| c.required)
             .map(|c| c.key)
             .collect();
-        assert_eq!(required, ["name", "rrn"]);
+        assert_eq!(required, ["name", "rrn", "hire_date"]);
         assert!(
             columns
                 .iter()
@@ -93,6 +93,10 @@ fn the_form_names_catalogue_fields_and_requires_only_a_name_and_a_number() {
             (kinds["phone"], kinds["employment_status"]),
             ("phone", "choice")
         );
+        // The legal entity has its own list, right before the workplace it scopes.
+        let keys: Vec<_> = columns.iter().map(|c| c.key).collect();
+        let at = keys.iter().position(|k| *k == "company").unwrap();
+        assert_eq!((kinds["company"], keys[at + 1]), ("company", "workplace"));
     }
 }
 

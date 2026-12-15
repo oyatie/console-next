@@ -1,7 +1,7 @@
 {
   "_license": "LicenseRef-Proprietary",
   "id": "console.employee_import_form",
-  "version": 1,
+  "version": 2,
   "sheets": {
     "roster": {
       "en": "Employees",
@@ -90,6 +90,7 @@
     },
     {
       "key": "hire_date",
+      "required": true,
       "label": {
         "en": "Hire date",
         "ko": "입사일"
@@ -222,6 +223,13 @@
       }
     },
     {
+      "key": "company",
+      "label": {
+        "en": "Legal entity",
+        "ko": "법인"
+      }
+    },
+    {
       "key": "workplace",
       "label": {
         "en": "Statutory workplace",
@@ -347,24 +355,24 @@
   "instructions": {
     "en": [
       "How to fill in this form",
-      "Only two columns are required: Name and Resident registration no. (marked *). Every other column can stay empty and be filled in later.",
+      "Three columns are required: Name, Resident registration no. and Hire date (marked *). Every other column can stay empty and be filled in later.",
       "One row per person. Do not rename, move or delete the header row: the import then reads every column exactly. A changed header is still read, but you confirm each column.",
       "Registration numbers: 13 digits, with or without the hyphen (YYMMDD-NNNNNNN). Alien registration numbers go in the same column.",
-      "Dates: YYYY-MM-DD, for example 2026-03-02. A missing hire date is allowed; the person is listed on Data health until it is filled in.",
+      "Dates: YYYY-MM-DD, for example 2026-03-02. A row without a hire date is still imported, but the person is held on Data health until it is filled in.",
       "Mobile phone: 010-1234-5678 or 01012345678.",
-      "Columns with a list (identity type, status, employment type, leave type, department, workplace): pick a value from the list.",
-      "Departments and workplaces in the lists are the ones set up in the console when this form was downloaded.",
+      "Columns with a list (identity type, status, employment type, department, legal entity, workplace, leave type): pick a value from the list.",
+      "Departments, legal entities and workplaces in the lists are the ones set up in the console when this form was downloaded. A workplace is read within the row's legal entity, so two entities may each have a workplace of the same name.",
       "Upload the filled-in file on the import screen. Nothing is saved until you review the dry run and apply it."
     ],
     "ko": [
       "작성 방법",
-      "필수 열은 성명과 주민등록번호 두 개뿐입니다(* 표시). 나머지 열은 비워 두었다가 나중에 채워도 됩니다.",
+      "필수 열은 성명, 주민등록번호, 입사일 세 개입니다(* 표시). 나머지 열은 비워 두었다가 나중에 채워도 됩니다.",
       "한 행에 한 사람을 적습니다. 머리글 행의 이름·순서를 바꾸거나 지우지 마십시오. 그대로 두면 모든 열을 정확히 읽습니다. 머리글을 바꿔도 읽지만, 열마다 확인해야 합니다.",
       "등록번호: 13자리, 하이픈은 있어도 없어도 됩니다(YYMMDD-NNNNNNN). 외국인등록번호도 같은 열에 적습니다.",
-      "날짜: YYYY-MM-DD 형식(예: 2026-03-02). 입사일이 없어도 가져올 수 있으며, 입력할 때까지 데이터 점검에 표시됩니다.",
+      "날짜: YYYY-MM-DD 형식(예: 2026-03-02). 입사일이 없는 행도 가져오지만, 입력할 때까지 데이터 점검에 보류됩니다.",
       "휴대전화: 010-1234-5678 또는 01012345678.",
-      "목록이 있는 열(신분증 유형, 재직 상태, 고용 형태, 휴직 유형, 부서, 사업장)은 목록에서 고르십시오.",
-      "목록의 부서와 사업장은 이 양식을 내려받을 때 콘솔에 등록된 것입니다.",
+      "목록이 있는 열(신분증 유형, 재직 상태, 고용 형태, 부서, 법인, 사업장, 휴직 유형)은 목록에서 고르십시오.",
+      "목록의 부서, 법인, 사업장은 이 양식을 내려받을 때 콘솔에 등록된 것입니다. 사업장은 그 행의 법인 안에서 찾으므로, 법인마다 같은 이름의 사업장이 있어도 됩니다.",
       "작성한 파일을 가져오기 화면에 올리십시오. 모의 실행을 확인하고 반영하기 전에는 아무것도 저장되지 않습니다."
     ]
   }

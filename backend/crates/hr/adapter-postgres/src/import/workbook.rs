@@ -20,6 +20,7 @@ use crate::HrError;
 use crate::import::header::{allowed_column_target, reject_rrn_label};
 use crate::import::parsed::ParsedEmployeeImportWorkbook;
 use crate::import::sheet::{SheetContext, sheet_rows};
+use crate::import::sheet_canonical::{YEAR_READ, read_date};
 
 fn unprocessable(code: &'static str, message: String) -> HrError {
     HrError {
@@ -104,7 +105,9 @@ pub fn parse_workbook(
                         )
                     })
             })
-            .transpose()?;
+            .transpose()?
+            // Without one, two-digit years read against the upload day; a near coming day stays a question.
+            .or_else(|| Some(crate::clock::today_kst()));
         let memo = sheet_memory_key(&sheet.name);
         let was_skipped = memory.get(&memo).and_then(Option::as_deref) == Some("skip");
         let mapped = operator.is_some_and(|m| m.header_row.is_some() || !m.columns.is_empty());
@@ -139,10 +142,12 @@ pub fn parse_workbook(
                 header_row,
                 columns: plans,
             } => {
-                // Require a person's mapping before staging any cells or calling the vault.
-                unconfirmed = plans
-                    .iter()
-                    .any(|c| c.target.is_some() && c.source != MappingSource::Operator);
+                // Require a person's mapping before staging any cells or calling the vault; our own
+                // form, its header exactly as the marker wrote it, is mapped by its keys already.
+                unconfirmed = plans.iter().any(|c| {
+                    c.target.is_some()
+                        && !matches!(c.source, MappingSource::Operator | MappingSource::Form)
+                });
                 if unconfirmed {
                     rows = sheet
                         .rows
@@ -159,6 +164,8 @@ pub fn parse_workbook(
                 } else {
                     let source = if plans.iter().any(|c| c.source == MappingSource::Operator) {
                         "operator"
+                    } else if plans.iter().any(|c| c.source == MappingSource::Form) {
+                        "form"
                     } else if plans.iter().any(|c| c.source == MappingSource::Remembered) {
                         "remembered"
                     } else {
@@ -199,8 +206,8 @@ pub fn parse_workbook(
             }),
             SheetDetection::Empty | SheetDetection::Skipped => {}
         }
-        let mut stored = sheet_report(sheet, &detection, rows, false);
-        let mut shown = sheet_report(sheet, &detection, rows, true);
+        let mut stored = sheet_report(sheet, &detection, rows, false, two_digit_year_base);
+        let mut shown = sheet_report(sheet, &detection, rows, true, two_digit_year_base);
         if unconfirmed {
             stored["status"] = "needs_mapping".into();
             stored["needs_confirmation"] = true.into();
@@ -229,6 +236,7 @@ pub fn sheet_report(
     detection: &SheetDetection,
     rows: usize,
     shown: bool,
+    two_digit_year_base: Option<time::Date>,
 ) -> Value {
     let status = match detection {
         SheetDetection::Empty => "empty",
@@ -274,9 +282,18 @@ pub fn sheet_report(
                         }
                         if shown {
                             let column = SampleColumn::new(&c.label, c.target);
+                            // A date column shows the day that was read.
+                            let dated = c.target.is_some_and(|t| YEAR_READ.contains(&t));
                             report["samples"] = json!(samples
                                 .iter()
-                                .map(|r| column.sample(&r.text(c.column)))
+                                .map(|r| {
+                                    let text = r.text(c.column);
+                                    column.sample(&if dated {
+                                        read_date(text, two_digit_year_base)
+                                    } else {
+                                        text
+                                    })
+                                })
                                 .collect::<Vec<_>>());
                         }
                         report

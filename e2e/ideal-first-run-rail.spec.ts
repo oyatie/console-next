@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { ko } from "../packages/i18n/src/catalogs/ko";
+import { bootKo } from "../packages/i18n/src/catalogs/boot";
+import { shell } from "./shell";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { apiAs, soloTenant } from "./chaos";
 import { inviteAccount } from "./access-flows";
-import { chooseRadio, go, kstDate } from "./flows";
+import { chooseRadio, go, kstDate, routeReady } from "./flows";
 import { setupCompany, setupRail } from "./setup-flows";
 import { addDepartments } from "./structure-flows";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
@@ -83,7 +85,10 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   await admin.getByRole("button", { name: "명부 반영: 신규 2,000명 · 갱신 0명" }).click();
   await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible({ timeout: 120_000 });
   const refreshed = admin.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/v1/me/action-inbox");
-  await go(admin, "/");
+  // By the rail's link, as a user goes: the rail reveals readiness the apply turned (attendance, once people exist) on the
+  // next navigation, which a user makes by clicking; go() navigates with no input, so that reveal would read as a shift.
+  await shell(admin).navigation.getByRole("link", { name: new RegExp(`^${bootKo["shell.link.todo"]}`) }).click();
+  await routeReady(admin, "/");
   expect((await refreshed).status()).toBe(200);
   await expect(rail).toContainText("미배치 18");
   await expect(employees).not.toHaveAttribute("aria-current", "step");

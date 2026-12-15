@@ -12,6 +12,7 @@ mod declared;
 mod declared_approvals;
 mod declared_holds;
 mod declared_release;
+mod declared_shown;
 mod detail;
 mod edits;
 mod evidence;

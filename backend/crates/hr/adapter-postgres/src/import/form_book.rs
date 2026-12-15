@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The standardized import form as the server serves it: the one description in
-//! the requester's language with the tenant's units and workplaces, and the
-//! workbook written from it. Every cell is a typed string (no formula), and the
+//! the requester's language with the tenant's units, legal entities and workplaces,
+//! and the workbook written from it. Every cell is a typed string (no formula), and the
 //! lists live on a hidden sheet, so a unit named `=x` or `a,b` stays a name.
 
 use console_hr_domain::import::form::{
@@ -30,25 +30,32 @@ pub struct EmployeeImportForm {
     pub filename: String,
     pub columns: Vec<FormColumn>,
     pub units: Vec<String>,
+    pub companies: Vec<String>,
     pub workplaces: Vec<String>,
 }
 
-/// The form for `ko` (else English) with these units and workplaces.
+/// The form for `ko` (else English) with these units, legal entities and workplaces.
 #[must_use]
-pub fn form_for(ko: bool, units: Vec<String>, workplaces: Vec<String>) -> EmployeeImportForm {
+pub fn form_for(
+    ko: bool,
+    units: Vec<String>,
+    companies: Vec<String>,
+    workplaces: Vec<String>,
+) -> EmployeeImportForm {
     EmployeeImportForm {
         version: form_spec().version,
         locale: if ko { "ko" } else { "en" },
         filename: form_spec().filename.get(ko).to_owned(),
         columns: form_columns(ko),
         units,
+        companies,
         workplaces,
     }
 }
 
 impl HrService {
-    /// The form with the tenant's current departments and open workplaces, under
-    /// the import's own org-wide grant.
+    /// The form with the tenant's current departments, the legal entities the importer
+    /// can confirm and the open workplaces, under the import's own org-wide grant.
     ///
     /// # Errors
     /// Forbidden without org-wide employee directory management; a database fault.
@@ -60,29 +67,40 @@ impl HrService {
         authorize_hr_org_wide(principal, Feature::EmployeeDirectoryManage)?;
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
-        let (units, workplaces) = with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let units = unique(
-                    active_org_units_by_name(tx)
-                        .await?
+        let (units, companies, workplaces) =
+            with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
+                Box::pin(async move {
+                    let units = unique(
+                        active_org_units_by_name(tx)
+                            .await?
+                            .into_iter()
+                            .flat_map(|(name, ids)| ids.into_iter().map(move |_| name.clone())),
+                    );
+                    let companies = unique(
+                        console_entity_adapter_postgres::name_evidence::company_candidates(
+                            tx, org_uuid,
+                        )
+                        .await
+                        .map_err(|_| HrError::internal("legal entities could not be read"))?
                         .into_iter()
-                        .flat_map(|(name, ids)| ids.into_iter().map(move |_| name.clone())),
-                );
-                let workplaces = unique(
-                    console_entity_adapter_postgres::employment_hire::open_workplaces(
-                        tx.as_mut(),
-                        org_uuid,
-                    )
-                    .await
-                    .map_err(|_| HrError::internal("workplaces could not be read"))?
-                    .into_iter()
-                    .map(|(name, _)| name),
-                );
-                Ok((units, workplaces))
+                        .map(|c| c.name),
+                    );
+                    // Every name: the importer reads a workplace within the row's legal entity first.
+                    let workplaces: std::collections::BTreeSet<String> =
+                        console_entity_adapter_postgres::employment_hire::open_workplaces(
+                            tx.as_mut(),
+                            org_uuid,
+                        )
+                        .await
+                        .map_err(|_| HrError::internal("workplaces could not be read"))?
+                        .into_iter()
+                        .map(|(name, _)| name)
+                        .collect();
+                    Ok((units, companies, workplaces.into_iter().collect()))
+                })
             })
-        })
-        .await?;
-        Ok(form_for(ko, units, workplaces))
+            .await?;
+        Ok(form_for(ko, units, companies, workplaces))
     }
 }
 
@@ -110,10 +128,11 @@ fn validation(sqref: String) -> DataValidation {
     v
 }
 
-/// The list a column draws from: its options, else the tenant's units or workplaces.
+/// The list a column draws from: its options, else the tenant's units, legal entities or workplaces.
 fn list_of<'a>(form: &'a EmployeeImportForm, column: &'a FormColumn) -> Vec<&'a str> {
     match column.kind {
         "unit" => form.units.iter().map(String::as_str).collect(),
+        "company" => form.companies.iter().map(String::as_str).collect(),
         "workplace" => form.workplaces.iter().map(String::as_str).collect(),
         _ => column.options.iter().map(|o| o.value.as_str()).collect(),
     }
@@ -177,7 +196,7 @@ fn roster_sheet(
         );
         let mut pick = validation(cells);
         pick.set_type(DataValidationValues::List);
-        // Departments and workplaces may be named before they exist (the unplaced queue takes them).
+        // Departments, entities and workplaces may be named before they exist (the review queue takes them).
         pick.set_show_error_message(column.kind == "choice");
         pick.set_formula1(format!(
             "{LISTS_SHEET}!${list_column}$1:${list_column}${}",

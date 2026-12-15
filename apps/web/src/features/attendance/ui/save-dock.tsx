@@ -13,13 +13,13 @@ import { DockSheet } from "../../../ui/dock-sheet/dock-sheet";
 import { ItemList } from "../../../ui/item-list/item-list";
 import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { Skeleton } from "../../../ui/skeleton/skeleton";
-import { conflictsOf, previewEntries, refusedOf, saveEntries, type CellInput, type Conflict, type SaveReceipt } from "../api";
+import { approvalChanged, conflictsOf, previewEntries, refusedOf, saveEntries, type CellInput, type Conflict, type SaveReceipt } from "../api";
 import { confirmationKey } from "../domain/confirmation";
 import { parseDraft } from "../domain/grammar";
 import { draftState, splitKey, type Drafts } from "../domain/grid";
-import { duration } from "../domain/minutes";
 import { dateText, entryText, monthText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
+import { ApprovesLine } from "./approves-line";
 import { EvidenceField } from "./evidence-field";
 import { useOnline } from "../../../lib/react/use-online";
 import { usePreview } from "./use-preview";
@@ -65,11 +65,13 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
     const cell = { ...splitKey(k), value: d.value, base_entry_id: base ?? undefined };
     return { ...cell, long_span_confirmed: confirmed.includes(confirmationKey(cell)) || undefined };
   }).filter((c) => choices[`${c.employee_id}|${c.work_date}`] !== "theirs");
-  const preview = usePreview(cells.length ? cells : null, previewEntries);
+  const [round, setRound] = useState(0);
+  const preview = usePreview(cells.length ? cells : null, previewEntries, round);
   const p = preview.data ?? preview.stale;
   // The initial preview can insert a confirmation above the evidence choices.
   const loading = preview.pending && !p;
   const byKey = new Map(cells.map((cell) => [`${cell.employee_id}|${cell.work_date}`, cell]));
+  const shownOf = (c: CellInput) => preview.data?.cells.find((x) => x.employee_id === c.employee_id && x.work_date === c.work_date)?.approves_minutes ?? 0;
   const longSpans = (p?.cells ?? []).flatMap((c) => {
     const cell = byKey.get(`${c.employee_id}|${c.work_date}`);
     if (!cell || c.long_span_minutes === undefined) return [];
@@ -79,7 +81,8 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   const refused = (p?.cells ?? []).filter((c) => c.status === "REFUSED");
   const ev = evidenceOf(evidence);
   const run = useCommand({
-    run: (_: void, key: string) => saveEntries({ cells, source: cells.length > 1 ? "BULK" : "MANUAL", evidence: ev! }, key),
+    // Each cell carries the approval its preview showed: the server refuses the save if it would approve another.
+    run: (_: void, key: string) => saveEntries({ cells: cells.map((c) => ({ ...c, approves_minutes: shownOf(c) || undefined })), source: cells.length > 1 ? "BULK" : "MANUAL", evidence: ev! }, key),
     invalidates: ["/api/v1/attendance"],
     settle: true,
     onSuccess: (r) => onSaved(r, cells.map((c) => `${c.employee_id}|${c.work_date}`).concat(entries.filter(([k]) => choices[k] === "theirs").map(([k]) => k))),
@@ -90,6 +93,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
     setSeen(run.error);
     const c = conflictsOf(run.error);
     if (c.length) setConflicts(c);
+    if (approvalChanged(run.error)) setRound(round + 1);
   }
   const serverRefused = refusedOf(run.error);
   const saving = cells.length - refused.length;
@@ -114,7 +118,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   const approves = (p?.cells ?? []).reduce((n, c) => n + (c.approves_minutes ?? 0), 0);
   const consequence = <>
     <div>{t("attendanceRecords.save.consequence", { month: monthText(month) })}</div>
-    {approves > 0 && <div aria-busy={preview.pending || undefined} className={preview.pending ? "muted" : undefined}>{t("attendance.hours.approves", { open: duration(approves) })}</div>}
+    <ApprovesLine minutes={approves} pending={preview.pending} />
   </>;
   const actions = !loading && (
     <>

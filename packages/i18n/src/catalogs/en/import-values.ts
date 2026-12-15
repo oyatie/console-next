@@ -18,6 +18,6 @@ export const enImportValues = {
   "importValues.why.blocking": "To select · blocks the apply",
   "importValues.why.chosen": "Chosen",
   "importValues.why.remembered": "Selected before",
-  "importValues.basis.registration_number": "Registration number matches",
-  "importValues.basis.alias": "Short-label candidate",
+  "importValues.basis.registration_number": "Same registration number",
+  "importValues.basis.alias": "Same name",
 } as const;

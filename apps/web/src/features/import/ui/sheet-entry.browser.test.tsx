@@ -33,14 +33,17 @@ beforeAll(async () => {
       document.documentElement.dataset.experience = 'console';
       const choice = (...values) => values.map((value) => ({ value, label: value + ' label' }));
       const form = {
-        version: 1, locale: 'ko', filename: 'synthetic-form.xlsx', units: [], workplaces: [],
+        version: 2, locale: 'ko', filename: 'synthetic-form.xlsx', units: [],
+        companies: ['Entity Alpha Ltd.', 'Entity Beta Ltd.'], workplaces: ['Head Office'],
         columns: [
           { key: 'name', label: 'Name', header: 'Name *', required: true, kind: 'text', format: 'text' },
           { key: 'rrn', label: 'Registration no.', header: 'Registration no. *', required: true, kind: 'identity', format: 'resident_registration_number' },
           { key: 'id_type', label: 'Identity type', header: 'Identity type', required: false, kind: 'choice', format: 'text', options: choice('RRN', 'ARC', 'NOT_ISSUED') },
           { key: 'employee_number', label: 'Employee number', header: 'Employee number', required: false, kind: 'text', format: 'text' },
-          { key: 'hire_date', label: 'Hire date', header: 'Hire date', required: false, kind: 'date', format: 'iso_date' },
+          { key: 'hire_date', label: 'Hire date', header: 'Hire date *', required: true, kind: 'date', format: 'iso_date' },
           { key: 'employment_type', label: 'Employment type', header: 'Employment type', required: false, kind: 'choice', format: 'text', options: choice('REGULAR', 'CONTRACT') },
+          { key: 'company', label: 'Legal entity', header: 'Legal entity', required: false, kind: 'company', format: 'text' },
+          { key: 'workplace', label: 'Workplace', header: 'Workplace', required: false, kind: 'workplace', format: 'text' },
         ],
       };
       window.fetch = async (input) => new URL(typeof input === 'string' ? input : input.url).pathname === '/api/v1/employees/import/form'
@@ -151,6 +154,24 @@ test("a row fixed in place under the filter stays in view until the filter is tu
   await expect(page.locator("#grid-1-1")).toHaveAttribute("data-bad", "true");
   await page.getByRole("button", { name: t("importEntry.undo") }).click();
   await expect(page.getByRole("grid", { name: t("importEntry.title") })).toHaveAttribute("aria-rowcount", "2");
+});
+
+test("the legal entity column lists the tenant's legal entities, and the workplace they share is listed once", async () => {
+  const { page } = mounted;
+  await expect(page.getByRole("grid", { name: t("importEntry.title") }).getByRole("columnheader", { name: "Legal entity" })).toBeVisible();
+  const company = page.locator("#grid-0-6");
+  await company.click();
+  await page.keyboard.type("Entity");
+  await expect(company.getByRole("option")).toHaveText(["Entity Alpha Ltd.", "Entity Beta Ltd."]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(company).toHaveText("Entity Beta Ltd.");
+  const workplace = page.locator("#grid-0-7");
+  await workplace.click();
+  await page.keyboard.type("Head");
+  await expect(workplace.getByRole("option")).toHaveText(["Head Office"]);
+  await page.keyboard.press("Escape");
 });
 
 test("2,000 pasted people take one step and the grid draws only the rows in view", async () => {

@@ -99,3 +99,9 @@ export const heldAnswer = (c: Picks, i: ReviewItem) => (i.resolution ? answerOf(
 export type QueueFilter = "all" | "blocking";
 export const filterQueue = (items: ReviewItem[], f: QueueFilter) => (f === "blocking" ? items.filter((i) => i.blocking) : items);
 
+
+/** The one entity the server matched to the file's company label by registration number or exact name: proposed as the answer. */
+export function soleCompanyCandidate(item: ReviewItem) {
+  const near = item.resolution?.decision === "company_map" ? (item.candidates ?? []) : [];
+  return near.length === 1 && (near[0]!.basis === "registration_number" || near[0]!.basis === "alias") ? near[0] : undefined;
+}

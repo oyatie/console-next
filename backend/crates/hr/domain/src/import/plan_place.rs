@@ -94,7 +94,7 @@ pub(super) fn current_place(
 ) -> Result<Place, ()> {
     let key = super::company_review::company_key(row);
     let company = decisions.company_map.get(&key).copied().flatten();
-    if (!row.company.is_empty() || row.company_brn.is_some()) && company.is_none() {
+    if awaits_employer(row, decisions) {
         return Ok(Place {
             unit: None,
             unresolved: row.org_unit.clone(),
@@ -106,27 +106,15 @@ pub(super) fn current_place(
     let text = row.workplace.as_ref();
     let company_places = facts.company_workplaces.get(&key);
     // Only a labelled workplace is the sheet's one place; an entity labelled alone places as a column does.
-    let place = if row.file_place && text.is_some() {
-        // The entity's workplaces only: another entity's workplace of that name is not this one.
-        let theirs: std::collections::BTreeMap<String, Vec<Uuid>>;
-        let scoped = match company_places {
-            Some(places) if company.is_some() => {
-                theirs = facts
-                    .workplaces
-                    .iter()
-                    .map(|(name, ids)| {
-                        let ids = ids.iter().filter(|id| places.contains(id)).copied();
-                        (name.clone(), ids.collect::<Vec<_>>())
-                    })
-                    .filter(|(_, ids)| !ids.is_empty())
-                    .collect();
-                &PlanFacts {
-                    workplaces: &theirs,
-                    ..*facts
-                }
-            }
-            _ => facts,
-        };
+    let file_place = row.file_place && text.is_some();
+    // A labelled workplace is the entity's own only; a column's name is the entity's own first.
+    let theirs = entity_workplaces(row, facts, decisions, !file_place);
+    let scoped = theirs.as_ref().map(|workplaces| PlanFacts {
+        workplaces,
+        ..*facts
+    });
+    let scoped = scoped.as_ref().unwrap_or(facts);
+    let place = if file_place {
         let (at, named) = workplace(None, text, scoped, decisions)?;
         let (unit, unresolved) = match at {
             Some(at) => unit_at(row.org_unit.as_ref(), at, facts, decisions),
@@ -141,7 +129,7 @@ pub(super) fn current_place(
         }
     } else {
         let (unit, unresolved) = unit(row.org_unit.as_ref(), facts, decisions);
-        placed(row, unit, unresolved, company, facts, decisions)?
+        placed(row, unit, unresolved, company, scoped, decisions)?
     };
     if company.is_some()
         && place
@@ -151,6 +139,42 @@ pub(super) fn current_place(
         return Err(());
     }
     Ok(place)
+}
+
+/// A row naming an employer that is not confirmed: nothing in it is placed until it is.
+pub(super) fn awaits_employer(row: &ImportRow, decisions: &Decisions) -> bool {
+    let key = super::company_review::company_key(row);
+    (!row.company.is_empty() || row.company_brn.is_some())
+        && decisions.company_map.get(&key).copied().flatten().is_none()
+}
+
+/// The workplace names a row is read against once its legal entity is confirmed: a name
+/// the entity has names only its own workplace; with `others`, any other name stays
+/// tenant-wide (a place only another entity has is then the conflict question, never
+/// that place), else it is left out. `None` without a confirmed entity.
+pub(super) fn entity_workplaces(
+    row: &ImportRow,
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+    others: bool,
+) -> Option<std::collections::BTreeMap<String, Vec<Uuid>>> {
+    let key = super::company_review::company_key(row);
+    decisions.company_map.get(&key).copied().flatten()?;
+    let places = facts.company_workplaces.get(&key)?;
+    let read = facts.workplaces.iter().filter_map(|(name, ids)| {
+        let theirs: Vec<Uuid> = ids
+            .iter()
+            .filter(|id| places.contains(id))
+            .copied()
+            .collect();
+        let ids = if theirs.is_empty() {
+            others.then(|| ids.clone())?
+        } else {
+            theirs
+        };
+        Some((name.clone(), ids))
+    });
+    Some(read.collect())
 }
 
 /// [`current_place`] of a row that names its own place: the department's

@@ -118,7 +118,7 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   expect((await submitted).status()).toBe(200);
   await expect(admin.getByRole("status").filter({ hasText: "영남권 신설을 상신했습니다" })).toBeVisible();
   await expect(admin.locator('.rail-steps [aria-current="step"]')).toHaveText("결재 0/4");
-  await expect(admin.getByText(/기안자는 결재할 수 없습니다/)).toBeVisible();
+  await expect(admin.getByText(t("orgChange.turn.drafter"), { exact: true })).toBeVisible();
   await expect(admin.getByRole("complementary", { name: "기록" })).toContainText("김기안님이 조직 변경을 상신했습니다");
   const changeUrl = admin.url();
 

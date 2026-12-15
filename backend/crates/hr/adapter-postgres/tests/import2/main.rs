@@ -21,6 +21,7 @@ mod file_place_hold;
 #[path = "../emp_create/fixture.rs"]
 mod fixture;
 mod flow;
+mod form_entities;
 mod form_lists;
 mod harness;
 mod identity;
@@ -47,6 +48,7 @@ mod restricted_remap;
 mod rollback;
 mod rollback_burst;
 mod roster_identity;
+mod roster_label_block;
 mod rrn_audit;
 mod rrn_governed;
 mod rrn_plaintext;

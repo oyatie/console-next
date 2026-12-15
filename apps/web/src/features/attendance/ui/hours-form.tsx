@@ -12,11 +12,11 @@ import { DockSheet } from "../../../ui/dock-sheet/dock-sheet";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
-import { correctEntry, previewEntries, saveEntries, type DayWithPlannedVsActual, type Entry } from "../api";
+import { approvalChanged, correctEntry, previewEntries, saveEntries, type DayWithPlannedVsActual, type Entry } from "../api";
 import { draftOf, hoursBody, totals, unreadable, type Buckets } from "../domain/buckets";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
-import { duration } from "../domain/minutes";
 import { adjustedText, dateText, entryText, refusalText } from "../present";
+import { ApprovesLine } from "./approves-line";
 import { EvidenceField } from "./evidence-field";
 import { HoursEditor } from "./hours-editor";
 import { usePreview } from "./use-preview";
@@ -43,7 +43,8 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
   const hours = hoursBody(draft);
   const cellInput = hours ? { employee_id: employeeId, work_date: date, value: "", hours, base_entry_id: entry?.id } : null;
-  const preview = usePreview(cellInput ? [cellInput] : null, previewEntries);
+  const [round, setRound] = useState(0);
+  const preview = usePreview(cellInput ? [cellInput] : null, previewEntries, round);
   const cell = preview.data?.cells[0] ?? preview.stale?.cells[0];
   // Each answer keeps the split it gave the lines it was asked about, so a pending preview never pairs its totals with newer lines.
   const [answered, setAnswered] = useState<{ to: unknown; classified?: { buckets: Buckets; split: number } }>({ to: undefined });
@@ -57,12 +58,18 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const run = useCommand({
     run: (_: void, key: string) =>
       correcting
-        ? correctEntry(entry.id, { value: "", hours: hours!, reason: reason.trim(), evidence: ev! }, key)
-        : saveEntries({ cells: [cellInput!], source: "MANUAL", evidence: ev! }, key),
+        ? correctEntry(entry.id, { value: "", hours: hours!, reason: reason.trim(), evidence: ev!, approves_minutes: open || undefined }, key)
+        : saveEntries({ cells: [{ ...cellInput!, approves_minutes: open || undefined }], source: "MANUAL", evidence: ev! }, key),
     invalidates: ["/api/v1/attendance"],
     settle: true,
     onSuccess: (r) => onDone([t("attendance.hours.done", { name, date: dateText(date) }), ...adjustedText(r.adjusted, (id) => (id === employeeId ? name : undefined))].join(" · ")),
   });
+  // The save refused the figure shown as out of date: ask the preview again for the one it would approve now.
+  const [seen, setSeen] = useState<unknown>(null);
+  if (run.error !== seen) {
+    setSeen(run.error);
+    if (approvalChanged(run.error)) setRound(round + 1);
+  }
   const why =
     !hours ? t(unreadable(draft) ? "attendance.hours.unreadable" : "attendance.hours.needsHours")
     : preview.error ? t("attendanceRecords.save.previewFailed")
@@ -76,7 +83,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const notice = <CommandError error={preview.error ?? run.error} own={refusalText} />;
   const consequence = <>
     <div>{t("attendance.hours.consequence")}</div>
-    {open > 0 && <div aria-busy={preview.pending || undefined} className={preview.pending ? "muted" : undefined}>{t("attendance.hours.approves", { open: duration(open) })}</div>}
+    <ApprovesLine minutes={open} pending={preview.pending} />
   </>;
   const actions = (
     <>

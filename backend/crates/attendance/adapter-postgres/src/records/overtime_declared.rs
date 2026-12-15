@@ -2,7 +2,7 @@
 //! Overtime on days recorded as hours: approved in minutes, by hand or as typed by an
 //! approver of the person, and cancelled by a later record.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
@@ -45,7 +45,7 @@ pub(crate) async fn approve_declared(
     p: &Person,
     date: Date,
     a: &MinutesApproval<'_>,
-) -> Result<Option<(Uuid, AuditEvent)>, Error> {
+) -> Result<Option<(Uuid, u32, AuditEvent)>, Error> {
     let entry = records.entries.get(&(p.id, date));
     if entry.is_none_or(|e| e.id != a.entry || e.kind != EntryKind::Declared) {
         return Ok(None);
@@ -83,7 +83,7 @@ pub(crate) async fn approve_declared(
         json!({"employee_id": p.id, "work_date": date.to_string(), "action": "POST_APPROVED",
                "entry_id": a.entry, "minutes": minutes, "approver_employee_id": a.approver}),
     )?;
-    Ok(Some((id, event)))
+    Ok(Some((id, open, event)))
 }
 
 /// The typist and the person-days among `days` whose typed overtime a save approves in the
@@ -144,29 +144,30 @@ where
 /// Hours typed by an approver of the person are approved as typed: the overtime still open on
 /// each declared day written is approved in the typist's name. The person's own typing, or a
 /// typist who may not approve for the person or is no employee, leaves it open for a decision.
+/// Returns the audit events and the minutes approved, by person-day.
 pub(crate) async fn approve_typed<F>(
     tx: &mut Transaction<'_, Postgres>,
     caller: &CallerScope,
     days: &[(Uuid, Date)],
     load_access: F,
-) -> Result<Vec<AuditEvent>, Error>
+) -> Result<(Vec<AuditEvent>, BTreeMap<(Uuid, Date), u32>), Error>
 where
     F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a> + Send,
 {
+    let mut out = (vec![], BTreeMap::new());
     let Some((actor, days)) = approvable(tx, caller, days, load_access).await? else {
-        return Ok(vec![]);
+        return Ok(out);
     };
     let (Some(first), Some(last)) = (
         days.iter().map(|d| d.1).min(),
         days.iter().map(|d| d.1).max(),
     ) else {
-        return Ok(vec![]);
+        return Ok(out);
     };
     let people: Vec<Uuid> = days.iter().map(|d| d.0).collect();
     let org_model = load_org(tx).await?;
     let u = Universe::load(tx, org_model, (first.year(), last.year())).await?;
     let records = DayRecords::load(tx, caller.org_id, first, last, &people).await?;
-    let mut events = vec![];
     for (employee, date, p) in days {
         let Some(entry) = records.entries.get(&(employee, date)).map(|e| e.id) else {
             continue;
@@ -180,13 +181,14 @@ where
             key: &key,
             print: &print,
         };
-        events.extend(
-            approve_declared(tx, caller, (&u, &records), &p, date, &approval)
-                .await?
-                .map(|(_, e)| e),
-        );
+        if let Some((_, minutes, event)) =
+            approve_declared(tx, caller, (&u, &records), &p, date, &approval).await?
+        {
+            out.0.push(event);
+            out.1.insert((employee, date), minutes);
+        }
     }
-    Ok(events)
+    Ok(out)
 }
 
 impl PgAttendanceStore {
@@ -249,7 +251,7 @@ impl PgAttendanceStore {
                     let org_model = load_org(tx).await?;
                     let u = Universe::load(tx, org_model, (d.year(), d.year())).await?;
                     let records = DayRecords::load(tx, caller.org_id, d, d, &[p.id]).await?;
-                    let (id, event) = approve_declared(tx, &caller, (&u, &records), &p, d, &approval)
+                    let (id, _, event) = approve_declared(tx, &caller, (&u, &records), &p, d, &approval)
                         .await?
                         .ok_or(Error::Conflict("overtime_declared_not_open"))?;
                     return Ok(((id, true), vec![event]));

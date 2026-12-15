@@ -11,7 +11,7 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
-import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf } from "../domain/review";
+import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf, soleCompanyCandidate } from "../domain/review";
 import { withChoice, type Picks } from "../domain/steps";
 import { choiceLabel, fieldLabel, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
 import s from "./import.module.css";
@@ -46,7 +46,9 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
   const where = t("importReview.place", placeOf(item));
   const repairField = repairableCellField(item);
   const recordId = Boolean(onDryRun && canRecordRowIdentifier(item, row));
-  const setup = item.reason === "file_company_unknown" || item.reason === "company_unconfirmed" ? "company" : item.reason === "file_workplace_unknown" ? "workplace" : null;
+  // A company with one sure match is confirmed, not set up.
+  const setup = soleCompanyCandidate(item) ? null
+    : item.reason === "file_company_unknown" || item.reason === "company_unconfirmed" ? "company" : item.reason === "file_workplace_unknown" ? "workplace" : null;
   return (
     <section className={`${s.resolve} ${s.resolveCard}`} aria-labelledby="import-resolve" aria-busy={busy || undefined}>
       <div className="toolbar">

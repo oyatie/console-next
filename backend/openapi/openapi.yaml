@@ -4900,7 +4900,7 @@ paths:
     post:
       tags: [attendance]
       operationId: saveAttendanceEntries
-      summary: Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused) or a changed base (409 entry_conflict, error.details.conflicts) saves nothing
+      summary: Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused; a person-day sent twice is refused as day_twice), a changed base (409 entry_conflict, error.details.conflicts) or an approval other than the preview showed (409 approval_changed) saves nothing
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
@@ -4909,7 +4909,7 @@ paths:
         '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceSaveReceipt' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: 'entry_conflict (error.details.conflicts) or entry_month_closed', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceEntryConflictBody' } } } }
+        '409': { description: 'entry_conflict (error.details.conflicts), entry_month_closed or approval_changed', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceEntryConflictBody' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/entries/preview:
     post:
@@ -42214,7 +42214,7 @@ components:
     AttendanceCellInput:
       type: object
       required: [employee_id, work_date, value]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' } }
+      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller''s name.' } }
     AttendanceCellPreview:
       type: object
       required: [employee_id, work_date, status]
@@ -42261,7 +42261,7 @@ components:
     AttendanceCorrectInput:
       type: object
       required: [value, reason, evidence]
-      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' } }
+      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller''s name.' } }
     AttendanceCrew:
       type: object
       required: [id, workplace_id, workplace_name, name, status, members]
@@ -50205,7 +50205,7 @@ components:
       type: object
       description: The standardized employee import form in the requester's language (Accept-Language), from one server
         description that the workbook download writes, the web spreadsheet draws and the importer reads back.
-      required: [version, locale, filename, columns, units, workplaces]
+      required: [version, locale, filename, columns, units, companies, workplaces]
       properties:
         version:
           type: integer
@@ -50227,9 +50227,16 @@ components:
           description: The tenant's current department names (site, department and team units), for the department list.
           items:
             type: string
+        companies:
+          type: array
+          description: The names of the tenant's legal entities the import can confirm as an employer, for the legal entity
+            list.
+          items:
+            type: string
         workplaces:
           type: array
-          description: The tenant's open workplace names, for the workplace list.
+          description: The tenant's open workplace names, each once, for the workplace list; a name two legal entities share
+            is read within the row's legal entity.
           items:
             type: string
     EmployeeImportFormColumn:
@@ -50249,12 +50256,13 @@ components:
           description: The header cell as the workbook writes it; a required column ends with " *".
         required:
           type: boolean
-          description: Only the name and the registration number are required.
+          description: The name, the registration number and the hire date are required. A row without a hire date is still
+            imported and held for the date.
         kind:
           type: string
-          x-extensible-enum: [text, identity, date, phone, choice, unit, workplace]
-          description: identity — a resident or alien registration number; choice — one of options; unit and workplace —
-            one of the form's units or workplaces when the tenant has any, else free text.
+          x-extensible-enum: [text, identity, date, phone, choice, unit, company, workplace]
+          description: identity — a resident or alien registration number; choice — one of options; unit, company and
+            workplace — one of the form's units, legal entities or workplaces when the tenant has any, else free text.
         format:
           type: string
           x-extensible-enum: [text, iso_date, decimal_days, decimal_hours, catalogue_label, e164, business_registration_number,
@@ -51216,12 +51224,14 @@ components:
                   when empty. The column's header is read once, in its NFKC form, lowercased, without spaces or
                   punctuation. A registration-number column (a foreigner registration number included) shows the
                   registration mask and a birth-date column the birth-date mask; a column whose header is on the personal
-                  list is all "••••". Otherwise a cell is "••••" when it is longer than 256 characters before trimming or
-                  holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx
+                  list is all "••••". Otherwise a cell is "••••" when its text, read with its surrounding spaces trimmed,
+                  is longer than 256 characters or holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx
                   counted as digits) is shown, and that includes free text under an unrecognised header. A cell with more
-                  is shown only when it is whole a date (YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD or YYYYMMDD, a real day from
-                  1900), that date and a time of day (HH:MM or HH:MM:SS, hours 00-23), a range of two such dates, a
-                  thousands-grouped amount (3,500,000), or its mapped target's own format - an
+                  is shown only when it is whole a real day from 1900 (YYYYMMDD; YYYY-M-D, YYYY.M.D or YYYY/M/D with one
+                  separator and a one- or two-digit month and day; the spaced YYYY. M. D. with an optional last dot; or the
+                  year, month and day each with its Korean marker), that day and a time of day (H:MM or HH:MM, optional :SS
+                  and a fraction of up to 3 digits, AM or PM after an hour from 1 to 12), a range of two such days, a
+                  thousands-grouped amount of at most 12 digits, fraction included (3,500,000), or its mapped target's own format - an
                   employee number of up to four letters, an optional - or _ and 4 to 10 digits not starting with 0; a
                   business registration number written 3-2-5; an org unit or job code of one to four letters, an optional -
                   or _ and 1 to 6 digits. A known limit - ten bare digits under employee_number are shown, as they cannot be

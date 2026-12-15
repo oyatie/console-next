@@ -143,7 +143,8 @@ function cellProblem(c: FormColumn, v: string): Problem | null {
 /**
  * Each row's problems by column key, worked out once per row: rows are never changed in place, so an unchanged row
  * keeps its answer. A row with anything in it needs every required column; a registration number may wait only for
- * a pending hire declared NOT_ISSUED, as the importer allows.
+ * a pending hire declared NOT_ISSUED, as the importer allows. A required date (the hire date) is not refused here:
+ * the importer takes the row and holds the person on Data health until it is filled in.
  */
 export function problemsOf(form: Form) {
   const memo = new WeakMap<SheetRow, Readonly<Record<string, Problem>>>();
@@ -154,7 +155,8 @@ export function problemsOf(form: Form) {
     const found: Record<string, Problem> = {};
     if (!isBlank(form, row)) for (const c of form.columns) {
       const v = row.cells[c.key] ?? "";
-      const problem = v ? cellProblem(c, v) : !c.required ? null : c.kind !== "identity" ? "required" : NOT_ISSUED.has(matchKey(row.cells.id_type ?? "")) ? null : "identity_number_required";
+      const problem = v ? cellProblem(c, v) : !c.required || c.kind === "date" ? null : c.kind !== "identity" ? "required"
+        : NOT_ISSUED.has(matchKey(row.cells.id_type ?? "")) ? null : "identity_number_required";
       if (problem) found[c.key] = problem;
     }
     out = Object.keys(found).length ? found : none;

@@ -79,18 +79,12 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
           )}
         </>
       )}
+      {/* Left as it is, the server reads two-digit years against the upload day, which is today. */}
       {!d.skip && d.columns.some((c) => DATED.has(c.target ?? "")) && (
-        <>
-          <Check checked={d.two_digit_year_base != null} onChange={(on) => setD({ ...d, two_digit_year_base: on ? todayKst() : null })}>
-            {t("importSheet.map.twoDigitYears")}
-          </Check>
-          {d.two_digit_year_base != null && (
-            <Field label={t("importSheet.map.twoDigitYearBase")} required>
-              {(p) => <DateInput {...p} label={t("importSheet.map.twoDigitYearBase")} required today={todayKst()} max={todayKst()}
-                value={d.two_digit_year_base!} onChange={(v) => setD({ ...d, two_digit_year_base: v })} />}
-            </Field>
-          )}
-        </>
+        <Field label={t("importSheet.map.twoDigitYearBase")} required>
+          {(p) => <DateInput {...p} label={t("importSheet.map.twoDigitYearBase")} required today={todayKst()} max={todayKst()}
+            value={d.two_digit_year_base ?? todayKst()} onChange={(v) => setD({ ...d, two_digit_year_base: v })} />}
+        </Field>
       )}
       <div className="form__actions">
         {problem ? (

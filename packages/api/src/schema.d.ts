@@ -2097,7 +2097,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused) or a changed base (409 entry_conflict, error.details.conflicts) saves nothing */
+        /** Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused; a person-day sent twice is refused as day_twice), a changed base (409 entry_conflict, error.details.conflicts) or an approval other than the preview showed (409 approval_changed) saves nothing */
         post: operations["saveAttendanceEntries"];
         delete?: never;
         options?: never;
@@ -18343,6 +18343,8 @@ export interface components {
             base_entry_id?: components["schemas"]["Uuid"];
             /** @description Hours without clock times, in place of value (send value empty); taken only while hours entry is released. */
             hours?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller's name. */
+            approves_minutes?: number;
         };
         AttendanceCellPreview: {
             employee_id: components["schemas"]["Uuid"];
@@ -18446,6 +18448,8 @@ export interface components {
             evidence: components["schemas"]["AttendanceEvidence"];
             /** @description Hours without clock times, in place of value (send value empty); taken only while hours entry is released. */
             hours?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller's name. */
+            approves_minutes?: number;
         };
         AttendanceCrew: {
             id: components["schemas"]["Uuid"];
@@ -23082,7 +23086,9 @@ export interface components {
             columns: components["schemas"]["EmployeeImportFormColumn"][];
             /** @description The tenant's current department names (site, department and team units), for the department list. */
             units: string[];
-            /** @description The tenant's open workplace names, for the workplace list. */
+            /** @description The names of the tenant's legal entities the import can confirm as an employer, for the legal entity list. */
+            companies: string[];
+            /** @description The tenant's open workplace names, each once, for the workplace list; a name two legal entities share is read within the row's legal entity. */
             workplaces: string[];
         };
         /** @description One column of the employee import form. */
@@ -23093,9 +23099,9 @@ export interface components {
             label: string;
             /** @description The header cell as the workbook writes it; a required column ends with " *". */
             header: string;
-            /** @description Only the name and the registration number are required. */
+            /** @description The name, the registration number and the hire date are required. A row without a hire date is still imported and held for the date. */
             required: boolean;
-            /** @description identity — a resident or alien registration number; choice — one of options; unit and workplace — one of the form's units or workplaces when the tenant has any, else free text. */
+            /** @description identity — a resident or alien registration number; choice — one of options; unit, company and workplace — one of the form's units, legal entities or workplaces when the tenant has any, else free text. */
             kind: string;
             format: string;
             /** @description choice only — the values a cell takes, each read by the importer as its code without a question. */
@@ -23534,7 +23540,7 @@ export interface components {
                 hidden?: boolean;
                 /** @description How many cells under the header hold a value (a count, never the values). Absent on runs read before columns carried it. */
                 filled?: number;
-                /** @description In the response only (never stored or logged) — the column's cell in each of sample_rows, null when empty. The column's header is read once, in its NFKC form, lowercased, without spaces or punctuation. A registration-number column (a foreigner registration number included) shows the registration mask and a birth-date column the birth-date mask; a column whose header is on the personal list is all "••••". Otherwise a cell is "••••" when it is longer than 256 characters before trimming or holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx counted as digits) is shown, and that includes free text under an unrecognised header. A cell with more is shown only when it is whole a date (YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD or YYYYMMDD, a real day from 1900), that date and a time of day (HH:MM or HH:MM:SS, hours 00-23), a range of two such dates, a thousands-grouped amount (3,500,000), or its mapped target's own format - an employee number of up to four letters, an optional - or _ and 4 to 10 digits not starting with 0; a business registration number written 3-2-5; an org unit or job code of one to four letters, an optional - or _ and 1 to 6 digits. A known limit - ten bare digits under employee_number are shown, as they cannot be told from a mobile number that lost its leading 0. Anything else is "••••". Shown text is as typed, cut at 40 characters. */
+                /** @description In the response only (never stored or logged) — the column's cell in each of sample_rows, null when empty. The column's header is read once, in its NFKC form, lowercased, without spaces or punctuation. A registration-number column (a foreigner registration number included) shows the registration mask and a birth-date column the birth-date mask; a column whose header is on the personal list is all "••••". Otherwise a cell is "••••" when its text, read with its surrounding spaces trimmed, is longer than 256 characters or holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx counted as digits) is shown, and that includes free text under an unrecognised header. A cell with more is shown only when it is whole a real day from 1900 (YYYYMMDD; YYYY-M-D, YYYY.M.D or YYYY/M/D with one separator and a one- or two-digit month and day; the spaced YYYY. M. D. with an optional last dot; or the year, month and day each with its Korean marker), that day and a time of day (H:MM or HH:MM, optional :SS and a fraction of up to 3 digits, AM or PM after an hour from 1 to 12), a range of two such days, a thousands-grouped amount of at most 12 digits, fraction included (3,500,000), or its mapped target's own format - an employee number of up to four letters, an optional - or _ and 4 to 10 digits not starting with 0; a business registration number written 3-2-5; an org unit or job code of one to four letters, an optional - or _ and 1 to 6 digits. A known limit - ten bare digits under employee_number are shown, as they cannot be told from a mobile number that lost its leading 0. Anything else is "••••". Shown text is as typed, cut at 40 characters. */
                 samples?: (string | null)[];
                 target?: string | null;
                 /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
@@ -39946,7 +39952,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description entry_conflict (error.details.conflicts) or entry_month_closed */
+            /** @description entry_conflict (error.details.conflicts), entry_month_closed or approval_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
