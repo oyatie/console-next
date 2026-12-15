@@ -6,9 +6,9 @@ use std::{collections::BTreeMap, future::Future, pin::Pin};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
-    BoardGroup, BoardRow, DayBoard, IssueGroup, Ledger, MarkCounts,
+    BoardGroup, BoardRow, DayBoard, DayRead, IssueGroup, Ledger, MarkCounts,
 };
-use console_attendance_domain::records::{EntryKind, Mark};
+use console_attendance_domain::records::{EntryKind, Mark, OffWork};
 use console_attendance_domain::schedule::{DayKind, Level};
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
@@ -70,8 +70,19 @@ pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
     path.join(" › ")
 }
 
-fn classify(l: &mut Ledger, judged: bool, row: &BoardRow) {
-    let d = &row.day;
+/// Where `classify` put a person-day, for the group lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    /// On a leave of absence with nothing recorded: not an attendance subject that day, counted in `on_leave` alone.
+    OnLeave,
+    /// A day off, counted in `rest`.
+    DayOff,
+    /// In any other part.
+    Subject,
+}
+
+/// Puts the person-day in its part of the ledger.
+fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
     let work = d.plan.kind == DayKind::Work || d.plan.holiday_work;
     let kind = d
         .entry
@@ -79,8 +90,18 @@ fn classify(l: &mut Ledger, judged: bool, row: &BoardRow) {
         .map(|e| e.kind)
         .filter(|k| *k != EntryKind::Void);
     let slot = match (d.plan.kind, kind) {
+        // A person on a leave of absence owes neither a record nor a schedule.
+        (_, None) if d.off_work == Some(OffWork::LeaveOfAbsence) => {
+            l.on_leave += 1;
+            return Counted::OnLeave;
+        }
         (DayKind::NoSchedule, _) => &mut l.no_schedule,
-        (_, None) if !work => &mut l.rest,
+        // A day of annual leave owes nothing, so it is counted with the days off.
+        (_, None) if !work || d.off_work.is_some() => {
+            l.rest += 1;
+            l.people += 1;
+            return Counted::DayOff;
+        }
         (_, None) if !judged => &mut l.pending,
         (_, None) => &mut l.no_record,
         (_, Some(EntryKind::ClockInOnly)) => &mut l.missing_out,
@@ -94,6 +115,7 @@ fn classify(l: &mut Ledger, judged: bool, row: &BoardRow) {
     };
     *slot += 1;
     l.people += 1;
+    Counted::Subject
 }
 
 impl PgAttendanceStore {
@@ -207,7 +229,7 @@ impl PgAttendanceStore {
                             day: day_read(date, e, entry),
                             month_state: closes.state(date, &[branch_of(&u, p)]),
                         };
-                        classify(&mut ledger, judged, &row);
+                        let counted = classify(&mut ledger, judged, &row.day);
                         let name = group_name(&u.org, p);
                         let g = groups
                             .entry((
@@ -223,15 +245,23 @@ impl PgAttendanceStore {
                                 people: 0,
                                 normal: 0,
                                 no_schedule: 0,
+                                rest: 0,
                                 marks: MarkCounts::default(),
                                 rows: Vec::new(),
                                 hidden: 0,
+                                on_leave: 0,
                             });
+                        if counted == Counted::OnLeave {
+                            g.on_leave += 1;
+                            continue;
+                        }
                         g.people += 1;
                         g.no_schedule += i64::from(row.day.plan.kind == DayKind::NoSchedule);
                         count(&mut g.marks, &row.day.marks);
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
-                        if row.day.marks.is_empty() {
+                        if counted == Counted::DayOff {
+                            g.rest += 1;
+                        } else if row.day.marks.is_empty() {
                             g.normal += 1;
                         }
                         if (q.all_rows && !q.issues_only) || open || !row.day.marks.is_empty() {
@@ -283,5 +313,110 @@ impl PgAttendanceStore {
             },
         )
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use console_attendance_application::records_read::{EntryRead, PlanRead, RecognitionRead};
+    use time::OffsetDateTime;
+    use time::macros::date;
+
+    use super::*;
+
+    fn day(entry: Option<EntryKind>, off_work: Option<OffWork>) -> DayRead {
+        DayRead {
+            date: date!(2026 - 10 - 13),
+            plan: PlanRead {
+                kind: DayKind::Work,
+                shift: None,
+                holiday_name: None,
+                holiday_work: false,
+            },
+            entry: entry.map(|kind| EntryRead {
+                id: Uuid::nil(),
+                batch_id: Uuid::nil(),
+                kind,
+                segments: Vec::new(),
+                source: "MANUAL".into(),
+                evidence_kind: "PAPER_SHEET".into(),
+                reason: None,
+                supersedes_id: None,
+                undone: false,
+                created_at: OffsetDateTime::UNIX_EPOCH,
+                created_by_name: String::new(),
+            }),
+            recognition: RecognitionRead::default(),
+            intervals: Vec::new(),
+            marks: Vec::new(),
+            planned_vs_actual: None,
+            off_work,
+        }
+    }
+
+    fn ledger(judged: bool, d: &DayRead) -> (Ledger, Counted) {
+        let mut l = Ledger::default();
+        let counted = classify(&mut l, judged, d);
+        (l, counted)
+    }
+
+    #[test]
+    fn a_day_of_annual_leave_counts_as_a_day_off_on_the_ledger() {
+        // Nothing is pending on a day nobody owes a record for, even before it ends.
+        for judged in [true, false] {
+            let (l, counted) = ledger(judged, &day(None, Some(OffWork::AnnualLeave)));
+            assert_eq!(counted, Counted::DayOff);
+            assert_eq!(
+                (l.rest, l.no_record, l.pending, l.people, l.on_leave),
+                (1, 0, 0, 1, 0),
+                "judged={judged}"
+            );
+        }
+        let (l, counted) = ledger(true, &day(None, None));
+        assert_eq!(
+            (l.rest, l.no_record, counted),
+            (0, 1, Counted::Subject),
+            "an unrecorded work day stays a gap"
+        );
+    }
+
+    #[test]
+    fn a_person_on_a_leave_of_absence_is_left_out_of_the_head_count() {
+        for judged in [true, false] {
+            let (l, counted) = ledger(judged, &day(None, Some(OffWork::LeaveOfAbsence)));
+            assert_eq!(counted, Counted::OnLeave);
+            assert_eq!(
+                (l.people, l.rest, l.no_record, l.pending, l.on_leave),
+                (0, 0, 0, 0, 1),
+                "judged={judged}"
+            );
+        }
+        // A person on a leave of absence owes no schedule either.
+        let mut unscheduled = day(None, Some(OffWork::LeaveOfAbsence));
+        unscheduled.plan.kind = DayKind::NoSchedule;
+        let (l, counted) = ledger(true, &unscheduled);
+        assert_eq!(counted, Counted::OnLeave);
+        assert_eq!((l.people, l.no_schedule, l.on_leave), (0, 0, 1));
+    }
+
+    #[test]
+    fn a_record_made_on_a_day_of_leave_is_counted_as_recorded() {
+        for why in [OffWork::AnnualLeave, OffWork::LeaveOfAbsence] {
+            let (l, counted) = ledger(true, &day(Some(EntryKind::Times), Some(why)));
+            assert_eq!(counted, Counted::Subject);
+            assert_eq!((l.normal, l.rest, l.on_leave), (1, 0, 0), "{why:?}");
+        }
+    }
+
+    #[test]
+    fn time_recorded_during_a_leave_of_absence_without_a_schedule_is_short_of_one() {
+        // Its time is held until a schedule judges it, so it is not normal.
+        let mut unscheduled = day(Some(EntryKind::Times), Some(OffWork::LeaveOfAbsence));
+        unscheduled.plan.kind = DayKind::NoSchedule;
+        let (l, counted) = ledger(true, &unscheduled);
+        assert_eq!(
+            (l.normal, l.no_schedule, l.people, counted),
+            (0, 1, 1, Counted::Subject)
+        );
     }
 }

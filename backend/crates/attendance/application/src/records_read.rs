@@ -2,7 +2,9 @@
 //! one person's month (A7), the save preview and receipt.
 
 use console_attendance_domain::close::MonthState;
-use console_attendance_domain::records::{EntryKind, Mark, Recognition, RecognitionInterval};
+use console_attendance_domain::records::{
+    EntryKind, Mark, OffWork, Recognition, RecognitionInterval,
+};
 use console_attendance_domain::schedule::{DayKind, Window};
 use serde::Serialize;
 use time::{Date, OffsetDateTime};
@@ -107,6 +109,9 @@ pub struct DayRead {
     pub marks: Vec<Mark>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planned_vs_actual: Option<PlannedVsActualRead>,
+    /// Set when the person was off work by right on the day, so no record is owed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off_work: Option<OffWork>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -134,15 +139,21 @@ pub struct BoardGroup {
     /// Workplace › department path.
     pub name: String,
     pub people: i64,
+    /// People without a mark who are not on a day off.
     pub normal: i64,
     pub no_schedule: i64,
+    /// People on a day off: a rest day or approved annual leave, with nothing recorded.
+    pub rest: i64,
     pub marks: MarkCounts,
     /// Issue rows first; clean rows only when the group is opened.
     pub rows: Vec<BoardRow>,
     pub hidden: i64,
+    /// People on a leave of absence with nothing recorded: left out of the head count and of every part.
+    pub on_leave: i64,
 }
 
-/// The day's partition (G8): every person in scope lands in exactly one.
+/// The day's partition (G8): every person in scope lands in exactly one part, except a person on a leave of
+/// absence with nothing recorded, who is not an attendance subject that day and is counted in `on_leave` alone.
 #[derive(Debug, Clone, Copy, Serialize, Default)]
 pub struct Ledger {
     pub people: i64,
@@ -156,6 +167,7 @@ pub struct Ledger {
     pub late_or_early: i64,
     pub normal: i64,
     pub pending: i64,
+    pub on_leave: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -199,6 +211,9 @@ pub struct GridCell {
     pub not_worked: u32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<Mark>,
+    /// Set when the person was off work by right on the day, so no record is owed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off_work: Option<OffWork>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]

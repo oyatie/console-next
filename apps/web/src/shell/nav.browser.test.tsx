@@ -47,7 +47,8 @@ test("a pending tenant phase never flashes the operating rail", async () => {
     await element(banner).toHaveAttribute("aria-busy", "true");
     await element(banner.getByRole("link")).toHaveCount(0);
     release();
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.access")]);
+    // These rails read a modules answer with attendance ready, which setup offers before go-live.
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")]);
   } finally {
     release();
     await page.unroute("**/api/v1/users/me");
@@ -66,7 +67,7 @@ test("a failed idle checklist refetch keeps the last good setup rail without a s
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(server.resolvedUrls!.local[0]!);
     const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    const entries = [t("shell.link.todo"), t("shell.link.org"), t("shell.link.access")];
+    const entries = [t("shell.link.todo"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")];
     await element(rail.getByRole("link")).toHaveText(entries);
     const bounds = await controlBounds();
     await page.evaluate(clearShifts);
@@ -105,7 +106,7 @@ test.each(["success", "conflict"])("a setup mutation's %s controls when the rail
   try {
     await page.goto(server.resolvedUrls!.local[0]!);
     const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.org"), t("shell.link.access")]);
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")]);
     const bounds = await controlBounds();
     await page.evaluate(clearShifts);
     const refreshed = page.waitForResponse("**/api/v1/onboarding/checklist");
@@ -123,7 +124,7 @@ test.each(["success", "conflict"])("a setup mutation's %s controls when the rail
     release();
     await refreshed;
     await page.evaluate(() => new Promise(done => setTimeout(done, 600)));
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.org"), t("shell.link.access")]);
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")]);
     expect(await controlBounds()).toEqual(expectedBounds);
     expect(await page.evaluate(() => window.__shifts ?? [])).toEqual([]);
     if (outcome === "success") {
@@ -152,7 +153,7 @@ test("a setup save with a 1.5 s checklist read reveals its entry only on the nex
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${server.resolvedUrls!.local[0]}org`);
     const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    const entries = [t("shell.link.todo"), t("shell.link.org"), t("shell.link.access")];
+    const entries = [t("shell.link.todo"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")];
     await element(rail.getByRole("link")).toHaveText(entries);
     await controlBounds();
     await page.evaluate(clearShifts);
@@ -170,7 +171,7 @@ test("a setup save with a 1.5 s checklist read reveals its entry only on the nex
     expect(await page.evaluate(() => window.__shifts ?? [])).toEqual([]);
     await element(rail.getByRole("link")).toHaveText(entries);
     await rail.getByRole("link", { name: t("shell.link.org"), exact: true }).click();
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.access")]);
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")]);
   } finally {
     await page.unroute("**/api/v1/users/me");
     await page.unroute("**/api/v1/onboarding/checklist");
@@ -187,7 +188,7 @@ test("a changed idle checklist cannot change the rail until navigation", async (
   try {
     await page.goto(server.resolvedUrls!.local[0]!);
     const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    const entries = [t("shell.link.todo"), t("shell.link.org"), t("shell.link.access")];
+    const entries = [t("shell.link.todo"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")];
     await element(rail.getByRole("link")).toHaveText(entries);
     const bounds = await controlBounds();
     await page.evaluate(clearShifts);
@@ -227,7 +228,7 @@ test("a pending SETUP checklist waits before showing current entries", async () 
     expect(bone!.width).toBeGreaterThan(0);
     await element(rail.getByRole("link")).toHaveCount(0);
     release();
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.access")]);
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")]);
   } finally {
     release();
     await page.unroute("**/api/v1/users/me");

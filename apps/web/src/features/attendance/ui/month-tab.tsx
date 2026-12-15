@@ -18,6 +18,7 @@ import { suggestFix } from "../domain/grammar";
 import { pageState } from "../domain/month-state";
 import { dayPaneHead, monthText, refusalText, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
+import { FirstSchedule } from "./first-schedule";
 import { MonthConsoleView } from "./month-console-view";
 import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
@@ -148,6 +149,7 @@ export function MonthTab() {
   const notes = (
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
+      {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
       <MonthStateBanner state={monthState} month={shown} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
@@ -183,9 +185,6 @@ export function MonthTab() {
   ) : (
     <EmptyState title={t("attendanceRecords.empty.title")} reason={t("attendanceRecords.empty.reason")} actions={<Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>{t("attendanceRecords.empty.toSchedule")}</Link>} />
   );
-  const noScheduleBanner = rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) ? (
-    <Banner tone="warn" actions={<Link to="/attendance" search={{ tab: "schedule" }}>{t("attendanceRecords.empty.toSchedule")}</Link>}>{t("attendanceRecords.noSchedule")}</Banner>
-  ) : null;
   // While a month is kept on screen, the next page belongs to the month still being read.
   const moreButton = grid.hasNextPage && !grid.isPlaceholderData ? (
     <Button onClick={() => void grid.fetchNextPage()} disabled={grid.isFetchingNextPage}>{t("attendanceRecords.more", { shown: rows.length, total })}</Button>
@@ -249,7 +248,6 @@ export function MonthTab() {
       act={act}
       notes={notes}
       emptyBlock={emptyBlock}
-      noScheduleBanner={noScheduleBanner}
       moreButton={moreButton}
       selectedDayKey={dock?.kind === "day" ? `${dock.employeeId}|${dock.date}` : undefined}
       record={record}

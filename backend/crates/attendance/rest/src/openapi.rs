@@ -403,6 +403,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/AttendanceCloseBoard.yaml"),
     },
     NamedYaml {
+        name: "AttendanceCloseBlockedBody",
+        body: include_str!("../openapi/schemas/AttendanceCloseBlockedBody.yaml"),
+    },
+    NamedYaml {
         name: "AttendanceCloseCheck",
         body: include_str!("../openapi/schemas/AttendanceCloseCheck.yaml"),
     },

@@ -68,8 +68,8 @@ async fn concurrent_branch_month_closes_commit_one_snapshot_and_one_audit(owner_
         let first_result = first_result.expect("first close task must not panic");
         let second_result = second_result.expect("second close task must not panic");
         let winner = match (first_result, second_result) {
-            (Ok(winner), Err(AttendanceStoreError::CloseBlocked))
-            | (Err(AttendanceStoreError::CloseBlocked), Ok(winner)) => winner,
+            (Ok(winner), Err(AttendanceStoreError::CloseBlocked(_)))
+            | (Err(AttendanceStoreError::CloseBlocked(_)), Ok(winner)) => winner,
             (left, right) => panic!(
                 "expected exactly one close and one CloseBlocked outcome, got {left:?} / {right:?}"
             ),

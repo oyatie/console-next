@@ -5,7 +5,19 @@ import { fmtDate, fmtDateTime, fmtMonth, fmtWeekday } from "@console/i18n/format
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, Entry, Mark, Pattern } from "./api";
+import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type Entry, type Mark, type Pattern } from "./api";
+
+type BoardGroup = Pick<DayBoard["groups"][number], "people" | "normal" | "no_schedule" | "marks" | "rest" | "on_leave">;
+/** How many people on a leave of absence were set apart from a head count; nothing when none were. */
+export const onLeaveNote = (count: number | undefined) => (count ? t("attendanceRecords.ledger.onLeave", { count }) : null);
+/** A day board group's line, then its days off and the people set apart, as the board draws them; a group of people all on leave shows only that note. */
+export const boardGroupMeta = (g: BoardGroup) => [
+  g.people > 0 ? t("attendanceRecords.board.groupMeta", { people: g.people, normal: g.normal, unscheduled: g.no_schedule, blocking: g.marks.blocking, decision: g.marks.decision }) : null,
+  g.rest ? t("attendanceRecords.board.rest", { count: g.rest }) : null,
+  onLeaveNote(g.on_leave),
+].filter(Boolean).join(" · ");
+/** The day board's head count label, with people on a leave of absence set apart. */
+export const subjectsLabel = (scope: string, onLeave: number | undefined) => [scope, onLeaveNote(onLeave)].filter(Boolean).join(" · ");
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
 export function toneCounts(marks: readonly string[]) {
@@ -128,3 +140,29 @@ export function plannedVsActualSummaryText(pva: AttendancePlannedVsActual): stri
     provenanceLabel(pva.source_provenance),
   ].join(" · ");
 }
+
+type CloseCheck = ClosePreflight["checks"][number];
+
+/** What a close check checks, with its count; each blocking mark row names its mark. */
+export function closeCheckLabel(c: CloseCheck): string {
+  const count = Number(c.note ?? 0);
+  if (!Number.isFinite(count)) return c.note ?? c.key;
+  if (c.key === "blocking_marks" && c.mark) return t("attendanceClose.check.mark", { mark: t(`attendanceRecords.mark.${c.mark}`), count });
+  const id = c.key === "not_already_closed" && !c.ok ? "attendanceClose.check.already_closed" : `attendanceClose.check.${c.key}`;
+  return isMessageId(id) ? t(id, { count }) : c.note ?? c.key;
+}
+
+/** What a close check means and what to do about it, said under its label; a check this screen does not know has none. */
+export function closeCheckDetail(c: CloseCheck): string | undefined {
+  const count = Number(c.note ?? 0);
+  const id = c.key === "blocking_marks" && c.mark ? `attendanceClose.detail.mark.${c.mark}`
+    : c.key === "not_already_closed" && !c.ok ? "attendanceClose.detail.already_closed"
+    : `attendanceClose.detail.${c.key}`;
+  return Number.isFinite(count) && isMessageId(id) ? t(id, { count }) : undefined;
+}
+
+/** A refused close names the checks that held it, from the refusal's own rows. */
+export const closeRefusal = (error: unknown) => (code: string): string | undefined => {
+  const checks = code === "close_blocked" ? closeBlockedOf(error) : [];
+  return checks.length > 0 ? t("attendanceClose.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
+};

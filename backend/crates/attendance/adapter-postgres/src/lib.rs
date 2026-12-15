@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use console_attendance_application::{
     self as app, AcknowledgeWeek52, AmendClose, AssignSubstitute, AttendanceEvidence,
     AttendanceExceptionRead, AttendanceObjectLink, AttendancePage, AttendanceSubstitutionRead,
-    CallerScope, CancelSubstitution, CloseAmendmentRead, CloseCheckRead, CloseChecks, CloseMonth,
+    CallerScope, CancelSubstitution, CloseAmendmentRead, CloseChecks, CloseMonth,
     ClosePreflightRead, ExceptionResolutionRead, ListExceptions, ListSubstitutions, MonthCloseRead,
     RaiseException, SubstitutionCandidateFacts, SubstitutionCandidateQuery,
     SubstitutionCandidateRead, Week52AcknowledgementRead,
@@ -386,14 +386,15 @@ impl PgAttendanceStore {
         let range = AttendanceDateRange::selected_month_with_buffer(&close.month)
             .map_err(app::AttendanceApplicationError::from)?;
         let branch_scope = close.branch_scope;
-        let org = OrgId::from_uuid(caller.org_id);
+        let caller_org = caller.org_id;
+        let org = OrgId::from_uuid(caller_org);
         with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let checks = close_checks(tx, range.from, branch_scope).await?;
+                let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
                 Ok(ClosePreflightRead {
                     month: range.from,
                     branch_id: branch_scope,
-                    checks: close_checks_read(&checks),
+                    checks: checks.read(),
                     can_close: checks.ready(),
                 })
             })
@@ -422,9 +423,11 @@ impl PgAttendanceStore {
         let id = Uuid::new_v4();
         with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             close_month_lock(tx, caller.org_id, month).await?;
-            let checks = close_checks(tx, month, branch).await?;
-            if !checks.ready() { return Err(AttendanceStoreError::CloseBlocked); }
-            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed});
+            let checks = close_checks(tx, caller.org_id, month, branch).await?;
+            if !checks.ready() {
+                return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
+            }
+            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks});
             // A branch close is an attendance evidence snapshot only. It must
             // never acquire or create the organization-wide payroll period lock.
             // Organization-wide closes reuse or create that lock atomically.
@@ -464,7 +467,7 @@ impl PgAttendanceStore {
             ).bind(id).bind(caller.org_id).bind(month).bind(branch).bind(&checks_json).bind(caller.user_id).bind(lock_id).fetch_optional(tx.as_mut()).await?;
             let (attested_at, closed_at) = inserted.ok_or(AttendanceStoreError::Conflict)?;
             close_self_approval::record_if_self_prepared(tx, org, caller.user_id, id, month, next, branch).await;
-            let view = MonthCloseRead { id, month, branch_id: branch, checks: close_checks_read(&checks), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
+            let view = MonthCloseRead { id, month, branch_id: branch, checks: checks.read(), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
             let mut audits = vec![event(&caller,"attendance.close.confirm","attendance_month_close",id,branch,Some(json!({"periodLockId":lock_id})))?];
             if let Some(audit) = created_period_lock_audit(
                 &caller,
@@ -858,10 +861,21 @@ fn legacy_v1_substitution_fingerprint(
 
 async fn close_checks(
     tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
     month: Date,
     branch: Option<Uuid>,
 ) -> Result<CloseChecks, AttendanceStoreError> {
     let next = month_after(month)?;
+    // The grid reads the same sources the counts below do; one it cannot read makes the check unavailable.
+    let blocking_marks =
+        records::close_marks::blocking_marks(tx, org, month, next - Duration::days(1), branch)
+            .await
+            .map_err(|error| match error {
+                crate::ScheduleStoreError::Sql(source) => {
+                    AttendanceStoreError::CloseSourceUnavailable(source)
+                }
+                other => other.into(),
+            })?;
     let open:i64=sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
     let pending:i64=sqlx::query_scalar("SELECT count(*) FROM leave_requests WHERE status IN ('pending','PENDING') AND start_date < $2 AND end_date >= $1 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
     let closed: bool = sqlx::query_scalar(
@@ -875,6 +889,7 @@ async fn close_checks(
         open_exceptions: open,
         pending_leave: pending,
         already_closed: closed,
+        blocking_marks: Some(blocking_marks),
     })
 }
 async fn exception_by_id(
@@ -992,37 +1007,27 @@ fn decode_close_checks(value: &Value) -> Result<CloseChecks, AttendanceStoreErro
         .get("already_closed")
         .and_then(Value::as_bool)
         .ok_or(AttendanceStoreError::Conflict)?;
-    if open_exceptions < 0 || pending_leave < 0 {
+    // Closes recorded before blocking marks were checked carry no such key.
+    let blocking_marks: Option<BTreeMap<console_attendance_domain::records::Mark, i64>> =
+        match value.get("blocking_marks") {
+            None => None,
+            Some(marks) => Some(
+                serde_json::from_value(marks.clone())
+                    .map_err(|_| AttendanceStoreError::Conflict)?,
+            ),
+        };
+    if open_exceptions < 0
+        || pending_leave < 0
+        || blocking_marks.iter().flatten().any(|(_, count)| *count < 0)
+    {
         return Err(AttendanceStoreError::Conflict);
     }
     Ok(CloseChecks {
         open_exceptions,
         pending_leave,
         already_closed,
+        blocking_marks,
     })
-}
-
-fn close_checks_read(checks: &CloseChecks) -> Vec<CloseCheckRead> {
-    vec![
-        CloseCheckRead {
-            key: "open_exceptions".into(),
-            ok: checks.open_exceptions == 0,
-            warn: None,
-            note: Some(checks.open_exceptions.to_string()),
-        },
-        CloseCheckRead {
-            key: "pending_leave".into(),
-            ok: true,
-            warn: Some(checks.pending_leave > 0),
-            note: Some(checks.pending_leave.to_string()),
-        },
-        CloseCheckRead {
-            key: "not_already_closed".into(),
-            ok: !checks.already_closed,
-            warn: None,
-            note: None,
-        },
-    ]
 }
 async fn close_read(
     tx: &mut Transaction<'_, Postgres>,
@@ -1047,7 +1052,7 @@ async fn close_read(
         id,
         month: r.try_get("month")?,
         branch_id: r.try_get("branch_id")?,
-        checks: close_checks_read(&c),
+        checks: c.read(),
         attested_by: r.try_get("attested_by")?,
         attested_at: r.try_get("attested_at")?,
         period_lock_id: r.try_get("period_lock_id")?,
@@ -1124,6 +1129,18 @@ mod tests {
             .is_ok()
         );
         assert!(decode_close_checks(&json!({"open_exceptions": 0, "pending_leave": 0})).is_err());
+        let marks = |value: Value| {
+            decode_close_checks(&json!({"open_exceptions": 0, "pending_leave": 0, "already_closed": false, "blocking_marks": value}))
+                .map(|c| c.blocking_marks)
+        };
+        assert_eq!(marks(json!({})).unwrap(), Some(BTreeMap::new()));
+        assert_eq!(
+            marks(json!({"NO_RECORD": 2})).unwrap(),
+            Some([(console_attendance_domain::records::Mark::NoRecord, 2)].into())
+        );
+        assert!(marks(json!({"NOT_A_MARK": 1})).is_err());
+        assert!(marks(json!({"NO_RECORD": -1})).is_err());
+        assert!(marks(json!([])).is_err());
         assert!(
             decode_close_checks(
                 &json!({"open_exceptions": "0", "pending_leave": 0, "already_closed": false})

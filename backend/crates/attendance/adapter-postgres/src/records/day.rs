@@ -7,12 +7,16 @@ use console_attendance_application::records_read::{
     RecognitionRead,
 };
 use console_attendance_domain::records::{
-    EntryKind, IntervalCategory, Mark, PlannedVsActual, RecognitionInterval, Thresholds, Tone,
-    compute_planned_vs_actual, evaluate_with_decisions, marks,
+    EntryKind, IntervalCategory, Mark, OffWork, PlannedVsActual, RecognitionInterval, Thresholds,
+    Tone, compute_planned_vs_actual, evaluate_with_decisions, marks,
 };
 use console_attendance_domain::schedule::DayPlan;
+use sqlx::{Postgres, Transaction};
+use std::collections::HashSet;
 use time::Date;
+use uuid::Uuid;
 
+use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::Person;
 use crate::schedule::read::shift_read;
 use crate::schedule::universe::Universe;
@@ -23,6 +27,32 @@ pub(crate) struct Evaluated {
     pub intervals: Vec<RecognitionInterval>,
     pub marks: Vec<Mark>,
     pub planned_vs_actual: PlannedVsActual,
+    pub off_work: Option<OffWork>,
+}
+
+/// Whether a day owes a schedule: a person on a leave of absence with nothing recorded owes none. Time recorded then
+/// still needs a schedule to judge it, so it is held like any other unscheduled time.
+pub(crate) fn owes_schedule(off_work: Option<OffWork>, entry: Option<&EntryRead>) -> bool {
+    off_work != Some(OffWork::LeaveOfAbsence) || entry.is_some_and(|e| e.kind != EntryKind::Void)
+}
+
+/// The people of `people` who owe no schedule on `date`, by [`owes_schedule`].
+pub(crate) async fn owing_no_schedule(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    date: Date,
+    people: &[Uuid],
+) -> Result<HashSet<Uuid>, ScheduleStoreError> {
+    let away = super::off_work::off_work(tx, org, date, date, people).await?;
+    if away.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let entries = super::entries::current(tx, date, date, Some(people)).await?;
+    Ok(away
+        .into_iter()
+        .filter(|(day, why)| !owes_schedule(Some(*why), entries.get(day)))
+        .map(|((person, _), _)| person)
+        .collect())
 }
 
 pub(crate) fn evaluate_day(
@@ -65,14 +95,20 @@ pub(crate) fn evaluate_day(
         rec.early_out = 0;
         rec.away = 0;
     }
-    let marks = marks(
+    // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
+    let off_work = records.off_work.get(&(p.id, date)).copied();
+    let owed = date < today && off_work.is_none();
+    let mut marks = marks(
         plan.kind,
         plan.holiday_work,
         recorded,
         &rec,
-        date < today,
+        owed,
         thresholds,
     );
+    if !owes_schedule(off_work, entry) {
+        marks.retain(|m| *m != Mark::NoSchedule);
+    }
     let intervals = std::mem::take(&mut rec.intervals);
     let planned_vs_actual = compute_planned_vs_actual(&plan, &rec, &intervals);
     Evaluated {
@@ -81,6 +117,7 @@ pub(crate) fn evaluate_day(
         intervals,
         marks,
         planned_vs_actual,
+        off_work,
     }
 }
 
@@ -119,6 +156,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         intervals: e.intervals,
         marks: e.marks,
         planned_vs_actual: Some(pva),
+        off_work: e.off_work,
     }
 }
 
@@ -136,6 +174,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         unrecognised: r.excess_open,
         not_worked: r.late_in + r.early_out + r.away,
         marks: e.marks.clone(),
+        off_work: e.off_work,
     }
 }
 

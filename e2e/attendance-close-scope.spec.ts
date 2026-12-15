@@ -15,7 +15,8 @@ test("organization attendance close remains closed under a workplace filter", { 
   const people = await peopleResponse.json();
   const branch = people.items.find((person: { employee_number: string }) => person.employee_number === "CS-0001").home_branch_id;
   expect(branch).toBeTruthy();
-  const month = kstDate(-32).slice(0, 7);
+  // A month before the hire: no one to record, so the grid holds no blocking mark and the organization close commits.
+  const month = kstDate(-120).slice(0, 7);
   const closeResponse = await api("/attendance/closes", "POST", { month, attest: true });
   expect(closeResponse.status()).toBe(201);
   const receipt = await closeResponse.json();

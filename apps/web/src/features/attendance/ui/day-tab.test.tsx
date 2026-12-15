@@ -12,7 +12,7 @@ import { DayTab } from "./day-tab";
 const stateQuery = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({
   marks: ["NO_SCHEDULE"] as Mark[], mark: undefined as Mark | undefined, issueGroups: [] as IssueGroup[], issues: false,
-  people: 1, blocking: 1, judged: true, ledgerGap: false, drafts: {} as Drafts, detail: false, load: "ready" as "ready" | "loading" | "error",
+  people: 1, onLeave: 0, blocking: 1, judged: true, ledgerGap: false, drafts: {} as Drafts, detail: false, load: "ready" as "ready" | "loading" | "error",
   buttons: [] as Parameters<typeof Button>[0][], navigate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -24,10 +24,10 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
   data: state.load === "ready" ? {
     date: "2026-10-06", judged: state.judged, marks: { blocking: state.blocking, decision: 0 },
     issue_groups: state.issueGroups,
-    ledger: { people: state.people, no_schedule: state.ledgerGap ? 0 : state.people, rest: 0, no_record: 0, missing_out: 0, absent: 0, outside: 0, trip: 0, late_or_early: 0, normal: 0, pending: 0 },
+    ledger: { people: state.people, no_schedule: state.ledgerGap ? 0 : state.people, rest: 0, no_record: 0, missing_out: 0, absent: 0, outside: 0, trip: 0, late_or_early: 0, normal: 0, pending: 0, on_leave: state.onLeave },
     groups: state.people ? [{ workplace_id: "site", unit_id: "team", name: "Team", people: state.people, normal: 0, no_schedule: state.people, hidden: 0, marks: { blocking: state.blocking, decision: 0 },
       rows: [{ employee_id: "person", name: "Person", month_state: { state: "OPEN" }, day: { recognition: { recognised: 0 }, marks: state.marks, plan: { kind: "NO_SCHEDULE" } } }],
-    }] : [],
+    }] : state.onLeave ? [{ workplace_id: "site", unit_id: "team", name: "Team", people: 0, normal: 0, no_schedule: 0, hidden: 0, on_leave: state.onLeave, marks: { blocking: 0, decision: 0 }, rows: [] }] : [],
   } : undefined,
 }); } }));
 vi.mock("../../../ui/button/button", async original => {
@@ -42,6 +42,7 @@ beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   state.marks = ["NO_SCHEDULE"];
   state.people = 1;
+  state.onLeave = 0;
   state.blocking = 1;
   state.judged = true;
   state.ledgerGap = false;
@@ -65,6 +66,24 @@ test("a successful empty board hides its command-strip controls and names schedu
   expect(html).toContain('data-href="/attendance"');
   expect(html).toContain('class="btn btn--primary"');
   expect(html).not.toContain(t("attendanceRecords.rail.title"));
+});
+
+test("a board whose people are all on a leave of absence shows the empty state with how many were set apart", () => {
+  state.people = 0;
+  state.onLeave = 3;
+  const html = renderToStaticMarkup(<DayTab />);
+  expect(html).toContain(t("attendanceRecords.empty.title"));
+  expect(html).toContain(t("attendanceRecords.ledger.onLeave", { count: 3 }));
+  expect(html).not.toContain(t("attendance.people", { count: 0 }));
+});
+
+test("a filtered board whose people are all on a leave of absence says how many were set apart", () => {
+  state.people = 0;
+  state.onLeave = 2;
+  state.issues = true;
+  const html = renderToStaticMarkup(<DayTab />);
+  expect(html).toContain(t("attendanceRecords.empty.filteredTitle"));
+  expect(html).toContain(t("attendanceRecords.ledger.onLeave", { count: 2 }));
 });
 
 test("a settled board omits zero-valued next steps", () => {
@@ -129,7 +148,7 @@ test("the rail offers recording for a group with a missing record", () => {
 });
 
 test("the fill receipt names unscheduled skips without claiming a locked row", () => {
-  const r = fillSchedule([{ key: "person|2026-10-06", planKind: "NO_SCHEDULE", entryId: null, own: false, closed: false }], {});
+  const r = fillSchedule([{ key: "person|2026-10-06", planKind: "NO_SCHEDULE", entryId: null, own: false, closed: false, unscheduled: true }], {});
   const note = t("attendanceRecords.fill.done", { filled: r.filled, ...r.skipped });
   expect(note).toContain("일정 없음 1");
   expect(note).toContain("본인·마감 0");

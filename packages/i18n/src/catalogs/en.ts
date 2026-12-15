@@ -47,6 +47,7 @@ import { enAttendancePatterns } from "./en/attendance-patterns";
 import { enAttendanceHolidays } from "./en/attendance-holidays";
 import { enAttendanceCrews } from "./en/attendance-crews";
 import { enAttendanceOverview } from "./en/attendance-overview";
+import { enAttendanceClose } from "./en/attendance-close";
 import { enAttendanceRecords } from "./en/attendance-records";
 import { enCollaboration } from "./collaboration/en";
 import { enEvaluation } from "./en/evaluation";
@@ -186,6 +187,7 @@ export const en = {
   ...enAttendanceCrews,
   ...enAttendanceRecords,
   ...enAttendanceOverview,
+  ...enAttendanceClose,
   ...enImport,
   ...enImportRollback,
   ...enImportSheet,

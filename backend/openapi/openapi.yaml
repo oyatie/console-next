@@ -4787,14 +4787,14 @@ paths:
     post:
       tags: [attendance]
       operationId: closeAttendanceMonth
-      summary: Commit a server-validated monthly close
+      summary: Commit a server-validated monthly close; open exceptions, a blocking mark in the grid or a prior close refuse it (409 close_blocked)
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseRequest' } } } }
       responses:
         '201': { description: Committed close, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonthClose' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { description: 'close_blocked (error.details.checks names each failing check, one row per blocking mark) or a conflicting close', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseBlockedBody' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/v1/attendance/closes/preflight:
@@ -42093,7 +42093,7 @@ components:
     AttendanceBoardGroup:
       type: object
       required: [name, people, normal, no_schedule, marks, rows, hidden]
-      properties: { workplace_id: { $ref: '#/components/schemas/Uuid', nullable: true }, unit_id: { $ref: '#/components/schemas/Uuid', nullable: true }, name: { type: string }, people: { type: integer }, normal: { type: integer }, no_schedule: { type: integer }, marks: { $ref: '#/components/schemas/AttendanceMarkCounts' }, rows: { type: array, items: { $ref: '#/components/schemas/AttendanceBoardRow' } }, hidden: { type: integer, description: clean rows folded behind the expand toggle } }
+      properties: { workplace_id: { $ref: '#/components/schemas/Uuid', nullable: true }, unit_id: { $ref: '#/components/schemas/Uuid', nullable: true }, name: { type: string }, people: { type: integer }, normal: { type: integer, description: 'People without a mark who are not on a day off. Older servers counted days off here too.' }, no_schedule: { type: integer }, rest: { type: integer, description: 'People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0.' }, marks: { $ref: '#/components/schemas/AttendanceMarkCounts' }, rows: { type: array, items: { $ref: '#/components/schemas/AttendanceBoardRow' } }, hidden: { type: integer, description: clean rows folded behind the expand toggle }, on_leave: { type: integer, description: 'People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0.' } }
     AttendanceBoardRow:
       type: object
       required: [employee_id, name, own, day, month_state]
@@ -42115,6 +42115,11 @@ components:
       additionalProperties: false
       required: [reason, detail]
       properties: { reason: { type: string }, detail: { type: string }, ref: { type: string, nullable: true } }
+    AttendanceCloseBlockedBody:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [error]
+      properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, details: { type: object, description: 'close_blocked carries `checks`: each failing check, one row per blocking mark', properties: { checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } } } } } } }
     AttendanceCloseBoard:
       type: object
       required: [month, items]
@@ -42122,7 +42127,7 @@ components:
     AttendanceCloseCheck:
       type: object
       required: [key, ok]
-      properties: { key: { type: string }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true } }
+      properties: { key: { type: string, description: 'open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0' }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true }, mark: { $ref: '#/components/schemas/AttendanceMark' } }
     AttendanceClosePreflight:
       type: object
       required: [month, branch_scope, checks, can_close]
@@ -42168,7 +42173,7 @@ components:
       type: object
       # Additive for N-1 fixtures; the server always returns intervals.
       required: [date, plan, recognition, marks]
-      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true } }
+      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' } }
     AttendanceDayBoard:
       type: object
       required: [date, judged, ledger, marks, groups]
@@ -42235,7 +42240,7 @@ components:
     AttendanceGridCell:
       type: object
       required: [date, plan_kind, recognised, unrecognised, not_worked]
-      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } } }
+      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' } }
     AttendanceGridRow:
       type: object
       required: [employee_id, name, own, cells, totals, month_state]
@@ -42563,9 +42568,9 @@ components:
       properties: { layer_id: { $ref: '#/components/schemas/Uuid' }, pattern_id: { $ref: '#/components/schemas/Uuid' }, pattern_name: { type: string }, effective_from: { type: string, format: date }, effective_to: { type: string, format: date, nullable: true }, version: { type: integer } }
     AttendanceLedger:
       type: object
-      description: 'people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet)'
+      description: 'people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people.'
       required: [people, no_schedule, rest, no_record, missing_out, absent, outside, trip, late_or_early, normal, pending]
-      properties: { people: { type: integer }, no_schedule: { type: integer }, rest: { type: integer }, no_record: { type: integer }, missing_out: { type: integer }, absent: { type: integer }, outside: { type: integer }, trip: { type: integer }, late_or_early: { type: integer }, normal: { type: integer }, pending: { type: integer } }
+      properties: { people: { type: integer }, no_schedule: { type: integer }, rest: { type: integer }, no_record: { type: integer }, missing_out: { type: integer }, absent: { type: integer }, outside: { type: integer }, trip: { type: integer }, late_or_early: { type: integer }, normal: { type: integer }, pending: { type: integer }, on_leave: { type: integer, description: 'People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0.' } }
     AttendanceMark:
       type: string
       enum: [NO_RECORD, MISSING_OUT, NO_SCHEDULE, UNAPPROVED_EXCESS, WORK_ON_REST_DAY, LATE, EARLY_OUT, AWAY, ABSENT]

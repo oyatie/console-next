@@ -57,10 +57,35 @@ fn operating_modules_need_operations_and_current_employees() {
             },
             phase,
         );
-        for key in ["exits", "attendance", "statutory"] {
+        for key in ["exits", "statutory"] {
             let module = modules.iter().find(|m| m.key == key).unwrap();
             assert_eq!(module.ready, remedy.is_none(), "{key}");
             assert_eq!(module.unblock, remedy, "{key}");
         }
+    }
+}
+
+#[test]
+fn attendance_is_configurable_before_go_live_once_people_can_be_placed() {
+    for (phase, entities, workplaces, employees, remedy) in [
+        (Setup, 0, 1, 1, Some("create_legal_entity")),
+        (Setup, 1, 0, 1, Some("create_workplace")),
+        (Setup, 1, 1, 0, Some("register_employee")),
+        (Setup, 1, 1, 1, None),
+        (Operating, 1, 1, 0, Some("register_employee")),
+        (Operating, 1, 1, 1, None),
+    ] {
+        let modules = readiness(
+            &SetupFacts {
+                entities,
+                workplaces,
+                employees,
+                ..SetupFacts::default()
+            },
+            phase,
+        );
+        let attendance = modules.iter().find(|m| m.key == "attendance").unwrap();
+        assert_eq!(attendance.ready, remedy.is_none(), "{phase:?}");
+        assert_eq!(attendance.unblock, remedy, "{phase:?}");
     }
 }

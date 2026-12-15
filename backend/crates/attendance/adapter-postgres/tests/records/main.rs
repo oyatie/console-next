@@ -1,6 +1,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 //! Attendance records (ATT S2) against Postgres with RLS, one test binary.
 
+mod close_marks;
 mod closed_month;
 mod closed_month_db_guard;
 mod closed_month_order;

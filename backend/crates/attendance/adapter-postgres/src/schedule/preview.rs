@@ -1,7 +1,7 @@
 //! Scope membership, caller reach and the assignment preview. Pure over a
 //! loaded universe and roster, so the preview and the commit decide alike.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::schedule::{AssignInput, Kept, Refusal, SchedulePreview};
@@ -88,10 +88,12 @@ pub(crate) fn authorize_scope(
     }
 }
 
+/// `excused` are the people who owe no schedule on the first day, by the day's own rule; they are never unscheduled.
 pub(crate) fn preview(
     caller: &CallerScope,
     u: &Universe,
     roster: &[Person],
+    excused: &HashSet<Uuid>,
     input: &AssignInput,
     today: Date,
     closed: &[(i32, u8)],
@@ -160,7 +162,11 @@ pub(crate) fn preview(
                 });
             }
         }
-        tally.add(refs.len() > before, winner(&refs, input.effective_from));
+        let win = winner(&refs, input.effective_from);
+        if win.is_none() && excused.contains(&p.id) {
+            continue;
+        }
+        tally.add(refs.len() > before, win);
     }
     Ok(SchedulePreview {
         people_in_scope: tally.in_scope,

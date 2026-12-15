@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 // oxlint-disable-next-line no-restricted-imports -- A refused month read is a transport refusal.
 import { ApiError } from "@console/api";
@@ -8,12 +9,17 @@ import { loadCatalog, t } from "@console/i18n";
 import { queryPath } from "../../../lib/query";
 import { refusalText } from "../present";
 import type { Drafts } from "../domain/grid";
+import { commitLabel } from "../../../ui/composer/actions";
 import { MonthTab } from "./month-tab";
 
 const state = vi.hoisted(() => ({
   cursor: 0, people: 1, drafts: {} as Drafts, receipt: false, saveDock: false,
   load: "ready" as "ready" | "loading" | "error" | "refused",
   blocking: 0,
+  unscheduled: false,
+  tree: undefined as undefined | { people_total: number; people_unscheduled: number; nodes: { id: string; kind: string; layer?: object }[] },
+  treeDates: [] as (string | undefined)[],
+  orgWide: true,
 }));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
@@ -31,8 +37,10 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(),
   // The head's phase line reads the access answer the page waits for; the other reads (the user's own among them) stay pending.
   useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me"
-    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [] } }
-    : { isPending: true, error: null, data: undefined },
+    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [{ domain: "attendance", level: "edit", enforcement: "ENFORCED", grant_id: "g-attendance", scope: { kind: state.orgWide ? "TENANT" : "WORKPLACE" } }] } }
+    : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
+      ? { isPending: false, error: null, data: state.tree }
+      : { isPending: true, error: null, data: undefined },
   useInfiniteQuery: () => ({
   isPending: state.load === "loading", isSuccess: state.load === "ready", isError: state.load === "error" || state.load === "refused",
   error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "ref-month") : null,
@@ -45,12 +53,16 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
       month_state: { state: "OPEN" },
       totals: { recognised: 9600, approved: 120, unrecognised: 60, not_worked: 0, blocking: state.blocking, decision: 1 },
       cells: [
-        { date: "2026-10-01", plan_kind: "WORK", recognised: 480, unrecognised: 0, not_worked: 0, marks: state.blocking > 0 ? ["NO_RECORD"] : [] },
-        { date: "2026-10-05", plan_kind: "SUBSTITUTE_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0, marks: [] },
+        { date: "2026-10-01", plan_kind: state.unscheduled ? "NO_SCHEDULE" : "WORK", recognised: 480, unrecognised: 0, not_worked: 0, marks: state.blocking > 0 ? ["NO_RECORD"] : [] },
+        { date: "2026-10-05", plan_kind: state.unscheduled ? "NO_SCHEDULE" : "SUBSTITUTE_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0, marks: [] },
       ],
     },
   ] : [] }] } : undefined,
 }) }));
+vi.mock("../api", async (original) => {
+  const actual = await original<typeof import("../api")>();
+  return { ...actual, treeQuery: (date?: string) => (state.treeDates.push(date), actual.treeQuery(date)) };
+});
 // The read above is the answer as given; arriving on a month a command changed is proven in month-tab.browser.test.tsx.
 vi.mock("../../../lib/react/arrival", () => ({ useFreshOnArrival: <T,>(q: T) => q }));
 vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts }) }));
@@ -67,8 +79,12 @@ beforeEach(() => {
   state.saveDock = false;
   state.load = "ready";
   state.blocking = 0;
+  state.unscheduled = false;
+  state.tree = undefined;
+  state.treeDates = [];
+  state.orgWide = true;
 });
-const render = () => renderToStaticMarkup(<MonthTab />);
+const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><MonthTab /></QueryClientProvider>);
 
 test("the month toolbar offers no future approval screen", () => {
   const html = render();
@@ -99,6 +115,51 @@ test("the first draft exposes save status and command", () => {
   expect(html).toContain(`role="status"`);
   expect(html).toContain(`${t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 })}</bdi><button`);
   expect(html).toContain(`>${t("attendanceRecords.toolbar.save")} `);
+});
+
+const standardWeek = () => commitLabel({ kind: "attendanceStandardWeek", mode: "apply" });
+const entity = { id: "entity", kind: "LEGAL_ENTITY" };
+
+test("a month where no one has a schedule says so and offers the standard week once the tenant has none", () => {
+  expect(render()).not.toContain(t("attendance.firstRun.month.title"));
+  state.unscheduled = true;
+  // Until the tenant-wide answer arrives, only the schedule tab is offered.
+  let html = render();
+  expect(html).toContain(t("attendance.firstRun.month.title"));
+  expect(html).toContain(t("attendanceRecords.empty.toSchedule"));
+  expect(html).not.toContain(standardWeek());
+  state.tree = { people_total: 3, people_unscheduled: 3, nodes: [entity] };
+  html = render();
+  expect(html).toContain(standardWeek());
+  expect(html).toContain(t("attendance.firstRun.month.standard"));
+});
+
+test("the standard week asks about the month being viewed, not today", () => {
+  state.unscheduled = true;
+  state.tree = { people_total: 3, people_unscheduled: 3, nodes: [entity] };
+  render();
+  expect(state.treeDates).toContain("2026-10-31");
+});
+
+test("a caller who cannot assign at legal-entity level is sent to the schedule tab", () => {
+  state.unscheduled = true;
+  state.orgWide = false;
+  state.tree = { people_total: 3, people_unscheduled: 3, nodes: [entity] };
+  const html = render();
+  expect(html).toContain(t("attendance.firstRun.month.reason"));
+  expect(html).toContain(t("attendanceRecords.empty.toSchedule"));
+  expect(html).not.toContain(standardWeek());
+});
+
+test.each([
+  ["someone elsewhere has a schedule", { people_total: 3, people_unscheduled: 2, nodes: [entity] }],
+  ["a layer already exists", { people_total: 3, people_unscheduled: 3, nodes: [{ ...entity, layer: {} }] }],
+])("the standard week is never offered over a tenant where %s", (_, tree) => {
+  state.unscheduled = true;
+  state.tree = tree;
+  const html = render();
+  expect(html).toContain(t("attendance.firstRun.month.reason"));
+  expect(html).not.toContain(standardWeek());
 });
 
 test("a successful empty month hides its head filters and keeps schedule assignment", () => {

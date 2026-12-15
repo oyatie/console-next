@@ -4,7 +4,7 @@ import { GridCellBadge } from "../../../ui/person-day-grid/person-day-grid";
 import type { GridRow } from "../api";
 import { GLYPH, hours } from "../domain/day";
 
-/** A day cell drawn from what the grid sends. It carries no leave, so no day is shown as leave. */
+/** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
 export function consoleCellContent(cell: GridRow["cells"][number]) {
   const marks = cell.marks ?? [];
   if (marks.length > 0) {
@@ -36,6 +36,10 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
     return cell.recognised > 0
       ? <GridCellBadge tone="holiday">{t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>
       : null;
+  }
+
+  if (!cell.entry_kind && cell.off_work === "ANNUAL_LEAVE") {
+    return <GridCellBadge tone="annual">{t("attendanceRecords.cell.ANNUAL_LEAVE")}</GridCellBadge>;
   }
 
   switch (cell.entry_kind) {

@@ -18,3 +18,10 @@ test("a grid cell prints whole hours, h:mm, a code, a rest day or nothing", () =
   expect(cellShape({ plan_kind: "WEEKLY_HOLIDAY", recognised: 0 })).toEqual({ kind: "code", code: "REST" });
   expect(cellShape({ plan_kind: "WORK", recognised: 0 })).toEqual({ kind: "empty" });
 });
+
+test("a work day of annual leave prints the leave code; a record made on it still prints the record", () => {
+  expect(cellShape({ plan_kind: "WORK", recognised: 0, off_work: "ANNUAL_LEAVE" })).toEqual({ kind: "code", code: "ANNUAL_LEAVE" });
+  expect(cellShape({ plan_kind: "WORK", entry_kind: "TIMES", recognised: 480, off_work: "ANNUAL_LEAVE" })).toEqual({ kind: "hours", text: "8" });
+  // The board draws no mark for a leave of absence, so its day stays blank.
+  expect(cellShape({ plan_kind: "WORK", recognised: 0, off_work: "LEAVE_OF_ABSENCE" })).toEqual({ kind: "empty" });
+});

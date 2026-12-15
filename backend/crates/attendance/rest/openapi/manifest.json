@@ -126,6 +126,7 @@
     "AttendanceCellPreview",
     "AttendanceCloseAmendment",
     "AttendanceCloseAmendmentRequest",
+    "AttendanceCloseBlockedBody",
     "AttendanceCloseBoard",
     "AttendanceCloseCheck",
     "AttendanceClosePreflight",

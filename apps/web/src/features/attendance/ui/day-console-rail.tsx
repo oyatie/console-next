@@ -8,9 +8,9 @@ import { ItemList } from "../../../ui/item-list/item-list";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { type DayBoard } from "../api";
-import { cellKey, fillSchedule } from "../domain/grid";
+import { cellKey, fillSchedule, shortOfSchedule } from "../domain/grid";
 import { closed } from "../domain/month-state";
-import type { DayDockMode } from "../present";
+import { boardGroupMeta, subjectsLabel, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { DayRow } from "./day-row";
 import { SaveDock } from "./save-dock";
@@ -38,7 +38,7 @@ export function DayLedgerStats({
       items={[
         {
           key: "people",
-          label: scopeLabel ?? t("attendance.monthConsole.summary.scope"),
+          label: subjectsLabel(scopeLabel ?? t("attendance.monthConsole.summary.scope"), ledger.on_leave),
           value: t("attendance.people", { count: ledger.people }),
           meta: scopeMeta,
         },
@@ -88,13 +88,7 @@ export function DayGroupSections({
             <div>
               <h3 className="t-label">{g.name}</h3>
               <bdi className="muted t-xs">
-                {t("attendanceRecords.board.groupMeta", {
-                  people: g.people,
-                  normal: g.normal,
-                  unscheduled: g.no_schedule,
-                  blocking: g.marks.blocking,
-                  decision: g.marks.decision,
-                })}
+                {boardGroupMeta(g)}
               </bdi>
             </div>
             {g.hidden > 0 && g.unit_id ? (
@@ -171,6 +165,8 @@ export function DayConsoleRail({
                       entryId: r.day.entry?.id ?? null,
                       own: r.own,
                       closed: closed(r.month_state),
+                      offWork: Boolean(r.day.off_work),
+                      unscheduled: shortOfSchedule(r.day.marks),
                     })),
                     drafts,
                   );

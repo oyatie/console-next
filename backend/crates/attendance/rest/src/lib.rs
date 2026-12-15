@@ -879,13 +879,26 @@ async fn cancel_substitution(
 }
 
 #[derive(Serialize)]
-struct CloseCheckDto {
+pub(crate) struct CloseCheckDto {
     key: String,
     ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     warn: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mark: Option<console_attendance_domain::records::Mark>,
+}
+impl From<console_attendance_application::CloseCheckRead> for CloseCheckDto {
+    fn from(c: console_attendance_application::CloseCheckRead) -> Self {
+        Self {
+            key: c.key,
+            ok: c.ok,
+            warn: c.warn,
+            note: c.note,
+            mark: c.mark,
+        }
+    }
 }
 #[derive(Serialize)]
 struct CloseAmendmentDto {
@@ -929,16 +942,7 @@ impl From<MonthCloseRead> for MonthCloseDto {
                 .branch_id
                 .map(|i| i.to_string())
                 .unwrap_or_else(|| "org".into()),
-            checks: v
-                .checks
-                .into_iter()
-                .map(|c| CloseCheckDto {
-                    key: c.key,
-                    ok: c.ok,
-                    warn: c.warn,
-                    note: c.note,
-                })
-                .collect(),
+            checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
             attested_by: v.attested_by.to_string(),
             attested_at: v.attested_at.to_offset(UtcOffset::UTC),
             period_lock_id: v.period_lock_id.map(|i| i.to_string()),
@@ -966,16 +970,7 @@ impl From<ClosePreflightRead> for ClosePreflightDto {
                 .branch_id
                 .map(|i| i.to_string())
                 .unwrap_or_else(|| "org".into()),
-            checks: v
-                .checks
-                .into_iter()
-                .map(|c| CloseCheckDto {
-                    key: c.key,
-                    ok: c.ok,
-                    warn: c.warn,
-                    note: c.note,
-                })
-                .collect(),
+            checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
             can_close: v.can_close,
         }
     }

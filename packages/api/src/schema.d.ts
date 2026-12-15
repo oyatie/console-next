@@ -1991,7 +1991,7 @@ export interface paths {
         /** List branch-scoped close records */
         get: operations["listAttendanceCloses"];
         put?: never;
-        /** Commit a server-validated monthly close */
+        /** Commit a server-validated monthly close; open exceptions, a blocking mark in the grid or a prior close refuse it (409 close_blocked) */
         post: operations["closeAttendanceMonth"];
         delete?: never;
         options?: never;
@@ -18269,12 +18269,17 @@ export interface components {
             unit_id?: components["schemas"]["Uuid"];
             name: string;
             people: number;
+            /** @description People without a mark who are not on a day off. Older servers counted days off here too. */
             normal: number;
             no_schedule: number;
+            /** @description People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0. */
+            rest?: number;
             marks: components["schemas"]["AttendanceMarkCounts"];
             rows: components["schemas"]["AttendanceBoardRow"][];
             /** @description clean rows folded behind the expand toggle */
             hidden: number;
+            /** @description People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0. */
+            on_leave?: number;
         };
         AttendanceBoardRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -18322,15 +18327,27 @@ export interface components {
             detail: string;
             ref?: string | null;
         };
+        AttendanceCloseBlockedBody: {
+            error: {
+                code: string;
+                message: string;
+                /** @description close_blocked carries `checks`: each failing check, one row per blocking mark */
+                details?: {
+                    checks?: components["schemas"]["AttendanceCloseCheck"][];
+                };
+            };
+        };
         AttendanceCloseBoard: {
             month: string;
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
+            /** @description open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0 */
             key: string;
             ok: boolean;
             warn?: boolean;
             note?: string | null;
+            mark?: components["schemas"]["AttendanceMark"];
         };
         AttendanceClosePreflight: {
             month: string;
@@ -18423,6 +18440,8 @@ export interface components {
             intervals?: components["schemas"]["AttendanceInterval"][];
             marks: components["schemas"]["AttendanceMark"][];
             planned_vs_actual?: components["schemas"]["AttendancePlannedVsActual"];
+            /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
+            off_work?: string;
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -18546,6 +18565,8 @@ export interface components {
             unrecognised: number;
             not_worked: number;
             marks?: components["schemas"]["AttendanceMark"][];
+            /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
+            off_work?: string;
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -18741,7 +18762,7 @@ export interface components {
             effective_to?: string | null;
             version: number;
         };
-        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet) */
+        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
         AttendanceLedger: {
             people: number;
             no_schedule: number;
@@ -18754,6 +18775,8 @@ export interface components {
             late_or_early: number;
             normal: number;
             pending: number;
+            /** @description People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0. */
+            on_leave?: number;
         };
         /**
          * @description blocking (▲): NO_RECORD, MISSING_OUT, NO_SCHEDULE · decision (◆): UNAPPROVED_EXCESS, WORK_ON_REST_DAY · reference (●): the rest; approval never gates recognition, every early/late excess needs disposition before close
@@ -39509,7 +39532,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
+            /** @description close_blocked (error.details.checks names each failing check, one row per blocking mark) or a conflicting close */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCloseBlockedBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
         };

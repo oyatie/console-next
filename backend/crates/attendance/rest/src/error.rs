@@ -102,11 +102,19 @@ impl RestError {
                 "conflict",
                 "conflicting attendance state",
             ),
-            AttendanceStoreError::CloseBlocked => Self::new(
-                StatusCode::CONFLICT,
-                "close_blocked",
-                "open exceptions or a prior close block this close",
-            ),
+            AttendanceStoreError::CloseBlocked(failing) => {
+                let mut error = Self::new(
+                    StatusCode::CONFLICT,
+                    "close_blocked",
+                    "open exceptions, blocking marks or a prior close hold this close",
+                );
+                let checks: Vec<crate::CloseCheckDto> = failing
+                    .into_iter()
+                    .map(crate::CloseCheckDto::from)
+                    .collect();
+                error.details = Some(json!({ "checks": checks }));
+                error
+            }
             AttendanceStoreError::InvalidCloseMonth => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "validation",

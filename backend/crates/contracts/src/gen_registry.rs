@@ -976,6 +976,10 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceCloseBoard.yaml"),
     },
     NamedYaml {
+        name: "AttendanceCloseBlockedBody",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceCloseBlockedBody.yaml"),
+    },
+    NamedYaml {
         name: "AttendanceCloseCheck",
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceCloseCheck.yaml"),
     },
