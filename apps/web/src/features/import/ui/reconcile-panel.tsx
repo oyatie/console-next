@@ -20,6 +20,7 @@ import { ReconcileRows } from "./reconcile-rows";
 import s from "./import.module.css";
 
 const READS = ["/api/v1/employees/import"] as const;
+const num = (n: number) => <span className="num">{n}</span>;
 const own = (code: string) => (isMessageId(`importReconcile.error.${code}`) ? t(`importReconcile.error.${code}` as never) : undefined);
 
 /**
@@ -70,10 +71,10 @@ export function ReconcilePanel({ runId }: { runId: string }) {
                     rowId={(p) => p.key}
                     columns={[
                       { header: t("importReconcile.place.col.workplace"), cell: (p) => <b>{p.name}</b> },
-                      { header: t("importReconcile.place.col.fromFile"), cell: (p) => <span className="num">{p.from}</span>, fit: true },
-                      { header: t("importReconcile.place.col.outside"), cell: (p) => <span className="num">{p.out}</span>, fit: true },
-                      { header: t("importReconcile.place.col.now"), cell: (p) => <span className="num">{p.now}</span>, fit: true },
-                      { header: t("importReconcile.place.col.noUnit"), cell: (p) => <span className="num">{p.noUnit}</span>, fit: true },
+                      { header: t("importReconcile.place.col.fromFile"), cell: (p) => num(p.from), fit: true },
+                      { header: t("importReconcile.place.col.outside"), cell: (p) => num(p.out), fit: true },
+                      { header: t("importReconcile.place.col.now"), cell: (p) => num(p.now), fit: true },
+                      { header: t("importReconcile.place.col.noUnit"), cell: (p) => num(p.noUnit), fit: true },
                     ]}
                   />
                 </Card>
