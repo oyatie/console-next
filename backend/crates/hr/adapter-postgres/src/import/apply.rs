@@ -8,6 +8,7 @@
 
 use console_hr_domain::import::plan::{Decisions, PlannedRow};
 use console_hr_domain::import::rrn_value::RrnVault;
+use console_hr_domain::import::setup_org::SetupOrg;
 use console_kernel_core::{KernelError, TraceContext};
 use console_leave_adapter_postgres::PgLeaveError;
 use console_platform_db::DbError;
@@ -19,7 +20,7 @@ use uuid::Uuid;
 use crate::import::apply_job::require_row_limit;
 use crate::import::apply_rows::batch_rows;
 use crate::import::company::entity_names;
-use crate::import::dry_run::{plan_digest, plan_run};
+use crate::import::dry_run::{RunPlan, plan_digest, plan_run};
 use crate::import::store::import_run_for_update;
 use crate::import::types::EmployeeImportReport;
 use crate::{HrError, HrService};
@@ -164,7 +165,8 @@ pub(crate) fn apply_failure(error: PgLeaveError) -> HrError {
 /// What the checked re-plan hands to the leave command.
 pub(crate) enum Checked {
     Replay(EmployeeImportReport),
-    Apply(Value),
+    /// The rows to write, and during setup the organisation to create first.
+    Apply(Value, SetupOrg),
 }
 
 pub(crate) async fn check_and_build(
@@ -258,7 +260,12 @@ pub(crate) async fn check_and_build(
     }
     let decisions: Decisions = serde_json::from_value(decisions)
         .map_err(|_| HrError::internal("stored import decisions are unreadable"))?;
-    let (stored, _, plan) = plan_run(tx, org_uuid, run_id, &decisions, vault).await?;
+    let RunPlan {
+        stored,
+        plan,
+        setup,
+        ..
+    } = plan_run(tx, org_uuid, run_id, &decisions, vault).await?;
     if plan_digest(&plan)? != digest {
         return Err(conflict(
             "rows_changed_since_preview",
@@ -266,8 +273,8 @@ pub(crate) async fn check_and_build(
             changed_rows(&summary, &plan),
         ));
     }
-    let entities = entity_names(tx, org_uuid, &plan).await?;
-    Ok(Checked::Apply(batch_rows(&stored, &plan, &entities)))
+    let entities = entity_names(tx, org_uuid, &plan, &setup).await?;
+    Ok(Checked::Apply(batch_rows(&stored, &plan, &entities), setup))
 }
 
 impl HrService {

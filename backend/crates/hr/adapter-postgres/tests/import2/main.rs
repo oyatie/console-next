@@ -57,6 +57,7 @@ mod rrn_plaintext;
 mod rrn_read;
 mod rrn_tombstone;
 mod settle_statements;
+mod setup_org;
 #[allow(dead_code)]
 #[path = "../import_home_branch/shared.rs"]
 mod shared;

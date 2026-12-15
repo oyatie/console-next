@@ -18,16 +18,18 @@ use crate::import::review::{check_import2_decisions, remembered_for_run, review_
 use crate::import::store::{import_run_for_update, load_candidate_import_rows};
 use crate::import::types::{
     CompanyImportSummary, DataImportRunRecord, EmployeeImportDryRunSummary, ImportDryRunRequest,
-    StoredEmployeeImportRow,
+    SetupCreates, StoredEmployeeImportRow,
 };
 use crate::lifecycle::title_reason::coded;
 use crate::{HrError, HrService};
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
+use console_entity_adapter_postgres::name_evidence::entities_on_file;
 use console_hr_domain::import::plan::{Decisions, GROUP_ANSWERS, ImportRow, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_group::group_key_ok;
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::review::ReviewQueue;
 use console_hr_domain::import::rrn_value::RrnVault;
+use console_hr_domain::import::setup_org::{EntityOnFile, SetupOrg, setup_plan};
 use console_hr_domain::import::summary::{
     auto_mapped, employment_type_empty_rows, not_offered, phone_unstored_rows, unplaced,
 };
@@ -41,21 +43,26 @@ use serde_json::json;
 use sqlx::Postgres;
 use std::collections::BTreeMap;
 use uuid::Uuid;
-/// The plan of a run's candidate rows with `decisions`, against the live roster.
+/// A run's candidate rows planned against the live roster.
+pub struct RunPlan {
+    pub stored: Vec<StoredEmployeeImportRow>,
+    pub rows: Vec<ImportRow>,
+    pub plan: Vec<PlannedRow>,
+    /// The operator's decisions with, during setup, the legal entity each row was bound to.
+    pub answers: Decisions,
+    /// During setup, the legal entities, workplaces and departments the apply creates.
+    pub setup: SetupOrg,
+}
+
+/// The plan of a run's candidate rows with `decisions`, against the live roster; during
+/// setup, against the organisation the file adds to it.
 pub async fn plan_run(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
     run_id: Uuid,
     decisions: &Decisions,
     vault: Option<&dyn RrnVault>,
-) -> Result<
-    (
-        Vec<StoredEmployeeImportRow>,
-        Vec<ImportRow>,
-        Vec<PlannedRow>,
-    ),
-    HrError,
-> {
+) -> Result<RunPlan, HrError> {
     let mut stored = load_candidate_import_rows(tx, org_uuid, run_id).await?;
     crate::import::cells_repair::apply_cell_repairs_to_stored(&mut stored, &decisions.cells);
     let hashes = identities::run_hash_candidates(tx, org_uuid, run_id, vault).await?;
@@ -86,8 +93,54 @@ pub async fn plan_run(
         former_load_open: former_load_open(tx, org_uuid).await?,
         numbering: &numbering,
     };
-    let planned = plan_rows(&rows, &facts, decisions);
-    Ok((stored, rows, planned))
+    if !setting_up(tx, org_uuid).await? {
+        let plan = plan_rows(&rows, &facts, decisions);
+        let answers = decisions.clone();
+        let setup = SetupOrg::default();
+        return Ok(RunPlan {
+            stored,
+            rows,
+            plan,
+            answers,
+            setup,
+        });
+    }
+    let entities: Vec<EntityOnFile> = (entities_on_file(tx).await)
+        .map_err(|e| HrError::internal(e.to_string()))?
+        .into_iter()
+        .map(|e| EntityOnFile {
+            id: e.id,
+            name: e.name,
+            registration_numbers: e.registration_numbers,
+            closed: e.closed,
+            workplaces: e.workplaces,
+        })
+        .collect();
+    let file = (
+        &entities[..],
+        console_entity_domain::names::name_key as fn(&str) -> String,
+    );
+    let (plan, answers, setup) = setup_plan(&rows, &facts, decisions, file, run_id);
+    Ok(RunPlan {
+        stored,
+        rows,
+        plan,
+        answers,
+        setup,
+    })
+}
+
+/// Whether the tenant is still setting up (before go-live).
+pub(crate) async fn setting_up(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<bool, HrError> {
+    let phase: Option<String> =
+        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1")
+            .bind(org)
+            .fetch_optional(tx.as_mut())
+            .await?;
+    Ok(phase.as_deref() == Some("SETUP"))
 }
 /// sha-256 of the planned rows as the dry run returned them.
 pub fn plan_digest(rows: &[PlannedRow]) -> Result<String, HrError> {
@@ -222,6 +275,7 @@ fn summarize(
         rows,
         review,
         remembered: Vec::new(),
+        setup_creates: None,
     }
 }
 impl HrService {
@@ -264,19 +318,16 @@ impl HrService {
                 check_decisions(tx, org, &stored, &operator).await?;
                 let (decisions, remembered) =
                     remembered_for_run(tx, org_uuid, &stored, &operator).await?;
-                let (stored, import_rows, rows) =
-                    plan_run(tx, org_uuid, run_id, &decisions, rrn_vault.as_deref()).await?;
+                let RunPlan {
+                    stored,
+                    rows: import_rows,
+                    plan: rows,
+                    answers,
+                    setup,
+                } = plan_run(tx, org_uuid, run_id, &decisions, rrn_vault.as_deref()).await?;
                 let digest = plan_digest(&rows)?;
-                let review = review_of(
-                    tx,
-                    org_uuid,
-                    run_id,
-                    &stored,
-                    &import_rows,
-                    &rows,
-                    &decisions,
-                )
-                .await?;
+                let review =
+                    review_of(tx, org_uuid, run_id, &stored, &import_rows, &rows, &answers).await?;
                 let mut summary = summarize(
                     run_id,
                     &run,
@@ -287,6 +338,7 @@ impl HrService {
                     review,
                 );
                 summary.remembered = remembered;
+                summary.setup_creates = SetupCreates::of(&setup);
                 sqlx::query(
                     "UPDATE data_import_runs SET status = 'DRY_RUN', dry_run_summary = $3, \
                             dry_run_digest = $4, dry_run_decisions = $5, updated_at = now() \

@@ -110,7 +110,8 @@ pub async fn importer(pool: PgPool) -> Importer {
         .await
         .unwrap();
     let mut f = fixture(pool.clone()).await;
-    f.hr = f.hr.with_rrn_vault(Some(Arc::new(MirrorVault)));
+    f.hr = (f.hr.with_rrn_vault(Some(Arc::new(MirrorVault))))
+        .with_org_units(crate::entity_fixture::port());
     let store = PgLeaveStore::new(f.rt.clone(), Arc::new(PgInboxStore::new(f.rt.clone())))
         .with_leave_command_pool(command);
     Importer {
