@@ -23109,7 +23109,7 @@ export interface components {
                 /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
                 source: string;
             }[];
-            /** @description needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like cells only. */
+            /** @description needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like cells only. A row may be data, so each cell's label follows the samples rule with no header, "••••" where that rule hides it. */
             header_candidates?: {
                 row: number;
                 cells: {
