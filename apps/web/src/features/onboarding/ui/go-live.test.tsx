@@ -68,7 +68,9 @@ test.each(["ko", "en"] as const)("a missing registration names one entity and on
   const html = render();
   expect(html).toContain(locale === "ko" ? "사업자등록이 없는 법인 1곳" : "1 entity without a business registration");
   expect(html).toContain(locale === "ko" ? "사업자등록 추가" : "Add business registration");
-  expect(html.match(/href="\/org\/entities\/entity"/g)).toHaveLength(1);
+  // The registration is entered over this list, never by leaving it for the legal entity's record.
+  expect(html).not.toContain('href="/org/entities/entity"');
+  expect(html).toMatch(new RegExp(`<button[^>]*>${t("setup.golive.fixOf", { fix: t("setup.fix.add_registration"), name: "미등록 법인" })}</button>`));
   expect(html).toContain('aria-disabled="true"');
   state.data.blockers = [];
   expect(render()).not.toContain('aria-disabled="true"');
