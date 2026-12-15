@@ -3,6 +3,9 @@
 //! legal entity, creating takes the organisation screens' grants, and nothing is created
 //! once the tenant is live. People and companies are synthetic.
 
+use console_kernel_core::BranchScope;
+use console_platform_authz::access::model::{NodeKind, ScopeGrant};
+use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel};
 use sqlx::PgPool;
 
 use crate::harness::importer;
@@ -47,14 +50,35 @@ async fn creating_the_organisation_takes_the_grants_to_write_it(pool: PgPool) {
     let (run, plan) = dry(&i, "two-entities.xlsx", &roster(1)).await;
     let mut member = i.f.principal.clone();
     member.roles = [console_platform_authz::Role::Member].into();
-    let body = EmployeeImportApplyRequest {
+    let body = || EmployeeImportApplyRequest {
         dry_run_digest: plan.dry_run_digest.clone(),
         skip_unresolved: false,
     };
-    let apply = (i.f.hr).apply_import(member, i.store.clone(), run, body);
+    let apply = (i.f.hr).apply_import(member.clone(), i.store.clone(), run, body());
     let refused = crate::harness::with_driver_slot(apply).await.unwrap_err();
     assert_eq!(refused.status.as_u16(), 403, "{refused:?}");
     assert_eq!((count(&i, ENTITIES).await, count(&i, PLACED).await), (0, 0));
+
+    // A legal entity manage grant over one legal entity creates no new one.
+    let one = member
+        .with_effective_feature_grants(vec![EffectiveFeatureGrant::new(
+            Feature::LegalEntityManage,
+            PermissionLevel::Allow,
+            BranchScope::All,
+        )])
+        .with_scope_grants(vec![ScopeGrant {
+            feature: Feature::LegalEntityManage,
+            kind: NodeKind::LegalEntity,
+            id: uuid::Uuid::new_v4(),
+        }]);
+    let apply = (i.f.hr).apply_import(one, i.store.clone(), run, body());
+    let refused = crate::harness::with_driver_slot(apply).await.unwrap_err();
+    assert_eq!(refused.status.as_u16(), 403, "{refused:?}");
+    assert_eq!((count(&i, ENTITIES).await, count(&i, PLACED).await), (0, 0));
+
+    // The founder, as onboarding makes them (a super administrator and nothing more), creates it.
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    assert_eq!(count(&i, ENTITIES).await, 2);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

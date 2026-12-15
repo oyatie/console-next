@@ -96,6 +96,8 @@ async fn upload(i: &Importer, rows: &[Vec<String>]) -> Uuid {
 async fn a_department_path_places_people_within_their_own_legal_entity(pool: PgPool) {
     let i = importer(pool).await;
     let entities = two_entities(&i).await;
+    // After go-live: during setup the paths the console lacks are created, not offered.
+    i.operating().await;
     let rows = roster(&entities);
     let run = upload(&i, &rows).await;
     let asked = i.dry_run(run, Decisions::default()).await;

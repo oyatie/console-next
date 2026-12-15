@@ -19,7 +19,7 @@ use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRo
 use console_hr_domain::import::setup_org::{EntityOnFile, SetupOrg, setup_plan};
 use console_kernel_core::{AuditEvent, OrgId, TraceContext, UserId};
 use serde_json::{Value, json};
-use sqlx::{Acquire, Postgres};
+use sqlx::Postgres;
 use uuid::Uuid;
 
 use crate::HrError;
@@ -224,9 +224,9 @@ pub(crate) async fn remove_setup_org(
         .as_str()
         .and_then(|id| Uuid::parse_str(id).ok())
     {
-        let mut step = tx.begin().await?;
-        let undone = undo_org_setup_batch_in_tx(&mut step, &who, batch, port).await;
-        events.extend(kept(step, undone.map(|(_, undone)| undone)).await?);
+        step(tx).await?;
+        let undone = undo_org_setup_batch_in_tx(tx, &who, batch, port).await;
+        events.extend(kept(tx, undone.map(|(_, undone)| undone)).await?);
     }
     // Workplaces first: a legal entity goes only once nothing under it is left.
     let (entities, workplaces) = (ids("legal_entities"), ids("workplaces"));
@@ -234,30 +234,46 @@ pub(crate) async fn remove_setup_org(
         .chain(entities.iter().map(|e| (Some(*e), None)));
     for (entity, workplace) in singles {
         let (entity, workplace) = (Vec::from_iter(entity), Vec::from_iter(workplace));
-        let mut step = tx.begin().await?;
+        step(tx).await?;
         let ids = (&entity[..], &workplace[..]);
-        let voided = void_drafts_in_tx(&mut step, &who, ids, "IMPORT_ROLLBACK", port).await;
-        events.extend(kept(step, voided).await?);
+        let voided = void_drafts_in_tx(tx, &who, ids, "IMPORT_ROLLBACK", port).await;
+        events.extend(kept(tx, voided).await?);
     }
     Ok(events)
 }
 
-/// A removal step's events, committed; a record someone placed people in or changed since
-/// is kept instead (the step is rolled back), as the people of a later run stay.
+/// Opens a removal step. The step is always released, never left open: the rollback then
+/// marks its run, and the run record must be written by the transaction itself, not a step.
+async fn step(tx: &mut sqlx::Transaction<'_, Postgres>) -> Result<(), HrError> {
+    sqlx::query("SAVEPOINT setup_org_step")
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
+}
+
+/// A removal step's events, kept; a record someone placed people in or changed since is kept
+/// instead (the step is undone), as the people of a later run stay.
 async fn kept(
-    step: sqlx::Transaction<'_, Postgres>,
+    tx: &mut sqlx::Transaction<'_, Postgres>,
     done: Result<Vec<AuditEvent>, console_entity_adapter_postgres::PgEntityError>,
 ) -> Result<Vec<AuditEvent>, HrError> {
     use console_entity_adapter_postgres::PgEntityError;
     match done {
         Ok(events) => {
-            step.commit().await?;
+            sqlx::query("RELEASE SAVEPOINT setup_org_step")
+                .execute(tx.as_mut())
+                .await?;
             Ok(events)
         }
         Err(PgEntityError::Refused(refusal))
             if refusal.kind == console_kernel_core::ErrorKind::Conflict =>
         {
-            step.rollback().await?;
+            for undo in [
+                "ROLLBACK TO SAVEPOINT setup_org_step",
+                "RELEASE SAVEPOINT setup_org_step",
+            ] {
+                sqlx::query(undo).execute(tx.as_mut()).await?;
+            }
             Ok(Vec::new())
         }
         Err(error) => Err(entity_error(error)),

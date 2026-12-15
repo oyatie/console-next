@@ -59,3 +59,15 @@ fn a_legal_entity_on_file_still_binds_by_its_registration_number_whatever_the_na
     assert!(setup.legal_entities.is_empty());
     assert_eq!(placed(&plan)[0].0, Some(at));
 }
+
+#[test]
+fn a_formal_name_with_a_comma_before_its_corporate_form_is_one_legal_entity() {
+    for name in ["Synthetic One Co., Ltd.", "Synthetic One, Inc."] {
+        let rows = [row(0, name, None, None)];
+        let (_, setup, _) = Console::default().plan(&rows, Uuid::new_v4());
+        let names: Vec<&str> = (setup.legal_entities.iter())
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(names, [name]);
+    }
+}
