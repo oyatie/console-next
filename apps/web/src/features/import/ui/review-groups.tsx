@@ -6,7 +6,8 @@ import { Chip } from "../../../ui/chip";
 import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import { Card } from "../../../ui/card/card";
-import { excludeReasonsQuery, EXCLUDE_REASONS, NOTE_MAX, OTHER } from "../api";
+import { checklistRef } from "../../../reference/entity/api";
+import { excludeReasonsQuery, EXCLUDE_REASONS, NOTE_MAX, OTHER, SETUP_ENTRY } from "../api";
 import type { ImportDryRun } from "../domain/contract";
 import { GROUP_ANSWERS, isAnsweredPattern, withGroupAnswer, withGroupExclusion, type AnsweredPattern, type Picks } from "../domain/steps";
 import { fieldLabel, reasonLabel, refusalLabel } from "../present";
@@ -38,7 +39,9 @@ export function ReviewGroups({ dry, picks, busy, onResolve }: { dry: ImportDryRu
 }
 
 function GroupRow({ g, picks, busy, onResolve }: { g: Group; picks: Picks; busy: boolean; onResolve: (c: Picks) => void }) {
-  const reasons = useQuery(excludeReasonsQuery);
+  // In setup no reason is asked: the rows record the setup code.
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
+  const reasons = useQuery({ ...excludeReasonsQuery, enabled: !setup });
   const held = picks.group_exclusions[g.key];
   const [reason, setReason] = useState<Reason>({ code: held?.reason_code || null, memo: held?.note ?? "" });
   const [tried, setTried] = useState(false);
@@ -59,7 +62,7 @@ function GroupRow({ g, picks, busy, onResolve }: { g: Group; picks: Picks; busy:
           ))}
         </div>
       )}
-      <ReasonField label={t("import.decide.reasonFor", { what: label })} codes={codes} other={OTHER} value={reason} onChange={setReason} memoMax={NOTE_MAX} showErrors={tried} />
+      {!setup && <ReasonField label={t("import.decide.reasonFor", { what: label })} codes={codes} other={OTHER} value={reason} onChange={setReason} memoMax={NOTE_MAX} showErrors={tried} />}
       <div className="form__actions">
         {held && <Button disabled={busy} onClick={() => onResolve(withGroupExclusion(picks, g.key, null))}>{t("importReview.groups.undo")}</Button>}
         <Button
@@ -67,8 +70,8 @@ function GroupRow({ g, picks, busy, onResolve }: { g: Group; picks: Picks; busy:
           aria-disabled={busy || undefined}
           onClick={() => {
             setTried(true);
-            if (busy || reasonProblem(reason, OTHER)) return;
-            onResolve(withGroupExclusion(picks, g.key, { reason_code: reason.code!, ...(reason.memo ? { note: reason.memo } : {}) }));
+            if (busy || (!setup && reasonProblem(reason, OTHER))) return;
+            onResolve(withGroupExclusion(picks, g.key, setup ? { reason_code: SETUP_ENTRY } : { reason_code: reason.code!, ...(reason.memo ? { note: reason.memo } : {}) }));
           }}
         >
           {t("importReview.groups.run", { rows: g.rows })}
