@@ -23,7 +23,6 @@ pub mod rollback;
 pub mod run_record;
 pub mod settle;
 pub mod settle_facts;
-mod setup_corrections;
 mod statistics;
 pub mod store;
 pub mod types;

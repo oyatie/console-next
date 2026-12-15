@@ -92,7 +92,6 @@ pub(super) async fn load(
         .map_err(coded)?;
     let plan: Value = row.try_get("dry_run_summary")?;
     // The same ordered locks as correction/void serialize the re-check with later personnel writes.
-    // The snapshot keeps the leave batch's columns; a setup correction's value before is its ledger row's.
     let head_sql = "/* import_rollback:heads */ SELECT e.id, e.employee_number, to_jsonb(e) AS head, \
         e.name,e.hire_date,e.exit_date,e.job,e.position,e.worksite_name,e.worksite_address, \
         to_char(e.birth_date,'YYYY-MM-DD') AS birth_date,e.work_email,e.id_type, \
@@ -100,7 +99,7 @@ pub(super) async fn load(
         e.employment_status,e.updated_at,e.identity_review_required, \
         p.employee_id IS NOT NULL AS has_profile,p.phone_e164,p.employment_type,p.base_pay::text AS base_pay,p.pay_unit, \
         to_char(p.probation_end_date,'YYYY-MM-DD') AS probation_end_date,p.probation_confirmed_at IS NOT NULL AS probation_confirmed, \
-        to_jsonb(p) AS profile, s.outcome, s.source_key, s.before || COALESCE((SELECT jsonb_object_agg(c.field, c.old_value) FROM employee_corrections c WHERE c.org_id=e.org_id AND c.import_run_id=$2 AND c.employee_id=e.id AND c.reason_code='IMPORT_APPLY' AND c.field IN ('name','hire_date')),'{}') AS before, \
+        to_jsonb(p) AS profile, s.outcome, s.before, s.source_key, \
         (SELECT b.name FROM import_run_effects f JOIN branches b ON b.org_id=f.org_id AND b.id=e.home_branch_id \
           WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id AND f.effect='home_branch_set') AS imported_branch, \
         COALESCE((SELECT jsonb_agg(f.effect ORDER BY f.effect) FROM import_run_effects f \

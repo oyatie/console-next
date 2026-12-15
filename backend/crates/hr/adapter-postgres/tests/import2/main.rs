@@ -57,7 +57,6 @@ mod rrn_plaintext;
 mod rrn_read;
 mod rrn_tombstone;
 mod settle_statements;
-mod setup_corrections;
 mod setup_holds;
 mod setup_org;
 mod setup_org_guards;
