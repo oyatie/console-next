@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -41,19 +41,18 @@ export function ReconcileRows({ runId, frozen }: { runId: string; frozen: boolea
   // Someone marked the row first: the command re-read the rows (409); the row shows what it is now.
   const stale = staleRow(mark.error);
   // J/K move and Enter picks a row (the table's own keys); Y/N mark the picked one, while focus is in this block.
-  const ready = Boolean(q.data);
-  const box = useRef<HTMLDivElement>(null);
   const yn = useRef<(state: "CONFIRMED" | "NEEDS_CHECK") => void>(() => undefined);
   useLayoutEffect(() => { yn.current = (state) => !frozen && current && mark.mutate({ state }); });
-  useEffect(() => {
-    const el = box.current;
+  // The block mounts once the rows load: a callback ref attaches the keys then, and its cleanup detaches them.
+  const box = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
     const keys = (e: KeyboardEvent) => {
       if ((e.target instanceof HTMLElement && e.target.closest("input, textarea")) || (e.key !== "y" && e.key !== "n")) return;
       yn.current(e.key === "y" ? "CONFIRMED" : "NEEDS_CHECK");
     };
-    el?.addEventListener("keydown", keys);
-    return () => el?.removeEventListener("keydown", keys);
-  }, [ready]);
+    el.addEventListener("keydown", keys);
+    return () => el.removeEventListener("keydown", keys);
+  }, []);
   if (!q.data) return <QueryState q={q}>{() => null}</QueryState>;
   const title = t("importReconcile.rows.title", { n: rows.length });
   return (
