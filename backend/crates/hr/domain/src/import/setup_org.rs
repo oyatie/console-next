@@ -370,6 +370,9 @@ fn scoped(workplaces: &BTreeMap<String, Vec<Uuid>>, ids: &[Uuid]) -> BTreeMap<St
 mod units;
 
 #[cfg(test)]
+#[path = "setup_org_department_tests.rs"]
+mod department_tests;
+#[cfg(test)]
 #[path = "setup_org_tests.rs"]
 mod tests;
 #[cfg(test)]
