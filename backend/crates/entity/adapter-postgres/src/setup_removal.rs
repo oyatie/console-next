@@ -72,6 +72,7 @@ pub async fn removal_units_in_tx(
 /// # Errors
 /// 422 on `move_to_workplace_id` (`move_target_invalid`) when `to` is inside the removed place,
 /// 409 `removal_needs_group_transfer` when `to` belongs to another legal entity than a placement,
+/// 409 `removal_placement_unmapped` when a placement names no legal entity yet,
 /// `workplace_not_open` / `workplace_not_open_on_date` from the open-workplace check, or
 /// database faults.
 pub async fn repoint_placements_in_tx(
@@ -89,7 +90,7 @@ pub async fn repoint_placements_in_tx(
     if to == id || (whole_entity && entity == id) {
         return Err(Refusal::field("move_to_workplace_id", "move_target_invalid").into());
     }
-    let rows: Vec<(Uuid, Uuid, time::Date, Uuid)> = sqlx::query_as(
+    let rows: Vec<(Uuid, Uuid, time::Date, Option<Uuid>)> = sqlx::query_as(
         "SELECT a.id, a.employee_id, a.valid_from, a.legal_entity_id FROM employment_assignments a \
           WHERE a.org_id = $3 AND a.superseded_at IS NULL \
             AND (a.workplace_id = $1 OR $2 AND (a.legal_entity_id = $1 \
@@ -104,7 +105,18 @@ pub async fn repoint_placements_in_tx(
     .await?;
     // An employment belongs to its legal entity, and the employment heads keep it: moving people
     // to another entity is a group transfer, which no correction can stand in for.
-    if rows.iter().any(|(.., from_entity)| *from_entity != entity) {
+    // A migrated placement may name a workplace and no legal entity yet: nothing says which.
+    if rows.iter().any(|(.., from_entity)| from_entity.is_none()) {
+        return Err(Refusal::conflict(
+            "removal_placement_unmapped",
+            "a placement here has no legal entity yet; map it before moving the people",
+        )
+        .into());
+    }
+    if rows
+        .iter()
+        .any(|(.., from_entity)| *from_entity != Some(entity))
+    {
         return Err(Refusal::conflict(
             "removal_needs_group_transfer",
             "the workplace belongs to another legal entity; move the people with a group transfer",

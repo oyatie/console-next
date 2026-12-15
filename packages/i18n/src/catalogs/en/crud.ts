@@ -51,6 +51,7 @@ export const enCrud = {
   "crud.refused.account_linked": "A sign-in account is linked to this person · unlink the account first",
   "crud.refused.employee_merged_into": "Another record was merged into this person · their record cannot be deleted",
   "crud.refused.removal_needs_group_transfer": "The workplace belongs to another legal entity · move the people with a group transfer",
+  "crud.refused.removal_placement_unmapped": "A placement here has no legal entity yet · map it before moving the people",
   "crud.refused.org_unit_never_used": "A department never used is deleted, not dissolved",
   "crud.refused.org_change_routed": "Org changes are set to go through approval · submit an org change",
   "crud.refused.site_is_a_workplace": "A workplace itself is deleted or closed from the workplace",

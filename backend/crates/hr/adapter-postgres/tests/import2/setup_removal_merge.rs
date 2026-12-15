@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A person another record was merged into stays, one by one and with a removed place. Synthetic.
+//! What a setup removal refuses by name: a person another record was merged into (one by one too),
+//! and a placement that names no legal entity. Synthetic data.
 
 use console_hr_adapter_postgres::registration_void::SetupDeleteRequest;
 use serde_json::json;
@@ -54,4 +55,35 @@ async fn a_person_merged_into_is_not_cancelled(pool: PgPool) {
         .await;
     assert_eq!(refused.unwrap_err().code, "employee_merged_into");
     assert_eq!(standing(&i, kept).await, ("ACTIVE".to_owned(), Some(w)));
+}
+
+/// A migrated placement with no legal entity is refused by name, not failed on.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_placement_with_no_legal_entity_is_refused_by_name(pool: PgPool) {
+    use console_hr_adapter_postgres::setup_removal::SetupRemovalRequest;
+    let i = importer(pool).await;
+    let (w, _) = staffed(&i).await;
+    let elsewhere = crate::setup_removal_holds::sibling(&i, w, "Synthetic Annex").await;
+    let person = i.person("Blair Hart").await.0;
+    sqlx::query(
+        "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+           valid_from, valid_to, cause, command_id) \
+         VALUES ($1, $2, NULL, $3, '2020-01-01', '2021-01-01', 'MIGRATION_UNMAPPED', gen_random_uuid())",
+    )
+    .bind(i.org())
+    .bind(person)
+    .bind(w)
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let moving = SetupRemovalRequest {
+        move_to_workplace_id: Some(elsewhere),
+        ..crate::setup_removal::removal(workplace(w), 3)
+    };
+    let refused =
+        i.f.hr
+            .setup_remove_place(i.f.principal.clone(), moving)
+            .await;
+    assert_eq!(refused.unwrap_err().code, "removal_placement_unmapped");
+    assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
 }
