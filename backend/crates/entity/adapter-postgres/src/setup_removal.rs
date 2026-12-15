@@ -91,13 +91,15 @@ pub async fn repoint_placements_in_tx(
     }
     let rows: Vec<(Uuid, Uuid, time::Date, Uuid)> = sqlx::query_as(
         "SELECT a.id, a.employee_id, a.valid_from, a.legal_entity_id FROM employment_assignments a \
-          WHERE a.superseded_at IS NULL \
+          WHERE a.org_id = $3 AND a.superseded_at IS NULL \
             AND (a.workplace_id = $1 OR $2 AND (a.legal_entity_id = $1 \
-                 OR a.workplace_id IN (SELECT w.id FROM workplaces w WHERE w.legal_entity_id = $1))) \
+                 OR a.workplace_id IN (SELECT w.id FROM workplaces w \
+                                        WHERE w.org_id = $3 AND w.legal_entity_id = $1))) \
           ORDER BY a.employee_id, a.valid_from FOR UPDATE OF a",
     )
     .bind(id)
     .bind(whole_entity)
+    .bind(org)
     .fetch_all(tx.as_mut())
     .await?;
     // An employment belongs to its legal entity, and the employment heads keep it: moving people
@@ -112,10 +114,13 @@ pub async fn repoint_placements_in_tx(
     let mut moved = Vec::with_capacity(rows.len());
     for (row, employee, from, _) in rows {
         crate::employment_moves::open_workplace_entity(tx.as_mut(), org, to, Some(from)).await?;
-        sqlx::query("UPDATE employment_assignments SET superseded_at = now() WHERE id = $1")
-            .bind(row)
-            .execute(tx.as_mut())
-            .await?;
+        sqlx::query(
+            "UPDATE employment_assignments SET superseded_at = now() WHERE org_id = $2 AND id = $1",
+        )
+        .bind(row)
+        .bind(org)
+        .execute(tx.as_mut())
+        .await?;
         // The replacement keeps the period and its employment, and takes a fresh command id,
         // since one command writes one row per employee.
         sqlx::query(
@@ -123,11 +128,12 @@ pub async fn repoint_placements_in_tx(
                valid_from, valid_to, cause, employment_id, actor_id, command_id) \
              SELECT org_id, employee_id, legal_entity_id, $2, valid_from, valid_to, 'CORRECTION', \
                employment_id, $3, gen_random_uuid() \
-               FROM employment_assignments WHERE id = $1",
+               FROM employment_assignments WHERE org_id = $4 AND id = $1",
         )
         .bind(row)
         .bind(to)
         .bind(*actor.user.as_uuid())
+        .bind(org)
         .execute(tx.as_mut())
         .await?;
         if moved.last() != Some(&employee) {
