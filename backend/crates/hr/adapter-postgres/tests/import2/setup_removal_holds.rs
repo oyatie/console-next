@@ -5,6 +5,7 @@
 
 use console_entity_adapter_postgres::PgEntityStore;
 use console_hr_adapter_postgres::lifecycle::requests::CreateEmployeeLifecycleEventRequest;
+use console_hr_adapter_postgres::registration_void::SetupDeleteRequest;
 use console_hr_adapter_postgres::setup_removal::{SetupRemovalPlace, SetupRemovalRequest};
 use serde_json::json;
 use sqlx::PgPool;
@@ -93,4 +94,42 @@ async fn a_person_transferred_away_is_not_cancelled_with_the_workplace(pool: PgP
         .await;
     assert_eq!(refused.unwrap_err().code, "removal_person_placed_elsewhere");
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(v)));
+}
+
+/// A person someone signs in as keeps their record: neither one delete nor a removal voids it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_person_with_a_sign_in_account_is_not_cancelled(pool: PgPool) {
+    let i = importer(pool).await;
+    let (w, team) = staffed(&i).await;
+    let person = avery(&i, team).await;
+    sqlx::query(
+        "INSERT INTO users (id, display_name, roles, org_id, employee_id) \
+         VALUES (gen_random_uuid(), 'Synthetic Colleague', '{}', $1, $2)",
+    )
+    .bind(i.org())
+    .bind(person)
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let hr = &i.f.hr;
+    let refused = hr
+        .setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3))
+        .await;
+    assert_eq!(refused.unwrap_err().code, "account_linked");
+    let at: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT updated_at FROM employees WHERE id = $1")
+            .bind(person)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+    let version = at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let one: SetupDeleteRequest =
+        serde_json::from_value(json!({ "expected_updated_at": version })).unwrap();
+    let refused = hr
+        .setup_delete_employee(i.f.principal.clone(), person, one)
+        .await;
+    assert_eq!(refused.unwrap_err().code, "account_linked");
+    assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
 }

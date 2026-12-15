@@ -84,6 +84,22 @@ pub(crate) async fn setup_delete_in_tx(
 ) -> Result<(time::OffsetDateTime, console_kernel_core::AuditEvent), HrError> {
     let org_uuid = *principal.org_id.as_uuid();
     let locked = lock(tx, org_uuid, employee_id).await?;
+    // Someone signs in as this person: voiding would destroy the record their account stands on.
+    // A link being written holds a key share on the row, so the lock above waits for it to commit.
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE org_id = $1 AND employee_id = $2)",
+    )
+    .bind(org_uuid)
+    .bind(employee_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if linked {
+        return Err(crate::rrn::govern::refused(
+            http::StatusCode::CONFLICT,
+            "account_linked",
+            "a sign-in account is linked to this person; unlink it before deleting the record",
+        ));
+    }
     if let Some(expected) = expected {
         check_version(&locked, expected)?;
     }

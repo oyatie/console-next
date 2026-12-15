@@ -46,6 +46,7 @@ export const enCrud = {
   "crud.refused.import_applying": "An import is being applied · try again once it has finished",
   "crud.refused.org_unit_scheduled_moves": "A transfer is scheduled into it · cancel that transfer first",
   "crud.refused.removal_person_placed_elsewhere": "Someone placed here earlier works elsewhere now · move the people instead of cancelling",
+  "crud.refused.account_linked": "A sign-in account is linked to this person · unlink the account first",
   "crud.refused.org_unit_never_used": "A department never used is deleted, not dissolved",
   "crud.refused.org_change_routed": "Org changes are set to go through approval · submit an org change",
   "crud.refused.site_is_a_workplace": "A workplace itself is deleted or closed from the workplace",
