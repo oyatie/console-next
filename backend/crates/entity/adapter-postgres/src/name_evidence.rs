@@ -104,6 +104,49 @@ pub async fn sole_entity_workplaces(tx: &mut Tx<'_>) -> Result<Option<Vec<Uuid>>
     Ok(Some(workplaces))
 }
 
+/// A legal entity as an import finds it: by a business registration number it holds (digits
+/// only), else by its current name. Closed ones are listed so their names are not taken again.
+#[derive(Debug, Clone)]
+pub struct EntityOnFile {
+    pub id: Uuid,
+    pub name: String,
+    pub registration_numbers: Vec<String>,
+    pub closed: bool,
+    /// Its open workplaces, the primary first.
+    pub workplaces: Vec<Uuid>,
+}
+
+/// Every legal entity not voided, certified or a draft, open or closed.
+///
+/// # Errors
+/// A database fault.
+pub async fn entities_on_file(tx: &mut Tx<'_>) -> Result<Vec<EntityOnFile>, PgEntityError> {
+    let point = ReadPoint::new(crate::today_kst(tx).await?, ReadOptions::default());
+    let entities = crate::read::entity_records_at(tx, None, None, true, point).await?;
+    Ok((entities.iter())
+        .filter_map(|e| {
+            let name = e.current.as_ref()?.name.clone();
+            let registration_numbers = (e.registrations.iter())
+                .filter(|r| !r.voided)
+                .filter_map(|r| r.brn.as_ref())
+                .map(|brn| brn.value.chars().filter(char::is_ascii_digit).collect())
+                .collect();
+            let mut workplaces: Vec<Uuid> = (e.workplaces.iter())
+                .filter(|w| w.closed_on.is_none())
+                .map(|w| w.id)
+                .collect();
+            workplaces.sort_by_key(|w| Some(*w) != e.primary_workplace_id);
+            Some(EntityOnFile {
+                id: e.id,
+                name,
+                registration_numbers,
+                closed: e.closed_on.is_some(),
+                workplaces,
+            })
+        })
+        .collect())
+}
+
 pub(crate) fn classification(
     kind: Option<BizKind>,
     brn: Option<&str>,
