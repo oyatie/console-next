@@ -66,8 +66,10 @@ pub async fn removal_units_in_tx(
 
 /// Retires the placements at the removed workplace or legal entity that a voided person still holds
 /// (written before voids withdrew placements): superseded, as the void itself does, and never
-/// copied elsewhere, so they hold neither a move nor a cancel. A record hidden as voided counts as
-/// voided. Returns how many.
+/// copied elsewhere, so they hold neither a move nor a cancel. A record the session cannot see
+/// counts as voided: on employees, RLS is org_isolation plus the restrictive hide_voided, so within
+/// the tenant a hidden row can only be a voided one. Re-check this if another policy is added.
+/// Returns how many.
 ///
 /// # Errors
 /// Database faults.
