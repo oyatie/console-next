@@ -91,6 +91,7 @@ mod workplace_branch;
 mod workplace_head;
 mod workplace_insurance_views;
 mod workplace_kind;
+mod workplace_named;
 mod workplace_revision;
 mod workplace_tx;
 mod workplace_views;
