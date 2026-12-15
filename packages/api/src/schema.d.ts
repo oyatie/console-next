@@ -6127,13 +6127,13 @@ export interface paths {
         };
         /**
          * How many the one-click assign would place now
-         * @description The count the assign button promises, by the same rule as the assign itself, so the click places exactly this many. With no legal entity named, only the people their department places; anyone the console will not place by itself (a department in a legal entity with several workplaces and none of its own) is not counted and stays on the go-live blocker.
+         * @description The count the assign button promises, by the same rule as the assign itself, so the click places exactly this many. With no legal entity named, only the people their department places; anyone the console will not place by itself (a department in a legal entity with several workplaces and none of its own) is not counted and stays on the go-live blocker. A read, asked without an Idempotency-Key. After go-live it counts nobody.
          */
         get: operations["assignEntityCount"];
         put?: never;
         /**
          * Place everyone with no legal entity
-         * @description Every current person with no assignment is placed at their department's legal entity and workplace, and someone whose department names no legal entity at the chosen one's primary workplace unless one is named, each from their own hire date (the go-live blocker's fix). A department in a legal entity with several workplaces and none of its own is never guessed for. People already placed are left as they are.
+         * @description Every current person with no assignment is placed at their department's legal entity and workplace, and someone whose department names no legal entity at the chosen one's primary workplace unless one is named, each from their own hire date (the go-live blocker's fix). A department in a legal entity with several workplaces and none of its own is never guessed for, nor is anyone left to a chosen legal entity with no open workplace. People already placed are left as they are.
          */
         post: operations["assignEntity"];
         delete?: never;
