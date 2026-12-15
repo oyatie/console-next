@@ -43,7 +43,8 @@ async fn a_cap_lifted_inside_a_running_transaction_lets_it_outlast_the_session_c
     tokio::time::sleep(Duration::from_millis(50)).await;
 }
 
-/// The apply transaction writes its people under the raised cap.
+/// The apply transaction writes its people under the raised caps, the transaction's and each
+/// statement's.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
     let i = importer(pool).await;
@@ -52,7 +53,9 @@ async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
     sqlx::raw_sql(
         "CREATE TABLE seen_cap(v text); GRANT INSERT ON seen_cap TO PUBLIC;
          CREATE FUNCTION note_cap() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
-           INSERT INTO public.seen_cap VALUES (current_setting('transaction_timeout')); RETURN NULL;
+           INSERT INTO public.seen_cap
+             VALUES (current_setting('transaction_timeout') || '/' || current_setting('statement_timeout'));
+           RETURN NULL;
          END $$;
          CREATE TRIGGER note_cap AFTER INSERT ON employees FOR EACH STATEMENT EXECUTE FUNCTION note_cap();",
     )
@@ -71,5 +74,5 @@ async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
         .fetch_all(&i.owner)
         .await
         .unwrap();
-    assert_eq!(seen, ["10min"]);
+    assert_eq!(seen, ["10min/10min"]);
 }
