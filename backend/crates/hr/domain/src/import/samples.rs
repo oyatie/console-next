@@ -49,15 +49,19 @@ const NUMBER_DIGITS: usize = 9;
 /// Digits of a registration number, its masked digits counted.
 const RRN_DIGITS: usize = 13;
 
+/// Characters that stand for a hidden digit.
+const MASKS: &str = "*\u{2022}\u{25cf}";
+
 /// The most digits in one run of the text: digits and mask characters, with only separators
 /// between them.
 fn longest_run(text: &str) -> usize {
     let (mut run, mut longest) = (0, 0);
     for c in text.chars() {
-        if c.is_ascii_digit() || "*\u{2022}\u{25cf}".contains(c) {
+        // An x masks a digit only after one: `Max` starts no run.
+        if c.is_ascii_digit() || MASKS.contains(c) || (run > 0 && "xX".contains(c)) {
             run += 1;
             longest = longest.max(run);
-        } else if !" -.()+/_~".contains(c) {
+        } else if !" -.()+/_~\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}\u{2212}".contains(c) {
             run = 0;
         }
     }
@@ -99,6 +103,7 @@ fn own_format(target: Option<&str>, text: &str) -> bool {
                     e164.starts_with("+8210") || text.starts_with(['0', '+'])
                 })
                 && !text.contains('@')
+                && !text.contains(|c| MASKS.contains(c))
         }
         Some("company_brn") => {
             let parts: Vec<&str> = text.split('-').collect();
@@ -113,11 +118,21 @@ fn own_format(target: Option<&str>, text: &str) -> bool {
                 .is_some_and(|field| field.value_type == ValueType::Date)
                 && {
                     let (date, time) = text.split_once([' ', 'T']).unwrap_or((text, ""));
-                    parse_import_date(date).is_some()
-                        && time.trim().chars().all(|c| c.is_ascii_digit() || c == ':')
+                    parse_import_date(date).is_some() && clock(time.trim())
                 }
         }
     }
+}
+
+/// Empty, or a time of day: `9:30`, `09:30` or `09:30:00`.
+fn clock(time: &str) -> bool {
+    let parts: Vec<&str> = time.split(':').collect();
+    time.is_empty()
+        || ((2..=3).contains(&parts.len())
+            && parts.iter().enumerate().all(|(at, part)| {
+                (if at == 0 { 1..=2 } else { 2..=2 }).contains(&part.len())
+                    && part.bytes().all(|b| b.is_ascii_digit())
+            }))
 }
 
 /// One cell as a sample, `None` when it is empty.
@@ -210,6 +225,9 @@ mod tests {
             "000000_0000000",
             "000000~0000000",
             "000000-0******",
+            "000000-0XXXXXX",
+            "000000\u{2013}0000000",
+            "02\u{2212}000\u{2212}0000",
             // A passport number: one or two letters, then seven to nine digits.
             "M00000000",
             "AB0000000",
@@ -284,6 +302,16 @@ mod tests {
             Some("••••-••-••")
         );
         // Not in the target's format: the shape check still applies.
+        for (target, text) in [
+            ("hire_date", "2024-03-04 01012345678"),
+            ("employee_number", "000000-0****"),
+        ] {
+            assert_eq!(
+                sample_text("Column", Some(target), text).as_deref(),
+                Some("••••"),
+                "{target} {text}"
+            );
+        }
         assert_eq!(
             sample_text("Column", Some("company_brn"), "000-000000-00000").as_deref(),
             Some("••••")
