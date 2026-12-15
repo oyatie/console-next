@@ -138,7 +138,7 @@ export function FixChange({ c, field, act, onClose, onDone, onCorrect }: { c: Ca
       {needEnd && <div id="chg-end"><DateInput label={t("empFix.change.contractEnd")} value={end} onChange={setEnd} /></div>}
       {written && (
         <div id="chg-note">
-          <Field label={t("lifecycle.reason")} required hint={t("lifecycle.reason.count", { count: note.length, max: NOTE_MAX })}>
+          <Field label={t("lifecycle.reason")} required>
             {(p) => <TextArea {...p} maxLength={NOTE_MAX} value={note} onChange={(ev) => setNote(ev.target.value)} />}
           </Field>
         </div>
