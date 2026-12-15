@@ -60,30 +60,65 @@ async fn in_setup_a_rename_as_entered_keeps_the_record_date_and_takes_the_new_na
     }
 }
 
-/// The go-live blocker's fix: everyone current with no legal entity is placed at one legal entity
-/// in a single call, at its primary workplace when none is named, each from their own hire date.
-/// Someone already placed is left as they are, and a second call places nobody.
+/// Someone employed today with no legal entity: `hire` (`None`: a month ahead, not yet employed)
+/// in org unit `unit`.
+async fn unplaced(owner: &PgPool, row: i32, hire: Option<&str>, unit: Option<Uuid>) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, \
+           source_key, employment_status, hire_on, org_unit_id) \
+         VALUES ($1, 'Unknown Co', $2, 'fixture.xlsx', 'Roster', $3, $2, 'ACTIVE', \
+           COALESCE($4::date, CURRENT_DATE + 30), $5) RETURNING id",
+    )
+    .bind(ORG_A)
+    .bind(format!("Waiting {row}"))
+    .bind(row)
+    .bind(hire)
+    .bind(unit)
+    .fetch_one(owner)
+    .await
+    .unwrap()
+}
+
+/// The go-live blocker's one-click fix places exactly the people it counts: everyone employed
+/// today with no legal entity, at their own department's workplace when it is in the chosen legal
+/// entity (else the primary one), from their own hire date, under the click's command id. Someone
+/// in another legal entity's department, or not yet hired, is left alone.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn one_call_places_everyone_with_no_legal_entity_from_their_own_hire_date(owner: PgPool) {
+async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_department_is(
+    owner: PgPool,
+) {
     let (store, actor) = tenant(&owner, ORG_A, "A").await;
     let (entity, [(head, _), (plant, unit)]) = two_workplaces(&store, &actor).await;
     let placed = person(&owner, &store, &actor, (entity, plant, unit), "placed").await;
-    let mut waiting = Vec::new();
-    for (row, hire) in [(1, "2026-01-02"), (2, "2026-02-01")] {
-        let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, \
-               source_key, employment_status, hire_on) \
-             VALUES ($1, 'Unknown Co', $2, 'fixture.xlsx', 'Roster', $3, $2, 'ACTIVE', $4::date) RETURNING id",
-        )
-        .bind(ORG_A)
-        .bind(format!("Waiting {row}"))
-        .bind(row)
-        .bind(hire)
-        .fetch_one(&owner)
+    let other = store
+        .create_entity(&cmd(&actor), corporation("Second Corp", "000211-0123459"))
         .await
+        .unwrap()
+        .record
+        .id;
+    let other_reg = store
+        .create_registration(&cmd(&actor), other, certificate("000-81-00014"))
+        .await
+        .unwrap()
+        .record
+        .id;
+    let other_unit = store
+        .create_workplace(
+            &cmd(&actor),
+            other,
+            workplace_from(other_reg, "Branch"),
+            port(),
+        )
+        .await
+        .unwrap()
+        .record
+        .org_unit_id
         .unwrap();
-        waiting.push((id, hire));
-    }
+    let at_head = unplaced(&owner, 1, Some("2026-01-02"), None).await;
+    let at_plant = unplaced(&owner, 2, Some("2026-02-01"), Some(unit)).await;
+    let elsewhere = unplaced(&owner, 3, Some("2026-01-05"), Some(other_unit)).await;
+    let pending = unplaced(&owner, 4, None, None).await;
+
     let missing = store
         .assign_entity(
             &cmd(&actor),
@@ -100,17 +135,18 @@ async fn one_call_places_everyone_with_no_legal_entity_from_their_own_hire_date(
         legal_entity_id: Some(entity),
         workplace_id: None,
     };
+    let click = cmd(&actor);
     assert_eq!(
-        store
-            .assign_entity(&cmd(&actor), assign.clone())
-            .await
-            .unwrap(),
+        store.assign_entity(&click, assign.clone()).await.unwrap(),
         2
     );
-    for (id, hire) in waiting {
-        let row: (Uuid, Uuid, String, String) = sqlx::query_as(
-            "SELECT legal_entity_id, workplace_id, valid_from::text, cause FROM employment_assignments \
-             WHERE employee_id = $1 AND superseded_at IS NULL",
+    for (id, workplace, hire) in [
+        (at_head, head, "2026-01-02"),
+        (at_plant, plant, "2026-02-01"),
+    ] {
+        let row: (Uuid, Uuid, String, String, Uuid) = sqlx::query_as(
+            "SELECT legal_entity_id, workplace_id, valid_from::text, cause, command_id \
+             FROM employment_assignments WHERE employee_id = $1 AND superseded_at IS NULL",
         )
         .bind(id)
         .fetch_one(&owner)
@@ -118,8 +154,24 @@ async fn one_call_places_everyone_with_no_legal_entity_from_their_own_hire_date(
         .unwrap();
         assert_eq!(
             row,
-            (entity, head, hire.to_owned(), "SETUP_BIND".to_owned())
+            (
+                entity,
+                workplace,
+                hire.to_owned(),
+                "SETUP_BIND".to_owned(),
+                click.command_id.unwrap()
+            )
         );
+    }
+    for id in [elsewhere, pending] {
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM employment_assignments WHERE employee_id = $1",
+        )
+        .bind(id)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+        assert_eq!(rows, 0);
     }
     let untouched: i64 =
         sqlx::query_scalar("SELECT count(*) FROM employment_assignments WHERE employee_id = $1")
@@ -128,5 +180,41 @@ async fn one_call_places_everyone_with_no_legal_entity_from_their_own_hire_date(
             .await
             .unwrap();
     assert_eq!(untouched, 1);
+    let mut audited: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT jsonb_array_elements_text(after_snap -> 'employees')::uuid FROM audit_events \
+         WHERE org_id = $1 AND action = 'employment_assignment.assign_entity'",
+    )
+    .bind(ORG_A)
+    .fetch_all(&owner)
+    .await
+    .unwrap();
+    audited.sort();
+    let mut expected = vec![at_head, at_plant];
+    expected.sort();
+    assert_eq!(audited, expected);
     assert_eq!(store.assign_entity(&cmd(&actor), assign).await.unwrap(), 0);
+}
+
+/// After go-live the one-click fix is closed: placing people is a governed hire then.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn after_go_live_the_one_call_assign_is_refused(owner: PgPool) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    let (entity, _) = two_workplaces(&store, &actor).await;
+    unplaced(&owner, 1, Some("2026-01-02"), None).await;
+    sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+        .bind(ORG_A)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let refused = store
+        .assign_entity(
+            &cmd(&actor),
+            AssignEntity {
+                legal_entity_id: Some(entity),
+                workplace_id: None,
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(code(refused).0, "setup_only");
 }
