@@ -61,6 +61,8 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.reason.leave_type_unmapped": "읽지 못한 휴직 유형",
   "importReview.reason.employee_number_missing": "사번 미부여",
   "importReview.reason.missing_hire_date": "입사일 없음 · 나중에 입력",
+  "importReview.reason.leave_start_missing": "휴직 시작일 없음 · 나중에 입력",
+  "importReview.reason.leave_type_missing": "휴직 유형 없음 · 기타로 기록",
   "importReview.reason.phone_unstored": "전화번호 변경 안 함",
   "importReview.reason.file_company_missing": "법인 이름 칸이 비어 있음",
   "importReview.reason.file_workplace_missing": "사업장 이름 칸이 비어 있음",

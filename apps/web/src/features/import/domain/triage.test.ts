@@ -40,6 +40,16 @@ test("separates hard blockers, warnings, and clean ready rows", () => {
   expect(firstActionableRowKey({ rows })).toBe("k-4");
 });
 
+test("a person who comes in unplaced or flagged for backfill is a warning, so no row with a question counts as ready", () => {
+  const person = { status: "ACTIVE", hire_date: "2024-01-01", migrated_former: false, employee_number: "1001" } as const;
+  const rows: ImportRow[] = [
+    mkRow({ row: 1, new_person: { ...person } }),
+    mkRow({ row: 2, new_person: { ...person, unplaced_reason: "no_place" } }),
+    mkRow({ row: 3, new_person: { ...person, data_health_flags: ["leave_start_missing"] } }),
+  ];
+  expect(triageCounts(rows)).toEqual({ all: 3, valid: 1, warn: 2, blocker: 0 });
+});
+
 test("maps invalid_date, two_digit_year, and identity/identifier refusals to explicit remediation hints", () => {
   expect(rowRemediationHintKey(mkRow({ outcome: "refused", refusal_code: "invalid_date" }))).toBe("importReview.hint.invalid_date");
   expect(rowRemediationHintKey(mkRow({ outcome: "refused", refusal_code: "two_digit_year" }))).toBe("importReview.hint.two_digit_year");
