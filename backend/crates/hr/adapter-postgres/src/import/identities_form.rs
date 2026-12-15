@@ -40,8 +40,8 @@ pub(crate) async fn record_form(
     insert(tx, who, sealed).await
 }
 
-/// Replaces the person's number: the one on record moves to history as its mask and blind
-/// indexes, with who replaced it and why, and the new one is sealed in its place. A number
+/// Replaces the person's number: the one on record moves to history as its mask only, with
+/// who replaced it and why, and the new one is sealed in its place. A number
 /// another person holds now is refused; a number only history names is not counted.
 pub(crate) async fn correct_form(
     tx: &mut sqlx::Transaction<'_, Postgres>,
@@ -63,13 +63,12 @@ pub(crate) async fn correct_form(
             "this is the number on record",
         ));
     }
-    sqlx::query(
+    // History keeps the mask only: no blind index, which with its key gives the number back.
+    let replaced = sqlx::query(
         "WITH old AS (DELETE FROM employee_rrn WHERE org_id = $1 AND employee_id = $2 RETURNING *) \
-         INSERT INTO employee_rrn_history (org_id, employee_id, rrn_hmac, hmac_key_version, \
-                rrn_hmac_v2, blind_index_version, masked, source, recorded_by, recorded_at, \
-                replaced_by, reason_code, note) \
-         SELECT org_id, employee_id, rrn_hmac, hmac_key_version, rrn_hmac_v2, blind_index_version, \
-                masked, source, recorded_by, recorded_at, $3, $4, $5 FROM old",
+         INSERT INTO employee_rrn_history (org_id, employee_id, masked, source, recorded_by, \
+                recorded_at, replaced_by, reason_code, note) \
+         SELECT org_id, employee_id, masked, source, recorded_by, recorded_at, $3, $4, $5 FROM old",
     )
     .bind(org)
     .bind(employee)
@@ -78,6 +77,13 @@ pub(crate) async fn correct_form(
     .bind(note)
     .execute(tx.as_mut())
     .await?;
+    if replaced.rows_affected() == 0 {
+        return Err(govern::refused(
+            http::StatusCode::CONFLICT,
+            "rrn_not_recorded",
+            "no number is recorded to correct; record it instead",
+        ));
+    }
     insert(tx, who, sealed).await
 }
 

@@ -150,10 +150,8 @@ impl HrService {
                 }
                 require_employee(tx, *org.as_uuid(), employee).await?;
                 let correction = if request.correct {
-                    let setup = crate::corrections::in_setup(tx, *org.as_uuid()).await?;
-                    let raw = request.reason_code.as_deref().unwrap_or_default();
-                    let reason = crate::corrections::reason_in_phase(raw, setup)?;
-                    Some((reason, crate::requests::note(request.note.as_deref())?))
+                    let why = (request.reason_code.as_deref(), request.note.as_deref());
+                    Some(super::correction_terms(tx, &authorized, employee, why).await?)
                 } else {
                     None
                 };
@@ -245,6 +243,7 @@ impl HrService {
                         "personal-field recording denied",
                     ));
                 }
+                super::writable_subject(tx, *org.as_uuid(), employee, correction.is_some()).await?;
                 let who = (*org.as_uuid(), actor, employee);
                 let recorded_at = match &correction {
                     Some((reason, note)) => {
@@ -280,7 +279,7 @@ impl HrService {
                     employee_id: employee,
                     recorded: true,
                     can_record: false,
-                    can_correct: true,
+                    can_correct: crate::corrections::in_setup(tx, *org.as_uuid()).await?,
                     masked: Some(mask::rrn()),
                     source: Some("FORM".into()),
                     recorded_at: Some(recorded_at),

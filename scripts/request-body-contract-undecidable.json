@@ -2199,7 +2199,7 @@
       "body_type": "RrnRecordRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/rrn/record.rs",
       "body_struct": "RrnRecordRequest",
-      "schema_sha256": "737c95ccc31edc8a48e68ebd479def3c7be5ed281b53eeb4ec5209513cf4146d",
+      "schema_sha256": "e4e2e1fa9147d4612e5548166ee54e6f2f9a8cdda0070bc8c0b71fc9940ac13d",
       "status": "resolved"
     },
     {

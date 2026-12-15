@@ -3,10 +3,10 @@
 SET LOCAL lock_timeout = '2s';
 
 -- A corrected resident registration number leaves a trace: who replaced it, when and why, and the
--- replaced number as its display mask and blind indexes only. A replaced number is often a typo or
--- another person's real number, so nothing that opens it is kept; the HMAC still proves which
--- value was there when a candidate is checked against it. A voided person's trace goes with their
--- personal data, as their current number does.
+-- replaced number as its display mask only. A replaced number is often a typo or another person's
+-- real number, so nothing that could recover it is kept: no sealed value and no blind index, which
+-- with its key would give the rest of the digits back in at most a million tries. A voided
+-- person's trace goes with their personal data, as their current number does.
 -- The existing trigger that removes a voided person's sealed number (0296) now removes their
 -- replaced numbers too; a binary from before this release never writes this table, so the old
 -- binary runs unchanged against it.
@@ -16,10 +16,6 @@ CREATE TABLE employee_rrn_history (
     org_id              UUID        NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
     id                  UUID        NOT NULL DEFAULT gen_random_uuid(),
     employee_id         UUID        NOT NULL,
-    rrn_hmac            BYTEA       NOT NULL CHECK (octet_length(rrn_hmac) = 32),
-    hmac_key_version    SMALLINT    NOT NULL CHECK (hmac_key_version > 0),
-    rrn_hmac_v2         BYTEA       NULL CHECK (rrn_hmac_v2 IS NULL OR octet_length(rrn_hmac_v2) = 32),
-    blind_index_version SMALLINT    NULL CHECK (blind_index_version IS NULL OR blind_index_version >= 2),
     masked              TEXT        NOT NULL CHECK (masked ~ '^[0-9]{6}-[1-8]\*{6}$'),
     source              TEXT        NOT NULL CHECK (source IN ('IMPORT', 'FORM')),
     recorded_by         UUID        NOT NULL,
@@ -50,14 +46,10 @@ BEGIN
     RETURN NEW;
 END $$;
 
-COMMENT ON TABLE employee_rrn_history IS 'Each corrected resident registration number: its mask and blind indexes, who replaced it, when and why. Never the sealed value.';
+COMMENT ON TABLE employee_rrn_history IS 'Each corrected resident registration number: its mask, who replaced it, when and why. Never the sealed value.';
 COMMENT ON COLUMN employee_rrn_history.org_id IS 'pd:none — tenant scope';
 COMMENT ON COLUMN employee_rrn_history.id IS 'pd:none — row id';
 COMMENT ON COLUMN employee_rrn_history.employee_id IS 'pd:personal — the employee; row is a natural person';
-COMMENT ON COLUMN employee_rrn_history.rrn_hmac IS 'pd:unique-id/rrn — HMAC-SHA256 of the replaced number (key outside the database)';
-COMMENT ON COLUMN employee_rrn_history.hmac_key_version IS 'pd:none — which HMAC key made rrn_hmac';
-COMMENT ON COLUMN employee_rrn_history.rrn_hmac_v2 IS 'pd:unique-id/rrn — tenant-bound blind index v2 of the replaced number';
-COMMENT ON COLUMN employee_rrn_history.blind_index_version IS 'pd:none — blind index derivation version (>= 2)';
 COMMENT ON COLUMN employee_rrn_history.masked IS 'pd:unique-id/rrn — the replaced number with only its first seven digits (birth date and sex digit)';
 COMMENT ON COLUMN employee_rrn_history.source IS 'pd:none — how the replaced number was recorded: IMPORT or FORM';
 COMMENT ON COLUMN employee_rrn_history.recorded_by IS 'pd:personal — user who recorded the replaced number';

@@ -10,7 +10,7 @@ properties:
     description: Cedar permits org-wide recording; false when a number already exists.
   can_correct:
     type: boolean
-    description: Cedar permits org-wide recording and a number exists, so it can be corrected (correct=true).
+    description: Cedar permits org-wide recording, a number exists and the tenant is in setup, so it can be corrected (correct=true).
   masked:
     type: [string, 'null']
     description: Policy-controlled display mask; fully masked by default.
