@@ -7,6 +7,7 @@ import { brnChecksumOff, brnWarnings, kindsOfBrn, type BrnClass, type BrnFacts }
 import { BIZ_KIND, CORRECTION, INSURANCE_STATUS, ISSUE_REASON, RECORD_STATUS, TAX_TYPE, type Enum, labeled, VERIFICATION, codeText, DIRECTOR_ROLE, INSURER, label, REPRESENTATION } from "../../lib/labels";
 import { fmtDate } from "@console/i18n/format";
 import { phoneDisplay } from "../../lib/pure/formats";
+import { reasonLabel } from "../../lib/reason-codes";
 import type { CreateProblem } from "./domain/create";
 import type { Problem, Section } from "./domain/draft";
 import { OWNER } from "./domain/draft";
@@ -14,7 +15,7 @@ import { fieldIssues, type CheckAnswer } from "./api";
 import { repsAfter, repsMode, type Reps } from "./domain/record-values";
 import { kindLabel } from "../../reference/entity/present";
 
-type HistoryField = { kind: "bool" | "date" | "phone" | "text" | "reference" | "directors" | "enum"; enum?: Enum; prefix?: string };
+type HistoryField = { kind: "bool" | "date" | "phone" | "text" | "reason" | "reference" | "directors" | "enum"; enum?: Enum; prefix?: string };
 /** Checked against the served revised-state schemas by history-schema.test.ts. */
 export const HISTORY_FIELDS: Readonly<Record<string, HistoryField>> = {
   "english_name": { kind: "text" },
@@ -96,7 +97,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, HistoryField>> = {
   "same_address_as_registration": { kind: "bool" },
   "reg_mode": { kind: "enum", prefix: "entityHistoryField.regMode" },
   "effective_from": { kind: "text" },
-  "reason_code": { kind: "text" },
+  "reason_code": { kind: "reason" },
   "not_registered_reason_code": { kind: "reference" },
   "not_registered_reason_label": { kind: "text" },
   "not_registered_reason_list_key": { kind: "reference" },
@@ -138,6 +139,8 @@ export function historyValue(field: string, v: string) {
     case "bool": return booleanText(v);
     case "date": return Number.isNaN(Date.parse(v)) ? v : fmtDate(v);
     case "phone": return phoneDisplay(v);
+    // A setup delete records SETUP_DELETE (and a setup entry SETUP_ENTRY): words, never the code.
+    case "reason": return reasonLabel("business_registration_end", v);
     case "reference": return t("entityHistoryField.reference.changed");
     case "enum": return definition.enum ? label(definition.enum, v) : codeText(`${definition.prefix}.${v}`, v);
     // shortcut: flattened names are ambiguous; use structured directors when history provides them.
