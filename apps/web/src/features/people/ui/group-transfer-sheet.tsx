@@ -7,7 +7,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { keepsKey } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
-import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
+import { entitiesRef, orgStructureRef } from "../../../reference/entity/api";
 import { entityNameText } from "../../../reference/entity/present";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { BlockedPanel } from "../../../ui/blocker/blocked-panel";
@@ -81,13 +81,11 @@ export function GroupTransferSheet({ d, events, head, units, act, offer, seed, c
   const b = locked ? {} : { min: offer.min, max: offer.max };
   const sameDay = when === "future" ? events.find((x) => x.state === "SCHEDULED" && x.event_type === "GROUP_TRANSFER" && x.effective_date === v0.date && x.id !== seed?.from.id) : undefined;
   const replaces = locked ? seed!.from.id : (sameDay?.id ?? (conflict?.date === v0.date ? conflict.id : undefined));
-  // In setup nothing asks a reason: the server records its own.
-  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const missing = {
     ...groupMissing(v0, when === "none" ? "" : v0.date),
     date: when === "none" || !inBounds(v0.date, b.min, b.max),
-    comment: !setup && !v0.comment.trim(),
-    voidCode: Boolean(replaces) && !setup && !v0.voidCode,
+    comment: !v0.comment.trim(),
+    voidCode: Boolean(replaces) && !v0.voidCode,
   };
   const count = Object.values(missing).filter(Boolean).length;
   const run = useLifecycleCommand({ employeeId: e.id, kind: "GROUP_TRANSFER", pin, replaces }, v0, (out) => {
@@ -223,7 +221,7 @@ export function GroupTransferSheet({ d, events, head, units, act, offer, seed, c
           date={when === "none" ? "" : v0.date}
         />
       </div>
-      <LifecycleWhy kind="GROUP_TRANSFER" v={v0} set={set} demotion={false} replaces={Boolean(replaces)} correcting={false} voidNote={false} show={(k) => tried && Boolean(missing[k as keyof typeof missing])} setup={setup} />
+      <LifecycleWhy kind="GROUP_TRANSFER" v={v0} set={set} demotion={false} replaces={Boolean(replaces)} correcting={false} voidNote={false} show={(k) => tried && Boolean(missing[k as keyof typeof missing])} />
     </Composer>
   );
 }
