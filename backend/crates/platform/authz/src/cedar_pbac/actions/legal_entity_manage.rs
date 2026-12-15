@@ -3,28 +3,56 @@
 //! apart from the org-change grants, so department restructuring and data at the level
 //! of the business registration certificate
 //! can be granted independently. Holders: SUPER_ADMIN and EXECUTIVE (the
-//! holders of `org_change_apply`, which these writes used before), within
-//! their scope grants (decisions #15: the same rule for any legal entity, the holder's
-//! employer or not). Backstop: the tenant-phase admission and the entity
+//! holders of `org_change_apply`, which these writes used before) and anyone whose
+//! grant carries it (the org edit line; permissions are configurable, not fixed to a
+//! role), within their scope grants (decisions #15: the same rule for any legal entity,
+//! the holder's employer or not). Backstop: the tenant-phase admission and the entity
 //! tables' triggers. Enforced and fail-closed from the start.
 
-use super::super::action_schema::ActionSchema;
-use super::super::facts::scope::SCOPE_BLOCK;
-use crate::Feature;
+use uuid::Uuid;
+
+use super::super::action_schema::{ActionSchema, FactType, RequiredFact};
+use super::super::facts::Facts;
+use super::super::facts::scope::{RESOURCE_ENTITIES, SCOPE_ENTITIES, SCOPE_TENANT, scope_facts};
+use crate::{Feature, PermissionLevel, Principal};
+
+const HAS_FEATURE_GRANT: RequiredFact = RequiredFact {
+    name: "has_feature_grant",
+    ty: FactType::Bool,
+};
 
 pub const SCHEMA: ActionSchema = ActionSchema {
     denial_codes: &[],
     feature: Feature::LegalEntityManage,
-    version: "2026-10-pa-ent-legal-entity-manage-v1",
-    facts: &SCOPE_BLOCK,
+    version: "2026-12-legal-entity-manage-grant-v2",
+    facts: &[
+        SCOPE_TENANT,
+        SCOPE_ENTITIES,
+        RESOURCE_ENTITIES,
+        HAS_FEATURE_GRANT,
+    ],
     policies: r#"permit(principal, action == Action::"legal_entity_manage", resource)
 when {
   principal.org == resource.org &&
-  (principal.roles.contains("SUPER_ADMIN") || principal.roles.contains("EXECUTIVE")) &&
+  (principal.roles.contains("SUPER_ADMIN") || principal.roles.contains("EXECUTIVE") ||
+   context.has_feature_grant) &&
   (context.scope_tenant || context.scope_entities.containsAny(context.resource_entities))
 };
 "#,
 };
+
+/// The facts of one decision: the holder's reach (`granted`, `None` = the whole tenant), the
+/// record's own ids, and whether a grant covering the holder's scope carries the permission.
+#[must_use]
+pub fn decision_facts(principal: &Principal, granted: Option<&[Uuid]>, resource: &[Uuid]) -> Facts {
+    let held = crate::decide::has_covering_feature_grant(
+        principal,
+        Feature::LegalEntityManage,
+        PermissionLevel::Allow,
+        None,
+    );
+    scope_facts(Facts::new(), granted, resource).bool(HAS_FEATURE_GRANT.name, held)
+}
 
 #[cfg(test)]
 mod tests {

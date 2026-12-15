@@ -2,8 +2,9 @@
 use console_kernel_core::{BranchId, BranchScope};
 use console_platform_authz::access::load_access_subject;
 use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
-use console_platform_authz::cedar_pbac::facts::scope::{granted_scope, scope_facts};
-use console_platform_authz::cedar_pbac::facts::{Facts, evaluate_with_facts};
+use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
+use console_platform_authz::cedar_pbac::facts::evaluate_with_facts;
+use console_platform_authz::cedar_pbac::facts::scope::granted_scope;
 use console_platform_authz::{
     Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal,
     authorize, authorize_org_wide,
@@ -151,7 +152,7 @@ pub(super) async fn mask_entities(pool: &PgPool, p: &Principal, result: &mut Val
                 _ => continue,
             };
             if let Some(resource) = sqlx::query_scalar::<_,Vec<Uuid>>(sqlx::AssertSqlSafe(sql)).bind(p.org_id.as_uuid()).bind(*id).fetch_optional(tx.as_mut()).await? {
-                let facts = scope_facts(Facts::new(), granted.as_deref(), &resource);
+                let facts = legal_entity_manage::decision_facts(&p, granted.as_deref(), &resource);
                 *personal = matches!(evaluate_with_facts(&request, &bundle, &facts), CedarEvaluation::Allow {..});
             }
         }
