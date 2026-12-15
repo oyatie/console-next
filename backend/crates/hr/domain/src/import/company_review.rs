@@ -91,6 +91,8 @@ pub fn append_company_review(
         .iter()
         .map(|p| (p.source_key.as_str(), p.outcome))
         .collect();
+    // One question per legal entity text, covering every row that names it.
+    let mut asked = std::collections::BTreeMap::<String, usize>::new();
     for row in rows {
         let Some(outcome) = relevant.get(row.source_key.as_str()) else {
             continue;
@@ -98,6 +100,12 @@ pub fn append_company_review(
         if !needs_confirmation(row, outcome, decisions) {
             continue;
         }
+        let key = company_key(row);
+        if let Some(at) = asked.get(&key) {
+            queue.items[*at].rows += 1;
+            continue;
+        }
+        asked.insert(key, queue.items.len());
         queue.items.push(ReviewItem {
             source_column: None,
             id: format!("{}#company_unconfirmed", row.source_key),
