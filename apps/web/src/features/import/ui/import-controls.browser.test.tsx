@@ -73,15 +73,13 @@ test("an assignment that removes the Assign button leaves the focus on the crews
   await expect.poll(() => focused(page)).toBe("import-crews");
 });
 
-test("a day after today for two-digit years is refused on the field, the approval stays ticked and Save stays off", async () => {
+test("the two-digit-year day needs no touch; a day after today is refused on the field and Save stays off", async () => {
   const page = await open("sheet");
-  const approval = page.getByRole("checkbox", { name: t("importSheet.map.twoDigitYears") });
-  await approval.check();
   const day = page.getByRole("textbox", { name: t("importSheet.map.twoDigitYearBase") });
+  await browserExpect(day).not.toHaveValue("");
   await day.fill("2099-01-01");
   await day.press("Tab");
   await browserExpect(page.getByText(t("uiDate.outOfRange"))).toBeVisible();
-  await browserExpect(approval).toBeChecked();
   await browserExpect(page.getByText(t("importSheet.map.problem.yearBase"))).toBeVisible();
   await browserExpect(page.getByRole("button", { name: t("importSheet.map.save", { name: "Roster" }) })).toHaveAttribute("aria-disabled", "true");
 });
