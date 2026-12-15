@@ -16,9 +16,9 @@ pub use console_platform_db::settings_read::{ResolvedSettings, load_rows_in_tx, 
 /// Whether a change of class `key` (an `approval.policy.<class>` key) goes
 /// through its approval route now. Nothing routes while the tenant is in SETUP
 /// (owner: policy is not a blocker before go-live); after it, as
-/// [`approval_route_configured_in_tx`]. The phase is read without a row lock, so
-/// a read-only transaction may ask too; a write racing go-live lands as the
-/// setup write it was.
+/// [`approval_route_configured_in_tx`]. The phase is read under a share lock, so
+/// a go-live racing the caller's write waits for it to commit; call it inside
+/// that write's transaction, never a read-only one.
 ///
 /// # Errors
 /// As [`load_rows_in_tx`].
@@ -27,14 +27,13 @@ pub async fn approval_routes_in_tx(
     org: OrgId,
     key: SettingKey,
 ) -> Result<bool, KernelError> {
-    let setup: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = $1 AND phase = 'SETUP')",
-    )
-    .bind(org.as_uuid())
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(db_error)?;
-    if setup {
+    let phase: Option<String> =
+        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
+            .bind(org.as_uuid())
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(db_error)?;
+    if phase.as_deref() == Some("SETUP") {
         return Ok(false);
     }
     approval_route_configured_in_tx(conn, org, key).await

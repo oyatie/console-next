@@ -23,7 +23,7 @@ const SITE: &str = "Head office";
 const TEAM: &str = "Sales 1";
 
 /// Four people: three in the sales team (two of the first legal entity), one with no team.
-fn roster(first_number: usize) -> Vec<Vec<String>> {
+pub(crate) fn roster(first_number: usize) -> Vec<Vec<String>> {
     let header = [
         "name",
         "rrn",
@@ -54,7 +54,7 @@ fn roster(first_number: usize) -> Vec<Vec<String>> {
     rows
 }
 
-async fn dry(
+pub(crate) async fn dry(
     i: &Importer,
     file: &str,
     rows: &[Vec<String>],
@@ -75,7 +75,7 @@ async fn dry(
     (run, i.dry_run(run, Decisions::default()).await)
 }
 
-fn placed(plan: &EmployeeImportDryRunSummary) -> Vec<(Option<Uuid>, Option<Uuid>)> {
+pub(crate) fn placed(plan: &EmployeeImportDryRunSummary) -> Vec<(Option<Uuid>, Option<Uuid>)> {
     (plan.rows.iter())
         .map(|r| {
             let p = r.new_person.as_ref().unwrap();
@@ -84,16 +84,17 @@ fn placed(plan: &EmployeeImportDryRunSummary) -> Vec<(Option<Uuid>, Option<Uuid>
         .collect()
 }
 
-async fn count(i: &Importer, sql: &str) -> i64 {
+pub(crate) async fn count(i: &Importer, sql: &str) -> i64 {
     i.count(sql).await
 }
 
-const ENTITIES: &str =
+pub(crate) const ENTITIES: &str =
     "SELECT count(*) FROM legal_entities WHERE org_id = $1 AND voided_at IS NULL";
-const DRAFTS: &str = "SELECT count(*) FROM legal_entities WHERE org_id = $1 AND voided_at IS NULL AND needs_confirmation";
-const WORKPLACES: &str = "SELECT count(*) FROM workplaces WHERE org_id = $1 AND voided_at IS NULL";
-const TEAMS: &str = "SELECT count(*) FROM org_units u WHERE u.org_id = $1 AND (SELECT attributes->>'kind' = 'department' AND attributes->>'status' = 'active' FROM org_unit_revisions r WHERE r.org_unit_id = u.id ORDER BY version DESC LIMIT 1)";
-const PLACED: &str = "SELECT count(*) FROM employees e WHERE e.org_id = $1 AND EXISTS (SELECT 1 FROM employment_assignments a WHERE a.employee_id = e.id AND a.superseded_at IS NULL)";
+pub(crate) const DRAFTS: &str = "SELECT count(*) FROM legal_entities WHERE org_id = $1 AND voided_at IS NULL AND needs_confirmation";
+pub(crate) const WORKPLACES: &str =
+    "SELECT count(*) FROM workplaces WHERE org_id = $1 AND voided_at IS NULL";
+pub(crate) const TEAMS: &str = "SELECT count(*) FROM org_units u WHERE u.org_id = $1 AND (SELECT attributes->>'kind' = 'department' AND attributes->>'status' = 'active' FROM org_unit_revisions r WHERE r.org_unit_id = u.id ORDER BY version DESC LIMIT 1)";
+pub(crate) const PLACED: &str = "SELECT count(*) FROM employees e WHERE e.org_id = $1 AND EXISTS (SELECT 1 FROM employment_assignments a WHERE a.employee_id = e.id AND a.superseded_at IS NULL)";
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_empty_console_takes_its_organisation_from_the_roster(pool: PgPool) {
@@ -230,19 +231,6 @@ async fn the_rollback_keeps_what_a_later_run_placed_people_in(pool: PgPool) {
     assert_eq!(kept, (2, 2, 2));
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn after_go_live_nothing_is_created_unasked(pool: PgPool) {
-    let i = importer(pool).await;
-    sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
-        .bind(i.org())
-        .execute(&i.owner)
-        .await
-        .unwrap();
-    let (_, plan) = dry(&i, "two-entities.xlsx", &roster(1)).await;
-    assert_eq!(plan.setup_creates, None);
-    assert!(placed(&plan).iter().all(|(w, _)| w.is_none()));
-}
-
 /// The first legal entity's two people of [`roster`].
 fn first_only() -> Vec<Vec<String>> {
     roster(1)[..3].to_vec()
@@ -295,54 +283,4 @@ async fn a_certified_legal_entity_named_exactly_binds_without_a_click(pool: PgPo
         crate::file_place::entity(&i, (FIRST, "000211-0006241", "000-81-00009"), SITE).await;
     let team = crate::file_place::department(&i, &store, TEAM, site).await;
     binds_silently(&i, site, team).await;
-}
-
-/// The second person's legal entity, written in full-width letters.
-fn two_spellings() -> Vec<Vec<String>> {
-    let mut rows = roster(1)[..3].to_vec();
-    rows[2][4] = "\u{ff33}ynthetic One Co.".into();
-    rows
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn spellings_of_one_registered_name_create_one_legal_entity(pool: PgPool) {
-    let i = importer(pool).await;
-    let (_, plan) = dry(&i, "two-spellings.xlsx", &two_spellings()).await;
-    let creates = plan
-        .setup_creates
-        .expect("the dry run counts what it creates");
-    assert_eq!((creates.legal_entities, creates.workplaces), (1, 1));
-    let at = placed(&plan);
-    assert_eq!(at[0], at[1]);
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn creating_the_organisation_takes_the_grants_to_write_it(pool: PgPool) {
-    use console_hr_adapter_postgres::import::types::EmployeeImportApplyRequest;
-    let i = importer(pool).await;
-    let (run, plan) = dry(&i, "two-entities.xlsx", &roster(1)).await;
-    let mut member = i.f.principal.clone();
-    member.roles = [console_platform_authz::Role::Member].into();
-    let body = EmployeeImportApplyRequest {
-        dry_run_digest: plan.dry_run_digest.clone(),
-        skip_unresolved: false,
-    };
-    let apply = (i.f.hr).apply_import(member, i.store.clone(), run, body);
-    let refused = crate::harness::with_driver_slot(apply).await.unwrap_err();
-    assert_eq!(refused.status.as_u16(), 403, "{refused:?}");
-    assert_eq!((count(&i, ENTITIES).await, count(&i, PLACED).await), (0, 0));
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_dry_run_made_during_setup_creates_nothing_once_the_tenant_is_live(pool: PgPool) {
-    let i = importer(pool).await;
-    let (run, plan) = dry(&i, "two-entities.xlsx", &roster(1)).await;
-    assert!(plan.setup_creates.is_some());
-    sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
-        .bind(i.org())
-        .execute(&i.owner)
-        .await
-        .unwrap();
-    assert!(i.apply(run, &plan.dry_run_digest).await.is_err());
-    assert_eq!((count(&i, ENTITIES).await, count(&i, PLACED).await), (0, 0));
 }

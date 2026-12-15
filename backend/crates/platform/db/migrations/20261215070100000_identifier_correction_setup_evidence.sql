@@ -12,8 +12,6 @@ SET LOCAL lock_timeout = '2s';
 ALTER TABLE entity_identifier_corrections
     ALTER COLUMN document_id DROP NOT NULL,
     ADD CONSTRAINT entity_identifier_corrections_evidence
-        CHECK (document_id IS NOT NULL OR change_mode = 'SETUP') NOT VALID;
-ALTER TABLE entity_identifier_corrections
-    VALIDATE CONSTRAINT entity_identifier_corrections_evidence;
+        CHECK (document_id IS NOT NULL OR change_mode = 'SETUP');
 COMMENT ON COLUMN entity_identifier_corrections.document_id IS
     'pd:none — the evidence kept (the registry extract or the registration certificate); NULL only for a SETUP correction made without one';
