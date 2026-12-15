@@ -360,8 +360,14 @@
       "Registration numbers: 13 digits, with or without the hyphen (YYMMDD-NNNNNNN). Alien registration numbers go in the same column.",
       "Dates: YYYY-MM-DD, for example 2026-03-02. A row without a hire date is still imported, but the person is held on Data health until it is filled in.",
       "Mobile phone: 010-1234-5678 or 01012345678.",
-      "Columns with a list (identity type, status, employment type, department, legal entity, workplace, leave type): pick a value from the list.",
-      "Departments, legal entities and workplaces in the lists are the ones set up in the console when this form was downloaded. A workplace is read within the row's legal entity, so two entities may each have a workplace of the same name.",
+      {
+        "listed": "Columns with a list (identity type, status, employment type, department, legal entity, workplace, leave type): pick a value from the list.",
+        "unlisted": "Identity type, status, employment type and leave type: pick a value from the list."
+      },
+      {
+        "listed": "Departments, legal entities and workplaces in the lists are the ones set up in the console when this form was downloaded. A workplace is read within the row's legal entity, so two entities may each have a workplace of the same name.",
+        "unlisted": "Department, legal entity and workplace: pick from the list where the column has one; where it has none, type the name exactly as it is registered in the console. A workplace is read within the row's legal entity, so two entities may each have a workplace of the same name."
+      },
       "Upload the filled-in file on the import screen. Nothing is saved until you review the dry run and apply it."
     ],
     "ko": [
@@ -371,8 +377,14 @@
       "등록번호: 13자리, 하이픈은 있어도 없어도 됩니다(YYMMDD-NNNNNNN). 외국인등록번호도 같은 열에 적습니다.",
       "날짜: YYYY-MM-DD 형식(예: 2026-03-02). 입사일이 없는 행도 가져오지만, 입력할 때까지 데이터 점검에 보류됩니다.",
       "휴대전화: 010-1234-5678 또는 01012345678.",
-      "목록이 있는 열(신분증 유형, 재직 상태, 고용 형태, 부서, 법인, 사업장, 휴직 유형)은 목록에서 고르십시오.",
-      "목록의 부서, 법인, 사업장은 이 양식을 내려받을 때 콘솔에 등록된 것입니다. 사업장은 그 행의 법인 안에서 찾으므로, 법인마다 같은 이름의 사업장이 있어도 됩니다.",
+      {
+        "listed": "목록이 있는 열(신분증 유형, 재직 상태, 고용 형태, 부서, 법인, 사업장, 휴직 유형)은 목록에서 고르십시오.",
+        "unlisted": "신분증 유형, 재직 상태, 고용 형태, 휴직 유형은 목록에서 고르십시오."
+      },
+      {
+        "listed": "목록의 부서, 법인, 사업장은 이 양식을 내려받을 때 콘솔에 등록된 것입니다. 사업장은 그 행의 법인 안에서 찾으므로, 법인마다 같은 이름의 사업장이 있어도 됩니다.",
+        "unlisted": "부서, 법인, 사업장은 목록이 있으면 목록에서 고르고, 없으면 콘솔에 등록된 이름 그대로 적으십시오. 사업장은 그 행의 법인 안에서 찾으므로, 법인마다 같은 이름의 사업장이 있어도 됩니다."
+      },
       "작성한 파일을 가져오기 화면에 올리십시오. 모의 실행을 확인하고 반영하기 전에는 아무것도 저장되지 않습니다."
     ]
   }

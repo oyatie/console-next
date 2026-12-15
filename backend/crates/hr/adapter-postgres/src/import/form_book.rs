@@ -257,9 +257,13 @@ pub fn write_form(form: &EmployeeImportForm) -> Result<Vec<u8>, HrError> {
     } else {
         &spec.instructions.en
     };
+    // With a name list empty, the guide asks for each name as the console registers it.
+    let listed = [&form.units, &form.companies, &form.workplaces]
+        .iter()
+        .all(|names| !names.is_empty());
     for (y, line) in lines.iter().enumerate() {
         let y = u32::try_from(y).map_err(|_| HrError::internal("too many instructions"))? + 1;
-        typed(guide, 0, y, line);
+        typed(guide, 0, y, line.get(listed));
         guide.style_mut((1, y)).alignment_mut().set_wrap_text(true);
     }
     guide.style_mut((1, 1)).font_mut().set_bold(true);

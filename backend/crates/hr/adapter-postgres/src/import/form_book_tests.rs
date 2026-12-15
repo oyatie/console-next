@@ -233,3 +233,60 @@ fn a_name_shared_by_two_places_is_left_out_of_the_list() {
     let names = ["Team B", "Team A", "Team B", "Team C"].map(String::from);
     assert_eq!(unique(names.into_iter()), ["Team A", "Team C"]);
 }
+
+/// The instructions sheet's lines, top to bottom.
+fn guide(form: &EmployeeImportForm) -> Vec<String> {
+    let book = read(form);
+    let name = form_spec().sheets.instructions.get(form.locale == "ko");
+    let sheet = book.sheet_by_name(name).unwrap();
+    (1..)
+        .map(|y| sheet.value((1, y)))
+        .take_while(|line| !line.is_empty())
+        .collect()
+}
+
+#[test]
+fn with_the_consoles_names_listed_the_guide_says_to_pick_them_from_the_lists() {
+    let form = form_for(
+        false,
+        vec!["Team Synthetic".into()],
+        vec!["Synthetic Entity".into()],
+        vec!["Synthetic Site".into()],
+    );
+    let lines = guide(&form);
+    let listed = "Departments, legal entities and workplaces in the lists are the ones set up";
+    assert!(lines.iter().any(|l| l.starts_with(listed)), "{lines:?}");
+    assert!(
+        !lines.iter().any(|l| l.contains("type the name")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn with_a_name_list_empty_the_guide_says_to_type_each_name_as_the_console_registers_it() {
+    // A fresh tenant, and one with departments but no legal entity or workplace yet.
+    for units in [vec![], vec!["Team Synthetic".to_owned()]] {
+        let lines = guide(&form_for(false, units, vec![], vec![]));
+        let typed = "type the name exactly as it is registered in the console";
+        assert!(lines.iter().any(|l| l.contains(typed)), "{lines:?}");
+        assert!(
+            !lines.iter().any(|l| l.contains("in the lists are")),
+            "{lines:?}"
+        );
+        assert!(
+            !lines
+                .iter()
+                .any(|l| l.contains("department, legal entity, workplace, leave"))
+        );
+    }
+    // The Korean guide makes the same choice, line for line.
+    let ko = guide(&form_for(true, vec![], vec![], vec![]));
+    let names = |n: &str| vec![n.to_owned()];
+    let listed = guide(&form_for(true, names("a"), names("b"), names("c")));
+    assert_eq!(
+        ko.len(),
+        guide(&form_for(false, vec![], vec![], vec![])).len()
+    );
+    let differ = ko.iter().zip(&listed).filter(|(a, b)| a != b).count();
+    assert_eq!(differ, 2, "{ko:?}");
+}

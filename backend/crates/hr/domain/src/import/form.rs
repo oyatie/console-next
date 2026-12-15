@@ -86,8 +86,28 @@ pub struct FormSpec {
 
 #[derive(Debug, Deserialize)]
 pub struct SpecInstructions {
-    pub en: Vec<String>,
-    pub ko: Vec<String>,
+    pub en: Vec<SpecLine>,
+    pub ko: Vec<SpecLine>,
+}
+
+/// An instruction line, or the two a form writes with or without the console's names in its lists.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum SpecLine {
+    Plain(String),
+    Lists { listed: String, unlisted: String },
+}
+
+impl SpecLine {
+    /// The line for a form whose department, legal entity and workplace lists all hold names (`listed`) or not.
+    #[must_use]
+    pub fn get(&self, listed: bool) -> &str {
+        match self {
+            Self::Plain(line) => line,
+            Self::Lists { listed: line, .. } if listed => line,
+            Self::Lists { unlisted, .. } => unlisted,
+        }
+    }
 }
 
 static SPEC: LazyLock<FormSpec> = LazyLock::new(|| {
