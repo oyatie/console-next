@@ -4900,7 +4900,7 @@ paths:
     post:
       tags: [attendance]
       operationId: saveAttendanceEntries
-      summary: Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused) or a changed base (409 entry_conflict, error.details.conflicts) saves nothing
+      summary: Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused; a person-day sent twice is refused as day_twice), a changed base (409 entry_conflict, error.details.conflicts) or an approval other than the preview showed (409 approval_changed) saves nothing
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
@@ -4909,7 +4909,7 @@ paths:
         '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceSaveReceipt' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: 'entry_conflict (error.details.conflicts) or entry_month_closed', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceEntryConflictBody' } } } }
+        '409': { description: 'entry_conflict (error.details.conflicts), entry_month_closed or approval_changed', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceEntryConflictBody' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/entries/preview:
     post:
@@ -42214,7 +42214,7 @@ components:
     AttendanceCellInput:
       type: object
       required: [employee_id, work_date, value]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' } }
+      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller''s name.' } }
     AttendanceCellPreview:
       type: object
       required: [employee_id, work_date, status]
@@ -42261,7 +42261,7 @@ components:
     AttendanceCorrectInput:
       type: object
       required: [value, reason, evidence]
-      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' } }
+      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller''s name.' } }
     AttendanceCrew:
       type: object
       required: [id, workplace_id, workplace_name, name, status, members]

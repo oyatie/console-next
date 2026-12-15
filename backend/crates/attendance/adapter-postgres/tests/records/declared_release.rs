@@ -48,6 +48,7 @@ async fn every_write_refuses_hours_until_released(owner: PgPool) {
         reason: "Checked against the paper sheet".into(),
         evidence: paper(),
         hours,
+        approves_minutes: 0,
     };
     for (correction, code) in [
         (fix("8h+2", None), "overtime_typed"),

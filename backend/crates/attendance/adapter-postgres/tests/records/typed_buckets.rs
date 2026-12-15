@@ -249,6 +249,7 @@ async fn a_correction_by_hours_is_classified_and_its_receipt_names_the_split(own
         reason: "timesheet checked".into(),
         evidence: paper(),
         hours: Some(hours),
+        approves_minutes: 0,
     };
     // Each bucket fits its field, yet together they pass a day.
     let refused = store

@@ -2097,7 +2097,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused) or a changed base (409 entry_conflict, error.details.conflicts) saves nothing */
+        /** Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused; a person-day sent twice is refused as day_twice), a changed base (409 entry_conflict, error.details.conflicts) or an approval other than the preview showed (409 approval_changed) saves nothing */
         post: operations["saveAttendanceEntries"];
         delete?: never;
         options?: never;
@@ -18343,6 +18343,8 @@ export interface components {
             base_entry_id?: components["schemas"]["Uuid"];
             /** @description Hours without clock times, in place of value (send value empty); taken only while hours entry is released. */
             hours?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller's name. */
+            approves_minutes?: number;
         };
         AttendanceCellPreview: {
             employee_id: components["schemas"]["Uuid"];
@@ -18446,6 +18448,8 @@ export interface components {
             evidence: components["schemas"]["AttendanceEvidence"];
             /** @description Hours without clock times, in place of value (send value empty); taken only while hours entry is released. */
             hours?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller's name. */
+            approves_minutes?: number;
         };
         AttendanceCrew: {
             id: components["schemas"]["Uuid"];
@@ -39946,7 +39950,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description entry_conflict (error.details.conflicts) or entry_month_closed */
+            /** @description entry_conflict (error.details.conflicts), entry_month_closed or approval_changed */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -216,6 +216,7 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
             long_span_confirmed: false,
             base_entry_id: Some(entry),
             hours: None,
+            approves_minutes: 0,
         }],
         source: EntrySource::Manual,
         evidence: Evidence {

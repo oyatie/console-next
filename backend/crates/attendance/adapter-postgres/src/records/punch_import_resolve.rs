@@ -188,6 +188,7 @@ pub(super) fn build_cells(
                     base_entry_id: current.get(&(employee_id, work_date)).map(|e| e.id),
                     long_span_confirmed: confirmed_long_spans.contains(&(employee_id, work_date)),
                     hours: None,
+                    approves_minutes: 0,
                 },
                 employee_number: group.employee_number,
                 source_rows,

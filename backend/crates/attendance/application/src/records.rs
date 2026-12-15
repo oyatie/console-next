@@ -13,6 +13,10 @@ fn unconfirmed(value: &bool) -> bool {
     !*value
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 /// One typed cell: a person, a day, a value in the entry grammar, and the
 /// entry the typist saw (If-Match; `None` = the day was empty).
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -29,6 +33,10 @@ pub struct CellInput {
     /// Hours entered by field, in place of `value`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hours: Option<Declared>,
+    /// The typed overtime the preview told the caller this save approves in their name; the
+    /// save is refused if it would approve another amount.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub approves_minutes: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -112,6 +120,10 @@ pub struct CorrectInput {
     /// Hours entered by field, in place of `value`.
     #[serde(default)]
     pub hours: Option<Declared>,
+    /// The typed overtime the preview told the caller this correction approves in their name;
+    /// the correction is refused if it would approve another amount.
+    #[serde(default)]
+    pub approves_minutes: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]

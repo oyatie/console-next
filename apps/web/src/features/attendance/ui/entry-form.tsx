@@ -10,10 +10,11 @@ import { DockSheet } from "../../../ui/dock-sheet/dock-sheet";
 import { Field, TextInput } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
-import { correctEntry, previewEntries, voidEntry, type Entry } from "../api";
+import { approvalChanged, correctEntry, previewEntries, voidEntry, type Entry } from "../api";
 import { lowersShown, parseDraft } from "../domain/grammar";
 import { dateText, entryText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
+import { ApprovesLine } from "./approves-line";
 import { usePreview } from "./use-preview";
 import { EvidenceField } from "./evidence-field";
 import s from "./records.module.css";
@@ -41,8 +42,11 @@ export function EntryForm({ mode, entry, employeeId, name, date, planKind, varia
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
   const syntax = value.trim() ? parseDraft(value, undefined, false, { kind: planKind, hours: declaredHours }) : null;
-  const preview = usePreview(mode === "correct" && syntax?.ok ? [{ employee_id: employeeId, work_date: date, value: value.trim(), base_entry_id: entry.id, long_span_confirmed: confirmed || undefined }] : null, previewEntries);
+  const [round, setRound] = useState(0);
+  const preview = usePreview(mode === "correct" && syntax?.ok ? [{ employee_id: employeeId, work_date: date, value: value.trim(), base_entry_id: entry.id, long_span_confirmed: confirmed || undefined }] : null, previewEntries, round);
   const cell = preview.data?.cells[0] ?? preview.stale?.cells[0];
+  // Hours typed here are approved in the saver's name where the server allows it: its preview says how much.
+  const approves = mode === "correct" ? (cell?.approves_minutes ?? 0) : 0;
   const parsed = value.trim() ? parseDraft(value, cell?.long_span_minutes, confirmed, { kind: planKind, hours: declaredHours }) : null;
   const unconfirmed = cell?.long_span_minutes === undefined ? null : parseDraft(value, cell.long_span_minutes, false, { kind: planKind, hours: declaredHours });
   const needsConfirmation = unconfirmed && !unconfirmed.ok && unconfirmed.code === "span_too_long";
@@ -51,11 +55,17 @@ export function EntryForm({ mode, entry, employeeId, name, date, planKind, varia
   const lowers = parsed?.ok && lowersShown(entry, parsed.entry, cell?.after?.entry?.break_minutes);
   const run = useCommand({
     run: (_: void, key: string) =>
-      mode === "correct" ? correctEntry(entry.id, { value: value.trim(), long_span_confirmed: confirmed || undefined, reason: reason.trim(), evidence: ev! }, key) : voidEntry(entry.id, { reason: reason.trim(), evidence: ev! }, key),
+      mode === "correct" ? correctEntry(entry.id, { value: value.trim(), long_span_confirmed: confirmed || undefined, reason: reason.trim(), evidence: ev!, approves_minutes: approves || undefined }, key) : voidEntry(entry.id, { reason: reason.trim(), evidence: ev! }, key),
     invalidates: ["/api/v1/attendance"],
     settle: true,
     onSuccess: () => onDone(t(mode === "correct" ? "attendanceRecords.correct.done" : "attendanceRecords.void.done", { name, date: dateText(date) })),
   });
+  // The save refused the figure shown as out of date: ask the preview again for the one it would approve now.
+  const [seen, setSeen] = useState<unknown>(null);
+  if (run.error !== seen) {
+    setSeen(run.error);
+    if (approvalChanged(run.error)) setRound(round + 1);
+  }
   const why =
     mode === "correct" && !parsed ? t("attendanceRecords.correct.needsValue")
     : parsed && !parsed.ok ? (refusalText(parsed.code) ?? t("attendanceRecords.correct.needsValue"))
@@ -67,7 +77,10 @@ export function EntryForm({ mode, entry, employeeId, name, date, planKind, varia
     : null;
   const label = t(mode === "correct" ? "attendanceRecords.correct.commit" : "attendanceRecords.void.commit");
   const notice = <CommandError error={preview.error ?? run.error} own={refusalText} />;
-  const consequence = t(mode === "correct" ? "attendanceRecords.correct.consequence" : "attendanceRecords.void.consequence");
+  const consequence = <>
+    <div>{t(mode === "correct" ? "attendanceRecords.correct.consequence" : "attendanceRecords.void.consequence")}</div>
+    <ApprovesLine minutes={approves} pending={preview.pending} />
+  </>;
   const actions = (
     <>
       <Button onClick={onClose}>{t("attendanceRecords.back")}</Button>

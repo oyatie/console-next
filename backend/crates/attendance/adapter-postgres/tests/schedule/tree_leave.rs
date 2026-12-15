@@ -89,6 +89,7 @@ async fn a_person_on_a_leave_of_absence_who_recorded_time_owes_a_schedule_in_the
             long_span_confirmed: false,
             base_entry_id: None,
             hours: None,
+            approves_minutes: 0,
         }],
         source: EntrySource::Manual,
         evidence: Evidence {

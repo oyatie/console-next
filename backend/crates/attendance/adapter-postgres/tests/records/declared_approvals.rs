@@ -3,15 +3,16 @@
 
 use console_attendance_adapter_postgres::ScheduleStoreError;
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
-use console_attendance_application::records::{CellInput, CorrectInput, PreviewInput};
+use console_attendance_application::records::CorrectInput;
 use console_attendance_domain::records::Mark;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::PgPool;
 use time::macros::date;
 use uuid::Uuid;
 
 use super::declared::{THU, TUE, WED, allow, day, deny, no_grant, only};
+use super::declared_shown::shown;
 use super::save::{cell, paper, save, scheduled};
-use super::support::{TestAccessFuture, TestReads, World, key};
+use super::support::{TestReads, World, key};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it(owner: PgPool) {
@@ -38,8 +39,9 @@ async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it
         .unwrap();
 
     // An approver of the person: approved as typed, in the typist's name, audited.
+    let shown_typed = shown(&w, vec![cell(&w, 0, TUE, "8h+2")], allow).await;
     w.store
-        .save_entries_approving(&w.hr(), &key(), typed(TUE), allow)
+        .save_entries_approving(&w.hr(), &key(), save(shown_typed), allow)
         .await
         .unwrap();
     let (open, approved, marks, entry) = day(&w, 0, TUE).await;
@@ -243,8 +245,9 @@ async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_a
         cell(&w, 2, TUE, "8h+2"),
     ];
     // The preview says beforehand what the save approves in the typist's name, by the same rule.
+    let batch = shown(&w, batch, only(w.workplaces[0])).await;
     assert_eq!(
-        previewed(&w, batch.clone(), only(w.workplaces[0])).await,
+        batch.iter().map(|c| c.approves_minutes).collect::<Vec<_>>(),
         vec![120, 60, 0]
     );
     w.store
@@ -273,26 +276,30 @@ async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_a
 
     // A correction by an approver approves what the new entry leaves open; one by an editor
     // who may not approve leaves it open, and the earlier approval stays with its entry.
-    let fix = |value: &str| CorrectInput {
+    let fix = |value: &str, approves_minutes| CorrectInput {
         value: value.into(),
         long_span_confirmed: false,
         reason: "Checked against the paper sheet".into(),
         evidence: paper(),
         hours: None,
+        approves_minutes,
     };
     let tue = day(&w, 0, TUE).await.3;
     let mut again = cell(&w, 0, TUE, "8h+3");
     again.base_entry_id = Some(tue);
-    assert_eq!(previewed(&w, vec![again.clone()], allow).await, vec![180]);
-    assert_eq!(previewed(&w, vec![again], deny).await, vec![0]);
+    assert_eq!(
+        shown(&w, vec![again.clone()], allow).await[0].approves_minutes,
+        180
+    );
+    assert_eq!(shown(&w, vec![again], deny).await[0].approves_minutes, 0);
     w.store
-        .correct_entry_approving(&w.hr(), &key(), tue, fix("8h+3"), allow)
+        .correct_entry_approving(&w.hr(), &key(), tue, fix("8h+3", 180), allow)
         .await
         .unwrap();
     let (open, approved_now, _, corrected) = day(&w, 0, TUE).await;
     assert_eq!((open, approved_now), (0, 180));
     w.store
-        .correct_entry_approving(&w.hr(), &key(), corrected, fix("8h+4"), deny)
+        .correct_entry_approving(&w.hr(), &key(), corrected, fix("8h+4", 0), deny)
         .await
         .unwrap();
     assert_eq!(day(&w, 0, TUE).await.0, 240);
@@ -300,33 +307,4 @@ async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_a
         approved(&w, 0).await,
         vec![(TUE, 120), (TUE, 180), (WED, 60)]
     );
-    // Two cells for one day in a batch approve the day once, as its last write leaves it, and
-    // only when that write is typed hours.
-    let twice = vec![cell(&w, 0, THU, "8h+1"), cell(&w, 0, THU, "8h+2")];
-    assert_eq!(previewed(&w, twice.clone(), allow).await, vec![0, 120]);
-    let to_clock = vec![cell(&w, 0, THU, "8h+2"), cell(&w, 0, THU, "9-18")];
-    assert_eq!(previewed(&w, to_clock, allow).await, vec![0, 0]);
-    w.store
-        .save_entries_approving(&w.hr(), &key(), save(twice), allow)
-        .await
-        .unwrap();
-    assert_eq!(day(&w, 0, THU).await.0, 0);
-    let thu = approved(&w, 0).await;
-    assert_eq!(thu.iter().filter(|(d, _)| *d == THU).count(), 1);
-}
-
-/// What a preview says the save of `cells` would approve in the typist's name, cell by cell.
-async fn previewed(
-    w: &World,
-    cells: Vec<CellInput>,
-    access: impl for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a>
-    + Send
-    + 'static,
-) -> Vec<u32> {
-    let preview = w
-        .store
-        .preview_entries_approving(&w.hr(), PreviewInput { cells }, access)
-        .await
-        .unwrap();
-    preview.cells.iter().map(|c| c.approves_minutes).collect()
 }

@@ -40,12 +40,13 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 const buckets = { plain: 480, night: 0, overtime: 120, overtime_night: 0, holiday: 0, holiday_night: 0, holiday_overtime: 0, holiday_overtime_night: 0 };
 const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 }, adjusted: [{ employee_id: PERSON, work_date: "2026-10-06", kind: "SPLIT", minutes: 120 }, { employee_id: PERSON, work_date: "2026-10-06", kind: "BREAK_ADDED", minutes: 60 }] };
 // The server's preview says what the save would approve in the saver's name: none when the saver may not approve for the person.
-async function serve(refusal?: string, { approves = 0, open = 0 } = {}) {
+const figure = (approves: number | (() => number)) => (typeof approves === "function" ? approves() : approves);
+async function serve(refusal?: string, { approves = 0 as number | (() => number), open = 0 } = {}) {
   const sent: { path: string; body: unknown }[] = [];
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
   await page.route("**/api/v1/attendance/entries/preview", (route: Route) => route.fulfill({ json: {
-    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: refusal ? "REFUSED" : "OK", code: refusal, after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets }, recognition: { excess_open: open } }, ...(approves ? { approves_minutes: approves } : {}) }],
+    cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: refusal ? "REFUSED" : "OK", code: refusal, after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets }, recognition: { excess_open: open } }, ...(figure(approves) ? { approves_minutes: figure(approves) } : {}) }],
     ok: 1, unchanged: 0, refused: 0, conflicts: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 },
   } }));
   await page.route(/\/api\/v1\/attendance\/entries(\/[^/]+\/correct)?$/, (route: Route) => {
@@ -146,4 +147,39 @@ test("while a newer preview is on its way the totals and the approval line are m
   await expect(page.locator('[aria-busy="true"]').getByText(t("attendance.hours.approves", { open: "2:00" }))).toBeVisible();
   release();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+});
+
+test("the save carries the approval it showed, and one refused as out of date shows the server's new figure", async () => {
+  let approves = 120;
+  const sent = await serve(undefined, { approves: () => approves, open: 120 });
+  // The first save finds the figure out of date: the server would now approve three hours.
+  let refusals = 1;
+  await page.route(/\/api\/v1\/attendance\/entries$/, (route: Route) => {
+    if (refusals-- <= 0) return route.fallback();
+    sent.push({ path: "refused", body: route.request().postDataJSON() });
+    approves = 180;
+    return route.fulfill({ status: 409, json: { error: { code: "approval_changed", message: "changed" } } });
+  });
+  await openBrowserTestPage(page, url, amount());
+  await amount().fill("10h");
+  await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toBeVisible();
+  await fillEvidence();
+  await commit("record").click();
+  await expect(page.getByText(t("attendanceRecords.refusal.approval_changed"))).toBeVisible();
+  await expect(page.getByText(t("attendance.hours.approves", { open: "3:00" }))).toBeVisible();
+  await commit("record").click();
+  await expect(page.locator("#done")).not.toBeEmpty();
+  expect(sent.map((s) => (s.body as { cells: { approves_minutes?: number }[] }).cells[0]?.approves_minutes)).toEqual([120, 180]);
+});
+
+test("a correction by hours carries the approval it showed", async () => {
+  const sent = await serve(undefined, { approves: 120, open: 120 });
+  await openBrowserTestPage(page, `${url}?correct`, amount());
+  await amount().fill("10h");
+  await fillEvidence();
+  await expect(page.getByText(t("attendance.hours.approves", { open: "2:00" }))).toBeVisible();
+  await page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.reason")}`) }).fill("Paper sheet read again");
+  await commit("correct").click();
+  await expect(page.locator("#done")).not.toBeEmpty();
+  expect(sent).toEqual([{ path: `/api/v1/attendance/entries/${ENTRY}/correct`, body: expect.objectContaining({ hours: { plain: 600 }, approves_minutes: 120 }) }]);
 });
