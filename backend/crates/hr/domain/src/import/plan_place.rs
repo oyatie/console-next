@@ -134,8 +134,10 @@ pub(super) fn current_place(
                 decisions.unit_map.get(name),
                 &in_scope(row, at, facts, decisions)[..],
             ) {
+                // The one department of the row's entity is certain; an answer, given
+                // for the cell's text, settles only the rows it was asked for.
+                (_, [id]) => (Some(*id), None),
                 (Some(answer), _) => (*answer, answer.is_none().then(|| name.clone())),
-                (None, [id]) => (Some(*id), None),
                 (None, _) => (None, Some(name.clone())),
             },
         };

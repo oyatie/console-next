@@ -196,11 +196,15 @@ fn a_path_resolves_within_the_rows_legal_entity_and_without_one_is_asked_once() 
     }
     rows.extend(["x", "y"].map(|k| at(k, k, "Sales Division > Sales 1")));
     // A person on file in Entity A's team, re-imported with no entity: no department change.
-    let mut on_file = person("E-9", "Robin Lee", "ACTIVE");
+    let mut on_file = person("E-9", "Avery Stone", "ACTIVE");
     (on_file.org_unit, on_file.org_unit_id) = (Some("Sales 1".into()), Some(team_a));
     world.people.push(on_file);
     rows.push(at("z", "E-9", "Sales Division > Sales 1"));
     let plan = world.plan(&rows, &confirmed);
+    assert_eq!(
+        (plan[4].new_person.is_none(), plan[4].refusal_code),
+        (true, None)
+    );
     assert!(
         plan[4].deferred.iter().all(|d| d.field != "org_unit"),
         "{:?}",
@@ -215,4 +219,53 @@ fn a_path_resolves_within_the_rows_legal_entity_and_without_one_is_asked_once() 
         .map(|item| (item.value.as_deref(), item.rows))
         .collect();
     assert_eq!(asked, [(Some("Sales Division > Sales 1"), 2)]);
+    // The answer, given for the text, settles the two rows asked and moves no one else.
+    confirmed
+        .unit_map
+        .insert("Sales Division > Sales 1".into(), Some(team_a));
+    let answered = world.plan(&rows, &confirmed);
+    let unit = |i: usize| answered[i].new_person.as_ref().unwrap().org_unit_id;
+    let refused: Vec<_> = answered[..4]
+        .iter()
+        .filter_map(|r| r.refusal_code)
+        .collect();
+    assert_eq!(refused, Vec::<&str>::new());
+    assert_eq!(
+        [unit(0), unit(1), unit(2), unit(3)],
+        [team_a, team_b, team_a, team_a].map(Some)
+    );
+    confirmed
+        .unit_map
+        .insert("Sales Division > Sales 1".into(), None);
+    let left = world.plan(&rows, &confirmed);
+    let unit = |i: usize| left[i].new_person.as_ref().unwrap().org_unit_id;
+    assert_eq!(
+        [unit(0), unit(1), unit(2), unit(3)],
+        [Some(team_a), Some(team_b), None, None]
+    );
+}
+
+/// A former employee's workplace at exit is never another legal entity's, whatever
+/// department path the row gives.
+#[test]
+fn a_former_employees_path_in_another_legal_entity_gives_no_workplace_at_exit() {
+    let mut world = World::new(Vec::new());
+    let (team_a, site_a, site_b) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    world
+        .unit_paths
+        .insert("Sales Division > Sales 1".into(), vec![team_a]);
+    world.unit_workplaces.insert(team_a, site_a);
+    let row = ImportRow {
+        company: "Entity B".into(),
+        status: Some("EXITED".into()),
+        exit_date: Some("2025-01-31".into()),
+        ..at("a", "a", "Sales Division > Sales 1")
+    };
+    let key = crate::import::company_review::company_key(&row);
+    world.company_workplaces.insert(key.clone(), vec![site_b]);
+    let mut confirmed = Decisions::default();
+    confirmed.company_map.insert(key, Some(Uuid::new_v4()));
+    let plan = world.plan(&[row], &confirmed);
+    let person = plan[0].new_person.as_ref().unwrap();
+    assert_eq!((person.org_unit_id, person.workplace_id), (None, None));
 }
