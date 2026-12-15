@@ -128,7 +128,9 @@ impl PgEntityStore {
                     }
                 }
                 let open_after = open_registrations(tx, entity, None).await? + 1;
-                crate::name_evidence::classification(facts.biz_kind, draft.brn.as_ref().map(|b| b.as_str()), open_after == 1, draft.classification_reason.as_ref().and_then(|r| r.as_deref()))?;
+                let brn = draft.brn.as_ref().map(|b| b.as_str());
+                let kind = crate::setup_confirm::confirm_entity(tx, (entity, facts.biz_kind), admitted.mode, brn).await?;
+                crate::name_evidence::classification(kind, brn, open_after == 1, draft.classification_reason.as_ref().and_then(|r| r.as_deref()))?;
                 let (mode, basis) = resolve_vat_unit_mode(declared_vat(tx, entity).await?, open_after, draft.unit_taxation)?;
                 let id: Uuid = sqlx::query_scalar(
                     "INSERT INTO business_registrations (org_id, legal_entity_id, brn, brn_pending_reason, unverified_reason, \
