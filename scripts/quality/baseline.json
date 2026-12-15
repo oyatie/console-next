@@ -52,7 +52,6 @@
   "unused-export:apps/web/src/features/entity/domain/plan.ts:Plan": 1,
   "unused-export:apps/web/src/features/entity/domain/plan.ts:Refused": 1,
   "unused-export:apps/web/src/features/entity/domain/revise.ts:REASON": 1,
-  "unused-export:apps/web/src/features/entity/domain/revise.ts:stateOn": 1,
   "unused-export:apps/web/src/features/entity/domain/workplace-change.ts:StatusProblem": 1,
   "unused-export:apps/web/src/features/entity/domain/workplace-change.ts:SuspendReason": 1,
   "unused-export:apps/web/src/features/entity/domain/workplace.ts:WpFacts": 1,
