@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { emptyDraft } from "../domain/draft";
 import { EntityBulkPage } from "./entity-bulk-page";
 
@@ -35,4 +35,15 @@ test("preview and apply send the same revision date and person reason with the d
   await harness.commands[2]!.run(undefined, "apply");
   expect(harness.batch).toHaveBeenNthCalledWith(1, expect.objectContaining({ dry_run: true, effective_from: "2026-10-01", reason_code: "주소 정정" }));
   expect(harness.batch).toHaveBeenNthCalledWith(2, expect.objectContaining({ dry_run: false, preview_digest: "proof", effective_from: "2026-10-01", reason_code: "주소 정정" }), "apply");
+});
+
+test("a pasted list maps only the legal entity's own columns, never the revision or workplace ones", () => {
+  const none = { name: 0, kind: -1, representatives: -1, mode: -1, crn: -1, road: -1, zip: -1, op: -1, id: -1, version: -1, legalEntityId: -1, workplaceName: -1 };
+  const loaded = () => ["Sample Co.", [{ name: "paste", rows: [["Name"], ["Sample Co."]] }], 0, 0, none, null, null, null, "", "", []];
+  harness.states = loaded();
+  const pasted = renderToStaticMarkup(<EntityBulkPage paste />);
+  expect(pasted).toContain(t("setup.entityBulk.field.name"));
+  for (const internal of ["op", "id", "version", "legalEntityId", "workplaceName"] as const) expect(pasted).not.toContain(`>${t(`setup.entityBulk.field.${internal}`)}<`);
+  harness.states = loaded();
+  expect(renderToStaticMarkup(<EntityBulkPage paste={false} />)).toContain(`>${t("setup.entityBulk.field.op")}<`);
 });
