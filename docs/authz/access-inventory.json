@@ -1043,7 +1043,7 @@
       "model": "matrix",
       "file": "backend/crates/entity/rest/src/auth.rs",
       "kind": "reference",
-      "count": 7
+      "count": 5
     },
     {
       "model": "matrix",
