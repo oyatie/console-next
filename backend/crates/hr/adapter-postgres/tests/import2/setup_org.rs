@@ -161,6 +161,33 @@ async fn an_empty_console_takes_its_organisation_from_the_roster(pool: PgPool) {
     assert_eq!(placed(&more)[..3], at_now(&i).await[..3]);
 }
 
+/// A second roster spelling the team with other inner spacing, an ideographic space included,
+/// binds the teams the first one created and creates no department beside them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_team_spelled_with_other_spacing_binds_the_one_created(pool: PgPool) {
+    let i = importer(pool).await;
+    let (run, plan) = dry(&i, "two-entities.xlsx", &roster(1)).await;
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    let teams = at_now(&i).await;
+    let mut again = roster(5);
+    for (row, spelling) in again[1..]
+        .iter_mut()
+        .zip(["Sales1", "Sales\u{3000}1", "Sales  1"])
+    {
+        row[6] = spelling.into();
+    }
+    let (run, more) = dry(&i, "two-entities-respaced.xlsx", &again).await;
+    assert_eq!(more.setup_creates, None);
+    i.apply(run, &more.dry_run_digest).await.unwrap();
+    assert_eq!(count(&i, TEAMS).await, 2);
+    let now = at_now(&i).await;
+    assert_eq!(
+        now[4..7],
+        teams[..3],
+        "each spelling sits in the team its first spelling made"
+    );
+}
+
 /// The workplace and team of the first file's people, in file order.
 async fn at_now(i: &Importer) -> Vec<(Option<Uuid>, Option<Uuid>)> {
     sqlx::query_as(
