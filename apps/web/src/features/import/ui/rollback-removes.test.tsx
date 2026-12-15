@@ -12,7 +12,7 @@ test("a setup rollback lists the legal entities, workplaces and departments it r
     workplaces: [{ id: "site-1", name: "Head office" }, { id: "site-2", name: "Plant" }],
     departments: [],
   }} />);
-  expect(out).toContain(t("importRollback.removes"));
+  expect(out).toContain(`aria-label="${t("importRollback.removes")}"`);
   expect(out).toContain(t("importRollback.removes.legalEntities", { names: "Synthetic One Co." }));
   expect(out).toContain(t("importRollback.removes.workplaces", { names: "Head office, Plant" }));
   expect(out).not.toContain(t("importRollback.removes.departments", { names: "" }));

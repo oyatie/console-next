@@ -77,12 +77,10 @@ const REMOVED = [
 export function Removes({ removes }: { removes: NonNullable<RollbackPreview["removes"]> }) {
   const lines = REMOVED.filter(([kind]) => removes[kind].length > 0);
   if (lines.length === 0) return null;
-  return <section aria-labelledby="import-rollback-removes">
-    <p id="import-rollback-removes">{t("importRollback.removes")}</p>
-    <ul className={s.lines}>
-      {lines.map(([kind, id]) => <li key={kind}>{t(id, { names: removes[kind].map((r) => r.name).join(", ") })}</li>)}
-    </ul>
-  </section>;
+  // The server lists only records nobody else is placed in, so each line says what goes.
+  return <ul className={s.lines} aria-label={t("importRollback.removes")}>
+    {lines.map(([kind, id]) => <li key={kind}>{t(id, { names: removes[kind].map((r) => r.name).join(", ") })}</li>)}
+  </ul>;
 }
 
 function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void; onAnswered: (status: ImportRun["status"]) => void }) {
