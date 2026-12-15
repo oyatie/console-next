@@ -210,33 +210,6 @@ async fn loosen_reports_step_up_delayed_with_earliest() {
 }
 
 #[tokio::test]
-async fn in_setup_a_loosening_applies_at_once_with_no_step_up() {
-    let store = || Fake {
-        onboarding: true,
-        setup: true,
-        ..Fake::default()
-    };
-    let (plan, _) = plan_setting(&mut store(), |_| Ok(()), actor(), cmd(json!(40)), true)
-        .await
-        .unwrap();
-    assert_eq!(plan.path, "direct");
-    assert!(!plan.requires.step_up);
-    assert_eq!(plan.earliest_effective_from, NOW);
-    change_setting(
-        &mut store(),
-        |facts| {
-            assert!(facts.setup && !facts.step_up);
-            Ok(())
-        },
-        actor(),
-        cmd(json!(40)),
-        (TraceContext::generate(), AuditRequestContext::default()),
-    )
-    .await
-    .unwrap();
-}
-
-#[tokio::test]
 async fn onboarding_and_neutral_report_only_current_enforcement() {
     for (onboarding, value, path, step_up) in
         [(true, 40, "step_up", true), (false, 30, "direct", false)]
@@ -324,3 +297,5 @@ async fn undeclared_facts_report_null_and_refuse_an_expected_default_version() {
 
 #[path = "dry_run/authorization.rs"]
 mod authorization;
+#[path = "dry_run/setup.rs"]
+mod setup;
