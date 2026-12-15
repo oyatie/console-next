@@ -157,6 +157,7 @@ describe("a department cell holding a path, as the org sheet's download writes i
   const demo = [node("LEGAL_ENTITY", "E9", "Demo Co.", [node("WORKPLACE", "W9", "Head Office", [node("DEPARTMENT", "D9", "Sales HQ")])])];
   const row = (line: number, path: string[], parent = ""): SheetRow => ({ line, entity: "Demo Co.", workplace: "Head Office", path, parent, code: "", head: "" });
   const rows = [row(2, ["Sales HQ > Sales 3"]), row(3, ["Sales 4"], "Sales HQ \u203a Sales 1"), row(4, ["Sales HQ", "Sales 1"])];
+  const skipped = { ...row(5, ["Sales HQ > Sales 5"]), workplace: "Annex" };
   const eItems = entityValues(rows, demo);
   const items = [...eItems, ...workplaceValues(rows, demo, (r) => rowEntity(r, demo, {}, eItems))];
   const p = importPlan(rows, demo, items, {});
@@ -166,6 +167,15 @@ describe("a department cell holding a path, as the org sheet's download writes i
       { line: 3, kind: "pathInName", name: "Sales HQ \u203a Sales 1" },
     ]);
     expect(p.lines).toEqual({ total: 3, apply: 1, error: 2, skipped: 0 });
+  });
+  it("leaves a row the person left out alone, path or not", () => {
+    const all = [...rows, skipped];
+    const eAll = entityValues(all, demo);
+    const iAll = [...eAll, ...workplaceValues(all, demo, (r) => rowEntity(r, demo, {}, eAll))];
+    const annex = iAll.find((i) => i.column === "workplace" && i.value === "Annex")!;
+    const q = importPlan(all, demo, iAll, { [annex.key]: { to: "skip" } });
+    expect(q.errors.map((e) => e.line)).toEqual([2, 3]);
+    expect(q.lines.skipped).toBe(1);
   });
   it("never plans a department named after a path", () => {
     const names = p.byEntity.flatMap((b) => b.rows.map((r) => r.name));

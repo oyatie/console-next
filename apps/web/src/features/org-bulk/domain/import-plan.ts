@@ -40,16 +40,16 @@ export function importPlan(rows: SheetRow[], ents: Node[], items: ValueItem[], p
       errors.push({ line: r.line, kind: "noWorkplace" });
       continue;
     }
-    // A department is one level: a cell holding a path would create one department named after it.
-    const asPath = [...r.path, r.parent].find((name) => PATH_SEP.test(name));
-    if (asPath) {
-      errors.push({ line: r.line, kind: "pathInName", name: asPath });
-      continue;
-    }
     const item = items.find((i) => i.column === "workplace" && i.value === r.workplace && (i.entityId ?? null) === (ent ?? null));
     const pick = item ? picks[item.key] : undefined;
     if (pick?.to === "skip") {
       skipped++;
+      continue;
+    }
+    // A department is one level: a cell holding a path would create one department named after it.
+    const asPath = [...r.path, r.parent].find((name) => PATH_SEP.test(name));
+    if (asPath) {
+      errors.push({ line: r.line, kind: "pathInName", name: asPath });
       continue;
     }
     const target = item?.match ?? (pick?.to === "id" ? pick.id : undefined);
