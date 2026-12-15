@@ -2,8 +2,9 @@
 //! Approval mode `route` refuses before Cedar authorization; no legacy decision is allowed.
 
 use super::super::action_schema::ActionSchema;
+use super::super::facts::Facts;
 use super::super::facts::second_person::ACTOR_HOLDS_PERMISSION;
-use crate::Feature;
+use crate::{Feature, PermissionLevel, Principal};
 
 pub const SCHEMA: ActionSchema = ActionSchema {
     denial_codes: &[],
@@ -17,6 +18,27 @@ when {
 };
 "#,
 };
+
+/// The facts of one decision: whether the principal holds `org_change_apply` over its whole
+/// scope (by role or by a grant covering that scope), which every direct department writer
+/// (the screens and a setup import) asks for. A support session never does.
+#[must_use]
+pub fn decision_facts(principal: &Principal) -> Facts {
+    let feature = Feature::OrgChangeApply;
+    let by_role = (principal.roles.iter()).any(|role| {
+        crate::decide::permission_for(*role, feature).satisfies(PermissionLevel::Allow)
+    });
+    let holds = principal.support.is_none()
+        && crate::decide::has_branch_scope(principal)
+        && (by_role
+            || crate::decide::has_covering_feature_grant(
+                principal,
+                feature,
+                PermissionLevel::Allow,
+                None,
+            ));
+    Facts::new().bool(ACTOR_HOLDS_PERMISSION.name, holds)
+}
 
 #[cfg(test)]
 mod tests {
@@ -67,5 +89,30 @@ mod tests {
             org,
             &Facts::new().string("actor_holds_permission", "true")
         ));
+    }
+
+    #[test]
+    fn the_holder_fact_follows_the_role_or_a_grant_covering_the_whole_scope() {
+        use crate::{EffectiveFeatureGrant, PermissionLevel, Role};
+        let person = |role: Role| {
+            Principal::new(
+                UserId::new(),
+                OrgId::new(),
+                [role].into_iter().collect(),
+                BranchScope::All,
+            )
+        };
+        let holds = |p: &Principal| {
+            super::decision_facts(p) == Facts::new().bool("actor_holds_permission", true)
+        };
+        assert!(holds(&person(Role::SuperAdmin)));
+        assert!(!holds(&person(Role::Member)));
+        let granted =
+            person(Role::Member).with_effective_feature_grants(vec![EffectiveFeatureGrant::new(
+                Feature::OrgChangeApply,
+                PermissionLevel::Allow,
+                BranchScope::All,
+            )]);
+        assert!(holds(&granted));
     }
 }
