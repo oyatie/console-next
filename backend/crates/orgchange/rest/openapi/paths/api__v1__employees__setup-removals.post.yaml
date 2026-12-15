@@ -14,7 +14,10 @@ description: >-
   be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open
   workplace outside the removed place; their placements are corrected, periods kept) or have
   their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id}
-  does; with people there, exactly one of the two is required (422 removal_choice_required). The
+  does; with people there, exactly one of the two is required (422 removal_choice_required). Out
+  of a workplace they move only within its legal entity (409 removal_needs_group_transfer); out of
+  a legal entity they move to another legal entity's workplace, and their open employments and
+  company go there too, closed employments keeping the removed entity. The
   workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
 security:
 - bearerAuth: []

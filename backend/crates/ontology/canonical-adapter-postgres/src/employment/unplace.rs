@@ -37,3 +37,38 @@ pub async fn unplace_from_units_in_tx(
     .fetch_all(tx.as_mut())
     .await
 }
+
+/// Setup removal of a legal entity that moves its people to another: every open employment at
+/// `from` is re-pointed to `to` (before go-live, a correction of where they were employed; the
+/// heads guard allows it only then), and those people's company text becomes `company`, the
+/// receiving entity's label. Closed employments keep their legal entity. Returns the people.
+///
+/// # Errors
+/// The driver error verbatim (the guard's refusal after go-live).
+pub async fn repoint_open_employments_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    (from, to): (Uuid, Uuid),
+    company: &str,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    let people: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE employment_heads SET legal_entity_id = $3 \
+          WHERE org_id = $1 AND legal_entity_id = $2 AND valid_to IS NULL \
+            AND employee_id IS NOT NULL RETURNING employee_id",
+    )
+    .bind(org_id)
+    .bind(from)
+    .bind(to)
+    .fetch_all(tx.as_mut())
+    .await?;
+    sqlx::query(
+        "UPDATE employees SET company = $3, head_version = head_version + 1, updated_at = now() \
+          WHERE org_id = $1 AND id = ANY($2)",
+    )
+    .bind(org_id)
+    .bind(&people)
+    .bind(company)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(people)
+}

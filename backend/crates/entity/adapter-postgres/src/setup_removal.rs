@@ -100,12 +100,14 @@ pub async fn retire_voided_placements_in_tx(
 
 /// Re-points every placement at the removed workplace (or at any workplace of the removed legal
 /// entity) to workplace `to`, as a correction of where the person works: setup dates nothing, so
-/// the replacement keeps each placement's period, as mapping an imported company does. Returns
-/// the people moved.
+/// the replacement keeps each placement's period, as mapping an imported company does. A legal
+/// entity's placements take `to`'s legal entity with them (the caller re-points the open
+/// employments there too). Returns the people moved and `to`'s legal entity.
 ///
 /// # Errors
 /// 422 on `move_to_workplace_id` (`move_target_invalid`) when `to` is inside the removed place,
-/// 409 `removal_needs_group_transfer` when `to` belongs to another legal entity than a placement,
+/// 409 `removal_needs_group_transfer` when a workplace's placement would move to another legal
+/// entity (only a legal entity's removal moves people across),
 /// 409 `removal_placement_unmapped` when a placement names no legal entity yet,
 /// 409 `removal_people_changed` when a placement there belongs to someone not in `people`,
 /// `workplace_not_open` / `workplace_not_open_on_date` from the open-workplace check, or
@@ -116,9 +118,9 @@ pub async fn repoint_placements_in_tx(
     place: RemovedPlace,
     to: Uuid,
     people: &[Uuid],
-) -> Result<Vec<Uuid>, PgEntityError> {
+) -> Result<(Vec<Uuid>, Uuid), PgEntityError> {
     let Some((column, id)) = place.column() else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), to));
     };
     let whole_entity = column == "legal_entity_id";
     let org = *actor.org.as_uuid();
@@ -158,11 +160,12 @@ pub async fn repoint_placements_in_tx(
         )
         .into());
     }
-    // An employment belongs to its legal entity, and the employment heads keep it: moving people
-    // to another entity is a group transfer, which no correction can stand in for.
-    if rows
-        .iter()
-        .any(|(.., from_entity)| *from_entity != Some(entity))
+    // An employment belongs to its legal entity: out of a workplace, moving people to another
+    // entity is a group transfer. A legal entity's removal re-points its employments instead.
+    if !whole_entity
+        && rows
+            .iter()
+            .any(|(.., from_entity)| *from_entity != Some(entity))
     {
         return Err(Refusal::conflict(
             "removal_needs_group_transfer",
@@ -185,7 +188,7 @@ pub async fn repoint_placements_in_tx(
         sqlx::query(
             "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
                valid_from, valid_to, cause, employment_id, actor_id, command_id) \
-             SELECT org_id, employee_id, legal_entity_id, $2, valid_from, valid_to, 'CORRECTION', \
+             SELECT org_id, employee_id, $5, $2, valid_from, valid_to, 'CORRECTION', \
                employment_id, $3, gen_random_uuid() \
                FROM employment_assignments WHERE org_id = $4 AND id = $1",
         )
@@ -193,11 +196,12 @@ pub async fn repoint_placements_in_tx(
         .bind(to)
         .bind(*actor.user.as_uuid())
         .bind(org)
+        .bind(entity)
         .execute(tx.as_mut())
         .await?;
         if moved.last() != Some(&employee) {
             moved.push(employee);
         }
     }
-    Ok(moved)
+    Ok((moved, entity))
 }

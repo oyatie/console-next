@@ -7,9 +7,11 @@
 //!   department (and those under it) is then dissolved in an undoable setup batch.
 //! - A workplace's people, former people too, either move to another workplace of the same legal
 //!   entity the dialog picks (a setup correction of where they work) or have their registrations
-//!   cancelled, as a setup delete does one by one. A legal entity's people can only be cancelled:
-//!   moving people to another legal entity is a group transfer, not a correction. Their
-//!   departments there go with the place, so the moved people arrive unplaced at the new workplace.
+//!   cancelled, as a setup delete does one by one. A legal entity's people move to a workplace of
+//!   another legal entity, and their open employments go there with them (before go-live that
+//!   corrects where they were employed; closed employments keep the removed entity), or are
+//!   cancelled. Their departments there go with the place, so the moved people arrive unplaced at
+//!   the new workplace.
 //!
 //! The dialog sends the count it showed; a different count now is refused, nothing written.
 //! Nothing runs after go-live, while an import is applying, or while a transfer is scheduled
@@ -221,20 +223,24 @@ impl HrService {
                     _ if unit || touched.is_empty() => {}
                     (Some(to), false) => {
                         let locked: Vec<Uuid> = touched.iter().map(|p| p.id).collect();
-                        let moved = repoint_placements_in_tx(tx, &who, place, to, &locked)
-                            .await
-                            .map_err(entity_error)?;
+                        let (moved, entity) =
+                            repoint_placements_in_tx(tx, &who, place, to, &locked)
+                                .await
+                                .map_err(entity_error)?;
+                        if let RemovedPlace::Entity(from) = place {
+                            repoint_employments(tx, org, (from, entity)).await?;
+                        }
                         done.moved = count(moved.len());
                     }
                     (None, true) => {
                         if touched.iter().any(|p| p.earlier) {
-                            // Out of a legal entity is a group transfer, and a removal moves no
-                            // one across entities: only rescinding it (or a rollback) frees them.
+                            // Cancelling would void someone who works elsewhere now; moving the
+                            // people takes their history here with them instead.
                             return Err(if matches!(place, RemovedPlace::Entity(_)) {
                                 refused(
                                     StatusCode::CONFLICT,
                                     "entity_removal_person_transferred",
-                                    "someone here was group-transferred out since; rescind the transfer or roll back the import",
+                                    "someone here was group-transferred out since; move the people to another legal entity instead",
                                 )
                             } else {
                                 refused(
@@ -270,6 +276,33 @@ impl HrService {
         })
         .await
     }
+}
+
+/// A legal entity's people moved to `to`: their open employments go there too, with the receiving
+/// entity's name as their company.
+async fn repoint_employments(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: Uuid,
+    (from, to): (Uuid, Uuid),
+) -> Result<(), HrError> {
+    let today = crate::registration_void::today_kst_in(tx).await?;
+    let label = console_entity_adapter_postgres::employment_moves::entity_label(
+        tx.as_mut(),
+        org,
+        to,
+        today,
+    )
+    .await
+    .map_err(HrError::from_kernel)?
+    .ok_or_else(|| HrError::internal("the receiving legal entity has no name on today's date"))?;
+    console_ontology_canonical_adapter_postgres::employment::repoint_open_employments_in_tx(
+        tx,
+        org,
+        (from, to),
+        &label,
+    )
+    .await?;
+    Ok(())
 }
 
 /// Former people placed there still inside the worker register period. Before go-live the
