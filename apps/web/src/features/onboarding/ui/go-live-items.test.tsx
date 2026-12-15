@@ -1,8 +1,11 @@
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog } from "@console/i18n";
 import { Warnings } from "./go-live-items";
+
+// The legal entity names that tell same-named records apart are not this file's subject: none are read.
+vi.mock("@tanstack/react-query", async (original) => ({ ...(await original<typeof import("@tanstack/react-query")>()), useQuery: () => ({ data: undefined }) }));
 
 beforeAll(() => loadCatalog("ko"));
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });

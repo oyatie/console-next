@@ -66,5 +66,13 @@ export type GoLiveRecord = GoLiveItem["records"][number];
 export const recordFix = (r: GoLiveRecord, remedy?: string) => remedy === "assign_department" ? undefined : r.kind === "employee" ? ({ to: "/people/unplaced" as const, params: {}, search: {} }) : ["legal_entity", "registration", "workplace"].includes(r.kind) ? ({
   to: "/org/entities/$id" as const,
   params: { id: r.legal_entity_id },
-  search: r.kind === "workplace" ? { wp: r.id } : r.kind === "registration" && remedy === "verify_registration" ? { nts: r.id } : {},
+  search: r.kind === "workplace" ? { wp: r.id } : r.kind === "registration" && remedy === "verify_registration" ? { nts: r.id }
+    : remedy && Object.hasOwn(FIX_TAB, remedy) ? { tab: FIX_TAB[remedy]! } : {},
 }) : undefined;
+/**
+ * The tab of a legal entity's record that holds a fix, where it is not the overview. A missing registration stays on the
+ * overview, which offers its first workplace and certificate together.
+ */
+const FIX_TAB: Record<string, "certificates" | "workplaces"> = {
+  attach_registration: "certificates", confirm_registration: "certificates", set_primary_workplace: "workplaces",
+};

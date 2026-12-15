@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { GoLiveItem } from "@console/api/pending";
 import { t } from "@console/i18n";
@@ -13,6 +14,8 @@ import { LongTable } from "../../../ui/long-table/long-table";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { signedInName } from "../api";
 import { recordFix, type GoLiveRecord } from "../domain/rail";
+import { entitiesRef } from "../../../reference/entity/api";
+import { entityName } from "../../../reference/entity/domain/names";
 import { AcceptTerms } from "./terms";
 import { AddPasskey } from "./add-passkey";
 import { FixLink } from "./fix-link";
@@ -32,15 +35,22 @@ function EmployeeRecords({ x }: { x: GoLiveItem }) {
 /** The fix of each record a line counts, opened on that record (company-53), e.g. attach a registration for one named workplace. */
 function RecordFixes({ x }: { x: GoLiveItem }) {
   const fix = codeText(`setup.fix.${x.remedy}`, t("setup.fix.open"));
+  // Two records of one line under the same name (each legal entity's 본사) are told apart by their legal entity.
+  const entities = useQuery(entitiesRef).data?.items ?? [];
+  const records = x.records as GoLiveRecord[];
+  const named = (r: GoLiveRecord) => {
+    const owner = records.some((o) => o !== r && o.name === r.name) && entities.find((e) => e.id === r.legal_entity_id);
+    return owner ? `${r.name} · ${entityName(owner)}` : r.name;
+  };
   if (hasEmployeeRecords(x)) return <>
     <FixLink code={x.remedy} />
     <EmployeeRecords x={x} />
   </>;
   return (
     <>
-      {(x.records as GoLiveRecord[]).map((r) => {
+      {records.map((r) => {
         const target = recordFix(r, x.remedy ?? undefined);
-        return target ? <Link key={r.id} {...target} className={buttonClass()}>{t("setup.golive.fixOf", { fix, name: r.name })}</Link> : <KeyValue key={r.id} items={[{ key: r.id, label: t("setup.golive.details.place"), value: r.name }]} />;
+        return target ? <Link key={r.id} {...target} className={buttonClass()}>{t("setup.golive.fixOf", { fix, name: named(r) })}</Link> : <KeyValue key={r.id} items={[{ key: r.id, label: t("setup.golive.details.place"), value: named(r) }]} />;
       })}
     </>
   );
