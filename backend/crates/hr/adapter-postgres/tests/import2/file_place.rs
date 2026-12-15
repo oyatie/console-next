@@ -274,7 +274,8 @@ async fn the_file_waits_for_its_entity_and_the_same_run_continues_once_it_is_set
             .org_unit_id,
         Some(new_team)
     );
-    i.apply(run, &ready.dry_run_digest).await.unwrap();
+    let report = i.apply(run, &ready.dry_run_digest).await.unwrap();
+    assert_eq!(report.unplaced.unwrap().rows, 0);
     assert_eq!(
         i.count("SELECT count(*) FROM employment_assignments WHERE org_id = $1 AND superseded_at IS NULL")
             .await,

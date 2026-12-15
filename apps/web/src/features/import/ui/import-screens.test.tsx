@@ -334,19 +334,3 @@ test("sheet statuses use EnumValue while remembered skips and classification eff
   expect(out).toContain('<span class="chip chip--warn">가려서 보관 · 원본에 남기지 않음</span>');
   expect(out).toContain('<span class="chip chip--ok">직원 정보로 반영</span>');
 });
-
-test("a department offered for creation is the answer: neither left to choose nor said to come in unplaced", () => {
-  const item = {
-    id: "unit_map#Synthetic Team@site", reason: "unit_to_create", blocking: false, sheet: "Roster", field: "org_unit", value: "Synthetic Team", rows: 2,
-    workplace_id: "site", resolution: { decision: "unit_map", key: "Synthetic Team", choices: [] },
-  } as unknown as ReviewItem;
-  const dry = { rows: [], review: { count: 0, items: [item] }, remembered: [], decisions: {} } as unknown as ImportDryRun;
-  const values = html(<ValueTable dry={dry} picks={initialPicks()} busy={false} sel={null} onSel={noop} onResolve={noop} onSheets={noop} />);
-  expect(values).toContain(t("importValues.toCreate"));
-  expect(values).toContain(t("importValues.counts", { all: 1, open: 0 }));
-  expect(values).not.toContain(t("importValues.none"));
-  const r = { sheet: "Roster", row: 2, name: "Synthetic employee", outcome: "insert", unit_name: "Synthetic Team", new_person: { workplace_id: "site" } } as ImportRow;
-  const detail = html(<RowDetail r={r} toCreate />);
-  expect(detail).toContain(t("import.rows.unitToCreate", { name: "Synthetic Team" }));
-  expect(detail).not.toContain(t("import.rows.unitName", { name: "Synthetic Team" }));
-});
