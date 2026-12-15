@@ -74,8 +74,8 @@ test("BL-014: setup people have departments, stale preview re-arms, and post-liv
   await admin.unroute("**/api/v1/onboarding/go-live");
   await admin.getByRole("button", { name: "운영 시작", exact: true }).click();
   await expect(admin).toHaveURL(/\/$/);
-  // After go-live a 부서 the console lacks is offered to add; applied without it, the person comes in 미배치 (a row naming
-  // no 부서 is placed under the one workplace).
+  // After go-live a department the console lacks is offered to add; applied without it, the person comes in unplaced (a
+  // row naming no department is placed under the one workplace).
   await go(admin, "/people/import");
   await chooseWorkbook(admin, "운영추가.xlsx", await workbook([plain("미리보기정밀", [{ name: "운영미배치", number: "UP-LATE", unit: "미정팀", hired: kstDate() }])]));
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
