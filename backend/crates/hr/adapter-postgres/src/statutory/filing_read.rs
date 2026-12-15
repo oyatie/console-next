@@ -154,6 +154,7 @@ pub(super) fn task(
         total_remuneration_won: row.try_get("total_remuneration_won")?,
         is_request,
         acquired_on: row.try_get("acquired_on")?,
+        corrected_hire_date: row.try_get("corrected_hire_date")?,
     }))
 }
 
@@ -164,8 +165,12 @@ pub(super) async fn source_today(
     event: uuid::Uuid,
     kind: &str,
 ) -> Result<time::Date, HrError> {
-    Ok(sqlx::query_scalar(
-        "WITH sources AS (SELECT l.employee_id,l.effective_date::date AS anchor_on,l.effective_date::date AS placement_on,l.event_type \
+    Ok(sqlx::query_scalar(concat!(
+        "WITH sources AS (SELECT l.employee_id,",
+        crate::filing_event_on!("l"),
+        "::date AS anchor_on,GREATEST(",
+        crate::filing_event_on!("l"),
+        ",l.effective_date)::date AS placement_on,l.event_type \
          FROM employee_lifecycle_events l WHERE l.org_id=$1 AND l.id=$2 UNION ALL \
          SELECT r.employee_id,r.anchor_on,l.effective_date::date,l.event_type FROM insurance_filing_requests r \
          JOIN employee_lifecycle_events l ON l.org_id=r.org_id AND l.id=r.source_event_id WHERE r.org_id=$1 AND r.id=$2), \
@@ -175,7 +180,7 @@ pub(super) async fn source_today(
            AND (s.event_type<>'GROUP_TRANSFER' OR $3 NOT IN ('LOSE','SEPARATION_CERTIFICATE') OR a.valid_from<s.placement_on) \
            ORDER BY a.valid_from DESC LIMIT 1) a ON true LIMIT 1) \
          SELECT (now() AT TIME ZONE COALESCE((SELECT zone FROM source_zone),lifecycle_time_zone($1,NULL,current_date,NULL)))::date",
-    )
+    ))
     .bind(org)
     .bind(event)
     .bind(kind)

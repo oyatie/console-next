@@ -2,6 +2,7 @@
 mod filing_age;
 mod filing_boundary;
 mod filing_deadline;
+mod filing_hire;
 mod filing_placement;
 mod filing_query;
 mod filing_read;

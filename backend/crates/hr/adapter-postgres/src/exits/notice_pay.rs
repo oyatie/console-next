@@ -151,7 +151,11 @@ pub(super) async fn notice_pay(
         .transpose()?;
     let notice_days = notice.map(|d| (on - d).whole_days());
     let hire: Option<String> = sqlx::query_scalar(
-        "SELECT COALESCE((SELECT h.hire_date::text FROM employment_heads h WHERE h.org_id=e.org_id AND h.employee_id=e.id AND h.hire_date <= $3 AND (h.exit_date IS NULL OR h.exit_date >= $3) AND NOT h.needs_confirmation ORDER BY h.hire_date DESC LIMIT 1), CASE WHEN e.hire_on <= $3 THEN e.hire_on::text END, (SELECT c.notice_service_start::text FROM employee_exit_cases c WHERE c.org_id=e.org_id AND c.id=$4 AND c.employee_id=e.id)) FROM person_employees_current e WHERE e.org_id=$1 AND e.id=$2",
+        concat!(
+            "SELECT COALESCE((SELECT",
+            crate::employment_start!(),
+            "::text FROM employment_heads h WHERE h.org_id=e.org_id AND h.employee_id=e.id AND h.hire_date <= $3 AND (h.exit_date IS NULL OR h.exit_date >= $3) AND NOT h.needs_confirmation ORDER BY h.hire_date DESC LIMIT 1), CASE WHEN e.hire_on <= $3 THEN e.hire_on::text END, (SELECT c.notice_service_start::text FROM employee_exit_cases c WHERE c.org_id=e.org_id AND c.id=$4 AND c.employee_id=e.id)) FROM person_employees_current e WHERE e.org_id=$1 AND e.id=$2"
+        ),
     )
     .bind(org)
     .bind(employee)

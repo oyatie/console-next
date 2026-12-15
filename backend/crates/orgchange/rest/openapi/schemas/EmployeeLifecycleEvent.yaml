@@ -190,6 +190,15 @@ properties:
     description: EMPLOYMENT_TYPE_CHANGE only, the employment type after.
   effective_date:
     type: string
+    description: The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the
+      hire date as corrected since; corrected_from then carries the date that was entered.
+  corrected_from:
+    type: string
+    description: Present when the hire date was corrected after this opening event was recorded; the date as entered.
+  acquisition_refile:
+    type: boolean
+    description: Present and true when a 4대보험 acquisition was already reported with the entered date; reporting the
+      corrected date is a separate filing.
   comment_code:
     type: [string, 'null']
     description: System-authored comment catalog code; absent on legacy or user-written notes.
