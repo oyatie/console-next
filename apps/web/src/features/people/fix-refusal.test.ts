@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { refusalText } from "./fix-refusal";
+import { refusalText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
