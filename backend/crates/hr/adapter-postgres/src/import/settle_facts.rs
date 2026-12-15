@@ -259,10 +259,17 @@ pub async fn record_import_facts(
                     .await?;
                 recorded.profiles += 1;
             }
-            if ledger(tx, org, actor, run, *employee, change).await? {
+            let corrected = change["field"]
+                .as_str()
+                .is_some_and(|field| super::setup_corrections::FIELDS.contains(&field));
+            if !corrected && ledger(tx, org, actor, run, *employee, change).await? {
                 recorded.ledgered += 1;
             }
         }
+        let diff = row["diff"].as_array().map_or(&[][..], Vec::as_slice);
+        recorded.ledgered +=
+            super::setup_corrections::apply(tx, (org, actor, run), *employee, diff, IMPORT_REASON)
+                .await?;
     }
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     recorded.placed = place(tx, (org, actor, run), &placing).await?;

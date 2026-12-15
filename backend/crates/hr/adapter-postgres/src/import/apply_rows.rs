@@ -70,12 +70,14 @@ pub fn batch_rows(
                 }));
             }
             ("update", _, Some(employee_id)) => {
-                // Employment type lives on the employment profile: the settle step
-                // writes it (MR-7), the batch only the employee columns.
+                // Employment type lives on the employment profile and a setup correction goes
+                // through the correction path: the settle step writes both (MR-7), the batch only
+                // the employee columns.
                 let set: Map<String, Value> = row
                     .diff
                     .iter()
                     .filter(|change| change.field != "employment_type")
+                    .filter(|change| !super::setup_corrections::FIELDS.contains(&change.field))
                     .map(|change| (change.field.to_owned(), json!(change.to)))
                     .collect();
                 items.push(json!({

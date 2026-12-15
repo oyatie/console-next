@@ -47,8 +47,30 @@ pub(super) fn existing(
     decisions: &Decisions,
     facts: &PlanFacts<'_>,
 ) -> PlannedRow {
+    // A refusal names the person, so the screen can link their correction.
+    let base = PlannedRow {
+        employee_id: Some(person.id),
+        ..base
+    };
+    // Before go-live a corrected name or hire date applies as a correction (the person page's path
+    // in setup); a new name only for the person both the employee number and the registration
+    // number name, so neither a mistyped number nor swapped registration numbers rename anyone.
+    let mut corrections = Vec::new();
+    // A pending hire whose new date has come is started, not corrected (the correction refuses it).
+    let corrects =
+        |hire: &time::Date| facts.setup && !(person.status == "PRE_HIRE" && *hire <= facts.today);
     if row.name_key != person.name_key {
-        return refused(base, "identity_mismatch", "name");
+        let numbered = (row.employee_number.as_deref()).is_some_and(|n| {
+            person.employee_number.as_deref() == Some(n) || person.aliases.iter().any(|a| a == n)
+        });
+        if !(facts.setup && numbered && row.matches_person_rrn(person) == Some(true)) {
+            return refused(base, "identity_mismatch", "name");
+        }
+        corrections.push(FieldChange {
+            field: "name",
+            from: Some(person.name.clone()),
+            to: row.name.clone(),
+        });
     }
     if let (Some(a), Some(b)) = (birth, person.birth_date)
         && a != b
@@ -66,12 +88,19 @@ pub(super) fn existing(
             && !person.period_starts.is_empty()
             && !person.period_starts.contains(&hire)
     }) {
-        return refused(base, "identity_mismatch", "hire_date");
+        let Some(hire) = hire.filter(|hire| corrects(hire)) else {
+            return refused(base, "identity_mismatch", "hire_date");
+        };
+        corrections.push(FieldChange {
+            field: "hire_date",
+            from: person.period_starts.last().map(ToString::to_string),
+            to: hire.to_string(),
+        });
     }
     if row.matches_person_rrn(person) == Some(false) {
         return refused(base, "identity_mismatch", "rrn");
     }
-    let mut diff = Vec::new();
+    let mut diff = corrections;
     for (field, file, on_file) in [
         ("job", &row.job, &person.job),
         ("position", &row.position, &person.position),
@@ -159,14 +188,22 @@ pub(super) fn existing(
     }
     deferred.extend(status_and_number(row, person, decisions));
     // A person who came in without a hire date gets it through a correction, which
-    // re-dates the employment; the import only names it.
+    // re-dates the employment: applied before go-live, after it only named.
     if let Some(hire) = hire.filter(|_| person.period_starts.is_empty()) {
-        deferred.push(Deferred {
-            field: "hire_date",
-            from: None,
-            to: Some(hire.to_string()),
-            route: "correction",
-        });
+        if corrects(&hire) {
+            diff.push(FieldChange {
+                field: "hire_date",
+                from: None,
+                to: hire.to_string(),
+            });
+        } else {
+            deferred.push(Deferred {
+                field: "hire_date",
+                from: None,
+                to: Some(hire.to_string()),
+                route: "correction",
+            });
+        }
     }
     match (person.status.as_str(), &row.exit_date) {
         ("EXITED", None) => deferred.push(Deferred {

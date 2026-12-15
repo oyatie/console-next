@@ -315,3 +315,6 @@ fn a_pick_among_the_people_a_number_names_settles_the_row() {
         );
     }
 }
+
+#[path = "plan_setup_corrections_tests.rs"]
+mod setup_corrections;
