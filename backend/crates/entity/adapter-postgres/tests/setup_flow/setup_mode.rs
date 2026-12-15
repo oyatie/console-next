@@ -79,10 +79,10 @@ async fn unplaced(owner: &PgPool, row: i32, hire: Option<&str>, unit: Option<Uui
     .unwrap()
 }
 
-/// The go-live blocker's one-click fix places exactly the people it counts: everyone employed
-/// today with no legal entity, at their own department's workplace when it is in the chosen legal
-/// entity (else the primary one), from their own hire date, under the click's command id. Someone
-/// in another legal entity's department, or not yet hired, is left alone.
+/// The go-live blocker's one-click fix places exactly the people it counts, whichever legal entity
+/// is chosen: everyone employed today with no legal entity, at their own department's legal entity
+/// and workplace (someone whose department names none: the chosen one's primary workplace), from
+/// their own hire date, under the click's command id. Someone not yet hired is left alone.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_department_is(
     owner: PgPool,
@@ -102,7 +102,7 @@ async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_depa
         .unwrap()
         .record
         .id;
-    let other_unit = store
+    let branch = store
         .create_workplace(
             &cmd(&actor),
             other,
@@ -111,9 +111,8 @@ async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_depa
         )
         .await
         .unwrap()
-        .record
-        .org_unit_id
-        .unwrap();
+        .record;
+    let other_unit = branch.org_unit_id.unwrap();
     let at_head = unplaced(&owner, 1, Some("2026-01-02"), None).await;
     let at_plant = unplaced(&owner, 2, Some("2026-02-01"), Some(unit)).await;
     let elsewhere = unplaced(&owner, 3, Some("2026-01-05"), Some(other_unit)).await;
@@ -138,11 +137,12 @@ async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_depa
     let click = cmd(&actor);
     assert_eq!(
         store.assign_entity(&click, assign.clone()).await.unwrap(),
-        2
+        3
     );
-    for (id, workplace, hire) in [
-        (at_head, head, "2026-01-02"),
-        (at_plant, plant, "2026-02-01"),
+    for (id, entity, workplace, hire) in [
+        (at_head, entity, head, "2026-01-02"),
+        (at_plant, entity, plant, "2026-02-01"),
+        (elsewhere, other, branch.id, "2026-01-05"),
     ] {
         let row: (Uuid, Uuid, String, String, Uuid) = sqlx::query_as(
             "SELECT legal_entity_id, workplace_id, valid_from::text, cause, command_id \
@@ -163,7 +163,7 @@ async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_depa
             )
         );
     }
-    for id in [elsewhere, pending] {
+    for id in [pending] {
         let rows: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM employment_assignments WHERE employee_id = $1",
         )
@@ -189,7 +189,7 @@ async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_depa
     .await
     .unwrap();
     audited.sort();
-    let mut expected = vec![at_head, at_plant];
+    let mut expected = vec![at_head, at_plant, elsewhere];
     expected.sort();
     assert_eq!(audited, expected);
     assert_eq!(store.assign_entity(&cmd(&actor), assign).await.unwrap(), 0);
@@ -256,4 +256,82 @@ async fn a_rehire_whose_earlier_assignment_ended_is_placed_again_from_the_new_hi
     .await
     .unwrap();
     assert_eq!(starts, ["2026-01-10", "2026-03-02"]);
+}
+
+/// The people the go-live blocker counts: employed today with no legal entity.
+async fn without_entity(owner: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM employees e WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL \
+           AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
+           AND NOT EXISTS (SELECT 1 FROM employment_resolved_assignments r \
+             WHERE r.org_id = e.org_id AND r.employee_id = e.id AND r.legal_entity_id IS NOT NULL)",
+    )
+    .bind(ORG_A)
+    .fetch_one(owner)
+    .await
+    .unwrap()
+}
+
+/// Two legal entities, one with people to place and one with its people placed: the click places
+/// exactly the count the button shows, even when the chosen legal entity has nobody to place.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn whichever_legal_entity_is_chosen_the_click_places_the_count_it_shows(owner: PgPool) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    let (entity, [_, (plant, unit)]) = two_workplaces(&store, &actor).await;
+    let other = store
+        .create_entity(&cmd(&actor), corporation("Second Corp", "000211-0123459"))
+        .await
+        .unwrap()
+        .record
+        .id;
+    let other_reg = store
+        .create_registration(&cmd(&actor), other, certificate("000-81-00014"))
+        .await
+        .unwrap()
+        .record
+        .id;
+    let branch = store
+        .create_workplace(
+            &cmd(&actor),
+            other,
+            workplace_from(other_reg, "Branch"),
+            port(),
+        )
+        .await
+        .unwrap()
+        .record;
+    person(
+        &owner,
+        &store,
+        &actor,
+        (other, branch.id, branch.org_unit_id.unwrap()),
+        "placed",
+    )
+    .await;
+    let waiting = [
+        unplaced(&owner, 1, Some("2026-01-02"), Some(unit)).await,
+        unplaced(&owner, 2, Some("2026-01-03"), Some(unit)).await,
+    ];
+    let shown = without_entity(&owner).await;
+    assert_eq!(shown, 2);
+    let assign = AssignEntity {
+        legal_entity_id: Some(other),
+        workplace_id: None,
+    };
+    assert_eq!(
+        store.assign_entity(&cmd(&actor), assign).await.unwrap(),
+        shown
+    );
+    assert_eq!(without_entity(&owner).await, 0);
+    for id in waiting {
+        let at: (Uuid, Uuid) = sqlx::query_as(
+            "SELECT legal_entity_id, workplace_id FROM employment_assignments \
+             WHERE employee_id = $1 AND superseded_at IS NULL",
+        )
+        .bind(id)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+        assert_eq!(at, (entity, plant));
+    }
 }
