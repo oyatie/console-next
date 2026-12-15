@@ -133,7 +133,7 @@ type Missing = "reasonCode" | "comment" | "voidCode" | "voidNote";
  * The sheet's "why" section: a transfer's or promotion's reason code (a demotion takes only disciplinary demotion) and the note
  * every record keeps, then the lifecycle_cancel reason of a replaced reservation or a correction (BW-11).
  */
-export function LifecycleWhy({ kind, v, set, demotion, replaces, correcting, voidNote, show }: {
+export function LifecycleWhy({ kind, v, set, demotion, replaces, correcting, voidNote, show, setup = false }: {
   kind: Verb;
   appointMode?: "role" | "job" | "all";
   v: Draft;
@@ -143,8 +143,11 @@ export function LifecycleWhy({ kind, v, set, demotion, replaces, correcting, voi
   correcting: boolean;
   voidNote: boolean;
   show: (k: Missing) => boolean;
+  /** During setup no reason is asked (a demotion keeps its code and note): the server records its own. */
+  setup?: boolean;
 }) {
-  const coded = kind === "TRANSFER" || kind === "PROMOTE";
+  const asks = !setup || demotion;
+  const coded = (kind === "TRANSFER" || kind === "PROMOTE") && asks;
   return (
       <section className={s.section} aria-labelledby="lc-why">
         <h3 id="lc-why" className="sr-only">{t("lifecycle.section.why")}</h3>
@@ -160,9 +163,9 @@ export function LifecycleWhy({ kind, v, set, demotion, replaces, correcting, voi
             error={show("reasonCode") ? t(demotion ? "lifecycle.promote.demotionMissing" : "reason.field.missing") : undefined}
           />
         )}
-        <Field label={t(coded ? "lifecycle.reason.note" : "lifecycle.reason")} required hint={t("lifecycle.reason.count", { count: v.comment.length, max: REASON_MAX })} error={show("comment") ? t("lifecycle.reason.missing") : undefined}>
+        {asks && <Field label={t(coded ? "lifecycle.reason.note" : "lifecycle.reason")} required hint={t("lifecycle.reason.count", { count: v.comment.length, max: REASON_MAX })} error={show("comment") ? t("lifecycle.reason.missing") : undefined}>
           {(p) => <TextArea {...p} maxLength={REASON_MAX} value={v.comment} onChange={(ev) => set({ comment: ev.target.value })} />}
-        </Field>
+        </Field>}
         {(replaces || correcting) && (
           <ReasonCodeField
             domain="lifecycle_cancel"

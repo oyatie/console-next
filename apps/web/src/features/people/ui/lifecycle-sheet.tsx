@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
-import { reasonCodesQuery, useNeedsNote, useReasonCodesReady } from "../../../lib/reason-codes";
+import { isSetupReason, reasonCodesQuery, useNeedsNote, useReasonCodesReady } from "../../../lib/reason-codes";
 import { keepsKey } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
 import { Button } from "../../../ui/button/button";
@@ -87,7 +87,8 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
     roleId: from?.to_position_kind_id ?? "",
     jobId: from?.to_job_id ?? "",
     familyId: from?.to_job_family_id ?? "",
-    reasonCode: from?.reason_code ?? null,
+    // The setup reason is the server's own, not a transfer or promotion code: re-sent, it would be refused.
+    reasonCode: from?.reason_code && !isSetupReason(from.reason_code) ? from.reason_code : null,
     leaveType: from?.leave_type ?? null,
     returnDate: locked ? (from?.expected_return_date ?? "") : "",
     endDate: locked ? (from?.contract_end_date ?? "") : "",
@@ -144,8 +145,9 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
   const reasons = useQuery({ ...reasonCodesQuery(kind === "PROMOTE" ? "lifecycle_promote" : "lifecycle_transfer"), enabled: coded });
   const codes = useReasonCodesReady(kind === "TRANSFER" ? "lifecycle_transfer" : kind === "PROMOTE" ? "lifecycle_promote" : null);
   const voidNote = useNeedsNote("lifecycle_cancel", v0.voidCode);
-  // In setup a correction asks no reason (owner): the server records its own.
-  const askVoid = useQuery({ ...checklistRef, retry: false }).data?.phase !== "SETUP" && Boolean(correcting);
+  // In setup nothing asks a reason (owner), a demotion's code aside: the server records its own.
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
+  const askVoid = !setup && Boolean(correcting);
   // Each still-missing input, in screen order; the frame focuses the first after a refused submit.
   const missing = {
     unit: kind === "TRANSFER" && !v0.unit,
@@ -157,8 +159,8 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
     appoint: kind === "APPOINT" && (appointMode === "role" ? !v0.roleId : appointMode === "job" ? !v0.jobId && !v0.familyId : !v0.roleId && !v0.jobId && !v0.familyId),
     toType: kind === "EMPLOYMENT_TYPE_CHANGE" && !v0.toType,
     date: when === "none" || !inBounds(v0.date, b.min, b.max),
-    reasonCode: coded && codes && (!v0.reasonCode || (demotion && v0.reasonCode !== DEMOTION_REASON)),
-    comment: !v0.comment.trim(),
+    reasonCode: coded && codes && (!setup || demotion) && (!v0.reasonCode || (demotion && v0.reasonCode !== DEMOTION_REASON)),
+    comment: (!setup || demotion) && !v0.comment.trim(),
     voidCode: (Boolean(replaces) || askVoid) && !v0.voidCode,
     voidNote: askVoid && voidNote && !v0.voidNote.trim(),
     acks: offer.required_signoffs.some((k) => !v0.acks[k]),
@@ -319,7 +321,7 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
           {dateControl}
         </section>
       )}
-      <LifecycleWhy kind={kind} v={v0} set={set} demotion={demotion} replaces={Boolean(replaces)} correcting={askVoid} voidNote={voidNote} show={show} />
+      <LifecycleWhy kind={kind} v={v0} set={set} demotion={demotion} replaces={Boolean(replaces)} correcting={askVoid} voidNote={voidNote} show={show} setup={setup} />
     </Composer>
   );
 }

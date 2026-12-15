@@ -14,7 +14,7 @@ use super::action_refusals::{VoidAction, permission, permission_denied};
 use super::batch_undo::withdraw_scheduled;
 use super::correction_authorization::authorize_sensitive_correction;
 pub use super::correction_authorization::lifecycle_correction_binding;
-use super::normalize::normalize_lifecycle_transition;
+use super::normalize::{comment_required, normalize_unexplained_lifecycle_transition};
 use super::prepare::prepare_lifecycle_event;
 use super::record::record_lifecycle_event_tx;
 use super::types::EmployeeLifecycleEventResponse;
@@ -230,7 +230,7 @@ impl HrService {
         let binding = lifecycle_correction_binding(employee_id, event_id, &request);
         let replacement = serde_json::from_value(request.replacement)
             .map_err(|error| HrError::validation(error.to_string()))?;
-        let transition = normalize_lifecycle_transition(replacement)?;
+        let mut transition = normalize_unexplained_lifecycle_transition(replacement)?;
         let passkeys = passkeys.cloned();
         let (org, actor) = (principal.org_id, principal.user_id);
         let org_uuid = *org.as_uuid();
@@ -240,6 +240,13 @@ impl HrService {
                 let holds_permission = super::action_refusals::require_permission(tx, &principal, employee_id).await?;
                 let reason_code = check_void_reason(tx, org, &request.reason_code, request.note.as_deref()).await?;
                 let original = load_voidable(tx, org_uuid, employee_id, event_id, (actor, holds_permission), VoidAction::Correct).await?;
+                // Setup asks no reason (owner): a replacement sent without a comment records the setup reason.
+                if transition.comment.is_empty() {
+                    if !crate::corrections::in_setup(tx, org_uuid).await? {
+                        return Err(comment_required());
+                    }
+                    transition.reason_code.get_or_insert_with(|| crate::corrections::SETUP_REASON.to_owned());
+                }
                 if transition.event_type != original.event_type
                     || transition.effective_date != original.effective_date
                 {
