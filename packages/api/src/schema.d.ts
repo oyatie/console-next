@@ -6027,7 +6027,7 @@ export interface paths {
         get: operations["getEmployeeRrn"];
         /**
          * Record an employee's resident registration number
-         * @description Tenant-wide employee_directory_manage through Cedar, with a fresh PII_RECORD passkey bound only to the employee id. The access record commits before sealing and writing. Existing numbers cannot be corrected here. No number or blind index enters the audit or response.
+         * @description Tenant-wide employee_directory_manage through Cedar, with a fresh PII_RECORD passkey bound only to the employee id. The access record commits before sealing and writing. A number on record is replaced only with correct=true; the replaced one stays in history as its mask and blind index. No number or blind index enters the audit or response.
          */
         put: operations["recordEmployeeRrn"];
         post?: never;
@@ -23978,6 +23978,15 @@ export interface components {
              */
             id_type?: "RRN" | "ARC" | "DOMESTIC_RESIDENCE";
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+            /**
+             * @description Replace the number on record. The replaced number stays in history as its mask and blind index only; a number another person holds now is refused (409 rrn_in_use), the same number again is 422 rrn_unchanged.
+             * @default false
+             */
+            correct: boolean;
+            /** @description The correction's reason. During setup none is needed (recorded as SETUP_ENTRY); after go-live it is required. */
+            reason_code?: string;
+            /** @description A note given with the correction. */
+            note?: string;
         };
         EmployeeRrnRevealRequest: {
             /** @description rrn_reveal reason code. */
@@ -23996,6 +24005,8 @@ export interface components {
             recorded: boolean;
             /** @description Cedar permits org-wide recording; false when a number already exists. */
             can_record?: boolean;
+            /** @description Cedar permits org-wide recording and a number exists, so it can be corrected (correct=true). */
+            can_correct?: boolean;
             /**
              * @description Policy-controlled display mask; fully masked by default.
              * @example ••••••-•••••••
@@ -47931,14 +47942,14 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description rrn_already_recorded or rrn_in_use; no other employee identity is returned. */
+            /** @description rrn_already_recorded (without correct) or rrn_in_use; no other employee identity is returned. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description rrn_invalid. */
+            /** @description rrn_invalid, rrn_unchanged, or a correction after go-live without a reason (validation). */
             422: {
                 headers: {
                     [name: string]: unknown;
