@@ -54924,6 +54924,8 @@ components:
             properties:
               kind:
                 type: string
+                description: legal_entity, workplace, or legal_entity_unknown (one last row for the people employed today with no
+                  legal entity; its id and legal_entity_id are the nil UUID).
               id:
                 type: string
               name:
@@ -54933,6 +54935,7 @@ components:
               people:
                 type: integer
                 format: int64
+                description: People employed today, the same people the headline counts.
               units:
                 type: integer
                 format: int64
@@ -70979,6 +70982,7 @@ components:
         entity_unknown_people:
           type: integer
           format: int64
+          description: People employed today with no legal entity; payroll would leave them out, so go-live waits for them.
         tenant_roles:
           type: integer
           format: int64

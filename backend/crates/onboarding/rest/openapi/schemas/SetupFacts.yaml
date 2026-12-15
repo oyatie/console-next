@@ -141,6 +141,7 @@ properties:
   entity_unknown_people:
     type: integer
     format: int64
+    description: People employed today with no legal entity; payroll would leave them out, so go-live waits for them.
   tenant_roles:
     type: integer
     format: int64

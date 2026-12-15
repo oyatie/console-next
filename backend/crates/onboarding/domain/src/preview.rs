@@ -132,6 +132,14 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
     if !f.org_change_route_resolvable() {
         blockers.push(item("no_org_change_approver", 0, "invite_executive"));
     }
+    // Payroll leaves out a person with no legal entity, so go-live waits for one (owner).
+    if f.entity_unknown_people > 0 {
+        blockers.push(item(
+            "entity_unknown_people",
+            f.entity_unknown_people,
+            "place_people",
+        ));
+    }
 
     let mut warnings = Vec::new();
     let mut warn = |cond: bool, code, count, remedy| {
@@ -214,13 +222,6 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
         "place_people",
     );
     warn(
-        f.entity_unknown_people > 0,
-        "entity_unknown_people",
-        f.entity_unknown_people,
-        "place_people",
-    );
-
-    warn(
         f.unresolved_departments > 0 && (!f.phase_is_setup || f.people_without_department == 0),
         "unresolved_departments",
         f.unresolved_departments,
@@ -291,6 +292,7 @@ pub fn backstop(
         ),
         (f.terms_accepted, "terms_accepted"),
         (f.access_admin_holders > 0, "access_admin_holders"),
+        (f.entity_unknown_people == 0, "entity_unknown_people"),
         (digest_matches, "preview_digest_matches"),
     ];
     checks
