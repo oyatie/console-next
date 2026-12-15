@@ -253,7 +253,8 @@ fn new_person(
         Ok(id_type) => id_type.map(|t| t.as_str().to_owned()),
         Err((code, field)) => return refused(base, code, field),
     };
-    let (kind, unmapped) = plan_place::employment_type(row.employment_type.as_ref(), decisions);
+    let (kind, unmapped) =
+        super::plan_people::employment_type(row.employment_type.as_ref(), decisions);
     // A former employee keeps the unit text of the file and is bound to no
     // unit; r3:hire-22: the workplace of their work location (or unit) is their
     // workplace at exit, so their legal entity is known (none when the two
