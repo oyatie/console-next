@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Setup mode (owner): until go-live, permissions and policy are no blocker. A fresh tenant's
 //! founder and a second admin invited and accepted during setup (a role grant that takes effect in
