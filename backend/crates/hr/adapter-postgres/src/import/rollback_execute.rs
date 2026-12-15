@@ -164,7 +164,10 @@ pub async fn apply_requested_rollback_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     principal: &Principal,
     request: &ChangeRequestResponse,
-    holders: SecondPersonContext,
+    (holders, org_units): (
+        SecondPersonContext,
+        Option<&dyn console_entity_adapter_postgres::OrgUnitSetupWritePort>,
+    ),
 ) -> Result<Vec<AuditEvent>, HrError> {
     let start = std::time::Instant::now();
     authorize_hr_org_wide(principal, Feature::EmployeeDirectoryManage)?;
@@ -217,7 +220,7 @@ pub async fn apply_requested_rollback_in_tx(
         request.note.as_deref(),
         Some(request.requested_by),
         false,
-        None,
+        org_units,
     )
     .await?;
     crate::metrics::record_import_rollback("rollback", start.elapsed().as_secs_f64());
