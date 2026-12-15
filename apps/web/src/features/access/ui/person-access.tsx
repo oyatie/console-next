@@ -102,7 +102,8 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
   const held = grants.data?.items ?? [];
   const e = eff.data;
   const one = e && new Set(e.entries.map((entry) => entry.enforcement)).size === 1 ? e.entries[0]?.enforcement : undefined;
-  const pageRead = readGroup([eff, grants]);
+  // The page waits for the access context too: a grant sheet needs who I am and the phase, and a failed read shows.
+  const pageRead = readGroup([eff, grants, ctx.q]);
 
   return (
     <RecordPattern

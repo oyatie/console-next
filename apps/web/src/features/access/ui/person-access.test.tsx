@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-query", () => ({
   },
 }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> }));
-vi.mock("./use-access-context", () => ({ useAccessContext: () => ({ accounts: state.accounts, cat: { data: { domains: [] } }, roles: [], rolesLoaded: true, me: state.me }) }));
+vi.mock("./use-access-context", () => ({ useAccessContext: () => ({ accounts: state.accounts, cat: { data: { domains: [] } }, roles: [], rolesLoaded: true, me: state.me, q: { isPending: false, data: true, error: null, refetch: vi.fn() } }) }));
 vi.mock("./use-reasons", () => ({ useReasons: () => ({ codes: [] }) }));
 vi.mock("./access-head", () => ({ AccessHead: () => null, AccessNavTabs: () => null }));
 vi.mock("./grant-change", () => ({ GrantChange: () => null }));
