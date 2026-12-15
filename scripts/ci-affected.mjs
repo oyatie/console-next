@@ -12,6 +12,8 @@ export function classifyPaths(paths) {
     else if (file.startsWith("backend/openapi/")) affected.backend = affected.web = true;
     // Both attendance entry grammars read the one word list.
     else if (file === "backend/crates/attendance/domain/data/entry-words.json") affected.backend = affected.web = true;
+    // The client's import synonyms are generated from the backend catalogue, and a backend test checks the copy.
+    else if (file === "apps/web/src/reference/import/aliases.json") affected.backend = affected.web = true;
     else if (/^(?:backend\/|Cargo\.[^/]+$|rust-toolchain(?:\.toml)?$|migrations\/|openapi(?:\/|\.))/.test(file)) affected.backend = true;
     else if (/^(?:apps\/|packages\/|e2e\/|package[^/]*\.json$)/.test(file)) affected.web = true;
     // The web source gate reads all reviewed docs. The program register and Cedar specs also feed Rust tests and code.
