@@ -12,6 +12,9 @@ pub const BEFORE_STATE_IN_FORCE: &str = "before_state_in_force";
 /// A reissue dated before a scheduled registration state: that state, recorded
 /// without the change, would undo it from its day on.
 pub const REGISTRATION_CHANGE_SCHEDULED: &str = "registration_change_scheduled";
+/// A workplace revision dated before a scheduled workplace state: that state,
+/// recorded without the change, would undo it from its day on.
+pub const WORKPLACE_CHANGE_SCHEDULED: &str = "workplace_change_scheduled";
 /// The same for the legal entity's part (representative, legal entity name,
 /// head office) and a scheduled legal entity state.
 pub const ENTITY_CHANGE_SCHEDULED: &str = "entity_change_scheduled";

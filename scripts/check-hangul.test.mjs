@@ -304,6 +304,14 @@ test("the declared import dictionary owns header synonyms without exempting othe
   assert.throws(() => check(file, { fields: [{ aliases: [123] }] }), /aliases must be strings/);
 });
 
+test("the client's generated copy of the import synonyms is the same input data, and nothing else in it is", () => {
+  const file = "apps/web/src/reference/import/aliases.json";
+  const check = data => hangulDebt([{ file, text: JSON.stringify(data, null, 2) }], []);
+  assert.deepEqual(check({ _generated_by: "example", aliases: { name: [ko, "name"] } }).counts, {});
+  assert.equal(check({ _generated_by: ko, aliases: { name: [ko] } }).counts.other, 1);
+  assert.throws(() => check({ aliases: { name: [123] } }), /aliases must be strings/);
+});
+
 test("the attendance entry words and grammar cases own their input words without exempting other text", () => {
   const check = (file, data) => hangulDebt([{ file, text: JSON.stringify(data, null, 2) }], []);
   const words = { about: "words", words: { night: [ko] } };

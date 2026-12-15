@@ -149,11 +149,13 @@ pub struct Decisions {
     /// Imported company alias → a certificate-confirmed entity's primary workplace, or unresolved.
     #[serde(default)]
     pub company_map: BTreeMap<String, Option<Uuid>>,
-    /// Unit name in the file → an ACTIVE unit id, or `null`: unplaced (no
-    /// unit). An unknown name the operator did not answer is unplaced too.
+    /// A department text's answer key ([`crate::import::names::answer_key`]: the text, within
+    /// its legal entity and workplace when the row names them) → an ACTIVE unit id, or
+    /// `null`: unplaced (no unit). An unknown name the operator did not answer is unplaced too.
     #[serde(default)]
     pub unit_map: BTreeMap<String, Option<Uuid>>,
-    /// Workplace text in the file → an open workplace id, or `null`: not a
+    /// A workplace text's answer key ([`crate::import::names::answer_key`]: the text, within
+    /// its legal entity when the row names one) → an open workplace id, or `null`: not a
     /// workplace (a site name), so it places nobody.
     #[serde(default)]
     pub workplace_map: BTreeMap<String, Option<Uuid>>,

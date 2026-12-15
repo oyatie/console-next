@@ -119,12 +119,13 @@ export const correctClose = (key: string, entityId: string, body: { closed_on: s
 export const withdrawClose = (key: string, entityId: string, why: string) =>
   unwrap(api.DELETE("/api/v1/legal-entities/{entityId}/close", { params: { path: { entityId }, header: once(key) }, body: { why } }));
 /** Removes a mistaken record during setup only (the server refuses it once operations start or anything depends on it). */
-export const voidEntity = (key: string, entityId: string, reason_code: string) =>
+/** `reason_code` is asked after go-live only. */
+export const voidEntity = (key: string, entityId: string, reason_code?: string) =>
   unwrap(api.POST("/api/v1/legal-entities/{entityId}/void", { params: { path: { entityId }, header: once(key) }, body: { reason_code } }));
 /** `reason_code` is asked after go-live only. */
 export const voidWorkplace = (key: string, workplaceId: string, reason_code?: string) =>
   unwrap(api.POST("/api/v1/workplaces/{workplaceId}/void", { params: { path: { workplaceId }, header: once(key) }, body: { reason_code } }));
-export const voidRegistration = (key: string, registrationId: string, reason_code: string) =>
+export const voidRegistration = (key: string, registrationId: string, reason_code?: string) =>
   unwrap(api.POST("/api/v1/business-registrations/{registrationId}/void", { params: { path: { registrationId }, header: once(key) }, body: { reason_code } }));
 export const createWorkplace = (key: string, entityId: string, body: CreateWorkplaceRequest) =>
   unwrap(api.POST("/api/v1/legal-entities/{entityId}/workplaces", { params: { path: { entityId }, header: once(key) }, body }));

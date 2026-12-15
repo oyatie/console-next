@@ -18,6 +18,9 @@ async fn regression_an_import_before_workplace_opening_needs_review_and_keeps_th
 ) {
     let i = importer(pool).await;
     let workplace = headquarters(&i, "2020-01-01").await;
+    // After go-live: during setup the opening date of a workplace awaiting confirmation is a
+    // placeholder, and nothing is noted.
+    i.operating().await;
     let run = i
         .preview(
             "승계명부.xlsx",
@@ -83,6 +86,7 @@ async fn an_undated_person_at_a_workplace_not_yet_open_needs_review(pool: PgPool
     let i = importer(pool).await;
     let opens = (time::OffsetDateTime::now_utc().date() + time::Duration::days(40)).to_string();
     let workplace = headquarters(&i, &opens).await;
+    i.operating().await;
     let row: &[&str] = &["LATE-1", "Uma Undated", "", "", "Head office"];
     let roster = [table("Roster", 0, &[&OPENING_HEADERS, row])];
     let request = WorkbookMappingRequest::default();
@@ -116,4 +120,52 @@ async fn an_undated_person_at_a_workplace_not_yet_open_needs_review(pool: PgPool
     .await
     .unwrap();
     assert_eq!(from, opens);
+}
+
+/// During setup the opening date is backfill: two early people at one
+/// workplace give one note, not one each.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn during_setup_an_early_workplace_is_noted_once(pool: PgPool) {
+    let i = importer(pool).await;
+    let workplace = headquarters(&i, "2020-01-01").await;
+    // A confirmed opening date: a draft's is a placeholder, and is not noted during setup.
+    let mut tx = i.owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE workplaces SET needs_confirmation = false, default_branch_id = gen_random_uuid() \
+         WHERE id = $1",
+    )
+    .bind(workplace)
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let roster = [table(
+        "Roster",
+        0,
+        &[
+            &OPENING_HEADERS,
+            &["EARLY-1", "Early One", "2016-03-02", "", "Head office"],
+            &["EARLY-2", "Early Two", "2017-05-02", "", "Head office"],
+        ],
+    )];
+    let request = WorkbookMappingRequest::default();
+    let run = i
+        .preview("roster.xlsx", &roster, &request)
+        .await
+        .unwrap()
+        .run_id;
+    let mut answers = decisions();
+    answers
+        .workplace_map
+        .insert("Head office".into(), Some(workplace));
+    let plan = i.dry_run(run, answers).await;
+    let notes = plan.review.items.iter();
+    let opening = notes
+        .filter(|item| item.reason == "workplace_not_open_on_date")
+        .count();
+    assert_eq!(opening, 1, "{:?}", plan.review.items);
 }

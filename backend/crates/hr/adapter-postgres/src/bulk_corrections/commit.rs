@@ -24,7 +24,9 @@ use super::read::{CheckedRequest, check_request};
 use super::select::resolve;
 use super::{BulkCorrectionRequest, BulkCorrectionResult, BulkCorrectionResultRow};
 use crate::authz::authorize_hr_org_wide;
-use crate::corrections::{LedgerMeta, SecondPersonContext, apply_fields_in_tx, refusal};
+use crate::corrections::{
+    LedgerMeta, SecondPersonContext, apply_fields_in_tx, in_setup, reason_in_phase, refusal,
+};
 use crate::idempotency::idempotency_key_reused;
 use crate::requests::cedar::sole_holder_cedar;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
@@ -107,6 +109,7 @@ impl HrService {
                     IdempotencyClaim::Mismatch => return Err(idempotency_key_reused()),
                     IdempotencyClaim::Fresh => {}
                 }
+                let reason = reason_in_phase(&reason, in_setup(tx, org_uuid).await?)?;
                 let inputs = resolve(tx, &mut targets).await?;
                 let ids: Vec<Uuid> = inputs.rows.iter().map(|input| input.employee_id).collect();
                 // Id order: the lock order of the bulk lifecycle path and change sets.

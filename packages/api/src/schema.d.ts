@@ -17109,8 +17109,8 @@ export interface components {
         };
         AccessGrantBatchRequest: {
             operations: components["schemas"]["AccessGrantOperation"][];
-            /** @description Reason-code domain `role_change`. */
-            reason_code: string;
+            /** @description Reason-code domain `role_change`. Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: string;
             reason_note?: string | null;
         };
         AccessGrantNotice: {
@@ -19934,7 +19934,8 @@ export interface components {
                  */
                 expected_updated_at?: string;
             }[];
-            reason_code: string;
+            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: string;
             note?: string;
             /** @description Commit only (required there). */
             preview_digest?: string;
@@ -21045,7 +21046,8 @@ export interface components {
                  */
                 group_service_start_date?: string | null;
             };
-            reason_code: string;
+            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: string;
             note?: string;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
@@ -22943,7 +22945,7 @@ export interface components {
         EmployeeImportApplyRequest: {
             dry_run_digest: string;
             /**
-             * @description When true, applies valid insert and update rows while leaving out unresolved row-level items.
+             * @description When true, applies valid insert and update rows while leaving out unresolved row-level items. Before go-live (setup) the apply does so without it, and is refused only when every row would be left out.
              * @default false
              */
             skip_unresolved: boolean;
@@ -23018,11 +23020,11 @@ export interface components {
             company_map?: {
                 [key: string]: components["schemas"]["Uuid"] | null;
             };
-            /** @description Unit name in the file → an ACTIVE Site/Department/Team id, or null: unplaced. */
+            /** @description The resolution.key of a department question (its text, within its legal entity and workplace when the row names them) → an ACTIVE department or team id, or null: unplaced. */
             unit_map?: {
                 [key: string]: components["schemas"]["Uuid"] | null;
             };
-            /** @description MR-7: workplace text in the file → an open workplace id, or null: not a workplace (a site name). */
+            /** @description The resolution.key of a workplace question (its text, within its legal entity when the row names one) → an open workplace id, or null: not a workplace (a site name). */
             workplace_map?: {
                 [key: string]: components["schemas"]["Uuid"] | null;
             };
@@ -23111,6 +23113,12 @@ export interface components {
             unplaced: components["schemas"]["EmployeeImportUnplaced"];
             /** @description W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel card). A new person's phone is kept, on the employment profile or, with no employment type, as their phone fact. */
             phone_unstored_rows: number;
+            /** @description During setup, how many legal entities (drafts), workplaces and departments the file names that the apply creates before its people. Their people count as placed. Absent when nothing is created. */
+            setup_creates?: {
+                legal_entities: number;
+                workplaces: number;
+                departments: number;
+            };
         };
         /** @description The standardized employee import form in the requester's language (Accept-Language), from one server description that the workbook download writes, the web spreadsheet draws and the importer reads back. */
         EmployeeImportForm: {
@@ -23136,8 +23144,13 @@ export interface components {
             label: string;
             /** @description The header cell as the workbook writes it; a required column ends with " *". */
             header: string;
-            /** @description The name, the registration number and the hire date are required. A row without a hire date is still imported and held for the date. */
+            /** @description The column's tier is required. A row without a hire date is still imported and held for the date. */
             required: boolean;
+            /**
+             * @description When the console needs the column, from the field catalogue. required — the import refuses the row, or holds it until filled in; before_go_live — the row is imported, but go-live is refused while a current employee has none; optional — nothing is refused without it.
+             * @enum {string}
+             */
+            tier: "required" | "before_go_live" | "optional";
             /** @description identity — a resident or alien registration number; choice — one of options; unit, company and workplace — one of the form's units, legal entities or workplaces when the tenant has any, else free text. */
             kind: string;
             format: string;
@@ -23223,6 +23236,8 @@ export interface components {
                 employment_type?: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE" | null;
                 /** @description MR-7: the unit name that bound no unit, kept on the person (source_metadata). */
                 unresolved_org_unit?: string | null;
+                /** @description The departments the file's department cell names, outermost first (one for a plain name; absent with no department). A cell may state a path with >, › or ＞; a path that leads to exactly one department of the row's legal entity (and, among several, of its workplace) binds it; otherwise the department is asked about once per distinct value and the path is carried for the setup that creates departments. */
+                org_unit_path?: string[];
                 /**
                  * @description Why a current person comes in as unplaced (absent: placed, or a former employee).
                  * @enum {string}
@@ -23322,6 +23337,8 @@ export interface components {
                 from_file: number;
                 outside_file: number;
                 now: number;
+                /** @description Of now, the people whose department text bound no department (0 on the line with no workplace, whose people are all unplaced). With that line's now they add up to the unplaced list. */
+                department_unplaced: number;
             }[];
             counts: components["schemas"]["EmployeeImportReconcileCounts"];
             signoff: components["schemas"]["EmployeeImportSignoff"] | null;
@@ -23385,7 +23402,7 @@ export interface components {
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -23418,6 +23435,7 @@ export interface components {
         };
         /** @description IMPORT-2 (decisions #25): the "needs checking" queue, counted. Blocking items keep apply closed (422 import_unresolved); the rest are imported as the plan says (unplaced, no employee number assigned) and stay listed. */
         EmployeeImportReviewQueue: {
+            /** @description The questions to answer, every item but a department offered for creation (unit_to_create), which the offer answers. */
             count: number;
             blocking: number;
             items: components["schemas"]["EmployeeImportReviewItem"][];
@@ -23603,7 +23621,7 @@ export interface components {
             unchecked: number;
             note: string | null;
         };
-        /** @description W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place). */
+        /** @description W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place): everyone the unplaced list shows, with no workplace or with a department text that bound no department, even at a workplace. In a dry run, people whose department is offered for creation (unit_to_create) are not counted: the offer places them once the department is created. The apply report counts them when it was not. */
         EmployeeImportUnplaced: {
             rows: number;
             by_reason: {
@@ -23725,7 +23743,12 @@ export interface components {
             from_employment_type?: components["schemas"]["EmploymentType"];
             /** @description EMPLOYMENT_TYPE_CHANGE only, the employment type after. */
             to_employment_type?: components["schemas"]["EmploymentType"];
+            /** @description The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the hire date as corrected since; corrected_from then carries the date that was entered. */
             effective_date: string;
+            /** @description Present when the hire date was corrected after this opening event was recorded; the date as entered. */
+            corrected_from?: string;
+            /** @description Present and true when a social-insurance acquisition was already reported with the entered date; reporting the corrected date is a separate filing. */
+            acquisition_refile?: boolean;
             /** @description System-authored comment catalog code; absent on legacy or user-written notes. */
             comment_code?: string | null;
             comment: string;
@@ -26191,6 +26214,11 @@ export interface components {
             is_request: boolean;
             /** Format: date */
             acquired_on: string | null;
+            /**
+             * Format: date
+             * @description An acquisition already reported whose hire date was corrected since: the corrected date. Reporting it is a separate filing.
+             */
+            corrected_hire_date?: string;
             loss_options: {
                 code: string;
                 label: string;
@@ -27126,6 +27154,8 @@ export interface components {
             /** Format: uuid */
             trigger_id: string | null;
             effective_date: string;
+            /** @description A hire case whose hire date was corrected: the date as entered (effective_date is the corrected one). */
+            corrected_from?: string;
             /** Format: uuid */
             linked_case_id: string | null;
             cancellation_reason: string | null;
@@ -32406,7 +32436,8 @@ export interface components {
             /** @enum {string} */
             verdict: "SAME" | "DIFFERENT";
             keep_employee_id?: components["schemas"]["Uuid"];
-            reason_code: string;
+            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: string;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         ResolvePayrollExceptionRequest: {
@@ -32901,7 +32932,8 @@ export interface components {
             value: components["schemas"]["SettingValue"];
             effective_from?: components["schemas"]["Timestamp"];
             scope_entity_id?: components["schemas"]["Uuid"];
-            reason_code: components["schemas"]["ReasonCode"];
+            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: components["schemas"]["ReasonCode"];
             reason_note?: string;
             step_up_assertion_id?: components["schemas"]["Uuid"];
             /** @description Version read at the request scope now; a mismatch returns 409 setting_version_stale. Omit to retain unconditional writes. */
@@ -33065,7 +33097,8 @@ export interface components {
              * @description The employee's updated_at as last read.
              */
             expected_updated_at: string;
-            reason_code: string;
+            /** @description Optional; a setup delete asks no reason and records SETUP_DELETE. */
+            reason_code?: string;
             /**
              * @description An EXITED person within the worker register period — the tenant keeps its original register.
              * @default false
@@ -35209,6 +35242,8 @@ export interface components {
             /** Format: date */
             closed_on?: string | null;
             current?: components["schemas"]["WorkplaceState"] | null;
+            /** @description Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled. */
+            scheduled?: components["schemas"]["WorkplaceState"][];
             insurance: components["schemas"]["InsuranceRelation"][];
             withholding: components["schemas"]["WithholdingTarget"];
             /** Format: int64 */
@@ -45977,8 +46012,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description A lifecycle_cancel code (422 reason_code_invalid). */
-                    reason_code: string;
+                    /** @description A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+                    reason_code?: string;
                     note?: string | null;
                     /**
                      * @description false previews cascades and writes nothing; true rescinds.
@@ -47112,8 +47147,8 @@ export interface operations {
             content: {
                 "application/json": {
                     replacement: components["schemas"]["CreateEmployeeLifecycleEventRequest"];
-                    /** @description A lifecycle_cancel code (INPUT_ERROR, ...). */
-                    reason_code: string;
+                    /** @description A lifecycle_cancel code (INPUT_ERROR, ...). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+                    reason_code?: string;
                     note?: string | null;
                     step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
                 };
@@ -47166,8 +47201,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description A lifecycle_cancel code (422 reason_code_invalid). */
-                    reason_code: string;
+                    /** @description A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+                    reason_code?: string;
                     note?: string | null;
                     /**
                      * @description false previews cascades and writes nothing; true rescinds.

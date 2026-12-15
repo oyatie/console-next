@@ -5,7 +5,9 @@ import { beforeAll, expect, test } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { loadCatalog, t } from "@console/i18n";
-import { runQuery, type ImportRun } from "../api";
+import { excludeReasonsQuery, runQuery, type ImportRun } from "../api";
+import { entitiesRef } from "../../../reference/entity/api";
+import { rulesQuery } from "../../../reference/identifiers/api";
 import type { ImportReport } from "../domain/contract";
 import { DoneStep } from "./done-step";
 import { ImportConsole } from "./import-console";
@@ -60,4 +62,30 @@ test.each([[false, false], [false, true], [true, false], [true, true]] as const)
   for (const label of labels()) expect(card.includes(`>${label}</a>`), label).toBe(!shell);
   expect(card.includes(t("import.downloadSkippedCsv", { count: 1 }))).toBe(skipped);
   expect(card.includes("form__actions"), "an empty action row").toBe(!shell || skipped);
+});
+
+/** The first screen's markup, with its reference reads answered. */
+async function first(search = "") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, staleTime: Infinity } } });
+  await client.prefetchQuery({ ...entitiesRef, queryFn: async () => ({ items: [] }) });
+  await client.prefetchQuery({ ...rulesQuery, queryFn: async () => ({ items: [] }) });
+  await client.prefetchQuery({ ...excludeReasonsQuery, queryFn: async () => ({ items: [] }) });
+  const root = createRootRoute({ component: Outlet });
+  const app = createRoute({ getParentRoute: () => root, id: "app", component: Outlet });
+  const page = createRoute({ getParentRoute: () => app, path: "/people/import", validateSearch: (s: Record<string, unknown>) => s, component: ImportConsole });
+  const router = createRouter({ routeTree: root.addChildren([app.addChildren([page])]), history: createMemoryHistory({ initialEntries: [`/people/import${search}`] }) });
+  await router.load();
+  return renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+}
+
+test.each(["", "?mode=paste"])("the first screen asks how to bring people in once, and offers the form beside the file pick (%s)", async (search) => {
+  const html = await first(search);
+  // One way-in control: file, pasted list or sheet, each once.
+  for (const label of [t("importEntry.upload"), t("setup.path.paste"), t("importEntry.open")]) expect(html.split(`>${label}</button>`), label).toHaveLength(2);
+  expect(html).not.toContain(`>${t("setup.paste.source")}<`);
+  expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+  // The form download is not one of the ways in: it sits with the file pick, outside the way-in group.
+  const group = html.match(/<div role="group"[^>]*>[\s\S]*?<\/div>/)![0];
+  expect(group).not.toContain(t("import.form.download"));
+  if (!search) expect(html.indexOf(t("import.form.download"))).toBeGreaterThan(html.indexOf(`>${t("uiFileDrop.pick")}</button>`));
 });

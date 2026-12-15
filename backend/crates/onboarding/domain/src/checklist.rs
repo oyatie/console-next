@@ -224,8 +224,9 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
     let mut employees = step("employees", "people", Todo, "register_employee");
     employees.skippable = true;
     if f.workplaces == 0 {
-        employees.state = Blocked;
-        employees.remedy = Some("create_workplace");
+        // The one-person form needs a workplace; a roster import creates the
+        // legal entities and workplaces it names, so the step opens on it.
+        employees.action = "import_roster";
     } else if f.employees > 0 || f.employees_starting_later > 0 || f.employees_step_deferred {
         employees.state = Done;
         employees.count = Some(f.employees);

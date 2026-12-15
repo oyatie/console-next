@@ -5,80 +5,118 @@
 
 use uuid::Uuid;
 
-use super::normalize::employment_type_code;
-use super::plan::{Decisions, Deferred, ImportRow, PlanFacts};
+use super::names::answer_key;
+use super::plan::{Decisions, ImportRow, PlanFacts};
+pub(super) use super::plan_employer::employer;
+use super::plan_employer::entity_places;
+use super::unit_path::unit_ids;
 
-/// The unit a current person is bound to, and the file's unit name when it
-/// resolves to none (the operator's "unplaced", an unknown or an ambiguous
-/// name).
+/// The department a current person is bound to, and the file's department text when it
+/// binds none (the operator's "unplaced", an unknown or an ambiguous name). `at`: the
+/// workplace the row is read in; with `only_at`, a name only another workplace has is a
+/// department to create at `at`, never a move to that workplace.
 pub(super) fn unit(
-    name: Option<&String>,
+    row: &ImportRow,
+    (at, only_at): (Option<Uuid>, bool),
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> (Option<Uuid>, Option<String>) {
-    let Some(name) = name else {
+    let Some(name) = row.org_unit.as_ref() else {
         return (None, None);
     };
-    let id = match decisions.unit_map.get(name) {
-        Some(answer) => *answer,
-        None => facts
-            .units
-            .get(name)
-            .and_then(|ids| (ids.len() == 1).then(|| ids[0])),
+    // An answer is applied only within the row's confirmed legal entity (and at `at`, with `only_at`).
+    let own = entity_places(row, facts, decisions);
+    let fits = |id: &Uuid| {
+        let sits = facts.unit_workplaces.get(id);
+        (!only_at || sits == at.as_ref())
+            && own.is_none_or(|own| sits.is_none_or(|w| own.contains(w)))
+    };
+    let id = match decisions.unit_map.get(&answer_key(row, name, true)) {
+        Some(None) => None,
+        Some(Some(answer)) if fits(answer) => Some(*answer),
+        _ => match namesakes(row, name, (at, only_at), facts, decisions)[..] {
+            [id] => Some(id),
+            _ => None,
+        },
     };
     (id, id.is_none().then(|| name.clone()))
 }
 
-/// The department named `name` in workplace `at` only: the operator's answer
-/// when it is a department there (or leaves it unplaced), else the one
-/// department of that name there. A name only another workplace has is a
-/// department to create here, never a move to that workplace.
-fn unit_at(
-    name: Option<&String>,
-    at: Uuid,
+/// The row's department, read within the workplace its text names (if it names one).
+pub(super) fn unit_in_place(
+    row: &ImportRow,
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> (Option<Uuid>, Option<String>) {
-    let Some(name) = name else {
-        return (None, None);
-    };
-    let here = |id: &Uuid| facts.unit_workplaces.get(id) == Some(&at);
-    let id = match decisions.unit_map.get(name) {
-        Some(None) => None,
-        Some(Some(answer)) if here(answer) => Some(*answer),
-        _ => facts.units.get(name).and_then(|ids| {
-            let mut found = ids.iter().filter(|id| here(id));
-            match (found.next(), found.next()) {
-                (Some(id), None) => Some(*id),
-                _ => None,
-            }
-        }),
-    };
-    (id, id.is_none().then(|| name.clone()))
+    let at = workplace(row, None, facts, decisions)
+        .ok()
+        .and_then(|(at, _)| at);
+    unit(row, (at, false), facts, decisions)
+}
+
+/// The departments named `name` a row may mean: those of its confirmed legal entity (any
+/// without one; one placed under no workplace only when the entity has none of that name),
+/// and of them those in workplace `at` when it has any (only those, with `only_at`).
+/// `facts.units` holds no workplace's own unit, so a name never means a workplace. A
+/// path means the departments it leads to ([`unit_ids`]).
+pub(super) fn namesakes(
+    row: &ImportRow,
+    name: &str,
+    (at, only_at): (Option<Uuid>, bool),
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> Vec<Uuid> {
+    let ids = unit_ids(name, facts).map_or(&[][..], Vec::as_slice);
+    let sits = |id: &Uuid| facts.unit_workplaces.get(id);
+    let pick = |keep: &dyn Fn(&Uuid) -> bool| ids.iter().copied().filter(|id| keep(id)).collect();
+    let mut theirs: Vec<Uuid> = ids.to_vec();
+    if let Some(places) = entity_places(row, facts, decisions) {
+        theirs = pick(&|id| sits(id).is_some_and(|w| places.contains(w)));
+        if theirs.is_empty() {
+            theirs = pick(&|id| sits(id).is_none());
+        }
+    }
+    let here: Vec<Uuid> = theirs
+        .iter()
+        .copied()
+        .filter(|id| at.is_some() && sits(id) == at.as_ref())
+        .collect();
+    if only_at || !here.is_empty() {
+        here
+    } else {
+        theirs
+    }
 }
 
 /// The workplace of a current person: the one the unit sits in, else the one
-/// the workplace text names (the operator's answer, else the one open
-/// workplace of that exact name). `Err` when the two disagree; the second
+/// the workplace text names (the operator's answer when it is one of the row's
+/// legal entity's, else the one open workplace of that exact name). `Err` when the two disagree; the second
 /// value is the text when it named no workplace.
 pub(super) fn workplace(
+    row: &ImportRow,
     unit: Option<Uuid>,
-    text: Option<&String>,
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> Result<(Option<Uuid>, Option<String>), ()> {
+    let text = row.workplace.as_ref();
     let at_unit = unit.and_then(|unit| facts.unit_workplaces.get(&unit).copied());
-    let named = text.and_then(|value| match decisions.workplace_map.get(value) {
+    // An answer naming a workplace outside the row's confirmed legal entity is not applied.
+    let theirs =
+        |id: &Uuid| entity_places(row, facts, decisions).is_none_or(|own| own.contains(id));
+    let answer = text
+        .and_then(|value| decisions.workplace_map.get(&answer_key(row, value, false)))
+        .filter(|answer| answer.as_ref().is_none_or(theirs));
+    let named = match answer {
         Some(answer) => *answer,
-        None => super::names::bound_name(value, facts.workplaces),
-    });
+        None => text.and_then(|value| super::names::bound_name(value, facts.workplaces)),
+    };
     if let (Some(a), Some(b)) = (at_unit, named)
         && a != b
     {
         return Err(());
     }
     let unnamed = text
-        .filter(|value| named.is_none() && !decisions.workplace_map.contains_key(*value))
+        .filter(|_| named.is_none() && answer.is_none())
         .cloned();
     Ok((at_unit.or(named), unnamed))
 }
@@ -92,8 +130,7 @@ pub(super) fn current_place(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> Result<Place, ()> {
-    let key = super::company_review::company_key(row);
-    let company = decisions.company_map.get(&key).copied().flatten();
+    let (company, company_places) = employer(row, facts, decisions);
     if awaits_employer(row, decisions) {
         return Ok(Place {
             unit: None,
@@ -104,7 +141,6 @@ pub(super) fn current_place(
         });
     }
     let text = row.workplace.as_ref();
-    let company_places = facts.company_workplaces.get(&key);
     // Only a labelled workplace is the sheet's one place; an entity labelled alone places as a column does.
     let file_place = row.file_place && text.is_some();
     // A labelled workplace is the entity's own only; a column's name is the entity's own first.
@@ -115,9 +151,9 @@ pub(super) fn current_place(
     });
     let scoped = scoped.as_ref().unwrap_or(facts);
     let place = if file_place {
-        let (at, named) = workplace(None, text, scoped, decisions)?;
+        let (at, named) = workplace(row, None, scoped, decisions)?;
         let (unit, unresolved) = match at {
-            Some(at) => unit_at(row.org_unit.as_ref(), at, facts, decisions),
+            Some(at) => unit(row, (Some(at), true), facts, decisions),
             None => (None, row.org_unit.clone()),
         };
         Place {
@@ -128,9 +164,29 @@ pub(super) fn current_place(
             left: false,
         }
     } else {
-        let (unit, unresolved) = unit(row.org_unit.as_ref(), facts, decisions);
+        let (unit, unresolved) = unit_in_place(row, scoped, decisions);
         placed(row, unit, unresolved, company, scoped, decisions)?
     };
+    let mut place = place;
+    // A department cell naming a workplace (no department of that name): placed there, unasked.
+    if place.unit.is_none()
+        && !place.left
+        && place.named.is_none()
+        && let Some(at) = named_workplace(row, facts, decisions)
+        && place.workplace.is_none_or(|w| w == at)
+    {
+        place.unresolved = None;
+        place.workplace = Some(at);
+    }
+    // A legal entity with one workplace places there a row that names no workplace.
+    if place.workplace.is_none()
+        && text.is_none()
+        && let Some([only]) = company_places
+            .filter(|_| company.is_some())
+            .map(Vec::as_slice)
+    {
+        place.workplace = Some(*only);
+    }
     if company.is_some()
         && place
             .workplace
@@ -139,6 +195,28 @@ pub(super) fn current_place(
         return Err(());
     }
     Ok(place)
+}
+
+/// The workplace a department cell names when the row's legal entity has no department of
+/// that name: one of that entity's workplaces (any, for a row naming no entity) whose name
+/// it is, unless the operator answered the cell.
+pub(super) fn named_workplace(
+    row: &ImportRow,
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> Option<Uuid> {
+    let name = row.org_unit.as_ref()?;
+    if decisions
+        .unit_map
+        .contains_key(&answer_key(row, name, true))
+        || !namesakes(row, name, (None, false), facts, decisions).is_empty()
+    {
+        return None;
+    }
+    match entity_workplaces(row, facts, decisions, false) {
+        Some(own) => super::names::bound_name(name, &own),
+        None => super::names::bound_name(name, facts.workplaces),
+    }
 }
 
 /// A row naming an employer that is not confirmed: nothing in it is placed until it is.
@@ -158,9 +236,7 @@ pub(super) fn entity_workplaces(
     decisions: &Decisions,
     others: bool,
 ) -> Option<std::collections::BTreeMap<String, Vec<Uuid>>> {
-    let key = super::company_review::company_key(row);
-    decisions.company_map.get(&key).copied().flatten()?;
-    let places = facts.company_workplaces.get(&key)?;
+    let places = entity_places(row, facts, decisions)?;
     let read = facts.workplaces.iter().filter_map(|(name, ids)| {
         let theirs: Vec<Uuid> = ids
             .iter()
@@ -188,7 +264,7 @@ fn placed(
     decisions: &Decisions,
 ) -> Result<Place, ()> {
     let text = row.workplace.as_ref();
-    Ok(match workplace(unit, text, facts, decisions) {
+    Ok(match workplace(row, unit, facts, decisions) {
         Ok((at, named)) => Place {
             unit,
             unresolved,
@@ -212,7 +288,7 @@ fn placed(
                 }
             }
             Some("follow_workplace") => {
-                let (at, named) = workplace(None, text, facts, decisions)?;
+                let (at, named) = workplace(row, None, facts, decisions)?;
                 Place {
                     unit: None,
                     unresolved: row.org_unit.clone(),
@@ -249,50 +325,17 @@ pub(super) fn unplaced_reason(
     if unit.is_some() {
         return workplace.is_none().then_some("workplace_unknown");
     }
+    if workplace.is_some() && workplace == named_workplace(row, facts, decisions) {
+        return None;
+    }
     let Some(name) = &row.org_unit else {
         return workplace.is_none().then_some("no_place");
     };
     // A sheet with one place counts the departments of that workplace only.
-    let counted = |id: &&Uuid| {
-        !row.file_place || workplace.is_none_or(|w| facts.unit_workplaces.get(*id) == Some(&w))
-    };
-    Some(match decisions.unit_map.get(name) {
+    let at = (workplace, row.file_place && workplace.is_some());
+    Some(match decisions.unit_map.get(&answer_key(row, name, true)) {
         Some(None) => "unit_left_unplaced",
-        _ if facts
-            .units
-            .get(name)
-            .is_some_and(|ids| ids.iter().filter(counted).count() > 1) =>
-        {
-            "unit_ambiguous"
-        }
+        _ if namesakes(row, name, at, facts, decisions).len() > 1 => "unit_ambiguous",
         _ => "unit_unknown",
     })
-}
-
-/// The employment type code of the row: the operator's answer, else the code
-/// or a label with one meaning (W02, reported as `auto_mapped`). A label
-/// nobody mapped stays empty and comes back deferred (`value_map`), which the
-/// review queue makes a blocking question.
-pub(super) fn employment_type(
-    text: Option<&String>,
-    decisions: &Decisions,
-) -> (Option<String>, Option<Deferred>) {
-    let Some(value) = text else {
-        return (None, None);
-    };
-    if let Some(answer) = decisions.employment_type_map.get(value) {
-        return (answer.clone(), None);
-    }
-    match employment_type_code(value) {
-        Some(code) => (Some(code.to_owned()), None),
-        None => (
-            None,
-            Some(Deferred {
-                field: "employment_type",
-                from: None,
-                to: Some(value.clone()),
-                route: "value_map",
-            }),
-        ),
-    }
 }

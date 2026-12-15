@@ -13,6 +13,8 @@
 .name { composes: t-2xl t-strong from global; margin: 0; white-space: nowrap; }
 .hanja { composes: t-sm muted from global; }
 .empno { composes: t-mono t-sm from global; }
+/* A count chip whose read is out holds its place, unseen and unread. */
+.held { visibility: hidden; }
 /* One line each; ellipsize overflow. */
 .path { composes: t-sm from global; display: flex; align-items: center; gap: calc(var(--space-1) / 2); white-space: nowrap; min-width: 0; overflow: hidden; }
 .pathIcon { composes: t-faint from global; flex: none; }

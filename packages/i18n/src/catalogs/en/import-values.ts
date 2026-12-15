@@ -6,6 +6,7 @@ export const enImportValues = {
   "importValues.col.place": "In the console",
   "importValues.col.why": "Why",
   "importValues.none": "Not selected yet",
+  "importValues.toCreate": "Will be created",
   "importValues.unplaced": "Left unplaced",
   "importValues.empty": "Left empty",
   "importValues.near": "Names close to “{value}”",

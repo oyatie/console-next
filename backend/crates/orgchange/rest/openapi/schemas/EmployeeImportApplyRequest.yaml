@@ -9,3 +9,4 @@ properties:
     type: boolean
     default: false
     description: When true, applies valid insert and update rows while leaving out unresolved row-level items.
+      Before go-live (setup) the apply does so without it, and is refused only when every row would be left out.

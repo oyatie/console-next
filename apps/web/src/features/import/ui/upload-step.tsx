@@ -4,7 +4,6 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
-import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { csvWorkbook, pastedWorkbook } from "../../../lib/sheet-paste";
@@ -13,6 +12,7 @@ import { MAX_BYTES, preview, refusedKind, sniff } from "../api";
 import type { ImportPreview } from "../domain/contract";
 import type { WorkbookKind } from "../domain/workbook";
 import { importError } from "../present";
+import { FormDownload } from "./form-download";
 
 /** What was uploaded: kept in memory so a remapped sheet or an expired run is read again without choosing the file twice. */
 export type Source = { file: File; start: string; end: string };
@@ -31,7 +31,8 @@ function FileProblem({ kind }: { kind: Exclude<WorkbookKind, "xlsx"> }) {
 
 /** Choose a workbook or paste its rows. A protected workbook is told apart from its first bytes, before upload. */
 export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPreview: (p: ImportPreview, s: Source) => void }) {
-  const [mode, setMode] = useState<"file" | "paste">(paste ? "paste" : "file");
+  // The page asks file or pasted list once, above this step.
+  const mode = paste ? "paste" : "file";
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [pickedName, setPickedName] = useState("");
@@ -70,12 +71,13 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
       <section className="card panel form" aria-labelledby="import-file-title">
         <h2 id="import-file-title" className="panel__title">{t("import.step.upload")}</h2>
         <fieldset className="form form__group" disabled={upload.isPending}>
-        <ChoiceField label={t("setup.paste.source")} required options={[{ value: "file", label: t("setup.path.import") }, { value: "paste", label: t("setup.path.paste") }]} value={mode} onChange={(v) => { if (upload.isPending) return; setMode(v as "file" | "paste"); upload.reset(); }} />
         {mode === "paste" ? <Field label={t("setup.paste.input")} required>
           {(f) => <TextArea {...f} value={text} onChange={(e) => { if (upload.isPending) return; setText(e.target.value); upload.reset(); }} spellCheck={false} />}
         </Field> : <>
         <FileDrop label={t("import.file")} accept={FORMATS} maxBytes={MAX_BYTES} onFiles={(f) => void choose(f)} busy={upload.isPending ? t("import.reading") : undefined}>
           {file && <p className="muted">{t("import.chosen", { name: pickedName })}</p>}
+          {/* The form to fill in, beside the file pick: a file in its layout maps every column. */}
+          <div className="row"><FormDownload /></div>
         </FileDrop>
         </>}
         {problem && <FileProblem kind={problem} />}

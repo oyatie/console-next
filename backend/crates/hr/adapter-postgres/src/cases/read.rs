@@ -15,9 +15,12 @@ pub(super) async fn load(
     p: &Principal,
     id: Uuid,
 ) -> Result<LifecycleCase, HrError> {
-    let row = sqlx::query("SELECT c.id,c.employee_id,c.kind,c.state,COALESCE(x.exit_lifecycle_event_id,c.trigger_id) AS trigger_id,c.effective_date::text,c.linked_case_id,c.cancellation_reason,c.version FROM lifecycle_cases c \
+    let row = sqlx::query(concat!("SELECT c.id,c.employee_id,c.kind,c.state,COALESCE(x.exit_lifecycle_event_id,c.trigger_id) AS trigger_id,c.effective_date::text,c.linked_case_id,c.cancellation_reason,c.version, \
+      CASE WHEN c.kind='HIRE' THEN (SELECT l.effective_date FROM employee_lifecycle_events l WHERE l.org_id=c.org_id AND l.id=c.trigger_id AND c.effective_date::text<>l.effective_date AND",
+      crate::hire_date_corrected!("l"),
+      ") END AS corrected_from FROM lifecycle_cases c \
       LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      WHERE c.org_id=$1 AND c.id=$2 FOR UPDATE OF c")
+      WHERE c.org_id=$1 AND c.id=$2 FOR UPDATE OF c"))
         .bind(p.org_id.as_uuid()).bind(id).fetch_optional(tx.as_mut()).await?
         .ok_or_else(||HrError::from_kernel(console_kernel_core::KernelError::not_found("lifecycle case")))?;
     let employee = row.try_get("employee_id")?;
@@ -35,6 +38,7 @@ pub(super) async fn load(
         state: row.try_get("state")?,
         trigger_id: row.try_get("trigger_id")?,
         effective_date: row.try_get("effective_date")?,
+        corrected_from: row.try_get("corrected_from")?,
         linked_case_id: row.try_get("linked_case_id")?,
         cancellation_reason: row.try_get("cancellation_reason")?,
         version: row.try_get("version")?,

@@ -8,6 +8,7 @@
 //! commit 3c988fc2.
 
 mod batch_access;
+mod batch_undo_setup;
 mod bulk;
 mod catalog;
 #[path = "../support/lifecycle_grant.rs"]

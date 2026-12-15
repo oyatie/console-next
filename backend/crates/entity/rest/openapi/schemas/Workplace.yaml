@@ -89,6 +89,11 @@ properties:
     anyOf:
     - $ref: '#/components/schemas/WorkplaceState'
     - type: 'null'
+  scheduled:
+    type: array
+    description: Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled.
+    items:
+      $ref: '#/components/schemas/WorkplaceState'
   insurance:
     type: array
     items:

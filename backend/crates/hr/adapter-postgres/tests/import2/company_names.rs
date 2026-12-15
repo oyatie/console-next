@@ -1,11 +1,18 @@
-//! A company column is evidence to review, never an entity name to create.
-use crate::harness::{importer, table};
+//! A company column is evidence to review. During setup only a value the import can decide
+//! on creates a legal entity: a formal name, never a list of names.
+use std::collections::BTreeMap;
+
+use crate::harness::{confirmed, importer, table};
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::entity_fixture;
+
+/// The formal name in the company columns after the first (the legal entity and the trade name,
+/// as a business registration gives them): the one legal entity setup creates.
+const FORMAL: &str = "주식회사 가나테크";
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn imported_company_and_representatives_remain_source_cells_in_confirmation_queue(
@@ -18,6 +25,7 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
         &[
             &[
                 "회사",
+                "법인",
                 "상호",
                 "대표자",
                 "성명",
@@ -27,7 +35,8 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
             ],
             &[
                 "GANATECH",
-                "주식회사 가나테크",
+                FORMAL,
+                FORMAL,
                 "김예시,박예시",
                 "김직원",
                 "1001",
@@ -37,6 +46,7 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
             &[
                 "김예시,박예시",
                 "",
+                "",
                 "김예시,박예시",
                 "이직원",
                 "1002",
@@ -45,12 +55,10 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
             ],
         ],
     )];
+    // The columns confirmed as detected, as a person does before the dry run.
+    let mapping = confirmed(&sheets, &BTreeMap::new());
     let preview = i
-        .preview(
-            "company-labels.xlsx",
-            &sheets,
-            &WorkbookMappingRequest::default(),
-        )
+        .preview("company-labels.xlsx", &sheets, &mapping)
         .await
         .unwrap();
     let dry = i.dry_run(preview.run_id, Decisions::default()).await;
@@ -60,23 +68,27 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
         .iter()
         .filter(|r| r.reason == "company_unconfirmed")
         .collect();
-    assert_eq!(items.len(), 2);
-    assert_eq!(items[0].cell.as_deref(), Some("A4"));
+    // The formal name is the first row's one legal entity; the spilled list is asked about.
+    assert_eq!(dry.setup_creates.as_ref().unwrap().legal_entities, 1);
+    assert_eq!(items.len(), 1, "{:?}", dry.review.items);
+    assert_eq!(items[0].cell.as_deref(), Some("A5"));
     assert_eq!(items[0].source_column.as_deref(), Some("회사"));
-    assert_eq!(items[1].value.as_deref(), Some("김예시,박예시"));
+    assert_eq!(items[0].value.as_deref(), Some("김예시,박예시"));
     assert!(items.iter().all(|r| r.candidates.is_empty() && !r.blocking));
     i.apply(preview.run_id, &dry.dry_run_digest).await.unwrap();
-    assert_eq!(
-        i.count("SELECT count(*) FROM legal_entities WHERE org_id = $1")
-            .await,
-        0
-    );
+    let names: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM legal_entity_revisions WHERE org_id = $1")
+            .bind(i.org())
+            .fetch_all(&i.owner)
+            .await
+            .unwrap();
+    assert_eq!(names, [FORMAL]);
     assert_eq!(
         i.count("SELECT count(*) FROM employees WHERE org_id = $1")
             .await,
         2
     );
-    assert_eq!(i.count("SELECT count(*) FROM employment_assignments WHERE org_id = $1 AND legal_entity_id IS NOT NULL").await, 0);
+    assert_eq!(i.count("SELECT count(*) FROM employment_assignments WHERE org_id = $1 AND legal_entity_id IS NOT NULL").await, 1);
     assert_eq!(i.count("SELECT count(*) FROM employees WHERE org_id = $1 AND company IN ('GANATECH','김예시,박예시')").await, 0);
     let rows =
         i.f.hr

@@ -307,3 +307,5 @@ async fn combined_invite_commits_atomically_and_leaves_zero_partial_state_on_gra
 
 #[path = "invites_api/receipt_upgrade.rs"]
 mod receipt_upgrade;
+#[path = "invites_api/setup_reason.rs"]
+mod setup_reason;

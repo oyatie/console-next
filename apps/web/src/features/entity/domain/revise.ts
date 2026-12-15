@@ -2,7 +2,7 @@
 // from a date on; the earlier period keeps the old value) or correction (COR) (COR, it was wrong from the start; the same
 // period is recorded again and the old value stays in the history as a correction). Pure.
 import type { LegalEntity, LegalEntityInput, RegistrationInput } from "@console/api/pending";
-import { entityInput, registrationInput } from "./view";
+import { entityInput, registrationInput, stateOn } from "./view";
 
 export type Verb = "rev" | "cor";
 /** The date chips of a change, none preselected: today, the first of next month, or typed. */
@@ -57,15 +57,6 @@ const readVersion = (e: LegalEntity) => Math.max(e.current?.version ?? 0, ...e.s
 
 export type EntityPatch = Partial<LegalEntityInput>;
 export type RegistrationPatch = Partial<RegistrationInput>;
-
-/**
- * The state in force on `date`: the latest of the current one and those scheduled to start by then. A change dated
- * after a scheduled one builds on it, so the scheduled change is carried, never silently undone.
- */
-export function stateOn(e: LegalEntity, date: string) {
-  const states = [e.current, ...e.scheduled].filter((x): x is NonNullable<typeof x> => x != null && x.effective_from <= date);
-  return states.sort((a, b) => a.effective_from.localeCompare(b.effective_from) || a.version - b.version).at(-1) ?? e.current;
-}
 
 /** The entity's full state with the patch applied, for PUT /legal-entities/{id}; null when it cannot be read whole. */
 export function entityRevision(e: LegalEntity, patch: EntityPatch, verb: Verb, chosen: string) {

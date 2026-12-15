@@ -32,3 +32,16 @@ test("a refused cancellation never asks the operator to attest nobody worked", (
   const html = renderToStaticMarkup(<CancelHost e={e} act="cancel" onClose={vi.fn()} onAct={vi.fn()} />);
   expect(html).not.toContain('id="cancel-attest"');
 });
+
+test("a setup delete asks no reason; a void after go-live still does", () => {
+  const html = (route: string) => {
+    read.cancel_route = route;
+    try {
+      return renderToStaticMarkup(<CancelHost e={e} act="cancel" onClose={vi.fn()} onAct={vi.fn()} />);
+    } finally {
+      read.cancel_route = "VOID";
+    }
+  };
+  expect(html("DELETE")).not.toContain(t("crud.person.cancelWhy"));
+  expect(html("VOID")).toContain(t("crud.person.cancelWhy"));
+});

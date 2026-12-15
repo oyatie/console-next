@@ -18,7 +18,7 @@ const BUSY_WAIT_MS = 15_000;
 import { applyBlockers, deferredCount, reasonsMissing, type Picks } from "../domain/steps";
 import { rowOf } from "../domain/review";
 import { firstActionableRowKey, hasMappedSexColumn, triageCounts, type TriageBucket } from "../domain/triage";
-import { isValueItem, valueItem } from "../domain/values";
+import { isValueItem, unitToCreate, valueItem } from "../domain/values";
 import { importError, outcomeLabel } from "../present";
 import { ChangedCells } from "./changed-cells";
 import { DryRows } from "./dry-rows";
@@ -157,8 +157,9 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   const consequenceBlock = (
     <>
       <p className={s.consequence}>{t("import.apply.consequence", { insert: dry.insert_candidates, update: dry.update_candidates, held })}</p>
-      {(dry.employment_type_empty_rows > 0 || dry.unplaced.rows > 0 || dry.phone_unstored_rows > 0) && (
+      {(dry.setup_creates || dry.employment_type_empty_rows > 0 || dry.unplaced.rows > 0 || dry.phone_unstored_rows > 0) && (
         <div className={s.filters} role="group" aria-label={applyLabel}>
+          {dry.setup_creates && <Chip tone="info">{t("import.apply.setupCreates", { entities: dry.setup_creates.legal_entities, workplaces: dry.setup_creates.workplaces, departments: dry.setup_creates.departments })}</Chip>}
           {dry.employment_type_empty_rows > 0 && <Chip tone="warn">{t("import.apply.emptyType", { count: dry.employment_type_empty_rows })}</Chip>}
           {dry.unplaced.rows > 0 && (
             <Chip tone="warn">
@@ -220,7 +221,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
 
   if (consoleShell) {
     const summary = (
-      <Card titleId="import-dry" title={t("import.dry.title")} meta={`${t("import.stat.review")} ${fmtNumber(dry.review.count)}`} flush look="flush">
+      <Card titleId="import-dry" title={t("import.dry.title")} meta={`${t("import.stat.review")} ${fmtNumber(counts.warn + counts.blocker)}`} flush look="flush">
         <StatRow
           label={t("import.triage.label")}
           items={[
@@ -287,7 +288,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
       <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
       <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />
       <ChangedCells dry={dry} />
-      <DryRows rows={dry.rows} />
+      <DryRows rows={dry.rows} toCreate={(r) => unitToCreate(dry, r)} />
       <section className="card panel form" aria-label={applyLabel}>
         {consequenceBlock}
         {noticeBlock}

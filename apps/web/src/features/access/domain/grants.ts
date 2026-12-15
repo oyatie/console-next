@@ -59,6 +59,8 @@ export function bulkBlock(v: { picked: number; gaps: readonly Missing[]; setup: 
   if (!v.picked) return { id: "access.bulk.pick.missing" } as const;
   if (v.gaps[0]) return { id: `access.grant.missing.${v.gaps[0]}` } as const;
   if (v.setup && !v.when) return { id: "access.grant.when.missing" } as const;
+  // In setup no reason is asked (owner): the server records its own.
+  if (v.setup) return null;
   if (!v.reason.code) return { id: "uiReason.pick", params: { label: "access.grant.reason" } } as const;
   if (v.reason.code === "OTHER" && !v.reason.memo.trim()) return { id: "uiReason.memoRequired" } as const;
   return null;

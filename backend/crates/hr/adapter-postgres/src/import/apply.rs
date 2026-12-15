@@ -8,6 +8,7 @@
 
 use console_hr_domain::import::plan::{Decisions, PlannedRow};
 use console_hr_domain::import::rrn_value::RrnVault;
+use console_hr_domain::import::setup_org::SetupOrg;
 use console_kernel_core::{KernelError, TraceContext};
 use console_leave_adapter_postgres::PgLeaveError;
 use console_platform_db::DbError;
@@ -19,7 +20,7 @@ use uuid::Uuid;
 use crate::import::apply_job::require_row_limit;
 use crate::import::apply_rows::batch_rows;
 use crate::import::company::entity_names;
-use crate::import::dry_run::{plan_digest, plan_run};
+use crate::import::dry_run::{RunPlan, plan_digest, plan_run};
 use crate::import::store::import_run_for_update;
 use crate::import::types::EmployeeImportReport;
 use crate::{HrError, HrService};
@@ -37,7 +38,8 @@ pub(super) fn apply_support_reference() -> String {
         .unwrap_or_else(|_| TraceContext::generate().trace_id().to_owned())
 }
 
-/// Name → ids of every ACTIVE Site/Department/Team in the armed tenant.
+/// Name → ids of every ACTIVE Site/Department/Team in the armed tenant, except a workplace's
+/// own unit: it carries the workplace's name and is never a department a file names.
 pub async fn active_org_units_by_name(
     tx: &mut sqlx::Transaction<'_, Postgres>,
 ) -> Result<BTreeMap<String, Vec<Uuid>>, HrError> {
@@ -50,7 +52,12 @@ pub async fn active_org_units_by_name(
          ) latest ON true \
          WHERE latest.attributes->>'kind' IN ('site', 'department', 'team') \
            AND COALESCE(latest.attributes->>'status', 'active') <> 'dissolved' \
-           AND latest.attributes->>'name' IS NOT NULL",
+           AND latest.attributes->>'name' IS NOT NULL \
+           AND NOT EXISTS ( \
+               SELECT 1 FROM org_unit_placements p \
+               WHERE p.org_id = u.org_id AND p.org_unit_id = u.id \
+                 AND p.represents_workplace AND p.valid_to IS NULL \
+           )",
     )
     .fetch_all(tx.as_mut())
     .await?;
@@ -158,7 +165,8 @@ pub(crate) fn apply_failure(error: PgLeaveError) -> HrError {
 /// What the checked re-plan hands to the leave command.
 pub(crate) enum Checked {
     Replay(EmployeeImportReport),
-    Apply(Value),
+    /// The rows to write, and during setup the organisation to create first.
+    Apply(Value, SetupOrg),
 }
 
 pub(crate) async fn check_and_build(
@@ -237,6 +245,9 @@ pub(crate) async fn check_and_build(
         .flatten()
         .filter(|row| matches!(row["outcome"].as_str(), Some("insert" | "update")))
         .count();
+    // Before go-live the apply takes what is settled and holds the rest: no skip to ask for.
+    let skip_unresolved =
+        skip_unresolved || crate::import::plan_facts::in_setup(tx, org_uuid).await?;
     let must_refuse = !sheet_blockers.is_empty()
         || (!skip_unresolved && !row_unsettled.is_empty())
         || (skip_unresolved && actionable_rows == 0 && !row_unsettled.is_empty());
@@ -252,7 +263,12 @@ pub(crate) async fn check_and_build(
     }
     let decisions: Decisions = serde_json::from_value(decisions)
         .map_err(|_| HrError::internal("stored import decisions are unreadable"))?;
-    let (stored, _, plan) = plan_run(tx, org_uuid, run_id, &decisions, vault).await?;
+    let RunPlan {
+        stored,
+        plan,
+        setup,
+        ..
+    } = plan_run(tx, org_uuid, run_id, &decisions, vault).await?;
     if plan_digest(&plan)? != digest {
         return Err(conflict(
             "rows_changed_since_preview",
@@ -260,8 +276,8 @@ pub(crate) async fn check_and_build(
             changed_rows(&summary, &plan),
         ));
     }
-    let entities = entity_names(tx, org_uuid, &plan).await?;
-    Ok(Checked::Apply(batch_rows(&stored, &plan, &entities)))
+    let entities = entity_names(tx, org_uuid, &plan, &setup).await?;
+    Ok(Checked::Apply(batch_rows(&stored, &plan, &entities), setup))
 }
 
 impl HrService {

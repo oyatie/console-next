@@ -69,7 +69,7 @@ export function InviteWithRolesSheet({
   const [pickingKey, setPickingKey] = useState<string | null>(null);
 
   const roles = rolesQ.data?.items ?? [];
-  // Setup (owner): an invitee's roles apply at once; only an operating grant picks its start.
+  // Setup (owner): an invitee's roles apply at once with no reason asked; only an operating grant picks its start and why.
   const setup = meAccess.data?.phase !== "OPERATING";
   const roots = (tree.data?.entities ?? []) as OrgNode[];
 
@@ -121,8 +121,7 @@ export function InviteWithRolesSheet({
 
   const grantProblems =
     gaps.some((g) => g.length > 0) ||
-    (!setup && startProblem(start, today)) ||
-    reasonProblem(reason, OTHER) !== null;
+    (!setup && (startProblem(start, today) || reasonProblem(reason, OTHER) !== null));
 
   const fromDate = !setup && start.when === "DATE" ? start.date : null;
   const buildBody = (): CreateAccessInviteBody => ({
@@ -136,8 +135,8 @@ export function InviteWithRolesSheet({
       valid_to: endToWire(l.end),
       effective_in_setup: setup,
     })),
-    reason_code: reason.code,
-    reason_note: reason.memo.trim() || null,
+    reason_code: setup ? null : reason.code,
+    reason_note: setup ? null : reason.memo.trim() || null,
   });
 
   const submit = () => {
@@ -221,15 +220,17 @@ export function InviteWithRolesSheet({
         </div>
       </div>
       {!setup && <StartPick value={start} onChange={setStart} today={today} tried={tried} />}
-      <ReasonField
-        label={t("access.grant.reason")}
-        codes={reasons.codes}
-        other={OTHER}
-        value={reason}
-        onChange={setReason}
-        memoMax={200}
-        showErrors={tried}
-      />
+      {!setup && (
+        <ReasonField
+          label={t("access.grant.reason")}
+          codes={reasons.codes}
+          other={OTHER}
+          value={reason}
+          onChange={setReason}
+          memoMax={200}
+          showErrors={tried}
+        />
+      )}
     </Composer>
   );
 }

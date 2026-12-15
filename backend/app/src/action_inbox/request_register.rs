@@ -62,6 +62,7 @@ async fn read(
             SELECT effective_date::date AS on_date FROM employee_lifecycle_events WHERE org_id=$1 \
             UNION ALL SELECT anchor_on FROM insurance_filing_requests WHERE org_id=$1 \
             UNION ALL SELECT effective_exit_date FROM employee_exit_cases WHERE org_id=$1 \
+            UNION ALL SELECT entity_try_iso_date(hire_date) FROM employees WHERE org_id=$1 \
             UNION ALL SELECT ($2::timestamptz AT TIME ZONE z.time_zone)::date FROM ( \
                 SELECT time_zone FROM lifecycle_country_packs WHERE is_default \
                 UNION SELECT time_zone FROM workplaces WHERE org_id=$1 \

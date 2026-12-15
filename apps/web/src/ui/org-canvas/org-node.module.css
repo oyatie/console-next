@@ -64,6 +64,8 @@
 .node[data-level="entity"] .name, .node[data-level="tenant"] .name { font-size: var(--text-lg); }
 .node[data-level="dept"] .name { font-weight: var(--fw-medium); }
 .small { font-size: var(--text-sm); }
+/* A selected box's corner menu keeps clear of its row's headcount (the menu is unzoomed, so its room is too). */
+.node:has(> [data-corner]) .row { padding-inline-end: calc(28px * var(--unzoom, 1)); }
 .count { margin-left: auto; font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: var(--text-sm); }
 .line { font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--steel); }
 .foot { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--steel); white-space: nowrap; overflow: hidden; }

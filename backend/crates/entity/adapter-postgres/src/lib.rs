@@ -20,6 +20,7 @@ mod command;
 mod documents;
 pub mod employment_end;
 pub mod employment_hire;
+pub mod employment_hire_date;
 pub mod employment_moves;
 mod employment_rows;
 mod entity_batch;
@@ -51,6 +52,7 @@ pub mod name_evidence;
 mod name_review;
 mod org_batch;
 mod org_batch_date;
+mod org_batch_tx;
 mod org_batch_undo;
 mod org_details;
 // --- lane: CRUD ---
@@ -78,6 +80,7 @@ mod registration_revision;
 mod reissue;
 mod revision_copy;
 mod scope;
+mod setup_draft;
 mod site_unit;
 mod structure;
 mod structure_labels;
@@ -85,6 +88,7 @@ mod structure_members;
 mod workplace;
 mod workplace_branch;
 mod workplace_head;
+mod workplace_insurance_views;
 mod workplace_kind;
 mod workplace_revision;
 mod workplace_tx;
@@ -101,10 +105,13 @@ pub use governed::{
     GovernedCorrectionPort, OpsCover, OpsCoverFuture, RequestedCorrection,
 };
 pub use head_appointments::{appoint_head_in_tx, end_head_in_tx, list_heads_in_tx};
+pub use org_batch_tx::org_setup_batch_in_tx;
+pub use org_batch_undo::undo_org_setup_batch_in_tx;
 pub use org_end::{EndOffer, OrgUnitEndOptions, OrgUnitErased};
 pub use org_units::{OrgUnitSetupFuture, OrgUnitSetupWritePort, RoutedFuture};
 pub use record_end::{OpenExitCase, RecordEndOptions};
 pub use registration_end::RegistrationEndOptions;
+pub use setup_draft::{Draft, create_drafts_in_tx, void_drafts_in_tx};
 
 use console_entity_application::{Actor, Revision};
 use console_entity_domain::Refusal;

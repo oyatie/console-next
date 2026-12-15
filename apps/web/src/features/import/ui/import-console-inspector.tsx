@@ -9,6 +9,7 @@ import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { canRecordRowIdentifier, rowOf } from "../domain/review";
 import type { Picks } from "../domain/steps";
 import { itemRemediationHintKey, rowRemediationHintKey } from "../domain/triage";
+import { unitToCreate } from "../domain/values";
 import { fieldLabel, idTypeLabel } from "../present";
 import { ReviewResolve } from "./review-resolve";
 import { RowDetail } from "./row-detail";
@@ -87,6 +88,7 @@ export function ImportConsoleInspector({
       {activeRow && (
         <RowDetail
           r={activeRow}
+          toCreate={unitToCreate(dry, activeRow)}
           extra={
             <div className={s.inspectorExtras}>
               {idType && <Chip tone={idType === "NOT_ISSUED" ? "warn" : "neutral"}>{idTypeLabel(idType)}</Chip>}

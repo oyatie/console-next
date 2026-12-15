@@ -2,11 +2,11 @@
 //! may be, and what a row does to the person its employee number (or the
 //! operator's pick) names.
 
+use super::normalize::employment_type_code;
 use super::plan::{
     Candidate, Decisions, Deferred, FieldChange, ImportRow, OnFile, PlanFacts, PlannedRow,
 };
 use super::plan_identity::candidate;
-use super::plan_place;
 use super::plan_rows::refused;
 use super::plan_status::status_of;
 
@@ -102,7 +102,7 @@ pub(super) fn existing(
     let mut deferred = Vec::new();
     // Employment type fills an empty profile (the person has none yet, MR-7); a
     // different one is a correction (BW-18), never an import overwrite.
-    let (kind, unmapped) = plan_place::employment_type(row.employment_type.as_ref(), decisions);
+    let (kind, unmapped) = employment_type(row.employment_type.as_ref(), decisions);
     deferred.extend(unmapped);
     match (kind, &person.employment_type) {
         (Some(to), None) => diff.push(FieldChange {
@@ -140,6 +140,11 @@ pub(super) fn existing(
     }
     if let Some(unit) = &row.org_unit
         && Some(unit) != person.org_unit.as_ref()
+        // Compared by legal entity and full path: the cell, read in the row's entity,
+        // still names the department on file.
+        && !(person.org_unit_id).is_some_and(|on_file| {
+            super::plan_place::namesakes(row, unit, (None, false), facts, decisions).contains(&on_file)
+        })
     {
         deferred.push(Deferred {
             field: "org_unit",
@@ -228,4 +233,32 @@ fn status_and_number(row: &ImportRow, person: &OnFile, decisions: &Decisions) ->
         });
     }
     out
+}
+
+/// The employment type code of the row: the operator's answer, else the code
+/// or a label with one meaning (W02, reported as `auto_mapped`). A label
+/// nobody mapped stays empty and comes back deferred (`value_map`), which the
+/// review queue makes a blocking question.
+pub(super) fn employment_type(
+    text: Option<&String>,
+    decisions: &Decisions,
+) -> (Option<String>, Option<Deferred>) {
+    let Some(value) = text else {
+        return (None, None);
+    };
+    if let Some(answer) = decisions.employment_type_map.get(value) {
+        return (answer.clone(), None);
+    }
+    match employment_type_code(value) {
+        Some(code) => (Some(code.to_owned()), None),
+        None => (
+            None,
+            Some(Deferred {
+                field: "employment_type",
+                from: None,
+                to: Some(value.clone()),
+                route: "value_map",
+            }),
+        ),
+    }
 }

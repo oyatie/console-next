@@ -74,7 +74,7 @@ for (const { key, scope } of [
     await pick.getByRole("button", { name: "이 범위로 설정" }).click();
     await sheet.getByRole("button", { name: /^1년/ }).click();
     await chooseRadio(sheet, /^설정 단계부터/);
-    await chooseRadio(sheet, /^업무 배정·변경/);
+    await expect(sheet.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
     await stepUp(sheet, "패스키로 확인하고 부여 1건 저장", admin.getByRole("status").filter({ hasText: "이임원님에게 부여 1건을 저장했습니다" }));
     await activatePendingGrants(admin, token);
     for (const [path, read] of [["/people", "/api/v1/employees"], ...(key === "department" ? [] : [["/people/exits", "/api/v1/hr/exit-cases"]])]) {
@@ -166,7 +166,7 @@ for (const { key, name, cell, admitted, paths } of [
     await pick.getByRole("button", { name: "이 범위로 설정" }).click();
     await sheet.getByRole("button", { name: /^1년/ }).click();
     await chooseRadio(sheet, /^설정 단계부터/);
-    await chooseRadio(sheet, /^업무 배정·변경/);
+    await expect(sheet.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
     const previewResponse = admin.waitForResponse(r => r.url().endsWith("/access/grants/preview") && r.request().method() === "POST");
     await sheet.getByRole("button", { name: "패스키로 확인하고 부여 1건 저장" }).click();
     const preview = await (await previewResponse).json() as { items: { enforcement_after: string }[] };

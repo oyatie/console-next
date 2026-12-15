@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 description: One column of the employee import form.
-required: [key, label, header, required, kind, format]
+required: [key, label, header, required, tier, kind, format]
 properties:
   key:
     type: string
@@ -14,8 +14,13 @@ properties:
     description: The header cell as the workbook writes it; a required column ends with " *".
   required:
     type: boolean
-    description: The name, the registration number and the hire date are required. A row without a hire date is still
-      imported and held for the date.
+    description: The column's tier is required. A row without a hire date is still imported and held for the date.
+  tier:
+    type: string
+    enum: [required, before_go_live, optional]
+    description: When the console needs the column, from the field catalogue. required — the import refuses the row, or
+      holds it until filled in; before_go_live — the row is imported, but go-live is refused while a current employee
+      has none; optional — nothing is refused without it.
   kind:
     type: string
     x-extensible-enum: [text, identity, date, phone, choice, unit, company, workplace]

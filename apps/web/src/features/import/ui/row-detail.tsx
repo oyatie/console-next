@@ -11,7 +11,7 @@ import s from "./import.module.css";
  * One row's plan in full: why it is refused, what an update changes field by field, what an import never changes for
  * a person on file and which flow does it instead, the leave a new person comes in on, and names that placed nobody.
  */
-export function RowDetail({ r, extra }: { r: ImportRow; extra?: ReactNode }) {
+export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?: ReactNode; toCreate?: boolean }) {
   const value = (field: string, v?: string | null) => (field === "employment_type" && v ? employmentTypeLabel(v) : shown(v));
   const leave = r.new_person?.leave;
   return (
@@ -37,7 +37,7 @@ export function RowDetail({ r, extra }: { r: ImportRow; extra?: ReactNode }) {
         <p>{t(leave.expected_return_date ? "import.rows.leave" : "import.rows.leaveOpen", { type: leaveTypeLabel(leave.leave_type), start: fmtDate(leave.start_date), end: fmtDate(leave.expected_return_date) })} <EnumCode e={LEAVE_TYPE} value={leave.leave_type} /></p>
       )}
       {r.new_person && r.new_person.employee_number == null && <p className={s.held}>{t("import.rows.unnumbered")}</p>}
-      {r.unit_name && <p className={s.held}>{t("import.rows.unitName", { name: r.unit_name })}</p>}
+      {r.unit_name && <p className={s.held}>{t(toCreate ? "import.rows.unitToCreate" : "import.rows.unitName", { name: r.unit_name })}</p>}
       {r.workplace_name && <p className={s.held}>{t("import.rows.workplaceName", { name: r.workplace_name })}</p>}
       {r.outcome === "excluded" && r.exclusion_code && <p>{t("import.rows.excluded")}</p>}
     </section>

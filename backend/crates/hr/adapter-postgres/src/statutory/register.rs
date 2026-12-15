@@ -41,7 +41,8 @@ pub struct RegisterPage {
 }
 
 const DAY: &str = "(SELECT on_date FROM point)";
-const FROM: &str = " FROM person_employees_current e \
+const FROM: &str = concat!(
+    " FROM person_employees_current e \
  JOIN LATERAL (SELECT a.* FROM employment_assignments a \
    WHERE a.org_id = e.org_id AND a.employee_id = e.id \
      AND a.superseded_at IS NULL AND a.valid_from <= (SELECT on_date FROM point) \
@@ -59,7 +60,10 @@ const FROM: &str = " FROM person_employees_current e \
    ORDER BY l.effective_date, l.created_at LIMIT 1) later ON TRUE \
  WHERE e.org_id = (SELECT org_id FROM point) AND e.voided_at IS NULL \
    AND ea.workplace_id = (SELECT workplace_id FROM point) \
-   AND (COALESCE(h.hire_date, e.hire_on) IS NULL OR COALESCE(h.hire_date, e.hire_on) <= (SELECT on_date FROM point))";
+   AND (COALESCE(h.hire_date, e.hire_on) IS NULL OR COALESCE(",
+    crate::employment_start!(),
+    ", e.hire_on) <= (SELECT on_date FROM point))"
+);
 
 pub(super) fn gaps(cells: &[String]) -> Vec<String> {
     let mut missing = [
@@ -127,7 +131,7 @@ impl HrService {
             let select = REGISTER_SELECT
                 .replacen("SELECT e.employee_number", "SELECT e.id AS employee_id, e.employee_number", 1)
                 .replace("(now() AT TIME ZONE 'Asia/Seoul')::date", DAY)
-                .replace("e.hire_on", "COALESCE(h.hire_date, e.hire_on)")
+                .replace("e.hire_on", concat!("COALESCE(", crate::employment_start!(), ", e.hire_on)"))
                 .replace("e.exit_on", &format!("CASE WHEN COALESCE(h.exit_date, e.exit_on) <= {DAY} THEN COALESCE(h.exit_date, e.exit_on) END"))
                 .replace("e.org_unit, e.job", "CASE WHEN later.id IS NOT NULL THEN later.from_org_unit ELSE e.org_unit END AS org_unit, CASE WHEN later.id IS NOT NULL THEN later.from_job ELSE e.job END AS job")
                 .replace("AND r.state = 'APPLIED'", &format!("AND r.state = 'APPLIED' AND r.effective_date::date <= {DAY}"))

@@ -6,7 +6,7 @@
 mod support;
 
 use axum::http::{Method, StatusCode};
-use console_kernel_core::OrgId;
+use console_kernel_core::{OrgId, UserId};
 use console_platform_test_support::soft_passkey::SoftKey;
 use serde_json::json;
 use sqlx::PgPool;
@@ -163,4 +163,67 @@ async fn a_designated_ops_holder_holds_the_founding_admin_role(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(roles, ["SUPER_ADMIN"]);
+}
+
+async fn roles(owner: &PgPool, account: UserId) -> Vec<String> {
+    sqlx::query_scalar("SELECT roles FROM users WHERE id = $1")
+        .bind(account.as_uuid())
+        .fetch_one(owner)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn release_takes_back_only_the_role_its_designation_added(pool: PgPool) {
+    // regression: release kept the SUPER_ADMIN a designation added, so designating and then
+    // releasing left a standing admin outside the grants and the two-holder cap.
+    let mut w = world(pool).await;
+    sqlx::query("UPDATE users SET roles = '{SUPER_ADMIN}' WHERE id = $1")
+        .bind(w.hr2.as_uuid())
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    let mut hr2_key = SoftKey::enroll(&w.owner, OrgId::from_uuid(w.org), w.hr2).await;
+    let held_before = [
+        (w.hr, json!("SUPER_ADMIN"), Vec::<String>::new()),
+        (w.hr2, json!(null), vec!["SUPER_ADMIN".to_owned()]),
+    ];
+    for (account, added, after_release) in held_before {
+        let step = w.ops_key.step_up(&w.owner).await;
+        let body = json!({ "account_id": account.as_uuid(), "step_up": step });
+        let (st, out) = w
+            .call(
+                Method::POST,
+                "/api/v1/access/ops/holders",
+                w.ops,
+                Some(body),
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK, "{out}");
+        assert_eq!(roles(&w.owner, account).await, ["SUPER_ADMIN"]);
+        let designated: serde_json::Value = sqlx::query_scalar(
+            "SELECT after_snap FROM audit_events \
+             WHERE action = 'ops_holder.designate' AND after_snap->>'designated_user_id' = $1",
+        )
+        .bind(account.as_uuid().to_string())
+        .fetch_one(&w.owner)
+        .await
+        .unwrap();
+        assert_eq!(designated["added_role"], added, "{designated}");
+        let step = if account == w.hr2 {
+            hr2_key.step_up(&w.owner).await
+        } else {
+            w.hr_key.step_up(&w.owner).await
+        };
+        let (st, out) = w
+            .call(
+                Method::POST,
+                "/api/v1/access/ops/holders/release",
+                account,
+                Some(json!({ "step_up": step })),
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK, "{out}");
+        assert_eq!(roles(&w.owner, account).await, after_release);
+    }
 }

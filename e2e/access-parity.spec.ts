@@ -132,7 +132,7 @@ test("roles parity capture: M1–M6 from an empty database", { tag: "@parity" },
   await c.click(sheet.getByRole("button", { name: "날짜 선택" }).last());
   await sheet.getByLabel("종료일 (날짜)").fill(kstDate(176));
   await chooseRadio(sheet, /^운영 시작과 함께/);
-  await chooseRadio(sheet, /^업무 배정·변경/);
+  await expect(sheet.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
   await expect(sheet).toContainText("김인사님이 운영 시작부터 인사 실무");
   await expectAccessible(admin, "grant sheet (two lines)");
   await shot(admin, "M4-grant-person");
@@ -150,7 +150,7 @@ test("roles parity capture: M1–M6 from an empty database", { tag: "@parity" },
   await c.click(sheet.getByRole("button", { name: "날짜 선택" }));
   await sheet.getByLabel("종료일 (날짜)").fill(kstDate(176));
   await chooseRadio(sheet, /^운영 시작과 함께/);
-  await chooseRadio(sheet, /^업무 배정·변경/);
+  await expect(sheet.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
   await c.click(sheet.getByRole("button", { name: "패스키로 확인하고 부여 1건 저장" }));
   await expect(admin.getByRole("status").filter({ hasText: "이노무님에게 부여 1건을 저장했습니다" })).toBeVisible();
   const path2 = c.done("grant one role over one entity until a date") + 2; // + the when and reason radios
@@ -171,7 +171,7 @@ test("roles parity capture: M1–M6 from an empty database", { tag: "@parity" },
   await pickScope(c, admin, sheet, /주식회사 새온(?!물류)/);
   await c.click(sheet.getByRole("button", { name: /^6개월/ }));
   await chooseRadio(sheet, /^운영 시작과 함께/);
-  await chooseRadio(sheet, /^업무 배정·변경/);
+  await expect(sheet.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
   await expect(sheet).toContainText("아직 패스키가 없어 로그인할 수 없습니다");
   await shot(admin, "M4-grant-nopasskey");
   await sheet.getByRole("button", { name: "취소" }).click();
@@ -206,7 +206,7 @@ test("roles parity capture: M1–M6 from an empty database", { tag: "@parity" },
   await pickScope(c, admin, form, /주식회사 새온물류/);
   await c.click(form.getByRole("button", { name: /^6개월/ }));
   await chooseRadio(form, /^운영 시작과 함께/);
-  await chooseRadio(form, /^업무 배정·변경/);
+  await expect(form.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
   await expect(table).toContainText("동명이인");
   await expectAccessible(admin, "bulk pick");
   await shot(admin, "M5-bulk-pick");

@@ -141,6 +141,7 @@ export const koOrgBulk: Record<keyof typeof enOrgBulk, string> = {
   "orgBulk.import.error.noEntity": "{line, number}행 · 법인을 알 수 없습니다",
   "orgBulk.import.error.noParent": "{line, number}행 · 상위 부서 {name|을를} 시트에서도 조직도에서도 하나로 찾지 못했습니다",
   "orgBulk.import.error.headUnknown": "{line, number}행 · 부서장 사번 {name|을를} 찾지 못했습니다",
+  "orgBulk.import.error.pathInName": "{line, number}행 · {name|은는} 부서 하나가 아니라 경로입니다. 단계마다 열을 나누거나 상위 부서 열에 상위 부서를 입력하십시오",
   "orgBulk.import.errorFix": "파일을 수정해 다시 가져오거나, 오류 행만 제외하고 적용합니다.",
   "orgBulk.import.entityCounts": "사업장 신설 {sites, number} · 부서 신설 {depts, number} · 그대로 {links, number}",
   "orgBulk.import.untouched": "파일에 없는 부서 {count, number}개는 삭제하지 않고 그대로 둡니다. 닫으려면 조직도에서 한 건씩 정리합니다.",

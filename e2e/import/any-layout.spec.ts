@@ -2,7 +2,7 @@ import { ko } from "../../packages/i18n/src/catalogs/ko";
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "../a11y";
 import { go, shownDate } from "../flows";
-import { tenantInSetup } from "../setup-flows";
+import { startOperations, tenantInSetup } from "../setup-flows";
 import { addDepartments } from "../structure-flows";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "../helpers/import";
 import { crew, empty, notes, plain, rrn, titled, workbook, type Row } from "../helpers/import-layouts";
@@ -61,6 +61,9 @@ test("any layout from an empty company: map the sheet no catalog reads, skip the
   await button(admin, "전체 규칙 저장").click();
   await expect(admin.getByRole("row").filter({ hasText: /^전체/ })).toContainText("앞자리 HJ- · 숫자 4자리");
   await expectAccessible(admin, "numbering: rules");
+  // The queue below holds the apply only after go-live: during setup the same file's open items are listed, not
+  // blocking, and its departments are planned instead of asked.
+  await startOperations(admin);
 
   // 1. A workbook of four layouts.
   const file = await workbook([titled("본사", "2026년 10월 인사 명부 (대외비)", HQ), crew("현장인력", CREW), notes("메모"), empty("빈시트")]);

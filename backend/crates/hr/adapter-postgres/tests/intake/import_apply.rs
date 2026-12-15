@@ -10,6 +10,7 @@ use crate::kst_day;
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_unknown_unit_comes_in_unplaced_and_a_mapped_one_binds(pool: PgPool) {
     let im = importer(pool.clone()).await;
+    im.operating().await;
     let mut elsewhere = line("E-5", "최오");
     elsewhere.unit = Some("영업팀");
     let run = im.preview("명부.xlsx", &[elsewhere]).await;
@@ -33,8 +34,21 @@ async fn an_unknown_unit_comes_in_unplaced_and_a_mapped_one_binds(pool: PgPool) 
     let mut mapped = line("E-6", "최육");
     mapped.unit = Some("영업팀");
     let run = im.preview("명부2.xlsx", &[mapped]).await;
+    // The answer goes under the question's key: the name within the row's legal entity. A name
+    // every person of it would take at one workplace is offered to create there instead.
+    let asked = im.dry_run(run, Decisions::default()).await;
+    let question = asked
+        .review
+        .items
+        .iter()
+        .find(|i| matches!(i.reason, "unit_unmapped" | "unit_to_create"));
+    let key = question
+        .and_then(|i| i.resolution.as_ref())
+        .unwrap()
+        .key
+        .clone();
     let mut decisions = Decisions::default();
-    decisions.unit_map.insert("영업팀".into(), Some(im.f.unit));
+    decisions.unit_map.insert(key, Some(im.f.unit));
     let plan = im.dry_run(run, decisions).await;
     assert_eq!(plan.unsettled_rows, 0);
     let report = im.apply(run, &plan.dry_run_digest).await.unwrap();

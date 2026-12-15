@@ -40,11 +40,12 @@ async function holdCardRead(admin: Page) {
 }
 
 /**
- * Adds a career, then edits it with a why: the why reaches the server as the correction's reason code. The card's read of
+ * Adds a career, then edits it: once operating the why reaches the server as the correction's reason code; setup asks
+ * none and sends the quick-edit code. The card's read of
  * the employee is held throughout (regression: 경력 수정 409 against the user's own 경력 추가): the edit is sent at the
  * version of the read that drew the rows, never refused against the add it was made on.
  */
-async function careerWithWhy(admin: Page, records: Locator, from: string, to: string) {
+async function careerWithWhy(admin: Page, records: Locator, from: string, to: string, live: boolean) {
   const release = await holdCardRead(admin);
   await records.getByRole("button", { name: "경력 추가" }).click();
   const add = admin.getByRole("group", { name: "새 경력 줄" });
@@ -56,7 +57,9 @@ async function careerWithWhy(admin: Page, records: Locator, from: string, to: st
   await records.getByRole("button", { name: `${from} 2019-01 수정` }).click();
   const fix = admin.getByRole("group", { name: "경력 줄 수정" });
   await fix.getByRole("textbox", { name: "근무처" }).fill(to);
-  await fix.getByRole("combobox", { name: /왜 정정합니까/ }).selectOption({ label: "원본 서류와 다름" });
+  const why = fix.getByRole("combobox", { name: /왜 정정합니까/ });
+  if (live) await why.selectOption({ label: "원본 서류와 다름" });
+  else await expect(why).toHaveCount(0);
   // The body is read where the request leaves (Chromium keeps no body on a request nothing routed).
   let body: unknown;
   await admin.route(DETAIL, async (r) => {
@@ -68,7 +71,8 @@ async function careerWithWhy(admin: Page, records: Locator, from: string, to: st
   const res = await sent;
   await release();
   expect(res.status(), "the edit is not refused against the user's own add").toBe(200);
-  expect(body).toMatchObject({ reason_code: "SOURCE_MISMATCH", changes: { careers: [expect.objectContaining({ employer_name: to })] } });
+  expect(body).toMatchObject({ changes: { careers: [expect.objectContaining({ employer_name: to })] } });
+  expect((body as { reason_code?: string }).reason_code).toBe(live ? "SOURCE_MISMATCH" : "QUICK_EDIT");
   await expect(fix).toBeHidden();
   await expect(records.getByRole("row").filter({ hasText: to })).toBeVisible();
 }
@@ -151,9 +155,8 @@ test("setup phase: contacts, photo, entries and careers are added, edited, trace
   const fix = admin.getByRole("group", { name: "학력 줄 수정" });
   await expect(fix.getByRole("textbox", { name: "학교" })).toHaveValue("한빛고등학교");
   await fix.getByRole("textbox", { name: "학교" }).fill("한빛여자고등학교");
-  await fix.getByRole("button", { name: "정정 기록" }).click();
-  await expect(fix.getByRole("status")).toContainText("왜 정정합니까");
-  await fix.getByRole("combobox", { name: /왜 정정합니까/ }).selectOption({ label: "입력 실수" });
+  // Setup asks no why: the server records its own.
+  await expect(fix.getByRole("combobox", { name: /왜 정정합니까/ })).toHaveCount(0);
   await fix.getByRole("button", { name: "정정 기록" }).click();
   await expect(fix).toBeHidden();
   await expect(records.getByText("한빛여자고등학교")).toBeVisible();
@@ -161,7 +164,7 @@ test("setup phase: contacts, photo, entries and careers are added, edited, trace
   await admin.getByRole("menuitem", { name: "이력" }).click();
   const history = admin.getByRole("dialog", { name: "한빛여자고등학교 이력" });
   await expect(history.getByRole("row").filter({ hasText: "처음 기록" })).toContainText("한빛고등학교");
-  await expect(history.getByRole("row").filter({ hasText: "정정" })).toContainText("입력 실수");
+  await expect(history.getByRole("row").filter({ hasText: "정정" })).toContainText("한빛여자고등학교");
   await expectAccessible(admin, "record entry history");
   await history.getByRole("button", { name: "닫기" }).first().click();
 
@@ -181,7 +184,7 @@ test("setup phase: contacts, photo, entries and careers are added, edited, trace
   expect((await deleted).status(), "the delete is not refused against the user's own add").toBe(200);
   await held();
   await expect(records.getByRole("row").filter({ hasText: "다올기계" })).toHaveCount(0);
-  await careerWithWhy(admin, records, "한결정밀", "한결정밀공업");
+  await careerWithWhy(admin, records, "한결정밀", "한결정밀공업", false);
 
   // ⌘K: the record's actions are in the palette; 비상연락처 추가 opens its sheet on the card.
   await admin.keyboard.press("ControlOrMeta+k");
@@ -252,5 +255,5 @@ test("after 운영 시작: the same 수정 is recorded as a correction and no ha
   await expect(stale).toBeHidden();
 
   // 경력 수정 after 운영 시작: the why asked is the correction's reason on the server, as in the setup phase.
-  await careerWithWhy(admin, admin.getByRole("region", { name: "이력" }), "누리정밀", "누리정밀공업");
+  await careerWithWhy(admin, admin.getByRole("region", { name: "이력" }), "누리정밀", "누리정밀공업", true);
 });

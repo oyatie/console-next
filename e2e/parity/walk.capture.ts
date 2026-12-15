@@ -188,7 +188,7 @@ test("parity: roles, grants, review entry and emergency account", async ({ brows
   await scope.getByRole("button", { name: "이 범위로 설정" }).click();
   await grant.getByRole("button", { name: /^1년/ }).click();
   await chooseRadio(grant, /^설정 단계부터/);
-  await chooseRadio(grant, /^업무 배정·변경/);
+  await expect(grant.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
   await capture(a, "access", ["M4-grant-person", "M4-grant-nopasskey", "C2-impact"], "Actual typed one-person grant and no-passkey warning; no net-effective-source simulation.");
   await grant.getByRole("button", { name: "패스키로 확인하고 부여 1건 저장" }).click();
   await expect(a.getByRole("status").filter({ hasText: "박담당님에게 부여 1건을 저장했습니다" })).toBeVisible();

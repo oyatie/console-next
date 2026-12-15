@@ -6,14 +6,14 @@ use console_identity_adapter_postgres::users::create::create_user_in_tx;
 use console_identity_application::CreateUserCommand;
 use console_kernel_core::{TenantPhase, TraceContext};
 use console_platform_authz::Principal;
-use console_platform_authz::access::{Level, load_tenant_phase};
+use console_platform_authz::access::Level;
 use console_platform_db::{DbError, idempotency, with_audits};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::AccessService;
-use crate::actor::{Actor, audit, validate_reason, verify_step_up};
+use crate::actor::{Actor, audit, phase_for_write, reason_in_phase, verify_step_up};
 use crate::error::{AccessError, AccessResult};
 use crate::grant_types::{Op, OpIn};
 use crate::grants::check_all;
@@ -124,14 +124,21 @@ pub async fn create(
                 .map_err(map_org_err)?;
             let target_uuid = *summary.id.as_uuid();
             let mut events = vec![user_event];
-            let phase = load_tenant_phase(tx, org).await?;
+            // The invite's grant mode and reason follow this phase.
+            let phase = phase_for_write(tx, org).await?;
 
             let applied_grants = if body.grants.is_empty() {
                 Vec::new()
             } else {
                 actor.require_some_access(Level::Edit)?;
-                let reason = body.reason_code.as_deref().unwrap_or_default();
-                validate_reason(tx, org, reason, body.reason_note.as_deref()).await?;
+                let reason = reason_in_phase(
+                    tx,
+                    org,
+                    phase,
+                    body.reason_code.as_deref().unwrap_or_default(),
+                    body.reason_note.as_deref(),
+                )
+                .await?;
                 let ops: Vec<Op> = body
                     .grants
                     .iter()
@@ -175,7 +182,7 @@ pub async fn create(
                         let new = NewGrant {
                             row,
                             change_mode: mode,
-                            reason_code: reason,
+                            reason_code: &reason,
                             reason_note: body.reason_note.as_deref(),
                             granted_by: actor.id(),
                         };

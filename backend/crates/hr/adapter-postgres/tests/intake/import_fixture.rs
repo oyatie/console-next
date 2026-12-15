@@ -53,11 +53,15 @@ pub struct Line {
     pub site: Option<&'static str>,
 }
 
+/// The fixture's workplace, and its department of the same name that a line names: a
+/// department name is read among departments only, never as the workplace's own unit.
+const HOME: &str = "본사";
+
 pub fn line(number: &'static str, name: &'static str) -> Line {
     Line {
         number: Some(number),
         name,
-        unit: Some("본사"),
+        unit: Some(HOME),
         position: Some("사원"),
         hire: Some("2024-03-04".into()),
         ..Line::default()
@@ -70,6 +74,18 @@ pub struct Importer {
     pub owner: PgPool,
     pub entity: Uuid,
     pub workplace: Uuid,
+}
+
+impl Importer {
+    /// The tenant has gone live: a name the file uses and the console lacks is asked about,
+    /// where during setup the import creates it.
+    pub async fn operating(&self) {
+        sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+            .bind(*self.f.principal.org_id.as_uuid())
+            .execute(&self.owner)
+            .await
+            .unwrap();
+    }
 }
 
 pub async fn importer(pool: PgPool) -> Importer {
@@ -88,6 +104,8 @@ pub async fn importer(pool: PgPool) -> Importer {
         .await
         .unwrap();
     let mut f = fixture(pool.clone()).await;
+    // As the app wires it: a setup import writes the departments it creates through this port.
+    f.hr = f.hr.with_org_units(entity_fixture::port());
     let actor = console_entity_application::Actor {
         org: f.principal.org_id,
         user: f.principal.user_id,
@@ -118,13 +136,22 @@ pub async fn importer(pool: PgPool) -> Importer {
         .create_workplace(
             &entity_fixture::cmd(&actor),
             entity,
-            entity_fixture::workplace_from(registration, "본사"),
+            entity_fixture::workplace_from(registration, HOME),
             entity_fixture::port(),
         )
         .await
         .unwrap()
         .record;
-    f.unit = workplace.org_unit_id.unwrap();
+    f.unit = entities
+        .apply_org_setup_batch(
+            &entity_fixture::cmd(&actor),
+            vec![entity_fixture::under_workplace("home", HOME, workplace.id)],
+            entity_fixture::port(),
+        )
+        .await
+        .unwrap()
+        .units[0]
+        .org_unit_id;
     let store = PgLeaveStore::new(f.rt.clone(), Arc::new(PgInboxStore::new(f.rt.clone())))
         .with_leave_command_pool(command);
     Importer {

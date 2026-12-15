@@ -83,15 +83,38 @@ pub fn phone_unstored_rows(rows: &[ImportRow], plans: &[PlannedRow]) -> usize {
         .count()
 }
 
-/// New people who come in unplaced, by reason.
+/// The plans of the rows whose department is not offered for creation: a department one
+/// click creates places its people, so they are not counted unplaced.
+pub fn not_offered<'a>(
+    rows: &'a [ImportRow],
+    plans: &'a [PlannedRow],
+    review: &'a super::review::ReviewQueue,
+) -> impl Iterator<Item = &'a PlannedRow> {
+    let offered: std::collections::BTreeSet<&str> = (review.items.iter())
+        .filter(|item| item.reason == "unit_to_create")
+        .filter_map(|item| item.resolution.as_ref().map(|r| r.key.as_str()))
+        .collect();
+    let named = move |(row, plan): &(&ImportRow, &PlannedRow)| {
+        let key = |name: &String| super::names::answer_key(row, name, true);
+        plan.unit_name
+            .as_ref()
+            .is_some_and(|name| offered.contains(key(name).as_str()))
+    };
+    rows.iter()
+        .zip(plans)
+        .filter(move |pair| !named(pair))
+        .map(|(_, plan)| plan)
+}
+
+/// New people who come in unplaced, by reason: with no workplace, or with a department
+/// text that bound no department, as the unplaced list shows them.
 #[must_use]
-pub fn unplaced(plans: &[PlannedRow]) -> Unplaced {
+pub fn unplaced<'a>(plans: impl IntoIterator<Item = &'a PlannedRow>) -> Unplaced {
     let mut out = Unplaced::default();
     for reason in plans
-        .iter()
+        .into_iter()
         .filter(|p| p.outcome == "insert")
         .filter_map(|p| p.new_person.as_ref())
-        .filter(|person| person.workplace_id.is_none())
         .filter_map(|person| person.unplaced_reason)
     {
         out.rows += 1;

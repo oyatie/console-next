@@ -95,7 +95,7 @@ async fn place_model_confirms_mixed_values_and_reconfirms_remembered_readings_pe
     pool: PgPool,
 ) {
     let i = importer(pool.clone()).await;
-    shared::setup_headquarters(&i, i.f.branch).await;
+    let (_, head) = shared::setup_headquarters(&i, i.f.branch).await;
     let file = staff(&["본사", "고객고유현장"], "사업장");
     let preview = i
         .preview_unconfirmed("sites.xlsx", &file, &Default::default())
@@ -129,16 +129,17 @@ async fn place_model_confirms_mixed_values_and_reconfirms_remembered_readings_pe
     let plan = i.dry_run(chosen.run_id, decisions()).await;
     assert_eq!(plan.review.blocking, 0);
     assert!(plan.decisions.workplace_map.is_empty());
+    // Never read as a workplace: placed at the tenant's one legal entity's one workplace.
     assert!(plan.rows.iter().all(|row| {
         row.new_person
             .as_ref()
-            .is_some_and(|person| person.workplace_id.is_none())
+            .is_some_and(|person| person.workplace_id == Some(head))
     }));
     i.apply(chosen.run_id, &plan.dry_run_digest).await.unwrap();
     assert_eq!(
         i.count("SELECT count(*) FROM employment_assignments WHERE org_id=$1")
             .await,
-        0
+        2
     );
     assert_eq!(i.count("SELECT count(*) FROM employees WHERE org_id=$1 AND worksite_name IN ('본사','고객고유현장')").await, 2);
 
@@ -232,19 +233,14 @@ async fn place_model_worksite_values_never_recall_workplace_binding_memory(pool:
             .iter()
             .any(|entry| entry.decision == "workplace_map")
     );
-    assert!(
-        plan.rows[0]
-            .new_person
-            .as_ref()
-            .unwrap()
-            .workplace_id
-            .is_none()
-    );
+    // The tenant's one legal entity's one workplace, not the remembered reading.
+    let placed = plan.rows[0].new_person.as_ref().unwrap().workplace_id;
+    assert_eq!(placed, Some(workplace));
     i.apply(preview.run_id, &plan.dry_run_digest).await.unwrap();
     assert_eq!(
         i.count("SELECT count(*) FROM employment_assignments WHERE org_id=$1")
             .await,
-        0
+        1
     );
     assert_eq!(
         i.count("SELECT count(*) FROM employees WHERE org_id=$1 AND worksite_name='본사'")

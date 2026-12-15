@@ -110,7 +110,8 @@ pub async fn importer(pool: PgPool) -> Importer {
         .await
         .unwrap();
     let mut f = fixture(pool.clone()).await;
-    f.hr = f.hr.with_rrn_vault(Some(Arc::new(MirrorVault)));
+    f.hr = (f.hr.with_rrn_vault(Some(Arc::new(MirrorVault))))
+        .with_org_units(crate::entity_fixture::port());
     let store = PgLeaveStore::new(f.rt.clone(), Arc::new(PgInboxStore::new(f.rt.clone())))
         .with_leave_command_pool(command);
     Importer {
@@ -296,6 +297,16 @@ impl Importer {
         .await
         .unwrap();
         id
+    }
+
+    /// The tenant has gone live: an unsettled row is asked about first and keeps the apply
+    /// closed, where in setup it is held and the rest apply.
+    pub async fn operating(&self) {
+        sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+            .bind(self.org())
+            .execute(&self.owner)
+            .await
+            .unwrap();
     }
 
     pub async fn count(&self, sql: &str) -> i64 {

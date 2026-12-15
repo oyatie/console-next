@@ -8,13 +8,19 @@ import { box } from "../structure-flows";
 // The fact rows only (the panel's other lists, such as headcounts, differ by design).
 const rowsOf = (panel: Locator) => panel.locator("dl").filter({ has: panel.getByRole("term").filter({ hasText: /^사업장 이름$/ }) }).first().getByRole("term").allInnerTexts();
 
-async function edit(page: Page, panel: Locator, field: string, value: string | null, reason: string) {
+/** `live`: an operating tenant dates the change and asks why; setup fixes the fact as entered and asks neither. */
+async function edit(page: Page, panel: Locator, field: string, value: string | null, reason: string, live: boolean) {
   await panel.getByRole("button", { name: `${field} 수정`, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `${field} 수정` });
   await expect(sheet.getByRole("textbox", { name: /^사업장 이름/ })).toHaveCount(field === "사업장 이름" ? 1 : 0); // that fact only
   if (value !== null) await sheet.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
-  await sheet.getByLabel("적용일").fill(kstDate());
-  await option(page, "변경 사유", reason).click();
+  if (live) {
+    await sheet.getByLabel("적용일").fill(kstDate());
+    await option(page, "변경 사유", reason).click();
+  } else {
+    await expect(sheet.getByLabel("적용일")).toHaveCount(0);
+    await expect(sheet.getByRole("radiogroup", { name: /변경 사유/ })).toHaveCount(0);
+  }
   return sheet;
 }
 
@@ -33,7 +39,7 @@ for (const live of [false, true]) {
     await admin.keyboard.press("Escape");
     await go(admin, `/org/entities/${w.entityId}`);
     await admin.getByRole("tab", { name: /^사업장 1/ }).click();
-    const sheet = await edit(admin, fromEntity, "사업장 이름", "가람허브", "이름 변경");
+    const sheet = await edit(admin, fromEntity, "사업장 이름", "가람허브", "이름 변경", live);
     await expect(sheet.getByText(live ? "바로 반영 · 이력으로 남습니다" : "바로 반영 (설정 단계)")).toBeVisible();
     await expectAccessible(admin, "workplace name sheet");
     await sheet.getByRole("button", { name: "변경 저장" }).click();
@@ -47,12 +53,12 @@ for (const live of [false, true]) {
     await expect(fromChart.getByRole("button", { name: "사업장 이름 수정", exact: true })).toBeVisible();
     for (const r of entityRows) expect(await rowsOf(fromChart), `the chart panel draws 「${r}」 as the 법인 page does`).toContain(r);
     await expectAccessible(admin, "org chart workplace panel");
-    const rep = await edit(admin, fromChart, "사업장 대표자", "이대표", "연락처 변경");
+    const rep = await edit(admin, fromChart, "사업장 대표자", "이대표", "연락처 변경", live);
     await rep.getByRole("button", { name: "변경 저장" }).click();
     await expect(rep).toBeHidden({ timeout: 15_000 });
     await expect(fromChart.getByRole("definition").filter({ hasText: /^이대표$/ })).toBeVisible();
     // The representative is an optional fact, cleared with the same dated edit.
-    const clear = await edit(admin, fromChart, "사업장 대표자", "", "연락처 변경");
+    const clear = await edit(admin, fromChart, "사업장 대표자", "", "연락처 변경", live);
     if (live) await expect(fromChart.getByRole("button", { name: "삭제", exact: true })).toHaveCount(0);
     await clear.getByRole("button", { name: "변경 저장" }).click();
     await expect(clear).toBeHidden({ timeout: 15_000 });
@@ -62,8 +68,8 @@ for (const live of [false, true]) {
     const other = await admin.context().newPage();
     await go(other, `/org/entities/${w.entityId}`);
     await other.getByRole("tab", { name: /^사업장 1/ }).click();
-    const mine = await edit(admin, fromChart, "사업장 이름", "가람본부", "이름 변경");
-    const theirs = await edit(other, other.getByRole("complementary", { name: "가람허브" }), "사업장 이름", "가람타워", "이름 변경");
+    const mine = await edit(admin, fromChart, "사업장 이름", "가람본부", "이름 변경", live);
+    const theirs = await edit(other, other.getByRole("complementary", { name: "가람허브" }), "사업장 이름", "가람타워", "이름 변경", live);
     await theirs.getByRole("button", { name: "변경 저장" }).click();
     await expect(theirs).toBeHidden({ timeout: 15_000 });
     await mine.getByRole("button", { name: "변경 저장" }).click();

@@ -66,8 +66,11 @@ const EDITS: Record<string, Edit> = {
       await w.admin.getByRole("button", { name: "사업장 이름 수정", exact: true }).click();
       const sheet = w.admin.getByRole("dialog", { name: "사업장 이름 수정" });
       await sheet.getByRole("textbox", { name: /^사업장 이름/ }).fill("가람허브");
-      await sheet.getByLabel("적용일").fill(kstDate());
-      await option(w.admin, "변경 사유", "이름 변경").click();
+      // Setup fixes the name as entered; an operating tenant dates it and asks why.
+      if (w.live) {
+        await sheet.getByLabel("적용일").fill(kstDate());
+        await option(w.admin, "변경 사유", "이름 변경").click();
+      } else await expect(sheet.getByLabel("적용일")).toHaveCount(0);
       await sheet.getByRole("button", { name: "변경 저장" }).click();
       await expect(sheet).toBeHidden({ timeout: 15_000 });
     },
@@ -104,7 +107,10 @@ const EDITS: Record<string, Edit> = {
       await w.admin.getByRole("button", { name: `${NAMES.school} 수정` }).click();
       const row = w.admin.getByRole("group", { name: "학력 줄 수정" });
       await row.getByRole("textbox", { name: "학교" }).fill("한빛여자고등학교");
-      await row.getByRole("combobox", { name: /왜 정정합니까/ }).selectOption({ label: "입력 실수" });
+      const why = row.getByRole("combobox", { name: /왜 정정합니까/ });
+      // Setup asks no why: the server records its own.
+      if (w.live) await why.selectOption({ label: "입력 실수" });
+      else await expect(why).toHaveCount(0);
       await row.getByRole("button", { name: "정정 기록" }).click();
       await expect(row).toBeHidden();
     },

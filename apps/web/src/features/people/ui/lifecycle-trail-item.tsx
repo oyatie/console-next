@@ -7,6 +7,7 @@ import { Chip } from "../../../ui/chip";
 import { ExternalUrl } from "../../../ui/external-url";
 import { ItemWindow } from "./lifecycle-item-window";
 import { filingLabel } from "../../../reference/statutory/present";
+import { reasonLabel } from "../../../lib/reason-codes";
 import { trailItemLabel, ownerLabel, trailText } from "../present";
 import type { LifecycleCase, CaseItem } from "../api/lifecycle-trail";
 import { CaseItemAction, CaseCloseAction } from "./lifecycle-trail-action";
@@ -14,7 +15,8 @@ import s from "./lifecycle-trail.module.css";
 
 export function TrailCaseEnd({ value }: { value: LifecycleCase }) {
   return <>
-    {value.cancellation_reason && <p>{value.cancellation_reason}</p>}
+    {/* A rescission without a note stores its code here: show the code's words. */}
+    {value.cancellation_reason && <p>{reasonLabel("lifecycle_cancel", value.cancellation_reason)}</p>}
     {value.state === "OPEN" && <CaseCloseAction id={value.id} items={value.items} />}
   </>;
 }

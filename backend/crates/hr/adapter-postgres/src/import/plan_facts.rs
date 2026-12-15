@@ -61,7 +61,13 @@ pub fn import_row(
         rrn_hmac_v2: staged.and_then(|h| h.v2.clone()),
         rrn_hmac_v2_candidates: staged.map(|h| h.v2_candidates.clone()).unwrap_or_default(),
         has_phone: phones.contains(&stored.source_key),
-        sex: text(&fields.sex).or_else(|| staged.and_then(|h| h.sex_fallback.clone())),
+        // A number recorded under step-up replaces the file's, and so does its sex, unless the file has a sex cell.
+        sex: match staged.filter(|h| h.step_up_recorded) {
+            Some(h) if stored.source_metadata["cells"].get("sex").is_none() => {
+                h.sex_fallback.clone()
+            }
+            _ => text(&fields.sex).or_else(|| staged.and_then(|h| h.sex_fallback.clone())),
+        },
         contract_end_date: text(&fields.contract_end_date),
         probation_end_date: text(&fields.probation_end_date),
         id_type: {
@@ -79,7 +85,9 @@ pub fn import_row(
                 .or_else(|| staged.and_then(|h| h.inferred_id_type.clone()))
         },
         has_rrn: staged.is_some(),
-        rrn_validation_error: text(&fields.rrn_validation_error),
+        // A number entered under step-up replaces the file's, so the file cell's failure is moot.
+        rrn_validation_error: text(&fields.rrn_validation_error)
+            .filter(|_| !staged.is_some_and(|h| h.step_up_recorded)),
         file_place: stored.source_metadata["place_source"] == "file",
     }
 }
@@ -97,6 +105,7 @@ struct PersonRow {
     hire_date: Option<String>,
     exit_date: Option<String>,
     org_unit: Option<String>,
+    org_unit_id: Option<Uuid>,
     job: Option<String>,
     position: Option<String>,
     worksite_name: Option<String>,
@@ -155,7 +164,7 @@ pub async fn people_for_rows(
     hashes_v1_no_v2.dedup();
     let found: Vec<PersonRow> = sqlx::query_as(concat!(
         "SELECT e.id, e.employee_number, e.name, lower(regexp_replace(e.name, '\\s', '', 'g')) AS name_key, e.employment_status, e.company, e.birth_date, \
-                e.hire_date::TEXT AS hire_date, e.exit_date::TEXT AS exit_date, e.org_unit, e.job, \
+                e.hire_date::TEXT AS hire_date, e.exit_date::TEXT AS exit_date, e.org_unit, e.org_unit_id, e.job, \
                 e.position, e.worksite_name, e.worksite_address, e.id_type, e.updated_at, \
                 ARRAY(SELECT l.effective_date::TEXT FROM employee_lifecycle_events l \
                       WHERE l.org_id = e.org_id AND l.employee_id = e.id \
@@ -212,6 +221,7 @@ pub async fn people_for_rows(
                 period_starts,
                 exit_date: p.exit_date.as_deref().and_then(parse_import_date),
                 org_unit: p.org_unit,
+                org_unit_id: p.org_unit_id,
                 job: p.job,
                 position: p.position,
                 worksite_name: p.worksite_name,
@@ -239,6 +249,19 @@ pub async fn former_load_open(
     Ok(sqlx::query_scalar(
         "SELECT NOT EXISTS (SELECT 1 FROM payroll_draft_runs \
           WHERE org_id = $1 AND status IN ('APPROVED', 'ISSUED'))",
+    )
+    .bind(org_uuid)
+    .fetch_one(tx.as_mut())
+    .await?)
+}
+
+/// The tenant has not gone live yet.
+pub async fn in_setup(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+) -> Result<bool, HrError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = $1 AND phase = 'SETUP')",
     )
     .bind(org_uuid)
     .fetch_one(tx.as_mut())

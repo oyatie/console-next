@@ -31,7 +31,7 @@ properties:
     type: array
     items:
       type: object
-      required: [workplace_id, from_file, outside_file, now]
+      required: [workplace_id, from_file, outside_file, now, department_unplaced]
       properties:
         workplace_id:
           oneOf:
@@ -43,6 +43,10 @@ properties:
           type: integer
         now:
           type: integer
+        department_unplaced:
+          type: integer
+          description: Of now, the people whose department text bound no department (0 on the line with no workplace,
+            whose people are all unplaced). With that line's now they add up to the unplaced list.
   counts:
     $ref: '#/components/schemas/EmployeeImportReconcileCounts'
   signoff:

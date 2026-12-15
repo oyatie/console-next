@@ -28,6 +28,9 @@ properties:
     nullable: true
   effective_date:
     type: "string"
+  corrected_from:
+    type: "string"
+    description: "A hire case whose hire date was corrected: the date as entered (effective_date is the corrected one)."
   linked_case_id:
     type: "string"
     format: "uuid"

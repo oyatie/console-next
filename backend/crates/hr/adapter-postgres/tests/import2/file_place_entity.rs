@@ -3,6 +3,7 @@
 //! roster with an entity column does; a roster whose label names the workplace
 //! while a column names several entities asks about each entity.
 
+use console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
@@ -17,6 +18,8 @@ async fn an_entity_labelled_alone_places_its_people_in_their_departments(pool: P
     let i = importer(pool).await;
     let (site, store) = set_up(&i, SITE).await;
     let team = department(&i, &store, TEAM, site).await;
+    // The question is the point: during setup the certified entity binds without one.
+    i.operating().await;
     let sheet = grid(
         "Roster",
         &[
@@ -59,7 +62,9 @@ async fn an_entity_labelled_alone_places_its_people_in_their_departments(pool: P
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_labelled_workplace_with_an_entity_column_asks_about_each_entity(pool: PgPool) {
     let i = importer(pool).await;
-    set_up(&i, SITE).await;
+    let (site, _) = set_up(&i, SITE).await;
+    // After go-live: during setup the entity the console lacks is created, not asked about.
+    i.operating().await;
     let other = "Synthetic Trading";
     let sheet = grid(
         "Roster",
@@ -118,20 +123,27 @@ async fn a_labelled_workplace_with_an_entity_column_asks_about_each_entity(pool:
         .unwrap()
         .run_id;
     let held = i.dry_run(run, Decisions::default()).await;
-    assert!(
-        held.review
+    let holds = |plan: &EmployeeImportDryRunSummary| -> Vec<String> {
+        plan.review
             .items
             .iter()
-            .any(|i| i.reason == "file_workplace_unknown" && i.row.is_none() && i.blocking),
-        "{:?}",
-        held.review.items
-    );
+            .filter(|i| i.reason == "file_workplace_unknown" && i.row.is_none() && i.blocking)
+            .map(|i| i.resolution.as_ref().unwrap().key.clone())
+            .collect()
+    };
+    // One question per entity: an answer for one entity's people never places the other's.
+    let keys = holds(&held);
+    assert_eq!(keys.len(), 2, "{:?}", held.review.items);
+    let mut answer = Decisions::default();
+    answer.workplace_map.insert(keys[0].clone(), Some(site));
+    let still = i.dry_run(run, answer).await;
+    assert_eq!(holds(&still), keys[1..], "{:?}", still.review.items);
 }
 
-/// An entity-only label naming an entity not set up yet asks on each row without holding the
-/// file; once the entity is set up, the same run offers it, and one answer places every row.
+/// During setup an entity-only label naming an entity not set up yet is created with its people;
+/// once the entity is set up, the same run places everyone at its workplace with no question.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_entity_labelled_alone_is_offered_once_it_is_set_up(pool: PgPool) {
+async fn an_entity_labelled_alone_is_created_in_setup_and_bound_once_it_is_set_up(pool: PgPool) {
     let i = importer(pool).await;
     let sheet = grid(
         "Roster",
@@ -151,61 +163,23 @@ async fn an_entity_labelled_alone_is_offered_once_it_is_set_up(pool: PgPool) {
         .await
         .unwrap()
         .run_id;
-    let asked = i.dry_run(run, Decisions::default()).await;
-    let company: Vec<_> = asked
-        .review
-        .items
-        .iter()
-        .filter(|i| matches!(i.reason, "company_unconfirmed" | "file_company_unknown"))
-        .map(|i| (i.reason, i.row, i.blocking, i.candidates.len()))
-        .collect();
-    assert_eq!(
-        company,
-        [
-            ("company_unconfirmed", Some(4), false, 0),
-            ("company_unconfirmed", Some(5), false, 0)
-        ],
-        "{:?}",
-        asked.review.items
-    );
-    assert_eq!(asked.review.blocking, 0, "{:?}", asked.review.items);
+    let created = i.dry_run(run, Decisions::default()).await;
+    assert_eq!(created.review.blocking, 0, "{:?}", created.review.items);
+    assert_eq!(created.setup_creates.as_ref().unwrap().legal_entities, 1);
+    let companies = |plan: &EmployeeImportDryRunSummary| {
+        (plan.review.items.iter())
+            .filter(|i| matches!(i.reason, "company_unconfirmed" | "file_company_unknown"))
+            .count()
+    };
+    assert_eq!(companies(&created), 0, "{:?}", created.review.items);
 
     let (site, _) = set_up(&i, SITE).await;
-    let offered = i.dry_run(run, Decisions::default()).await;
-    let items: Vec<_> = offered
-        .review
-        .items
-        .iter()
-        .filter(|i| i.reason == "company_unconfirmed")
-        .collect();
-    assert_eq!(items.len(), 2, "{:?}", offered.review.items);
+    let bound = i.dry_run(run, Decisions::default()).await;
+    assert_eq!(bound.setup_creates, None);
+    assert_eq!(companies(&bound), 0, "{:?}", bound.review.items);
     assert!(
-        items
-            .iter()
-            .all(|i| i.candidates.iter().any(|c| c.name == ENTITY)),
-        "{items:?}"
-    );
-    let mut decisions = Decisions::default();
-    decisions.company_map.insert(
-        items[0].resolution.as_ref().unwrap().key.clone(),
-        Some(items[0].candidates[0].id),
-    );
-    let placed = i.dry_run(run, decisions).await;
-    assert!(
-        !placed
-            .review
-            .items
-            .iter()
-            .any(|i| i.reason == "company_unconfirmed"),
+        (bound.rows.iter()).all(|row| row.new_person.as_ref().unwrap().workplace_id == Some(site)),
         "{:?}",
-        placed.review.items
-    );
-    assert!(
-        placed
-            .rows
-            .iter()
-            .all(|row| row.new_person.as_ref().unwrap().workplace_id == Some(site)),
-        "{:?}",
-        placed.rows
+        bound.rows
     );
 }

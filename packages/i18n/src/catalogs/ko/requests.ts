@@ -10,6 +10,7 @@ export const koRequests: Record<keyof typeof enRequests, string> = {
   "requests.reason.DUPLICATE_CHECK": "동일인 확인",
   "requests.reason.SHIFT_POLICY": "교대조 정책 문의",
   "requests.reason.REVIEWED": "검토 완료",
+  "requests.reason.SETUP_ENTRY": "운영 시작 전 입력",
   "requests.reason.OTHER": "기타",
   "requests.title": "변경 요청",
   "requests.list": "요청 목록",

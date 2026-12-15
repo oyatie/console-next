@@ -28,6 +28,7 @@ pub(super) async fn apply(
     note: Option<&str>,
     requested_by: Option<Uuid>,
     review: bool,
+    org_units: Option<&dyn console_entity_adapter_postgres::OrgUnitSetupWritePort>,
 ) -> Result<(RollbackOutcome, Vec<AuditEvent>), HrError> {
     let org = *principal.org_id.as_uuid();
     let actor = *principal.user_id.as_uuid();
@@ -87,6 +88,9 @@ pub(super) async fn apply(
         audits.push(crate::registration_void::void_event(principal,"employee.void",row.employee_id,
             json!({"employee_number":row.employee_number,"mode":p.mode,"import_run_id":run,"reason_code":reason}))?);
     }
+    // What the apply created for the organisation goes once nobody is placed there.
+    let who = (principal.org_id, principal.user_id, run);
+    audits.extend(super::super::setup_create::remove_setup_org(tx, who, org_units).await?);
     let audit = event(
         principal,
         run,
@@ -160,7 +164,10 @@ pub async fn apply_requested_rollback_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     principal: &Principal,
     request: &ChangeRequestResponse,
-    holders: SecondPersonContext,
+    (holders, org_units): (
+        SecondPersonContext,
+        Option<&dyn console_entity_adapter_postgres::OrgUnitSetupWritePort>,
+    ),
 ) -> Result<Vec<AuditEvent>, HrError> {
     let start = std::time::Instant::now();
     authorize_hr_org_wide(principal, Feature::EmployeeDirectoryManage)?;
@@ -213,6 +220,7 @@ pub async fn apply_requested_rollback_in_tx(
         request.note.as_deref(),
         Some(request.requested_by),
         false,
+        org_units,
     )
     .await?;
     crate::metrics::record_import_rollback("rollback", start.elapsed().as_secs_f64());

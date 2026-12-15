@@ -253,8 +253,9 @@ export const decideRequest = (id: string, body: { decision: "APPLY" | "DECLINE" 
  * Corrects master data over the version read (`updatedAt`): name and phone apply at once; hire date, employment
  * type and base pay go to a second person when one exists (202 with the request). A sole holder applies them flagged
  * for review, after a passkey step-up bound to this person and these exact changes (401 `step_up_required` first).
+ * `reason` is asked after go-live only: in setup the server records its own.
  */
-export const correctEmployee = (id: string, updatedAt: string, changes: CorrectionChanges, reason: string, note?: string) =>
+export const correctEmployee = (id: string, updatedAt: string, changes: CorrectionChanges, reason?: string, note?: string) =>
   pinned(employeeRecord(id), updatedAt, Object.keys(changes), async (at) => {
     const send = (step_up?: Awaited<ReturnType<typeof assertBoundPasskey>>) =>
       unwrap(api.PATCH("/api/v1/employees/{id}", { params: { path: { id } }, body: { expected_updated_at: at, changes, reason_code: reason, note: note || undefined, step_up } }));
@@ -268,11 +269,12 @@ export const correctEmployee = (id: string, updatedAt: string, changes: Correcti
 
 /**
  * Resolves an identity review: DIFFERENT clears it; SAME merges this record into `keep`, after the user's passkey bound
- * to this employee and the exact verdict (then a second person applies it when one exists).
+ * to this employee and the exact verdict (then a second person applies it when one exists). In setup a merge applies
+ * at once with no passkey, and no reason is sent: the server records its own.
  */
-export const resolveIdentity = async (id: string, body: { verdict: "SAME" | "DIFFERENT"; keep?: string; reason: string }) => {
-  const step_up = body.verdict === "SAME" ? await assertBoundPasskey("IDENTITY_MERGE", id, JSON.stringify({ keep_employee_id: body.keep, verdict: "SAME" })) : undefined;
-  return unwrap(api.POST("/api/v1/employees/{id}/identity-resolution", { params: { path: { id } }, body: { verdict: body.verdict, keep_employee_id: body.keep, reason_code: body.reason, step_up } }));
+export const resolveIdentity = async (id: string, body: { verdict: "SAME" | "DIFFERENT"; keep?: string; reason?: string; setup?: boolean }) => {
+  const step_up = body.verdict === "SAME" && !body.setup ? await assertBoundPasskey("IDENTITY_MERGE", id, JSON.stringify({ keep_employee_id: body.keep, verdict: "SAME" })) : undefined;
+  return unwrap(api.POST("/api/v1/employees/{id}/identity-resolution", { params: { path: { id } }, body: { verdict: body.verdict, keep_employee_id: body.keep, reason_code: body.reason || undefined, step_up } }));
 };
 
 /** Records whose name or number matches, to pick the one an identity-review record is the same person as. */
@@ -405,11 +407,12 @@ export const endOptionsQuery = (id: string) => get("/api/v1/employees/{id}/end-o
 /** The reasons a registration is cancelled (the same codes as the personnel card's void sheet). */
 export const CANCEL_REASONS = ["DUPLICATE", "NEVER_JOINED", "NOT_OURS", "OTHER"] as const;
 
-export async function cancelRegistration(id: string, o: { updated_at: string; cancel_route: "DELETE" | "VOID" }, reason: string, attest: boolean, registerKept: boolean) {
+/** `reason` is asked for a void after go-live only: a setup delete records its own. */
+export async function cancelRegistration(id: string, o: { updated_at: string; cancel_route: "DELETE" | "VOID" }, reason: string | undefined, attest: boolean, registerKept: boolean) {
   if (o.cancel_route === "DELETE") return setupDeleteEmployee(id, { expected_updated_at: o.updated_at, reason_code: reason, register_kept: registerKept });
   return pinned(employeeRecord(id), o.updated_at, ENDS, async (at) => {
     const send = (step_up?: Awaited<ReturnType<typeof assertBoundPasskey>>) =>
-      unwrap(api.POST("/api/v1/employees/{id}/void", { params: { path: { id } }, body: { expected_updated_at: at, reason_code: reason, attest_never_worked: attest, step_up } }));
+      unwrap(api.POST("/api/v1/employees/{id}/void", { params: { path: { id } }, body: { expected_updated_at: at, reason_code: reason ?? "", attest_never_worked: attest, step_up } }));
     try {
       return await send();
     } catch (e) {

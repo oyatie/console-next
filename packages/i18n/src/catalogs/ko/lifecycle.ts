@@ -109,6 +109,7 @@ export const koLifecycle: Record<keyof typeof enLifecycle, string> = {
   "lifecycle.cancel.consequence": "이 예약을 취소합니다. {name}님의 기록은 바뀌지 않으며, 취소와 그 사유가 인사 이력에 남습니다. 되돌릴 수 없습니다",
   "lifecycle.receipt.scheduled": "{name}님의 {action|을를} {date}자로 예약했습니다",
   "lifecycle.receipt.TRANSFER": "{name}님을 {unit|으로로} 전보했습니다",
+  "lifecycle.receipt.RELOCATE": "{name}님을 {unit|으로로} 전근 처리했습니다",
   "lifecycle.receipt.PROMOTE": "{name}님을 {position|으로로} 승진 처리했습니다",
   "lifecycle.receipt.LEAVE_OF_ABSENCE": "{name}님을 휴직 처리했습니다",
   "lifecycle.receipt.RETURN_FROM_LEAVE": "{name}님을 복직 처리했습니다",

@@ -40,7 +40,8 @@ pub async fn designate_ops_holder_in_tx(
     }
 
     let target_row = sqlx::query(
-        "SELECT is_active, is_tenant_ops FROM users WHERE org_id = $1 AND id = $2 FOR UPDATE",
+        "SELECT is_active, is_tenant_ops, 'SUPER_ADMIN' = ANY(roles) AS super_admin \
+         FROM users WHERE org_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(org_uuid)
     .bind(target)
@@ -55,6 +56,7 @@ pub async fn designate_ops_holder_in_tx(
 
     let target_active: bool = target_row.try_get("is_active")?;
     let target_is_ops: bool = target_row.try_get("is_tenant_ops")?;
+    let added_super_admin = !target_row.try_get::<bool, _>("super_admin")?;
     if !target_active {
         return Err(coded(
             KernelError::conflict("an inactive account cannot be designated as ops holder"),
@@ -108,26 +110,28 @@ pub async fn designate_ops_holder_in_tx(
     }
 
     // The second holder stands where the founding admin does: legacy role reads (screens,
-    // `SUPER_ADMIN` row filters) admit them too. Release, as for the founder, leaves the role.
+    // `SUPER_ADMIN` row filters) admit them too. The holder row records whether this added the
+    // role, so release takes back that role and never one the account held before.
     sqlx::query(
         "UPDATE users SET is_tenant_ops = true, \
-             roles = CASE WHEN 'SUPER_ADMIN' = ANY(roles) THEN roles \
-                          ELSE array_append(roles, 'SUPER_ADMIN') END \
+             roles = CASE WHEN $3 THEN array_append(roles, 'SUPER_ADMIN') ELSE roles END \
          WHERE org_id = $1 AND id = $2",
     )
     .bind(org_uuid)
     .bind(target)
+    .bind(added_super_admin)
     .execute(tx.as_mut())
     .await?;
 
     sqlx::query(
-        "INSERT INTO ops_account_holders (org_id, user_id, designated_by, designated_at)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO ops_account_holders (org_id, user_id, designated_by, designated_at, added_super_admin)
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(org_uuid)
     .bind(target)
     .bind(actor)
     .bind(now)
+    .bind(added_super_admin)
     .execute(tx.as_mut())
     .await?;
 
@@ -144,6 +148,7 @@ pub async fn designate_ops_holder_in_tx(
         Some(serde_json::json!({
             "designated_user_id": target,
             "holder_count": active_holders.len() + 1,
+            "added_role": added_super_admin.then_some("SUPER_ADMIN"),
         })),
     );
     Ok(event)
@@ -199,11 +204,24 @@ pub async fn release_self_ops_holder_in_tx(
         ));
     }
 
-    sqlx::query("UPDATE users SET is_tenant_ops = false WHERE org_id = $1 AND id = $2")
-        .bind(org_uuid)
-        .bind(actor)
-        .execute(tx.as_mut())
-        .await?;
+    let added_super_admin: bool = sqlx::query_scalar(
+        "SELECT COALESCE(bool_or(added_super_admin), false) FROM ops_account_holders \
+          WHERE org_id = $1 AND user_id = $2 AND released_at IS NULL",
+    )
+    .bind(org_uuid)
+    .bind(actor)
+    .fetch_one(tx.as_mut())
+    .await?;
+    sqlx::query(
+        "UPDATE users SET is_tenant_ops = false, \
+             roles = CASE WHEN $3 THEN array_remove(roles, 'SUPER_ADMIN') ELSE roles END \
+         WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org_uuid)
+    .bind(actor)
+    .bind(added_super_admin)
+    .execute(tx.as_mut())
+    .await?;
 
     sqlx::query(
         "UPDATE ops_account_holders
@@ -242,6 +260,7 @@ pub async fn release_self_ops_holder_in_tx(
             "released_user_id": actor,
             "holder_count": active_holders.len() - 1,
             "release_reason": release_reason,
+            "removed_role": added_super_admin.then_some("SUPER_ADMIN"),
         })),
     );
     Ok(event)

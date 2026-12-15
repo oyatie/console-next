@@ -23,7 +23,7 @@ export async function grantSetupRole(admin: Page, person: string, role: string, 
   await expect(sheet.getByRole("group", { name: "현재 부여" })).toContainText("지금 가진 부여가 없습니다");
   await sheet.getByRole("button", { name: /^1년/ }).click();
   await chooseRadio(sheet, prepared ? /^운영 시작과 함께/ : /^설정 단계부터/);
-  await chooseRadio(sheet, /^업무 배정·변경/);
+  // Setup asks no reason: the server records its own.
   await stepUp(sheet, "패스키로 확인하고 부여 1건 저장", admin.getByRole("status").filter({ hasText: `${person}님에게 부여 1건을 저장했습니다` }));
 }
 

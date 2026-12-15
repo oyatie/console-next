@@ -19,7 +19,10 @@ import { fieldRefusal } from "../present";
 import { EntityError } from "./entity-error";
 import s from "./entity.module.css";
 
-/** A mistaken certificate's setup void: the server owns its permission, blockers and cascade preview. */
+/**
+ * A mistaken certificate's setup void: the server owns its permission, blockers and cascade preview. In setup no reason
+ * is asked (owner): the server records the setup-delete marker.
+ */
 export function VoidRegistration({ r, entityId, onClose }: { r: BusinessRegistration; entityId: string; onClose: () => void }) {
   const name = r.brn?.display ?? r.current?.trade_name ?? t("entityRecord.cert.title");
   const preview = freshOnOpen(useQuery({ ...registrationEndQuery(r.id), retry: false, refetchOnMount: "always" }));
@@ -27,7 +30,7 @@ export function VoidRegistration({ r, entityId, onClose }: { r: BusinessRegistra
   const linked = end?.linked_workplaces ?? [];
   const [reason, setReason] = useState<string | null>(null);
   const run = useCommand({
-    run: (_: undefined, key: string) => voidRegistration(key, r.id, reason!),
+    run: (_: undefined, key: string) => voidRegistration(key, r.id, reason ?? undefined),
     invalidates: ENTITY_READS,
     announce: () => t("entity.regVoid.done", { name }),
     onSuccess: onClose,
@@ -42,8 +45,9 @@ export function VoidRegistration({ r, entityId, onClose }: { r: BusinessRegistra
     : linked.length > 0 ? t("entity.regVoid.inUse", { count: linked.length })
     : !end.delete.allowed || end.delete.refusal ? refusal ?? t("entity.regVoid.previewFailed")
     : undefined;
+  const setup = end?.phase === "SETUP";
   const blocked = preview.isError ? t("entity.regVoid.previewFailed") : previewBlock
-    ?? (!reasons.isSuccess || !choices.some((o) => o.value === reason) ? t("entity.void.reasonNeeded") : undefined);
+    ?? (!setup && (!reasons.isSuccess || !choices.some((o) => o.value === reason)) ? t("entity.void.reasonNeeded") : undefined);
   return (
     <Dialog open title={t("entity.regVoid.title")} dismissable={!run.isPending} onClose={() => { if (!run.isPending) onClose(); }}>
       <div className={s.voidPreview}>
@@ -52,9 +56,9 @@ export function VoidRegistration({ r, entityId, onClose }: { r: BusinessRegistra
         {preview.isError && <EmptyState alert title={t("entity.regVoid.previewFailed")} reason={run.isIdle ? t("entity.regVoid.notSent") : null} actions={<Button onClick={() => void preview.refetch()}>{t("entity.regVoid.previewRetry")}</Button>} meta={<SupportReference reference={preview.error instanceof ApiError ? preview.error.supportRef : undefined} at={preview.error instanceof ApiError ? preview.error.supportRefAt : undefined} />} />}
         <EntityError error={run.error} own={(code) => fieldRefusal(run.error)(code) ?? ownRefusal(code)} />
       </div>
-      <fieldset className="form__group" disabled={preview.isError || !!previewBlock || run.isPending}>
+      {end && !setup && <fieldset className="form__group" disabled={preview.isError || !!previewBlock || run.isPending}>
         <ReasonCodeField domain="business_registration_end" noteless label={t("entity.void.reason")} value={reason} onChange={setReason} />
-      </fieldset>
+      </fieldset>}
       <div className={s.voidActions}>
         <Button disabled={run.isPending} onClick={onClose}>{t("common.back")}</Button>
         {preview.isError ? (

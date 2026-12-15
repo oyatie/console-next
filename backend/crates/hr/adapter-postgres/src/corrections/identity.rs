@@ -2,7 +2,8 @@
 //! identity-review record. DIFFERENT clears the flag. SAME (a merge into
 //! `keep_employee_id`) needs an IDENTITY_MERGE step-up (401 without) and a
 //! second person through a BW-17 IDENTITY_REVIEW request; a sole holder's
-//! merge applies with the review flag.
+//! merge applies with the review flag. In SETUP a merge applies at once, as
+//! entered: no step-up, second person, review flag or reason (owner).
 
 use console_hr_domain::corrections::{HighRiskPath, IdentityVerdict};
 use console_hr_domain::requests::ChangeRequestKind;
@@ -19,11 +20,11 @@ use uuid::Uuid;
 use super::merge::{
     Resolution, lock_pair, merge_binding, require_review, resolution_event, write_resolution_in_tx,
 };
-use super::{SecondPersonContext, lock_employee, refusal};
+use super::{SecondPersonContext, in_setup, lock_employee, reason_in_phase, refusal};
 use crate::authz::authorize_hr_org_wide;
+use crate::requests::ChangeRequestResponse;
 use crate::requests::cedar::sole_holder_cedar;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
-use crate::requests::{ChangeRequestResponse, reason_code};
 use crate::{HrError, HrService};
 
 #[derive(Debug, Deserialize)]
@@ -35,6 +36,8 @@ pub struct ResolveIdentityRequest {
     /// SAME: the record that is kept.
     #[serde(default)]
     pub keep_employee_id: Option<Uuid>,
+    /// Required after go-live; during SETUP it may be left out ([`super::SETUP_REASON`]).
+    #[serde(default)]
     pub reason_code: String,
     /// SAME: an IDENTITY_MERGE step-up bound to this employee and
     /// `merge_payload(keep_employee_id)`.
@@ -68,7 +71,7 @@ impl HrService {
     ) -> Result<IdentityResolutionOutcome, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
         let verdict = IdentityVerdict::parse(body.verdict.trim())?;
-        let reason = reason_code(&body.reason_code, "reason_code")?;
+        let raw_reason = body.reason_code;
         let me = *principal.user_id.as_uuid();
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
@@ -76,6 +79,7 @@ impl HrService {
             return with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
                 Box::pin(async move {
                     require_review(&lock_employee(tx, org_uuid, employee_id).await?)?;
+                    let reason = reason_in_phase(&raw_reason, in_setup(tx, org_uuid).await?)?;
                     let resolution = Resolution {
                         employee_id,
                         verdict: verdict.as_str(),
@@ -100,16 +104,32 @@ impl HrService {
             .keep_employee_id
             .filter(|keep| *keep != employee_id)
             .ok_or_else(|| HrError::validation("a SAME verdict names another keep_employee_id"))?;
-        let step_up = body.step_up.ok_or_else(|| {
-            unauthorized(
-                "step_up_required",
-                "merging identities needs a passkey step-up",
-            )
-        })?;
+        let step_up = body.step_up;
         let passkeys = passkeys.clone();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 lock_pair(tx, org_uuid, employee_id, keep).await?;
+                let setup = in_setup(tx, org_uuid).await?;
+                let reason = reason_in_phase(&raw_reason, setup)?;
+                if setup {
+                    // The review flag would outlive go-live, so a setup merge records none.
+                    let resolution = Resolution {
+                        employee_id,
+                        verdict: verdict.as_str(),
+                        merged_into: Some(keep),
+                        reason_code: &reason,
+                        resolved_by: me,
+                        change_request_id: None,
+                        step_up_assertion_id: None,
+                        review_required: false,
+                    };
+                    write_resolution_in_tx(tx, org_uuid, &resolution).await?;
+                    let event = resolution_event(&principal, &resolution)?;
+                    return Ok((outcome(employee_id, verdict, Some(keep), false, None), vec![event]));
+                }
+                let step_up = step_up.ok_or_else(|| {
+                    unauthorized("step_up_required", "merging identities needs a passkey step-up")
+                })?;
                 let holders = holders.as_of_write(tx, org_uuid).await?;
                 let path = holders.path().ok_or_else(|| {
                     refusal(

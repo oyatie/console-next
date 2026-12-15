@@ -58,6 +58,9 @@ pub(crate) async fn require_live_scope(
     Ok(())
 }
 
+/// The reason recorded for a setting changed during SETUP without one.
+const SETUP_REASON: &str = "SETUP_ENTRY";
+
 impl SettingsStore for PgSettingsTx<'_, '_> {
     async fn facts(&mut self) -> Result<StoreFacts, KernelError> {
         // A write reads the phase under a share lock: a go-live racing it waits for it to commit,
@@ -90,6 +93,25 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         code: &str,
         note: Option<&str>,
     ) -> Result<ValidReason, KernelError> {
+        // Setup asks no reason (owner): a blank one records SETUP_ENTRY. FOR SHARE: go-live waits.
+        if code.trim().is_empty() {
+            let setup: Option<bool> = sqlx::query_scalar(
+                "SELECT phase = 'SETUP' FROM tenant_phase WHERE org_id = $1 FOR SHARE",
+            )
+            .bind(self.org.as_uuid())
+            .fetch_optional(self.tx.as_mut())
+            .await
+            .map_err(db_error)?;
+            if setup == Some(true) {
+                return Ok(ValidReason {
+                    domain: ReasonDomain::SettingsChange,
+                    code: SETUP_REASON.to_owned(),
+                    note: None,
+                    involuntary: false,
+                    notice_required: false,
+                });
+            }
+        }
         validate_reason_in_tx(
             self.tx.as_mut(),
             self.org,

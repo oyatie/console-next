@@ -47,6 +47,9 @@ export function buildFilingSidePane({
               ...(task.acquired_on
                 ? [{ key: "acquired_on", label: t("statutory.acquiredOn"), value: fmtDate(task.acquired_on) }]
                 : []),
+              ...(task.corrected_hire_date
+                ? [{ key: "corrected_hire_date", label: t("statutory.correctedHire"), value: <>{fmtDate(task.corrected_hire_date)} <Chip tone="warn">{t("statutory.correctedHire.refile")}</Chip></> }]
+                : []),
               ...(task.total_remuneration_won != null
                 ? [
                     {

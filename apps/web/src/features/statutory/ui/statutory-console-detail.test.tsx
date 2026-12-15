@@ -28,3 +28,10 @@ test("a recorded loss keeps its specific loss reason", () => {
   expect(html).toContain(LOSS_REASON);
   expect(html).not.toContain(term(t("statutory.reasonEvidence")));
 });
+
+test("a reported acquisition whose hire date was corrected names the corrected date and the separate report", () => {
+  const html = pane({ ...filingTask, state: "DONE", record_action: "COMPLETE", completed_on: "2026-09-10", corrected_hire_date: "2026-08-17" } as FilingTask);
+  expect(html).toContain(term(t("statutory.correctedHire")));
+  expect(html).toContain(t("statutory.correctedHire.refile"));
+  expect(pane(filingTask)).not.toContain(t("statutory.correctedHire.refile"));
+});

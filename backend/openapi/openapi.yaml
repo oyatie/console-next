@@ -11279,11 +11279,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [reason_code]
               properties:
                 reason_code:
                   type: string
-                  description: A lifecycle_cancel code (422 reason_code_invalid).
+                  description: A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
                 note:
                   type: [string, 'null']
                   maxLength: 1000
@@ -12872,13 +12871,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [replacement, reason_code]
+              required: [replacement]
               properties:
                 replacement:
                   $ref: '#/components/schemas/CreateEmployeeLifecycleEventRequest'
                 reason_code:
                   type: string
-                  description: A lifecycle_cancel code (INPUT_ERROR, ...).
+                  description: A lifecycle_cancel code (INPUT_ERROR, ...). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
                 note:
                   type: [string, 'null']
                   maxLength: 1000
@@ -12944,11 +12943,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [reason_code]
               properties:
                 reason_code:
                   type: string
-                  description: A lifecycle_cancel code (422 reason_code_invalid).
+                  description: A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
                 note:
                   type: [string, 'null']
                   maxLength: 1000
@@ -39415,7 +39413,6 @@ components:
       type: object
       required:
       - operations
-      - reason_code
       additionalProperties: false
       properties:
         operations:
@@ -39426,7 +39423,7 @@ components:
             $ref: '#/components/schemas/AccessGrantOperation'
         reason_code:
           type: string
-          description: Reason-code domain `role_change`.
+          description: Reason-code domain `role_change`. Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
         reason_note:
           type:
           - string
@@ -43905,7 +43902,6 @@ components:
     BulkEmployeeCorrectionRequest:
       type: object
       additionalProperties: false
-      required: [reason_code]
       description: Either selection with changes, or rows (1..5000), never both.
       properties:
         selection:
@@ -43969,6 +43965,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+          description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
         note:
           type: string
           maxLength: 1000
@@ -45856,7 +45853,7 @@ components:
     CorrectEmployeeRequest:
       type: object
       additionalProperties: false
-      required: [expected_updated_at, changes, reason_code]
+      required: [expected_updated_at, changes]
       properties:
         expected_updated_at:
           type: string
@@ -46014,6 +46011,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+          description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
         note:
           type: string
           maxLength: 1000
@@ -49923,6 +49921,7 @@ components:
           type: boolean
           default: false
           description: When true, applies valid insert and update rows while leaving out unresolved row-level items.
+            Before go-live (setup) the apply does so without it, and is refused only when every row would be left out.
     EmployeeImportColumn:
       type: object
       required:
@@ -50101,14 +50100,14 @@ components:
             - type: 'null'
         unit_map:
           type: object
-          description: 'Unit name in the file → an ACTIVE Site/Department/Team id, or null: unplaced.'
+          description: 'The resolution.key of a department question (its text, within its legal entity and workplace when the row names them) → an ACTIVE department or team id, or null: unplaced.'
           additionalProperties:
             oneOf:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
         workplace_map:
           type: object
-          description: 'MR-7: workplace text in the file → an open workplace id, or null: not a workplace (a site name).'
+          description: 'The resolution.key of a workplace question (its text, within its legal entity when the row names one) → an open workplace id, or null: not a workplace (a site name).'
           additionalProperties:
             oneOf:
             - $ref: '#/components/schemas/Uuid'
@@ -50313,6 +50312,21 @@ components:
           minimum: 0
           description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
             card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'
+        setup_creates:
+          type: object
+          description: During setup, how many legal entities (drafts), workplaces and departments the file names that the
+            apply creates before its people. Their people count as placed. Absent when nothing is created.
+          required: [legal_entities, workplaces, departments]
+          properties:
+            legal_entities:
+              type: integer
+              minimum: 0
+            workplaces:
+              type: integer
+              minimum: 0
+            departments:
+              type: integer
+              minimum: 0
     EmployeeImportForm:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -50356,7 +50370,7 @@ components:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       description: One column of the employee import form.
-      required: [key, label, header, required, kind, format]
+      required: [key, label, header, required, tier, kind, format]
       properties:
         key:
           type: string
@@ -50369,8 +50383,13 @@ components:
           description: The header cell as the workbook writes it; a required column ends with " *".
         required:
           type: boolean
-          description: The name, the registration number and the hire date are required. A row without a hire date is still
-            imported and held for the date.
+          description: The column's tier is required. A row without a hire date is still imported and held for the date.
+        tier:
+          type: string
+          enum: [required, before_go_live, optional]
+          description: When the console needs the column, from the field catalogue. required — the import refuses the row, or
+            holds it until filled in; before_go_live — the row is imported, but go-live is refused while a current employee
+            has none; optional — nothing is refused without it.
         kind:
           type: string
           x-extensible-enum: [text, identity, date, phone, choice, unit, company, workplace]
@@ -50526,6 +50545,11 @@ components:
             unresolved_org_unit:
               type: [string, 'null']
               description: 'MR-7: the unit name that bound no unit, kept on the person (source_metadata).'
+            org_unit_path:
+              type: array
+              items:
+                type: string
+              description: 'The departments the file''s department cell names, outermost first (one for a plain name; absent with no department). A cell may state a path with >, › or ＞; a path that leads to exactly one department of the row''s legal entity (and, among several, of its workplace) binds it; otherwise the department is asked about once per distinct value and the path is carried for the setup that creates departments.'
             unplaced_reason:
               type: string
               enum: [unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place]
@@ -50720,7 +50744,7 @@ components:
           type: array
           items:
             type: object
-            required: [workplace_id, from_file, outside_file, now]
+            required: [workplace_id, from_file, outside_file, now, department_unplaced]
             properties:
               workplace_id:
                 oneOf:
@@ -50732,6 +50756,10 @@ components:
                 type: integer
               now:
                 type: integer
+              department_unplaced:
+                type: integer
+                description: Of now, the people whose department text bound no department (0 on the line with no workplace,
+                  whose people are all unplaced). With that line's now they add up to the unplaced list.
         counts:
           $ref: '#/components/schemas/EmployeeImportReconcileCounts'
         signoff:
@@ -50894,6 +50922,12 @@ components:
             company_unconfirmed (one answer for the file) or
             file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they
             are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id.
+            company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live
+            (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a
+            file whose every row would be held is asked first, as after go-live), and a person whose employment
+            type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and
+            leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded
+            from the day of the dry run, as other, until filled in.
         blocking:
           type: boolean
         sheet:
@@ -50961,6 +50995,8 @@ components:
         count:
           type: integer
           minimum: 0
+          description: The questions to answer, every item but a department offered for creation (unit_to_create), which
+            the offer answers.
         blocking:
           type: integer
           minimum: 0
@@ -51406,7 +51442,10 @@ components:
     EmployeeImportUnplaced:
       type: object
       description: 'W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced,
-        workplace_unknown, no_place).'
+        workplace_unknown, no_place): everyone the unplaced list shows, with no workplace or with a department text that
+        bound no department, even at a workplace. In a dry run, people whose department is offered for creation
+        (unit_to_create) are not counted: the offer places them once the department is created. The apply report counts
+        them when it was not.'
       required: [rows, by_reason]
       properties:
         rows:
@@ -51666,6 +51705,15 @@ components:
           description: EMPLOYMENT_TYPE_CHANGE only, the employment type after.
         effective_date:
           type: string
+          description: The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the
+            hire date as corrected since; corrected_from then carries the date that was entered.
+        corrected_from:
+          type: string
+          description: Present when the hire date was corrected after this opening event was recorded; the date as entered.
+        acquisition_refile:
+          type: boolean
+          description: Present and true when a social-insurance acquisition was already reported with the entered date; reporting the
+            corrected date is a separate filing.
         comment_code:
           type: [string, 'null']
           description: System-authored comment catalog code; absent on legacy or user-written notes.
@@ -56275,6 +56323,7 @@ components:
         total_remuneration_won: { type: integer, format: int64, nullable: true, minimum: 0 }
         is_request: { type: boolean }
         acquired_on: { type: string, format: date, nullable: true }
+        corrected_hire_date: { type: string, format: date, description: "An acquisition already reported whose hire date was corrected since: the corrected date. Reporting it is a separate filing." }
         loss_options:
           type: array
           items:
@@ -58009,6 +58058,9 @@ components:
           nullable: true
         effective_date:
           type: "string"
+        corrected_from:
+          type: "string"
+          description: "A hire case whose hire date was corrected: the date as entered (effective_date is the corrected one)."
         linked_case_id:
           type: "string"
           format: "uuid"
@@ -69387,7 +69439,7 @@ components:
     ResolveEmployeeIdentityRequest:
       type: object
       additionalProperties: false
-      required: [verdict, reason_code]
+      required: [verdict]
       properties:
         verdict:
           type: string
@@ -69398,6 +69450,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+          description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
         step_up:
           $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
     ResolvePayrollExceptionRequest:
@@ -70561,7 +70614,7 @@ components:
     SettingChangeRequest:
       type: object
       additionalProperties: false
-      required: [value, reason_code]
+      required: [value]
       properties:
         value:
           $ref: '#/components/schemas/SettingValue'
@@ -70570,7 +70623,8 @@ components:
         scope_entity_id:
           $ref: '#/components/schemas/Uuid'
         reason_code:
-          $ref: '#/components/schemas/ReasonCode'
+          description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
+          allOf: [{$ref: '#/components/schemas/ReasonCode'}]
         reason_note:
           type: string
           maxLength: 1000
@@ -70937,7 +70991,7 @@ components:
     SetupDeleteEmployeeRequest:
       type: object
       additionalProperties: false
-      required: [expected_updated_at, reason_code]
+      required: [expected_updated_at]
       properties:
         expected_updated_at:
           type: string
@@ -70947,6 +71001,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+          description: Optional; a setup delete asks no reason and records SETUP_DELETE.
         register_kept:
           type: boolean
           default: false
@@ -75953,6 +76008,11 @@ components:
           anyOf:
           - $ref: '#/components/schemas/WorkplaceState'
           - type: 'null'
+        scheduled:
+          type: array
+          description: Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled.
+          items:
+            $ref: '#/components/schemas/WorkplaceState'
         insurance:
           type: array
           items:

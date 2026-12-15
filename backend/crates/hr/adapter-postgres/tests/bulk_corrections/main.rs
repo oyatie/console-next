@@ -5,6 +5,7 @@
 
 mod high;
 mod per_field;
+mod setup_reason;
 mod step_up;
 #[path = "../support/mod.rs"]
 mod support;

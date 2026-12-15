@@ -189,7 +189,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | matrix | backend/crates/compliance/rest/src/lib.rs | reference | 15 |
 | matrix | backend/crates/consulting/rest/src/lib.rs | reference | 1 |
 | matrix | backend/crates/dispatch/rest/src/lib.rs | reference | 12 |
-| matrix | backend/crates/entity/rest/src/auth.rs | reference | 7 |
+| matrix | backend/crates/entity/rest/src/auth.rs | reference | 5 |
 | matrix | backend/crates/equipment/adapter-postgres/src/lib.rs | reference | 7 |
 | matrix | backend/crates/equipment/rest/src/lib.rs | reference | 6 |
 | matrix | backend/crates/evaluation/rest/src/lib.rs | reference | 1 |

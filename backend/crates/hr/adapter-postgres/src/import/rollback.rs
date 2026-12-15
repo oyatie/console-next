@@ -200,6 +200,7 @@ impl HrService {
     ) -> Result<RollbackOutcome, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
         let start = std::time::Instant::now();
+        let org_units = self.org_units.clone();
         let result = with_audits::<_,_,HrError>(&self.pool, principal.org_id, move |tx| Box::pin(async move {
             let org = *principal.org_id.as_uuid();
             let me = *principal.user_id.as_uuid();
@@ -249,7 +250,7 @@ impl HrService {
             } else if asynchronous || p.rows.len() > crate::import::apply_job::SETTLE_CHUNK_ROWS {
                 job::enqueue(tx,&principal,run,&loaded,&reason,note.as_deref(),None,review).await?
             } else {
-                execute::apply(tx,&principal,run,&loaded,&reason,note.as_deref(),None,review).await?
+                execute::apply(tx,&principal,run,&loaded,&reason,note.as_deref(),None,review,org_units.as_deref()).await?
             };
             if let Some(c)=credentials { complete_idempotency_key(tx,operation,&c.idempotency_key,&serde_json::to_value(&outcome).map_err(|_|HrError::internal("rollback outcome"))?).await?; }
             Ok((outcome,audits))

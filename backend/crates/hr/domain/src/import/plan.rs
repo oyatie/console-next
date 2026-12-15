@@ -37,6 +37,7 @@ pub struct OnFile {
     pub period_starts: Vec<Date>,
     pub exit_date: Option<Date>,
     pub org_unit: Option<String>,
+    pub org_unit_id: Option<Uuid>,
     pub job: Option<String>,
     pub position: Option<String>,
     pub worksite_name: Option<String>,
@@ -157,6 +158,10 @@ pub struct NewPerson {
     /// A unit name that resolved to no unit: kept as the person's source
     /// value ("unplaced · source department").
     pub unresolved_org_unit: Option<String>,
+    /// The departments the file's department cell names, outermost first (one for a
+    /// plain name), for the setup that creates the ones the console lacks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub org_unit_path: Vec<String>,
     /// IMPORT-2: where the employee number came from (`file`, `rule`, `manual`);
     /// `None` with no number: "no employee number assigned".
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -245,6 +250,9 @@ pub struct PlanFacts<'a> {
     pub people: &'a [OnFile],
     /// Unit name → ids of the ACTIVE units with that name.
     pub units: &'a BTreeMap<String, Vec<Uuid>>,
+    /// Department path → ids of the ACTIVE units it leads to: each chain of two or more
+    /// departments, outermost first and joined with ` > `, that ends at a unit.
+    pub unit_paths: &'a BTreeMap<String, Vec<Uuid>>,
     /// Unit id → the open workplace it sits in (itself or an ancestor).
     pub unit_workplaces: &'a BTreeMap<Uuid, Uuid>,
     /// Workplace name → ids of the open workplaces with that name.
@@ -255,4 +263,7 @@ pub struct PlanFacts<'a> {
     pub former_load_open: bool,
     /// IMPORT-2: the numbering rules and the numbers in use.
     pub numbering: &'a Numbering,
+    /// The tenant has not gone live: a value the file leaves out or nobody mapped is flagged
+    /// for backfill and the person comes in, where after go-live it is asked first.
+    pub setup: bool,
 }

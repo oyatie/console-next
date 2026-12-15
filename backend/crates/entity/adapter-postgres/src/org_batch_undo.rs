@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use console_entity_application::{Actor, OrgSetupBatchView, OrgSetupReceipt};
 use console_entity_domain::{FieldIssue, Refusal};
-use console_kernel_core::{TenantPhase, WriteClass};
+use console_kernel_core::{AuditEvent, TenantPhase, WriteClass};
 use console_platform_db::{with_audits, with_org_conn};
 use serde_json::json;
 use sqlx::Row;
@@ -113,104 +113,9 @@ impl PgEntityStore {
     ) -> Result<OrgSetupReceipt, PgEntityError> {
         let actor = actor.clone();
         with_audits(&self.pool, actor.org, move |tx| {
-            Box::pin(async move {
-                if let Some(done) = claim(tx, &actor, "org_unit.setup_undo", json!({ "batch_id": batch })).await? {
-                    return Ok((replay(tx, done).await?, vec![]));
-                }
-                let admitted = admit(tx, WriteClass::OrgStructure).await?;
-                let row = sqlx::query("SELECT kind, steps, undone_by FROM org_setup_batches WHERE id = $1 FOR UPDATE")
-                    .bind(batch)
-                    .fetch_optional(tx.as_mut())
-                    .await?
-                    .ok_or_else(|| Refusal::not_found("org_setup_batch_not_found"))?;
-                if row.try_get::<String, _>("kind")? != "APPLY" {
-                    return Err(Refusal::conflict("batch_not_undoable", "an undo is not undone").into());
-                }
-                if row.try_get::<Option<Uuid>, _>("undone_by")?.is_some() {
-                    return Err(Refusal::conflict("batch_already_undone", "this batch was already undone").into());
-                }
-                let steps: Vec<Step> = serde_json::from_value(row.try_get("steps")?)?;
-                let units = per_unit(&steps);
-                let ids: Vec<Uuid> = units.iter().map(|u| u.0).collect();
-                org_tree::lock_units(tx, &ids).await?;
-                let mut changed = Vec::new();
-                for (id, _, after) in &units {
-                    if !as_batch_left_it(tx, *id, *after).await? {
-                        changed.push(FieldIssue { field: id.to_string(), code: "changed_since_batch" });
-                    }
-                }
-                if !changed.is_empty() {
-                    let mut refusal = Refusal::conflict(
-                        "undo_conflict",
-                        format!("{} org units changed after this batch; undo the later changes first", changed.len()),
-                    )
-                    .with_remedy("undo_later_batches_first");
-                    refusal.fields = changed;
-                    return Err(refusal.into());
-                }
-                let mut run = Run {
-                    actor: &actor,
-                    port: port.as_ref(),
-                    admitted,
-                    today: today_kst(tx).await?,
-                    batch: Uuid::new_v4(),
-                    legacy: false,
-                    refs: HashMap::new(),
-                    steps: Vec::new(),
-                    events: Vec::new(),
-                };
-                // Reverse order: children the batch created go before their
-                // parents; parents it dissolved come back before children.
-                for (i, (id, before, _)) in units.into_iter().rev().enumerate() {
-                    let head = org_tree::head(tx, id).await?.ok_or_else(|| Refusal::not_found("org_unit_not_found"))?;
-                    let attributes = match before {
-                        Some(before) => before.attributes,
-                        None => {
-                            let people = org_tree::members(tx, &[id]).await?;
-                            let units_under = org_tree::subtree(tx, &[id]).await?.len().saturating_sub(1);
-                            if people > 0 || units_under > 0 {
-                                return Err(Refusal::conflict(
-                                    "undo_unit_in_use",
-                                    format!("org unit {id} has {people} people and {units_under} units of its own now"),
-                                )
-                                .with_remedy(if people > 0 { "move_people_first" } else { "move_or_dissolve_units_first" })
-                                .into());
-                            }
-                            let mut attributes = head.attributes.clone();
-                            attributes["status"] = json!("dissolved");
-                            attributes
-                        }
-                    };
-                    // The revert takes the day of the change it takes back, so a dated batch
-                    // leaves no trace in its own past and can be entered again on that day.
-                    if let Some(day) = head.attributes["effective_from"]
-                        .as_str()
-                        .and_then(|d| time::Date::parse(d, &time::format_description::well_known::Iso8601::DATE).ok())
-                    {
-                        run.today = day;
-                    }
-                    // The chart reads heads from their appointments: the revert's head goes there too.
-                    let named = |a: &serde_json::Value| a["head_employee_id"].as_str().and_then(|h| Uuid::parse_str(h).ok());
-                    let (was, restored) = (named(&head.attributes), named(&attributes));
-                    let dissolved = attributes["status"] == "dissolved";
-                    // A dissolution ended its heads: the unit it brings back has to name them again.
-                    let revived = head.attributes["status"] == "dissolved";
-                    run.write(tx, i, None, Some((id, head)), attributes, "org_unit.setup_revert").await?;
-                    if dissolved {
-                        crate::head_timeline::end_unit_heads_in_tx(tx, id, run.today).await?;
-                    } else if restored != was || revived {
-                        crate::org_details::record_head(tx, &run, id, restored).await?;
-                    }
-                }
-                let undo = run.batch;
-                let out = run.record(tx, "UNDO", Some(batch)).await?;
-                sqlx::query("UPDATE org_setup_batches SET undone_by = $2 WHERE id = $1")
-                    .bind(batch)
-                    .bind(undo)
-                    .execute(tx.as_mut())
-                    .await?;
-                Ok(out)
-            })
+            Box::pin(
+                async move { undo_org_setup_batch_in_tx(tx, &actor, batch, port.as_ref()).await },
+            )
         })
         .await
     }
@@ -270,4 +175,142 @@ impl PgEntityStore {
         })
         .await
     }
+}
+
+/// [`PgEntityStore::undo_org_setup_batch`] inside the caller's transaction.
+///
+/// # Errors
+/// As [`PgEntityStore::undo_org_setup_batch`].
+pub async fn undo_org_setup_batch_in_tx(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    batch: Uuid,
+    port: &dyn OrgUnitSetupWritePort,
+) -> Result<(OrgSetupReceipt, Vec<AuditEvent>), PgEntityError> {
+    if let Some(done) = claim(
+        tx,
+        actor,
+        "org_unit.setup_undo",
+        json!({ "batch_id": batch }),
+    )
+    .await?
+    {
+        return Ok((replay(tx, done).await?, vec![]));
+    }
+    let admitted = admit(tx, WriteClass::OrgStructure).await?;
+    let row = sqlx::query(
+        "SELECT kind, steps, undone_by FROM org_setup_batches WHERE id = $1 FOR UPDATE",
+    )
+    .bind(batch)
+    .fetch_optional(tx.as_mut())
+    .await?
+    .ok_or_else(|| Refusal::not_found("org_setup_batch_not_found"))?;
+    if row.try_get::<String, _>("kind")? != "APPLY" {
+        return Err(Refusal::conflict("batch_not_undoable", "an undo is not undone").into());
+    }
+    if row.try_get::<Option<Uuid>, _>("undone_by")?.is_some() {
+        return Err(
+            Refusal::conflict("batch_already_undone", "this batch was already undone").into(),
+        );
+    }
+    let steps: Vec<Step> = serde_json::from_value(row.try_get("steps")?)?;
+    let units = per_unit(&steps);
+    let ids: Vec<Uuid> = units.iter().map(|u| u.0).collect();
+    org_tree::lock_units(tx, &ids).await?;
+    let mut changed = Vec::new();
+    for (id, _, after) in &units {
+        if !as_batch_left_it(tx, *id, *after).await? {
+            changed.push(FieldIssue {
+                field: id.to_string(),
+                code: "changed_since_batch",
+            });
+        }
+    }
+    if !changed.is_empty() {
+        let mut refusal = Refusal::conflict(
+            "undo_conflict",
+            format!(
+                "{} org units changed after this batch; undo the later changes first",
+                changed.len()
+            ),
+        )
+        .with_remedy("undo_later_batches_first");
+        refusal.fields = changed;
+        return Err(refusal.into());
+    }
+    let mut run = Run {
+        actor,
+        port,
+        admitted,
+        today: today_kst(tx).await?,
+        batch: Uuid::new_v4(),
+        legacy: false,
+        refs: HashMap::new(),
+        steps: Vec::new(),
+        events: Vec::new(),
+    };
+    // Reverse order: children the batch created go before their
+    // parents; parents it dissolved come back before children.
+    for (i, (id, before, _)) in units.into_iter().rev().enumerate() {
+        let head = org_tree::head(tx, id)
+            .await?
+            .ok_or_else(|| Refusal::not_found("org_unit_not_found"))?;
+        let attributes = match before {
+            Some(before) => before.attributes,
+            None => {
+                let people = org_tree::members(tx, &[id]).await?;
+                let units_under = org_tree::subtree(tx, &[id]).await?.len().saturating_sub(1);
+                if people > 0 || units_under > 0 {
+                    return Err(Refusal::conflict(
+                            "undo_unit_in_use",
+                            format!("org unit {id} has {people} people and {units_under} units of its own now"),
+                        )
+                        .with_remedy(if people > 0 { "move_people_first" } else { "move_or_dissolve_units_first" })
+                        .into());
+                }
+                let mut attributes = head.attributes.clone();
+                attributes["status"] = json!("dissolved");
+                attributes
+            }
+        };
+        // The revert takes the day of the change it takes back, so a dated batch
+        // leaves no trace in its own past and can be entered again on that day.
+        if let Some(day) = head.attributes["effective_from"].as_str().and_then(|d| {
+            time::Date::parse(d, &time::format_description::well_known::Iso8601::DATE).ok()
+        }) {
+            run.today = day;
+        }
+        // The chart reads heads from their appointments: the revert's head goes there too.
+        let named = |a: &serde_json::Value| {
+            a["head_employee_id"]
+                .as_str()
+                .and_then(|h| Uuid::parse_str(h).ok())
+        };
+        let (was, restored) = (named(&head.attributes), named(&attributes));
+        let dissolved = attributes["status"] == "dissolved";
+        // A dissolution ended its heads: the unit it brings back has to name them again.
+        let revived = head.attributes["status"] == "dissolved";
+        run.write(
+            tx,
+            i,
+            None,
+            Some((id, head)),
+            attributes,
+            "org_unit.setup_revert",
+        )
+        .await?;
+        if dissolved {
+            crate::head_timeline::end_unit_heads_in_tx(tx, id, run.today).await?;
+        } else if restored != was || revived {
+            crate::org_details::record_head(tx, &run, id, restored).await?;
+        }
+    }
+    let undo = run.batch;
+    let out = run.record(tx, "UNDO", Some(batch)).await?;
+    sqlx::query("UPDATE org_setup_batches SET undone_by = $2 WHERE id = $1")
+        .bind(batch)
+        .bind(undo)
+        .execute(tx.as_mut())
+        .await?;
+    Ok(out)
 }
