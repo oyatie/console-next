@@ -115,3 +115,54 @@ async fn hq_confirmation_with_wage_figures_waits_for_a_contract_being_recorded(p
         (true, json!("CONTRACT"))
     );
 }
+
+/// Submit waits for a hire date being corrected, then refuses the figures computed before it: the service dates
+/// are read under the person lock. A person whose employment record awaits confirmation takes them from the
+/// person's own record, which a governed correction of the hire date rewrites after locking the person.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_submit_waits_for_a_hire_date_being_corrected_and_refuses_the_figures_it_changes(
+    pool: PgPool,
+) {
+    let (w, c) = prepared(&pool, "2024-10-13", "2026-10-13").await;
+    let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
+    w.hr.apply_due((time::OffsetDateTime::now_utc() + Duration::hours(9)).date())
+        .await
+        .unwrap();
+    let mut setup = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role=replica")
+        .execute(setup.as_mut())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE employment_heads SET needs_confirmation=true WHERE employee_id=$1")
+        .bind(w.in_a)
+        .execute(setup.as_mut())
+        .await
+        .unwrap();
+    setup.commit().await.unwrap();
+    draft(&w, id).await.unwrap();
+    let mut writer = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role=replica")
+        .execute(writer.as_mut())
+        .await
+        .unwrap();
+    for statement in [
+        "SELECT 1 FROM employees WHERE id = $1 FOR UPDATE",
+        "UPDATE employees SET hire_on='2023-10-13', hire_date='2023-10-13' WHERE id = $1",
+    ] {
+        sqlx::query(statement)
+            .bind(w.in_a)
+            .execute(writer.as_mut())
+            .await
+            .unwrap();
+    }
+    let submit = w.hr.draft_exit_approval(
+        w.hr(w.hr_one),
+        id,
+        serde_json::from_value(json!({"submit":true})).unwrap(),
+    );
+    let (submitted, waited) = tokio::join!(submit, commit_once_waited(&pool, writer));
+    assert_eq!(
+        (waited, submitted.map(|c| c.status).map_err(|e| e.code)),
+        (true, Err("settlement_inputs_changed"))
+    );
+}

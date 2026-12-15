@@ -47,6 +47,7 @@ export const koLifecycleTrail = {
   "lifecycle.refuse.evidence_required": "이 항목에 연결된 증빙 또는 예외 처리 기록이 필요합니다.",
   "lifecycle.trail.openBlocking": "미완료 항목 보기",
   "lifecycle.refuse.close_blocked": "필수 항목을 모두 처리한 뒤 종료하십시오.",
+  "lifecycle.refuse.severance_undecided": "퇴직금 지급 여부는 퇴직 정산을 제출해야 확정됩니다. 먼저 정산을 제출하십시오.",
   "lifecycle.refuse.deadline_unknown": "기한은 법정 기준에서만 정합니다. 미확인 기한을 날짜로 입력할 수 없습니다.",
   "lifecycle.refuse.withdrawn": "철회된 변경은 결재할 수 없습니다. 변경 내역에서 현재 상태를 확인하십시오.",
   "lifecycle.refuse.stale_version": "변경 내용이 달라졌습니다. 최신 내역을 다시 확인한 뒤 진행하십시오.",

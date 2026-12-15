@@ -211,6 +211,11 @@ impl HrService {
             if item.opens_in_days.is_some_and(|days|days>0) || item.status=="PENDING_TRIGGER" {
                 return Err(refused("lifecycle.refuse.window_not_open"));
             }
+            // Whether severance is owed is settled by the filed settlement; an item waived or completed before then
+            // would stay closed if it turned out to be owed.
+            if matches!(item.item_key.as_str(), "X5" | "X7" | "X15") && item.status_code.as_deref() == Some("APPLICABILITY_UNVERIFIED") {
+                return Err(refused("lifecycle.refuse.severance_undecided"));
+            }
             if matches!(item.item_key.as_str(), "X6" | "X7") {
                 let current:i64=sqlx::query_scalar("SELECT i.version FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id WHERE i.org_id=$1 AND i.id=$2 FOR UPDATE OF c,i")
                     .bind(p.org_id.as_uuid()).bind(item_id).fetch_one(tx.as_mut()).await?;

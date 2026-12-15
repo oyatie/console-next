@@ -65,6 +65,38 @@ async fn a_person_who_became_eligible_before_the_filing_has_the_severance_items_
     .unwrap();
 }
 
+/// Severance items not yet decided are neither waived nor completed: whether severance is owed is settled by
+/// the filed settlement, and an item closed now would stay closed if severance turned out to be owed.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn undecided_severance_items_are_neither_waived_nor_completed(pool: PgPool) {
+    let (w, id) = not_eligible_drafted(&pool).await;
+    lifecycle_grant::grant_domain(&pool, w.org, w.hr_one, "pay", &["edit"]).await;
+    let case = w.hr.lifecycle_case(w.hr(w.hr_one), id).await.unwrap();
+    let item = case
+        .items
+        .iter()
+        .find(|item| item.item_key == "X7")
+        .unwrap();
+    for waive in [true, false] {
+        let body = json!({"expected_version":item.version,"observed_ref":null,"exception_id":null,"waive":waive,"reason":null});
+        let error =
+            w.hr.complete_lifecycle_item(
+                w.hr(w.hr_one),
+                id,
+                item.id,
+                serde_json::from_value(body).unwrap(),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.code, "lifecycle.refuse.severance_undecided",
+            "waive {waive}"
+        );
+        assert_eq!(error.status, http::StatusCode::CONFLICT, "waive {waive}");
+    }
+    assert_eq!(severance_items(&pool, id).await, all("BLOCKED"));
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_settlement_filed_without_severance_closes_the_severance_items_once_filed(pool: PgPool) {
     let (w, id) = not_eligible_drafted(&pool).await;
@@ -86,10 +118,21 @@ async fn a_save_that_drafts_nothing_is_recorded_as_a_recompute(pool: PgPool) {
     for _ in 0..2 {
         save(&w, id, json!({"submit":false})).await.unwrap();
     }
-    // An open case page is woken by it as by a draft.
-    let wakes: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM realtime_topic_map WHERE action = 'employee.exit.settlement_recomputed' AND resource_type = 'exit_case')")
-        .fetch_one(&pool).await.unwrap();
-    assert!(wakes);
+    // Each wakes the case page and its trail, whose items they decide, as HQ confirmation does.
+    let wakes: Vec<(String, String)> = sqlx::query_as("SELECT action, resource_type FROM realtime_topic_map WHERE target_type = 'employee_exit_case' AND action IN ('employee.exit.approval_draft','employee.exit.settlement_recomputed') ORDER BY 1, 2")
+        .fetch_all(&pool).await.unwrap();
+    let wake = |action: &str, resource: &str| (action.to_owned(), resource.to_owned());
+    assert_eq!(
+        wakes,
+        [
+            wake("employee.exit.approval_draft", "exit_case"),
+            wake("employee.exit.approval_draft", "lifecycle_case"),
+            wake("employee.exit.approval_draft", "lifecycle_case_item"),
+            wake("employee.exit.settlement_recomputed", "exit_case"),
+            wake("employee.exit.settlement_recomputed", "lifecycle_case"),
+            wake("employee.exit.settlement_recomputed", "lifecycle_case_item"),
+        ]
+    );
     let trail: Vec<(String, Value)> = sqlx::query_as(
         "SELECT action, after_snap FROM audit_events WHERE org_id = $1 AND target_id = $2 \
          AND action IN ('employee.exit.approval_draft','employee.exit.settlement_recomputed') ORDER BY occurred_at",

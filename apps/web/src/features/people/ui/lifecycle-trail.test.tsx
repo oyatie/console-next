@@ -75,6 +75,7 @@ test.each([
   "lifecycle.refuse.evidence_required",
   "lifecycle.refuse.close_blocked",
   "lifecycle.refuse.deadline_unknown",
+  "lifecycle.refuse.severance_undecided",
 ] as const)("%s renders its Korean refusal without unsafe fallback or success", (code) => {
   const text = lifecycleTrailError(code);
   expect(text).toBe(t(code));
