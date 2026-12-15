@@ -50,7 +50,7 @@ pub async fn approval_routes_for_read_in_tx(
         conn,
         org,
         key,
-        "SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE",
+        "SELECT phase FROM tenant_phase WHERE org_id = $1",
     )
     .await
 }

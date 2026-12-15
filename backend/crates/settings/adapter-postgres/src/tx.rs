@@ -65,7 +65,7 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         let phase: Option<String> = sqlx::query_scalar(if self.write {
             "SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE"
         } else {
-            "SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE"
+            "SELECT phase FROM tenant_phase WHERE org_id = $1"
         })
         .bind(self.org.as_uuid())
         .fetch_optional(self.tx.as_mut())

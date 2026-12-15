@@ -19,7 +19,12 @@ pub(crate) async fn dry_run_apply(
         return Ok(());
     }
     let immediate = today_kst() >= request.effective_date
-        && !approval_routes_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyOrgStructure).await?;
+        && !console_settings_adapter_postgres::approval_routes_for_read_in_tx(
+            tx.as_mut(),
+            org,
+            SettingKey::ApprovalPolicyOrgStructure,
+        )
+        .await?;
     sqlx::query("SAVEPOINT org_change_dry_run")
         .execute(tx.as_mut())
         .await?;
