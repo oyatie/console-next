@@ -214,7 +214,8 @@ mod tests {
             terms_accepted: true,
             ..Default::default()
         };
-        for (units, missing, allowed) in [(1, 0, true), (0, 0, false), (1, 2, false)] {
+        // People without a department are a reminder at go-live, never a refusal.
+        for (units, missing, allowed) in [(1, 0, true), (0, 0, false), (1, 2, true)] {
             f.org_units = units;
             f.people_without_department = missing;
             let facts = go_live_facts(&f, true, true, true);

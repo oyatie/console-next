@@ -82,12 +82,13 @@ async fn department_complete(owner: PgPool) {
         .await
         .unwrap();
     let p = store.preview(&a).await.unwrap();
+    assert!(p.blockers.is_empty(), "{:?}", p.blockers);
     let line = p
-        .blockers
+        .warnings
         .iter()
         .find(|b| b.code == "people_without_department")
         .expect(
-            "staffed people at a site, without a unit, or in a dissolved department must block",
+            "staffed people at a site, without a unit, or in a dissolved department are listed",
         );
     assert_eq!(line.count, Some(3));
     assert_eq!(
@@ -102,22 +103,6 @@ async fn department_complete(owner: PgPool) {
         3
     );
     assert_eq!(p.facts.org_units, 1);
-    let before = snapshot(&owner, &a).await;
-    let err = store.go_live(&a, p.digest, false, true).await.unwrap_err();
-    assert!(
-        matches!(&err,console_onboarding_adapter_postgres::PgOnboardingError::Refused{fields,..} if fields == &["people_without_department"])
-    );
-    refused(&owner, &a, before, err, "go_live_blocked").await;
-    let absent: Option<serde_json::Value> =
-        sqlx::query_scalar("SELECT go_live_facts_snapshot FROM tenant_phase WHERE org_id=$1")
-            .bind(org)
-            .fetch_one(&owner)
-            .await
-            .unwrap();
-    assert!(
-        absent.is_none(),
-        "a refused go-live cannot leave a receipt snapshot"
-    );
     let hr = HrService::new(store.pool().clone());
     let reader = || {
         Principal::new(
