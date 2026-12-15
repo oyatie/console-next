@@ -15,9 +15,9 @@ use crate::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use crate::import::review::{ReviewQueue, review_queue};
 
 #[derive(Default)]
-struct Console {
+pub(super) struct Console {
     company_workplaces: BTreeMap<String, Vec<Uuid>>,
-    entities: Vec<EntityOnFile>,
+    pub(super) entities: Vec<EntityOnFile>,
     units: BTreeMap<String, Vec<Uuid>>,
     unit_workplaces: BTreeMap<Uuid, Uuid>,
     workplaces: BTreeMap<String, Vec<Uuid>>,
@@ -25,7 +25,7 @@ struct Console {
 
 impl Console {
     /// A legal entity on file with one workplace and one department.
-    fn with(mut self, entity: &str, site: &str, team: &str) -> (Self, Uuid, Uuid) {
+    pub(super) fn with(mut self, entity: &str, site: &str, team: &str) -> (Self, Uuid, Uuid) {
         let (id, at, unit) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         self.entities.push(EntityOnFile {
             id,
@@ -40,7 +40,11 @@ impl Console {
         (self, at, unit)
     }
 
-    fn plan(&self, rows: &[ImportRow], run: Uuid) -> (Vec<PlannedRow>, SetupOrg, ReviewQueue) {
+    pub(super) fn plan(
+        &self,
+        rows: &[ImportRow],
+        run: Uuid,
+    ) -> (Vec<PlannedRow>, SetupOrg, ReviewQueue) {
         let unit_paths = BTreeMap::new();
         let numbering = Numbering::default();
         let facts = PlanFacts {
@@ -75,7 +79,7 @@ fn form_key(name: &str) -> String {
     name.split_whitespace().collect::<String>().to_lowercase()
 }
 
-fn row(n: usize, entity: &str, site: Option<&str>, team: Option<&str>) -> ImportRow {
+pub(super) fn row(n: usize, entity: &str, site: Option<&str>, team: Option<&str>) -> ImportRow {
     ImportRow {
         source_key: format!("r{n}"),
         sheet: "Roster".into(),
@@ -92,7 +96,7 @@ fn row(n: usize, entity: &str, site: Option<&str>, team: Option<&str>) -> Import
     }
 }
 
-fn placed(plan: &[PlannedRow]) -> Vec<(Option<Uuid>, Option<Uuid>)> {
+pub(super) fn placed(plan: &[PlannedRow]) -> Vec<(Option<Uuid>, Option<Uuid>)> {
     (plan.iter())
         .map(|r| {
             let p = r.new_person.as_ref().unwrap();

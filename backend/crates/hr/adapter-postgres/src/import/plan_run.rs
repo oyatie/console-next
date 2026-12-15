@@ -48,6 +48,10 @@ pub async fn plan_run(
         .iter()
         .map(|row| import_row(row, (&hashes, &phones)))
         .collect();
+    let setup = in_setup(tx, org_uuid).await?;
+    if setup {
+        super::setup_create::formal_names(&stored, &mut rows);
+    }
     let people = people_for_rows(tx, org_uuid, &mut rows).await?;
     let units = units_named(active_org_units_by_name(tx).await?, &rows);
     let unit_paths = crate::import::unit_paths::unit_paths_named(tx, &rows).await?;
@@ -69,7 +73,7 @@ pub async fn plan_run(
         today: today_kst(),
         former_load_open: former_load_open(tx, org_uuid).await?,
         numbering: &numbering,
-        setup: in_setup(tx, org_uuid).await?,
+        setup,
     };
     let (plan, answers, setup) = if facts.setup {
         super::setup_create::plan_setup(tx, &rows, &facts, decisions, run_id).await?

@@ -194,6 +194,7 @@ pub fn sheet_rows(
             .map(|(t, c)| (t, cell_ref(c, row.index)))
             .collect();
         place.cells(&mut cells);
+        let formal = crate::import::sheet_company::formal(row, &plans, targets.column("company"));
         let extracted = extract_row_identity(
             ctx,
             &sheet.name,
@@ -257,6 +258,13 @@ pub fn sheet_rows(
                 // The sheet is one place only when a label names its workplace.
                 "place_source": place.workplace.is_some().then_some("file"),
                 "company_column": targets.0.iter().find(|c| c.target == Some("company")).map(|c| c.label.as_str()),
+                // A registered name beside the mapped short one: setup creates under it.
+                "company_formal": formal.map(|f| json!({
+                    "text": f.text,
+                    "column": f.label,
+                    "cell": cell_ref(f.column, row.index),
+                    "short": f.alias,
+                })),
                 "dropped_restricted_columns": dropped,
                 "cells": cells,
             }),

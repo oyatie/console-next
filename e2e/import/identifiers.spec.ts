@@ -71,16 +71,17 @@ test("identifiers: masked 주민등록번호 revealed with a reason, 사번 변�
   await renumber.getByRole("button", { name: "재부여 되돌리기" }).click();
   await expect(renumber).toContainText("사번을 예전으로 되돌렸습니다");
   await startOperations(admin);
-  // The ruling keeps post-go-live imports without a department as warnings.
+  // The ruling keeps post-go-live imports without a department as warnings: a 부서 the console lacks is offered to add
+  // and never holds the apply (a row naming no 부서 is placed under the one workplace).
   await go(admin, "/people/import");
   await chooseWorkbook(admin, "추가직원.xlsx", await workbook([plain("한결", [
-    { number: "HJ-LATE1", name: "박추가", hired: kstDate() },
+    { number: "HJ-LATE1", name: "박추가", unit: "미정팀", hired: kstDate() },
   ])]));
   await payPeriod(admin);
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
   await confirmImportColumns(admin);
   await admin.getByRole("button", { name: "모의 반영 실행" }).click();
-  await expect(admin.getByText(/미배치 1명/).first()).toBeVisible();
+  await expect(admin.getByRole("region", { name: "추가할 부서 1개" })).toContainText("미정팀");
   await admin.getByRole("button", { name: "명부 반영: 신규 1명 · 갱신 0명" }).click();
   await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible({ timeout: 60_000 });
   await go(admin, "/people/numbering");
