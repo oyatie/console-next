@@ -5,7 +5,7 @@
 //! lists live on a hidden sheet, so a unit named `=x` or `a,b` stays a name.
 
 use console_hr_domain::import::form::{
-    FormColumn, LISTS_SHEET, MARKER_SHEET, form_columns, form_spec, marker_rows,
+    FormColumn, LISTS_SHEET, MARKER_SHEET, SpecLine, form_columns, form_spec, marker_rows,
 };
 use console_hr_domain::import::grid::column_letter;
 use console_platform_authz::{Feature, Principal};
@@ -263,7 +263,12 @@ pub fn write_form(form: &EmployeeImportForm) -> Result<Vec<u8>, HrError> {
         .all(|names| !names.is_empty());
     for (y, line) in lines.iter().enumerate() {
         let y = u32::try_from(y).map_err(|_| HrError::internal("too many instructions"))? + 1;
-        typed(guide, 0, y, line.get(listed));
+        let line = match line {
+            SpecLine::Plain(line) => line,
+            SpecLine::Lists { listed: line, .. } if listed => line,
+            SpecLine::Lists { unlisted, .. } => unlisted,
+        };
+        typed(guide, 0, y, line);
         guide.style_mut((1, y)).alignment_mut().set_wrap_text(true);
     }
     guide.style_mut((1, 1)).font_mut().set_bold(true);
