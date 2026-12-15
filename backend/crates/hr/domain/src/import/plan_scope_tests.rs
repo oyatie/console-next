@@ -252,3 +252,27 @@ fn a_person_on_file_is_never_moved_by_a_namesake() {
         assert_eq!(found, routes);
     }
 }
+
+#[test]
+fn a_row_naming_no_entity_is_read_within_its_workplaces_entity() {
+    let mut o = org();
+    let a = vec![o.a_head, o.a_plant];
+    for (at, places) in [(o.a_head, &a), (o.a_plant, &a), (o.b_head, &vec![o.b_head])] {
+        let key = crate::import::company_review::workplace_entity_key(at);
+        o.world.company_workplaces.insert(key, places.clone());
+    }
+    // A's Plant, named as the department too: B's team of that name is never taken.
+    let plan = o
+        .world
+        .plan(&[line("n1", "", Some(PLANT), Some(PLANT))], &o.decisions);
+    assert_eq!(plan[0].refusal_code, None, "{:?}", plan[0]);
+    assert_eq!(at(&plan[0]), (None, Some(o.a_plant), None));
+    // A former employee whose department cell names a workplace left from that workplace.
+    let mut former = line("a2", A, None, Some(PLANT));
+    former.exit_date = Some("2025-12-31".into());
+    let plan = o.world.plan(&[former], &o.decisions);
+    assert_eq!(
+        plan[0].new_person.as_ref().unwrap().workplace_id,
+        Some(o.a_plant)
+    );
+}
