@@ -222,3 +222,29 @@ async fn a_legal_entity_name_is_asked_once_for_all_its_people(pool: PgPool) {
         .collect();
     assert_eq!(asked, [("Synthetic One Co", 3), ("Synthetic Two Co", 2)]);
 }
+
+/// During setup a held row is left out with no reason asked: the client sends the setup entry
+/// code, and the row is excluded. After go-live that code is no reason to leave a row out.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_row_is_left_out_without_a_reason_during_setup_only(pool: PgPool) {
+    use console_hr_domain::import::plan::Exclusion;
+    let mut i = importer(pool).await;
+    i.add_identity = false;
+    let run = staged(&i, &FILE).await;
+    let held = i.dry_run(run, decisions()).await;
+    let mut leave_out = decisions();
+    leave_out.exclusions.insert(
+        held.rows[2].source_key.clone(),
+        Exclusion {
+            reason_code: "SETUP_ENTRY".into(),
+            note: None,
+        },
+    );
+    let plan = i.dry_run(run, leave_out.clone()).await;
+    assert_eq!(plan.rows[2].outcome, "excluded");
+    assert_eq!(plan.excluded_rows, 1);
+
+    i.operating().await;
+    let refused = i.try_dry_run(run, leave_out).await.unwrap_err();
+    assert_eq!(refused.status.as_u16(), 422, "{refused:?}");
+}

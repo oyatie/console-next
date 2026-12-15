@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { EMPLOYEE_STATUS, ID_TYPE, label } from "../../../lib/labels";
 import { CommandError } from "../../../lib/react/command-error";
-import { entitiesRef } from "../../../reference/entity/api";
+import { checklistRef, entitiesRef } from "../../../reference/entity/api";
 import { PickOne } from "../../../reference/entity/ui/pick-one";
 import { EntityName } from "../../../reference/entity/ui/entity-name";
 import { unitsQuery } from "../../../reference/org/api";
@@ -16,7 +16,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
-import { excludeReasonsQuery, EXCLUDE_REASONS, NOTE_MAX, NUMBER_MAX, OTHER } from "../api";
+import { excludeReasonsQuery, EXCLUDE_REASONS, NOTE_MAX, NUMBER_MAX, OTHER, SETUP_ENTRY } from "../api";
 import { EMPLOYMENT_TYPES, IMPORT_STATUSES, type ImportDryRun, type ImportRow, type ReviewItem } from "../domain/contract";
 import { answerOf, NEW_PERSON, NONE, withChoice, withNumber, withRowAnswer, type Picks } from "../domain/steps";
 import { soleCompanyCandidate } from "../domain/review";
@@ -71,20 +71,21 @@ export function Identity({ item, row, picks, busy, onResolve }: Common & { item:
   );
 }
 
-/** A refused row: what to fix in the file, or leave it out this time with a reason (BW-07). */
+/** A refused row: what to fix in the file, or leave it out this time with a reason (BW-07); in setup no reason is asked. */
 export function ExcludeRow({ item, row, picks, busy, onResolve, onBack }: Common & { item: ReviewItem; row: ImportRow; onBack?: () => void }) {
-  const reasons = useQuery(excludeReasonsQuery);
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
+  const reasons = useQuery({ ...excludeReasonsQuery, enabled: !setup });
   const held = picks.exclusions[row.source_key];
   const [reason, setReason] = useState<Reason>({ code: held?.reason_code || null, memo: held?.note ?? "" });
   const [tried, setTried] = useState(false);
   const codes = (reasons.data?.items ?? []).filter((x) => x.active).map((x) => ({ code: x.code, label: reasonLabel(EXCLUDE_REASONS, x) }));
-  const problem = reasonProblem(reason, OTHER);
-  const next = () => withRowAnswer(picks, row.source_key, { exclude: { reason_code: reason.code!, ...(reason.memo ? { note: reason.memo } : {}) } });
+  const problem = setup ? null : reasonProblem(reason, OTHER);
+  const next = () => withRowAnswer(picks, row.source_key, { exclude: setup ? { reason_code: SETUP_ENTRY } : { reason_code: reason.code!, ...(reason.memo ? { note: reason.memo } : {}) } });
   const go = t("importReview.exclude.run");
   return (
     <div className="form">
       {item.reason !== "unresolved_identity" && <p>{t("importReview.exclude.fix", { why: refusalLabel(item.reason) })}</p>}
-      <ReasonField label={t("import.decide.reason", { sheet: row.sheet, row: row.row })} codes={codes} other={OTHER} value={reason} onChange={setReason} memoMax={NOTE_MAX} showErrors={tried} />
+      {!setup && <ReasonField label={t("import.decide.reason", { sheet: row.sheet, row: row.row })} codes={codes} other={OTHER} value={reason} onChange={setReason} memoMax={NOTE_MAX} showErrors={tried} />}
       <div className="form__actions">
         {onBack && <Button onClick={onBack}>{t("importReview.exclude.back")}</Button>}
         {held && <Button disabled={busy} onClick={() => onResolve(withRowAnswer(picks, row.source_key, null))}>{t("importReview.exclude.undo")}</Button>}

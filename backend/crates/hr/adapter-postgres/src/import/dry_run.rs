@@ -42,8 +42,12 @@ pub fn plan_digest(rows: &[PlannedRow]) -> Result<String, HrError> {
     Ok(sha256_hex(&bytes))
 }
 /// Every decision names a row of this run; exclusion reasons are BW-07
-/// `import_exclude` codes; mapped units are ACTIVE units of this tenant,
-/// mapped workplaces open ones, mapped employment types known codes.
+/// `import_exclude` codes (during setup, where no reason is asked, the setup entry
+/// code too); mapped units are ACTIVE units of this tenant, mapped workplaces open
+/// ones, mapped employment types known codes.
+/// The reason a setup exclusion records: during setup the console asks none.
+pub const SETUP_ENTRY: &str = "SETUP_ENTRY";
+
 async fn check_decisions(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: OrgId,
@@ -76,11 +80,16 @@ async fn check_decisions(
             "group_answers.{key} cannot be {answer}"
         )));
     }
+    let setup = crate::import::plan_facts::in_setup(tx, *org.as_uuid()).await?;
     for exclusion in decisions
         .exclusions
         .values()
         .chain(decisions.group_exclusions.values())
     {
+        // The setup code carries no note: one with a note is checked, and refused, as any other code.
+        if setup && exclusion.reason_code.trim() == SETUP_ENTRY && exclusion.note.is_none() {
+            continue;
+        }
         validate_reason_in_tx(
             tx.as_mut(),
             org,
