@@ -5,18 +5,21 @@ import type { Checklist, ChecklistStep } from "@console/api/pending";
 import { loadCatalog, t } from "@console/i18n";
 import { SetupHome } from "./setup-home";
 import { goLivePreviewQuery } from "../api";
+import { entitiesRef } from "../../../reference/entity/api";
 
 const commands = vi.hoisted(() => ({ mutate: vi.fn() }));
 vi.mock("../../../lib/react/command", async (original) => ({ ...(await original<typeof import("../../../lib/react/command")>()), useCommand: () => ({ mutate: commands.mutate, error: null, isPending: false }) }));
+const ents = vi.hoisted(() => ({ items: [] as Array<{ id: string; closed_on: string | null; primary_workplace_id: string | null }> }));
 const preview = vi.hoisted(() => ({ items: [] as Array<{ code: string; remedy: string; records: Array<{ kind: string; id: string; legal_entity_id: string; name: string }> }>, enabled: false, refused: false }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: (opts: { queryFn?: unknown; enabled?: boolean }) => {
   if (opts.queryFn === goLivePreviewQuery.queryFn) {
     preview.enabled = opts.enabled === true;
     return { data: { blockers: preview.items }, isError: preview.refused };
   }
+  if (opts.queryFn === entitiesRef.queryFn) return { data: { items: ents.items }, isSuccess: true, isFetching: false };
   return { data: { items: [] }, isSuccess: true, isFetching: false };
 } }));
-beforeEach(() => { preview.items = [{ code: "terms_not_accepted", remedy: "accept_terms", records: [] }]; preview.enabled = false; preview.refused = false; });
+beforeEach(() => { ents.items = []; preview.items = [{ code: "terms_not_accepted", remedy: "accept_terms", records: [] }]; preview.enabled = false; preview.refused = false; });
 beforeAll(() => loadCatalog("ko"));
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
 const render = (c: Checklist) => renderToStaticMarkup(<RouterContextProvider router={router}><SetupHome c={c} /></RouterContextProvider>);
@@ -334,3 +337,13 @@ test("an uncatalogued step remedy never exposes its refusal code", () => {
 
 // A roster import creates the legal entities and workplaces it names: before any workplace, the step's way in is the import (once), never a wait.
 test("the employees step with no workplace yet opens on the import, once, and never reads as blocked", () => expect(((html: string) => [html.split('href="/people/import"').length, html.includes('href="/people/new"'), html.includes(t("setup.waiting", { step: t("setup.step.workplace") }))])(render(checklist([step("employees", true, "hr_basic::edit", { action: "import_roster" })])))).toEqual([2, false, false]));
+
+test("a closed workplace step's title opens the workplace form of the legal entity that has none, as its action does", () => {
+  ents.items = [{ id: "le-1", closed_on: null, primary_workplace_id: null }];
+  const rows = rowsOf(render(checklist([
+    step("entity", true, "org::edit", { action: "add_registration" }),
+    step("workplace", true, "org::edit", { action: "create_primary_workplace" }),
+  ])));
+  expect(rows[1]).toContain('href="/org/entities/le-1/workplaces/new"');
+  expect(rows[1]).not.toContain('href="/org/entities"');
+});
