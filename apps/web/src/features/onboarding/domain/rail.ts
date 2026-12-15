@@ -74,5 +74,5 @@ export const recordFix = (r: GoLiveRecord, remedy?: string) => remedy === "assig
  * overview, which offers its first workplace and certificate together.
  */
 const FIX_TAB: Record<string, "certificates" | "workplaces"> = {
-  attach_registration: "certificates", confirm_registration: "certificates", set_primary_workplace: "workplaces",
+  confirm_registration: "certificates", set_primary_workplace: "workplaces",
 };
