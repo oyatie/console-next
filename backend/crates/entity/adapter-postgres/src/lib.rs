@@ -95,6 +95,7 @@ mod workplace_named;
 mod workplace_revision;
 mod workplace_tx;
 mod workplace_views;
+mod workplace_void;
 // --- lane: UX-R2 ENDS ---
 mod workplace_close_apply;
 pub mod workplace_close_plan;

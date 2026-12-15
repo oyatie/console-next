@@ -314,7 +314,7 @@ impl PgEntityStore {
                 }
                 let admitted = crate::record_end::admit_void(tx, "workplace_id", id).await?;
                 let reason = void_reason(cmd.reason_code.as_deref(), admitted)?;
-                let event = crate::workplace_tx::void_workplace_in_tx(
+                let event = crate::workplace_void::void_workplace_in_tx(
                     tx,
                     &actor,
                     admitted,
