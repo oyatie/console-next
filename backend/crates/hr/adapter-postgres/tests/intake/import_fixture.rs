@@ -92,6 +92,8 @@ pub async fn importer(pool: PgPool) -> Importer {
         .await
         .unwrap();
     let mut f = fixture(pool.clone()).await;
+    // As the app wires it: a setup import writes the departments it creates through this port.
+    f.hr = f.hr.with_org_units(entity_fixture::port());
     let actor = console_entity_application::Actor {
         org: f.principal.org_id,
         user: f.principal.user_id,

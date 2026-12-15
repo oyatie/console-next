@@ -307,14 +307,17 @@ fn may_create(
     principal: &Principal,
     setup: &console_hr_domain::import::setup_org::SetupOrg,
 ) -> Result<(), HrError> {
+    use console_platform_authz::cedar_pbac::actions::legal_entity_manage::decision_facts;
     use console_platform_authz::cedar_pbac::enforce::enforce_action;
-    use console_platform_authz::cedar_pbac::facts::{Facts, scope::scope_facts};
+    use console_platform_authz::cedar_pbac::facts::Facts;
     use console_platform_authz::{Action, AuthorizationResource, Feature, authorize_capability};
     let org = principal.org_id;
     if !setup.legal_entities.is_empty() || !setup.workplaces.is_empty() {
-        let tenant = scope_facts(Facts::new(), None, &[]);
+        // As the legal entity screens decide it: a new record has no ids yet, so only a reach
+        // over the whole tenant creates one.
+        let facts = decision_facts(principal, None, &[]);
         let resource = AuthorizationResource::org_wide(org, "legal_entity");
-        enforce_action(principal, Feature::LegalEntityManage, resource, &tenant)
+        enforce_action(principal, Feature::LegalEntityManage, resource, &facts)
             .map_err(HrError::from_kernel)?;
     }
     if !setup.departments.is_empty() {
@@ -326,3 +329,8 @@ fn may_create(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "apply_drive_grants_tests.rs"]
+mod grants_tests;
