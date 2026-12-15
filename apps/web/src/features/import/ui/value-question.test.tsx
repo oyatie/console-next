@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { beforeAll, expect, test } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { loadCatalog, t } from "@console/i18n";
+import type { ImportDryRun, ReviewItem } from "../domain/contract";
+import { initialPicks } from "../domain/steps";
+import { valueGroups } from "../domain/values";
+import { DryRunStep } from "./dryrun-step";
+import { ValuePick } from "./resolve-controls";
+
+// A legal entity name asked on two rows is one question: the open answer covers both rows and says so.
+
+beforeAll(() => loadCatalog("ko"));
+const noop = () => undefined;
+const ask = (id: string, row: number): ReviewItem => ({
+  id, reason: "company_unconfirmed", blocking: false, sheet: "S1", row, field: "company", value: "Synthetic Co", rows: 1,
+  candidates: [{ id: "w1", name: "Synthetic Co", basis: "alias" }] as ReviewItem["candidates"],
+  resolution: { decision: "company_map", key: "synthetic co", choices: [] },
+});
+const dry = {
+  run_id: "run-1", input_rows: 2, candidate_rows: 2, preserved_rows: 0,
+  insert_candidates: 2, update_candidates: 0, unchanged_rows: 0, excluded_rows: 0, unsettled_rows: 0,
+  companies: [], org_unit_bound_rows: 2, org_unit_unbound_rows: 0, unresolved_org_units: [],
+  dry_run_digest: "a".repeat(64), decisions: {}, remembered: [], auto_mapped: [],
+  employment_type_empty_rows: 0, unplaced: { rows: 0, by_reason: {} }, phone_unstored_rows: 0,
+  review: { count: 2, blocking: 0, items: [ask("S1:2#company", 2), ask("S1:3#company", 3)], groups: [] },
+  rows: [2, 3].map((row) => ({ source_key: `S1:${row}`, sheet: "S1", row, name: `Synthetic ${row}`, outcome: "insert" })),
+} as unknown as ImportDryRun;
+const client = () => new QueryClient();
+
+test("the console's open value question covers every row with its answer key", () => {
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client()}>
+      <DryRunStep picks={initialPicks()} onPicks={noop} dry={dry} onDryRun={noop} onApplied={noop} onJob={noop} onExpired={noop} onSheets={noop} onRestart={noop}
+        consoleShell={(parts) => <i data-rows={parts.currentItem?.rows} />} />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain('data-rows="2"');
+});
+
+test("the confirm button names how many rows one click confirms", () => {
+  const item = valueGroups(dry)[0]!.rows[0]!.item;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client()}>
+      <ValuePick kind="company" text="synthetic co" picks={initialPicks()} busy={false} onResolve={noop} item={item} />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain(t("importReview.company.confirm", { count: 2 }));
+});
