@@ -18,33 +18,54 @@ use crate::{PgEntityError, PgEntityStore, admit, audit};
 /// department placed in another legal entity leaves the person alone. Each row starts at their
 /// hire date (today when unknown), never before the workplace opens, and only where no live
 /// assignment is still open then. One row per person, stamped with the click's command id `$5`.
-const PLACE: &str = "WITH units AS (SELECT org_unit_id, legal_entity_id, workplace_id \
-       FROM placement_unit_workplaces($1)), \
+// Each person's legal entity is their department's (its nearest placement naming one); its workplace
+// the department's own in that legal entity, else that legal entity's only open one, never a guess
+// between several. Someone whose department names no legal entity goes to the chosen one ($2) at $3.
+const PLACE: &str = "WITH RECURSIVE heads AS (SELECT DISTINCT ON (r.org_unit_id) r.org_unit_id AS id, \
+         NULLIF(r.attributes ->> 'parent_id', '')::uuid AS parent \
+       FROM org_unit_revisions r WHERE r.org_id = $1 ORDER BY r.org_unit_id, r.version DESC), \
      people AS (SELECT e.id, e.hire_on, e.org_unit_id FROM employees e \
        WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL \
          AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
          AND NOT EXISTS (SELECT 1 FROM employment_resolved_assignments r \
            WHERE r.org_id = e.org_id AND r.employee_id = e.id AND r.legal_entity_id IS NOT NULL) \
        FOR UPDATE OF e), \
-     aimed AS (SELECT p.id, p.hire_on, CASE WHEN u.legal_entity_id IS NULL THEN $3 \
-         WHEN u.legal_entity_id = $2 THEN u.workplace_id END AS workplace \
-       FROM people p LEFT JOIN units u ON u.org_unit_id = p.org_unit_id), \
-     dated AS (SELECT a.id, a.workplace, GREATEST(COALESCE(a.hire_on, entity_today()), \
+     up AS (SELECT h.id AS unit, h.id AS at, h.parent, 0 AS depth FROM heads h \
+         WHERE h.id IN (SELECT org_unit_id FROM people) \
+       UNION ALL SELECT up.unit, h.id, h.parent, up.depth + 1 FROM up JOIN heads h ON h.id = up.parent \
+         WHERE up.depth < 32), \
+     owner AS (SELECT DISTINCT ON (up.unit) up.unit, p.legal_entity_id AS entity FROM up \
+       JOIN org_unit_placements p ON p.org_id = $1 AND p.org_unit_id = up.at \
+         AND p.valid_to IS NULL AND p.legal_entity_id IS NOT NULL \
+       ORDER BY up.unit, up.depth), \
+     units AS (SELECT o.unit, o.entity, COALESCE( \
+         (SELECT u.workplace_id FROM placement_unit_workplaces($1, o.unit) u \
+           WHERE u.legal_entity_id = o.entity), \
+         (SELECT (array_agg(w.id))[1] FROM workplaces w WHERE w.org_id = $1 \
+           AND w.legal_entity_id = o.entity AND w.voided_at IS NULL AND w.closed_on IS NULL \
+           HAVING count(*) = 1)) AS workplace FROM owner o), \
+     aimed AS (SELECT p.id, p.hire_on, COALESCE(u.entity, $2) AS entity, \
+         CASE WHEN u.entity IS NULL THEN $3 ELSE u.workplace END AS workplace \
+       FROM people p LEFT JOIN units u ON u.unit = p.org_unit_id), \
+     dated AS (SELECT a.id, a.entity, a.workplace, GREATEST(COALESCE(a.hire_on, entity_today()), \
          entity_workplace_opens_on(a.workplace)) AS start \
        FROM aimed a JOIN workplaces w ON w.org_id = $1 AND w.id = a.workplace \
-       WHERE w.legal_entity_id = $2 AND w.voided_at IS NULL AND w.closed_on IS NULL) \
+       JOIN legal_entities l ON l.org_id = $1 AND l.id = w.legal_entity_id \
+       WHERE w.legal_entity_id = a.entity AND w.voided_at IS NULL AND w.closed_on IS NULL \
+         AND l.voided_at IS NULL AND l.closed_on IS NULL) \
      INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
        valid_from, cause, actor_id, command_id) \
-     SELECT $1, d.id, $2, d.workplace, d.start, 'SETUP_BIND', $4, $5 FROM dated d \
+     SELECT $1, d.id, d.entity, d.workplace, d.start, 'SETUP_BIND', $4, $5 FROM dated d \
      WHERE NOT EXISTS (SELECT 1 FROM employment_assignments x WHERE x.org_id = $1 \
        AND x.employee_id = d.id AND x.superseded_at IS NULL \
        AND (x.valid_to IS NULL OR x.valid_to > d.start)) \
-     RETURNING employee_id";
+     RETURNING employee_id, legal_entity_id";
 
 impl PgEntityStore {
-    /// During setup, place everyone the go-live blocker counts at one legal entity (at their
-    /// department's workplace in it, else its primary workplace unless one is named), each from
-    /// their own hire date, in one write. Returns how many; the audit names them.
+    /// During setup, place everyone the go-live blocker counts, each from their own hire date, in
+    /// one write: at their department's legal entity and workplace ([`PLACE`]); someone whose
+    /// department names no legal entity at the chosen one's primary workplace, unless one is named.
+    /// Returns how many; the audit names them and who went by their department.
     ///
     /// # Errors
     /// Field issues, `setup_only` after go-live, or database faults.
@@ -83,7 +104,7 @@ impl PgEntityStore {
                 let Some(fallback) = fallback else {
                     return Err(Refusal::field("legal_entity_id", "not_found").into());
                 };
-                let mut placed: Vec<Uuid> = sqlx::query_scalar(PLACE)
+                let mut placed: Vec<(Uuid, Uuid)> = sqlx::query_as(PLACE)
                     .bind(*actor.org.as_uuid())
                     .bind(entity)
                     .bind(fallback)
@@ -93,8 +114,12 @@ impl PgEntityStore {
                     .await?;
                 placed.sort_unstable();
                 let count = i64::try_from(placed.len()).unwrap_or(i64::MAX);
+                // Who went to their own department's legal entity rather than the chosen one.
+                let by_department: Vec<_> = placed.iter().filter(|(_, at)| *at != entity)
+                    .map(|(id, at)| json!({"employee_id": id, "legal_entity_id": at})).collect();
+                let employees: Vec<Uuid> = placed.iter().map(|(id, _)| *id).collect();
                 let event = audit(&actor, "employment_assignment.assign_entity", "legal_entity", entity, admitted, json!({
-                    "workplace_id": fallback, "employees": placed,
+                    "workplace_id": fallback, "employees": employees, "by_department": by_department,
                 }))?;
                 finish(tx, &actor, &Outcome { target: Some(entity), change_mode: Some(admitted.mode.as_str().into()), count: Some(count) }).await?;
                 Ok((count, vec![event]))
