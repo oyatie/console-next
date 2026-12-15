@@ -73,6 +73,8 @@ impl HrService {
             Box::pin(async move {
                 admit(tx, org_uuid, WriteClass::Operational).await?;
                 let locked = lock(tx, org_uuid, employee_id).await?;
+                // Refused before a second person is asked, as the void itself would be.
+                super::apply::refuse_linked_account(tx, org_uuid, employee_id).await?;
                 check_version(&locked, &body.expected_updated_at)?;
                 let window = int_setting(tx, org_uuid, SettingKey::PeopleVoidWindow).await?;
                 let today = today_kst(tx).await?;

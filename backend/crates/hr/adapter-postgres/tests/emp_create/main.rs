@@ -15,5 +15,6 @@ mod register_inbox;
 mod rules;
 mod void;
 mod void_governed;
+mod void_linked;
 mod void_race;
 mod void_setup_reason;
