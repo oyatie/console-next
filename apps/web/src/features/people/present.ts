@@ -32,7 +32,8 @@ export const nextEventText = (n: NextEvent) => t("people.nextEvent.value", { act
 /** A transfer's or promotion's reason code (or a rescission's) in words, before the note. */
 const coded = (x: LifecycleEvent, comment: string) => {
   const domain = x.event_type === "TRANSFER" ? "lifecycle_transfer" : x.event_type === "PROMOTE" ? "lifecycle_promote" : "lifecycle_cancel";
-  return x.reason_code ? `${reasonLabel(domain, x.reason_code)} · ${comment}` : comment;
+  // Without a note the server stores the code as the comment too: say it once.
+  return x.reason_code ? [reasonLabel(domain, x.reason_code), comment === x.reason_code ? "" : comment].filter(Boolean).join(" · ") : comment;
 };
 
 /**
@@ -67,7 +68,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
       : x.state === "CANCELLED"
         ? x.superseded_by
           ? t("people.event.detail.superseded", { date, comment })
-          : t("people.event.detail.cancelled", { date, actor: actor(x.cancelled_by_name), at: fmtDateTime(x.cancelled_at), reason: x.cancel_reason ?? "—" })
+          : t("people.event.detail.cancelled", { date, actor: actor(x.cancelled_by_name), at: fmtDateTime(x.cancelled_at), reason: x.cancel_reason ? reasonLabel("lifecycle_cancel", x.cancel_reason) : "—" })
       : t("people.event.detail.failed", { date, reason: failureReason(x) });
     return { title: t(`people.event.scheduled.${kind}`, v), detail: x.leave_type && labeled(LEAVE_TYPE, x.leave_type).code ? `${detail} · ${label(LEAVE_TYPE, x.leave_type)}` : detail, state: labeled(LIFECYCLE_STATE, x.state) };
   }

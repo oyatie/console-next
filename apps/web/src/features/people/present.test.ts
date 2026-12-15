@@ -140,3 +140,12 @@ test("a contract row says its working day, or that it records none and the daily
   // A contract with no working week (a service contract, a mandate) has no working day to state.
   expect(workingDayText({ weekly_minutes: null, daily_minutes: null, scheduled_days_per_week: null, weekly_paid_minutes: null })).toBeNull();
 });
+
+test("a setup rescission and a setup cancellation read the setup label, never the raw code", () => {
+  const rescind = describeEvent(event({ event_type: "RESCIND", reason_code: "SETUP_ENTRY", comment: "SETUP_ENTRY", voids_event_id: undefined }), "Synthetic employee");
+  expect(rescind.detail).toContain(t("requests.reason.SETUP_ENTRY"));
+  expect(rescind.detail).not.toContain("SETUP_ENTRY");
+  const cancelled = describeEvent(event({ state: "CANCELLED", cancel_reason: "SETUP_ENTRY", cancelled_by_name: "Synthetic admin", cancelled_at: "2026-10-02T01:00:00Z" }), "Synthetic employee");
+  expect(cancelled.detail).toContain(t("requests.reason.SETUP_ENTRY"));
+  expect(cancelled.detail).not.toContain("SETUP_ENTRY");
+});
