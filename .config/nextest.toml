@@ -7,10 +7,11 @@
 [test-groups.cluster-global]
 max-threads = 1
 
-# Suites that run the migrations in their own databases (`migrations = false`), some of them as
-# console_app. Roles are cluster-wide, and migration 0260's console_app branch alters the role
-# without first locking its pg_authid row, so two such runs at once fail with "tuple concurrently
-# updated". They run one at a time among themselves, beside everything else.
+# Suites that run the migrations themselves as console_app (`migrations = false`). Roles are
+# cluster-wide, and migration 0260's console_app branch alters the role without first locking its
+# pg_authid row, so any other run of 0260 at the same time (another such suite, or any test's
+# migrator as superuser) fails with "tuple concurrently updated". They run alone. Suites that
+# migrate as superuser need no group: 0260's superuser branch takes that row lock first.
 [test-groups.self-migrating]
 max-threads = 1
 
@@ -46,26 +47,17 @@ test-group = 'cluster-global'
 threads-required = "num-test-threads"
 
 # After cluster-global: nextest takes the first matching override, so the one cluster-global test
-# in phone_correction and in placement_migration_contract stays there.
+# in phone_correction and in placement_migration_contract stays there. Measured on platform-db
+# whole: 260 s before, 291 s with every self-migrating suite alone, 226 s with these four alone.
 [[profile.default.overrides]]
 filter = '''
-  binary(auth_command_role)
-  + binary(bootstrap_person)
-  + binary(feature_catalog_covers_every_feature)
-  + binary(forget_unmappable_import_labels)
-  + binary(formatted_import_scrub)
-  + binary(head_appointments_backfill_lineage)
-  + binary(outbound_mail_preparation_upgrade)
-  + binary(person_account_contacts)
-  + binary(person_binding_upgrade)
+  binary(head_appointments_backfill_lineage)
   + binary(phone_correction)
   + binary(placement_migration_contract)
-  + binary(populated_release_migration_contract)
-  + binary(release_module_registry)
-  + binary(restricted_import_scrub_migration)
   + binary(setting_definitions)
 '''
 test-group = 'self-migrating'
+threads-required = "num-test-threads"
 
 [profile.ci]
 # Hosted: no flake-hide retries. Slow timeout generous for PG.
