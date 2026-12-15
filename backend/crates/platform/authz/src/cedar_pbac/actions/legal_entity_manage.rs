@@ -62,6 +62,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::decision_facts;
+    use crate::access::model::{NodeKind, ScopeGrant};
     use crate::cedar_pbac::action_schema::compile_action_bundle;
     use crate::cedar_pbac::facts::evaluate_with_facts;
     use crate::{
@@ -109,31 +110,71 @@ mod tests {
         }
     }
 
+    /// A member holding the org edit line over `scope` (the grant's own nodes).
+    fn member(grants: Vec<EffectiveFeatureGrant>, scope: &[(NodeKind, Uuid)]) -> Principal {
+        Principal::new(
+            UserId::new(),
+            OrgId::one(),
+            [Role::Member].into_iter().collect(),
+            BranchScope::All,
+        )
+        .with_effective_feature_grants(grants)
+        .with_scope_grants(
+            scope
+                .iter()
+                .map(|&(kind, id)| ScopeGrant {
+                    feature: Feature::LegalEntityManage,
+                    kind,
+                    id,
+                })
+                .collect(),
+        )
+    }
+
+    fn manage() -> Vec<EffectiveFeatureGrant> {
+        vec![EffectiveFeatureGrant::new(
+            Feature::LegalEntityManage,
+            PermissionLevel::Allow,
+            BranchScope::All,
+        )]
+    }
+
     #[test]
     fn an_org_edit_grant_manages_entities_without_a_legacy_role() {
         let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
-        let member = |grants| {
-            Principal::new(
-                UserId::new(),
-                OrgId::one(),
-                [Role::Member].into_iter().collect(),
-                BranchScope::All,
-            )
-            .with_effective_feature_grants(grants)
-        };
-        let manage = || {
-            vec![EffectiveFeatureGrant::new(
-                Feature::LegalEntityManage,
-                PermissionLevel::Allow,
-                BranchScope::All,
-            )]
-        };
+        let tenant = [(NodeKind::Tenant, Uuid::nil())];
         // Configurable permissions: the grant, not a fixed role, carries the permission ...
-        assert!(decide_for(member(manage()), None, &[a]));
-        assert!(decide_for(member(manage()), Some(&[a]), &[a]));
+        assert!(decide_for(member(manage(), &tenant), None, &[a]));
+        assert!(decide_for(
+            member(manage(), &[(NodeKind::LegalEntity, a)]),
+            Some(&[a]),
+            &[a]
+        ));
         // ... within the grant's reach, and nobody without it.
-        assert!(!decide_for(member(manage()), Some(&[a]), &[b]));
-        assert!(!decide_for(member(Vec::new()), None, &[a]));
+        assert!(!decide_for(
+            member(manage(), &[(NodeKind::LegalEntity, a)]),
+            Some(&[a]),
+            &[b]
+        ));
+        assert!(!decide_for(member(Vec::new(), &tenant), None, &[a]));
+    }
+
+    #[test]
+    fn an_org_edit_grant_on_one_entity_never_borrows_the_reach_of_a_grant_in_another_domain() {
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        // Org edit on A, plus a tenant-wide grant elsewhere (audit view): the reader's reach is
+        // the whole tenant, but the manage decision stops at A.
+        let holder = member(manage(), &[(NodeKind::LegalEntity, a)]);
+        assert!(decide_for(holder.clone(), None, &[a]));
+        assert!(!decide_for(holder, None, &[b]));
+        // The line with no scoped node of its own manages nothing, whatever the reach.
+        assert!(!decide_for(member(manage(), &[]), None, &[a]));
+        // A department node is not a legal entity or workplace reach.
+        assert!(!decide_for(
+            member(manage(), &[(NodeKind::Department, a)]),
+            None,
+            &[a]
+        ));
     }
 
     #[test]
