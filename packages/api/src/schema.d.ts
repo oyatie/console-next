@@ -6125,11 +6125,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * How many the one-click assign would place now
+         * @description The count the assign button promises, by the same rule as the assign itself, so the click places exactly this many. With no legal entity named, only the people their department places; anyone the console will not place by itself (a department in a legal entity with several workplaces and none of its own) is not counted and stays on the go-live blocker.
+         */
+        get: operations["assignEntityCount"];
         put?: never;
         /**
-         * Place everyone with no legal entity at one legal entity
-         * @description Every current person with no assignment is placed at the legal entity, at its primary workplace unless one is named, each from their own hire date (the go-live blocker's fix). People already placed are left as they are.
+         * Place everyone with no legal entity
+         * @description Every current person with no assignment is placed at their department's legal entity and workplace, and someone whose department names no legal entity at the chosen one's primary workplace unless one is named, each from their own hire date (the go-live blocker's fix). A department in a legal entity with several workplaces and none of its own is never guessed for. People already placed are left as they are.
          */
         post: operations["assignEntity"];
         delete?: never;
@@ -48120,6 +48124,39 @@ export interface operations {
             };
             /** @description Field issues: errors[{field, code}]. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    assignEntityCount: {
+        parameters: {
+            query?: {
+                /** @description The legal entity chosen for people whose department names none. */
+                legal_entity_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many the assign would place. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignEntityResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted, or scope_tenant_wide_only for a grant over less than the whole tenant. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

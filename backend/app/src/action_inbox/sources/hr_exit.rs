@@ -292,6 +292,12 @@ mod tests {
     ) {
         let org = OrgId::new();
         let me = seed_org_and_super_admin(&pool, *org.as_uuid(), "inbox-exit-ops").await;
+        // Exits route once the tenant is live; nothing routes during setup.
+        sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+            .bind(org.as_uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
         scale_tests::grant_exit(&pool, org, me).await;
         sqlx::query("INSERT INTO tenant_setting_overrides (org_id,key,value,set_by,reason_code) VALUES ($1,'approval.policy.exit','\"route\"',$2,'BW01')")
             .bind(org.as_uuid()).bind(me.as_uuid()).execute(&pool).await.unwrap();

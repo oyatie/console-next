@@ -80,7 +80,7 @@ export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed
                   code={current.code}
                   title={itemText(current)}
                   owner={owner}
-                  actions={current.code === "entity_unknown_people" ? <><AssignEntity count={current.count ?? 0} /><FixLink code={current.remedy} /></>
+                  actions={current.code === "entity_unknown_people" ? <><AssignEntity /><FixLink code={current.remedy} /></>
                     : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
                 >
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
