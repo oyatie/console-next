@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A department cell may state where the department sits, outermost first
 //! (`Sales Division > Sales 1`): the plan binds the department at the end of the
 //! path and carries the path for the setup that creates missing departments.
