@@ -100,6 +100,23 @@ pub(crate) async fn setup_delete_in_tx(
             "a sign-in account is linked to this person; unlink it before deleting the record",
         ));
     }
+    // Another record was merged into this one: voiding it would leave that one pointing at a
+    // tombstone.
+    let merged_into: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM employee_identity_resolutions \
+          WHERE org_id = $1 AND merged_into_employee_id = $2)",
+    )
+    .bind(org_uuid)
+    .bind(employee_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if merged_into {
+        return Err(crate::rrn::govern::refused(
+            http::StatusCode::CONFLICT,
+            "employee_merged_into",
+            "another record was merged into this person; their record cannot be deleted",
+        ));
+    }
     if let Some(expected) = expected {
         check_version(&locked, expected)?;
     }

@@ -34,7 +34,7 @@ pub(crate) async fn sibling(i: &Importer, workplace: Uuid, name: &str) -> Uuid {
 }
 
 /// The person in the workplace's team (Avery), and their status and current workplace.
-async fn avery(i: &Importer, team: Uuid) -> Uuid {
+pub(crate) async fn avery(i: &Importer, team: Uuid) -> Uuid {
     sqlx::query_scalar("SELECT id FROM employees WHERE org_id = $1 AND org_unit_id = $2")
         .bind(i.org())
         .bind(team)
@@ -43,7 +43,7 @@ async fn avery(i: &Importer, team: Uuid) -> Uuid {
         .unwrap()
 }
 
-async fn standing(i: &Importer, person: Uuid) -> (String, Option<Uuid>) {
+pub(crate) async fn standing(i: &Importer, person: Uuid) -> (String, Option<Uuid>) {
     sqlx::query_as(
         "SELECT e.employment_status, p.workplace_id FROM employees e \
            LEFT JOIN employment_current_placements p ON p.org_id = e.org_id AND p.employee_id = e.id \
@@ -56,14 +56,14 @@ async fn standing(i: &Importer, person: Uuid) -> (String, Option<Uuid>) {
     .unwrap()
 }
 
-fn workplace(id: Uuid) -> SetupRemovalPlace {
+pub(crate) fn workplace(id: Uuid) -> SetupRemovalPlace {
     SetupRemovalPlace {
         workplace_id: Some(id),
         ..SetupRemovalPlace::default()
     }
 }
 
-fn cancel(at: SetupRemovalPlace, people: i64) -> SetupRemovalRequest {
+pub(crate) fn cancel(at: SetupRemovalPlace, people: i64) -> SetupRemovalRequest {
     SetupRemovalRequest {
         cancel_registrations: true,
         ..removal(at, people)

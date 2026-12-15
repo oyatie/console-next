@@ -48,6 +48,7 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.refused.org_unit_scheduled_moves": "이 부서로 예정된 발령이 있습니다 · 먼저 그 발령을 취소하십시오",
   "crud.refused.removal_person_placed_elsewhere": "이곳에서 다른 곳으로 발령된 직원이 있습니다 · 등록 취소 대신 이동을 선택하십시오",
   "crud.refused.account_linked": "이 직원에게 연결된 로그인 계정이 있습니다 · 먼저 계정 연결을 해제하십시오",
+  "crud.refused.employee_merged_into": "다른 기록이 이 직원에게 병합되었습니다 · 기록을 삭제할 수 없습니다",
   "crud.refused.removal_needs_group_transfer": "다른 법인의 사업장입니다 · 직원은 전적으로 이동하십시오",
   "crud.refused.org_unit_never_used": "쓰인 적 없는 부서는 폐지하지 않고 삭제합니다",
   "crud.refused.org_change_routed": "조직 변경은 결재를 거치도록 설정되어 있습니다 · 조직 변경으로 올리십시오",
