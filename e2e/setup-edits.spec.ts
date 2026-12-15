@@ -46,14 +46,14 @@ test("setup edits: a workplace changed twice, a department renamed, a duplicate 
   await expect(box(admin, "총무팀")).toHaveCount(0);
   await expectAccessible(admin, "setup org after a rename");
 
-  // 3. A second 법인 entered by mistake, removed while still in setup: the list is back to one.
+  // 3. A second 법인 entered by mistake, removed while still in setup with no reason asked: the list is back to one.
   await go(admin, "/org/entities/new");
   await registerEntity(admin, "중복입력", false, undefined, SECOND);
   await admin.getByRole("button", { name: "법인 삭제 미리보기" }).click();
   const remove = admin.getByRole("dialog", { name: "법인 삭제" });
   await expect(remove).toContainText("주식회사 중복입력");
+  await expect(remove.getByRole("radiogroup", { name: /삭제 사유/ })).toHaveCount(0);
   await expectAccessible(admin, "void entity in setup");
-  await option(admin, "삭제 사유", "중복 등록").click();
   await remove.getByRole("button", { name: "법인 삭제" }).click();
   await expect(admin).toHaveURL(/\/org\?tab=entities$/);
   const list = admin.getByRole("grid", { name: "법인 목록" });

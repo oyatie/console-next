@@ -2,7 +2,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { inviteAccount } from "./access-flows";
 import { expectAccessible } from "./a11y";
-import { firstSignIn, go, option } from "./flows";
+import { firstSignIn, go } from "./flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { openTenant } from "./helpers/tenant";
 import { registerEntity, setupCompany } from "./setup-flows";
@@ -11,6 +11,8 @@ const previewPath = /\/api\/v1\/business-registrations\/[0-9a-f-]{36}\/end-optio
 const voidPath = /\/api\/v1\/business-registrations\/[0-9a-f-]{36}\/void$/;
 const sheet = (page: Page) => page.getByRole("dialog", { name: "사업자등록증 삭제", exact: true });
 const confirm = (page: Page) => sheet(page).getByRole("button", { name: "사업자등록증 삭제", exact: true });
+/** The reason the dialog asks after go-live only; every world here is in setup, where it is never drawn. */
+const reason = (page: Page) => sheet(page).getByRole("radiogroup", { name: /삭제 사유/ });
 
 async function openVoid(page: Page) {
   await page.getByRole("button", { name: /^사업자등록증(?: · 본점)? .+ 더보기$/ }).click();
@@ -18,7 +20,7 @@ async function openVoid(page: Page) {
   await expect(sheet(page)).toBeVisible();
 }
 
-// Mounted menu → preview → reason → the served command. Worlds are created through the UI; failed or stale reads are injected, commands use the backend.
+// Mounted menu → preview → the served command (setup asks no reason). Worlds are created through the UI; failed or stale reads are injected, commands use the backend.
 test("certificate void fails closed during preview loading/failure and rechecks permission before submitting", { tag: ["@org", "@regression"] }, async ({ browser }) => {
   const admin = await openTenant(browser, "reg-void", "새온그룹");
   const api = apiOf(admin, bearerOf(admin));
@@ -41,7 +43,7 @@ test("certificate void fails closed during preview loading/failure and rechecks 
     await route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "preview unavailable" } } });
   });
   await openVoid(admin);
-  await expect(option(admin, "삭제 사유", "중복 등록")).toBeDisabled();
+  await expect(reason(admin)).toHaveCount(0);
   await expect(confirm(admin)).toBeDisabled();
   release();
   await expect(sheet(admin)).toContainText("삭제 요청은 보내지 않았습니다");
@@ -50,7 +52,7 @@ test("certificate void fails closed during preview loading/failure and rechecks 
   await expect(confirm(admin)).toBeDisabled();
   expect(writes).toEqual([]);
 
-  // A revoked grant can arrive after the card was read; the mounted dialog must honor it after a reason is chosen.
+  // A revoked grant can arrive after the card was read; the mounted dialog must honor it.
   await admin.unroute(previewPath);
   await admin.route(previewPath, async (route) => {
     const response = await route.fetch();
@@ -68,16 +70,15 @@ test("certificate void fails closed during preview loading/failure and rechecks 
   await openVoid(admin);
   expect((await preview).status()).toBe(200);
   await expect(sheet(admin)).toContainText("개정 이력 1건");
-  await expect(confirm(admin)).toBeDisabled();
-  await option(admin, "삭제 사유", "중복 등록").click();
+  await expect(reason(admin)).toHaveCount(0);
   await expect(confirm(admin)).toBeEnabled();
-  await expectAccessible(admin, "registration void preview and reason");
+  await expectAccessible(admin, "registration void preview");
   const removed = admin.waitForResponse((r) => r.request().method() === "POST" && voidPath.test(new URL(r.url()).pathname));
   await confirm(admin).click();
   const response = await removed;
   expect(response.status()).toBe(204);
   expect(new URL(response.url()).pathname).toBe(`/api/v1/business-registrations/${id}/void`);
-  expect(writes[0]!.postDataJSON()).toEqual({ reason_code: "DUPLICATE" });
+  expect(writes[0]!.postDataJSON()).toEqual({});
   expect(writes[0]!.headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
   await expect(sheet(admin)).toBeHidden();
   await admin.reload();
@@ -85,7 +86,7 @@ test("certificate void fails closed during preview loading/failure and rechecks 
   expect(writes).toHaveLength(1);
 });
 
-test("a linked workplace refuses registration void after reason selection and at the server without changing the record", { tag: ["@org", "@regression"] }, async ({ browser }) => {
+test("a linked workplace refuses registration void in the dialog and at the server without changing the record", { tag: ["@org", "@regression"] }, async ({ browser }) => {
   const admin = await openTenant(browser, "reg-in-use", "새온그룹");
   const api = apiOf(admin, bearerOf(admin));
   await setupCompany(admin, "새온정밀", "본사");
@@ -98,7 +99,7 @@ test("a linked workplace refuses registration void after reason selection and at
   expect(end.delete).toEqual({ allowed: false, refusal: "record_in_use" });
   expect(end.linked_workplaces).toContainEqual({ id: before.workplaces[0].id, name: "본사" });
   await expect(sheet(admin).getByRole("link", { name: "본사", exact: true })).toHaveAttribute("href", `${new URL(admin.url()).pathname}?wp=${before.workplaces[0].id}`);
-  await expect(option(admin, "삭제 사유", "시험 입력")).toBeDisabled();
+  await expect(reason(admin)).toHaveCount(0);
   await expect(confirm(admin)).toBeDisabled();
   const denied = await api(`/business-registrations/${id}/void`, "POST", { reason_code: "TEST_ENTRY" }, { "Idempotency-Key": crypto.randomUUID() });
   expect(denied.status()).toBe(409);
@@ -116,7 +117,6 @@ test("a linked workplace refuses registration void after reason selection and at
     await route.fulfill({ response, json: { ...await response.json(), delete: { allowed: true }, linked_workplaces: [] } });
   });
   await openVoid(admin);
-  await option(admin, "삭제 사유", "시험 입력").click();
   await expect(confirm(admin)).toBeEnabled();
   const refused = admin.waitForResponse((r) => r.request().method() === "POST" && voidPath.test(new URL(r.url()).pathname));
   await confirm(admin).click();

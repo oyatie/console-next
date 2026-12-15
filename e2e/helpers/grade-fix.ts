@@ -60,8 +60,8 @@ export async function assertRankRefusal(page: Page, edit: Locator, label: string
   expect(after.find((item: { id: string }) => item.id === entry.id)).toMatchObject(entry);
 }
 
-/** All five CX-grade-fix paths on the already-open card, as one administrator. */
-export async function gradeJourney(page: Page) {
+/** All five CX-grade-fix paths on the already-open card, as one administrator; `setup` while the tenant is in setup. */
+export async function gradeJourney(page: Page, setup = false) {
   const api = apiOf(page, bearerOf(page));
   const card = new URL(page.url()).pathname;
   const change = await openGradeFix(page, false);
@@ -77,7 +77,9 @@ export async function gradeJourney(page: Page) {
   const correct = await openGradeFix(page, true);
   await expect(correct.getByRole("textbox")).toHaveCount(0);
   await inlineAdd(correct, "직급", "G2");
-  await statement(correct.getByRole("radio", { name: "입력 실수", exact: true })).click();
+  // A correction asks why only once the tenant operates.
+  if (setup) await expect(correct.getByRole("radiogroup", { name: /왜 정정합니까/ })).toHaveCount(0);
+  else await statement(correct.getByRole("radio", { name: "입력 실수", exact: true })).click();
   await expect(correct).toContainText("G1 → G2");
   await expectAccessible(page, "grade: catalog correction");
   await correct.getByRole("button", { name: "인사 정보 1명 정정", exact: true }).click();
