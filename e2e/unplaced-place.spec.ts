@@ -5,7 +5,7 @@ import { openTenant } from "./helpers/tenant";
 import { confirmImportColumns, chooseWorkbook, people, rosterWorkbook } from "./helpers/import";
 import { apiOf, bearerOf } from "./helpers/api";
 import { setupCompany, startOperations } from "./setup-flows";
-import { addDepartments, box, revealUnit } from "./structure-flows";
+import { addDepartments, box, leaveScreen, revealUnit } from "./structure-flows";
 import { fillDate } from "./sheet";
 
 // r3:hire-03, hire-21, EMP-E12-queue-empty (regression): a whole group of 미배치 people placed at once was refused
@@ -51,6 +51,8 @@ async function world(page: Page, slug: string, n: number, operating = false) {
 const queued = async (api: ReturnType<typeof apiOf>) => ((await (await api("/employees/import/unplaced?limit=1")).json()) as { count: number }).count;
 
 async function pickAll(page: Page, n: number) {
+  // The checks below judge the unplaced screen: the chart and the import passed through on the way have their own specs.
+  await leaveScreen(page);
   await go(page, "/people/unplaced");
   const groups = page.getByRole("complementary", { name: /원본 값별/ });
   await groups.getByRole("button", { name: /「총무팀」/ }).click();
