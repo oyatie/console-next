@@ -16,7 +16,7 @@ use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
 use console_platform_authz::cedar_pbac::facts::{Facts, evaluate_with_facts};
 use console_platform_authz::{
     Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal, Role,
-    authorize_capability, authorize_org_wide,
+    authorize_capability,
 };
 use uuid::Uuid;
 
@@ -168,31 +168,36 @@ pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need)
     with_key(actor, headers)
 }
 
-/// A write over every person in the tenant: `employee_directory_manage` over all branches through
-/// a grant naming the whole tenant (tenant ops and the legacy holders hold it so).
+/// A write over every person in the tenant: the [`writer`] of people, whose
+/// `employee_directory_manage` grant names the whole tenant (tenant ops and the legacy holders
+/// hold it so).
 pub(crate) async fn tenant_people_writer(
     s: &EntityRestState,
     headers: &HeaderMap,
 ) -> Result<Actor> {
     let principal = principal(s, headers).await?;
-    let feature = Feature::EmployeeDirectoryManage;
-    authorize_org_wide(&principal, Action::new(feature))?;
-    let tenant_wide = principal.is_tenant_ops
-        || principal
-            .roles
-            .iter()
-            .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
-        || principal
-            .scopes_for(feature)
-            .any(|g| g.kind == NodeKind::Tenant);
-    if !tenant_wide {
+    if !tenant_wide(&principal, Feature::EmployeeDirectoryManage) {
         return Err(KernelError::forbidden(
             "this works on the whole tenant; a grant over all of it is needed",
         )
         .with_code("scope_tenant_wide_only")
         .into());
     }
-    with_key(actor_of(&principal), headers)
+    writer(s, headers, Need::People).await
+}
+
+/// Whether `principal` holds `feature` over the whole tenant: tenant ops, or over all branches a
+/// legacy holder role or a grant naming the tenant.
+fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
+    principal.is_tenant_ops
+        || (principal.branch_scope.is_all()
+            && (principal
+                .roles
+                .iter()
+                .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
+                || principal
+                    .scopes_for(feature)
+                    .any(|g| g.kind == NodeKind::Tenant)))
 }
 
 /// A legal entity, business registration or workplace writer:
@@ -293,3 +298,7 @@ pub(crate) async fn record_reader(
 ) -> Result<(Actor, bool)> {
     actor(s, headers, Need::Read, target).await
 }
+
+#[cfg(test)]
+#[path = "auth_tests.rs"]
+mod tests;
