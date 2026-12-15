@@ -51,12 +51,17 @@ properties:
         samples:
           type: array
           description: In the response only (never stored or logged) — the column's cell in each of sample_rows, null
-            when empty. Each cell is checked in its NFKC form. A registration number in any column shows the
-            registration mask and a birth-date column the birth-date mask. A phone, account, card or passport number,
-            or any text with an at sign, in any column, and every phone, restricted, address, email or account column,
-            show only "••••". A value its mapped target reads as its own format (an employee number, a business
-            registration number written 3-2-5, a date with a time of day) passes the shape checks. Other text is as
-            typed, cut at 40 characters.
+            when empty. A registration-number column shows the registration mask and a birth-date column the
+            birth-date mask. A cell is "••••" when its header is on the personal list, it is longer than 256
+            characters, or it holds an at sign. Otherwise, read in its NFKC form, a cell with fewer than 7 digits
+            (the mask characters *•●#×○Xx counted as digits) is shown, and that includes free text under an
+            unrecognised header. A cell with more is shown only when it is whole a date, a date with a time of day, a
+            range of two dates, a thousands-grouped amount (3,500,000), or its mapped target's own format - an
+            employee number of up to four letters, an optional - or _ and 4 to 10 digits not starting with 0; a
+            business registration number written 3-2-5; an org unit or job code of one to four letters, an optional -
+            or _ and 1 to 6 digits. A known limit - ten bare digits under employee_number are shown, as they cannot be
+            told from a mobile number that lost its leading 0. Anything else is "••••". Shown text is as typed, cut
+            at 40 characters.
           items:
             type: [string, 'null']
         target:
