@@ -139,7 +139,7 @@ pub(super) fn existing(
         });
     }
     if let Some(unit) = &row.org_unit
-        && Some(super::unit_path::unit_leaf(unit)) != person.org_unit.as_deref()
+        && Some(super::unit_path::unit_name(unit, facts.units)) != person.org_unit.as_deref()
     {
         deferred.push(Deferred {
             field: "org_unit",

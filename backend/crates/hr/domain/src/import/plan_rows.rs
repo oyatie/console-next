@@ -41,6 +41,7 @@ use super::plan_numbers;
 use super::plan_people::existing;
 use super::plan_place;
 use super::plan_status;
+use super::unit_path::unit_name;
 
 pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static str) -> PlannedRow {
     row.outcome = "refused";
@@ -278,7 +279,8 @@ fn new_person(
                         .get(&super::company_review::company_key(row))
                         .is_some_and(|places| places.contains(w))
             });
-        (row.org_unit.clone(), None, None, at_exit, None)
+        let named = (row.org_unit.as_deref()).map(|text| unit_name(text, facts.units).to_owned());
+        (named, None, None, at_exit, None)
     } else {
         let Ok(at) = plan_place::current_place(row, facts, decisions) else {
             return refused(base, "workplace_conflict", "workplace");
@@ -288,7 +290,7 @@ fn new_person(
             // The department as the console names it, the last of a path the file gives.
             (row.org_unit.as_deref())
                 .filter(|_| at.unit.is_some())
-                .map(|text| super::unit_path::unit_leaf(text).to_owned()),
+                .map(|text| unit_name(text, facts.units).to_owned()),
             at.unit,
             at.unresolved,
             at.workplace,
@@ -316,7 +318,7 @@ fn new_person(
             employment_type: kind,
             unresolved_org_unit: unresolved.clone(),
             org_unit_path: (row.org_unit.as_deref())
-                .map(super::unit_path::unit_path)
+                .map(|text| super::unit_path::unit_path(text, facts.units))
                 .unwrap_or_default(),
             leave,
             unplaced_reason: if left {

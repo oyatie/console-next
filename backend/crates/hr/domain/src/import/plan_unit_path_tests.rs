@@ -49,3 +49,32 @@ fn a_department_path_binds_the_department_at_its_end_and_the_plan_carries_the_pa
         plan[3].deferred
     );
 }
+
+#[test]
+fn a_department_whose_own_name_holds_the_separator_is_bound_by_that_name() {
+    let mut world = World::new(Vec::new());
+    let lab = uuid::Uuid::new_v4();
+    let tail = uuid::Uuid::new_v4();
+    world.units.insert("R&D > Lab".into(), vec![lab]);
+    world.units.insert("Lab".into(), vec![tail]);
+    let plan = world.plan(&[at("a", "a", "R&D > Lab")], &Decisions::default());
+    let person = plan[0].new_person.as_ref().unwrap();
+    assert_eq!(
+        (person.org_unit_id, person.org_unit.as_deref()),
+        (Some(lab), Some("R&D > Lab"))
+    );
+    assert_eq!(person.org_unit_path, ["R&D > Lab"]);
+}
+
+#[test]
+fn a_former_employee_keeps_the_department_at_the_end_of_the_path() {
+    let row = ImportRow {
+        status: Some("EXITED".into()),
+        exit_date: Some("2025-01-31".into()),
+        ..at("a", "a", "Sales Division > Sales 9")
+    };
+    let plan = World::new(Vec::new()).plan(&[row], &Decisions::default());
+    let person = plan[0].new_person.as_ref().unwrap();
+    assert_eq!(person.org_unit.as_deref(), Some("Sales 9"));
+    assert_eq!(person.org_unit_path, ["Sales Division", "Sales 9"]);
+}
