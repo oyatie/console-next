@@ -31,8 +31,10 @@ pub const SETTING_CHANGE_AUDIT_ACTION: &str = "settings.override_insert";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StoreFacts {
     pub now: Timestamp,
-    /// D0.3 onboarding: no employees and no applied payroll run.
+    /// D0.3 onboarding: setup, or no employees and no applied payroll run.
     pub onboarding: bool,
+    /// The tenant is in setup (before go-live): a loosening needs no step-up.
+    pub setup: bool,
 }
 
 /// A row to insert. `now` is [`StoreFacts::now`], used only to report the
@@ -152,6 +154,7 @@ pub struct ChangeFacts {
     pub step_up: bool,
     pub step_up_assertion_id: Option<Uuid>,
     pub scope_entity_id: Option<Uuid>,
+    pub setup: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

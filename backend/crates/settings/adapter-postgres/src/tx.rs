@@ -58,7 +58,8 @@ pub(crate) async fn require_live_scope(
 impl SettingsStore for PgSettingsTx<'_, '_> {
     async fn facts(&mut self) -> Result<StoreFacts, KernelError> {
         let row = sqlx::query(
-            "SELECT clock_timestamp() AS now, tenant_setting_onboarding($1) AS onboarding",
+            "SELECT clock_timestamp() AS now, tenant_setting_onboarding($1) AS onboarding, \
+                    EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = $1 AND phase = 'SETUP') AS setup",
         )
         .bind(self.org.as_uuid())
         .fetch_one(self.tx.as_mut())
@@ -67,6 +68,7 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         Ok(StoreFacts {
             now: row.try_get("now").map_err(db_error)?,
             onboarding: row.try_get("onboarding").map_err(db_error)?,
+            setup: row.try_get("setup").map_err(db_error)?,
         })
     }
 

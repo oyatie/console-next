@@ -31,6 +31,7 @@ impl SettingsStore for Fake {
         Ok(StoreFacts {
             now: NOW,
             onboarding: self.onboarding,
+            setup: false,
         })
     }
 

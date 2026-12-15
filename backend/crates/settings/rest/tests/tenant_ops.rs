@@ -41,6 +41,7 @@ fn ops_policy_overrides_scope_grants_but_keeps_step_up_and_closed_domains() {
             direction: Direction::Tighten,
             step_up: false,
             step_up_assertion_id: None,
+            setup: false,
         };
         assert!(authorize_change(&principal, &facts).is_ok());
         facts.direction = Direction::Loosen;
