@@ -19,6 +19,12 @@ async fn scopes(pool: &PgPool, actor: Actor) -> (Uuid, Uuid) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn reach_uses_descendants_not_siblings_and_ignores_future_only_rows(pool: PgPool) {
     let (actor, store) = tenant(&pool).await;
+    // Dated rows exist after go-live only: setup applies every change now.
+    sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+        .bind(actor.org.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
     let (a, workplace_a) = scopes(&pool, actor).await;
     let (_, workplace_b) = scopes(&pool, actor).await;
     let (future_entity, future_workplace) = scopes(&pool, actor).await;
