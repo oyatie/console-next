@@ -130,7 +130,7 @@ export const koRoster: Record<keyof typeof enRoster, string> = {
   "roster.columns.hired": "입사일",
   "roster.columns.status": "상태",
   "roster.columns.next": "다음 일정",
-  "roster.head.settings": "명부 설정 · 사번 규칙 · 직책",
+  "roster.head.settings": "명부 설정 · 사번 규칙 · 직위·직책",
   "roster.peek.next": "다음 일정 · {days, plural, =0 {오늘} other {#일 남음}}",
   "roster.peek.gaps": "{count, number}개 빠짐",
   "roster.peek.whole": "9개 모두 있음",

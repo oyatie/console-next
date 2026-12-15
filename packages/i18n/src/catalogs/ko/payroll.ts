@@ -225,7 +225,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.run.col.name": "성명",
   "payroll.run.col.empNo": "사번",
   "payroll.run.col.unit": "소속",
-  "payroll.run.col.grade": "직급",
+  "payroll.run.col.grade": "직위",
   "payroll.run.col.basePay": "기본급",
   "payroll.run.col.overtimePay": "연장수당",
   "payroll.run.col.mealAllowance": "식대",

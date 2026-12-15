@@ -50,7 +50,7 @@ export const enBenefits = {
   "benefits.code.SITE": "Client site",
   "benefits.code.TEAM": "Team",
   "benefits.code.ROLE": "Role",
-  "benefits.code.POSITION": "Position",
+  "benefits.code.POSITION": "Title",
   "benefits.code.TENURE": "Tenure",
   "benefits.code.AGE": "Age",
   "benefits.code.GENDER": "Gender",

@@ -62,7 +62,7 @@ export const enEmpDoc = {
   "empDoc.print.wm": "Preview · {at}",
   "empDoc.print.photo": "Photo",
   "empDoc.print.place": "Placement",
-  "empDoc.print.gradeTitle": "Grade · duty title",
+  "empDoc.print.gradeTitle": "Grade · position",
   "empDoc.print.register": "Employee register items (Decree §20)",
   "empDoc.print.masked": "On file · masked",
   "empDoc.print.col.from": "Effective",

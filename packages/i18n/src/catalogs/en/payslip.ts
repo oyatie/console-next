@@ -50,5 +50,5 @@ export const enPayslip = {
   "payslip.print.employeeNumber": "Employee no.",
   "payslip.print.company": "Entity",
   "payslip.print.orgUnit": "Department",
-  "payslip.print.position": "Position",
+  "payslip.print.position": "Title",
 } as const;

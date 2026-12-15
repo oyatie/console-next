@@ -29,7 +29,7 @@ export const enTeam = {
   "team.empty.reason": "No employees match the current scope and filter.",
   "team.empty.reset": "Clear filters",
   "team.col.person": "Employee",
-  "team.col.position": "Position",
+  "team.col.position": "Title",
   "team.col.type": "Employment type",
   "team.col.workplace": "Workplace · unit",
   "team.col.status": "Status",

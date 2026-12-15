@@ -146,7 +146,7 @@ export const koBulk: Record<keyof typeof enBulk, string> = {
   "bulk.page.peopleSub.move": "{from} → {to} · 전근 · 명부가 바뀝니다",
   "bulk.page.col.number": "사번",
   "bulk.page.col.name": "이름",
-  "bulk.page.col.position": "직급",
+  "bulk.page.col.position": "직위",
   "bulk.page.col.type": "고용형태",
   "bulk.page.col.now": "지금",
   "bulk.page.col.next": "새 위치",
