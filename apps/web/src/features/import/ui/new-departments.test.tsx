@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ImportDryRun, ReviewItem } from "../domain/contract";
 import { initialPicks } from "../domain/steps";
 import { ApiError } from "../api";
-import { entitiesRef } from "../../../reference/entity/api";
 import { NewDepartments } from "./new-departments";
 
 const command = vi.hoisted(() => ({ options: {} as { run?: (input: undefined, key: string) => unknown; onSuccess?: () => void }, error: null as unknown }));
 const batches = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+const read = vi.hoisted(() => ({ entities: {} }));
 vi.mock("../../../lib/react/command", async (actual) => ({ ...(await actual<object>()), useCommand: (options: typeof command.options) => {
   command.options = options;
   return { isPending: false, error: command.error, mutate: vi.fn() };
 } }));
 vi.mock("../../../reference/org/api", () => ({ STRUCTURE_READS: [], applySetup: (...args: unknown[]) => batches.calls.push(args) }));
+// The tenant's legal entities, already read.
+vi.mock("@tanstack/react-query", async (actual) => ({ ...(await actual<object>()), useQuery: () => ({ data: read.entities }) }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: unknown }) => <span data-to={to}>{children as string}</span> }));
 beforeAll(() => loadCatalog("en"));
 beforeEach(() => { command.error = null; batches.calls = []; });
@@ -29,13 +30,8 @@ const item = (name: string, rows: number, at = SITE): ReviewItem => ({
 });
 const dry = { review: { count: 3, blocking: 0, items: [item("Synthetic Team", 2), item("Synthetic Crew Team", 1), item("Synthetic Team", 1, PLANT)] } } as unknown as ImportDryRun;
 const workplace = (id: string, name: string) => ({ id, closed_on: null, current: { name } });
-const entities = { items: [{ id: "e", current: { name: "Synthetic Entity" }, workplaces: [workplace(SITE, "Synthetic Site"), workplace(PLANT, "Synthetic Plant")] }] };
-/** Static markup with the tenant's legal entities already read. */
-const render = (ui: ReactElement) => {
-  const client = new QueryClient();
-  client.setQueryData(entitiesRef.queryKey, entities);
-  return renderToStaticMarkup(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-};
+read.entities = { items: [{ id: "e", current: { name: "Synthetic Entity" }, workplaces: [workplace(SITE, "Synthetic Site"), workplace(PLANT, "Synthetic Plant")] }] };
+const render = (ui: ReactElement) => renderToStaticMarkup(ui);
 
 test("the departments are created at each row's own workplace in one batch, then the file is checked again", () => {
   const answered: unknown[] = [];
