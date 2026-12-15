@@ -1,7 +1,12 @@
+# The proposal a governed correction case serves. A case opens only after go-live, where the evidence and the
+# reason are required, so both stay required here. The correction POST bodies take IdentifierCorrectionInput,
+# which setup may send without them.
 type: object
 required:
 - field
 - value
+- document_id
+- reason_code
 properties:
   field:
     type: string
@@ -16,11 +21,9 @@ properties:
   document_id:
     type: string
     format: uuid
-    description: The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept. Required after
-      go-live; during setup it may be left out.
+    description: The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept.
   reason_code:
     $ref: '#/components/schemas/IdentifierCorrectionReason'
-    description: Required after go-live; during setup it may be left out and is recorded as TYPO_AT_ENTRY.
   exception_id:
     type:
     - string

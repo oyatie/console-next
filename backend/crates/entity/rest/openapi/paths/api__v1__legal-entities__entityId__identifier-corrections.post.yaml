@@ -24,7 +24,7 @@ requestBody:
   content:
     application/json:
       schema:
-        $ref: '#/components/schemas/IdentifierCorrectionRequest'
+        $ref: '#/components/schemas/IdentifierCorrectionInput'
 responses:
   '200':
     description: Applied and recorded in its ledger.

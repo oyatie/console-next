@@ -4143,6 +4143,10 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../entity/rest/openapi/schemas/IdentifierCorrectionCasePage.yaml"),
     },
     NamedYaml {
+        name: "IdentifierCorrectionInput",
+        body: include_str!("../../entity/rest/openapi/schemas/IdentifierCorrectionInput.yaml"),
+    },
+    NamedYaml {
         name: "IdentifierCorrectionReason",
         body: include_str!("../../entity/rest/openapi/schemas/IdentifierCorrectionReason.yaml"),
     },

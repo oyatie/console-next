@@ -6981,7 +6981,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IdentifierCorrectionRequest'
+              $ref: '#/components/schemas/IdentifierCorrectionInput'
       responses:
         '200':
           description: Applied and recorded in its ledger.
@@ -20730,7 +20730,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IdentifierCorrectionRequest'
+              $ref: '#/components/schemas/IdentifierCorrectionInput'
       responses:
         '200':
           description: Applied and recorded in its ledger.
@@ -55721,13 +55721,8 @@ components:
           items:
             $ref: '#/components/schemas/IdentifierCorrectionCase'
         next_offset: { type: [integer, 'null'], format: int64 }
-    IdentifierCorrectionReason:
-      type: string
-      enum:
-      - TYPO_AT_ENTRY
-      - REGISTRY_DIFFERS
-      - OTHER_EVIDENCED
-    IdentifierCorrectionRequest:
+    IdentifierCorrectionInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - field
@@ -55751,6 +55746,53 @@ components:
         reason_code:
           $ref: '#/components/schemas/IdentifierCorrectionReason'
           description: Required after go-live; during setup it may be left out and is recorded as TYPO_AT_ENTRY.
+        exception_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: After go-live, the approved or sole-holder recorded governed exception for exactly this correction.
+        step_up:
+          oneOf:
+          - $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+          - type: 'null'
+          description: 'After go-live, the tenant ops account covering the correction itself (decisions #26 item d, break-glass):
+            its passkey step-up envelope {binding, assertion}, kind EXCEPTION_DECIDE, object the legal entity (or business registration) id, payload
+            the line "ENTITY_IDENTIFIER_CORRECTION\n{field}\n{canonical value}\n{document_id}". With another eligible holder the server returns 202 PENDING and its exception_id; otherwise it records a sole-holder
+            exception (post-hoc review due) and consumes it. Ignored for anyone else.'
+    IdentifierCorrectionReason:
+      type: string
+      enum:
+      - TYPO_AT_ENTRY
+      - REGISTRY_DIFFERS
+      - OTHER_EVIDENCED
+    IdentifierCorrectionRequest:
+      # The proposal a governed correction case serves. A case opens only after go-live, where the evidence and the
+      # reason are required, so both stay required here. The correction POST bodies take IdentifierCorrectionInput,
+      # which setup may send without them.
+      type: object
+      required:
+      - field
+      - value
+      - document_id
+      - reason_code
+      properties:
+        field:
+          type: string
+          enum:
+          - biz_kind
+          - crn
+          - brn
+          description: biz_kind or crn on a legal entity; brn on a business registration. Leaving CORPORATION clears the crn too.
+        value:
+          type: string
+          description: The corrected value (masked or canonical; stored canonical).
+        document_id:
+          type: string
+          format: uuid
+          description: The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept.
+        reason_code:
+          $ref: '#/components/schemas/IdentifierCorrectionReason'
         exception_id:
           type:
           - string
