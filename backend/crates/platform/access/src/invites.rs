@@ -7,6 +7,7 @@ mod create_impl;
 
 use console_identity_adapter_postgres::sign_in_id::parse_login;
 use console_identity_domain::{normalize_optional_phone, validate_display_name};
+use console_kernel_core::TenantPhase;
 use console_platform_authz::Principal;
 use console_platform_authz::access::{Domain, Enforcement, GrantState, Level, load_tenant_phase};
 use console_platform_db::with_org_conn;
@@ -194,7 +195,10 @@ pub async fn preview(
             }
             actor.require_some_access(Level::Edit)?;
             let reason = body.reason_code.as_deref().unwrap_or_default();
-            validate_reason(tx, org, reason, body.reason_note.as_deref()).await?;
+            // In SETUP no reason is asked (owner): the invite records its own.
+            if phase != TenantPhase::Setup || !reason.trim().is_empty() {
+                validate_reason(tx, org, reason, body.reason_note.as_deref()).await?;
+            }
             let deadline =
                 crate::pending::sole_admin_deadline(tx, org, &console_kernel_core::FixedClock(now))
                     .await?;

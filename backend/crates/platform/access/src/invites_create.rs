@@ -6,7 +6,7 @@ use console_identity_adapter_postgres::users::create::create_user_in_tx;
 use console_identity_application::CreateUserCommand;
 use console_kernel_core::{TenantPhase, TraceContext};
 use console_platform_authz::Principal;
-use console_platform_authz::access::{Level, load_tenant_phase};
+use console_platform_authz::access::Level;
 use console_platform_db::{DbError, idempotency, with_audits};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
@@ -124,14 +124,19 @@ pub async fn create(
                 .map_err(map_org_err)?;
             let target_uuid = *summary.id.as_uuid();
             let mut events = vec![user_event];
-            let phase = load_tenant_phase(tx, org).await?;
+            // FOR SHARE: go-live waits for this invite, whose grant mode and reason follow this phase.
+            let phase: Option<String> =
+                sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
+                    .bind(org.as_uuid())
+                    .fetch_optional(tx.as_mut())
+                    .await?;
+            let phase = TenantPhase::from_db(phase.as_deref());
 
             let applied_grants = if body.grants.is_empty() {
                 Vec::new()
             } else {
                 actor.require_some_access(Level::Edit)?;
-                let reason = body.reason_code.as_deref().unwrap_or_default();
-                validate_reason(tx, org, reason, body.reason_note.as_deref()).await?;
+                let reason = invite_reason(tx, org, phase, &body).await?;
                 let ops: Vec<Op> = body
                     .grants
                     .iter()
@@ -235,3 +240,22 @@ pub async fn create(
     })
     .await
 }
+
+/// The reason the invite's grants record: in SETUP none is asked (owner), so a blank one
+/// records [`SETUP_REASON`]; otherwise a `role_change` reason, validated as before.
+pub(crate) async fn invite_reason<'a>(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: console_kernel_core::OrgId,
+    phase: TenantPhase,
+    body: &'a CreateInviteIn,
+) -> AccessResult<&'a str> {
+    let reason = body.reason_code.as_deref().unwrap_or_default();
+    if phase == TenantPhase::Setup && reason.trim().is_empty() {
+        return Ok(SETUP_REASON);
+    }
+    validate_reason(tx, org, reason, body.reason_note.as_deref()).await?;
+    Ok(reason)
+}
+
+/// The reason recorded for a grant made during SETUP without one.
+pub(crate) const SETUP_REASON: &str = "SETUP_ENTRY";
