@@ -135,8 +135,7 @@ export const enEmpFix = {
   "empFix.catalog.empty": "No {field} entries yet. Add one here to select it.",
   "empFix.catalog.denied": "Adding or editing {field} entries requires catalog management permission across the tenant. Ask an HR administrator with that permission.",
   "empFix.catalog.scope": "Entity scope cannot correct personnel cards or manage the tenant grade and title catalogs. Request the change from HR.",
-  "empFix.hire.preHireStart": "A pending hire's hire date is not corrected. If the hire date is today or earlier, start the hire instead.",
-  "empFix.hire.openStart": "Open the hire",
+  "empFix.hire.preHireStart": "A pending hire's hire date can only be corrected to tomorrow or later. The hire starts by itself on its planned date.",
   "empFix.hire.afterContractEnd": "The hire date cannot be after the contract end date. Change the contract end date first.",
   "empFix.catalog.unavailable": "Nothing was saved because the selected catalog entry cannot be used. Choose an active entry from the same list.",
 } as const;

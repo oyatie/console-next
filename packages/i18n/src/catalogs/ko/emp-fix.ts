@@ -136,8 +136,7 @@ export const koEmpFix: Record<keyof typeof enEmpFix, string> = {
   "empFix.catalog.empty": "등록된 {field} 항목이 없습니다. 목록에 추가하면 바로 선택됩니다.",
   "empFix.catalog.denied": "{field} 목록 추가·수정에는 전체 범위의 목록 관리 권한이 필요합니다. 해당 권한을 가진 인사 담당자에게 요청하십시오.",
   "empFix.catalog.scope": "법인 범위에서는 인사카드를 정정하거나 전체 범위의 직급·직위 목록을 관리할 수 없습니다. 인사 담당자에게 변경을 요청하십시오.",
-  "empFix.hire.preHireStart": "입사 예정자의 입사일은 정정하지 않습니다. 입사일이 오늘 이전이면 입사 처리로 진행하십시오.",
-  "empFix.hire.openStart": "입사 처리 열기",
+  "empFix.hire.preHireStart": "입사 예정자의 입사일은 내일 이후로만 정정할 수 있습니다. 예정된 입사일이 되면 입사 처리는 자동으로 진행됩니다.",
   "empFix.hire.afterContractEnd": "입사일은 계약 종료일보다 늦을 수 없습니다. 계약 종료일을 먼저 변경하십시오.",
   "empFix.catalog.unavailable": "선택한 목록 항목을 사용할 수 없어 저장하지 않았습니다. 현재 사용 중인 같은 종류의 항목을 다시 선택하십시오.",
 };

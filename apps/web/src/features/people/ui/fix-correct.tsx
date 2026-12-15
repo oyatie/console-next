@@ -9,7 +9,6 @@ import { ChipChoice } from "../../../ui/choice/chip-choice";
 import { Chip } from "../../../ui/chip";
 import { Composer } from "../../../ui/composer/composer";
 import { correctEmployee, isStale, type Correction, type CorrectionChanges } from "../api";
-import { errorCode } from "../api/record";
 import { SheetConflict } from "./sheet-conflict";
 import { serviceSpan } from "../domain/card";
 import { CATALOG_FIELD, FIELD_CLASS, FIX_REASONS, HIGH_RISK, dayDiff, normalizeDate, type FixField } from "../domain/fix";
@@ -29,10 +28,10 @@ const REGISTER_NO: Partial<Record<FixField, number>> = { name: 1, sex: 2, birth_
  * and the shift; why (no default); what follows from it; then who confirms. A high-risk field goes to a second person
  * when one holds the grant (the value stays until then); a sole holder applies it after a passkey with a review flag.
  */
-/** Refusals this sheet words itself; a pending hire's way forward is its own start. */
+/** Refusals this sheet words itself. */
 const HIRE_REFUSAL: Partial<Record<string, MessageId>> = { pre_hire_hire_date_needs_start: "empFix.hire.preHireStart", hire_date_after_contract_end: "empFix.hire.afterContractEnd", job_title_unknown: "empFix.catalog.unavailable" };
 
-export function FixCorrect({ c, field, onClose, onDone, lead, onStart }: { c: Card; field: FixField; onClose: () => void; onDone: (out: Correction) => void; lead?: ReactNode; onStart?: () => void }) {
+export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field: FixField; onClose: () => void; onDone: (out: Correction) => void; lead?: ReactNode }) {
   const [v, setV] = useState<Draft>(null);
   const [why, setWhy] = useState<string | null>(null);
   const now = currentOf(c, field);
@@ -50,7 +49,6 @@ export function FixCorrect({ c, field, onClose, onDone, lead, onStart }: { c: Ca
     onSuccess: onDone,
   });
   const stale = run.isError && isStale(run.error);
-  const needsStart = errorCode(run.error) === "pre_hire_hire_date_needs_start" && onStart;
   const missing = !change ? "value" : !why ? "why" : stale && keep === null ? "conflict" : null;
   const press = () => {
     if (missing) return void document.getElementById(`fix-${missing}`)?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
@@ -78,7 +76,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead, onStart }: { c: Ca
       }
       action={{ kind: "profile", mode: "correct", count: 1 }}
       incomplete={Boolean(missing)}
-      recovery={stale && keep === false ? <Button onClick={onClose}>{t("composer.dismiss")}</Button> : needsStart ? <Button onClick={onStart}>{t("empFix.hire.openStart")}</Button> : undefined}
+      recovery={stale && keep === false ? <Button onClick={onClose}>{t("composer.dismiss")}</Button> : undefined}
       onSubmit={press}
     >
       {lead}
