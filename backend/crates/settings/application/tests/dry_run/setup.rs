@@ -28,3 +28,19 @@ async fn in_setup_a_loosening_applies_at_once_with_no_step_up() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn in_setup_a_change_dated_later_takes_effect_now() {
+    let store = || Fake {
+        onboarding: true,
+        setup: true,
+        ..Fake::default()
+    };
+    let mut later = cmd(json!(40));
+    later.effective_from = Some(NOW + time::Duration::days(3));
+    let (plan, _) = plan_setting(&mut store(), |_| Ok(()), actor(), later, true)
+        .await
+        .unwrap();
+    // A date after go-live would land unseen with no step-up or wait: setup changes apply now.
+    assert_eq!(plan.effective_from, NOW);
+}
