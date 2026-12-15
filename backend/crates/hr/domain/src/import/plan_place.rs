@@ -84,15 +84,25 @@ fn namesakes(
     }
 }
 
-/// The workplaces of the row's legal entity once it is confirmed.
+/// The workplaces of the row's legal entity once it is confirmed; for a row naming no legal
+/// entity, of the one its workplace (answered, or the one of that name) belongs to.
 fn entity_places<'a>(
     row: &ImportRow,
     facts: &PlanFacts<'a>,
     decisions: &Decisions,
 ) -> Option<&'a Vec<Uuid>> {
-    let key = super::company_review::company_key(row);
-    decisions.company_map.get(&key).copied().flatten()?;
-    facts.company_workplaces.get(&key)
+    use super::company_review::{company_key, workplace_entity_key};
+    if !row.company.is_empty() || row.company_brn.is_some() {
+        let key = company_key(row);
+        decisions.company_map.get(&key).copied().flatten()?;
+        return facts.company_workplaces.get(&key);
+    }
+    let text = row.workplace.as_ref()?;
+    let at = match decisions.workplace_map.get(&answer_key(row, text, false)) {
+        Some(answer) => *answer,
+        None => super::names::bound_name(text, facts.workplaces),
+    }?;
+    facts.company_workplaces.get(&workplace_entity_key(at))
 }
 
 /// The workplace of a current person: the one the unit sits in, else the one

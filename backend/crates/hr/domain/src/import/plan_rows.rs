@@ -272,6 +272,7 @@ fn new_person(
         let at_exit = plan_place::workplace(row, unit, read, decisions)
             .ok()
             .and_then(|(workplace, _)| workplace)
+            .or_else(|| plan_place::named_workplace(row, facts, decisions))
             .filter(|w| {
                 row.company.is_empty() && row.company_brn.is_none()
                     || facts
