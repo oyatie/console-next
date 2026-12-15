@@ -52,6 +52,7 @@ impl World {
             former_load_open: self.former_load_open,
             numbering: &self.numbering,
             setup: self.setup,
+            planned_units: None,
         };
         plan_rows(rows, &facts, decisions)
     }

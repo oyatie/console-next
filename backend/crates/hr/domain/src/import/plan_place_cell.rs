@@ -22,8 +22,12 @@ pub(super) fn company_level(
     let ids = unit_ids(name, facts).map_or(&[][..], Vec::as_slice);
     let places = entity_places(row, facts, decisions);
     let sits = |id: &Uuid| facts.unit_workplaces.get(id);
-    if ids
-        .iter()
+    let on_file = |id: &&Uuid| {
+        !facts
+            .planned_units
+            .is_some_and(|planned| planned.contains(id))
+    };
+    if (ids.iter().filter(on_file))
         .any(|id| sits(id).is_some_and(|w| places.is_none_or(|own| own.contains(w))))
     {
         return Vec::new();

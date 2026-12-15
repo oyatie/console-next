@@ -71,6 +71,15 @@ impl Console {
         rows: &[ImportRow],
         run: Uuid,
     ) -> (Vec<PlannedRow>, SetupOrg, ReviewQueue) {
+        self.plan_answered(rows, run, &Decisions::default())
+    }
+
+    pub(super) fn plan_answered(
+        &self,
+        rows: &[ImportRow],
+        run: Uuid,
+        decisions: &Decisions,
+    ) -> (Vec<PlannedRow>, SetupOrg, ReviewQueue) {
         let unit_paths = BTreeMap::new();
         let numbering = Numbering::default();
         let facts = PlanFacts {
@@ -84,14 +93,10 @@ impl Console {
             former_load_open: true,
             numbering: &numbering,
             setup: !self.operating,
+            planned_units: None,
         };
-        let (plan, answers, setup) = setup_plan(
-            rows,
-            &facts,
-            &Decisions::default(),
-            (&self.entities, form_key),
-            run,
-        );
+        let (plan, answers, setup) =
+            setup_plan(rows, &facts, decisions, (&self.entities, form_key), run);
         let none = |_: &str, _: &str| None;
         let mut queue = review_queue(rows, &plan, &[], &none);
         append_company_review(&mut queue, rows, &plan, &answers, &none);

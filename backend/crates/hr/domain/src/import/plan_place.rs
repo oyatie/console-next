@@ -64,10 +64,15 @@ pub(super) fn unit_in_place(
     let read = unit(row, (at, strict), facts, decisions);
     if let (true, None, Some(name)) = (strict, read.0, row.org_unit.as_ref()) {
         let company = company_level(row, name, facts, decisions);
-        // An answer that does not apply here (another workplace's department) counts as none.
+        // An answer picking a company-level namesake is kept: it settles whose department it
+        // is. One that does not apply here (another workplace's department) counts as none.
+        let company_namesake = |id: &Uuid| {
+            !facts.unit_workplaces.contains_key(id)
+                && unit_ids(name, facts).is_some_and(|ids| ids.contains(id))
+        };
         let picked = match decisions.unit_map.get(&answer_key(row, name, true)) {
             Some(None) => None,
-            Some(Some(answer)) if company.contains(answer) => Some(*answer),
+            Some(Some(answer)) if company_namesake(answer) => Some(*answer),
             _ => match company[..] {
                 [only] => Some(only),
                 _ => None,

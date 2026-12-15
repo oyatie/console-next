@@ -74,6 +74,7 @@ pub async fn plan_run(
         former_load_open: former_load_open(tx, org_uuid).await?,
         numbering: &numbering,
         setup,
+        planned_units: None,
     };
     let (plan, answers, setup) = if facts.setup {
         super::setup_create::plan_setup(tx, &rows, &facts, decisions, run_id).await?

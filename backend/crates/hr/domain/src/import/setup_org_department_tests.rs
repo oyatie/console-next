@@ -231,6 +231,49 @@ fn after_go_live_a_cell_naming_its_workplace_beside_a_namesake_is_still_a_confli
     assert_eq!(plan[0].refusal_code, Some("workplace_conflict"));
 }
 
+/// A department this setup run plans under a workplace does not turn rows that joined a
+/// company-level namesake in the first pass away from it in the second.
+#[test]
+fn in_setup_a_department_planned_in_the_same_run_keeps_rows_on_the_company_level_one() {
+    let (console, north, _) = Console::default().with("Synthetic One Co.", "North office", "Sales");
+    let (console, south, _) = console.also("South plant", "Ops");
+    let (console, hr) = console.with_company_team("HR");
+    let rows = vec![
+        row(0, "Synthetic One Co.", Some("North office"), Some("HR")),
+        row(
+            1,
+            "Synthetic One Co.",
+            Some("South plant"),
+            Some("Ops > HR"),
+        ),
+    ];
+    let (plan, setup, queue) = console.plan(&rows, Uuid::new_v4());
+    let at = placed(&plan);
+    assert_eq!(at[0], (Some(north), Some(hr)));
+    let team = setup.departments.iter().find(|d| Some(d.id) == at[1].1);
+    assert_eq!(
+        team.map(|d| (d.workplace_id, d.name.as_str())),
+        Some((south, "HR"))
+    );
+    assert!(unit_reasons(&queue).is_empty(), "{:?}", queue.items);
+}
+
+/// An answer picking a company-level department is kept even where the row's legal entity has
+/// a namesake under another workplace: the answer settles whose department it is.
+#[test]
+fn in_setup_an_answer_naming_a_company_level_department_is_kept() {
+    let (console, _, _) = Console::default().with("Synthetic One Co.", "North office", "HR");
+    let (console, south, _) = console.also("South plant", "Ops");
+    let (console, hr) = console.with_company_team("HR");
+    let rows = vec![row(0, "Synthetic One Co.", Some("South plant"), Some("HR"))];
+    let mut answers = crate::import::plan::Decisions::default();
+    let key = crate::import::names::answer_key(&rows[0], "HR", true);
+    answers.unit_map.insert(key, Some(hr));
+    let (plan, setup, _) = console.plan_answered(&rows, Uuid::new_v4(), &answers);
+    assert_eq!(placed(&plan), [(Some(south), Some(hr))]);
+    assert!(setup.departments.is_empty(), "{setup:?}");
+}
+
 /// A new team path under a known workplace is created there only.
 #[test]
 fn a_new_team_under_a_known_workplace_is_created_there_only() {

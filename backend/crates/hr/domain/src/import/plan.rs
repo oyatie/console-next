@@ -5,7 +5,7 @@
 //! when it resembles people on file. Pure: the adapter loads the facts and
 //! stores the plan.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 #[path = "plan_input.rs"]
@@ -266,4 +266,7 @@ pub struct PlanFacts<'a> {
     /// The tenant has not gone live: a value the file leaves out or nobody mapped is flagged
     /// for backfill and the person comes in, where after go-live it is asked first.
     pub setup: bool,
+    /// The departments this setup run plans, not on file: a company-level department is
+    /// judged against what is on file only, so a row reads it the same in both passes.
+    pub planned_units: Option<&'a BTreeSet<Uuid>>,
 }
