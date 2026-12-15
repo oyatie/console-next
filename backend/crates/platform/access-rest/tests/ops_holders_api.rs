@@ -144,7 +144,7 @@ async fn ops_holders_enforce_two_holder_cap_zero_grants_and_self_only_release(po
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_designated_ops_holder_holds_the_founding_admin_role(pool: PgPool) {
-    let w = world(pool).await;
+    let mut w = world(pool).await;
     let step = w.ops_key.step_up(&w.owner).await;
     let (st, body) = w
         .call(
