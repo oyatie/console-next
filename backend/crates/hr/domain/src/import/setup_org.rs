@@ -2,8 +2,10 @@
 //! While a tenant sets up, a roster builds the organisation it names. A legal entity,
 //! workplace or department the file names and the console lacks is planned as a new record,
 //! and the rows are planned against the console as it will be, so nothing about them is
-//! asked. A name binds the one record it names silently, a draft or a legal entity without
-//! a certificate included; a name several records share is still asked about.
+//! asked. A legal entity is found by its business registration number when the row gives
+//! one, else by its name with the corporate form set aside ("(주)" and "주식회사"); the one
+//! record found binds silently, a draft or one without a certificate included. A name or a
+//! number several records share, or one a closed legal entity bears, is still asked about.
 //!
 //! A new record's id is derived from the run and its place, so the dry run and the apply
 //! plan the same ids. A department is new within its own workplace (and so its own legal
@@ -16,19 +18,25 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::cells::name_key;
-use super::company_review::{company_key, workplace_entity_key};
+use super::company_review::{SOLE_ENTITY_KEY, company_key, workplace_entity_key};
 use super::names::bound_name;
 use super::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use super::plan_rows::plan_rows;
 
-/// An open legal entity of the tenant, certified or not: its current name and its open
+/// A legal entity of the tenant, certified or not: its current name, the business
+/// registration numbers it holds (digits only), whether it is closed, and its open
 /// workplaces, the primary first.
 #[derive(Debug, Clone)]
 pub struct EntityOnFile {
     pub id: Uuid,
     pub name: String,
+    pub registration_numbers: Vec<String>,
+    pub closed: bool,
     pub workplaces: Vec<Uuid>,
 }
+
+/// A legal entity's name as registered names are compared: its corporate form set aside.
+pub type NameKey = fn(&str) -> String;
 
 /// A record the apply creates. `opened`: the earliest hire date of the people it takes,
 /// so nobody is placed before it exists; `None` when nobody it takes has one.
@@ -129,7 +137,7 @@ pub fn setup_plan(
     rows: &[ImportRow],
     live: &PlanFacts<'_>,
     decisions: &Decisions,
-    entities: &[EntityOnFile],
+    (entities, name_key_of): (&[EntityOnFile], NameKey),
     run: Uuid,
 ) -> (Vec<PlannedRow>, Decisions, SetupOrg) {
     let mut org = Org {
@@ -140,7 +148,7 @@ pub fn setup_plan(
         workplaces: live.workplaces.clone(),
     };
     // A row naming no legal entity is read within the one its workplace belongs to.
-    for entity in entities {
+    for entity in entities.iter().filter(|e| !e.closed) {
         for at in &entity.workplaces {
             (org.company_workplaces)
                 .entry(workplace_entity_key(*at))
@@ -149,7 +157,16 @@ pub fn setup_plan(
     }
     let mut answers = decisions.clone();
     let mut setup = SetupOrg::default();
-    bind_entities(rows, entities, run, &mut org, &mut answers, &mut setup);
+    let file = Entities {
+        on_file: entities,
+        key: name_key_of,
+        run,
+    };
+    bind_entities(rows, &file, &mut org, &mut answers, &mut setup);
+    // A row naming no legal entity is not put in the one on file while another is created.
+    if !setup.legal_entities.is_empty() {
+        org.company_workplaces.remove(SOLE_ENTITY_KEY);
+    }
     let first = plan_rows(rows, &org.facts(live), &answers);
     add_departments(&first, run, &mut org, &mut setup);
     let plan = plan_rows(rows, &org.facts(live), &answers);
@@ -157,74 +174,131 @@ pub fn setup_plan(
     (plan, answers, setup)
 }
 
-/// Each legal entity a row names, by its name: the one on file, else a new one; and the
-/// workplace each row names within it, else a new one there.
+/// The legal entities on file and how their names compare.
+struct Entities<'a> {
+    on_file: &'a [EntityOnFile],
+    key: NameKey,
+    run: Uuid,
+}
+
+/// How a row names its legal entity: by number when it gives one, else by name.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Named {
+    Number(String),
+    Name(String),
+}
+
+impl Entities<'_> {
+    fn named(&self, row: &ImportRow) -> Option<Named> {
+        let digits: String = (row.company_brn.as_deref().unwrap_or_default().chars())
+            .filter(char::is_ascii_digit)
+            .collect();
+        let name = row.company.trim();
+        if !digits.is_empty() {
+            Some(Named::Number(digits))
+        } else if name.is_empty() {
+            None
+        } else {
+            Some(Named::Name((self.key)(name)))
+        }
+    }
+
+    /// The legal entity `named` binds: the one on file, else a new one when nothing on file
+    /// could be it; `None` when the operator is asked.
+    fn bind(&self, named: &Named, name: &str, setup: &mut SetupOrg) -> Option<Uuid> {
+        let same_name = |e: &&EntityOnFile| (self.key)(&e.name) == (self.key)(name);
+        let found: Vec<&EntityOnFile> = match named {
+            Named::Number(digits) => (self.on_file.iter())
+                .filter(|e| e.registration_numbers.contains(digits))
+                .collect(),
+            Named::Name(_) => self.on_file.iter().filter(same_name).collect(),
+        };
+        match found[..] {
+            [one] if !one.closed => return Some(one.id),
+            [] => {}
+            // Closed, or several share it: the operator says which.
+            _ => return None,
+        }
+        // A number on file under no legal entity is a new one, unless one of the row's name is
+        // on file: that one may be it, before its certificate, so it is asked about.
+        if name.is_empty() || self.on_file.iter().any(|e| same_name(&e)) {
+            return None;
+        }
+        let identity = match named {
+            Named::Number(digits) => format!("number:{digits}"),
+            Named::Name(key) => format!("name:{key}"),
+        };
+        let id = stable_id(self.run, "entity", &identity);
+        if !setup.legal_entities.iter().any(|e| e.id == id) {
+            (setup.legal_entities).push(NewEntity {
+                id,
+                name: name.to_owned(),
+                opened: None,
+            });
+        }
+        Some(id)
+    }
+}
+
+/// Each legal entity a row names: the one on file, else a new one; and the workplace each
+/// row names within it, else a new one there.
 fn bind_entities(
     rows: &[ImportRow],
-    entities: &[EntityOnFile],
-    run: Uuid,
+    file: &Entities<'_>,
     org: &mut Org,
     answers: &mut Decisions,
     setup: &mut SetupOrg,
 ) {
-    // Company key → (legal entity, its workplaces, primary first).
-    let mut bound = BTreeMap::<String, (Uuid, Vec<Uuid>)>::new();
-    for row in rows.iter().filter(|row| !row.company.trim().is_empty()) {
+    // How the legal entity is named → (legal entity, its workplaces, primary first).
+    let mut bound = BTreeMap::<Named, (Uuid, Vec<Uuid>)>::new();
+    let mut keys = BTreeMap::<String, Named>::new();
+    for row in rows {
         let key = company_key(row);
+        let Some(naming) = file.named(row) else {
+            continue;
+        };
         if answers.company_map.contains_key(&key) {
             continue;
         }
-        if !bound.contains_key(&key) {
-            let text = row.company.trim();
-            let same: Vec<&EntityOnFile> = (entities.iter())
-                .filter(|e| name_key(&e.name) == name_key(text))
-                .collect();
-            let entity = match same[..] {
-                [one] => (one.id, one.workplaces.clone()),
-                [] => {
-                    let id = stable_id(run, "entity", &name_key(text));
-                    if !setup.legal_entities.iter().any(|e| e.id == id) {
-                        (setup.legal_entities).push(NewEntity {
-                            id,
-                            name: text.to_owned(),
-                            opened: None,
-                        });
-                    }
-                    let places = (bound.values())
-                        .find(|(e, _)| *e == id)
-                        .map(|(_, places)| places.clone())
-                        .unwrap_or_default();
-                    (id, places)
-                }
-                // Several legal entities bear the name: the operator says which.
-                _ => continue,
+        if !bound.contains_key(&naming) {
+            let Some(id) = file.bind(&naming, row.company.trim(), setup) else {
+                continue;
             };
-            bound.insert(key.clone(), entity);
+            let places = (file.on_file.iter().find(|e| e.id == id))
+                .map(|e| e.workplaces.clone())
+                .or_else(|| (bound.values().find(|(e, _)| *e == id)).map(|(_, p)| p.clone()))
+                .unwrap_or_default();
+            bound.insert(naming.clone(), (id, places));
         }
+        keys.insert(key.clone(), naming.clone());
         let Some(text) = row.workplace.as_deref().map(str::trim) else {
             continue;
         };
-        let (entity, places) = bound.get(&key).cloned().unwrap_or_default();
+        let (entity, places) = bound.get(&naming).cloned().unwrap_or_default();
         if bound_name(text, &scoped(&org.workplaces, &places)).is_some()
             || named(text, &org.workplaces, &places) > 0
         {
             continue;
         }
-        let id = stable_id(run, "workplace", &format!("{entity}\0{}", name_key(text)));
+        let id = stable_id(
+            file.run,
+            "workplace",
+            &format!("{entity}\0{}", name_key(text)),
+        );
         new_workplace(setup, org, (id, entity, text));
         // Every company key naming this legal entity sees the new workplace.
         for (_, places) in bound.values_mut().filter(|(e, _)| *e == entity) {
             places.push(id);
         }
     }
-    for row in rows.iter().filter(|row| !row.company.trim().is_empty()) {
+    for row in rows {
         let key = company_key(row);
-        let Some((entity, places)) = bound.get_mut(&key) else {
+        let Some((entity, places)) = keys.get(&key).and_then(|naming| bound.get_mut(naming)) else {
             continue;
         };
         // A legal entity nobody names a workplace of gets one, under its own name.
         if places.is_empty() {
-            let id = stable_id(run, "workplace", &format!("{entity}\0"));
+            let id = stable_id(file.run, "workplace", &format!("{entity}\0"));
             new_workplace(setup, org, (id, *entity, row.company.trim()));
             places.push(id);
         }
