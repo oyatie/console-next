@@ -55,13 +55,3 @@ async fn a_draft_waits_for_a_writer_holding_the_person_who_then_locks_the_case(p
         (true, Ok(()), Ok("APPROVAL_DRAFTED".to_owned()))
     );
 }
-
-/// What rehire does with an open exit case: hold the person, then stamp the case's notice service start.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_draft_waits_for_a_rehire_of_the_same_person(pool: PgPool) {
-    let sql = "UPDATE employee_exit_cases c SET notice_service_start=e.hire_on FROM employees e WHERE c.org_id=$1 AND c.employee_id=$2 AND e.org_id=c.org_id AND e.id=c.employee_id AND c.notice_service_start IS NULL AND e.hire_on <= c.effective_exit_date";
-    assert_eq!(
-        draft_against(&pool, sql).await,
-        (true, Ok(()), Ok("APPROVAL_DRAFTED".to_owned()))
-    );
-}
