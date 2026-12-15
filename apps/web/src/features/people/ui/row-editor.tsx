@@ -21,10 +21,11 @@ type SectionRead = "/api/v1/employees/{id}/register-facts" | "/api/v1/employees/
  * closes (a typed row is kept until saved or cleared). A required column left empty is focused and said, never red
  * before the first try. With `initial` it edits one existing row (edit): it opens on that row's values, asks why (the
  * correction keeps the earlier version in the row's history), says the path, and closes once saved. `why` reaches `onSave`
- * as its code (domain/fix FIX_REASONS).
+ * as its code (domain/fix FIX_REASONS). In setup (`setup`) an edit asks no why (owner).
  */
-export function RowEditor({ section, spec, reads, onSave, onClose, initial, path }: { section: string; spec: readonly RowField[]; reads: SectionRead; onSave: (d: RowDraft, key: string, why?: string) => Promise<unknown>; onClose: () => void; initial?: RowDraft; path?: ChangePath }) {
+export function RowEditor({ section, spec, reads, onSave, onClose, initial, path, setup = false }: { section: string; spec: readonly RowField[]; reads: SectionRead; onSave: (d: RowDraft, key: string, why?: string) => Promise<unknown>; onClose: () => void; initial?: RowDraft; path?: ChangePath; setup?: boolean }) {
   const editing = initial !== undefined;
+  const askWhy = editing && !setup;
   const [d, setD] = useState<RowDraft>(initial ?? {});
   const [why, setWhy] = useState("");
   const [tried, setTried] = useState(false);
@@ -44,7 +45,7 @@ export function RowEditor({ section, spec, reads, onSave, onClose, initial, path
       requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("input, select")?.focus());
     },
   });
-  const lacks = [...missing(spec, d), ...(editing && !why ? ["why"] : [])];
+  const lacks = [...missing(spec, d), ...(askWhy && !why ? ["why"] : [])];
   const save = () => {
     setTried(true);
     if (lacks.length) return void box.current?.querySelector<HTMLElement>(`[data-k="${lacks[0]}"]`)?.focus();
@@ -88,7 +89,7 @@ export function RowEditor({ section, spec, reads, onSave, onClose, initial, path
             />
           ),
         )}
-        {editing && (
+        {askWhy && (
           <SelectInput data-k="why" onKeyDown={keys} aria-label={t("empFix.why")} aria-invalid={tried && !why ? true : undefined} value={why} onChange={(e) => setWhy(e.target.value)}>
             <option value="" disabled>{t("empFix.why")}</option>
             {FIX_REASONS.map((r) => <option key={r} value={r}>{t(`empFix.reason.${r}`)}</option>)}

@@ -27,7 +27,7 @@ const DASH = "—";
  * second person, refused) and by row (before → after, how each is recorded) — and the reason and memo every record
  * keeps. Nothing is written until the commit.
  */
-export function GridPreview({ preview, columns, label, show, who, reason, onReason, memo, onMemo, tried }: {
+export function GridPreview({ preview, columns, label, show, who, reason, onReason, memo, onMemo, tried, setup = false }: {
   preview: Preview;
   columns: readonly GridField[];
   label: (key: string) => string;
@@ -40,6 +40,8 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
   memo: string;
   onMemo: (m: string) => void;
   tried: boolean;
+  /** In setup no reason is asked (owner): the server records its own. */
+  setup?: boolean;
 }) {
   const c = previewCounts(preview);
   const shared = preview.shared_fields;
@@ -90,7 +92,7 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
         </dl>
         <p className={s.note}>{t("bulkGrid.side.atomic")}</p>
         {preview.step_up_required && <p className={s.note}>{t("bulkGrid.stepUp")}</p>}
-        <ChoiceField label={t("bulkGrid.side.reason")} required look="chips" options={REASONS.map((r) => ({ value: r, label: t(`bulkGrid.reason.${r}`) }))} value={reason} onChange={onReason} error={tried && !reason ? t("reason.field.missing") : undefined} />
+        {!setup && <ChoiceField label={t("bulkGrid.side.reason")} required look="chips" options={REASONS.map((r) => ({ value: r, label: t(`bulkGrid.reason.${r}`) }))} value={reason} onChange={onReason} error={tried && !reason ? t("reason.field.missing") : undefined} />}
         <Field label={t("bulkGrid.side.memo")} required={false}>{(p) => <TextInput {...p} value={memo} maxLength={1000} onChange={(e) => onMemo(e.target.value)} />}</Field>
       </Card>
     </div>

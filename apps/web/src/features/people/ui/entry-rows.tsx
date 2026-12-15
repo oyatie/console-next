@@ -53,6 +53,7 @@ export function useEntryRows(c: Card) {
           reads="/api/v1/employees/{id}/records"
           path={path}
           initial={fromFields(spec, editing.fields)}
+          setup={c.setup}
           onClose={() => setEditing(null)}
           onSave={(row, key, why) => correctRecord(c.e.id, sec, editing, toFields(spec, row), why ? tx(`empFix.reason.${why}`) : "", key)}
         />

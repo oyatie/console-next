@@ -117,7 +117,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
         {!unserved(save.error) && <EntityError error={save.error} />}
         <div className="form__actions">
           <Button onClick={onClose}>{t("common.back")}</Button>
-          {ready ? <Button type="submit" variant="primary" disabled={save.isPending}>{saveLabel}</Button> : <DisabledReason layout="inline" reason={t("entity.edit.notReady")} control={(p) => <Button variant="primary" {...p}>{saveLabel}</Button>} />}
+          {ready ? <Button type="submit" variant="primary" disabled={save.isPending}>{saveLabel}</Button> : <DisabledReason layout="inline" reason={t(asEntered ? "entity.edit.notReady.asEntered" : "entity.edit.notReady")} control={(p) => <Button variant="primary" {...p}>{saveLabel}</Button>} />}
         </div>
       </Form>
     </Dialog>
