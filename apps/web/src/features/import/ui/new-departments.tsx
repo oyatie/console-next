@@ -26,10 +26,12 @@ import { withValue, type Picks } from "../domain/steps";
  */
 export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDryRun; picks: Picks; busy: boolean; onResolve: (c: Picks) => void }) {
   const items = dry.review.items.filter((i) => i.reason === "unit_to_create" && i.workplace_id && i.value);
+  // Two answer keys (two spellings of one entity or workplace) can name one new department at one workplace: create it once.
+  const ops = [...new Map(items.map((i) => [`${i.workplace_id}/${i.value}`, { op: "CREATE" as const, name: i.value!, workplace_id: i.workplace_id! }])).values()];
   const create = useCommand({
-    run: (_: undefined, key: string) => applySetup(key, items.map((i) => ({ op: "CREATE" as const, name: i.value!, workplace_id: i.workplace_id! }))),
+    run: (_: undefined, key: string) => applySetup(key, ops),
     invalidates: STRUCTURE_READS,
-    announce: () => t("importReview.newUnits.created", { count: items.length }),
+    announce: () => t("importReview.newUnits.created", { count: ops.length }),
     // The card leaves once the check places its people: focus moves to the check's heading first.
     onSuccess: () => { document.getElementById("import-dry")?.focus(); onResolve(picks); },
   });
@@ -60,7 +62,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
       <Toolbar>
         {!afterGoLive && (
           <Button variant="primary" disabled={busy || create.isPending} onClick={() => create.mutate(undefined)}>
-            {t("importReview.newUnits.create", { count: items.length })}
+            {t("importReview.newUnits.create", { count: ops.length })}
           </Button>
         )}
         {afterGoLive && <Link ref={org} to="/org" target="_blank" rel="noopener noreferrer" className={buttonClass("primary")}>{t("importReview.newUnits.openOrg")}</Link>}

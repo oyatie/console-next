@@ -75,3 +75,11 @@ test("nothing shows when the file names no department to create", () => {
   const none = { review: { count: 0, blocking: 0, items: [] } } as unknown as ImportDryRun;
   expect(render(<NewDepartments dry={none} picks={initialPicks()} busy={false} onResolve={() => undefined} />)).toBe("");
 });
+
+test("one name at one workplace is created once, however many questions led to it", () => {
+  const twice = { ...item("Synthetic Team", 1), id: "unit_map#other", resolution: { decision: "unit_map", key: `other/${SITE}/Synthetic Team`, choices: [] } } as ReviewItem;
+  const both = { review: { count: 4, blocking: 0, items: [...dry.review.items, twice] } } as unknown as ImportDryRun;
+  render(<NewDepartments dry={both} picks={initialPicks()} busy={false} onResolve={() => undefined} />);
+  command.options.run!(undefined, "key-2");
+  expect(batches.calls[0]![1]).toHaveLength(3);
+});
