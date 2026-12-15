@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import type { ChangeRequest, LifecycleEvent } from "./api";
-import { employeeWarningText, describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, placeText, reasonText, subjectText, valueText, workingDayText } from "./present";
+import { employeeWarningText, describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, placeText, reasonText, receiptKey, subjectText, valueText, workingDayText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -139,4 +139,20 @@ test("a contract row says its working day, or that it records none and the daily
   expect(workingDayText({ ...week, daily_minutes: null, scheduled_days_per_week: null, weekly_paid_minutes: null })).toBe(t("facts.contracts.dayNotRecorded"));
   // A contract with no working week (a service contract, a mandate) has no working day to state.
   expect(workingDayText({ weekly_minutes: null, daily_minutes: null, scheduled_days_per_week: null, weekly_paid_minutes: null })).toBeNull();
+});
+
+// A transfer that moves the person to another workplace (to_workplace_id) is a relocation: done, waiting or applied.
+test.each([{}, { state: "SCHEDULED" }, { applied_at: "2026-10-15T00:00:05Z" }] as const)("a workplace move reads as a relocation, never a unit transfer (%o)", (x) => {
+  const relocation = describeEvent(event({ ...x, to_workplace_id: "wp-2" }), "Synthetic employee").title;
+  const transfer = describeEvent(event(x), "Synthetic employee").title;
+  expect(relocation).toContain(t("lifecycle.menu.relocate"));
+  expect(transfer).not.toContain(t("lifecycle.menu.relocate"));
+  expect(relocation).not.toBe(transfer);
+});
+
+test("the receipt of a workplace move names a relocation", () => {
+  expect(receiptKey("TRANSFER", { event_type: "TRANSFER", to_workplace_id: "wp-2" })).toBe("lifecycle.receipt.RELOCATE");
+  expect(receiptKey("TRANSFER", { event_type: "TRANSFER" })).toBe("lifecycle.receipt.TRANSFER");
+  expect(receiptKey("PROMOTE", { event_type: "PROMOTE" })).toBe("lifecycle.receipt.PROMOTE");
+  expect(t("lifecycle.receipt.RELOCATE", { name: "A", unit: "B" })).toContain(t("lifecycle.menu.relocate"));
 });

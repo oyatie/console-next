@@ -12,7 +12,7 @@ import { LifecycleMenu } from "./lifecycle-menu";
 import { reasonCodesQuery } from "../../../lib/reason-codes";
 import { employeeQuery, fixedTermQuery, jobTitlesQuery } from "../api";
 import { personalFactsQuery } from "../api/record";
-import { fmtDay, whyText } from "../present";
+import { fmtDay, receiptKey, whyText } from "../present";
 import type { LifecycleEvent } from "../api";
 import { CancelSheet } from "./lifecycle-cancel";
 import { CancelHost } from "./cancel-sheet";
@@ -224,7 +224,7 @@ export function ActHost({ d, act, back, events, onClose, onOpen, onRecorded }: {
       key={snap.act}
       {...sheet}
       offer={{ ...r.offer, event_type: kind }}
-      onRecorded={(out) => receipt(out, t(`lifecycle.receipt.${kind}`, { name: e.name, unit: out.to_org_unit ?? "—", position: out.to_position ?? "—", endDate: out.contract_end_date ? fmtDay(out.contract_end_date) : "—" }))}
+      onRecorded={(out) => receipt(out, t(receiptKey(kind, out), { name: e.name, unit: out.to_org_unit ?? "—", position: out.to_position ?? "—", endDate: out.contract_end_date ? fmtDay(out.contract_end_date) : "—" }))}
     />
   );
 }

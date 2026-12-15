@@ -35,6 +35,11 @@ const coded = (x: LifecycleEvent, comment: string) => {
   return x.reason_code ? `${reasonLabel(domain, x.reason_code)} · ${comment}` : comment;
 };
 
+/** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
+const relocates = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => x.event_type === "TRANSFER" && Boolean(x.to_workplace_id);
+/** The receipt line a recorded lifecycle action reads with. */
+export const receiptKey = <K extends string>(kind: K, out: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => relocates(out) ? "lifecycle.receipt.RELOCATE" as const : `lifecycle.receipt.${kind}` as const;
+
 /**
  * How the history tells one event: who did what (scheduled or done), when it applies, and its outcome. `byId` finds
  * the record a correction or rescission names (BW-11), and the record that voided this one.
@@ -61,6 +66,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   // Applied events read as done; the rest were scheduled (and are pending, withdrawn or failed).
   const scheduledKinds = ["TRANSFER", "GROUP_TRANSFER", "PROMOTE", "LEAVE_OF_ABSENCE", "RETURN_FROM_LEAVE", "CONTRACT_RENEWAL", "TERMINATE"] as const;
   const kind = scheduledKinds.find((k) => k === x.event_type);
+  const verb = relocates(x) ? "RELOCATE" : kind;
   if (x.state !== "APPLIED" && kind) {
     const detail =
       x.state === "SCHEDULED" ? t("people.event.detail.scheduled", { date, comment })
@@ -69,12 +75,12 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
           ? t("people.event.detail.superseded", { date, comment })
           : t("people.event.detail.cancelled", { date, actor: actor(x.cancelled_by_name), at: fmtDateTime(x.cancelled_at), reason: x.cancel_reason ?? "—" })
       : t("people.event.detail.failed", { date, reason: failureReason(x) });
-    return { title: t(`people.event.scheduled.${kind}`, v), detail: x.leave_type && labeled(LEAVE_TYPE, x.leave_type).code ? `${detail} · ${label(LEAVE_TYPE, x.leave_type)}` : detail, state: labeled(LIFECYCLE_STATE, x.state) };
+    return { title: t(`people.event.scheduled.${verb ?? kind}`, v), detail: x.leave_type && labeled(LEAVE_TYPE, x.leave_type).code ? `${detail} · ${label(LEAVE_TYPE, x.leave_type)}` : detail, state: labeled(LIFECYCLE_STATE, x.state) };
   }
   // A scheduled action that took effect did so on its date, by the scheduler: the recorder only scheduled it.
   const title =
-    kind && x.applied_at ? t(`people.event.applied.${kind}`, { ...v, date })
-    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : `people.event.${x.event_type}`, v);
+    verb && x.applied_at ? t(`people.event.applied.${verb}`, { ...v, date })
+    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : relocates(x) ? "people.event.RELOCATE" : `people.event.${x.event_type}`, v);
   const group = x.group_transfer;
   const base = x.leave_type
     ? t("people.event.detail.leave", { date, type: label(LEAVE_TYPE, x.leave_type), comment })
