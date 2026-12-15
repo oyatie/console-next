@@ -127,6 +127,24 @@ mod tests {
     }
 
     #[test]
+    fn in_setup_a_loosening_needs_no_step_up_and_after_go_live_it_does() {
+        let org = OrgId::new();
+        for (setup, allowed) in [(true, true), (false, false)] {
+            let facts = crate::cedar_pbac::facts::scope::scope_facts(Facts::new(), None, &[])
+                .bool("actor_holds_permission", true)
+                .string("direction", "loosen")
+                .bool("step_up", false)
+                .bool("setup", setup);
+            let res = decide(org, org, &facts);
+            assert_eq!(
+                matches!(res, CedarEvaluation::Allow { .. }),
+                allowed,
+                "{res:?}"
+            );
+        }
+    }
+
+    #[test]
     fn missing_permission_or_other_tenant_denies() {
         let org = OrgId::new();
         let other = OrgId::new();
