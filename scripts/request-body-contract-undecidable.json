@@ -618,7 +618,7 @@
       "body_type": "CreateEmployeeLifecycleEventRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/lifecycle/requests.rs",
       "body_struct": "CreateEmployeeLifecycleEventRequest",
-      "schema_sha256": "bb4a0012e02cef917fbc3d844176458f3d1344bdc93eb29dd5e670fe43084f8c",
+      "schema_sha256": "1de9792fb96260c6e5e1d5162cef4523fccf3388dbfa1d0122f63419ea1c82d1",
       "status": "resolved"
     },
     {

@@ -97,3 +97,46 @@ async fn after_go_live_a_correction_without_a_reason_is_refused(pool: PgPool) {
             .unwrap_err();
     assert_eq!(refused.status, http::StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+/// An appointment with no comment, as the record's job-title change sends it.
+async fn appoint_unexplained(
+    f: &fixture::Fixture,
+    employee: Uuid,
+) -> Result<serde_json::Value, console_hr_adapter_postgres::HrError> {
+    let event = serde_json::from_value(json!({
+        "event_type": "APPOINT", "effective_date": today_kst().to_string(),
+        "comment": "", "to_job": "Synthetic other duties"
+    }))
+    .unwrap();
+    f.hr.record_lifecycle_event(
+        f.principal.clone(),
+        employee,
+        Uuid::new_v4().to_string(),
+        event,
+    )
+    .await
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_setup_event_without_a_comment_records_the_setup_reason(pool: PgPool) {
+    let (f, employee, _) = appointed(&pool).await;
+    let recorded = appoint_unexplained(&f, employee).await.unwrap();
+    let id = Uuid::parse_str(recorded["id"].as_str().unwrap()).unwrap();
+    let (reason, comment): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT reason_code, comment FROM employee_lifecycle_events WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(reason.as_deref(), Some("SETUP_ENTRY"));
+    assert_eq!(comment, None);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn after_go_live_an_event_without_a_comment_is_refused(pool: PgPool) {
+    let (f, employee, _) = appointed(&pool).await;
+    go_live::go_live(&pool, *f.principal.org_id.as_uuid()).await;
+    let refused = appoint_unexplained(&f, employee).await.unwrap_err();
+    assert_eq!(refused.status, http::StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused.message, "comment is required");
+}
