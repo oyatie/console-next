@@ -4,6 +4,7 @@
 
 mod board;
 mod board_issues;
+mod board_ledger;
 mod board_page;
 mod break_prefill;
 mod cells;
