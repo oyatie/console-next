@@ -106,18 +106,18 @@ impl HrService {
                 "merging identities needs a passkey step-up",
             )
         })?;
-        let path = holders.path()
-            .ok_or_else(|| {
-                refusal(
-                    StatusCode::FORBIDDEN,
-                    "identity_merge_sole_holder_refused",
-                    "no second person can approve this merge and the organization refuses sole-holder merges",
-                )
-            })?;
         let passkeys = passkeys.clone();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 lock_pair(tx, org_uuid, employee_id, keep).await?;
+                let holders = holders.as_of_write(tx, org_uuid).await?;
+                let path = holders.path().ok_or_else(|| {
+                    refusal(
+                        StatusCode::FORBIDDEN,
+                        "identity_merge_sole_holder_refused",
+                        "no second person can approve this merge and the organization refuses sole-holder merges",
+                    )
+                })?;
                 let assertion = passkeys
                     .verify_and_record_step_up_in_tx(
                         tx,

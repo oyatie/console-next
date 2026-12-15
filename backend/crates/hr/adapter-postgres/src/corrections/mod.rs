@@ -69,7 +69,8 @@ pub struct SecondPersonContext {
     pub other_eligible_holders: u64,
     /// `authz.sole_holder.mode = refuse`.
     pub sole_holder_refuse: bool,
-    /// `approval.policy.<class> = route` for this act (decisions #26).
+    /// `approval.policy.<class> = route` for this act, as configured: the write
+    /// reads the setup phase itself ([`Self::as_of_write`] or `in_setup`).
     /// `false` (`none`): no second person; the actor applies it after the
     /// sole holder's step-up, flagged for review.
     pub routed: bool,
@@ -84,6 +85,23 @@ impl SecondPersonContext {
             self.sole_holder_refuse,
             self.routed,
         )
+    }
+    /// These facts as of the write's own transaction. Setup has no approvals, so nothing routes:
+    /// the act applies after its step-up, flagged for review. The phase is read under a share
+    /// lock, so a go-live racing the write waits for it.
+    pub(crate) async fn as_of_write(
+        self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        org: Uuid,
+    ) -> Result<Self, HrError> {
+        Ok(if in_setup(tx, org).await? {
+            Self {
+                routed: false,
+                ..self
+            }
+        } else {
+            self
+        })
     }
 }
 
