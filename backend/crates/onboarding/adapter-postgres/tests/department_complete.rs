@@ -5,13 +5,16 @@ mod common;
 use common::*;
 use console_hr_adapter_postgres::HrService;
 use console_kernel_core::BranchScope;
+use console_onboarding_adapter_postgres::{OnboardingActor, PgOnboardingStore};
 use console_platform_authz::{Principal, Role};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn department_complete(owner: PgPool) {
+/// A terms-accepted tenant with one legal entity, one workplace and a department: of six people, A sits in the
+/// department, B at a site, C without a unit, D starts later, E in a dissolved department and F is merged.
+async fn staffed(owner: &PgPool) -> (PgOnboardingStore, OnboardingActor, Uuid, Vec<Uuid>) {
+    let owner = owner.clone();
     let (store, a) = tenant(&owner).await;
     let org = *a.org.as_uuid();
     let (entity, workplace, dept, site, dissolved) = (
@@ -81,6 +84,29 @@ async fn department_complete(owner: PgPool) {
         .accept_terms(&a, "dept-test".into(), hash)
         .await
         .unwrap();
+    (store, a, dept, ids)
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn go_live_proceeds_with_people_still_without_a_department(owner: PgPool) {
+    let (store, a, _, _) = staffed(&owner).await;
+    let p = store.preview(&a).await.unwrap();
+    assert!(p.blockers.is_empty(), "{:?}", p.blockers);
+    store.go_live(&a, p.digest, false, true).await.unwrap();
+    let stored: (String, serde_json::Value) =
+        sqlx::query_as("SELECT phase, go_live_facts_snapshot FROM tenant_phase WHERE org_id=$1")
+            .bind(a.org.as_uuid())
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    assert_eq!(stored.0, "OPERATING");
+    assert_eq!(stored.1["people_without_department"], 3);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn department_complete(owner: PgPool) {
+    let (store, a, dept, ids) = staffed(&owner).await;
+    let org = *a.org.as_uuid();
     let p = store.preview(&a).await.unwrap();
     assert!(p.blockers.is_empty(), "{:?}", p.blockers);
     let line = p
