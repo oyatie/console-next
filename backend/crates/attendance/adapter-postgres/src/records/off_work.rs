@@ -18,11 +18,12 @@ use crate::schedule::ScheduleStoreError;
 const LEAVE_SQL: &str = "SELECT subject_employee_id, start_date, end_date FROM leave_requests \
      WHERE org_id = $1 AND subject_employee_id = ANY($2) AND status IN ('approved','APPROVED') \
        AND leave_type = 'annual' AND start_date <= $4 AND end_date >= $3";
-// Applied leaves of absence and returns; a void that stands takes its event back. An exit needs no event here: the
-// roster stops placing the person after the exit date.
+// Leaves of absence and returns, applied or still ahead (a SCHEDULED event is always dated after today), so a planned
+// start or return already decides its days; a cancelled or failed one never does, and a void that stands takes its
+// event back. An exit needs no event here: the roster stops placing the person after the exit date.
 const ABSENCE_SQL: &str = "SELECT l.employee_id, l.event_type, entity_try_iso_date(l.effective_date) AS on_date \
      FROM employee_lifecycle_events l \
-     WHERE l.org_id = $1 AND l.employee_id = ANY($2) AND l.state = 'APPLIED' \
+     WHERE l.org_id = $1 AND l.employee_id = ANY($2) AND l.state IN ('APPLIED', 'SCHEDULED') \
        AND l.event_type IN ('LEAVE_OF_ABSENCE', 'RETURN_FROM_LEAVE') \
        AND entity_try_iso_date(l.effective_date) IS NOT NULL \
        AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id = l.org_id \

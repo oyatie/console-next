@@ -8,7 +8,7 @@ use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
     BoardGroup, BoardRow, DayBoard, DayRead, IssueGroup, Ledger, MarkCounts,
 };
-use console_attendance_domain::records::{EntryKind, Mark, OffWork};
+use console_attendance_domain::records::{EntryKind, Mark};
 use console_attendance_domain::schedule::{DayKind, Level};
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
@@ -16,7 +16,7 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::day::{count, day_read, evaluate_day};
+use super::day::{count, day_read, evaluate_day, owes_schedule};
 use super::decisions::DayRecords;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
@@ -90,8 +90,9 @@ fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
         .map(|e| e.kind)
         .filter(|k| *k != EntryKind::Void);
     let slot = match (d.plan.kind, kind) {
-        // A person on a leave of absence owes neither a record nor a schedule.
-        (_, None) if d.off_work == Some(OffWork::LeaveOfAbsence) => {
+        // A person on a leave of absence with nothing recorded owes neither a record nor a schedule, by the same rule
+        // the marks, the close and the schedule tree follow.
+        _ if !owes_schedule(d.off_work, d.entry.as_ref()) => {
             l.on_leave += 1;
             return Counted::OnLeave;
         }
@@ -319,6 +320,7 @@ impl PgAttendanceStore {
 #[cfg(test)]
 mod tests {
     use console_attendance_application::records_read::{EntryRead, PlanRead, RecognitionRead};
+    use console_attendance_domain::records::OffWork;
     use time::OffsetDateTime;
     use time::macros::date;
 
@@ -418,5 +420,28 @@ mod tests {
             (l.normal, l.no_schedule, l.people, counted),
             (0, 1, 1, Counted::Subject)
         );
+    }
+
+    #[test]
+    fn only_a_leave_of_absence_with_nothing_but_a_void_recorded_owes_no_schedule() {
+        let away = Some(OffWork::LeaveOfAbsence);
+        for entry in [None, Some(EntryKind::Void)] {
+            let d = day(entry, away);
+            assert!(!owes_schedule(d.off_work, d.entry.as_ref()), "{entry:?}");
+        }
+        // Anything else recorded then needs a schedule to judge it.
+        for kind in [
+            EntryKind::Times,
+            EntryKind::Absent,
+            EntryKind::ClockInOnly,
+            EntryKind::OutsideWork,
+            EntryKind::BusinessTrip,
+        ] {
+            let d = day(Some(kind), away);
+            assert!(owes_schedule(d.off_work, d.entry.as_ref()), "{kind:?}");
+        }
+        for off_work in [None, Some(OffWork::AnnualLeave)] {
+            assert!(owes_schedule(off_work, None), "{off_work:?}");
+        }
     }
 }

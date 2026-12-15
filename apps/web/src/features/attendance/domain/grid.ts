@@ -31,6 +31,12 @@ export type CellFacts = { key: string; planKind: string | undefined; entryId: st
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
 export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
 
+/** Column `c` of a month-grid row as the selection's actions read it: short of a schedule by its mark, never its plan. */
+export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], c: number, closed: boolean): CellFacts {
+  const cell = row.cells[c];
+  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed, offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks) };
+}
+
 /** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted. */
 export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts) {
   const next: Record<string, Draft> = { ...drafts };

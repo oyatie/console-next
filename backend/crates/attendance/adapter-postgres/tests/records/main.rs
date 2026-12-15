@@ -14,12 +14,14 @@ mod grammar;
 mod issues;
 mod long_spans;
 mod month_grid_summary;
+mod off_work_days;
 mod overtime;
 mod overtime_holds;
 mod overtime_source;
 mod punch_import;
 mod recognition_reads;
 mod save;
+mod scheduled_leave;
 mod security;
 mod security_support;
 #[path = "../schedule/support.rs"]

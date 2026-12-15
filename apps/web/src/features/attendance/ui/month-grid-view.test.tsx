@@ -36,7 +36,10 @@ test("the schedule column offers assignment only for days the marks say are shor
   const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
   const view = (rows: GridRow[]) => renderToStaticMarkup(<MonthGridView rows={rows} total={rows.length} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
   expect(view([away])).not.toContain(t("attendanceRecords.unscheduled.assign"));
+  // Nor does the sheet draw the schedule column at all when no day is short of one.
+  expect(view([away])).not.toContain(`>${t("attendanceRecords.day.plan")}<`);
   const short = row("00000000-0000-0000-0000-000000000002", [{ ...day, marks: ["NO_SCHEDULE"] }]);
+  expect(view([away, short])).toContain(`>${t("attendanceRecords.day.plan")}<`);
   expect(view([away, short]).split(t("attendanceRecords.unscheduled.assign"))).toHaveLength(2);
 });
 

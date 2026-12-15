@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { baseOf, draftState, fill, fillSchedule, ledgerParts, readPaste, type CellFacts, type PasteRefusal } from "./grid";
+import { baseOf, cellFacts, draftState, fill, fillSchedule, ledgerParts, readPaste, type CellFacts, type PasteRefusal } from "./grid";
+import type { components } from "@console/api/schema";
 
 const { drafts: fixtureDrafts } = JSON.parse(readFileSync(new URL("../../../../../../scripts/fixtures/attendance-grammar-cases.json", import.meta.url), "utf8")) as {
   drafts: { plan_kinds: string[]; cases: { raw: string[]; expect: string; by_plan?: Record<string, string> }[] };
@@ -69,6 +70,20 @@ test("fill as scheduled counts an unscheduled day of a leave of absence as a day
   // The server leaves the missing-schedule mark off a day of a leave of absence with nothing recorded: no schedule is owed then.
   const r = fillSchedule([{ ...cell("away|1", "NO_SCHEDULE"), unscheduled: false, offWork: true }, cell("unscheduled|1", "NO_SCHEDULE")], {});
   expect(r.drafts).toEqual({});
+  expect(r.skipped).toEqual({ rest: 0, leave: 1, recorded: 0, locked: 0, unscheduled: 1 });
+});
+
+test("a sheet cell is short of a schedule by its mark, not its plan, so a leave of absence fills as a day off by right", () => {
+  type GridRow = components["schemas"]["AttendanceGridRow"];
+  const row = (cells: GridRow["cells"]): GridRow => ({
+    employee_id: "p", name: "Person", own: false, month_state: { state: "OPEN" }, cells,
+    totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
+  });
+  const day = { date: "2026-10-01", plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
+  const away = row([{ ...day, marks: [], off_work: "LEAVE_OF_ABSENCE" }]);
+  const short = row([{ ...day, marks: ["NO_SCHEDULE"] }]);
+  expect([cellFacts("away|1", away, 0, false), cellFacts("short|1", short, 0, false)].map((c) => [c.unscheduled, c.offWork])).toEqual([[false, true], [true, false]]);
+  const r = fillSchedule([cellFacts("away|1", away, 0, false), cellFacts("short|1", short, 0, false)], {});
   expect(r.skipped).toEqual({ rest: 0, leave: 1, recorded: 0, locked: 0, unscheduled: 1 });
 });
 

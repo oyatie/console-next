@@ -6,7 +6,6 @@ use console_attendance_adapter_postgres::BoardQuery;
 use console_attendance_domain::schedule::Level;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use time::macros::date;
 use uuid::Uuid;
 
 fn node(tree: &Value, id: Uuid) -> &Value {
@@ -253,55 +252,4 @@ async fn one_tree_read_counts_two_thousand_people_without_loading_client_rows(ow
     assert_eq!(node(&tree, team)["unscheduled"], 1999);
     assert!(tree["nodes"].as_array().unwrap().len() < 10);
     assert_eq!(node(&tree, team)["effective"], json!(null));
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_person_on_a_leave_of_absence_with_nothing_recorded_owes_no_schedule_in_the_tree_or_the_preview(
-    owner: PgPool,
-) {
-    let w = world(owner).await;
-    let (org, admin, seoul) = (w.org, w.admin, w.people[2]);
-    let from = date!(2026 - 01 - 01);
-    // Nobody has a schedule; the person at Seoul is on a leave of absence from the start of the year.
-    seed(
-        &w.owner,
-        format!(
-            "INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,from_status,to_status,effective_date,leave_type,comment,created_by,state) \
-             VALUES ('{org}','{seoul}','LEAVE_OF_ABSENCE','ACTIVE','ON_LEAVE','{from}','PERSONAL','leave','{admin}','APPLIED');"
-        ),
-    )
-    .await;
-    let tree = w.store.schedule_tree(&w.hr(), None).await.unwrap();
-    assert_eq!((tree.people_total, tree.people_unscheduled), (3, 2));
-    let board = w
-        .store
-        .day_board(
-            &w.hr(),
-            BoardQuery {
-                date: Some(tree.date),
-                no_schedule_only: true,
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        board.groups.iter().map(|g| g.rows.len()).sum::<usize>(),
-        2,
-        "the tree's count opens exactly the board's rows"
-    );
-    let (p, _) = w
-        .store
-        .create_pattern(&w.hr(), &key(), office("Office"))
-        .await
-        .unwrap();
-    let preview = w
-        .store
-        .preview_schedule(
-            &w.hr(),
-            assign(Level::Workplace, w.workplaces[0], p.id, from),
-        )
-        .await
-        .unwrap();
-    assert_eq!((preview.people_changed, preview.unscheduled_after), (2, 0));
 }
