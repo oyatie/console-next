@@ -22,7 +22,13 @@ pub(super) fn unit(
     let Some(name) = row.org_unit.as_ref() else {
         return (None, None);
     };
-    let fits = |id: &Uuid| !only_at || facts.unit_workplaces.get(id) == at.as_ref();
+    // An answer is applied only within the row's confirmed legal entity (and at `at`, with `only_at`).
+    let own = entity_places(row, facts, decisions);
+    let fits = |id: &Uuid| {
+        let sits = facts.unit_workplaces.get(id);
+        (!only_at || sits == at.as_ref())
+            && own.is_none_or(|own| sits.is_none_or(|w| own.contains(w)))
+    };
     let id = match decisions.unit_map.get(&answer_key(row, name, true)) {
         Some(None) => None,
         Some(Some(answer)) if fits(answer) => Some(*answer),
