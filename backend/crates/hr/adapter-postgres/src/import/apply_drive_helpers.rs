@@ -10,6 +10,18 @@ use crate::import::apply_job::{ApplyJob, STALE_AFTER_SECS, progress_audit, read_
 use crate::import::apply_progress;
 use crate::{HrError, HrService};
 
+/// The apply job's one transaction is background work, not a request: it takes ten minutes
+/// instead of the serving role's cap. Postgres keeps a running transaction's timer when the cap
+/// is only raised, so the cap is turned off and on again, which starts the new timer here.
+pub(super) async fn lift_serving_cap(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+) -> Result<(), HrError> {
+    sqlx::raw_sql("SET LOCAL transaction_timeout = 0; SET LOCAL transaction_timeout = '10min'")
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
+}
+
 pub(super) async fn fresh(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: Uuid,
