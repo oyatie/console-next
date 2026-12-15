@@ -105,7 +105,9 @@
     "bank",
     "메일",
     "거주지",
-    "본적"
+    "본적",
+    "passport",
+    "여권"
   ],
   "sampleBirthFragments": [
     "birth",

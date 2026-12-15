@@ -254,6 +254,33 @@ fn an_rrn_column_is_sealed_apart_or_dropped_and_never_in_the_raw_row() {
 }
 
 #[test]
+fn header_candidate_cells_are_shown_as_samples_are() {
+    let log = grid(
+        "Log",
+        &[
+            (0, 0, t("Day")),
+            (0, 1, t("Owner")),
+            (0, 2, t("Task")),
+            (1, 0, t("Monday")),
+            (1, 1, t("******-*******")),
+            (1, 2, t("Check")),
+        ],
+    );
+    let parsed = parse(
+        std::slice::from_ref(&log),
+        None,
+        &WorkbookMappingRequest::default(),
+    );
+    let candidates = parsed.shown[0]["header_candidates"].to_string();
+    assert!(
+        candidates.contains("\"Owner\"") && candidates.contains("\"Check\""),
+        "{candidates}"
+    );
+    assert!(candidates.contains("\"••••\""), "{candidates}");
+    assert!(!candidates.contains("******"), "{candidates}");
+}
+
+#[test]
 fn an_unrecognised_sheet_is_reported_and_keeps_no_cell_until_mapped() {
     let log = grid(
         "업무일지",

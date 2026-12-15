@@ -37,7 +37,7 @@ fn multipart_preview_body(boundary: &str, mapping: &str, bytes: &[u8]) -> Vec<u8
 
 /// The column editor's sample values come back in the preview response only:
 /// a registration number (in any column), a phone and a restricted column are
-/// masked there, ordinary text is shown as typed, and none of it is stored.
+/// hidden there, ordinary text is shown as typed, and none of it is stored.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn preview_masks_column_samples_and_never_stores_them(pool: PgPool) {
     use console_hr_domain::import::classification::employee_import_field_for_target;
@@ -139,7 +139,7 @@ async fn preview_masks_column_samples_and_never_stores_them(pool: PgPool) {
             json!(["Kim HTTP", "Lee HTTP"]),
             json!(["••••", null]),
             json!(["••••", null]),
-            json!(["••••••-•••••••", "see file"]),
+            json!(["••••", "see file"]),
             json!(["Night", "Day"]),
         ]
     );

@@ -284,6 +284,11 @@ pub fn sheet_report(
             );
         }
         SheetDetection::NeedsMapping { candidates } if shown => {
+            // A candidate row may be data, so its cells are shown as samples are.
+            let mut candidates = candidates.clone();
+            for cell in candidates.iter_mut().flat_map(|c| c.cells.iter_mut()) {
+                cell.label = sample_text("", None, &cell.label).unwrap_or_default();
+            }
             report["header_candidates"] = json!(candidates);
         }
         _ => {}
