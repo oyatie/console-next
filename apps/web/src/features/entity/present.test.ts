@@ -68,7 +68,7 @@ test("a reissue refused on its date names why: before the state in force, or und
   expect(said("before_state_in_force")).toContain("지금 등록증 내용이 시작된 날보다 앞선 날짜입니다");
   expect(said("registration_change_scheduled")).toContain("이 등록증에 예약된 변경보다 앞선 날짜");
   expect(said("entity_change_scheduled")).toContain("법인에 예약된 변경이 있어");
-  expect(said("workplace_change_scheduled")).toContain("이 사업장에 예약된 변경보다 앞선 날짜");
+  expect(said("workplace_change_scheduled")).toContain(t("entity.refusal.workplace_change_scheduled"));
   for (const code of ["before_state_in_force", "registration_change_scheduled", "entity_change_scheduled", "workplace_change_scheduled"]) expect(said(code)).not.toContain("이 값은 받아들여지지 않았습니다");
 });
 

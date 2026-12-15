@@ -117,6 +117,16 @@ async fn test_import_unplaced_keeps_home_branch_null_and_review_required(pool: P
     let i = importer(pool).await;
     let default_branch = i.f.branch;
     let _workplace = setup_headquarters(&i, default_branch).await;
+    // A second legal entity: where the console has only one, a row naming no place is placed at its workplace.
+    let other: Uuid = sqlx::query_scalar(
+        "INSERT INTO branches (region_id, name, org_id) \
+         SELECT region_id, 'Annex', org_id FROM branches WHERE id = $1 RETURNING id",
+    )
+    .bind(default_branch)
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    setup_headquarters(&i, other).await;
 
     let (run, digest) = stage_roster(
         &i,
