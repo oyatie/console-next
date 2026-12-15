@@ -55,7 +55,9 @@ pub(super) async fn post(
         ))
         .into());
     }
-    let mut results = Vec::with_capacity(body.items.len());
+    // Not with_capacity(len): the cap above bounds it, but code scanning cannot
+    // see that and flags a capacity read from the request.
+    let mut results = Vec::new();
     for item in body.items {
         let outcome = process_item(&state, &principal, item).await;
         results.push(outcome);
