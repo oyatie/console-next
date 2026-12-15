@@ -61,7 +61,13 @@ pub fn import_row(
         rrn_hmac_v2: staged.and_then(|h| h.v2.clone()),
         rrn_hmac_v2_candidates: staged.map(|h| h.v2_candidates.clone()).unwrap_or_default(),
         has_phone: phones.contains(&stored.source_key),
-        sex: text(&fields.sex).or_else(|| staged.and_then(|h| h.sex_fallback.clone())),
+        // A number recorded under step-up replaces the file's, and so does its sex, unless the file has a sex cell.
+        sex: match staged.filter(|h| h.step_up_recorded) {
+            Some(h) if stored.source_metadata["cells"].get("sex").is_none() => {
+                h.sex_fallback.clone()
+            }
+            _ => text(&fields.sex).or_else(|| staged.and_then(|h| h.sex_fallback.clone())),
+        },
         contract_end_date: text(&fields.contract_end_date),
         probation_end_date: text(&fields.probation_end_date),
         id_type: {
