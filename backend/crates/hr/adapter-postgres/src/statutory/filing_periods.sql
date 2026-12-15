@@ -10,9 +10,12 @@ WITH source_bounds AS (
         SELECT anchor_on, anchor_on FROM insurance_filing_requests
         WHERE org_id = $1 AND filing_kind <> 'ACQUIRE_REQUESTED'
         UNION ALL
-        -- An unreported acquisition files under its person's corrected hire date.
+        -- An unreported acquisition files under its person's corrected hire date; any other
+        -- person's hire date is their opening event's, already bounded above.
         SELECT entity_try_iso_date(hire_date), entity_try_iso_date(hire_date)
-        FROM employees WHERE org_id = $1
+        FROM employees WHERE org_id = $1 AND id IN (
+            SELECT employee_id FROM employee_corrections WHERE org_id = $1 AND field = 'hire_date'
+        )
     ) sources
 ), versions AS MATERIALIZED (
     SELECT code, effective_from, effective_to_exclusive, filing_rule,

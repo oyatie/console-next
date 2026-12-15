@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
@@ -15,6 +15,7 @@ import { ImportCrews } from "./import-crews";
 import { ReconcilePanel } from "./reconcile-panel";
 import { RegisterGaps } from "./register-gaps";
 import { JobStep } from "./job-step";
+import { keepJob, keptJob } from "../domain/job";
 import { RollbackPanel } from "./rollback-panel";
 import { HeldChanges } from "./held-changes";
 import { SkippedRows } from "./skipped-rows";
@@ -37,6 +38,12 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
   const { refetch } = run;
   const completed = useCallback(() => void refetch(), [refetch]);
   const restart = useCallback(() => void navigate({ to: "/people/import", search: {} }), [navigate]);
+  // The run's result is reached by its address: a job this browser kept for it has nothing left to resume, and kept it
+  // would re-attach the next import to this run.
+  const finished = run.data !== undefined && (!run.data.apply_job_state || run.data.apply_job_state === "done");
+  useEffect(() => {
+    if (finished && keptJob()?.runId === runId) keepJob(null);
+  }, [finished, runId]);
   if (run.data?.apply_job_state && run.data.apply_job_state !== "done") {
     return <JobStep runId={runId} onDone={completed} onFailed={restart} />;
   }

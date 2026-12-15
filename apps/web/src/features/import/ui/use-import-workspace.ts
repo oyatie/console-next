@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -37,14 +37,21 @@ export function useImportWorkspace() {
   const [picks, setPicks] = useState<Picks | null>(null);
   const [dry, setDry] = useState<ImportDryRun | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
-  const [jobRun, setJobRun] = useState<string | null>(() => (run ? null : keptJob()?.runId ?? null));
+  // A kept job re-attaches here: with no run in the address, or with its own run there after a reload, so its finish
+  // is handled as on the screen that started it (a sheet's draft goes with it).
+  const [jobRun, setJobRun] = useState<string | null>(() => {
+    const kept = keptJob()?.runId ?? null;
+    return !run || run === kept ? kept : null;
+  });
   const [expired, setExpired] = useState(false);
   // The web sheet's rows live here, not in the sheet: the preview and dry run replace it on screen, and going back
   // must find every row as typed, registration numbers included (those are never written to the draft).
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // The sent file's row the dry run was on when it went back: the sheet opens on that person.
   const [land, setLand] = useState<number>();
-  const step = report || run ? "done" : jobRun ? "job" : dry ? "dryrun" : preview ? "preview" : "upload";
+  // The address names the run on screen: the followed job while it is that job's run (or names none yet), else that run.
+  const following = jobRun !== null && (!run || run === jobRun);
+  const step = report ? "done" : following ? "job" : run ? "done" : dry ? "dryrun" : preview ? "preview" : "upload";
   const first = useRef(true);
   useEffect(() => {
     if (first.current) first.current = false;
@@ -67,7 +74,15 @@ export function useImportWorkspace() {
     }
     void navigate({ to: "/people/import", search: { run: jobRun ?? preview!.run_id }, replace: true });
   }, [navigate, jobRun, preview, mode]);
-  const onJobFailed = useCallback(() => setJobRun(null), []);
+  // The followed job's run is in the address before its progress is drawn: a reload then reads the run from the
+  // server, whatever this browser kept or cleared meanwhile.
+  useLayoutEffect(() => {
+    if (jobRun && !run) void navigate({ to: "/people/import", search: { mode, run: jobRun }, replace: true });
+  }, [jobRun, run, mode, navigate]);
+  const onJobFailed = useCallback(() => {
+    setJobRun(null);
+    void navigate({ to: "/people/import", search: { mode }, replace: true });
+  }, [mode, navigate]);
   // A sheet's upload comes with the mapping it was read by, so reading the same file again binds the same columns.
   const startPreview = (p: ImportPreview, file: Source, m: Mapping = {}) => (setSource(file), setMapping(m), setPreview(p), setPicks(initialPicks()));
   const setMode = (m?: "sheet" | "paste") => void navigate({ to: "/people/import", search: m ? { mode: m } : {}, replace: true });
