@@ -230,6 +230,10 @@ fn insert_error(row: &NewOverride, error: sqlx::Error) -> ChangeError {
 }
 
 #[cfg(test)]
+#[path = "tx_phase_tests.rs"]
+mod phase_tests;
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
