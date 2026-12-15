@@ -115,6 +115,7 @@ impl HrService {
 
     async fn drive_import_rollback_locked(&self, org: OrgId, run: Uuid) -> Result<(), HrError> {
         let start = std::time::Instant::now();
+        let org_units = self.org_units.clone();
         let result = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 // Holding the run lock through commit also makes restart recovery safe across replicas.
@@ -152,6 +153,7 @@ impl HrService {
                     command.note.as_deref(),
                     command.requested_by,
                     command.review,
+                    org_units.as_deref(),
                 )
                 .await?;
                 command.status.state = "done".into();

@@ -169,10 +169,7 @@ async fn an_entity_labelled_alone_is_offered_once_it_is_set_up(pool: PgPool) {
         .collect();
     assert_eq!(
         company,
-        [
-            ("company_unconfirmed", Some(4), false, 0),
-            ("company_unconfirmed", Some(5), false, 0)
-        ],
+        [("company_unconfirmed", Some(4), false, 0)],
         "{:?}",
         asked.review.items
     );
@@ -186,7 +183,13 @@ async fn an_entity_labelled_alone_is_offered_once_it_is_set_up(pool: PgPool) {
         .iter()
         .filter(|i| i.reason == "company_unconfirmed")
         .collect();
-    assert_eq!(items.len(), 2, "{:?}", offered.review.items);
+    // One question for the label, covering both people.
+    assert_eq!(
+        (items.len(), items[0].rows),
+        (1, 2),
+        "{:?}",
+        offered.review.items
+    );
     assert!(
         items
             .iter()

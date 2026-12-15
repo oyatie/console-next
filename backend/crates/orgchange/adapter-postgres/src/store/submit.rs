@@ -93,9 +93,14 @@ impl PgOrgChangeStore {
                     )
                     .into());
                 }
-                let routed =
-                    approval_routes_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyOrgStructure)
-                        .await?;
+                // Setup routes only what applies now; one dated later keeps the route that holds
+                // from go-live, so it never waits as approved to land unseen after go-live.
+                let key = SettingKey::ApprovalPolicyOrgStructure;
+                let routed = if today_kst() >= request.effective_date {
+                    approval_routes_in_tx(tx.as_mut(), org, key).await?
+                } else {
+                    approval_route_configured_in_tx(tx.as_mut(), org, key).await?
+                };
                 let next = if routed {
                     OrgChangeStatus::InApproval
                 } else {

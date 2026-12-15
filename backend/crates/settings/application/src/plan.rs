@@ -106,7 +106,13 @@ where
         .validate_reason(&cmd.reason_code, cmd.reason_note.as_deref())
         .await?;
     let facts = store.facts().await?;
-    let effective_from = cmd.effective_from.unwrap_or(facts.now);
+    // Setup applies now: a date after go-live would land with no step-up or wait. Once a payroll
+    // is paid the loosening delay holds even in setup, so the date it names stays.
+    let effective_from = if facts.setup && facts.onboarding {
+        facts.now
+    } else {
+        cmd.effective_from.unwrap_or(facts.now)
+    };
     let (chain, rows) = store.rows(key, cmd.scope_entity_id).await?;
     // Check authority before version or loosening refusals reveal the current value.
     authorize_change(&ChangeFacts {

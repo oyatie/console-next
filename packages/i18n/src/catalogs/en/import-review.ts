@@ -57,6 +57,8 @@ export const enImportReview = {
   "importReview.reason.leave_type_unmapped": "Leave type not read",
   "importReview.reason.employee_number_missing": "No employee number",
   "importReview.reason.missing_hire_date": "No hire date · fill in later",
+  "importReview.reason.leave_start_missing": "No leave start · fill in later",
+  "importReview.reason.leave_type_missing": "No leave type · recorded as other",
   "importReview.reason.phone_unstored": "Phone not changed",
   "importReview.reason.file_company_missing": "No company beside its label",
   "importReview.reason.file_workplace_missing": "No workplace beside its label",

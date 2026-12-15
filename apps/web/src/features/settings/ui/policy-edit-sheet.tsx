@@ -244,19 +244,22 @@ export function PolicyEditSheet({
         </Field>
       )}
 
-      <Field label={t("settingsHub.policy.effectiveFrom")} required={false} hint={t("settingsHub.policy.effectiveFromHint")}>
-        {(props) => (
-          <TextInput
-            {...props}
-            placeholder="YYYY-MM-DD"
-            value={effectiveInput}
-            onChange={(event) => {
-              setEffectiveInput(event.target.value);
-              setPlan(null);
-            }}
-          />
-        )}
-      </Field>
+      {/* Setup applies a change now, so it asks no date unless the server named the earliest one. */}
+      {(!setup || effectiveInput !== "") && (
+        <Field label={t("settingsHub.policy.effectiveFrom")} required={false} hint={t("settingsHub.policy.effectiveFromHint")}>
+          {(props) => (
+            <TextInput
+              {...props}
+              placeholder="YYYY-MM-DD"
+              value={effectiveInput}
+              onChange={(event) => {
+                setEffectiveInput(event.target.value);
+                setPlan(null);
+              }}
+            />
+          )}
+        </Field>
+      )}
 
       {plan && (
         <div className={s.stack}>

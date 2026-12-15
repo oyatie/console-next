@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Setup mode (owner): until go-live, permissions and policy are no blocker. A fresh tenant's
 //! founder and a second admin invited and accepted during setup (a role grant that takes effect in
@@ -260,6 +261,35 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
             .await
             .unwrap();
     assert_eq!(requests, 0);
+
+    // Someone hired with no legal entity blocks go-live; one call places them from their hire date.
+    let mut unplaced = employee_body("S-002", &branch, &dept);
+    unplaced["hire_date"] = json!("2026-02-01");
+    // No department: nothing places them on the way in.
+    unplaced.as_object_mut().unwrap().remove("org_unit_id");
+    let (status, created) = admin
+        .call("POST", "/api/v1/employees", Some(unplaced))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (status, preview) = owner
+        .call("GET", "/api/v1/onboarding/go-live/preview", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let blocker = preview["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["code"] == "entity_unknown_people")
+        .unwrap_or_else(|| panic!("{preview}"));
+    assert_eq!(blocker["count"], 1, "{preview}");
+    let (status, placed) = admin
+        .call(
+            "POST",
+            "/api/v1/employment-assignments/assign-entity",
+            Some(json!({ "legal_entity_id": entity })),
+        )
+        .await;
+    assert_eq!((status, &placed), (StatusCode::OK, &json!({ "placed": 1 })));
 
     // Go-live keeps its passkey step-up.
     let (status, preview) = owner

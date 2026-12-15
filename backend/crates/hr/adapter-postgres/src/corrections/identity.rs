@@ -130,6 +130,7 @@ impl HrService {
                 let step_up = step_up.ok_or_else(|| {
                     unauthorized("step_up_required", "merging identities needs a passkey step-up")
                 })?;
+                let holders = holders.as_of_write(tx, org_uuid).await?;
                 let path = holders.path().ok_or_else(|| {
                     refusal(
                         StatusCode::FORBIDDEN,

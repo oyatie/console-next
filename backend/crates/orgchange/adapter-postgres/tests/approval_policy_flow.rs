@@ -6,6 +6,8 @@
 mod org_change_fixtures;
 #[path = "../../../../test-support/person_fixtures.rs"]
 mod person_fixtures;
+#[path = "approval_policy_flow/setup_dated.rs"]
+mod setup_dated;
 
 use console_kernel_core::{OrgId, UserId};
 use console_orgchange_adapter_postgres::{OrgChangeReleases, PgOrgChangeError, PgOrgChangeStore};

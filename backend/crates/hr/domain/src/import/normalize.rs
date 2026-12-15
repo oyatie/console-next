@@ -65,14 +65,14 @@ const EMPLOYMENT_TYPE_WORDS: &[(&str, &str)] = &[
     ("일용직", "DAILY"),
     ("임원", "EXECUTIVE"),
     ("프리랜서", "FREELANCE"),
+    ("파견", "DISPATCHED_IN"),
+    ("파견직", "DISPATCHED_IN"),
 ];
 
 /// W02: labels that are asked, with this code offered first.
 const EMPLOYMENT_TYPE_LIKELY: &[(&str, &str)] = &[
     ("촉탁", "CONTRACT"),
     ("촉탁직", "CONTRACT"),
-    ("파견", "DISPATCHED_IN"),
-    ("파견직", "DISPATCHED_IN"),
     ("아르바이트", "PART_TIME"),
     ("알바", "PART_TIME"),
     ("도급", "OUTSOURCED_ON_SITE"),
@@ -279,7 +279,7 @@ mod tests {
         for (label, code) in [
             ("정규", "REGULAR"),
             ("정규직", "REGULAR"),
-            (" 정규 직 ", "REGULAR"),
+            (" 파견 직 ", "DISPATCHED_IN"),
             ("계약", "CONTRACT"),
             ("계약직", "CONTRACT"),
             ("기간제", "CONTRACT"),
@@ -293,12 +293,12 @@ mod tests {
 
     #[test]
     fn an_ambiguous_employment_type_label_is_asked_with_its_likely_code_first() {
-        for label in ["촉탁", "파견", "아르바이트", "도급", "위촉", "무기계약", ""]
+        for label in ["촉탁", "용역", "아르바이트", "도급", "위촉", "무기계약", ""]
         {
             assert_eq!(employment_type_code(label), None, "{label}");
         }
         assert_eq!(employment_type_choices("촉탁")[0], "CONTRACT");
-        assert_eq!(employment_type_choices("파견")[0], "DISPATCHED_IN");
+        assert_eq!(employment_type_choices("용역")[0], "OUTSOURCED_ON_SITE");
         let choices = employment_type_choices("무기계약");
         assert_eq!(
             choices, EMPLOYMENT_TYPE_CODES,

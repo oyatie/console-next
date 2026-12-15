@@ -10,6 +10,8 @@
 //! - An expand-only, idempotent backfill sets it for current employees with a live assignment
 //!   and a NULL home branch (re-run = no change).
 
+#[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
+mod entity_fixture;
 #[path = "../emp_create/fixture.rs"]
 mod fixture;
 #[path = "../import2/harness.rs"]
