@@ -106,7 +106,7 @@ pub(crate) fn push_as_of_lifecycle_join(builder: &mut QueryBuilder<Postgres>, da
          ) THEN 'ACTIVE' ELSE e.employment_status END AS period_status \
          FROM (SELECT 1) _as_of_period \
          LEFT JOIN LATERAL ( \
-             SELECT h.id, h.org_id, h.employee_id, h.hire_date, h.exit_date \
+             SELECT h.id, h.org_id, h.employee_id, h.hire_date, h.exit_date, h.cause \
              FROM employment_heads h \
              WHERE h.org_id = e.org_id AND h.employee_id = e.id AND h.hire_date IS NOT NULL \
              ORDER BY (h.hire_date <= "
