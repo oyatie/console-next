@@ -7,16 +7,16 @@
 //! trimming or holds an at sign; read in its NFKC form, one with fewer than
 //! [`DIGITS`] digits (mask characters counted) is shown, free text under an
 //! unrecognised header included; one with more is shown only when it is whole a
-//! date (`YYYY-MM-DD`, `YYYY.MM.DD`, `YYYY/MM/DD` or `YYYYMMDD` on the calendar),
-//! that date and a time of day (`HH:MM` or `HH:MM:SS`), a range of two dates, a
-//! thousands-grouped amount or its mapped target's own format. Shown text is as
-//! typed, cut short.
+//! day on the calendar (`calendar_date`), that day and a time of day (`clock`), a
+//! range of two days, a thousands-grouped amount of at most 12 digits or its
+//! mapped target's own format. Shown text is as typed, cut short.
 
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 use unicode_normalization::UnicodeNormalization;
 
+use super::cells::korean_ymd_checked;
 use super::classification::{
     employee_import_field_for_header, is_dropped_employee_import_header, is_location_header,
     is_restricted_employee_import_header,
@@ -172,27 +172,64 @@ fn dated(text: &str) -> bool {
             }))
 }
 
-/// Whole `YYYY-MM-DD`, `YYYY.MM.DD`, `YYYY/MM/DD` or `YYYYMMDD`, a day on the calendar from 1900.
+/// Whole a day on the calendar from 1900: `YYYYMMDD`; `YYYY-M-D`, `YYYY.M.D` or `YYYY/M/D` with
+/// one separator throughout and a month and day of one or two digits; the spaced `YYYY. M. D.`
+/// with its last dot optional; or the year, month and day each followed by its Korean marker.
 fn calendar_date(text: &str) -> bool {
+    if let Ok(Some(dotted)) = korean_ymd_checked(text) {
+        return in_parts(&dotted, ".");
+    }
+    if text.contains(". ") {
+        return in_parts(text.strip_suffix('.').unwrap_or(text), ". ");
+    }
     let b = text.as_bytes();
-    let (year, month, day) = match b.len() {
-        8 => (&b[..4], &b[4..6], &b[6..]),
-        10 if matches!(b[4], b'-' | b'.' | b'/') && b[7] == b[4] => (&b[..4], &b[5..7], &b[8..]),
-        _ => return false,
-    };
+    (b.len() == 8 && day(&b[..4], &b[4..6], &b[6..]))
+        || ["-", ".", "/"].iter().any(|sep| in_parts(text, sep))
+}
+
+/// A four-digit year, a month and a day of one or two digits, split by `sep`: a day on the calendar.
+fn in_parts(text: &str, sep: &str) -> bool {
+    let parts: Vec<&[u8]> = text.split(sep).map(str::as_bytes).collect();
+    matches!(parts.as_slice(), [y, m, d] if y.len() == 4
+        && (1..=2).contains(&m.len())
+        && (1..=2).contains(&d.len())
+        && day(y, m, d))
+}
+
+/// ASCII digits naming a day on the calendar from 1900.
+fn day(year: &[u8], month: &[u8], day: &[u8]) -> bool {
     let (Some(year), Some(month), Some(day)) = (number(year), number(month), number(day)) else {
         return false;
     };
     year >= 1900 && (1..=12).contains(&month) && (1..=days_in_month(year, month)).contains(&day)
 }
 
-/// Whole `HH:MM` or `HH:MM:SS`, a time of the day.
+/// Whole a time of the day: `H:MM` or `HH:MM`, optional `:SS` and then a fraction of up to three
+/// digits, and an optional `AM` or `PM` after an hour from 1 to 12.
 fn clock(time: &str) -> bool {
+    let upper = time.to_ascii_uppercase();
+    let (time, hours) = match upper
+        .strip_suffix("AM")
+        .or_else(|| upper.strip_suffix("PM"))
+    {
+        Some(time) => (time.trim_end(), 1..=12),
+        None => (upper.as_str(), 0..=23),
+    };
+    let (time, fraction) = time.split_once('.').unwrap_or((time, "0"));
     let parts: Vec<&[u8]> = time.as_bytes().split(|b| *b == b':').collect();
-    matches!(parts.len(), 2 | 3)
-        && parts.iter().enumerate().all(|(at, part)| {
-            part.len() == 2 && number(part).is_some_and(|n| n <= if at == 0 { 23 } else { 59 })
-        })
+    let within = |part: &[u8], count: RangeInclusive<usize>, values: RangeInclusive<u32>| {
+        count.contains(&part.len()) && number(part).is_some_and(|n| values.contains(&n))
+    };
+    match parts.as_slice() {
+        [h, m] => fraction == "0" && within(h, 1..=2, hours) && within(m, 2..=2, 0..=59),
+        [h, m, s] => {
+            within(h, 1..=2, hours)
+                && within(m, 2..=2, 0..=59)
+                && within(s, 2..=2, 0..=59)
+                && digits(fraction, 1..=3)
+        }
+        _ => false,
+    }
 }
 
 /// ASCII digits only, as a number.
@@ -208,7 +245,9 @@ fn grouped_amount(text: &str) -> bool {
     let (whole, fraction) = text.split_once('.').unwrap_or((text, "0"));
     let mut groups = whole.split(',');
     let first = groups.next().unwrap_or_default();
+    // Thirteen digits and more could be a registration number grouped in threes.
     whole.contains(',')
+        && whole.bytes().filter(u8::is_ascii_digit).count() <= 12
         && digits(first, 1..=3)
         && !first.starts_with('0')
         && groups.all(|group| digits(group, 3..=3))
@@ -263,3 +302,7 @@ mod tests;
 #[cfg(test)]
 #[path = "samples_header_tests.rs"]
 mod header_tests;
+
+#[cfg(test)]
+#[path = "samples_date_tests.rs"]
+mod date_tests;
