@@ -47,6 +47,7 @@ mod restricted_remap;
 mod rollback;
 mod rollback_burst;
 mod roster_identity;
+mod roster_label_block;
 mod rrn_audit;
 mod rrn_governed;
 mod rrn_plaintext;
