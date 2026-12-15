@@ -115,6 +115,37 @@ test("a readiness command draws its entries with its own result, so a later navi
   } finally { await browser.close(); await server.close(); }
 }, 60_000);
 
+test("a live echo that re-reads the menu while the command's own re-read is in flight still lands the entry with its result", async () => {
+  await loadCatalog("ko");
+  const { server, browser, page, errors } = await navFixture();
+  let ready = false, echoed = false;
+  await page.route("**/api/v1/onboarding/modules", async route => {
+    if (ready && !echoed) {
+      echoed = true;
+      // The stream's frame for the write lands first: its newer read cancels the one the command is waiting on.
+      await page.evaluate(() => void window.refetchNavModules());
+      await new Promise(done => setTimeout(done, 200));
+    }
+    await route.fulfill({ json: navModules(ready ? "OPERATING" : "SETUP") }).catch(() => undefined);
+  });
+  await page.route("**/api/v1/onboarding/steps/org/skip", route => {
+    ready = true;
+    return route.fulfill({ json: {} });
+  });
+  try {
+    await openSetupRail(page, server.resolvedUrls!.local[0]!);
+    const firstResultPaint = page.evaluate(() => new Promise<string[]>(resolve => {
+      const frame = () => document.body.textContent?.includes("Setup step recorded")
+        ? resolve(Array.from(document.querySelectorAll("header nav a"), a => a.textContent!.trim())) : requestAnimationFrame(frame);
+      requestAnimationFrame(frame);
+    }));
+    await page.getByRole("button", { name: "Complete setup" }).click();
+    expect(await firstResultPaint).toContain("근태");
+    expect(echoed).toBe(true);
+    expect(errors).toEqual([]);
+  } finally { await browser.close(); await server.close(); }
+}, 60_000);
+
 for (const engine of [browserEngine()]) test.each(["503", "network"])(`a cold modules %s keeps independent links and retry restores readiness without navigation in ${engine.name()}`, async fault => {
   await loadCatalog("ko");
   const { server, browser, page, errors } = await navFixture(engine);
