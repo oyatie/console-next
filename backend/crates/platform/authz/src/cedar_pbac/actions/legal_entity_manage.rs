@@ -33,29 +33,33 @@ mod tests {
     use console_kernel_core::{BranchScope, OrgId, UserId};
     use uuid::Uuid;
 
+    use super::decision_facts;
     use crate::cedar_pbac::action_schema::compile_action_bundle;
-    use crate::cedar_pbac::facts::scope::scope_facts;
-    use crate::cedar_pbac::facts::{Facts, evaluate_with_facts};
+    use crate::cedar_pbac::facts::evaluate_with_facts;
     use crate::{
-        Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal,
-        Role,
+        Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation,
+        EffectiveFeatureGrant, Feature, PermissionLevel, Principal, Role,
     };
 
     fn decide(roles: Vec<Role>, granted: Option<&[Uuid]>, resource: &[Uuid]) -> bool {
-        let org = OrgId::one();
         let principal = Principal::new(
             UserId::new(),
-            org,
+            OrgId::one(),
             roles.into_iter().collect(),
             BranchScope::All,
         );
+        decide_for(principal, granted, resource)
+    }
+
+    fn decide_for(principal: Principal, granted: Option<&[Uuid]>, resource: &[Uuid]) -> bool {
+        let org = principal.org_id;
         let bundle = compile_action_bundle(org, 1, Feature::LegalEntityManage).unwrap();
+        let facts = decision_facts(&principal, granted, resource);
         let request = AuthorizationRequest::new(
             principal,
             Action::new(Feature::LegalEntityManage),
             AuthorizationResource::org_wide(org, "legal_entity"),
         );
-        let facts = scope_facts(Facts::new(), granted, resource);
         matches!(
             evaluate_with_facts(&request, &bundle, &facts),
             CedarEvaluation::Allow { .. }
@@ -75,6 +79,33 @@ mod tests {
         ] {
             assert!(!decide(vec![role], None, &[a]), "{role:?}");
         }
+    }
+
+    #[test]
+    fn an_org_edit_grant_manages_entities_without_a_legacy_role() {
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        let member = |grants| {
+            Principal::new(
+                UserId::new(),
+                OrgId::one(),
+                [Role::Member].into_iter().collect(),
+                BranchScope::All,
+            )
+            .with_effective_feature_grants(grants)
+        };
+        let manage = || {
+            vec![EffectiveFeatureGrant::new(
+                Feature::LegalEntityManage,
+                PermissionLevel::Allow,
+                BranchScope::All,
+            )]
+        };
+        // Configurable permissions: the grant, not a fixed role, carries the permission ...
+        assert!(decide_for(member(manage()), None, &[a]));
+        assert!(decide_for(member(manage()), Some(&[a]), &[a]));
+        // ... within the grant's reach, and nobody without it.
+        assert!(!decide_for(member(manage()), Some(&[a]), &[b]));
+        assert!(!decide_for(member(Vec::new()), None, &[a]));
     }
 
     #[test]
