@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What follows a corrected hire date in the same transaction. The opening lifecycle event keeps
 //! the date that was entered (the ledger is append-only; readers present the corrected one through
-//! `directory/employment_start.rs`); the hire case and a contract that started on the old date move.
+//! `directory/employment_start.rs`); the hire case, a contract that started on the old date and
+//! the employment's first placement move.
 
 use http::StatusCode;
 use sqlx::{Postgres, Transaction};
@@ -53,18 +54,34 @@ pub(super) async fn check(
     Ok(())
 }
 
-/// Moves the current employment's hire case, and a contract that started on the old hire date,
-/// to the new one. Open case items take their due dates from the case date when next read.
+/// Moves the current employment's hire case, a contract that started on the old hire date and
+/// the first placement to the new one. Open case items take their due dates from the case date
+/// when next read.
 pub(super) async fn follow_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     employee_id: Uuid,
+    actor: Uuid,
     head: &LockedEmployee,
     fields: &[FieldValue],
 ) -> Result<(), HrError> {
     let Some(Some(new)) = value_of(fields, "hire_date") else {
         return Ok(());
     };
+    let day = |d: &str| time::Date::parse(d, &time::format_description::well_known::Iso8601::DATE);
+    // An unreadable stored date names no placement to move; an absent one is the import's apply day.
+    if let (Ok(to), Ok(from)) = (day(new), head.hire_date.as_deref().map(day).transpose()) {
+        console_entity_adapter_postgres::employment_hire_date::follow_hire_date_in_tx(
+            tx.as_mut(),
+            org,
+            employee_id,
+            actor,
+            from,
+            to,
+        )
+        .await
+        .map_err(crate::lifecycle::title_reason::coded)?;
+    }
     sqlx::query(concat!(
         "UPDATE lifecycle_cases c SET effective_date = entity_try_iso_date($3), version = c.version + 1 \
          FROM employee_lifecycle_events l \
