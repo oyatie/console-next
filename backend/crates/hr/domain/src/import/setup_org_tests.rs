@@ -40,6 +40,13 @@ impl Console {
         (self, at, unit)
     }
 
+    /// A department placed under no workplace (company-level).
+    pub(super) fn with_company_team(mut self, team: &str) -> (Self, Uuid) {
+        let unit = Uuid::new_v4();
+        self.units.entry(team.into()).or_default().push(unit);
+        (self, unit)
+    }
+
     pub(super) fn plan(
         &self,
         rows: &[ImportRow],

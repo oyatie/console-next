@@ -96,3 +96,28 @@ fn in_setup_a_department_only_another_workplace_has_is_created_at_the_rows_own()
         Some((south, "Sales"))
     );
 }
+
+/// A company-level department (placed under no workplace) is no other workplace's: rows naming
+/// it at two workplaces both join it, and setup plans no team of that name.
+#[test]
+fn in_setup_a_company_level_department_is_joined_from_every_workplace() {
+    let (console, north, _) = Console::default().with("Synthetic One Co.", "North office", "Sales");
+    let (console, hr) = console.with_company_team("HR");
+    let rows = vec![
+        row(0, "Synthetic One Co.", Some("North office"), Some("HR")),
+        row(1, "Synthetic One Co.", Some("South plant"), Some("HR")),
+    ];
+    let (plan, setup, _) = console.plan(&rows, Uuid::new_v4());
+    let refused: Vec<_> = plan.iter().filter_map(|r| r.refusal_code).collect();
+    assert!(refused.is_empty(), "{refused:?}");
+    let south = site(&setup, "South plant");
+    assert_eq!(
+        placed(&plan),
+        [(Some(north), Some(hr)), (Some(south), Some(hr))]
+    );
+    assert!(
+        setup.departments.iter().all(|d| d.name != "HR"),
+        "{:?}",
+        setup.departments
+    );
+}

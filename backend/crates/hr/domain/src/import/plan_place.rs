@@ -44,7 +44,9 @@ pub(super) fn unit(
 
 /// The row's department, read within the workplace its text names (if it names one). In
 /// setup the file builds the organisation: only that workplace's departments are read, and
-/// a name only another workplace has is a department to create at the row's own.
+/// a name only another workplace has is a department to create at the row's own. A
+/// department placed under no workplace (company-level) is no other workplace's: it stays
+/// the row's when that workplace has none of the name.
 pub(super) fn unit_in_place(
     row: &ImportRow,
     facts: &PlanFacts<'_>,
@@ -53,7 +55,18 @@ pub(super) fn unit_in_place(
     let at = workplace(row, None, facts, decisions)
         .ok()
         .and_then(|(at, _)| at);
-    unit(row, (at, facts.setup && at.is_some()), facts, decisions)
+    let strict = facts.setup && at.is_some();
+    let read = unit(row, (at, strict), facts, decisions);
+    if strict && read.0.is_none() {
+        let loose = unit(row, (at, false), facts, decisions);
+        if loose
+            .0
+            .is_some_and(|id| !facts.unit_workplaces.contains_key(&id))
+        {
+            return loose;
+        }
+    }
+    read
 }
 
 /// The departments named `name` a row may mean: those of its confirmed legal entity (any
