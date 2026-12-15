@@ -1,6 +1,8 @@
 //! A company column is evidence to review. During setup only a value the import can decide
 //! on creates a legal entity: a formal name, never a list of names.
-use crate::harness::{importer, table};
+use std::collections::BTreeMap;
+
+use crate::harness::{confirmed, importer, table};
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
@@ -8,7 +10,8 @@ use uuid::Uuid;
 
 use crate::entity_fixture;
 
-/// The formal name in the second company column: the one legal entity setup creates.
+/// The formal name in the company columns after the first (the legal entity and the trade name,
+/// as a business registration gives them): the one legal entity setup creates.
 const FORMAL: &str = "주식회사 가나테크";
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -22,6 +25,7 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
         &[
             &[
                 "회사",
+                "법인",
                 "상호",
                 "대표자",
                 "성명",
@@ -32,6 +36,7 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
             &[
                 "GANATECH",
                 FORMAL,
+                FORMAL,
                 "김예시,박예시",
                 "김직원",
                 "1001",
@@ -41,6 +46,7 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
             &[
                 "김예시,박예시",
                 "",
+                "",
                 "김예시,박예시",
                 "이직원",
                 "1002",
@@ -49,12 +55,10 @@ async fn imported_company_and_representatives_remain_source_cells_in_confirmatio
             ],
         ],
     )];
+    // The columns confirmed as detected, as a person does before the dry run.
+    let mapping = confirmed(&sheets, &BTreeMap::new());
     let preview = i
-        .preview(
-            "company-labels.xlsx",
-            &sheets,
-            &WorkbookMappingRequest::default(),
-        )
+        .preview("company-labels.xlsx", &sheets, &mapping)
         .await
         .unwrap();
     let dry = i.dry_run(preview.run_id, Decisions::default()).await;
