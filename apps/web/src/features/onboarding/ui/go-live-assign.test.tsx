@@ -27,13 +27,13 @@ function render(entities: ReturnType<typeof entity>[]) {
 test("with one legal entity the blocker places everyone in one click, with nothing to choose", () => {
   const html = render([entity("e1", "Entity A")]);
   expect(html).toContain(t("setup.golive.assign.run", { count: 2 }));
-  expect(html).not.toContain(t("setup.golive.assign.entity"));
+  expect(html).not.toContain(t("setup.golive.assign.placeholder"));
   expect(html).not.toContain('aria-disabled="true"');
 });
 
 test("with several legal entities the blocker asks which one before placing", () => {
   const html = render([entity("e1", "Entity A"), entity("e2", "Entity B")]);
-  expect(html).toContain(t("setup.golive.assign.entity"));
+  expect(html).toContain(t("setup.golive.assign.placeholder"));
   expect(html).toContain('aria-disabled="true"');
 });
 

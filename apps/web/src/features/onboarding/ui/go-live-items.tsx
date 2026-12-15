@@ -16,6 +16,7 @@ import { recordFix, type GoLiveRecord } from "../domain/rail";
 import { AcceptTerms } from "./terms";
 import { AddPasskey } from "./add-passkey";
 import { FixLink } from "./fix-link";
+import { AssignEntity } from "./go-live-assign";
 import s from "./go-live.module.css";
 
 const itemText = (x: GoLiveItem) => codeText(`setup.golive.item.${x.code}`, x.code, { count: x.count ?? 0 });
@@ -79,7 +80,8 @@ export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed
                   code={current.code}
                   title={itemText(current)}
                   owner={owner}
-                  actions={hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
+                  actions={current.code === "entity_unknown_people" ? <AssignEntity count={current.count ?? 0} />
+                    : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
                 >
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
                 </BlockedPanel>
