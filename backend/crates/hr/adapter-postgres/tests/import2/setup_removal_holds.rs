@@ -96,6 +96,51 @@ async fn a_person_transferred_away_is_not_cancelled_with_the_workplace(pool: PgP
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(v)));
 }
 
+/// Group-transferred out of the legal entity: removing the entity cannot cancel them, and says how
+/// to free them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_person_group_transferred_out_is_not_cancelled_with_the_entity(pool: PgPool) {
+    let i = importer(pool).await;
+    let (w, team) = staffed(&i).await;
+    let person = avery(&i, team).await;
+    let name = format!("{ENTITY} 2");
+    let (other, _) = entity(&i, (&name, "000211-0006259", "000-81-00071"), "Second Site").await;
+    let on = (time::OffsetDateTime::now_utc().date() - time::Duration::days(3)).to_string();
+    let body: CreateEmployeeLifecycleEventRequest = serde_json::from_value(json!({
+        "event_type": "GROUP_TRANSFER", "effective_date": on, "to_workplace_id": other,
+        "comment": "synthetic", "group_transfer": {"continuity": "SETTLED",
+            "group_service_start_date": "2024-03-04", "consent_date": on,
+            "consent_evidence_ref": "synthetic-consent"},
+    }))
+    .unwrap();
+    let key = Uuid::new_v4().to_string();
+    let hr = &i.f.hr;
+    hr.record_lifecycle_event(i.f.principal.clone(), person, key, body)
+        .await
+        .unwrap();
+    let entity_of_w: Uuid =
+        sqlx::query_scalar("SELECT legal_entity_id FROM workplaces WHERE id = $1")
+            .bind(w)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+    let whole = SetupRemovalPlace {
+        legal_entity_id: Some(entity_of_w),
+        ..SetupRemovalPlace::default()
+    };
+    let refused = hr
+        .setup_remove_place(i.f.principal.clone(), cancel(whole, 3))
+        .await;
+    assert_eq!(
+        refused.unwrap_err().code,
+        "entity_removal_person_transferred"
+    );
+    assert_eq!(
+        standing(&i, person).await,
+        ("ACTIVE".to_owned(), Some(other))
+    );
+}
+
 /// A person someone signs in as keeps their record: neither one delete nor a removal voids it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_person_with_a_sign_in_account_is_not_cancelled(pool: PgPool) {

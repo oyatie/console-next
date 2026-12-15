@@ -5,10 +5,11 @@
 //! - A department's people keep their workplace and lose the department, as an import leaves a
 //!   department it could not bind: the unplaced queue lists them under the old name. The
 //!   department (and those under it) is then dissolved in an undoable setup batch.
-//! - A workplace's or legal entity's people, former people too, either move to a workplace the
-//!   dialog picks (a setup correction of where they work, legal entity included) or have their
-//!   registrations cancelled, as a setup delete does one by one. Their departments there go with
-//!   the place, so the moved people arrive unplaced at the new workplace.
+//! - A workplace's people, former people too, either move to another workplace of the same legal
+//!   entity the dialog picks (a setup correction of where they work) or have their registrations
+//!   cancelled, as a setup delete does one by one. A legal entity's people can only be cancelled:
+//!   moving people to another legal entity is a group transfer, not a correction. Their
+//!   departments there go with the place, so the moved people arrive unplaced at the new workplace.
 //!
 //! The dialog sends the count it showed; a different count now is refused, nothing written.
 //! Nothing runs after go-live, while an import is applying, or while a transfer is scheduled
@@ -220,11 +221,21 @@ impl HrService {
                     }
                     (None, true) => {
                         if touched.iter().any(|p| p.earlier) {
-                            return Err(refused(
-                                StatusCode::CONFLICT,
-                                "removal_person_placed_elsewhere",
-                                "someone placed here earlier works elsewhere now; move the people instead",
-                            ));
+                            // Out of a legal entity is a group transfer, and a removal moves no
+                            // one across entities: only rescinding it (or a rollback) frees them.
+                            return Err(if matches!(place, RemovedPlace::Entity(_)) {
+                                refused(
+                                    StatusCode::CONFLICT,
+                                    "entity_removal_person_transferred",
+                                    "someone here was group-transferred out since; rescind the transfer or roll back the import",
+                                )
+                            } else {
+                                refused(
+                                    StatusCode::CONFLICT,
+                                    "removal_person_placed_elsewhere",
+                                    "someone placed here earlier works elsewhere now; move the people instead",
+                                )
+                            });
                         }
                         for person in touched.iter().filter(|p| p.placed) {
                             let why = (body.register_kept, SETUP_DELETE);
