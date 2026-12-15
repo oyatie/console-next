@@ -13,5 +13,4 @@ export const koImportChanges: Record<keyof typeof enImportChanges, string> = {
   "importChanges.col.file": "파일",
   "importChanges.col.record": "기록",
   "importChanges.correction": "정정",
-  "importChanges.route": "{route}에서",
 };

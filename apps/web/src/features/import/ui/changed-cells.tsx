@@ -74,7 +74,7 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
           {
             header: t("importChanges.col.record"),
             card: consoleMode ? "status" : undefined,
-            cell: (c) => (c.route ? <Chip tone="warn">{t("importChanges.route", { route: routeLabel(c.route) })}</Chip> : <Chip tone="info">{t("importChanges.correction")}</Chip>),
+            cell: (c) => (c.route ? <Chip tone="warn">{routeLabel(c.route)}</Chip> : <Chip tone="info">{t("importChanges.correction")}</Chip>),
             fit: true,
           },
         ]}
