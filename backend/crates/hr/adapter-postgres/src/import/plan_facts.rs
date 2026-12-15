@@ -79,7 +79,9 @@ pub fn import_row(
                 .or_else(|| staged.and_then(|h| h.inferred_id_type.clone()))
         },
         has_rrn: staged.is_some(),
-        rrn_validation_error: text(&fields.rrn_validation_error),
+        // A number entered under step-up replaces the file's, so the file cell's failure is moot.
+        rrn_validation_error: text(&fields.rrn_validation_error)
+            .filter(|_| !staged.is_some_and(|h| h.step_up_recorded)),
         file_place: stored.source_metadata["place_source"] == "file",
     }
 }
