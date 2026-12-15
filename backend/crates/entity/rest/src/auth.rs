@@ -168,13 +168,10 @@ pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need)
     with_key(actor, headers)
 }
 
-/// A write over every person in the tenant: the [`writer`] of people, whose
+/// A read over every person in the tenant: an [`actor`] of people whose
 /// `employee_directory_manage` grant names the whole tenant (tenant ops and the legacy holders
 /// hold it so).
-pub(crate) async fn tenant_people_writer(
-    s: &EntityRestState,
-    headers: &HeaderMap,
-) -> Result<Actor> {
+pub(crate) async fn tenant_people(s: &EntityRestState, headers: &HeaderMap) -> Result<Actor> {
     let principal = principal(s, headers).await?;
     if !tenant_wide(&principal, Feature::EmployeeDirectoryManage) {
         return Err(KernelError::forbidden(
@@ -183,7 +180,16 @@ pub(crate) async fn tenant_people_writer(
         .with_code("scope_tenant_wide_only")
         .into());
     }
-    writer(s, headers, Need::People).await
+    let (actor, _) = actor(s, headers, Need::People, Target::Tenant).await?;
+    Ok(actor)
+}
+
+/// A write over every person in the tenant: [`tenant_people`] with its `Idempotency-Key`.
+pub(crate) async fn tenant_people_writer(
+    s: &EntityRestState,
+    headers: &HeaderMap,
+) -> Result<Actor> {
+    with_key(tenant_people(s, headers).await?, headers)
 }
 
 /// Whether `principal` holds `feature` over the whole tenant: tenant ops, or over all branches a

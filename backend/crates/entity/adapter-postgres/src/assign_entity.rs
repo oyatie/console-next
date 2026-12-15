@@ -4,14 +4,14 @@
 
 use console_entity_application::{Actor, AssignEntity};
 use console_entity_domain::Refusal;
-use console_kernel_core::{ChangeMode, WriteClass};
+use console_kernel_core::{ChangeMode, TenantPhase, WriteClass};
 use console_platform_db::{with_audits, with_org_conn};
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::assignment::check_pair;
 use crate::command::{Outcome, claim, command_id, finish};
-use crate::{PgEntityError, PgEntityStore, admit, audit};
+use crate::{PgEntityError, PgEntityStore, admit, audit, read_phase};
 
 /// The people the click places (`fresh`), one predicate for the apply and for the count the button
 /// shows, so the button never promises anyone the apply would leave. Of the people the go-live
@@ -99,9 +99,10 @@ impl PgEntityStore {
                     Some(workplace) => { check_pair(tx, entity, workplace).await?; Some(workplace) }
                     None => primary_workplace(tx, entity).await?,
                 };
-                let Some(fallback) = fallback else {
+                // With no open workplace there the click still places whom their department decides.
+                if fallback.is_none() && !open_entity(tx, entity).await? {
                     return Err(Refusal::field("legal_entity_id", "not_found").into());
-                };
+                }
                 let mut placed: Vec<(Uuid, Uuid)> = sqlx::query_as(PLACE)
                     .bind(*actor.org.as_uuid())
                     .bind(entity)
@@ -141,6 +142,9 @@ impl PgEntityStore {
         let org = *actor.org.as_uuid();
         with_org_conn(&self.pool, actor.org, move |tx| {
             Box::pin(async move {
+                if read_phase(tx, false).await? != TenantPhase::Setup {
+                    return Ok(0);
+                }
                 let fallback = match legal_entity_id {
                     Some(entity) => primary_workplace(tx, entity).await?,
                     None => None,
@@ -156,6 +160,20 @@ impl PgEntityStore {
         })
         .await
     }
+}
+
+/// Whether `entity` is an open legal entity of the tenant.
+async fn open_entity(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    entity: Uuid,
+) -> Result<bool, PgEntityError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM legal_entities \
+           WHERE id = $1 AND voided_at IS NULL AND closed_on IS NULL)",
+    )
+    .bind(entity)
+    .fetch_one(tx.as_mut())
+    .await?)
 }
 
 /// The open legal entity `entity`'s primary workplace: its primary, else its head office, else its first.

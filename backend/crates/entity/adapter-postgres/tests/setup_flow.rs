@@ -3,10 +3,10 @@
 //! business registration → workplace in SETUP with no second person, audited and marked
 //! SETUP; then the OPERATING refusals and tenant isolation.
 
+#[path = "setup_flow/assign_count.rs"]
+mod assign_count;
 #[path = "setup_flow/assign_entity.rs"]
 mod assign_entity;
-#[path = "setup_flow/assign_no_workplace.rs"]
-mod assign_no_workplace;
 mod common;
 #[path = "setup_flow/setup_mode.rs"]
 mod setup_mode;

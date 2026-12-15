@@ -6,7 +6,7 @@ summary: How many the one-click assign would place now
 description: The count the assign button promises, by the same rule as the assign itself, so the click places
   exactly this many. With no legal entity named, only the people their department places; anyone the console will
   not place by itself (a department in a legal entity with several workplaces and none of its own) is not counted
-  and stays on the go-live blocker.
+  and stays on the go-live blocker. A read, asked without an Idempotency-Key. After go-live it counts nobody.
 security:
 - bearerAuth: []
 parameters:
