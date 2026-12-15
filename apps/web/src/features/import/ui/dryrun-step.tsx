@@ -146,8 +146,9 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
 
   const counts = triageCounts(dry.rows);
   const sexMapped = hasMappedSexColumn(preview);
-  // A remembered or catalog-matched value is listed to be overridden: choosing it opens its answer like a served one.
-  const currentItem = asked.find((i) => i.id === sel) ?? valueItem(dry, sel);
+  // A value question as the value table groups it (its answer covers every row with its key), remembered and catalog-matched
+  // ones included; else a queue item.
+  const currentItem = valueItem(dry, sel) ?? asked.find((i) => i.id === sel);
   const activeRow =
     (selectedRowKey ? dry.rows.find((r) => r.source_key === selectedRowKey) : undefined)
     ?? (currentItem ? rowOf(dry, currentItem) : undefined)
