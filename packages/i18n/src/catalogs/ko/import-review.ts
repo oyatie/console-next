@@ -28,7 +28,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.toSheets": "열 확인으로 돌아가기",
   "importReview.info.deferred": "가져오기로 변경하지 않습니다. {route}.",
   "importReview.info.rrn_unavailable": "서버가 등록번호를 암호화하지 못해 이 열을 보관하지 않았고, 모의 실행을 할 수 없습니다. 암호화가 가능해지면 파일을 다시 읽으십시오.",
-  "importReview.info.rrn_invalid": "주민등록번호 형식이 맞지 않습니다. 번호를 정정할 때까지 이 행은 반영하지 않습니다.",
+  "importReview.info.rrn_invalid": "주민등록번호 형식이 아니라 쓰지 않았습니다. 직원은 사번과 이름으로 맞춥니다.",
   "importReview.info.file_company_missing": "시트 머리글 위에 법인 이름 칸이 있지만 옆 칸이 비어 있어, 이 시트의 직원에게 법인이 없습니다. 파일에 법인 이름을 적어 다시 올리십시오.",
   "importReview.info.file_workplace_missing": "시트 머리글 위에 사업장 이름 칸이 있지만 옆 칸이 비어 있어, 이 시트의 직원에게 사업장이 없습니다. 파일에 사업장 이름을 적어 다시 올리십시오.",
   "importReview.info.phone_unstored": "변경하지 않습니다. 이미 등록된 사람이라 인사카드의 전화번호가 그대로 유지됩니다.",

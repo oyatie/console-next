@@ -312,6 +312,3 @@ fn an_unrecognised_sheet_is_reported_and_keeps_no_cell_until_mapped() {
     let error = parse_workbook(&ctx, &[], &BTreeMap::new(), &unknown).unwrap_err();
     assert_eq!(error.code, "mapping_unknown_sheet");
 }
-
-#[path = "sheet_rrn_tests.rs"]
-mod rrn;

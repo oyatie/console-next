@@ -88,8 +88,7 @@ pub struct EmployeeCanonicalFields {
     /// Identity class (`RRN` or `ARC`) inferred from a staged registration number's 7th digit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inferred_id_type: Option<String>,
-    /// Non-empty when a submitted registration number is unreadable (`rrn_invalid`) or failed
-    /// Mod-11 validation (`rrn_mod11_invalid`).
+    /// Non-empty when a submitted registration number failed Mod-11 validation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rrn_validation_error: Option<String>,
 }

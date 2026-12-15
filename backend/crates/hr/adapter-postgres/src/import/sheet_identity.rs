@@ -47,12 +47,9 @@ pub(super) fn extract_row_identity(
 
     if name_present && let Some((column, cell)) = rrn_col_cell {
         match Rrn::parse(&cell.text()) {
-            // A number that is there but cannot be read is invalid, never "missing".
-            Err(_) => {
-                out.notes
-                    .push(note("rrn_invalid", Some(cell_ref(column, row_index))));
-                rrn_validation_error = Some("rrn_invalid".to_owned());
-            }
+            Err(_) => out
+                .notes
+                .push(note("rrn_invalid", Some(cell_ref(column, row_index)))),
             Ok(rrn) if matches!(rrn.seventh_digit(), 5..=8) && !rrn.passes_mod11() => {
                 out.notes
                     .push(note("rrn_mod11_invalid", Some(cell_ref(column, row_index))));

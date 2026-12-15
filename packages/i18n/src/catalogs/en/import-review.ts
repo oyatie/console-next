@@ -24,7 +24,7 @@ export const enImportReview = {
   "importReview.toSheets": "Back to Columns",
   "importReview.info.deferred": "The import does not change this. {route}.",
   "importReview.info.rrn_unavailable": "The server could not encrypt registration numbers, so this column was not kept and the dry run cannot run. Read the file again once encryption is available.",
-  "importReview.info.rrn_invalid": "Not a valid registration number format. The row is not applied until the number is corrected.",
+  "importReview.info.rrn_invalid": "Not a resident registration number, so it was not used. People are matched by employee number and name.",
   "importReview.info.file_company_missing": "The sheet labels its company above the header, but the cell beside the label is empty, so its people have no company. Write the company name in the file and upload it again.",
   "importReview.info.file_workplace_missing": "The sheet labels its workplace above the header, but the cell beside the label is empty, so its people have no workplace. Write the workplace name in the file and upload it again.",
   "importReview.info.phone_unstored": "Not changed: this person is already on file, so the phone on their record stays.",
