@@ -90,9 +90,10 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   await shell(admin).navigation.getByRole("link", { name: new RegExp(`^${bootKo["shell.link.todo"]}`) }).click();
   await routeReady(admin, "/");
   expect((await refreshed).status()).toBe(200);
-  // The one legal entity's one workplace takes the 18 rows naming no 부서: placed, and the rail asks for their 부서.
-  await expect(rail).toContainText("부서 없는 직원 18명");
-  await expect(rail).not.toContainText("미배치");
+  // The one legal entity's one workplace takes the 18 rows naming no department: placed, and the rail asks for their
+  // departments.
+  await expect(rail).toContainText(ko["setup.remedy.assign_department"].replace("{count, number}", "18"));
+  await expect(rail).not.toContainText(ko["setup.stats.unplacedCount"].replace(" {count, number}", ""));
   await expect(employees).not.toHaveAttribute("aria-current", "step");
   const counts = await read<{ summary: { people: number; placed: number; unplaced: number } }>("/api/v1/onboarding/checklist");
   expect(counts.summary).toMatchObject({ people: 2000, placed: 2000, unplaced: 0 });

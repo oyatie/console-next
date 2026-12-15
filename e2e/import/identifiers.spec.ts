@@ -71,8 +71,8 @@ test("identifiers: masked 주민등록번호 revealed with a reason, 사번 변�
   await renumber.getByRole("button", { name: "재부여 되돌리기" }).click();
   await expect(renumber).toContainText("사번을 예전으로 되돌렸습니다");
   await startOperations(admin);
-  // The ruling keeps post-go-live imports without a department as warnings: a 부서 the console lacks is offered to add
-  // and never holds the apply (a row naming no 부서 is placed under the one workplace).
+  // After go-live a department the console lacks is offered to add and never holds the apply (a row naming no
+  // department is placed under the one workplace).
   await go(admin, "/people/import");
   await chooseWorkbook(admin, "추가직원.xlsx", await workbook([plain("한결", [
     { number: "HJ-LATE1", name: "박추가", unit: "미정팀", hired: kstDate() },
