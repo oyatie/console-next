@@ -68,7 +68,7 @@ for (const locale of LOCALES) for (const width of [1440, 390]) {
       // As after an import: a workplace and no registration. The certificate sheet opens over this list.
       const imported = entityRecord("populated");
       imported.registrations = [];
-      imported.workplaces = imported.workplaces.map(({ registration_id: _, ...w }) => w);
+      imported.workplaces = imported.workplaces.map((w) => ({ ...w, registration_id: null }));
       await mockRoute(page, "get", "/api/v1/legal-entities/{entityId}", { status: 200, json: imported });
       await mockRoute(page, "get", "/api/v1/legal-entities/{entityId}/documents", { status: 200, json: { items: [] } });
       await mockRoute(page, "get", "/api/v1/ref/lists/{key}/codes", request => ({ status: 200, json: {
