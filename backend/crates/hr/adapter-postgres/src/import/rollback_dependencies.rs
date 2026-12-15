@@ -45,8 +45,8 @@ pub(super) async fn blockers(
           WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created' AND f.target_digest IS DISTINCT FROM encode(sha256(convert_to(to_jsonb(ep)::text,'UTF8')),'hex')) OR \
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employee_register_facts rf ON rf.org_id=f.org_id AND rf.employee_id=f.target_id \
           WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='register_fact' AND rf.updated_at>p.settled) AS changed_since, \
-        EXISTS(SELECT 1 FROM employee_identity_resolutions m WHERE m.org_id=$1 AND m.employee_id=p.id \
-          AND m.merged_into_employee_id IS NOT NULL) AS merged, \
+        EXISTS(SELECT 1 FROM employee_identity_resolutions m WHERE m.org_id=$1 \
+          AND (m.employee_id=p.id OR m.merged_into_employee_id=p.id) AND m.merged_into_employee_id IS NOT NULL) AS merged, \
         EXISTS(SELECT 1 FROM employee_corrections c JOIN data_import_runs cr ON cr.org_id=c.org_id AND cr.id=c.import_run_id \
           WHERE c.org_id=$1 AND c.employee_id=p.id AND c.reason_code='IMPORT_ROLLBACK' AND cr.status='ROLLED_BACK' \
             AND c.created_at=p.updated_at) AS rollback_version \

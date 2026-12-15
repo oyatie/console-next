@@ -110,3 +110,54 @@ async fn in_setup_a_work_record_goes_back_with_the_run(pool: PgPool) {
         .await;
     assert_eq!(kept, 1);
 }
+
+/// A person merged into someone the run inserted holds the rollback even in setup: voiding the
+/// kept record would leave the merged one pointing at a tombstone.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_merge_into_a_run_person_holds_the_rollback(pool: PgPool) {
+    use crate::crews_grant::applied;
+    let i = importer(pool).await;
+    let head = ["Employee Number", "Employee Name", "Hire Date"];
+    applied(
+        &i,
+        "first.xlsx",
+        &[&head, &["Q-1", "Quinn Twin", "2024-03-04"]],
+    )
+    .await;
+    let run = applied(
+        &i,
+        "second.xlsx",
+        &[&head, &["P-1", "Parker Twin", "2024-03-04"]],
+    )
+    .await;
+    let (q, p) = (
+        i.person("Quinn Twin").await.0,
+        i.person("Parker Twin").await.0,
+    );
+    sqlx::query(
+        "WITH merge AS (INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
+           merged_into_employee_id, reason_code, resolved_by, step_up_assertion_id) \
+           VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())) \
+         UPDATE employees SET merged_into_employee_id = $3 WHERE org_id = $1 AND id = $2",
+    )
+    .bind(i.org())
+    .bind(q)
+    .bind(p)
+    .bind(*i.f.principal.user_id.as_uuid())
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let preview =
+        i.f.hr
+            .preview_import_rollback(i.f.principal.clone(), run)
+            .await
+            .unwrap();
+    let blockers = serde_json::to_value(&preview.blockers).unwrap();
+    let held = blockers
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|b| b["kind"] == "changed_since");
+    assert!(held, "{blockers}");
+    assert!(preview.allowed.is_empty());
+}
