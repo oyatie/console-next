@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! An acquisition already reported keeps its date and says a correction report is separate; a hire date
 //! the contract or a pending hire cannot take is refused with its way forward.
 

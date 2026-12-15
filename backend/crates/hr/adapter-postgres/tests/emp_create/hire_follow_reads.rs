@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Readers the hire-date follow checks after a correction: the worker register, notice pay, and
 //! the record after an exit.
 

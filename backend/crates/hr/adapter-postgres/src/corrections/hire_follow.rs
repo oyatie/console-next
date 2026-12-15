@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! What follows a corrected hire date in the same transaction. The opening lifecycle event keeps
 //! the date that was entered (the ledger is append-only; readers present the corrected one through
 //! `directory/employment_start.rs`); the hire case and a contract that started on the old date move.

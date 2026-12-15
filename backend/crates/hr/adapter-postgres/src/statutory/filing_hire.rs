@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The corrected hire date in the filing reads (`directory/employment_start.rs`): an unreported
 //! acquisition files under it; a reported one keeps its date and names the correction.
 

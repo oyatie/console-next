@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! When the current employment started, defined once for every reader. The lifecycle ledger is
 //! append-only, so the opening event keeps the date that was entered; a corrected hire date
 //! (`employees.hire_date`, with its `employee_corrections` row) is the fact, and readers present it
