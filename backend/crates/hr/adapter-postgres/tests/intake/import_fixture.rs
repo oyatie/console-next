@@ -53,11 +53,15 @@ pub struct Line {
     pub site: Option<&'static str>,
 }
 
+/// The fixture's workplace, and its department of the same name that a line names: a
+/// department name is read among departments only, never as the workplace's own unit.
+const HOME: &str = "본사";
+
 pub fn line(number: &'static str, name: &'static str) -> Line {
     Line {
         number: Some(number),
         name,
-        unit: Some("본사"),
+        unit: Some(HOME),
         position: Some("사원"),
         hire: Some("2024-03-04".into()),
         ..Line::default()
@@ -118,13 +122,22 @@ pub async fn importer(pool: PgPool) -> Importer {
         .create_workplace(
             &entity_fixture::cmd(&actor),
             entity,
-            entity_fixture::workplace_from(registration, "본사"),
+            entity_fixture::workplace_from(registration, HOME),
             entity_fixture::port(),
         )
         .await
         .unwrap()
         .record;
-    f.unit = workplace.org_unit_id.unwrap();
+    f.unit = entities
+        .apply_org_setup_batch(
+            &entity_fixture::cmd(&actor),
+            vec![entity_fixture::under_workplace("home", HOME, workplace.id)],
+            entity_fixture::port(),
+        )
+        .await
+        .unwrap()
+        .units[0]
+        .org_unit_id;
     let store = PgLeaveStore::new(f.rt.clone(), Arc::new(PgInboxStore::new(f.rt.clone())))
         .with_leave_command_pool(command);
     Importer {
