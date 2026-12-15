@@ -27,7 +27,7 @@ export type GrantOp =
   | { op: "grant"; account_id: Uuid; role_id: Uuid; scope: Scope; valid_from?: Ts; valid_to: Ts | null; effective_in_setup: boolean }
   | { op: "revoke"; grant_id: Uuid }
   | { op: "set_end"; grant_id: Uuid; valid_to: Ts | null };
-export type Batch = { operations: GrantOp[]; reason_code: string; reason_note: string | null };
+export type Batch = { operations: GrantOp[]; reason_code?: string; reason_note: string | null };
 export type PreviewItem = components["schemas"]["AccessGrantPreviewItem"];
 export type AccessGrantPreview = components["schemas"]["AccessGrantPreview"];
 // One source for "what can this account do": the server's effective read, shared with My access and the

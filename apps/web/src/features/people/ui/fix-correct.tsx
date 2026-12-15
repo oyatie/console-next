@@ -70,8 +70,8 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       notice={stale ? <div id="fix-conflict"><SheetConflict field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={setKeep} /></div> : run.isError && <CommandError error={run.error} own={refusalText} />}
       consequence={
         <>
-          <span><b>{change ? t("empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t("empFix.cons.pick")}</b></span>
-          <span className={s.s12}>{t(two ? "empFix.cons.two" : "empFix.cons.now")} {missing && t("empFix.cons.press")}</span>
+          <span><b>{change ? t("empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t(c.setup ? "empFix.cons.pick.setup" : "empFix.cons.pick")}</b></span>
+          <span className={s.s12}>{t(two ? "empFix.cons.two" : c.setup ? "empFix.cons.now.setup" : "empFix.cons.now")} {missing && t("empFix.cons.press")}</span>
         </>
       }
       action={{ kind: "profile", mode: "correct", count: 1 }}
@@ -96,7 +96,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       </div>}
       <Surface look="outline">
         <b>{t("empFix.follows")}</b>
-        <p className={s.note}>{t(field === "hire_date" ? "empFix.follows.hire" : "empFix.follows.none")}</p>
+        <p className={s.note}>{t(field !== "hire_date" ? "empFix.follows.none" : c.setup ? "empFix.follows.hire.setup" : "empFix.follows.hire")}</p>
         {span?.[0] && span[1] && <p className={s.note}>{t("empFix.derived.tenure", { from: t("empCard.tenure", span[0]), to: t("empCard.tenure", span[1]) })}</p>}
       </Surface>
       <p className={s.note}>{t("empFix.evidence")}</p>

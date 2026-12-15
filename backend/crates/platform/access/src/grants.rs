@@ -16,7 +16,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::AccessService;
-use crate::actor::{Actor, audit, node_path, validate_reason};
+use crate::actor::{Actor, audit, node_path, reason_in_phase};
 use crate::dto::GrantOut;
 use crate::error::{AccessError, AccessResult};
 use crate::grant_ops::{Checked, check};
@@ -152,8 +152,8 @@ pub async fn preview(s: &AccessService, p: Principal, body: Batch) -> AccessResu
             let actor = Actor::load(tx, &p).await?;
             actor.require_some_access(Level::Edit)?;
             let org = actor.org();
-            validate_reason(tx, org, &body.reason_code, body.reason_note.as_deref()).await?;
             let phase = load_tenant_phase(tx, org).await?;
+            let reason = reason_in_phase(tx, org, phase, &body.reason_code, body.reason_note.as_deref()).await?;
             let checked = check_all(tx, &actor, phase, now, &ops).await?;
             let items: Vec<Value> = checked.iter().map(|c| c.item.clone()).collect();
             let refused = checked.iter().filter(|c| c.refused).count();
@@ -162,7 +162,7 @@ pub async fn preview(s: &AccessService, p: Principal, body: Batch) -> AccessResu
                 .filter(|c| !c.refused)
                 .map(|c| c.item["account_id"].to_string())
                 .collect();
-            let request = json!({ "reason_code": body.reason_code, "reason_note": body.reason_note, "ops": ops });
+            let request = json!({ "reason_code": reason, "reason_note": body.reason_note, "ops": ops });
             let digest = digest(&request, &items);
             // The deadline advances at apply; keep it outside the receipt digest.
             let items = checked.into_iter().map(|c| {

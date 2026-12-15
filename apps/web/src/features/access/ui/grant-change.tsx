@@ -43,12 +43,14 @@ export function GrantChange({ grant, mode: start, onClose, onDone }: { grant: Ac
   const reset = () => (setMode(null), setEnd(null), setReason({ code: null, memo: "" }), setTried(false));
   if (!grant) return null;
   const close = () => (reset(), onClose());
-  const bad = !mode || (mode === "end" && (!end || end < today)) || reasonProblem(reason, OTHER) !== null;
+  // In setup no reason is asked (owner): the server records its own.
+  const setup = ctx.setup;
+  const bad = !mode || (mode === "end" && (!end || end < today)) || (!setup && reasonProblem(reason, OTHER) !== null);
   const send = () =>
     run.mutate({
       operations: [mode === "revoke" ? { op: "revoke", grant_id: grant.id } : { op: "set_end", grant_id: grant.id, valid_to: endToWire(end!) }],
-      reason_code: reason.code!,
-      reason_note: reason.memo.trim() || null,
+      reason_code: setup ? undefined : reason.code!,
+      reason_note: setup ? null : reason.memo.trim() || null,
     });
   const refusal = refusalsOf(run.error).get(0);
   return (
@@ -63,7 +65,7 @@ export function GrantChange({ grant, mode: start, onClose, onDone }: { grant: Ac
         error={tried && !mode ? t("access.change.mode.missing") : undefined}
       />
       {mode === "end" && <EndPick value={end} onChange={setEnd} today={today} error={tried && !end ? t("access.grant.missing.end") : undefined} />}
-      <ReasonField label={t("access.grant.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />
+      {!setup && <ReasonField label={t("access.grant.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />}
       {/* M7-grant-revoke: what is lost, in numbers, before the passkey. */}
       {mode === "revoke" && (
         <p>

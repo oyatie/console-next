@@ -49,13 +49,14 @@ test.each([
   [{ picked: 0 }, "access.bulk.pick.missing"],
   ...(["role", "scope", "end", "end_past", "duplicate"] as const).map((g) => [{ gaps: [g] }, `access.grant.missing.${g}`] as const),
   [{ when: null }, "access.grant.when.missing"],
-  [{ reason: { code: null, memo: "" } }, "uiReason.pick"],
-  [{ reason: { code: "OTHER", memo: " \u3000\t" } }, "uiReason.memoRequired"],
+  [{ setup: false, when: null, reason: { code: null, memo: "" } }, "uiReason.pick"],
+  [{ setup: false, when: null, reason: { code: "OTHER", memo: " \u3000\t" } }, "uiReason.memoRequired"],
 ] as const)("one missing bulk grant input %j names its reason", (change, id) => {
   expect(bulkBlock({ ...input(), ...change })?.id).toBe(id);
 });
-test("complete grants need no block, and operating grants need no setup choice", () => {
+test("complete grants need no block, setup grants need no reason, and operating grants need no setup choice", () => {
   expect(bulkBlock(input())).toBeNull();
+  expect(bulkBlock({ ...input(), reason: { code: null, memo: "" } })).toBeNull();
   expect(bulkBlock({ ...input(), setup: false, when: null })).toBeNull();
 });
 test("the page's blocked primary remains focusable and its click reveals inline errors without previewing", () => {
@@ -75,7 +76,8 @@ test("the page's blocked primary remains focusable and its click reveals inline 
   expect(view.tried).toBe(true);
   const errors = render();
   expect(errors).toContain(`role="alert">${reason}`);
-  expect(errors).toContain(t("uiReason.pick", { label: t("access.grant.reason") }));
+  // Setup asks no reason (owner).
+  expect(errors).not.toContain(t("uiReason.pick", { label: t("access.grant.reason") }));
   expect(view.mutate).not.toHaveBeenCalled();
 });
 test("a complete grant enables the same page action and previews the picked people", () => {

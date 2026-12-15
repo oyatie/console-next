@@ -34,7 +34,8 @@ pub struct CorrectLifecycleEventRequest {
     /// The event as it should have been: same type and same effective date.
     /// Keep the sent object for signing; decode the typed request before opening a transaction.
     pub replacement: Value,
-    /// A `lifecycle_cancel` code (INPUT_ERROR, …).
+    /// A `lifecycle_cancel` code (INPUT_ERROR, …); required after go-live, blank in SETUP.
+    #[serde(default)]
     pub reason_code: String,
     #[serde(default)]
     pub note: Option<String>,
@@ -76,7 +77,10 @@ impl HrService {
             Box::pin(async move {
                 let holds_permission =
                     super::action_refusals::require_permission(tx, &principal, employee_id).await?;
-                check_void_reason(tx, org, &request.reason_code, request.note.as_deref()).await?;
+                let mut request = request;
+                request.reason_code =
+                    check_void_reason(tx, org, &request.reason_code, request.note.as_deref())
+                        .await?;
                 let outcome = rescind_tx(
                     tx,
                     org,
@@ -155,7 +159,8 @@ impl HrService {
                 if events.is_empty() {
                     return Err(HrError::from_kernel(KernelError::not_found("batch not found")));
                 }
-                check_void_reason(tx, org, &request.reason_code, request.note.as_deref()).await?;
+                let mut request = request;
+                request.reason_code = check_void_reason(tx, org, &request.reason_code, request.note.as_deref()).await?;
                 let rescind_batch = Uuid::new_v4();
                 let (mut outcomes, mut refusals) = (Vec::new(), Vec::new());
                 for ((employee, event, scheduled, _), holds_permission) in &events {
@@ -233,7 +238,7 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let holds_permission = super::action_refusals::require_permission(tx, &principal, employee_id).await?;
-                check_void_reason(tx, org, &request.reason_code, request.note.as_deref()).await?;
+                let reason_code = check_void_reason(tx, org, &request.reason_code, request.note.as_deref()).await?;
                 let original = load_voidable(tx, org_uuid, employee_id, event_id, (actor, holds_permission), VoidAction::Correct).await?;
                 if transition.event_type != original.event_type
                     || transition.effective_date != original.effective_date
@@ -260,7 +265,7 @@ impl HrService {
                     record_lifecycle_event_tx(tx, org, actor, employee_id, &prepared, None).await?;
                 let corrected = audit(org, actor, "employee.lifecycle.correct", ("employee", employee_id),
                     json!({"lifecycle_event_id": item.id, "voids_event_id": original.id,
-                           "reason_code": request.reason_code.trim(), "review_required": assertion.is_some(),
+                           "reason_code": reason_code, "review_required": assertion.is_some(),
                            "step_up_assertion_id": assertion}))?;
                 Ok((item, vec![recorded, corrected]))
             })

@@ -47,6 +47,7 @@ export function SecRecords({ c, quick }: { c: Card; quick: Quick }) {
       spec={ROW_SPEC.career!}
       reads="/api/v1/employees/{id}/register-facts"
       path={c.setup ? "setup" : "correction"}
+      setup={c.setup}
       initial={career.at === null ? undefined : fromFields(ROW_SPEC.career!, careers![career.at])}
       onClose={() => setCareer(null)}
       onSave={(row, _key, why) => {

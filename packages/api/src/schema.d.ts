@@ -17105,8 +17105,8 @@ export interface components {
         };
         AccessGrantBatchRequest: {
             operations: components["schemas"]["AccessGrantOperation"][];
-            /** @description Reason-code domain `role_change`. */
-            reason_code: string;
+            /** @description Reason-code domain `role_change`. Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: string;
             reason_note?: string | null;
         };
         AccessGrantNotice: {
@@ -19930,7 +19930,8 @@ export interface components {
                  */
                 expected_updated_at?: string;
             }[];
-            reason_code: string;
+            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            reason_code?: string;
             note?: string;
             /** @description Commit only (required there). */
             preview_digest?: string;
@@ -46005,8 +46006,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description A lifecycle_cancel code (422 reason_code_invalid). */
-                    reason_code: string;
+                    /** @description A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+                    reason_code?: string;
                     note?: string | null;
                     /**
                      * @description false previews cascades and writes nothing; true rescinds.
@@ -47140,8 +47141,8 @@ export interface operations {
             content: {
                 "application/json": {
                     replacement: components["schemas"]["CreateEmployeeLifecycleEventRequest"];
-                    /** @description A lifecycle_cancel code (INPUT_ERROR, ...). */
-                    reason_code: string;
+                    /** @description A lifecycle_cancel code (INPUT_ERROR, ...). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+                    reason_code?: string;
                     note?: string | null;
                     step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
                 };
@@ -47194,8 +47195,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description A lifecycle_cancel code (422 reason_code_invalid). */
-                    reason_code: string;
+                    /** @description A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+                    reason_code?: string;
                     note?: string | null;
                     /**
                      * @description false previews cascades and writes nothing; true rescinds.

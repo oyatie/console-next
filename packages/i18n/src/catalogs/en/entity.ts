@@ -177,6 +177,7 @@ export const enEntity = {
   "entity.won": "KRW {amount}",
   "entity.field.restricted": "Not visible to you",
   "entity.edit.notReady": "Enter the change, its effective date and the reason to save",
+  "entity.edit.notReady.asEntered": "Enter the change to save",
   "entity.void.reasonNeeded": "Choose a reason to delete it",
   "entity.list.tax_office": "Tax office",
   "entity.list.nts_industry_code": "NTS industry code",
