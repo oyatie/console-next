@@ -174,6 +174,8 @@ pub async fn review_of(
     // During setup an opening date is backfill: one note per workplace, not one per person.
     let setting_up = crate::import::plan_facts::in_setup(tx, org).await?;
     let mut noted = std::collections::HashSet::new();
+    // One read per workplace, not one per person.
+    let mut opens = std::collections::HashMap::<Uuid, Option<time::Date>>::new();
     for plan in plans {
         let Some(person) = &plan.new_person else {
             continue;
@@ -185,11 +187,17 @@ pub async fn review_of(
             continue;
         }
         // A workplace whose opening date nobody has confirmed yet (a draft) has none to note.
-        let opened: Option<time::Date> = sqlx::query_scalar(OPENS_UNLESS_DRAFT)
-            .bind(workplace)
-            .fetch_optional(tx.as_mut())
-            .await?
-            .flatten();
+        let opened = match opens.get(&workplace) {
+            Some(opened) => *opened,
+            None => {
+                let opened: Option<time::Date> = sqlx::query_scalar(OPENS_UNLESS_DRAFT)
+                    .bind(workplace)
+                    .fetch_optional(tx.as_mut())
+                    .await?
+                    .flatten();
+                *opens.entry(workplace).or_insert(opened)
+            }
+        };
         // An undated person is placed from the day of the apply, as the settle does.
         let hire = person
             .hire_date
