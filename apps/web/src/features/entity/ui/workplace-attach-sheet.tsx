@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Navigate } from "@tanstack/react-router";
 import { FileText, Lock } from "lucide-react";
 import type { LegalEntity, Workplace } from "@console/api/pending";
 import { t } from "@console/i18n";
@@ -29,13 +30,16 @@ export function AttachHost({ entityId, workplaceId, onClose }: { entityId: strin
   );
 }
 
-/** A legal entity's first certificate, on the workplace its record's card offers (go-live opens it in place). */
+/**
+ * A legal entity's first certificate, on the workplace its record's card offers (go-live opens it in place). With no
+ * workplace yet the certificate comes with the first one, on the legal entity's record.
+ */
 export function RegisterHost({ entityId, onClose }: { entityId: string; onClose: () => void }) {
   return (
     <FreshEntity id={entityId} title={t("workplace.list.title")} onClose={onClose}>
       {(e) => {
         const w = unattached([e])[0]?.w;
-        return w ? <WorkplaceAttachSheet e={e} w={w} onClose={onClose} start="NEW" /> : null;
+        return w ? <WorkplaceAttachSheet e={e} w={w} onClose={onClose} start="NEW" /> : <Navigate to="/org/entities/$id" params={{ id: e.id }} />;
       }}
     </FreshEntity>
   );

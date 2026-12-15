@@ -31,8 +31,8 @@ test("a solo administrator fixes a missing business registration before starting
   await go(admin, "/setup/go-live");
   const blocker = admin.locator('[data-blocker-row="entity_without_registration"]');
   await expect(blocker).toContainText("사업자등록이 없는 법인 1곳");
-  await expect(blocker.getByRole("link")).toHaveCount(1);
-  const fix = blocker.getByRole("link", { name: /사업자등록 추가.*등록준비/ });
+  await expect(blocker.getByRole("button")).toHaveCount(1);
+  const fix = blocker.getByRole("button", { name: /사업자등록 추가.*등록준비/ });
   await expect(admin.getByRole("button", { name: "운영 시작", exact: true })).toHaveAttribute("aria-disabled", "true");
   await admin.setViewportSize({ width: 390, height: 844 });
   await forgetResize(admin);

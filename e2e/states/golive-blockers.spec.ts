@@ -52,11 +52,11 @@ for (const locale of LOCALES) for (const width of [1440, 390]) {
       const start = page.getByRole("button", { name: t("setup.golive.start"), exact: true });
       const row = page.locator('[data-blocker-row="entity_without_registration"]');
       await expect(row).toContainText(t("setup.golive.item.entity_without_registration", { count: 1 }));
-      const fix = row.getByRole("link");
+      // The registration opens over this list: a button, not a way off it.
+      const fix = row.getByRole("button");
       await expect(fix).toHaveCount(1);
       await expect(fix).toContainText("미등록 법인");
       await expect(fix).toContainText(t("setup.fix.add_registration"));
-      await expect(fix).toHaveAttribute("href", `/org/entities/${id(10)}`);
       await expect(start).toHaveAttribute("aria-disabled", "true");
       for (const theme of ["light", "dark"]) {
         await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
