@@ -21,7 +21,8 @@ use console_hr_adapter_postgres::corrections::{CorrectEmployeeRequest, Correctio
 use console_hr_adapter_postgres::registration_void::ends::EmployeeEndOptions;
 use console_hr_adapter_postgres::registration_void::list::VoidedEmployee;
 use console_hr_adapter_postgres::registration_void::{
-    SetupDeleteRequest, VoidEmployeeRequest, VoidOutcome,
+    BulkSetupDeleteRequest, BulkSetupDeleteResponse, SetupDeleteRequest, VoidEmployeeRequest,
+    VoidOutcome,
 };
 use console_hr_adapter_postgres::requests::approval_class;
 use console_hr_domain::requests::ChangeRequestKind;
@@ -47,8 +48,11 @@ pub const EMPLOYEE_VOIDS_PATH: &str = "/api/v1/employees/voided";
 pub const EMPLOYEE_END_OPTIONS_PATH: &str = "/api/v1/employees/{id}/end-options";
 /// The setup removal of a place with its people: who it touches (GET), and the removal (POST).
 pub const SETUP_REMOVALS_PATH: &str = "/api/v1/employees/setup-removals";
+/// The setup delete of many people at once (POST).
+pub const SETUP_DELETES_PATH: &str = "/api/v1/employees/setup-deletes";
 pub const CORRECTIONS_ROUTE_PATHS: &[&str] = &[
     SETUP_REMOVALS_PATH,
+    SETUP_DELETES_PATH,
     EMPLOYEE_CORRECTION_PATH,
     EMPLOYEE_CORRECTIONS_PATH,
     IDENTITY_RESOLUTION_PATH,
@@ -87,6 +91,7 @@ pub fn setup_router(hr: HrService) -> Router {
             SETUP_REMOVALS_PATH,
             get(setup_removal_people).post(setup_remove_place),
         )
+        .route(SETUP_DELETES_PATH, post(bulk_setup_delete))
         .with_state(hr)
 }
 
@@ -152,6 +157,14 @@ async fn setup_delete(
     Json(body): Json<SetupDeleteRequest>,
 ) -> Result<Json<VoidOutcome>, HrApiError> {
     Ok(Json(hr.setup_delete_employee(principal, id, body).await?))
+}
+
+async fn bulk_setup_delete(
+    State(hr): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    Json(body): Json<BulkSetupDeleteRequest>,
+) -> Result<Json<BulkSetupDeleteResponse>, HrApiError> {
+    Ok(Json(hr.bulk_setup_delete_employees(principal, body).await?))
 }
 
 async fn void(
