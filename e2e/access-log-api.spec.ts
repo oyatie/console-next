@@ -81,7 +81,10 @@ test("access-log filters intersect live choices, bind cursors and preserve empty
   const response = await api(`/access/access-log?${query}`);
   expect(response.status()).toBe(200);
   const filtered = await response.json();
-  expect(filtered.totals.events).toBe(2);
+  // The two account pages read above, and with step owners released (setup-step-owners) the one Setup Home reads on
+  // sign-in to offer each step's owner: an account page read like any other, so it is recorded too.
+  const toggles = (await (await admin.request.get("/api/v1/release-toggles")).json()) as { enabled: string[] };
+  expect(filtered.totals.events).toBe(toggles.enabled.includes("setup-step-owners") ? 3 : 2);
   expect(filtered.items).toHaveLength(1);
   expect(filtered.items[0]).toMatchObject({ actor_id: record.actor_id, action: record.action, target_type: record.target_type });
   expect(filtered.filter_options).toEqual(before.filter_options);
