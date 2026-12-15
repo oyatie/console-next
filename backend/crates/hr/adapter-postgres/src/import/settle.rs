@@ -83,6 +83,9 @@ pub fn settle_chunk(
     let keys = keys.to_vec();
     move |tx| {
         Box::pin(async move {
+            // The tenant's recording lock first, as a form write takes it before a person's row:
+            // the chunk writes the people it inserted before it records their numbers.
+            crate::import::identities::lock_recording(tx, org_uuid).await?;
             // Serializes a concurrent second apply of the run (the leave
             // command replays it), which then finds everything settled.
             sqlx::query("SELECT 1 FROM data_import_runs WHERE org_id = $1 AND id = $2 FOR UPDATE")

@@ -291,13 +291,15 @@ async fn two_corrections_at_once_run_one_after_the_other(pool: PgPool) {
     let race = tokio::spawn(async move { tokio::join!(put(one, id, a), put(two, id, b)) });
     let waiting = "SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database \
         WHERE d.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted";
+    let mut n = 0_i64;
     for _ in 0..500 {
-        let n: i64 = sqlx::query_scalar(waiting).fetch_one(&pool).await.unwrap();
+        n = sqlx::query_scalar(waiting).fetch_one(&pool).await.unwrap();
         if n == 2 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
+    assert_eq!(n, 2, "both corrections wait at the recording lock");
     gate.commit().await.unwrap();
     let (a, b) = race.await.unwrap();
     let mut statuses = [a.0, b.0];
