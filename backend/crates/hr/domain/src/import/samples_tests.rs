@@ -16,6 +16,17 @@ fn empty_cells_are_none_and_long_text_is_cut() {
         sample_text("Note", None, &"y".repeat(41)),
         Some(format!("{}…", "y".repeat(40)))
     );
+    // 256 characters are read; one more is hidden unread.
+    for (count, shown) in [(256, true), (257, false)] {
+        for letter in ["y", "\u{2167}"] {
+            let expected = shown.then(|| format!("{}…", letter.repeat(40)));
+            assert_eq!(
+                sample_text("Note", None, &letter.repeat(count)),
+                Some(expected.unwrap_or_else(|| "••••".to_owned())),
+                "{count}"
+            );
+        }
+    }
 }
 
 /// Registration, foreigner, phone, account, card and passport numbers, emails and long cells,

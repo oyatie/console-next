@@ -54,8 +54,8 @@ properties:
             when empty. The column's header is read once, in its NFKC form, lowercased, without spaces or
             punctuation. A registration-number column (a foreigner registration number included) shows the
             registration mask and a birth-date column the birth-date mask; a column whose header is on the personal
-            list is all "••••". Otherwise a cell is "••••" when it is longer than 256 characters before trimming or
-            holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx
+            list is all "••••". Otherwise a cell is "••••" when its text, read with its surrounding spaces trimmed,
+            is longer than 256 characters or holds an at sign. Read in its NFKC form, a cell with fewer than 7 digits (the mask characters *•●#×○Xx
             counted as digits) is shown, and that includes free text under an unrecognised header. A cell with more
             is shown only when it is whole a real day from 1900 (YYYYMMDD; YYYY-M-D, YYYY.M.D or YYYY/M/D with one
             separator and a one- or two-digit month and day; the spaced YYYY. M. D. with an optional last dot; or the
