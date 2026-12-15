@@ -93,11 +93,14 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         code: &str,
         note: Option<&str>,
     ) -> Result<ValidReason, KernelError> {
-        // Setup asks no reason (owner): a blank one records SETUP_ENTRY. FOR SHARE: go-live waits.
+        // Setup asks no reason (owner): a blank one records SETUP_ENTRY. A write reads the phase
+        // FOR SHARE so go-live waits; a preview reads it without a lock, as in facts().
         if code.trim().is_empty() {
-            let setup: Option<bool> = sqlx::query_scalar(
-                "SELECT phase = 'SETUP' FROM tenant_phase WHERE org_id = $1 FOR SHARE",
-            )
+            let setup: Option<bool> = sqlx::query_scalar(if self.write {
+                "SELECT phase = 'SETUP' FROM tenant_phase WHERE org_id = $1 FOR SHARE"
+            } else {
+                "SELECT phase = 'SETUP' FROM tenant_phase WHERE org_id = $1"
+            })
             .bind(self.org.as_uuid())
             .fetch_optional(self.tx.as_mut())
             .await

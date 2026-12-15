@@ -312,7 +312,7 @@ pub(crate) async fn assign_entity_count(
     h: HeaderMap,
     Query(q): Query<AssignEntityCountQuery>,
 ) -> Result<Response> {
-    let a = tenant_people_writer(&s, &h).await?;
+    let a = crate::auth::tenant_people(&s, &h).await?;
     let placed = s.store.assign_entity_count(&a, q.legal_entity_id).await?;
     Ok(Json(json!({ "placed": placed })).into_response())
 }

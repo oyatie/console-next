@@ -4,7 +4,12 @@ use super::*;
 
 /// Someone employed today with no legal entity: `hire` (`None`: a month ahead, not yet employed)
 /// in org unit `unit`.
-async fn unplaced(owner: &PgPool, row: i32, hire: Option<&str>, unit: Option<Uuid>) -> Uuid {
+pub(super) async fn unplaced(
+    owner: &PgPool,
+    row: i32,
+    hire: Option<&str>,
+    unit: Option<Uuid>,
+) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, \
            source_key, employment_status, hire_on, org_unit_id) \
@@ -140,30 +145,6 @@ async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_depa
     assert_eq!(store.assign_entity(&cmd(&actor), assign).await.unwrap(), 0);
 }
 
-/// After go-live the one-click fix is closed: placing people is a governed hire then.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn after_go_live_the_one_call_assign_is_refused(owner: PgPool) {
-    let (store, actor) = tenant(&owner, ORG_A, "A").await;
-    let (entity, _) = two_workplaces(&store, &actor).await;
-    unplaced(&owner, 1, Some("2026-01-02"), None).await;
-    sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
-        .bind(ORG_A)
-        .execute(&owner)
-        .await
-        .unwrap();
-    let refused = store
-        .assign_entity(
-            &cmd(&actor),
-            AssignEntity {
-                legal_entity_id: Some(entity),
-                workplace_id: None,
-            },
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(code(refused).0, "setup_only");
-}
-
 /// A rehire whose earlier assignment ended before the new hire date is placed again from that
 /// date; the ended row stays as history.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -204,7 +185,7 @@ async fn a_rehire_whose_earlier_assignment_ended_is_placed_again_from_the_new_hi
 }
 
 /// The people the go-live blocker counts: employed today with no legal entity.
-async fn without_entity(owner: &PgPool) -> i64 {
+pub(super) async fn without_entity(owner: &PgPool) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM employees e WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL \
            AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \

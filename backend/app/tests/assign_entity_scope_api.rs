@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The one-click assign works on the whole tenant: a people grant over one legal entity is refused
-//! with `scope_tenant_wide_only`, and a grant over the tenant is let through.
+//! with `scope_tenant_wide_only`, and a grant over the tenant is let through; its count is a read,
+//! asked without an `Idempotency-Key`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "support/http.rs"]
 mod http;
@@ -37,7 +38,8 @@ async fn a_grant_over_one_legal_entity_is_refused_and_a_tenant_grant_is_let_thro
     people_grant(&pool, org, ops, wide, None).await;
 
     let scoped = http::ctx(&pool, org, scoped, &[], None).await;
-    let (status, body) = scoped.call("GET", ASSIGN, None).await;
+    // A read: the web client sends no Idempotency-Key on a GET.
+    let (status, body) = scoped.send("GET", ASSIGN, None, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "scope_tenant_wide_only", "{body}");
     let (status, body) = scoped
@@ -47,6 +49,6 @@ async fn a_grant_over_one_legal_entity_is_refused_and_a_tenant_grant_is_let_thro
     assert_eq!(body["error"]["code"], "scope_tenant_wide_only", "{body}");
 
     let wide = http::ctx(&pool, org, wide, &[], None).await;
-    let (status, body) = wide.call("GET", ASSIGN, None).await;
+    let (status, body) = wide.send("GET", ASSIGN, None, None).await;
     assert_eq!((status, &body), (StatusCode::OK, &json!({ "placed": 0 })));
 }
