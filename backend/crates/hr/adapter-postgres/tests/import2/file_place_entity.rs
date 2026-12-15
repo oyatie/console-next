@@ -168,6 +168,7 @@ async fn an_entity_labelled_alone_is_offered_once_it_is_set_up(pool: PgPool) {
         "{:?}",
         asked.review.items
     );
+    assert_eq!(asked.review.blocking, 0, "{:?}", asked.review.items);
 
     let (site, _) = set_up(&i, SITE).await;
     let offered = i.dry_run(run, Decisions::default()).await;
