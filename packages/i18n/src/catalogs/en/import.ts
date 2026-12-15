@@ -275,6 +275,7 @@ export const enImport = {
   "import.triage.valid": "Ready",
   "import.triage.warn": "Warnings · review",
   "import.triage.blocker": "Errors · blocked",
+  "import.triage.held": "Errors · left out",
   "import.sex.MALE": "Male",
   "import.sex.FEMALE": "Female",
   "import.rows.sexDerived": "Sex: {sex} · derived from RRN",

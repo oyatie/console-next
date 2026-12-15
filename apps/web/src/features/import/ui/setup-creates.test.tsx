@@ -32,3 +32,18 @@ test("the dry run counts the legal entities, workplaces and departments the appl
   expect(html(dry)).toContain(summary);
   expect(html({ ...dry, setup_creates: undefined })).not.toContain(t("import.apply.setupCreates", { entities: 0, workplaces: 0, departments: 0 }).slice(0, 4));
 });
+
+// Before go-live a row nobody settled is left out and the rest apply: the triage never says it blocks while nothing does.
+test("error rows that block nothing are counted as left out, not as blocking", () => {
+  const shell = (d: ImportDryRun) => renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <DryRunStep picks={initialPicks()} onPicks={noop} dry={d} onDryRun={noop} onApplied={noop} onJob={noop} onExpired={noop} onSheets={noop} onRestart={noop} consoleShell={(p) => p.body} />
+    </QueryClientProvider>,
+  );
+  const refused = { source_key: "S1:3", sheet: "S1", row: 3, name: "Synthetic Other", outcome: "refused", refusal_code: "rrn_mod11_invalid" };
+  const held = { ...dry, rows: [...dry.rows, refused] } as unknown as ImportDryRun;
+  expect(shell(held)).toContain(t("import.triage.held"));
+  expect(shell(held)).not.toContain(t("import.triage.blocker"));
+  const blocked = { ...held, review: { ...dry.review, count: 1, blocking: 1 } } as unknown as ImportDryRun;
+  expect(shell(blocked)).toContain(t("import.triage.blocker"));
+});
