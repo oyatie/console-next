@@ -218,3 +218,42 @@ async fn after_go_live_the_one_call_assign_is_refused(owner: PgPool) {
         .unwrap_err();
     assert_eq!(code(refused).0, "setup_only");
 }
+
+/// A rehire whose earlier assignment ended before the new hire date is placed again from that
+/// date; the ended row stays as history.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_rehire_whose_earlier_assignment_ended_is_placed_again_from_the_new_hire_date(
+    owner: PgPool,
+) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    let (entity, [(head, _), _]) = two_workplaces(&store, &actor).await;
+    let back = unplaced(&owner, 1, Some("2026-03-02"), None).await;
+    sqlx::query(
+        "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+           valid_from, valid_to, cause, actor_id, command_id) \
+         VALUES ($1, $2, $3, $4, DATE '2026-01-10', DATE '2026-02-10', 'SETUP_BIND', $5, \
+           gen_random_uuid())",
+    )
+    .bind(ORG_A)
+    .bind(back)
+    .bind(entity)
+    .bind(head)
+    .bind(*actor.user.as_uuid())
+    .execute(&owner)
+    .await
+    .unwrap();
+    let assign = AssignEntity {
+        legal_entity_id: Some(entity),
+        workplace_id: None,
+    };
+    assert_eq!(store.assign_entity(&cmd(&actor), assign).await.unwrap(), 1);
+    let starts: Vec<String> = sqlx::query_scalar(
+        "SELECT valid_from::text FROM employment_assignments \
+         WHERE employee_id = $1 AND superseded_at IS NULL ORDER BY valid_from",
+    )
+    .bind(back)
+    .fetch_all(&owner)
+    .await
+    .unwrap();
+    assert_eq!(starts, ["2026-01-10", "2026-03-02"]);
+}
