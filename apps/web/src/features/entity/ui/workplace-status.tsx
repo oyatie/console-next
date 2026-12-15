@@ -4,6 +4,7 @@ import { readVersion, reviseRegistration, reviseWorkplace } from "../api";
 import { registrationInput, workplaceInput, workplaceName } from "../domain/view";
 import { statusChange } from "../domain/workplace-change";
 import { SuspendSheet } from "./suspend-sheet";
+import { LocalRefusal } from "../../../lib/refusal";
 
 /** suspension / resumption of a workplace (company-06): a full-state revision with its status from the chosen day. */
 export function WorkplaceStatusSheet({ e, w, onClose }: { e: LegalEntity; w: Workplace; onClose: () => void }) {
@@ -17,7 +18,7 @@ export function WorkplaceStatusSheet({ e, w, onClose }: { e: LegalEntity; w: Wor
       people={w.headcount}
       onClose={onClose}
       save={(d, key) => {
-        if (!base) throw new Error(t("entityOps.status.restricted"));
+        if (!base) throw new LocalRefusal(t("entityOps.status.restricted"));
         return reviseWorkplace(key, w.id, { ...statusChange(base, d, !suspended), expected_version: readVersion(w) });
       }}
     />
@@ -35,7 +36,7 @@ export function RegistrationStatusSheet({ e, r, onClose }: { e: LegalEntity; r: 
       since={suspended ? r.current?.status_since : null}
       onClose={onClose}
       save={(d, key) => {
-        if (!base) throw new Error(t("entityOps.status.restricted"));
+        if (!base) throw new LocalRefusal(t("entityOps.status.restricted"));
         const status = suspended
           ? { status: "CONTINUING" as const, status_since: null, status_until: null, reason_code: "RESUMPTION" }
           : { status: "SUSPENDED" as const, status_since: d.since, status_until: d.until || null, reason_code: `SUSPENSION_${d.reason}` };

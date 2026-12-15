@@ -27035,15 +27035,15 @@ export interface components {
             known_at?: string | null;
             read_only?: boolean;
         };
-        /** @description Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address. */
+        /** @description Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address. Create and the revise of a complete record also require biz_kind and representation_mode, and a representative (422 required). The revise of a record the import drafted that is not complete yet, during setup or while it awaits confirmation, may leave out what is not known yet (the record keeps its kind and number) and stays a draft until the state sent is complete. */
         LegalEntityInput: {
             /** @description Optional English name - Latin letters, digits, spaces and & . , - ' ( ) only (english_name_not_latin). Omitted keeps it; null clears it. */
             english_name?: string | null;
-            biz_kind: components["schemas"]["EntityBizKind"];
+            biz_kind?: components["schemas"]["EntityBizKind"];
             /** @description Legal entity name / trade name as printed. */
             name: string;
             display_name?: string | null;
-            representation_mode: components["schemas"]["EntityRepresentationMode"];
+            representation_mode?: components["schemas"]["EntityRepresentationMode"];
             representatives: string[];
             /** @description Printed as "and n others". */
             additional_representatives?: number;
@@ -35433,6 +35433,7 @@ export interface components {
                 version: number;
             }[];
         };
+        /** @description A workplace's full state. Create and the revise of a complete workplace require opened_on, and an address unless the workplace is abstract (422 required). The revise of a workplace the import drafted that is not complete yet, during setup or while it awaits confirmation, may leave out the address and opened_on and stays a draft until both are known. */
         WorkplaceInput: {
             name: string;
             /** Format: uuid */
@@ -35448,7 +35449,7 @@ export interface components {
             address?: components["schemas"]["KrAddress"] | null;
             mail_address?: components["schemas"]["KrAddress"] | null;
             /** Format: date */
-            opened_on: string;
+            opened_on?: string;
             representative_name?: string | null;
             main_product?: string | null;
             /** @description Phone; Korean domestic or +E.164 in, E.164 stored. */

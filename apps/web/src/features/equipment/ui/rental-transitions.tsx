@@ -18,6 +18,7 @@ import { EquipmentCommand } from "./command-sheet";
 import { options } from "../present";
 
 import type { Transition } from "../domain/transitions";
+import { LocalRefusal } from "../../../lib/refusal";
 const select = (key: string, choices: readonly string[]): InputField => ({
   key,
   kind: "select",
@@ -27,7 +28,7 @@ const grade = ["A", "B", "C", "D"] as const;
 const dispositions = ["REDEPLOY", "REPAIR", "REFURBISH", "RESALE"] as const;
 function choose<T extends string>(values: readonly T[], input: string): T {
   const selected = values.find((x) => x === input);
-  if (!selected) throw new Error(t("equipment.invalid"));
+  if (!selected) throw new LocalRefusal(t("equipment.invalid"));
   return selected;
 }
 function form(

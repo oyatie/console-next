@@ -24,13 +24,16 @@ type Mode = "MOVE" | "CORRECTION";
  * from the start (a correction). The people placed there are named, because they work at the new place from that day; the
  * filings an move opens (registration correction, registry move, insurance change filings) are not made here.
  */
-export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, onClose }: { e: LegalEntity; w: Workplace; onClose: () => void }) {
+export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, setup, onClose }: { e: LegalEntity; w: Workplace; setup: boolean; onClose: () => void }) {
   const [{ e, w }] = useState({ e: initialEntity, w: initialWorkplace });
   const today = todayKst();
   const name = workplaceName(w);
-  const [mode, setMode] = useState<Mode | null>(null);
+  // A first address (the import drafted the workplace without one), or any fix in setup, is the address as entered:
+  // there is no earlier place to move from, so "move or correct?" is not asked.
+  const asEntered = setup || (!w.current?.address && !w.current?.same_address_as_registration);
+  const [mode, setMode] = useState<Mode | null>(asEntered ? "CORRECTION" : null);
   // A move starts from an empty address (the current one is in the subtitle); a correction starts from the current one.
-  const [addr, setAddr] = useState<Addr | null>(null);
+  const [addr, setAddr] = useState<Addr | null>(() => (asEntered ? toAddr(w.current?.address) : null));
   const [on, setOn] = useState("");
   const base = workplaceInput(e, w);
   const next = toKr(addr, w.current?.address);
@@ -68,7 +71,7 @@ export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, onCl
         </>
       }
     >
-      <ChoiceField
+      {!asEntered && <ChoiceField
         label={t("entityOps.move.mode")}
         required
         options={(["MOVE", "CORRECTION"] as const).map((m) => ({ value: m, label: t(`entityOps.move.mode.${m}`), description: t(`entityOps.move.modeHint.${m}`) }))}
@@ -77,7 +80,7 @@ export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, onCl
           setMode(v as Mode);
           if (v === "CORRECTION" && !addr) setAddr(toAddr(w.current?.address));
         }}
-      />
+      />}
       <AddressEdit label={t(mode === "CORRECTION" ? "entityOps.move.fixedAddress" : "entityOps.move.newAddress")} v={addr} set={setAddr} />
       {mode === "MOVE" && <DateField label={t("entityOps.move.on")} required value={on} onChange={setOn} today={today}  />}
       {mode === "MOVE" && w.headcount > 0 && <p className="notice">{t("entityOps.move.people", { count: w.headcount })}</p>}

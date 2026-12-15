@@ -26,16 +26,17 @@ export const samePlace = (a?: KrAddress | null, b?: KrAddress | null) =>
 
 /**
  * The entity's current state (or `c`, another of its states) as a full input, for a dated revision to change. Null
- * when the caller may not read the representatives (restricted), since a revision would otherwise erase them.
+ * when the caller may not read the representatives (restricted), since a revision would otherwise erase them. A record
+ * the import drafted leaves out its kind and representation mode until they are known (the server keeps the draft).
  */
 export function entityInput(e: LegalEntity, c: LegalEntity["current"] = e.current): LegalEntityInput | null {
-  if (!c || !e.biz_kind || !c.representatives) return null;
+  if (!c || !c.representatives) return null;
   return {
-    biz_kind: e.biz_kind,
+    biz_kind: e.biz_kind ?? undefined,
     name: c.name,
     display_name: c.display_name ?? null,
     english_name: c.english_name,
-    representation_mode: c.representation_mode ?? "SINGLE",
+    representation_mode: c.representation_mode ?? (c.representatives.length > 0 ? "SINGLE" : undefined),
     representatives: c.representatives,
     additional_representatives: c.additional_representatives,
     crn: e.crn?.value ?? null,
@@ -91,10 +92,13 @@ export function stateOn<S extends { effective_from: string; version: number }>(r
   return states.sort((a, b) => a.effective_from.localeCompare(b.effective_from) || a.version - b.version).at(-1) ?? r.current;
 }
 
-/** A workplace's state in force on `on` (today's when omitted) as a full input (null before it has one). */
+/**
+ * A workplace's state in force on `on` (today's when omitted) as a full input (null before it has one). A workplace the
+ * import drafted leaves out its opening date until it is known (the server keeps the draft).
+ */
 export function workplaceInput(e: LegalEntity, w: Workplace, on?: string): WorkplaceInput | null {
   const c = on ? stateOn(w, on) : w.current;
-  if (!c || !c.opened_on) return null;
+  if (!c) return null;
   const holds = Boolean(w.registration_id) && registrationOf(e, w.registration_id)?.holder_workplace_id === w.id;
   const linked = c.same_address_as_registration ?? holds;
   const reason = w.not_registered_reason;
@@ -110,7 +114,7 @@ export function workplaceInput(e: LegalEntity, w: Workplace, on?: string): Workp
     same_address_as_registration: linked,
     address: linked ? null : (c.address ?? null),
     mail_address: c.mail_address ?? null,
-    opened_on: c.opened_on,
+    opened_on: c.opened_on ?? undefined,
     representative_name: c.representative_name ?? null,
     main_product: c.main_product ?? null,
     phone: c.phone?.value ?? null,

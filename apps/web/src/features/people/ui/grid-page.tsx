@@ -28,6 +28,7 @@ import { GridPreview } from "./grid-preview";
 import { useBulkSelection } from "./use-bulk-selection";
 import { useGridData } from "./use-grid-data";
 import s from "./grid-page.module.css";
+import { LocalRefusal } from "../../../lib/refusal";
 
 const GridConsole = lazy(() => chunk(import("./grid-console")).then((m) => ({ default: m.GridConsole })));
 
@@ -140,7 +141,7 @@ function GridWorkspace() {
       const [a, b] = [previewCounts(preview!), previewCounts(again)];
       if (a.cells !== b.cells || a.refused !== b.refused || a.people !== b.people) {
         setPreview(again);
-        throw new Error(t("bulkGrid.changedMeanwhile"));
+        throw new LocalRefusal(t("bulkGrid.changedMeanwhile"));
       }
       return commitBulkCorrection({ ...body(), preview_digest: again.preview_digest }, key);
     },

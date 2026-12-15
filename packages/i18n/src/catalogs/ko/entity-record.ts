@@ -170,6 +170,7 @@ export const koEntityRecord: Record<keyof typeof enEntityRecord, string> = {
   "entityRecord.revise.verb.revDesc": "정한 날짜부터 새 값이 적용됩니다. 그 전 기간은 지금 값 그대로 남습니다.",
   "entityRecord.revise.verb.cor": "처음부터 잘못 적었습니다 · 정정",
   "entityRecord.revise.verb.corDesc": "지금 값이 시작된 날({date})부터 정정한 값으로 봅니다. 이전 값은 이력에 「정정」으로 남습니다.",
+  "entityRecord.revise.restricted": "이 기록의 일부를 볼 권한이 없어 여기서 변경할 수 없습니다. 법인 관리자에게 요청하십시오.",
   "entityRecord.revise.corOnly": "이 칸은 정정만 합니다. 지금 값이 시작된 날({date})부터 정정한 값으로 보고, 이전 값은 이력에 「정정」으로 남습니다.",
   "entityRecord.revise.when": "언제부터 바뀝니까?",
   "entityRecord.revise.today": "오늘 ({d})",

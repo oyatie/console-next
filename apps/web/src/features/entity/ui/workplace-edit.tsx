@@ -35,8 +35,8 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   const { onClose } = props;
   const today = todayKst();
   const c = w.current;
-  const raw = c ? workplaceInput(e, c.opened_on || field !== "openedOn" ? w : { ...w, current: { ...c, opened_on: today } }) : null;
-  const base = raw && !c?.opened_on ? { ...raw, opened_on: "" } : raw;
+  // A workplace the import drafted may have no opening date or address yet: each fact is still edited on its own.
+  const base = workplaceInput(e, w);
   const [d, setD] = useState<InfoDraft>(() => ({
     name: base?.name ?? "", representative: base?.representative_name ?? "", product: base?.main_product ?? "",
     phone: base?.phone ? toDomestic(base.phone) : "", fax: base?.fax ? toDomestic(base.fax) : "", email: base?.email ?? "",
@@ -54,7 +54,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
     fax: d.fax ? phoneE164(d.fax) : null,
     email: email.trim() || null,
     mail_address: toKr(d.mail, c?.mail_address),
-    opened_on: d.openedOn,
+    opened_on: d.openedOn || undefined,
   };
   const firstEntry = field === "openedOn" && !base?.opened_on;
   // Insurance relations keep their own dated chain, so they still ask in setup.
@@ -94,7 +94,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
     announce: () => (firstEntry ? t("entityRecord.revise.entered", { field: INFO_LABEL.openedOn() }) : t("workplace.edit.saved", { name: name.trim() })),
     onSuccess: onClose,
   });
-  const valid = name.trim() !== "" && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && d.openedOn !== "" && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
+  const valid = name.trim() !== "" && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && (d.openedOn !== "" || (field !== "openedOn" && !base?.opened_on)) && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
   const ready = (contact || insured) && valid && (asEntered || (from !== "" && reason !== null)) && (asEntered || !openedFixed || reason === "ENTRY_CORRECTION");
   const saveLabel = t(firstEntry ? "composer.verb.enter" : "entity.edit.save");
   return (

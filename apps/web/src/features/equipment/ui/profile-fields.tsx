@@ -4,6 +4,7 @@ import { t } from "@console/i18n";
 import type { Asset, AssetPatch, NewAsset } from "../api/registry";
 import type { InputField, Values } from "../domain/fields";
 import { options } from "../present";
+import { LocalRefusal } from "../../../lib/refusal";
 
 const statuses = ["rented", "spare", "disposed", "replacement", "sold"] as const;
 const editable = [
@@ -28,7 +29,7 @@ export function profileValues(row: Asset): Values {
 }
 const status = (v: string) => {
   const s = statuses.find((x) => x === v);
-  if (!s) throw new Error(t("equipment.invalid"));
+  if (!s) throw new LocalRefusal(t("equipment.invalid"));
   return s;
 };
 export function createInput(v: Values): NewAsset {

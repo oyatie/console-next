@@ -28,6 +28,7 @@ import { refusalLabel, importError } from "../present";
 import { useSheetDraft } from "./use-sheet-draft";
 import type { Source } from "./upload-step";
 import s from "./sheet-entry.module.css";
+import { LocalRefusal } from "../../../lib/refusal";
 
 type Props = {
   /** Kept by the import screen, so going back from the dry run finds every row, registration numbers included. */
@@ -127,7 +128,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
     run: async () => {
       const upload = uploadOf(form, sheet.rows);
       const file = await pastedWorkbook(upload.text, form.filename, "\t");
-      if (file.size > MAX_BYTES) throw new Error(t("setup.paste.tooLarge"));
+      if (file.size > MAX_BYTES) throw new LocalRefusal(t("setup.paste.tooLarge"));
       const mapping: Mapping = { [PASTED_SHEET]: { header_row: 1, columns: upload.columns } };
       return { p: await preview(file, "", "", mappingJson(mapping)), file, mapping, sent: upload.sent };
     },

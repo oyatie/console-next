@@ -106,7 +106,13 @@ describe("the current state as the input a dated revision sends", () => {
   test("no revision input when the representatives are restricted (it would erase them), or before any state", () => {
     expect(entityInput(entity({ current: { ...fullState, representatives: null } }))).toBeNull();
     expect(entityInput(entity({ current: undefined }))).toBeNull();
-    expect(entityInput(entity({ biz_kind: null }))).toBeNull();
+  });
+
+  test("a record the import drafted is sent as far as it is known: no kind, no representation mode", () => {
+    const drafted = entityInput(entity({ biz_kind: null, crn: null, current: { name: "가나", representatives: [] } }));
+    expect(drafted).toMatchObject({ name: "가나", representatives: [], crn: null });
+    expect(drafted?.biz_kind).toBeUndefined();
+    expect(drafted?.representation_mode).toBeUndefined();
   });
 
   test("a registration round-trips, and is null for an unknown id or a missing required fact", () => {
@@ -150,7 +156,10 @@ describe("the current state as the input a dated revision sends", () => {
       is_construction_site: true, withholding_mode: null, bulk_filed_on: null, independent_lsa_unit: null, independent_lsa_evidence: null, status: "ACTIVE", status_since: null, status_until: null,
     });
     expect(workplaceInput(e, wp({ registration_id: "gone" }))).toMatchObject({ same_address_as_registration: false, address: hq });
-    expect(workplaceInput(e, wp({ current: { ...wpState, opened_on: null } }))).toBeNull();
+    // A workplace the import drafted has no opening date yet: it is left out, never sent empty.
+    const drafted = workplaceInput(e, wp({ current: { ...wpState, opened_on: null } }));
+    expect(drafted).toMatchObject({ name: wpState.name });
+    expect(drafted && "opened_on" in drafted && drafted.opened_on !== undefined).toBe(false);
     expect(workplaceInput(e, wp({ current: undefined }))).toBeNull();
   });
 

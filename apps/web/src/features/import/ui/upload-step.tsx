@@ -13,6 +13,7 @@ import type { ImportPreview } from "../domain/contract";
 import type { WorkbookKind } from "../domain/workbook";
 import { importError } from "../present";
 import { FormDownload } from "./form-download";
+import { LocalRefusal } from "../../../lib/refusal";
 
 /** What was uploaded: kept in memory so a remapped sheet or an expired run is read again without choosing the file twice. */
 export type Source = { file: File; start: string; end: string };
@@ -40,7 +41,7 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
   const [kind, setKind] = useState<WorkbookKind | null>(null);
   const upload = useCommand({ forget: true, run: async () => {
     const source = mode === "paste" ? await pastedWorkbook(text, t("setup.paste.file")) : file!;
-    if (source.size > MAX_BYTES) throw new Error(t("setup.paste.tooLarge"));
+    if (source.size > MAX_BYTES) throw new LocalRefusal(t("setup.paste.tooLarge"));
     return { p: await preview(source, "", ""), source };
   }, onSuccess: ({ p, source }) => onPreview(p, { file: source, start: "", end: "" }) });
   const choose = async ([f]: File[]) => {

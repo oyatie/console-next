@@ -1,6 +1,9 @@
 import { ApiError } from "@console/api";
 import { isMessageId, t } from "@console/i18n";
 
+/** A refusal the screen makes itself, before any request: its message is catalog copy, shown as it is. */
+export class LocalRefusal extends Error {}
+
 export const catalogRefusal = (code: string) => code.includes(".refuse.") && isMessageId(code) ? t(code) : undefined;
 const permanentFailure = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)
   ? t("common.failed.permanent", { status: String(error.status) }) : undefined;
@@ -31,6 +34,7 @@ export function readFailureText(error: unknown, own?: (code: string) => string |
 }
 
 function reason(error: unknown, own?: (code: string) => string | undefined): string {
+  if (error instanceof LocalRefusal) return error.message;
   const mine = error instanceof ApiError ? own?.(error.code) || catalogRefusal(error.code) : undefined;
   if (mine) return mine;
   const byCode = error instanceof ApiError ? `common.failed.code.${error.code}` : "";

@@ -169,6 +169,7 @@ export const enEntityRecord = {
   "entityRecord.revise.verb.revDesc": "The new value applies from the date you choose. The earlier period keeps the current value.",
   "entityRecord.revise.verb.cor": "It was wrong from the start · correction",
   "entityRecord.revise.verb.corDesc": "The corrected value counts from when the current value began ({date}). The old value stays in the history as a correction.",
+  "entityRecord.revise.restricted": "You cannot see all of this record, so it cannot be changed here. Ask an entity administrator.",
   "entityRecord.revise.corOnly": "This item is only corrected. The corrected value counts from when the current value began ({date}); the old value stays in the history as a correction.",
   "entityRecord.revise.when": "From when?",
   "entityRecord.revise.today": "Today ({d})",

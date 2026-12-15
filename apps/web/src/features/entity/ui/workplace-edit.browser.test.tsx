@@ -88,15 +88,15 @@ beforeAll(async () => {
           import '/apps/web/src/app.css';
           await loadCatalog('ko');
           const mode = new URLSearchParams(location.search).get('mode') ?? 'first';
-          const field = mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'name' ? 'name' : 'openedOn';
+          const field = mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'name' || mode === 'draft' ? 'name' : 'openedOn';
           const current = {
             version: 2,
             effective_from: '2026-01-01',
             name: '본사',
-            opened_on: mode === 'first' ? null : '2020-01-01',
+            opened_on: mode === 'first' || mode === 'draft' ? null : '2020-01-01',
             status: 'CONTINUING',
             is_construction_site: false,
-            address: { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
+            address: mode === 'draft' ? null : { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
           };
           const w = {
             id: 'wp-1',
@@ -241,6 +241,22 @@ test("in setup a rename saves at once, as an entry correction of the record, wit
     workplaceId: "wp-1",
     body: expect.objectContaining({ name: "Second Site", effective_from: "2026-01-01", reason_code: "ENTRY_CORRECTION", expected_version: 2 }),
   });
+});
+
+test("in setup a workplace the import drafted (no opening date, no address) is renamed on its own", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=draft`);
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const nameLabel = INFO_LABEL.name();
+  await dialog.getByRole("textbox", { name: new RegExp(`^${nameLabel}`) }).fill("Second Site");
+  const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
+  expect(await saveButton.getAttribute("aria-disabled")).toBeNull();
+  await saveButton.click();
+  await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
+  const saved = await page.evaluate(() => (window as unknown as { savedBody?: { body: Record<string, unknown> } }).savedBody);
+  expect(saved?.body).toMatchObject({ name: "Second Site", address: null, reason_code: "ENTRY_CORRECTION", expected_version: 2 });
+  // What is not known yet is left out of the request: the server keeps the draft until it is.
+  expect(JSON.parse(JSON.stringify(saved?.body ?? {}))).not.toHaveProperty("opened_on");
 });
 
 test("a change dated on a scheduled one builds on it and names the newest version read", async () => {
