@@ -66,8 +66,11 @@ const EDITS: Record<string, Edit> = {
       await w.admin.getByRole("button", { name: "사업장 이름 수정", exact: true }).click();
       const sheet = w.admin.getByRole("dialog", { name: "사업장 이름 수정" });
       await sheet.getByRole("textbox", { name: /^사업장 이름/ }).fill("가람허브");
-      await sheet.getByLabel("적용일").fill(kstDate());
-      await option(w.admin, "변경 사유", "이름 변경").click();
+      // Setup fixes the name as entered; an operating tenant dates it and asks why.
+      if (w.live) {
+        await sheet.getByLabel("적용일").fill(kstDate());
+        await option(w.admin, "변경 사유", "이름 변경").click();
+      } else await expect(sheet.getByLabel("적용일")).toHaveCount(0);
       await sheet.getByRole("button", { name: "변경 저장" }).click();
       await expect(sheet).toBeHidden({ timeout: 15_000 });
     },

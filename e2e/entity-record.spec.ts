@@ -77,21 +77,19 @@ test("the record: 변경 from a date, 정정 of the period in force, 정정만, 
   await opened.getByRole("button", { name: "정정 기록" }).click();
   await expect(opened).toBeHidden();
 
-  // 식별번호 정정 in setup: 변경 is shown disabled with why; reason, then 번호 정정 (spec §4 ceiling, from the record).
+  // 식별번호 정정 in setup: 변경 is shown disabled with why; the number alone, then 번호 정정 (no reason or evidence in setup).
   const c = clickCounter();
   await c.click(admin.getByRole("button", { name: t("uiRecordActions.of", { field: t("entityRecord.field.brn"), verb: t("uiRecordVerbs.verb.correct") }), exact: true }));
   const brn = sheet(admin, "사업자등록번호 정정");
   await expect(brn.getByText(/사업자등록번호는 바뀌지 않는 번호라 선택할 수 없습니다/)).toBeVisible();
   await expect(brn.getByText(/변경하지 않음 · 공단 통지서와 대조하십시오/)).toBeVisible();
   await brn.getByLabel("올바른 번호").fill(REGISTRATION_FIXTURES.second.brn);
-  await c.click(option(admin, "정정 사유", "입력 잘못"));
-  // The evidence (one more click for a real user's file chooser).
-  await brn.locator('input[type="file"]').setInputFiles({ name: "registration.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
-  await expect(brn.getByText(/registration\.pdf 붙임/)).toBeVisible();
+  await expect(brn.getByRole("radiogroup", { name: /정정 사유/ })).toHaveCount(0);
+  await expect(brn.locator('input[type="file"]')).toHaveCount(0);
   await expectAccessible(admin, "S3 BRN correction");
   await c.click(brn.getByRole("button", { name: "번호 정정" }));
   await expect(brn).toBeHidden();
-  expect(c.done("BRN typo (spec §4: 4; +1 file chooser)")).toBeLessThanOrEqual(3);
+  expect(c.done("BRN typo in setup (the number, then 번호 정정)")).toBeLessThanOrEqual(2);
   await expect(admin.getByText(brnDisplay(REGISTRATION_FIXTURES.second.brn)).first()).toBeVisible();
 });
 
