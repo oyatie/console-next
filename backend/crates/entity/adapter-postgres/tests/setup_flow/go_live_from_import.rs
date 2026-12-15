@@ -166,4 +166,39 @@ async fn an_imported_tenant_goes_live_after_one_registration_per_legal_entity(ow
     .await
     .unwrap();
     assert_eq!(drafts, 0);
+    revised(&owner, &store, &actor, made[0].1[1]).await.unwrap();
+}
+
+/// A full edit of an imported workplace: its name, address and opening date, as its sheet sends them.
+pub(super) async fn revised(
+    owner: &PgPool,
+    store: &console_entity_adapter_postgres::PgEntityStore,
+    actor: &console_entity_application::Actor,
+    workplace: Uuid,
+) -> Result<(), PgEntityError> {
+    let (version, from): (i32, time::Date) = sqlx::query_as(
+        "SELECT version, effective_from FROM workplace_revisions WHERE workplace_id = $1 \
+         ORDER BY version DESC LIMIT 1",
+    )
+    .bind(workplace)
+    .fetch_one(owner)
+    .await
+    .unwrap();
+    let input = console_entity_domain::workplace::WorkplaceInput {
+        name: Some("Plant".into()),
+        address: Some(address("Teheran-ro 152")),
+        opened_on: Some("2020-03-02".into()),
+        status: Some("CONTINUING".into()),
+        ..Default::default()
+    };
+    let rev = console_entity_application::WorkplaceRevision {
+        expected_version: Some(version),
+        effective_from: Some(from.to_string()),
+        reason_code: Some("ENTRY_CORRECTION".into()),
+        input,
+    };
+    store
+        .revise_workplace(&cmd(actor), workplace, rev, port())
+        .await
+        .map(drop)
 }
