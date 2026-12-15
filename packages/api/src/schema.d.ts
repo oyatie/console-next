@@ -21324,6 +21324,7 @@ export interface components {
              * @description YYYY-MM-DD. A date after today (KST) schedules the event. Before the employee's hire date is 422 effective_date_before_hire (BW-11).
              */
             effective_date: string;
+            /** @description Why the act is recorded. Blank only during setup, where the server records SETUP_ENTRY as its reason instead; after go-live a blank comment is 422 (comment is required). */
             comment: string;
             /** @description Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as given. */
             signoffs?: components["schemas"]["EmployeeLifecycleSignoffs"];
