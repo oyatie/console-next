@@ -23186,6 +23186,8 @@ export interface components {
                 employment_type?: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE" | null;
                 /** @description MR-7: the unit name that bound no unit, kept on the person (source_metadata). */
                 unresolved_org_unit?: string | null;
+                /** @description The departments the file's department cell names, outermost first (one for a plain name; absent with no department). A cell may state a path with > (or ›); the department at its end is the one bound. */
+                org_unit_path?: string[];
                 /**
                  * @description Why a current person comes in as unplaced (absent: placed, or a former employee).
                  * @enum {string}
