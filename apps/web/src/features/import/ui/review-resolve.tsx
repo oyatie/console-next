@@ -13,7 +13,7 @@ import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf, soleCompanyCandidate } from "../domain/review";
 import { withChoice, type Picks } from "../domain/steps";
-import { choiceLabel, fieldLabel, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
+import { choiceLabel, fieldLabel, itemValue, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
 import s from "./import.module.css";
 
 const Identity = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.Identity })));
@@ -57,7 +57,7 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       </div>
       <p className="muted">
         {item.reason === "remembered" ? t("importReview.remembered.why") : item.reason === "auto_mapped" ? t("importReview.autoWhy") : where}
-        {item.value != null && !undatedOpening(item, row) && <> · {t("importReview.valueOf", { field: item.source_column ?? (item.field ? fieldLabel(item.field) : ""), value: item.value })}</>}
+        {itemValue(item, row) != null && <> · {t("importReview.valueOf", { field: item.source_column ?? (item.field ? fieldLabel(item.field) : ""), value: itemValue(item, row) })}</>}
         {row && <> · {row.name}</>}
         {item.rows > 1 && <> · {t("importReview.rows", { count: item.rows })}</>}
       </p>

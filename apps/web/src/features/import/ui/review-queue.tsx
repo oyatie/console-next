@@ -7,7 +7,7 @@ import type { ImportDryRun, ReviewItem } from "../domain/contract";
 import { filterQueue, heldAnswer, placeOf, rowOf, type QueueFilter } from "../domain/review";
 import { isValueItem } from "../domain/values";
 import type { Picks } from "../domain/steps";
-import { fieldLabel, reviewReasonLabel } from "../present";
+import { fieldLabel, itemValue, reviewReasonLabel } from "../present";
 import { ReviewResolve } from "./review-resolve";
 import s from "./import.module.css";
 
@@ -40,7 +40,7 @@ export function ReviewQueue({ dry, picks, busy, sel, onSel, onResolve, onSheets,
   const columns: LongColumn<ReviewItem>[] = [
     { id: "reason", header: t("importReview.col.reason"), cell: (i) => <span className={s.cellLine}>{i.blocking && <Chip tone="danger">{t("importReview.blocking")}</Chip>} {reviewReasonLabel(i, rowOf(dry, i))}</span>, rowHeader: true, width: "3fr" },
     { id: "place", header: t("importReview.col.place"), cell: (i) => <span className="num">{t("importReview.place", placeOf(i))}</span>, width: 140 },
-    { id: "value", header: t("importReview.col.value"), cell: (i) => i.value ?? (i.field ? fieldLabel(i.field) : "—"), width: "2fr" },
+    { id: "value", header: t("importReview.col.value"), cell: (i) => itemValue(i, rowOf(dry, i)) ?? (i.field ? fieldLabel(i.field) : "—"), width: "2fr" },
     { id: "rows", header: t("importReview.col.rows"), cell: (i) => <span className="num">{i.rows}</span>, width: 64 },
     { id: "state", header: t("importReview.col.state"), cell: (i) => (heldAnswer(picks, i) != null ? <Chip tone="info">{t("importReview.answered")}</Chip> : null), width: 120 },
   ];
