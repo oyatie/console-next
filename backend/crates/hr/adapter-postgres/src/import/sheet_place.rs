@@ -55,3 +55,11 @@ impl SheetPlace {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "roster_label_block_sheet.rs"]
+mod roster_label_block_sheet;
+
+#[cfg(test)]
+#[path = "roster_label_block_tests.rs"]
+mod roster_label_block_tests;

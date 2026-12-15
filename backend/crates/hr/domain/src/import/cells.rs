@@ -155,18 +155,22 @@ pub fn half_width(text: &str) -> String {
         .collect()
 }
 
+/// The Korean year, month and day markers a date may be written with.
+pub(crate) const KOREAN_DATE_MARKERS: [char; 3] = ['\u{B144}', '\u{C6D4}', '\u{C77C}'];
+
 /// A year, month and day each followed by its Korean marker (any spacing, an
 /// optional trailing `.`) as `YYYY.M.D`, distinguishing 2-digit years.
-fn korean_ymd_checked(text: &str) -> Result<Option<String>, DateParseError> {
+pub(super) fn korean_ymd_checked(text: &str) -> Result<Option<String>, DateParseError> {
+    let [year_mark, month_mark, day_mark] = KOREAN_DATE_MARKERS;
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     let compact = compact.strip_suffix('.').unwrap_or(&compact);
-    let Some((y, rest)) = compact.split_once('\u{B144}') else {
+    let Some((y, rest)) = compact.split_once(year_mark) else {
         return Ok(None);
     };
-    let Some((m, rest)) = rest.split_once('\u{C6D4}') else {
+    let Some((m, rest)) = rest.split_once(month_mark) else {
         return Ok(None);
     };
-    let Some(d) = rest.strip_suffix('\u{C77C}') else {
+    let Some(d) = rest.strip_suffix(day_mark) else {
         return Ok(None);
     };
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());

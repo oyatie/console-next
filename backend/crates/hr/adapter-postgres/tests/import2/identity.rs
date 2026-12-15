@@ -215,3 +215,34 @@ async fn a_foreign_number_under_any_registration_header_is_a_foreigner_registrat
         );
     }
 }
+
+/// A `YY.MM.DD` hire date imports with no base given: it reads against the upload day, and the
+/// plan holds the four-digit day.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_two_digit_year_hire_date_imports_with_no_base_given(pool: PgPool) {
+    let i = importer(pool).await;
+    let run = i
+        .preview(
+            "short-years.xlsx",
+            &[table(
+                "Sheet1",
+                0,
+                &[
+                    &["employee_number", "name", "hire_date", "rrn"],
+                    &["Y-1", "Park Short", "24.03.04", "900101-5000014"],
+                ],
+            )],
+            &WorkbookMappingRequest::default(),
+        )
+        .await
+        .unwrap()
+        .run_id;
+    let plan = i.dry_run(run, decisions()).await;
+    let row = &plan.rows[0];
+    assert_eq!(row.refusal_code, None, "{row:?}");
+    assert_eq!(
+        row.new_person.as_ref().and_then(|p| p.hire_date.as_deref()),
+        Some("2024-03-04"),
+        "{row:?}"
+    );
+}

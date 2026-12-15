@@ -125,6 +125,8 @@ fn a_header_that_implies_personal_data_hides_its_column() {
         ("Residence", None),
         ("Passport No.", None),
         ("Passport", None),
+        ("Account Holder", None),
+        ("Account holder name", Some("name")),
         (phone, Some("employee_number")),
         ("Contact", Some("phone")),
     ]

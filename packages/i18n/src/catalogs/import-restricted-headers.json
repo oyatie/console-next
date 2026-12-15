@@ -115,7 +115,9 @@
     "residentregistration",
     "alienregistration",
     "foreignerregistration",
-    "외국인등록"
+    "외국인등록",
+    "accountholder",
+    "예금주"
   ],
   "sampleBirthFragments": [
     "birth",
