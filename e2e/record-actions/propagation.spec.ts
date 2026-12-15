@@ -107,7 +107,10 @@ const EDITS: Record<string, Edit> = {
       await w.admin.getByRole("button", { name: `${NAMES.school} 수정` }).click();
       const row = w.admin.getByRole("group", { name: "학력 줄 수정" });
       await row.getByRole("textbox", { name: "학교" }).fill("한빛여자고등학교");
-      await row.getByRole("combobox", { name: /왜 정정합니까/ }).selectOption({ label: "입력 실수" });
+      const why = row.getByRole("combobox", { name: /왜 정정합니까/ });
+      // Setup asks no why: the server records its own.
+      if (w.live) await why.selectOption({ label: "입력 실수" });
+      else await expect(why).toHaveCount(0);
       await row.getByRole("button", { name: "정정 기록" }).click();
       await expect(row).toBeHidden();
     },

@@ -64,7 +64,7 @@ async function grantAlphaAccess(admin: Page, token: () => string, domain: "pay" 
   await scope.getByRole("button", { name: "이 범위로 설정" }).click();
   await sheet.getByRole("button", { name: /^1년/ }).click();
   await chooseRadio(sheet, /^설정 단계부터/);
-  await chooseRadio(sheet, /^업무 배정·변경/);
+  await expect(sheet.getByRole("radio", { name: /^업무 배정·변경/ })).toHaveCount(0);
   await sheet.getByRole("button", { name: "패스키로 확인하고 부여 1건 저장" }).click();
   await expect(admin.getByRole("status").filter({ hasText: "이임원님에게 부여 1건을 저장했습니다" })).toBeVisible({ timeout: 20_000 });
   await activatePendingGrants(admin, token);
