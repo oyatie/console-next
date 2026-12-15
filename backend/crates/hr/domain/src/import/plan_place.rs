@@ -42,7 +42,9 @@ pub(super) fn unit(
     (id, id.is_none().then(|| name.clone()))
 }
 
-/// The row's department, read within the workplace its text names (if it names one).
+/// The row's department, read within the workplace its text names (if it names one). In
+/// setup the file builds the organisation: only that workplace's departments are read, and
+/// a name only another workplace has is a department to create at the row's own.
 pub(super) fn unit_in_place(
     row: &ImportRow,
     facts: &PlanFacts<'_>,
@@ -51,7 +53,7 @@ pub(super) fn unit_in_place(
     let at = workplace(row, None, facts, decisions)
         .ok()
         .and_then(|(at, _)| at);
-    unit(row, (at, false), facts, decisions)
+    unit(row, (at, facts.setup && at.is_some()), facts, decisions)
 }
 
 /// The departments named `name` a row may mean: those of its confirmed legal entity (any
@@ -150,7 +152,21 @@ pub(super) fn current_place(
         ..*facts
     });
     let scoped = scoped.as_ref().unwrap_or(facts);
-    let place = if file_place {
+    // A department cell naming the row's own workplace is that workplace (the site level): a
+    // department of that name at another workplace (another workplace's rows may plan one) is
+    // never read into it.
+    let own_site = named_workplace(row, facts, decisions).filter(|site| {
+        workplace(row, None, scoped, decisions).is_ok_and(|(at, _)| at == Some(*site))
+    });
+    let place = if let Some(site) = own_site {
+        Place {
+            unit: None,
+            unresolved: None,
+            workplace: Some(site),
+            named: None,
+            left: false,
+        }
+    } else if file_place {
         let (at, named) = workplace(row, None, scoped, decisions)?;
         let (unit, unresolved) = match at {
             Some(at) => unit(row, (Some(at), true), facts, decisions),
@@ -199,7 +215,8 @@ pub(super) fn current_place(
 
 /// The workplace a department cell names when the row's legal entity has no department of
 /// that name: one of that entity's workplaces (any, for a row naming no entity) whose name
-/// it is, unless the operator answered the cell.
+/// it is, unless the operator answered the cell. For a row whose workplace is that very
+/// workplace, only a department of that name sitting there counts.
 pub(super) fn named_workplace(
     row: &ImportRow,
     facts: &PlanFacts<'_>,
@@ -209,14 +226,19 @@ pub(super) fn named_workplace(
     if decisions
         .unit_map
         .contains_key(&answer_key(row, name, true))
-        || !namesakes(row, name, (None, false), facts, decisions).is_empty()
     {
         return None;
     }
-    match entity_workplaces(row, facts, decisions, false) {
+    let site = match entity_workplaces(row, facts, decisions, false) {
         Some(own) => super::names::bound_name(name, &own),
         None => super::names::bound_name(name, facts.workplaces),
-    }
+    }?;
+    let own = row.workplace.as_ref().is_some_and(|_| {
+        workplace(row, None, facts, decisions).is_ok_and(|(at, _)| at == Some(site))
+    });
+    namesakes(row, name, (own.then_some(site), own), facts, decisions)
+        .is_empty()
+        .then_some(site)
 }
 
 /// A row naming an employer that is not confirmed: nothing in it is placed until it is.
