@@ -29,6 +29,7 @@ fn a_member_is_refused_on_every_swapped_route() {
         direction: Direction::Loosen,
         step_up: false,
         step_up_assertion_id: None,
+        setup: false,
     };
     let domain = console_settings_domain::code_lists::ReasonDomain::ALL[0];
     for got in [
@@ -68,6 +69,7 @@ fn an_admin_with_grant_is_permitted_for_settings_and_reason_codes() {
         direction: Direction::Tighten,
         step_up: false,
         step_up_assertion_id: None,
+        setup: false,
     };
     let domain = console_settings_domain::code_lists::ReasonDomain::OrgChangeReason;
     assert!(authorize_change(&admin, &tighten).is_ok());
@@ -99,6 +101,7 @@ fn loosening_without_step_up_returns_step_up_required() {
         direction: Direction::Loosen,
         step_up: false,
         step_up_assertion_id: None,
+        setup: false,
     };
     let err = authorize_change(&admin, &loosen).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Forbidden);
@@ -128,6 +131,7 @@ fn moving_the_org_apply_clock_later_is_authorized_without_step_up() {
         scope_entity_id: None,
         step_up: false,
         step_up_assertion_id: None,
+        setup: false,
     };
     assert!(authorize_change(&admin, &change).is_ok());
 }
@@ -152,6 +156,7 @@ fn unverified_step_up_returns_step_up_required() {
         direction: Direction::Loosen,
         step_up: false,
         step_up_assertion_id: Some(Uuid::new_v4()),
+        setup: false,
     };
     let err = authorize_change(&admin, &loosen).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Forbidden);
@@ -178,6 +183,7 @@ fn verified_step_up_is_permitted_for_loosening() {
         direction: Direction::Loosen,
         step_up: true,
         step_up_assertion_id: Some(Uuid::new_v4()),
+        setup: false,
     };
     assert!(authorize_change(&admin, &loosen).is_ok());
 }
@@ -204,6 +210,7 @@ fn scoped_grant_writing_tenant_wide_returns_scope_tenant_wide_only() {
         direction: Direction::Tighten,
         step_up: false,
         step_up_assertion_id: None,
+        setup: false,
     };
     let err = authorize_change(&user, &tenant_wide).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Forbidden);
@@ -233,6 +240,7 @@ fn scoped_grant_writing_other_entity_returns_out_of_scope() {
         direction: Direction::Tighten,
         step_up: false,
         step_up_assertion_id: None,
+        setup: false,
     };
     for direction in [Direction::Tighten, Direction::Loosen] {
         write_b.direction = direction;
@@ -264,6 +272,7 @@ fn scoped_grant_writing_matching_entity_is_permitted() {
         direction: Direction::Tighten,
         step_up: false,
         step_up_assertion_id: None,
+        setup: false,
     };
     assert!(authorize_change(&user, &write_a).is_ok());
 }

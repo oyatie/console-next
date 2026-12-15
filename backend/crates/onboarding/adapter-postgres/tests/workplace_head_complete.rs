@@ -93,11 +93,12 @@ async fn workplace_head_supervises_direct_workplace_members(owner: PgPool) {
     .unwrap();
 
     let p = store.preview(&a).await.unwrap();
+    assert!(p.blockers.is_empty(), "{:?}", p.blockers);
     let line = p
-        .blockers
+        .warnings
         .iter()
         .find(|b| b.code == "people_without_department")
-        .expect("employee in dissolved department still blocks");
+        .expect("employee in dissolved department is still listed");
     assert_eq!(line.count, Some(1));
     assert_eq!(
         line.records
@@ -144,7 +145,7 @@ async fn workplace_head_supervises_direct_workplace_members(owner: PgPool) {
     .unwrap();
     let after_clear = store.preview(&a).await.unwrap();
     let line = after_clear
-        .blockers
+        .warnings
         .iter()
         .find(|b| b.code == "people_without_department")
         .unwrap();

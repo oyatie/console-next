@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use console_hr_domain::corrections::bulk::{FieldPath, RowOutcome, field_path};
-use console_hr_domain::corrections::route_for_current;
+use console_hr_domain::corrections::{CorrectionRoute, route_for_current};
 use console_hr_domain::profile::mask::RevealField;
 use http::StatusCode;
 use serde::Serialize;
@@ -20,7 +20,8 @@ use super::{
 };
 use crate::HrError;
 use crate::corrections::{
-    FieldValue, LockedEmployee, SecondPersonContext, check_against_record, read_employee, refusal,
+    FieldValue, LockedEmployee, SecondPersonContext, check_against_record, in_setup, read_employee,
+    refusal,
 };
 use crate::digest::json_sha256_hex;
 
@@ -99,6 +100,7 @@ async fn plan_row<'a>(
     org: Uuid,
     input: RowInput<'a>,
     holders: SecondPersonContext,
+    setup: bool,
     numbers: &mut BTreeSet<String>,
 ) -> Result<
     Result<(LockedEmployee, Vec<(&'a FieldValue, FieldPath)>), Vec<BulkCorrectionRefusal>>,
@@ -149,10 +151,12 @@ async fn plan_row<'a>(
     let mut writes = Vec::with_capacity(checked.len());
     for change in checked {
         let pair = &change.value;
-        match field_path(
-            route_for_current(change.route, head.current(&pair.0).is_some()),
-            high,
-        ) {
+        // In SETUP a high-risk field applies now, as a single correction does.
+        let route = match route_for_current(change.route, head.current(&pair.0).is_some()) {
+            CorrectionRoute::High if setup => CorrectionRoute::Low,
+            route => route,
+        };
+        match field_path(route, high) {
             Some(path) => writes.push((pair, path)),
             None => {
                 let sole = refusal(
@@ -197,6 +201,7 @@ pub(super) async fn plan<'a>(
         })
         .collect();
     let mut numbers = BTreeSet::new();
+    let setup = in_setup(tx, org).await?;
     let mut planned = Vec::with_capacity(inputs.rows.len());
     for input in inputs.rows {
         let mut row = BulkCorrectionPreviewRow {
@@ -210,7 +215,7 @@ pub(super) async fn plan<'a>(
             message: None,
             refusals: Vec::new(),
         };
-        match plan_row(tx, org, input, holders, &mut numbers).await? {
+        match plan_row(tx, org, input, holders, setup, &mut numbers).await? {
             Ok((head, writes)) => {
                 row.name = Some(head.name.clone());
                 row.employee_number = head.employee_number.clone();

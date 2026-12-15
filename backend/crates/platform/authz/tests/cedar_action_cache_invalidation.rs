@@ -24,7 +24,8 @@ fn settings_facts(
     let base = Facts::new()
         .bool("actor_holds_permission", holds)
         .string("direction", direction)
-        .bool("step_up", step_up);
+        .bool("step_up", step_up)
+        .bool("setup", false);
     scope_facts(base, granted_entities, &[])
 }
 

@@ -141,3 +141,26 @@ async fn ops_holders_enforce_two_holder_cap_zero_grants_and_self_only_release(po
         (StatusCode::CONFLICT, json!("last_ops_holder"))
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_designated_ops_holder_holds_the_founding_admin_role(pool: PgPool) {
+    let mut w = world(pool).await;
+    let step = w.ops_key.step_up(&w.owner).await;
+    let (st, body) = w
+        .call(
+            Method::POST,
+            "/api/v1/access/ops/holders",
+            w.ops,
+            Some(json!({ "account_id": w.hr.as_uuid(), "step_up": step })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    // The second ops holder can do what the founding admin does: the screens and the role-keyed
+    // reads that gate on SUPER_ADMIN admit them too.
+    let roles: Vec<String> = sqlx::query_scalar("SELECT roles FROM users WHERE id = $1")
+        .bind(w.hr.as_uuid())
+        .fetch_one(&w.owner)
+        .await
+        .unwrap();
+    assert_eq!(roles, ["SUPER_ADMIN"]);
+}

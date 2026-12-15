@@ -109,6 +109,9 @@ async fn dry_run_domain_refusals_match_write_and_expose_earliest(pool: PgPool) {
     let (org, service, token) = fixture(&pool).await;
     sqlx::query("INSERT INTO employees (id,org_id,company,name,source_filename,source_sheet,source_row,source_key,raw_row,source_metadata) VALUES ($1,$2,'test','S','test','employees',1,$3,'{}','{}')")
         .bind(Uuid::new_v4()).bind(org).bind(Uuid::new_v4().to_string()).execute(&pool).await.unwrap();
+    // A loosening waits its day only once the tenant is live.
+    sqlx::query("UPDATE tenant_phase SET phase='OPERATING',go_live_at=now(),go_live_by=(SELECT id FROM users WHERE org_id=$1 LIMIT 1),go_live_preview_digest=repeat('0',64) WHERE org_id=$1")
+        .bind(org).execute(&pool).await.unwrap();
     let past = (time::OffsetDateTime::now_utc() - time::Duration::days(1))
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap();

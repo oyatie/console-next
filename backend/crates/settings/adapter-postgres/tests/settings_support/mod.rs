@@ -51,6 +51,19 @@ pub async fn hire_someone(pool: &PgPool, org: OrgId) {
     .unwrap();
 }
 
+/// Ends setup the way go-live does, so a loosening waits its day.
+pub async fn go_live(pool: &PgPool, actor: Actor) {
+    sqlx::query(
+        "UPDATE tenant_phase SET phase = 'OPERATING', go_live_at = now(), go_live_by = $2, \
+         go_live_preview_digest = repeat('0', 64) WHERE org_id = $1",
+    )
+    .bind(actor.org.as_uuid())
+    .bind(actor.user.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 pub fn err_code(err: &PgSettingsError) -> &'static str {
     match err {
         PgSettingsError::Domain(KernelError { code: Some(c), .. })

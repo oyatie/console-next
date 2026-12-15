@@ -161,7 +161,7 @@ describe("go-live submission", () => {
   });
 });
 
-describe.each([3, 2000])("department readiness with %i people", (count) => {
+describe.each([3, 2000])("department reminder with %i people", (count) => {
   let screenContext: BrowserContext;
   let screen: Page;
   const records = Array.from({ length: count }, (_, id) => ({ kind: "employee", id: String(id), name: `부서지정대상직원${String(id).padStart(4, "0")}`, legal_entity_id: "entity" }));
@@ -170,9 +170,9 @@ describe.each([3, 2000])("department readiness with %i people", (count) => {
     screenContext = await browser.newContext();
     screen = await screenContext.newPage();
     await screen.route("**/api/v1/onboarding/go-live/preview", (route) => route.fulfill({ json: {
-      phase: "SETUP", digest: "department-blocked", line_digests: {},
-      blockers: [{ code: "people_without_department", count: records.length, remedy: "assign_department", records }],
-      warnings: [], becomes_governed: [], breakdown: [], roles_becoming_active: [], access_admin_holders: [], hr_accounts_with_no_grant: [],
+      phase: "SETUP", digest: "department-reminder", line_digests: {},
+      blockers: [],
+      warnings: [{ code: "people_without_department", count: records.length, remedy: "assign_department", records }], becomes_governed: [], breakdown: [], roles_becoming_active: [], access_admin_holders: [], hr_accounts_with_no_grant: [],
       facts: { entities: 1, workplaces: 1, org_units: 1, employees: records.length, employees_starting_later: 0,
         staffed_workplaces_without_registration: 0, empty_workplaces_without_registration: 0,
         setup_writes: 0, prepared_grants: 0, grants_effective_in_setup: 0, hr_accounts_invited: 0, hr_accounts_enrolled: 0 },
@@ -185,10 +185,12 @@ describe.each([3, 2000])("department readiness with %i people", (count) => {
   test.each([
     [1440, "light"], [1440, "dark"], [390, "light"], [390, "dark"],
   ] as const)("virtualizes the records with one bulk fix at %i px in %s", async (width, theme) => {
-    const blocker = screen.getByRole("alert", { name: `부서 없는 직원 ${count.toLocaleString("ko-KR")}명`, exact: true });
+    // A department is a backfill: the people are a reminder under the warnings, and go-live stays open.
+    const blocker = screen.getByRole("region", { name: "확인할 것 (시작은 됩니다)", exact: true });
     await screen.setViewportSize({ width, height: 900 });
     await screen.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
     await browserExpect(blocker).toBeVisible();
+    await browserExpect(screen.getByRole("alert")).toHaveCount(0);
     const table = blocker.getByRole("grid");
     await browserExpect(table).toBeVisible();
     if (width === 390) {
@@ -201,14 +203,13 @@ describe.each([3, 2000])("department readiness with %i people", (count) => {
     await browserExpect(table.getByText(records[0]!.name, { exact: true })).toBeVisible();
     const nameCell = table.getByRole("rowheader", { name: records[0]!.name, exact: true });
     await browserExpect.poll(() => nameCell.evaluate((el) => el.scrollWidth <= el.clientWidth), { message: `${width} ${theme}: the full employee name fits its cell` }).toBe(true);
-    await browserExpect.poll(() => table.evaluate((el) => el.getBoundingClientRect().width / el.closest("[role=alert]")!.getBoundingClientRect().width), { message: `${width} ${theme}: the grid uses the panel body width` }).toBeGreaterThanOrEqual(0.5);
-    await browserExpect(blocker.getByRole("group", { name: "해결 방법", exact: true }).getByRole("grid")).toHaveCount(0);
+    await browserExpect.poll(() => table.evaluate((el) => el.getBoundingClientRect().width / el.closest("[data-tone]")!.getBoundingClientRect().width), { message: `${width} ${theme}: the grid uses the panel body width` }).toBeGreaterThanOrEqual(0.5);
     await browserExpect(blocker.getByRole("link", { name: "부서 지정", exact: true })).toHaveCount(1);
     await browserExpect(blocker.getByRole("link", { name: "부서 지정", exact: true })).toHaveAttribute("href", "/people?review=department");
     await browserExpect(blocker.getByText("법인 · 사업장", { exact: true })).toHaveCount(0);
     await browserExpect(table).toHaveAttribute("aria-rowcount", String(count + 1));
     await browserExpect.poll(() => table.getByRole("row").count(), { message: "only a viewport of employees is rendered" }).toBeLessThan(50);
-    await browserExpect(screen.getByRole("button", { name: "운영 시작", exact: true })).toHaveAttribute("aria-disabled", "true");
+    await browserExpect(screen.getByRole("button", { name: "운영 시작", exact: true })).not.toHaveAttribute("aria-disabled", "true");
     await browserExpect.poll(() => screen.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     const { violations } = await new AxeBuilder({ page: screen }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
     assert.deepEqual(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id), [], `${width} ${theme}`);

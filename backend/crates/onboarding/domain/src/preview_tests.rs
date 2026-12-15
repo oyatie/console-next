@@ -217,7 +217,7 @@ fn every_blocker_names_its_fix_and_changes_the_digest() {
 }
 
 #[test]
-fn staffed_people_without_department_block_even_after_the_org_step_was_skipped() {
+fn staffed_people_without_department_are_a_go_live_reminder_not_a_blocker() {
     for org_step_skipped in [false, true] {
         let mut f = SetupFacts {
             employees: 3,
@@ -243,27 +243,25 @@ fn staffed_people_without_department_block_even_after_the_org_step_was_skipped()
             ],
         )]);
         let p = preview(&f, &records);
-        assert_eq!(p.blockers.len(), 1);
+        // A department is a backfill: go-live lists the people, and never waits on them.
+        assert!(p.blockers.is_empty(), "{:?}", p.blockers);
+        let line = p
+            .warnings
+            .iter()
+            .find(|w| w.code == "people_without_department")
+            .unwrap();
         assert_eq!(
-            (
-                p.blockers[0].code,
-                p.blockers[0].count,
-                p.blockers[0].remedy
-            ),
-            (
-                "people_without_department",
-                Some(2),
-                Some("assign_department")
-            )
+            (line.count, line.remedy, line.records.len()),
+            (Some(2), Some("assign_department"), 2)
         );
-        assert_eq!(p.blockers[0].records.len(), 2);
-        assert_eq!(
-            backstop(&f, true, true, true, true),
-            ["people_without_department"]
-        );
-        f.people_without_department = 0;
-        assert!(preview(&f, &Records::new()).blockers.is_empty());
         assert!(backstop(&f, true, true, true, true).is_empty());
+        f.people_without_department = 0;
+        assert!(
+            !preview(&f, &Records::new())
+                .warnings
+                .iter()
+                .any(|w| w.code == "people_without_department")
+        );
         f.org_units = 0;
         assert_eq!(
             preview(&f, &Records::new()).blockers[0].code,
@@ -273,7 +271,7 @@ fn staffed_people_without_department_block_even_after_the_org_step_was_skipped()
 }
 
 #[test]
-fn setup_department_blocker_does_not_also_offer_an_unplaced_start_warning() {
+fn setup_department_reminder_does_not_also_offer_an_unplaced_start_warning() {
     let f = SetupFacts {
         people_without_department: 2,
         unplaced_people: 2,
@@ -281,8 +279,9 @@ fn setup_department_blocker_does_not_also_offer_an_unplaced_start_warning() {
         ..ready()
     };
     let p = preview(&f, &Records::new());
+    assert!(p.blockers.is_empty(), "{:?}", p.blockers);
     assert!(
-        p.blockers
+        p.warnings
             .iter()
             .any(|i| i.code == "people_without_department")
     );
@@ -310,4 +309,24 @@ fn setup_department_blocker_does_not_also_offer_an_unplaced_start_warning() {
             .iter()
             .any(|i| i.code == "unplaced_people")
     );
+}
+
+/// Payroll leaves out a person with no legal entity, so go-live waits for one (owner); the
+/// decision itself refuses it, not only the screen.
+#[test]
+fn an_employee_with_no_legal_entity_blocks_go_live_and_the_decision() {
+    let f = SetupFacts {
+        entity_unknown_people: 3,
+        ..ready()
+    };
+    let p = preview(&f, &Records::new());
+    let line = p
+        .blockers
+        .iter()
+        .find(|b| b.code == "entity_unknown_people")
+        .unwrap();
+    assert_eq!((line.count, line.remedy), (Some(3), Some("place_people")));
+    assert!(!p.warnings.iter().any(|w| w.code == "entity_unknown_people"));
+    assert!(backstop(&f, true, true, false, true).contains(&"entity_unknown_people"));
+    assert!(!backstop(&ready(), true, true, false, true).contains(&"entity_unknown_people"));
 }

@@ -27,7 +27,8 @@ export function GoLiveDetails({ p, changed = [] }: { p: GoLivePreview; changed?:
     <section aria-labelledby="setup-breakdown">
       <SectionHead level={2} id="setup-breakdown">{t("setup.golive.details.breakdown")}{mark("breakdown")}</SectionHead>
       {p.breakdown.length ? <Table label={t("setup.golive.details.breakdown")} rows={p.breakdown} rowId={(r) => r.id} columns={[
-        { header: t("setup.golive.details.place"), cell: (r) => `${t(r.kind === "legal_entity" ? "setup.golive.details.legal_entity" : "setup.golive.details.workplace")} · ${r.name}` },
+        { header: t("setup.golive.details.place"), cell: (r) => r.kind === "legal_entity_unknown" ? t("setup.golive.details.legal_entity_unknown")
+          : `${t(r.kind === "legal_entity" ? "setup.golive.details.legal_entity" : "setup.golive.details.workplace")} · ${r.name}` },
         { header: t("setup.stats.people"), cell: (r) => fmtNumber(r.people) },
         { header: t("setup.golive.details.units"), cell: (r) => fmtNumber(r.units) },
       ]} /> : <KeyValue items={[{ key: "none", label: t("setup.golive.details.place"), value: t("setup.golive.details.none") }]} />}

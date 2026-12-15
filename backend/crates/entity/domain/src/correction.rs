@@ -2,6 +2,7 @@
 //! input validation into typed commands. Pure; the adapter checks the facts
 //! (current values, the registration chosen, the tenant phase).
 
+use console_kernel_core::TenantPhase;
 use console_kernel_core::kr::{BizRegNo, CorpRegNo, SubWorkplaceSerial};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -52,7 +53,8 @@ pub struct IdentifierCorrectionInput {
 pub struct IdentifierCorrection {
     pub field: IdentifierField,
     pub value: String,
-    pub document_id: Uuid,
+    /// The evidence: only a SETUP correction may have none (validation requires it after go-live).
+    pub document_id: Option<Uuid>,
     pub reason: CorrectionReason,
     pub exception_id: Option<Uuid>,
 }
@@ -78,7 +80,7 @@ impl IdentifierCorrection {
             "ENTITY_IDENTIFIER_CORRECTION\n{}\n{}\n{}",
             self.field.as_str(),
             self.value,
-            self.document_id
+            self.document_id.map(|d| d.to_string()).unwrap_or_default()
         )
     }
 }
@@ -87,7 +89,7 @@ impl IdentifierCorrection {
 pub struct GovernedCorrectionPayload<'a> {
     pub field: &'a str,
     pub value: &'a str,
-    pub document_id: Uuid,
+    pub document_id: Option<Uuid>,
 }
 
 /// Validate a correction aimed at a legal entity (`on_registration = false`:
@@ -98,7 +100,10 @@ pub struct GovernedCorrectionPayload<'a> {
 pub fn validate_correction(
     input: &IdentifierCorrectionInput,
     on_registration: bool,
+    phase: TenantPhase,
 ) -> Result<IdentifierCorrection, Refusal> {
+    // Owner: setup asks no evidence and no reason; an unexplained setup correction is an entry typo.
+    let setup = phase == TenantPhase::Setup;
     let mut is = Issues::default();
     let field = is.choice(
         "field",
@@ -122,20 +127,18 @@ pub fn validate_correction(
             .map(|b| b.as_str().to_owned()),
         None => None,
     };
-    if input.document_id.is_none() {
+    if input.document_id.is_none() && !setup {
         is.push("document_id", REQUIRED);
     }
-    let reason = is.choice(
-        "reason_code",
-        input.reason_code.as_deref(),
-        true,
-        CorrectionReason::parse,
-    );
+    let reason = match input.reason_code.as_deref() {
+        None if setup => Some(CorrectionReason::TypoAtEntry),
+        raw => is.choice("reason_code", raw, true, CorrectionReason::parse),
+    };
     is.finish_opt(|| {
         Some(IdentifierCorrection {
             field: field?,
             value: value?,
-            document_id: input.document_id?,
+            document_id: input.document_id,
             reason: reason?,
             exception_id: input.exception_id,
         })

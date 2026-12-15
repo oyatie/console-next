@@ -1,5 +1,8 @@
 use super::*;
+use console_kernel_core::TenantPhase;
 use time::macros::date;
+
+const OPERATING: TenantPhase = TenantPhase::Operating;
 
 fn fields(r: Refusal) -> Vec<(String, &'static str)> {
     r.fields.into_iter().map(|f| (f.field, f.code)).collect()
@@ -18,7 +21,7 @@ fn crn_fix() -> IdentifierCorrectionInput {
 
 #[test]
 fn correction_is_canonical_and_needs_evidence() {
-    let ok = validate_correction(&crn_fix(), false).unwrap();
+    let ok = validate_correction(&crn_fix(), false, OPERATING).unwrap();
     assert_eq!(ok.field, IdentifierField::Crn);
     assert_eq!(ok.value, "0002110006241");
     assert_eq!(ok.governed_payload().value, "0002110006241");
@@ -29,10 +32,51 @@ fn correction_is_canonical_and_needs_evidence() {
         ..crn_fix()
     };
     assert_eq!(
-        fields(validate_correction(&bare, false).unwrap_err()),
+        fields(validate_correction(&bare, false, OPERATING).unwrap_err()),
         vec![
             ("document_id".into(), "required"),
             ("reason_code".into(), "invalid_option"),
+        ]
+    );
+}
+
+#[test]
+fn the_governed_payload_and_step_up_line_keep_their_bytes() {
+    // A governed exception's fingerprint and an ops step-up are computed over exactly these.
+    let ok = validate_correction(&crn_fix(), false, OPERATING).unwrap();
+    assert_eq!(
+        serde_json::to_string(&ok.governed_payload()).unwrap(),
+        r#"{"field":"crn","value":"0002110006241","document_id":"00000000-0000-0000-0000-000000000000"}"#
+    );
+    assert_eq!(
+        ok.ops_step_up_line(),
+        "ENTITY_IDENTIFIER_CORRECTION\ncrn\n0002110006241\n00000000-0000-0000-0000-000000000000"
+    );
+}
+
+#[test]
+fn in_setup_a_correction_needs_neither_evidence_nor_a_reason() {
+    // Owner: setup asks no reason and no evidence; an unexplained setup correction reads as an entry typo.
+    let bare = IdentifierCorrectionInput {
+        document_id: None,
+        reason_code: None,
+        ..crn_fix()
+    };
+    let ok = validate_correction(&bare, false, TenantPhase::Setup).unwrap();
+    assert_eq!(
+        (ok.value.as_str(), ok.document_id, ok.reason),
+        ("0002110006241", None, CorrectionReason::TypoAtEntry)
+    );
+    let given = validate_correction(&crn_fix(), false, TenantPhase::Setup).unwrap();
+    assert_eq!(
+        (given.document_id, given.reason),
+        (Some(Uuid::nil()), CorrectionReason::RegistryDiffers)
+    );
+    assert_eq!(
+        fields(validate_correction(&bare, false, OPERATING).unwrap_err()),
+        vec![
+            ("document_id".into(), "required"),
+            ("reason_code".into(), "required"),
         ]
     );
 }
@@ -45,12 +89,12 @@ fn field_must_match_the_record() {
         ..crn_fix()
     };
     assert_eq!(
-        fields(validate_correction(&brn_on_entity, false).unwrap_err()),
+        fields(validate_correction(&brn_on_entity, false, OPERATING).unwrap_err()),
         vec![("field".into(), "not_applicable")]
     );
-    let fixed = validate_correction(&brn_on_entity, true).unwrap();
+    let fixed = validate_correction(&brn_on_entity, true, OPERATING).unwrap();
     assert_eq!(fixed.value, "0008162515");
-    assert!(validate_correction(&crn_fix(), true).is_err());
+    assert!(validate_correction(&crn_fix(), true, OPERATING).is_err());
 
     let kind = IdentifierCorrectionInput {
         field: Some("biz_kind".into()),
@@ -58,7 +102,7 @@ fn field_must_match_the_record() {
         ..crn_fix()
     };
     assert_eq!(
-        validate_correction(&kind, false).unwrap().value,
+        validate_correction(&kind, false, OPERATING).unwrap().value,
         "INDIVIDUAL"
     );
 }

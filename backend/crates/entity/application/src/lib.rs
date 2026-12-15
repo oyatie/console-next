@@ -245,6 +245,15 @@ pub struct BindAssignment {
     pub valid_from: Option<String>,
 }
 
+/// Place everyone current with no legal entity at one legal entity: its primary workplace when
+/// `workplace_id` is left out, each from their own hire date (the go-live blocker's one-click fix).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssignEntity {
+    pub legal_entity_id: Option<Uuid>,
+    pub workplace_id: Option<Uuid>,
+}
+
 /// "Tidy company names": map every unmapped employee whose company text is
 /// `company_text` to one legal entity (and optionally one workplace), per text
 /// not per person.

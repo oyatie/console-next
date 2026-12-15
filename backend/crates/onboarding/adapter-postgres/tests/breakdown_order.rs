@@ -3,7 +3,7 @@
 //! their workplaces in the stored order, never by id or name.
 mod common;
 use common::*;
-use console_onboarding_adapter_postgres::{OnboardingActor, PgOnboardingStore};
+use console_onboarding_adapter_postgres::{OnboardingActor, PgOnboardingError, PgOnboardingStore};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -168,5 +168,81 @@ async fn exempt_workplaces_are_finished_while_later_is_counted_with_support(owne
             .chain(&preview.warnings)
             .flat_map(|item| &item.records)
             .all(|record| record.id != exempt.to_string())
+    );
+}
+
+/// The table under the headline counts the same people: everyone employed today, with a person
+/// who has no legal entity in a last row of their own. A pre-hire is counted by neither. That
+/// person blocks go-live, in the decision too: payroll would leave them out.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_table_counts_the_headline_people_and_one_with_no_legal_entity_blocks_go_live(
+    owner: PgPool,
+) {
+    let (store, a) = tenant(&owner).await;
+    let org = *a.org.as_uuid();
+    let mut tx = owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let placed_at = entity(&mut tx, org, "Entity A", Some(0)).await;
+    let workplace = site(&mut tx, org, placed_at, "Site A", Some(0)).await;
+    for (row, status, later, placed) in [
+        (1, "ACTIVE", false, true),
+        (2, "ACTIVE", false, false),
+        (3, "PRE_HIRE", true, false),
+    ] {
+        let employee: Uuid = sqlx::query_scalar(
+            "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, \
+               source_key, employment_status, hire_on) \
+             VALUES ($1, 'Entity A', $2, 'fixture.xlsx', 'Roster', $3, $2, $4, \
+               CASE WHEN $5 THEN entity_today() + 30 ELSE DATE '2020-01-01' END) RETURNING id",
+        )
+        .bind(org)
+        .bind(format!("Person {row}"))
+        .bind(row)
+        .bind(status)
+        .bind(later)
+        .fetch_one(tx.as_mut())
+        .await
+        .unwrap();
+        if placed {
+            sqlx::query(
+                "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+                   valid_from, cause, command_id) \
+                 VALUES ($1, $2, $3, $4, '2020-01-01', 'MIGRATION', gen_random_uuid())",
+            )
+            .bind(org)
+            .bind(employee)
+            .bind(placed_at)
+            .bind(workplace)
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        }
+    }
+    tx.commit().await.unwrap();
+
+    let p = store.preview(&a).await.unwrap();
+    assert_eq!(p.facts.employees, 2);
+    let rows: Vec<(&str, i64)> = p
+        .details
+        .breakdown
+        .iter()
+        .filter(|b| b.kind != "workplace")
+        .map(|b| (b.kind.as_str(), b.people))
+        .collect();
+    assert_eq!(rows, [("legal_entity", 1), ("legal_entity_unknown", 1)]);
+    assert_eq!(rows.iter().map(|r| r.1).sum::<i64>(), p.facts.employees);
+    let blocker = p
+        .blockers
+        .iter()
+        .find(|b| b.code == "entity_unknown_people")
+        .unwrap();
+    assert_eq!((blocker.count, blocker.records.len()), (Some(1), 1));
+    let err = store.go_live(&a, p.digest, false, true).await.unwrap_err();
+    assert!(
+        matches!(&err, PgOnboardingError::Refused { fields, .. } if fields.contains(&"entity_unknown_people")),
+        "{err:?}"
     );
 }

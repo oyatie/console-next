@@ -116,6 +116,7 @@ where
         step_up: dry_run,
         step_up_assertion_id: cmd.step_up_assertion_id,
         scope_entity_id: cmd.scope_entity_id,
+        setup: facts.setup,
     })?;
     let current = match resolve_chain(key, &rows, &chain, facts.now) {
         Ok(resolved) => Some(resolved),
@@ -156,7 +157,7 @@ where
         facts.onboarding,
         target_layer,
     )?;
-    let needs_step_up = accepted.direction == Direction::Loosen;
+    let needs_step_up = accepted.direction == Direction::Loosen && !facts.setup;
     let delayed = needs_step_up && !facts.onboarding;
     let step_up = dry_run
         || store
@@ -175,6 +176,7 @@ where
         step_up,
         step_up_assertion_id: cmd.step_up_assertion_id,
         scope_entity_id: cmd.scope_entity_id,
+        setup: facts.setup,
     })?;
     let source = current_version.and_then(|version| match version {
         SettingVersionId::Override(id) => rows

@@ -26,7 +26,7 @@ export function WorkplaceSheet({ act, at, setup, onClose, onSelect, onAct }: Wor
     case "wp-close":
       return at.kind === "workplace" ? (
         <EndHost id={at.node.id} title={t(act === "wp-delete" ? "orgStructure.wp.deleteTitle" : "workplace.close.title", { name: at.node.name })} onClose={onClose}>
-          {(erase) => (erase ? <WorkplaceDeleteSheet place={at} onClose={onClose} onDone={() => onSelect(undefined)} /> : <WorkplaceCloseSheet place={at} onClose={onClose} onAct={onAct} />)}
+          {(erase) => (erase ? <WorkplaceDeleteSheet place={at} setup={setup} onClose={onClose} onDone={() => onSelect(undefined)} /> : <WorkplaceCloseSheet place={at} onClose={onClose} onAct={onAct} />)}
         </EndHost>
       ) : null;
     case "wp-kind":

@@ -2,7 +2,7 @@
 //! Low-risk fields apply at once; a high-risk field goes to a second person
 //! through a BW-17 request, or, for a sole holder, applies after a step-up
 //! bound to the payload, with the review flag (decisions #7 case B; 401
-//! without).
+//! without). In SETUP every field applies at once, as entered.
 
 use console_hr_domain::corrections::{CorrectionRoute, HighRiskPath, route_for_current};
 use console_hr_domain::requests::ChangeRequestKind;
@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::{
     CheckedChange, CorrectEmployeeRequest, CorrectionOutcome, FieldValue, LedgerMeta,
     LockedEmployee, SecondPersonContext, apply_fields_in_tx, check_against_record, check_change,
-    lock_employee, refusal,
+    in_setup, lock_employee, refusal,
 };
 use crate::authz::{authorize_hr_person, hr_reach};
 use crate::digest::sha256_hex;
@@ -119,7 +119,11 @@ impl HrService {
                         "employee changed since it was read; reload before correcting",
                     )));
                 }
-                let (low, high) = split(checked, &head);
+                let (low, high) = if in_setup(tx, org_uuid).await? {
+                    (checked.into_iter().map(|c| c.value).collect(), Vec::new())
+                } else {
+                    split(checked, &head)
+                };
                 let sole = if high.is_empty() {
                     false
                 } else {

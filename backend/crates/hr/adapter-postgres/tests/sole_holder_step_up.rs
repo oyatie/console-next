@@ -19,7 +19,7 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use support::passkey::{enroll, step_up};
-use support::{World, world};
+use support::{SECOND, World, go_live::go_live, setup_world, world};
 
 const SOLE: SecondPersonContext = SecondPersonContext {
     other_eligible_holders: 0,
@@ -65,6 +65,72 @@ async fn patch(
         note: None,
         step_up: Some(envelope),
     }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_high_risk_correction_applies_at_once_for_any_holder_count(pool: PgPool) {
+    let w = setup_world(&pool).await;
+    recorded_hire_date(&pool, w.in_a).await;
+    let service = passkey_service();
+    let refuse = SecondPersonContext {
+        sole_holder_refuse: true,
+        ..SOLE
+    };
+    // Setup (owner): no step-up, no second person, no refusal and no review flag on an employee edit.
+    for (day, holders) in [("01", SOLE), ("02", SECOND), ("03", refuse)] {
+        let sent = format!("2024-03-{day}");
+        let body = CorrectEmployeeRequest {
+            expected_updated_at: updated_at(&pool, w.in_a).await.format(&Rfc3339).unwrap(),
+            changes: changes(&sent),
+            reason_code: "DATA_ENTRY_ERROR".into(),
+            note: None,
+            step_up: None,
+        };
+        let done =
+            w.hr.correct_employee(w.hr(w.hr_one), &service, w.in_a, body, holders)
+                .await
+                .unwrap();
+        assert_eq!(
+            (
+                done.applied,
+                done.review_required,
+                done.pending_request.is_none()
+            ),
+            (vec!["hire_date".to_owned()], false, true),
+            "{holders:?}"
+        );
+    }
+    let (hire_date, flagged, requests): (Option<String>, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT hire_date FROM employees WHERE id = $1), \
+         (SELECT count(*) FROM employee_corrections WHERE employee_id = $1 AND review_required), \
+         (SELECT count(*) FROM change_requests WHERE subject_id = $1)",
+    )
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (hire_date.as_deref(), flagged, requests),
+        (Some("2024-03-03"), 0, 0)
+    );
+
+    // After go-live the same edit is governed as before.
+    go_live(&pool, w.org).await;
+    let body = CorrectEmployeeRequest {
+        expected_updated_at: updated_at(&pool, w.in_a).await.format(&Rfc3339).unwrap(),
+        changes: changes("2024-03-04"),
+        reason_code: "DATA_ENTRY_ERROR".into(),
+        note: None,
+        step_up: None,
+    };
+    let err =
+        w.hr.correct_employee(w.hr(w.hr_one), &service, w.in_a, body, SOLE)
+            .await
+            .unwrap_err();
+    assert_eq!(
+        (err.status, err.code),
+        (StatusCode::UNAUTHORIZED, "step_up_required")
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

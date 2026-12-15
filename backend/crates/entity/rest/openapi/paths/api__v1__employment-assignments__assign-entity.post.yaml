@@ -1,0 +1,50 @@
+tags:
+- entity
+operationId: assignEntity
+summary: Place everyone with no legal entity at one legal entity
+description: Every current person with no assignment is placed at the legal entity, at its primary workplace unless
+  one is named, each from their own hire date (the go-live blocker's fix). People already placed are left as they are.
+security:
+- bearerAuth: []
+parameters:
+- name: Idempotency-Key
+  in: header
+  required: true
+  description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+    key with another request is 409 idempotency_key_reused.
+  schema:
+    type: string
+    format: uuid
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/AssignEntityRequest'
+responses:
+  '200':
+    description: How many were placed.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/AssignEntityResult'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Not permitted.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: 'Field issues: errors[{field, code}].'
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '409':
+    description: Refused with a stable code.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

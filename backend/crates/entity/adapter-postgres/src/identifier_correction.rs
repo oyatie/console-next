@@ -132,6 +132,22 @@ async fn admit_correction(
     ))
 }
 
+/// Keep the evidence on the record, when there is any (a SETUP correction may have none).
+async fn attach(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    document: Option<Uuid>,
+    entity: Uuid,
+    registration: Option<Uuid>,
+) -> Result<Option<AuditEvent>, PgEntityError> {
+    let Some(document) = document else {
+        return Ok(None);
+    };
+    Ok(attach_in_tx(tx, actor, document, entity, registration)
+        .await?
+        .1)
+}
+
 struct LedgerRow<'a> {
     entity: Uuid,
     registration: Option<Uuid>,
@@ -201,7 +217,7 @@ impl PgEntityStore {
                     let record = crate::legal_entity::one(tx, id, None, true).await?;
                     return Ok((CorrectionOutcome::Applied(Saved { record, warnings: vec![], change_mode: done.change_mode.unwrap_or_default() }), vec![]));
                 }
-                let c = validate_correction(&input, false)?;
+                let c = validate_correction(&input, false, read_phase(tx, true).await?)?;
                 let head = sqlx::query("SELECT biz_kind, crn, voided_at IS NOT NULL AS voided FROM legal_entities WHERE id = $1 FOR UPDATE")
                     .bind(id)
                     .fetch_optional(tx.as_mut())
@@ -241,7 +257,7 @@ impl PgEntityStore {
                     CorrectionAdmission::Immediate(admitted, exception) => (admitted, exception),
                     CorrectionAdmission::Pending(exception) => return save_pending(tx, &actor, exception, &input).await,
                 };
-                let (_, attached) = attach_in_tx(tx, &actor, c.document_id, id, None).await?;
+                let attached = attach(tx, &actor, c.document_id, id, None).await?;
                 for (field, old, new) in &rows {
                     let row = LedgerRow { entity: id, registration: None, field: *field, old: *old, new: *new };
                     ledger(tx, &actor, &c, admitted, exception, row).await?;
@@ -296,7 +312,7 @@ impl PgEntityStore {
                 if head.try_get::<bool, _>("voided")? {
                     return Err(Refusal::conflict("registration_voided", "the registration was voided").into());
                 }
-                let c = validate_correction(&input, true)?;
+                let c = validate_correction(&input, true, read_phase(tx, true).await?)?;
                 let old: Option<String> = head.try_get("brn")?;
                 if old.as_deref() == Some(c.value.as_str()) {
                     return Err(unchanged());
@@ -308,7 +324,7 @@ impl PgEntityStore {
                     CorrectionAdmission::Immediate(admitted, exception) => (admitted, exception),
                     CorrectionAdmission::Pending(exception) => return save_pending(tx, &actor, exception, &input).await,
                 };
-                let (_, attached) = attach_in_tx(tx, &actor, c.document_id, entity, Some(id)).await?;
+                let attached = attach(tx, &actor, c.document_id, entity, Some(id)).await?;
                 // A check of the old number never vouches for the new one (lane corrections #10).
                 let row = LedgerRow { entity, registration: Some(id), field: IdentifierField::Brn, old: old.as_deref(), new: Some(&c.value) };
                 ledger(tx, &actor, &c, admitted, exception, row).await?;

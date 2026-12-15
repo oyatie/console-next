@@ -11,7 +11,7 @@ use console_entity_application::{Actor, EntityScope, Target};
 use console_entity_domain::Refusal;
 use console_kernel_core::{ErrorKind, KernelError, TraceContext};
 use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
-use console_platform_authz::cedar_pbac::facts::scope::scope_facts;
+use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
 use console_platform_authz::cedar_pbac::facts::{Facts, evaluate_with_facts};
 use console_platform_authz::{
     Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal,
@@ -59,7 +59,7 @@ pub(crate) fn may_manage(principal: &Principal, scope: &EntityScope, resource: &
         AuthorizationResource::org_wide(principal.org_id, "legal_entity"),
     )
     .with_subject_freshness(freshness);
-    let facts = scope_facts(Facts::new(), scope.granted(), resource);
+    let facts = legal_entity_manage::decision_facts(principal, scope.granted(), resource);
     matches!(
         evaluate_with_facts(&request, &bundle, &facts),
         CedarEvaluation::Allow { .. }

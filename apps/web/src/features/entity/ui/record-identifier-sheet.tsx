@@ -24,8 +24,8 @@ const REASONS: IdentifierCorrectionReason[] = ["TYPO_AT_ENTRY", "REGISTRY_DIFFER
 
 /**
  * Identifier correction (spec S3-correct-brn, MR-17): an identifier never "changes", so the change verb stays visible
- * but disabled with why; the only verb is a correction, always with its evidence uploaded first (the server's correction
- * route requires it in setup too). In setup it applies at once; after going live the tenant ops account makes it with its
+ * but disabled with why; the only verb is a correction. In setup it applies at once with nothing asked but the number
+ * (owner: no reason, no evidence); after going live it carries its reason and evidence, and the tenant ops account makes it with its
  * passkey (decisions #26 item d, entity api) and anyone else is told to ask ops. What follows the number and what does not (social insurance workplace
  * numbers) is listed before saving.
  */
@@ -42,11 +42,11 @@ export function IdentifierSheet({ e: opened, field, registrationId, operating, o
   const taken = field === "brn" && value !== old?.value ? takenBrn(value, all) : null;
   const complete = value.length === fmt.max && value !== old?.value && !taken;
   const [pendingException, setPendingException] = useState<string | null>(null);
-  const ready = complete && reason !== null && doc !== null && pendingException === null;
+  const ready = complete && (!operating || (reason !== null && doc !== null)) && pendingException === null;
   const upload = useCommand({ run: (f: File) => uploadDocument(f, field === "brn" ? "BIZ_REG_CERT" : "CORP_REGISTRY_EXTRACT"), onSuccess: setDoc });
   const save = useCommand({
     run: async (_: undefined, key: string) => {
-      const body = { value, document_id: doc!.id, reason_code: reason! };
+      const body = operating ? { value, document_id: doc!.id, reason_code: reason! } : { value };
       return field === "brn" ? correctRegistrationNumber(key, reg!.id, body) : correctIdentifier(key, e.id, { field: "crn", ...body });
     },
     invalidates: ENTITY_READS,
@@ -99,16 +99,16 @@ export function IdentifierSheet({ e: opened, field, registrationId, operating, o
           <div className={s.verbOn}><b>{t("entityRecord.id.cor")}</b><span>{t("entityRecord.id.corWhat")}</span></div>
         </div>
       </div>
-      <ChoiceField
+      {operating && <ChoiceField
         label={t("entityRecord.id.reason")}
         required
         options={REASONS.map((r) => ({ value: r, label: t(`entityRecord.id.reason.${r}`) }))}
         value={reason}
         onChange={(r) => setReason(r as IdentifierCorrectionReason)}
-      />
-      <FileDrop label={t("entityRecord.id.evidence")} hint={t("entityRecord.id.evidenceHint")} accept={CERT_FILES} maxBytes={CERT_MAX_BYTES} onFiles={([f]) => f && upload.mutate(f)} busy={upload.isPending ? t("entityCreate.original.uploading") : undefined}>
+      />}
+      {operating && <FileDrop label={t("entityRecord.id.evidence")} hint={t("entityRecord.id.evidenceHint")} accept={CERT_FILES} maxBytes={CERT_MAX_BYTES} onFiles={([f]) => f && upload.mutate(f)} busy={upload.isPending ? t("entityCreate.original.uploading") : undefined}>
         {doc && <Muted>{t("entityRecord.id.attached", { name: doc.file_name })}</Muted>}
-      </FileDrop>
+      </FileDrop>}
       <section aria-labelledby="uses-title">
         <h3 id="uses-title" className={s.subhead}>{t("entityRecord.id.uses")}</h3>
         <ul className={`${s.periods} ${s.uses}`}>

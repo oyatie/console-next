@@ -95,7 +95,7 @@ async fn a_change_is_resolved_listed_audited_and_kept_in_history(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_loosening_waits_a_day_once_the_tenant_has_an_employee(pool: PgPool) {
+async fn a_loosening_waits_a_day_once_the_tenant_is_live(pool: PgPool) {
     let (actor, store) = tenant(&pool).await;
     let onboarding = store
         .change_setting(actor, change(json!(40), None), audit(), |_| Ok(()))
@@ -105,6 +105,7 @@ async fn a_loosening_waits_a_day_once_the_tenant_has_an_employee(pool: PgPool) {
     assert!(onboarding.onboarding_exempt);
 
     hire_someone(&pool, actor.org).await;
+    go_live(&pool, actor).await;
     let too_soon = store
         .change_setting(actor, change(json!(50), None), audit(), |_| Ok(()))
         .await;
@@ -121,6 +122,33 @@ async fn a_loosening_waits_a_day_once_the_tenant_has_an_employee(pool: PgPool) {
     assert_eq!(row.value, Some(SettingValue::Int(40)), "not in force yet");
     assert_eq!(row.scheduled.len(), 1);
     assert_eq!(row.scheduled[0].id, scheduled.id);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_setup_tenant_with_people_loosens_at_once_until_go_live(pool: PgPool) {
+    let (actor, store) = tenant(&pool).await;
+    hire_someone(&pool, actor.org).await;
+    // Setup is the whole time before go-live: an imported roster does not start the loosening delay.
+    let now = store
+        .change_setting(actor, change(json!(40), None), audit(), |_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(now.direction, Direction::Loosen);
+    assert!(now.onboarding_exempt);
+    assert_eq!(
+        raw_insert(&store, actor, KEY, json!(60), "0").await,
+        Ok("loosen".to_owned())
+    );
+
+    go_live(&pool, actor).await;
+    let too_soon = store
+        .change_setting(actor, change(json!(70), None), audit(), |_| Ok(()))
+        .await;
+    assert_eq!(code(too_soon), "setting_loosening_too_soon");
+    assert_eq!(
+        raw_insert(&store, actor, KEY, json!(80), "23 hours").await,
+        Err("setting_loosening_delay".to_owned())
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -148,6 +176,7 @@ async fn the_trigger_refuses_what_the_domain_refuses(pool: PgPool) {
     assert_eq!(direction, Ok("loosen".to_owned()));
 
     hire_someone(&pool, actor.org).await;
+    go_live(&pool, actor).await;
     let got = raw_insert(&store, actor, KEY, json!(60), "23 hours").await;
     assert_eq!(got, Err("setting_loosening_delay".to_owned()));
     let got = raw_insert(&store, actor, KEY, json!(20), "1 hour").await;
@@ -177,6 +206,7 @@ async fn org_change_time_bounds_are_enforced_by_the_database(pool: PgPool) {
 async fn changing_the_apply_clock_later_needs_no_loosening_delay_or_step_up(pool: PgPool) {
     let (actor, store) = tenant(&pool).await;
     hire_someone(&pool, actor.org).await;
+    go_live(&pool, actor).await;
     let mut command = change(json!(60), None);
     command.key = "orgchange.apply_time".to_owned();
     let changed = store

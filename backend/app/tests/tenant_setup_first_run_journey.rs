@@ -230,13 +230,26 @@ async fn one_person_goes_from_an_empty_tenant_to_operating(pool: PgPool) {
     workplace_kind_routes(&ctx, &workplace_id).await;
     structure_label_routes(&ctx, &workplace_id).await;
 
-    // Department readiness: direct workplace placement is allowed during setup, then resolved before go-live.
+    // Department readiness: direct workplace placement is allowed during setup and listed at go-live as a
+    // reminder to backfill, never a blocker.
     let (status, preview) = ctx
         .call("GET", "/api/v1/onboarding/go-live/preview", None)
         .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    assert_eq!(
-        preview["blockers"][0]["code"], "people_without_department",
+    let codes = |list: &str| -> Vec<String> {
+        preview[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["code"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert!(
+        !codes("blockers").contains(&"people_without_department".to_owned()),
+        "{preview}"
+    );
+    assert!(
+        codes("warnings").contains(&"people_without_department".to_owned()),
         "{preview}"
     );
     let (status, placed) = ctx

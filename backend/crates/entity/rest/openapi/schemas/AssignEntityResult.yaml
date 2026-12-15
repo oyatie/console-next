@@ -1,0 +1,7 @@
+type: object
+required:
+- placed
+properties:
+  placed:
+    type: integer
+    format: int64

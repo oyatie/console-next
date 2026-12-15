@@ -123,13 +123,13 @@ function CorrectionDetail({ id, row, onClose }: { id: string; row?: Case; onClos
               { key: "created", label: t("entityRecord.corrections.created"), value: fmtDateTimeShort(item.created_at) },
               { key: "due", label: t("entityRecord.corrections.due"), value: fmtDateTimeShort(item.review_due_at ?? item.expires_at) },
               ...(item.decision_note || item.review_note ? [{ key: "note", label: t("entityRecord.corrections.note"), value: item.review_note ?? item.decision_note }] : []),
-              ...(item.proposal ? [{ key: "reason", label: t("entityRecord.id.reason"), value: t(`entityRecord.id.reason.${item.proposal.reason_code}`) }] : []),
+              ...(item.proposal?.reason_code ? [{ key: "reason", label: t("entityRecord.id.reason"), value: t(`entityRecord.id.reason.${item.proposal.reason_code}`) }] : []),
             ]} />
             <Link to="/org/entities/$id" params={{ id: item.entity_id }} className={buttonClass()} onClick={onClose}>{t("entityRecord.corrections.openRecord")}</Link>
             {(item.can_decide || item.can_review) && <Field label={t("entityRecord.corrections.note")} required={Boolean(item.can_review)}>
               {(props) => <TextArea {...props} value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} disabled={busy} />}
             </Field>}
-            {item.proposal && <ProposedEvidence id={item.proposal.document_id} />}
+            {item.proposal?.document_id && <ProposedEvidence id={item.proposal.document_id} />}
           </>;
         }}
       </QueryState>

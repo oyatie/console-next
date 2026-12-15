@@ -87,7 +87,7 @@ beforeAll(async () => {
           import '/apps/web/src/app.css';
           await loadCatalog('ko');
           const mode = new URLSearchParams(location.search).get('mode') ?? 'first';
-          const field = mode === 'phone' ? 'phone' : 'openedOn';
+          const field = mode === 'phone' ? 'phone' : mode === 'name' ? 'name' : 'openedOn';
           const w = {
             id: 'wp-1',
             registration_id: null,
@@ -111,7 +111,7 @@ beforeAll(async () => {
               e,
               w,
               field,
-              setup: true,
+              setup: new URLSearchParams(location.search).get('setup') !== '0',
               onClose: () => { window.closedFlag = true; },
             }),
           );
@@ -181,7 +181,7 @@ test("workplace first entry saves openedOn without asking effective date or reas
 });
 
 test("correcting an existing workplace openedOn requires ENTRY_CORRECTION", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=correct`);
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=correct&setup=0`);
   const openedLabel = t("workplace.field.openedOn");
   const title = t("uiRecordActions.of", { field: openedLabel, verb: t("uiRecordVerbs.verb.correct") });
   const dialog = page.getByRole("dialog", { name: title, exact: true });
@@ -202,7 +202,7 @@ test("correcting an existing workplace openedOn requires ENTRY_CORRECTION", asyn
 });
 
 test("revising another workplace field when openedOn is unchanged allows CONTACT_CHANGE", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=phone`);
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=phone&setup=0`);
   const phoneLabel = INFO_LABEL.phone();
   const title = t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") });
   const dialog = page.getByRole("dialog", { name: title, exact: true });
@@ -219,4 +219,23 @@ test("revising another workplace field when openedOn is unchanged allows CONTACT
   await saveButton.click();
   await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
   expect(await page.evaluate(() => (window as unknown as { insuranceWrites?: number }).insuranceWrites ?? 0)).toBe(0);
+});
+
+test("in setup a rename saves at once, as an entry correction of the record, with no date or reason asked", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=name`);
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const nameLabel = INFO_LABEL.name();
+  await dialog.getByRole("textbox", { name: new RegExp(`^${nameLabel}`) }).fill("Second Site");
+  expect(await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).count()).toBe(0);
+  expect(await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).count()).toBe(0);
+  const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
+  expect(await saveButton.getAttribute("aria-disabled")).toBeNull();
+  await saveButton.click();
+  await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
+  const saved = await page.evaluate(() => (window as unknown as { savedBody?: unknown }).savedBody);
+  expect(saved).toEqual({
+    workplaceId: "wp-1",
+    body: expect.objectContaining({ name: "Second Site", effective_from: "2026-01-01", reason_code: "ENTRY_CORRECTION", expected_version: 2 }),
+  });
 });
