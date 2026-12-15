@@ -128,7 +128,7 @@ macro_rules! event_on {
     };
 }
 
-/// A 4대보험 acquisition (취득) for `$l` was reported to some insurer: the latest record of an
+/// A social-insurance acquisition for `$l` was reported to some insurer: the latest record of an
 /// insurer's ACQUIRE for the event is COMPLETE. A reported date stays as reported.
 #[macro_export]
 macro_rules! acquisition_filed {

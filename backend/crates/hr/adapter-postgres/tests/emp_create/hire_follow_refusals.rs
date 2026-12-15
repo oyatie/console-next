@@ -1,4 +1,4 @@
-//! A 취득 already reported keeps its date and says a correction report is separate; a hire date
+//! An acquisition already reported keeps its date and says a correction report is separate; a hire date
 //! the contract or a pending hire cannot take is refused with its way forward.
 
 use console_hr_adapter_postgres::clock::today_kst;
@@ -44,7 +44,7 @@ async fn a_reported_acquisition_keeps_its_date_and_asks_for_a_separate_report(po
     let nhis = lines
         .iter()
         .find(|l| l.insurer == "NHIS")
-        .expect("the NHIS 취득 line");
+        .expect("the NHIS acquisition line");
     assert_eq!(nhis.effective_date, entered, "{nhis:?}");
     assert_eq!(
         nhis.acquired_on.as_deref(),

@@ -1,5 +1,5 @@
 //! A corrected hire date reaches every reader of the employment's start: status since, the
-//! history row, the hire case, the contract, the worker register, notice pay and the 취득 line,
+//! history row, the hire case, the contract, the worker register, notice pay and the acquisition line,
 //! in setup and in operation.
 
 use std::collections::BTreeSet;

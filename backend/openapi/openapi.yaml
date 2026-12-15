@@ -51560,7 +51560,7 @@ components:
           description: Present when the hire date was corrected after this opening event was recorded; the date as entered.
         acquisition_refile:
           type: boolean
-          description: Present and true when a 4대보험 acquisition was already reported with the entered date; reporting the
+          description: Present and true when a social-insurance acquisition was already reported with the entered date; reporting the
             corrected date is a separate filing.
         comment_code:
           type: [string, 'null']
