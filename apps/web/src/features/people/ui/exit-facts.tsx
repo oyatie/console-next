@@ -47,7 +47,7 @@ export function CaseFacts({ c, full = false }: { c: Case; full?: boolean }) {
         <dt>{t(c.exit_reason_code ? "exit.field.circumstances" : "exit.field.note")}</dt><dd><p className={s.quote}>{c.site_manager_note}</p></dd>
         {c.hr_confirmed_at && <><dt>{t("exit.field.hrConfirmer")}</dt><dd>{actor(c.hr_confirmed_by_name)}</dd></>}
       </dl>
-      {!full && c.notice_pay && <NoticePayFact disposition={c.notice_disposition} pay={c.notice_pay} />}
+      {!full && c.notice_pay && <NoticePayFact disposition={c.notice_disposition} pay={c.notice_pay} dailyWageBasis={c.settlement_package?.daily_wage_basis} />}
     </>
   );
 }
@@ -118,7 +118,7 @@ export function SettlementFigures({ pkg }: { pkg: Package }) {
       </div>
       <DerivedValue label={t("exit.settlement.serviceDays")} value={pkg.service_days == null ? t("format.notComputable") : t("exit.settlement.days", { days: pkg.service_days })} basis={basis} />
       {!ineligible && <DerivedValue label={t("exit.settlement.averageDaily")} value={won(!figuresKnown || pkg.average_daily_wage_milliwon == null ? undefined : Math.round(pkg.average_daily_wage_milliwon / 1000))} basis={basis} />}
-      {!ineligible && <DerivedValue label={t("exit.settlement.ordinaryDaily")} value={won(figuresKnown ? pkg.ordinary_daily_wage_won : undefined)} basis={basis} />}
+      {!ineligible && <DerivedValue label={t("exit.settlement.ordinaryDaily")} value={won(figuresKnown ? pkg.ordinary_daily_wage_won : undefined)} basis={figuresKnown && pkg.daily_wage_basis === "STANDARD_WEEK_ASSUMED" ? <>{basis} · {t("exit.settlement.standardWeekAssumed")}</> : basis} />}
       <DerivedValue label={t("exit.settlement.severance")} value={ineligible ? severanceLabel(ineligible) : won(figuresKnown ? pkg.severance_pay_won : undefined)} basis={ineligible && pkg.certification_status !== "CERTIFIED" ? <>{basis} · {t("exit.settlement.reviewPending")}</> : basis} />
       {rules.length > 0 && (
         <details className={s.basis}>

@@ -150,6 +150,33 @@ pub fn validate_terms(terms: &ContractTerms) -> Result<(), KernelError> {
                 .with_code("contract_schedule_invalid"),
         );
     }
+    let schedule = [
+        terms.daily_minutes,
+        terms.scheduled_days_per_week,
+        terms.weekly_paid_minutes,
+    ];
+    if schedule.iter().any(Option::is_some)
+        && (schedule.iter().any(Option::is_none) || terms.weekly_minutes.is_none())
+    {
+        return Err(KernelError::validation(
+            "record daily minutes, scheduled days per week and weekly paid minutes together, with weekly minutes",
+        )
+        .with_code("contract_schedule_incomplete"));
+    }
+    if let (Some(weekly), Some(daily), Some(days), Some(paid)) = (
+        terms.weekly_minutes,
+        terms.daily_minutes,
+        terms.scheduled_days_per_week,
+        terms.weekly_paid_minutes,
+    ) && !(daily <= weekly && weekly <= daily * days && paid <= weekly)
+    {
+        // Paid time outside work (the weekly holiday, a paid Saturday) never exceeds the working week, so a
+        // total paid week typed into it is caught.
+        return Err(KernelError::validation(
+            "weekly minutes must be from one day to the scheduled days at the daily minutes, and weekly paid minutes at most the weekly minutes",
+        )
+        .with_code("contract_schedule_invalid"));
+    }
     if terms
         .terms_effective_from
         .is_some_and(|on| on < terms.start_date || terms.end_date.is_some_and(|end| on > end))
@@ -205,7 +232,10 @@ pub fn in_force(rows: &[ContractRow], day: Date) -> Option<&ContractRow> {
 }
 
 mod dated;
-pub use dated::{MonthlyStandardHours, correction_terms, monthly_standard_hours, terms_on};
+pub use dated::{
+    MonthlyStandardHours, OrdinaryDay, correction_terms, monthly_standard_hours, ordinary_day,
+    terms_on,
+};
 
 #[cfg(test)]
 mod tests {
@@ -266,6 +296,53 @@ mod tests {
         assert!(validate_terms(&mandate).is_ok());
         mandate.wage_won = -1;
         assert!(validate_terms(&mandate).is_err());
+    }
+
+    #[test]
+    fn a_recorded_schedule_comes_whole_and_fits_its_week() {
+        let code = |t: &ContractTerms| validate_terms(t).err().and_then(|e| e.code);
+        let with = |weekly: i32, (daily, days, paid): (i32, i32, i32)| ContractTerms {
+            weekly_minutes: Some(weekly),
+            daily_minutes: Some(daily),
+            scheduled_days_per_week: Some(days),
+            weekly_paid_minutes: Some(paid),
+            ..terms(ContractKind::OpenEnded, None)
+        };
+        // Five 8-hour days with an 8-hour paid weekly holiday, and with a paid Saturday as well (243 hours);
+        // four 8-hour days; 6-hour days.
+        for (weekly, day) in [
+            (2400, (480, 5, 480)),
+            (2400, (480, 5, 960)),
+            (1920, (480, 4, 480)),
+            (1800, (360, 5, 0)),
+        ] {
+            assert_eq!(code(&with(weekly, day)), None, "{day:?}");
+        }
+        let mut part = with(2400, (480, 5, 480));
+        part.weekly_paid_minutes = None;
+        assert_eq!(code(&part), Some("contract_schedule_incomplete"));
+        let mut no_week = with(2400, (480, 5, 480));
+        no_week.kind = ContractKind::ExecutiveMandate;
+        no_week.weekly_minutes = None;
+        assert_eq!(code(&no_week), Some("contract_schedule_incomplete"));
+        for (weekly, day) in [
+            (2400, (0, 5, 480)),
+            (2400, (1441, 5, 480)),
+            (2400, (480, 0, 480)),
+            (2400, (480, 8, 480)),
+            (2400, (480, 5, -1)),
+            // The week holds more than its days at the daily length, or less than one day.
+            (2400, (300, 5, 300)),
+            (300, (480, 1, 0)),
+            // Paid time outside work is at most the working week: a total paid week typed in is refused.
+            (2400, (480, 5, 2880)),
+        ] {
+            assert_eq!(
+                code(&with(weekly, day)),
+                Some("contract_schedule_invalid"),
+                "{weekly} {day:?}"
+            );
+        }
     }
 
     #[test]

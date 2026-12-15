@@ -29,6 +29,9 @@ pub enum LifecycleError {
     LegalGate(String),
     #[error("{0}")]
     Validation(String),
+    /// A domain refusal that answers with its own stable code.
+    #[error("{}", .0.message)]
+    Refused(KernelError),
     /// The base period ends in another year than the attribution month: employee premiums
     /// (period end) and employer premiums (attribution month) would read two years' rates.
     #[error(
@@ -78,6 +81,7 @@ impl LifecycleError {
             }
             Self::NotFound => KernelError::not_found("run not found"),
             Self::Validation(_) => KernelError::validation(message),
+            Self::Refused(err) => err,
             Self::AssessmentYearSplit { .. } => {
                 KernelError::validation(message).with_code("assessment_year_split")
             }

@@ -53,6 +53,27 @@ requestBody:
             type: [integer, 'null']
             minimum: 1
             maximum: 10080
+          daily_minutes:
+            type: [integer, 'null']
+            minimum: 1
+            maximum: 1440
+            description: Contractual working minutes in a day. The working day (daily_minutes,
+              scheduled_days_per_week, weekly_paid_minutes) is recorded all together, with weekly_minutes,
+              or not at all (422 contract_schedule_incomplete). It must fit its week, daily_minutes at most
+              weekly_minutes at most daily_minutes times scheduled_days_per_week, and weekly_paid_minutes at
+              most weekly_minutes (422 contract_schedule_invalid). A correction that omits all three keeps
+              the corrected row's working day. The settlement derives the ordinary daily wage from it.
+          scheduled_days_per_week:
+            type: [integer, 'null']
+            minimum: 1
+            maximum: 7
+            description: Contractual working days in a week.
+          weekly_paid_minutes:
+            type: [integer, 'null']
+            minimum: 0
+            maximum: 10080
+            description: Paid minutes off work a week (the paid weekly holiday and any other paid day off),
+              0 when none.
           supersedes_id:
             oneOf:
             - $ref: '#/components/schemas/Uuid'
@@ -85,6 +106,12 @@ responses:
               type: string
               enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
             weekly_minutes:
+              type: [integer, 'null']
+            daily_minutes:
+              type: [integer, 'null']
+            scheduled_days_per_week:
+              type: [integer, 'null']
+            weekly_paid_minutes:
               type: [integer, 'null']
             supersedes_id:
               type: [string, 'null']
@@ -124,6 +151,12 @@ responses:
               type: string
               enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
             weekly_minutes:
+              type: [integer, 'null']
+            daily_minutes:
+              type: [integer, 'null']
+            scheduled_days_per_week:
+              type: [integer, 'null']
+            weekly_paid_minutes:
               type: [integer, 'null']
             supersedes_id:
               type: [string, 'null']

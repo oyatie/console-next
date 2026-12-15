@@ -54,7 +54,7 @@ export function readEmployerInsurance(f: Read): Source | undefined | false {
   if (stabilization === undefined && compensation === undefined && !evidence && !f("insurance_assessment_month")) return undefined;
   if (stabilization === false || compensation === false || (!stabilization && !compensation) ||
     !uuidPattern.test(f("legal_entity_id")) || !uuidPattern.test(f("workplace_id")) ||
-    !/^2026-(0[1-9]|1[0-2])$/.test(f("insurance_assessment_month")) || !evidence || [...evidence].length > 200) return false;
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(f("insurance_assessment_month")) || !evidence || [...evidence].length > 200) return false;
   return { legal_entity_id: f("legal_entity_id"), workplace_id: f("workplace_id"),
     assessment_month: f("insurance_assessment_month"), evidence_ref: evidence,
     ...(stabilization && { employment_stabilization: stabilization }), ...(compensation && { workers_compensation: compensation }) };

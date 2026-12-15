@@ -157,6 +157,7 @@ fn mask(value: &mut Value, allowed: &BTreeMap<Uuid, bool>) {
                     "monthly_ordinary_wage_won",
                     "ordinary_daily_wage_won",
                     "statutory_daily_wage_milliwon",
+                    "daily_wage_basis",
                 ] {
                     package.remove(key);
                 }

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Screen-only copy loads with the locale catalog, after sign-in.
 export const enCommon = {
+  "common.failed.code.contract_schedule_incomplete": "The contract records only part of its working day. Record its daily hours, working days a week and paid hours off together, then try again.",
+  "common.failed.code.contract_terms_ambiguous": "More than one contract covers the exit date. Correct the contract history, then calculate again.",
+  "common.failed.code.settlement_inputs_changed": "The contract or the wage figures changed after this settlement was calculated. Calculate it again, then submit.",
+  "common.failed.code.settlement_inputs_unverified": "This settlement was calculated before its inputs could be checked. Calculate it again.",
+  "common.failed.code.contract_terms_date_lost": "A replacement contract in the history moves its effective date earlier than the contract it replaces. Correct the contract history, then calculate again.",
+  "common.failed.code.contract_schedule_invalid": "The contract's working day does not fit its week, or its paid hours off are more than its weekly hours. Correct its daily hours, working days a week and paid hours off, then try again.",
   "common.failed.code.membership_changed": "The pay group changed. Select the employee again to confirm the new assignment.",
   "common.failed.code.pay_group_membership_frozen": "This change overlaps a frozen payroll period or a closed run. Select another effective date.",
   "common.failed.code.pay_group_roster_ambiguous": "This legal entity has more than one pay group, so who belongs to each group is not known yet.",

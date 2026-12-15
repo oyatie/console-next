@@ -1,20 +1,21 @@
 //! HrService::draft_exit_approval.
 //! Handler body moved verbatim from `app/src/hr.rs` (R2-exits).
 
+use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::text::normalize_optional_limited_text;
-use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
+use console_kernel_core::{AuditEvent, KernelError, OrgId, UserId};
 use console_platform_authz::{Feature, Principal};
-use console_platform_db::with_audit;
+use console_platform_db::with_audits;
 use serde_json::json;
-use sqlx::Row;
-use time::OffsetDateTime;
+use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use crate::authz::authorize_hr_case;
+use crate::exits::audit::exit_case_audit_event;
 use crate::exits::payloads::build_exit_approval_payload;
 use crate::exits::queries::load_exit_case_by_id;
 use crate::exits::settlement::with_ordinary_wage_basis;
-use crate::exits::settlement_store::upsert_exit_settlement_package;
+use crate::exits::settlement_store::{inputs_fingerprint, upsert_exit_settlement_package};
 use crate::exits::store::load_exit_case_context;
 use crate::exits::types::{DraftEmployeeExitApprovalRequest, EmployeeExitCaseResponse};
 use crate::lifecycle::rules::lifecycle_refusal;
@@ -33,31 +34,10 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         let note = normalize_optional_limited_text(body.note, 1000, "note")?;
 
-        let event = AuditEvent::new(
-            Some(actor),
-            AuditAction::new("employee.exit.approval_draft").map_err(HrError::from_kernel)?,
-            "employee_exit_case",
-            case_id.to_string(),
-            TraceContext::generate(),
-            OffsetDateTime::now_utc(),
-        )
-        .with_org(org)
-        .with_snapshots(
-            None,
-            Some(json!({
-                "exit_case_id": case_id,
-                "submit": body.submit,
-                "has_settlement_input": body.settlement_input.is_some(),
-                // Certification state is captured in the audit trail: writing the
-                // approval_payload (a certification-covered field) atomically resets
-                // the package to UNCERTIFIED_DRAFT below, so the settlement figure
-                // being drafted/submitted is, by construction, an uncertified draft.
-                "certification_status": "UNCERTIFIED_DRAFT"
-            })),
-        );
-
-        let exit_case = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
+        let exit_case = with_audits::<_, _, HrError>(&self.pool, org, |tx| {
         Box::pin(async move {
+            // The person (the contract writer's lock), then the case: no contract lands between the check of
+            // what the figures were computed from and the commit.
             let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
             authorize_hr_case(
                 tx, &principal, Feature::ExitSettlementManage, context.branch_id, context.employee_id,
@@ -112,17 +92,59 @@ impl HrService {
             } else {
                 None
             };
-            let package_id = if let Some(package_id) = existing_ready_package_id {
-                package_id
-            } else {
-                upsert_exit_settlement_package(tx, org_uuid, case_id, body.settlement_input.clone())
+            // Figures computed before their contract, service dates or wage figures changed are never
+            // filed as they stand; nor are figures computed before what they came from was kept, which
+            // are refused by a reason of their own. A package without wage figures (severance not
+            // payable) loses nothing when computed again, so a draft computes it; otherwise the request
+            // is refused, and sending the wage figures again computes the package anew.
+            let mut current_package_id = None;
+            if let Some(package_id) = existing_ready_package_id {
+                let (computed_from, keeps_wage_figures): (Option<String>, bool) = sqlx::query_as(
+                    "SELECT statutory_basis ->> 'inputs_fingerprint', \
+                            num_nonnulls(average_wage_period_start, average_wage_period_end, \
+                                         average_wage_calendar_days, average_wage_total_won, \
+                                         monthly_ordinary_wage_won) > 0 \
+                     FROM employee_exit_settlement_packages WHERE org_id = $1 AND id = $2",
+                )
+                .bind(org_uuid)
+                .bind(package_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+                let now = inputs_fingerprint(tx, org_uuid, &context, package_id).await?;
+                if computed_from.as_deref() == Some(now.as_str()) {
+                    current_package_id = Some(package_id);
+                } else if body.submit || keeps_wage_figures {
+                    return Err(HrError::from_kernel(if computed_from.is_none() {
+                        KernelError::conflict(
+                            "the settlement was computed before its inputs were kept for this check; compute it again, then submit",
+                        )
+                        .with_code("settlement_inputs_unverified")
+                    } else {
+                        KernelError::conflict(
+                            "the contract or wage figures changed after the settlement was computed; compute it again, then submit",
+                        )
+                        .with_code("settlement_inputs_changed")
+                    }));
+                }
+            }
+            let package_id = match current_package_id {
+                Some(package_id) => package_id,
+                None => {
+                    upsert_exit_settlement_package(
+                        tx,
+                        org_uuid,
+                        case_id,
+                        body.settlement_input.clone(),
+                    )
                     .await?
+                }
             };
             let package_ready = sqlx::query(
                 r#"
                 SELECT severance_pay_won, missing_source_fields,
                        monthly_ordinary_wage_won, ordinary_daily_wage_won,
-                       statutory_daily_wage_milliwon
+                       statutory_daily_wage_milliwon,
+                       statutory_basis -> 'ordinary_daily_wage' AS daily_wage
                 FROM employee_exit_settlement_packages
                 WHERE org_id = $1 AND id = $2
                 "#,
@@ -135,6 +157,28 @@ impl HrService {
             let missing_source_fields: Vec<String> =
                 package_ready.try_get("missing_source_fields")?;
             if severance_pay_won.is_none() || !missing_source_fields.is_empty() {
+                // A draft without wage figures keeps the package it computed (one needing them has none
+                // to lose) and takes the case back to the settlement step, so the form asks for them.
+                if !body.submit && body.settlement_input.is_none() {
+                    sqlx::query(
+                        "UPDATE employee_exit_settlement_packages SET approval_payload = '{}'::jsonb \
+                         WHERE org_id = $1 AND id = $2",
+                    )
+                    .bind(org_uuid)
+                    .bind(package_id)
+                    .execute(tx.as_mut())
+                    .await?;
+                    sqlx::query(
+                        "UPDATE employee_exit_cases SET status = 'HQ_CONFIRMED', updated_at = now() \
+                         WHERE org_id = $1 AND id = $2",
+                    )
+                    .bind(org_uuid)
+                    .bind(case_id)
+                    .execute(tx.as_mut())
+                    .await?;
+                    let done = Done { actor, org, context: &context, package_id, submit: false, has_input: false };
+                    return done.record(tx, "employee.exit.settlement_recomputed").await;
+                }
                 return Err(HrError::validation(
                     "exit settlement requires complete wage source fields before approval draft",
                 ));
@@ -148,6 +192,9 @@ impl HrService {
                 package_ready.try_get("monthly_ordinary_wage_won")?,
                 package_ready.try_get("ordinary_daily_wage_won")?,
                 package_ready.try_get("statutory_daily_wage_milliwon")?,
+                package_ready
+                    .try_get::<Option<serde_json::Value>, _>("daily_wage")?
+                    .as_ref(),
             );
             let package_status = if body.submit {
                 "SUBMITTED"
@@ -202,11 +249,60 @@ impl HrService {
             .execute(tx.as_mut())
             .await?;
 
-            load_exit_case_by_id(tx, org_uuid, case_id).await
+            let has_input = body.settlement_input.is_some();
+            let done = Done { actor, org, context: &context, package_id, submit: body.submit, has_input };
+            done.record(tx, "employee.exit.approval_draft").await
         })
     })
     .await?;
 
         Ok(exit_case)
+    }
+}
+
+/// What a draft request did, recorded once its work is done.
+struct Done<'a> {
+    actor: UserId,
+    org: OrgId,
+    context: &'a ExitCaseContext,
+    package_id: Uuid,
+    submit: bool,
+    has_input: bool,
+}
+
+impl Done<'_> {
+    /// Decides the case's items from the figures now saved (a filed settlement settles whether severance is
+    /// owed), and records where the case went from and to, and the package's status, as they now stand.
+    async fn record(
+        self,
+        tx: &mut Transaction<'_, Postgres>,
+        action: &'static str,
+    ) -> Result<(EmployeeExitCaseResponse, Vec<AuditEvent>), HrError> {
+        let (org_uuid, case_id) = (*self.org.as_uuid(), self.context.id);
+        crate::cases::open::initialise(tx, org_uuid, case_id).await?;
+        let (package_status, certification_status): (String, String) = sqlx::query_as(
+            "SELECT status, certification_status FROM employee_exit_settlement_packages WHERE org_id = $1 AND id = $2",
+        )
+        .bind(org_uuid)
+        .bind(self.package_id)
+        .fetch_one(tx.as_mut())
+        .await?;
+        let exit_case = load_exit_case_by_id(tx, org_uuid, case_id).await?;
+        let event = exit_case_audit_event(
+            self.actor,
+            self.org,
+            action,
+            self.context,
+            json!({
+                "exit_case_id": case_id,
+                "submit": self.submit,
+                "has_settlement_input": self.has_input,
+                "from_status": self.context.status,
+                "to_status": exit_case.status,
+                "package_status": package_status,
+                "certification_status": certification_status,
+            }),
+        )?;
+        Ok((exit_case, vec![event]))
     }
 }

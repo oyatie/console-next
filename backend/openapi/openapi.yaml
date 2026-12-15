@@ -11640,6 +11640,12 @@ paths:
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
                         weekly_minutes:
                           type: [integer, 'null']
+                        daily_minutes:
+                          type: [integer, 'null']
+                        scheduled_days_per_week:
+                          type: [integer, 'null']
+                        weekly_paid_minutes:
+                          type: [integer, 'null']
                         supersedes_id:
                           type: [string, 'null']
                           format: uuid
@@ -11713,6 +11719,27 @@ paths:
                   type: [integer, 'null']
                   minimum: 1
                   maximum: 10080
+                daily_minutes:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 1440
+                  description: Contractual working minutes in a day. The working day (daily_minutes,
+                    scheduled_days_per_week, weekly_paid_minutes) is recorded all together, with weekly_minutes,
+                    or not at all (422 contract_schedule_incomplete). It must fit its week, daily_minutes at most
+                    weekly_minutes at most daily_minutes times scheduled_days_per_week, and weekly_paid_minutes at
+                    most weekly_minutes (422 contract_schedule_invalid). A correction that omits all three keeps
+                    the corrected row's working day. The settlement derives the ordinary daily wage from it.
+                scheduled_days_per_week:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 7
+                  description: Contractual working days in a week.
+                weekly_paid_minutes:
+                  type: [integer, 'null']
+                  minimum: 0
+                  maximum: 10080
+                  description: Paid minutes off work a week (the paid weekly holiday and any other paid day off),
+                    0 when none.
                 supersedes_id:
                   oneOf:
                   - $ref: '#/components/schemas/Uuid'
@@ -11745,6 +11772,12 @@ paths:
                     type: string
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
                   weekly_minutes:
+                    type: [integer, 'null']
+                  daily_minutes:
+                    type: [integer, 'null']
+                  scheduled_days_per_week:
+                    type: [integer, 'null']
+                  weekly_paid_minutes:
                     type: [integer, 'null']
                   supersedes_id:
                     type: [string, 'null']
@@ -11784,6 +11817,12 @@ paths:
                     type: string
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
                   weekly_minutes:
+                    type: [integer, 'null']
+                  daily_minutes:
+                    type: [integer, 'null']
+                  scheduled_days_per_week:
+                    type: [integer, 'null']
+                  weekly_paid_minutes:
                     type: [integer, 'null']
                   supersedes_id:
                     type: [string, 'null']
@@ -18432,6 +18471,17 @@ paths:
       description: Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files
         it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED
         submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then).
+        Without settlement_input, the computed settlement is filed as it stands only while what it was computed from
+        is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures
+        it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. A settlement
+        computed before what it was computed from was kept is 409 settlement_inputs_unverified, and is computed anew
+        the same way. A settlement that keeps no wage figures (severance not payable) is computed anew by a draft
+        (submit=false) instead; a draft without settlement_input whose settlement then needs wage figures keeps it
+        (NEEDS_SOURCE, listing them in missing_source_fields) and returns the case at HQ_CONFIRMED, recorded as
+        employee.exit.settlement_recomputed rather than a draft. No contract is recorded for the employee while the
+        settlement is computed or filed. The case's severance items (calculation, payment, withholding receipt) open
+        once the figures show severance owed, and close as not applicable only once a settlement showing none is
+        submitted.
         403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
       security:
       - bearerAuth: []
@@ -49308,6 +49358,10 @@ components:
         statutory_daily_wage_milliwon:
           type: integer
           format: int64
+        daily_wage_basis:
+          type: string
+          x-extensible-enum: [CONTRACT, STANDARD_WEEK_ASSUMED]
+          description: How ordinary_daily_wage_won was derived. CONTRACT uses the daily minutes and monthly standard hours the contract records; STANDARD_WEEK_ASSUMED assumes 8 hours a day and 209 monthly standard hours because the contract records no schedule. Absent when there is no ordinary daily wage, and when figures are withheld.
         missing_source_fields:
           type: array
           items:
@@ -62523,7 +62577,10 @@ components:
       properties:
         legal_entity_id: {type: string, format: uuid}
         workplace_id: {type: string, format: uuid}
-        assessment_month: {type: string, pattern: '^2026-(0[1-9]|1[0-2])$'}
+        assessment_month:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+          description: YYYY-MM. It must be the run's own month; a year the employer premium schedule does not cover yet is refused with employer_insurance_year_unsupported.
         evidence_ref: {type: string, minLength: 1, maxLength: 200}
         employment_stabilization:
           oneOf:
@@ -63039,8 +63096,23 @@ components:
           properties:
             hourly_floor_won: { type: integer, format: int64 }
             monthly_209h_floor_won: { type: integer, format: int64 }
-            monthly_standard_hours: { type: [integer, 'null'] }
-            effective_hourly_won: { type: [integer, 'null'], format: int64 }
+            monthly_standard_hours:
+              type: [integer, 'null']
+              description: >-
+                The monthly standard hours as shown, in whole hours rounded half up. The check divides the wage
+                by the exact hours, so effective_hourly_won can differ from the wage divided by this figure.
+            monthly_standard_hours_source:
+              type: string
+              enum: [CONTRACT_WORKING_DAY, CONTRACT_WAGE]
+              description: >-
+                Where monthly_standard_hours comes from. CONTRACT_WORKING_DAY when the employment contract in
+                force on the period end records its working day (weekly, daily, days a week and paid hours off);
+                otherwise CONTRACT_WAGE, the contract wage's stored hours, which the response's contract still
+                carries as recorded.
+            effective_hourly_won:
+              type: [integer, 'null']
+              format: int64
+              description: The wage divided by the exact monthly standard hours, rounded down.
             passes:
               type: [boolean, 'null']
               description: Null means NOT COMPARABLE — which is not a pass.

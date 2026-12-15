@@ -11,7 +11,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { CommandError } from "../../../lib/react/command-error";
 import { useCommand } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
-import { draftExitApproval } from "../api";
+import { draftExitApproval, problemOf } from "../api";
 import type { Effect } from "../domain/exits";
 import { ineligibleSeverance, settlementOutcome } from "../domain/severance";
 import { SettlementFigures } from "./exit-facts";
@@ -69,12 +69,17 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     average_wage_total_won: Number(f.total),
     monthly_ordinary_wage_won: Number(f.ordinary),
   };
-  // A saved draft keeps the form open: the refreshed package brings its figures here for review.
+  // A saved draft keeps the form open: the refreshed package brings its figures here for review. It also answers
+  // a submit refused because the figures' inputs changed, or were not kept, after they were computed. A
+  // not-eligible package computed again may now need wage figures: the case comes back asking for them.
   const save = useCommand({
     run: () => draftExitApproval(c.id, { submit: false, ...(ineligible ? {} : { settlement_input: input }) }),
     invalidates: EXIT_INVALIDATES,
-    onSuccess: onSaved,
-    announce: () => t("exit.settlement.drafted", { name }),
+    onSuccess: () => {
+      submit.reset();
+      onSaved?.();
+    },
+    announce: (out) => t(out.settlement_package?.missing_source_fields.length ? "exit.settlement.needsSources" : "exit.settlement.drafted", { name }),
   });
   const submit = useExitCommand({
     caseId: c.id,
@@ -82,11 +87,16 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     run: () => draftExitApproval(c.id, { submit: true }),
     onSuccess: () => onDone(t("exit.settlement.submitted", { name }), c.id),
   });
-  const same = Boolean(ineligible) || KEYS.every((k) => f[k] === stored[k]);
+  // Submit refused because these figures' inputs changed, or were not kept, after they were computed: they are
+  // not shown as current, and saving computes them again.
+  const refusal = problemOf(submit.error)?.code;
+  const unverified = refusal === "settlement_inputs_unverified";
+  const outdated = unverified || refusal === "settlement_inputs_changed";
+  const same = !outdated && (Boolean(ineligible) || KEYS.every((k) => f[k] === stored[k]));
   const computed = p && (ineligible || ((outcome === undefined || outcome === "ELIGIBLE") && p.severance_pay_won != null)) && p.missing_source_fields.length === 0;
   const why =
     !computed ? t("exit.settlement.why.notComputed")
-    : !same ? t("exit.settlement.why.changed")
+    : !same ? t(unverified ? "exit.settlement.why.unverified" : "exit.settlement.why.changed")
     : c.exit_event_state === "SCHEDULED" ? t("exit.settlement.why.scheduled", { date: fmtDate(retirementDate(c.effective_exit_date)) })
     : c.exit_event_state === "APPLY_FAILED" ? t("exit.settlement.why.failed")
     : null;
@@ -96,6 +106,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     average_wage_calendar_days: t("exit.settlement.calendarDays"),
     average_wage_total_won: t("exit.settlement.totalWage"),
     monthly_ordinary_wage_won: t("exit.settlement.ordinaryWage"),
+    pre_exit_three_month_wage_sources: t("exit.settlement.sources.threeMonths"),
   };
   const empty = ineligible ? [] : KEYS.filter((k) => !f[k]);
   // The server's missing-source list marks a field only once a draft was saved with figures: on a fresh form
@@ -131,7 +142,8 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
       draftTone={computed && same ? "secondary" : "primary"}
       draftAction={{ kind: "settlement", mode: "calculate", count: 1 }}
       onSaveDraft={() => {
-        setTried(true);
+        // Only wage figures can be wrong: a not-eligible form sends none, and may come back asking for them.
+        if (!ineligible) setTried(true);
         if (empty.length === 0) save.mutate(undefined);
         else focusFirstInvalid(formId);
       }}
@@ -162,7 +174,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
         </div>
       </fieldset>}
       {p && same && <SettlementFigures pkg={p} />}
-      {c.notice_pay && <NoticePayFact pay={c.notice_pay} disposition={c.notice_disposition} />}
+      {c.notice_pay && <NoticePayFact pay={c.notice_pay} disposition={c.notice_disposition} dailyWageBasis={c.settlement_package?.daily_wage_basis} />}
       <CommandError error={save.error} />
     </StepFrame>
   );

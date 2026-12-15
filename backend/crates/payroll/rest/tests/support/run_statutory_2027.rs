@@ -322,3 +322,6 @@ async fn a_run_whose_period_ends_in_another_year_than_its_attribution_month_is_r
 fn first_of_month(month_offset: i8) -> Value {
     json!({"start_day": "FIRST", "month_offset": month_offset})
 }
+
+#[path = "run_statutory_2027/employer_premiums.rs"]
+mod employer_premiums;

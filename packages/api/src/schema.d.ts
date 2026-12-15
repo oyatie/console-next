@@ -8460,7 +8460,7 @@ export interface paths {
         put?: never;
         /**
          * Draft or submit employee exit approval documents
-         * @description Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then). 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
+         * @description Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then). Without settlement_input, the computed settlement is filed as it stands only while what it was computed from is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. A settlement computed before what it was computed from was kept is 409 settlement_inputs_unverified, and is computed anew the same way. A settlement that keeps no wage figures (severance not payable) is computed anew by a draft (submit=false) instead; a draft without settlement_input whose settlement then needs wage figures keeps it (NEEDS_SOURCE, listing them in missing_source_fields) and returns the case at HQ_CONFIRMED, recorded as employee.exit.settlement_recomputed rather than a draft. No contract is recorded for the employee while the settlement is computed or filed. The case's severance items (calculation, payment, withholding receipt) open once the figures show severance owed, and close as not applicable only once a settlement showing none is submitted. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
          */
         post: operations["draftEmployeeExitApproval"];
         delete?: never;
@@ -22625,6 +22625,8 @@ export interface components {
             ordinary_daily_wage_won?: number;
             /** Format: int64 */
             statutory_daily_wage_milliwon?: number;
+            /** @description How ordinary_daily_wage_won was derived. CONTRACT uses the daily minutes and monthly standard hours the contract records; STANDARD_WEEK_ASSUMED assumes 8 hours a day and 209 monthly standard hours because the contract records no schedule. Absent when there is no ordinary daily wage, and when figures are withheld. */
+            daily_wage_basis?: string;
             missing_source_fields: string[];
             statutory_basis: {
                 [key: string]: unknown;
@@ -29130,6 +29132,7 @@ export interface components {
             legal_entity_id: string;
             /** Format: uuid */
             workplace_id: string;
+            /** @description YYYY-MM. It must be the run's own month; a year the employer premium schedule does not cover yet is refused with employer_insurance_year_unsupported. */
             assessment_month: string;
             evidence_ref: string;
             employment_stabilization?: {
@@ -29407,8 +29410,17 @@ export interface components {
                 hourly_floor_won: number;
                 /** Format: int64 */
                 monthly_209h_floor_won: number;
+                /** @description The monthly standard hours as shown, in whole hours rounded half up. The check divides the wage by the exact hours, so effective_hourly_won can differ from the wage divided by this figure. */
                 monthly_standard_hours: number | null;
-                /** Format: int64 */
+                /**
+                 * @description Where monthly_standard_hours comes from. CONTRACT_WORKING_DAY when the employment contract in force on the period end records its working day (weekly, daily, days a week and paid hours off); otherwise CONTRACT_WAGE, the contract wage's stored hours, which the response's contract still carries as recorded.
+                 * @enum {string}
+                 */
+                monthly_standard_hours_source?: "CONTRACT_WORKING_DAY" | "CONTRACT_WAGE";
+                /**
+                 * Format: int64
+                 * @description The wage divided by the exact monthly standard hours, rounded down.
+                 */
                 effective_hourly_won: number | null;
                 /** @description Null means NOT COMPARABLE — which is not a pass. */
                 passes: boolean | null;
@@ -45923,6 +45935,9 @@ export interface operations {
                             /** @enum {string} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                             weekly_minutes: number | null;
+                            daily_minutes?: number | null;
+                            scheduled_days_per_week?: number | null;
+                            weekly_paid_minutes?: number | null;
                             /** Format: uuid */
                             supersedes_id: string | null;
                             /** Format: uuid */
@@ -45964,6 +45979,12 @@ export interface operations {
                     /** @enum {string} */
                     pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                     weekly_minutes?: number | null;
+                    /** @description Contractual working minutes in a day. The working day (daily_minutes, scheduled_days_per_week, weekly_paid_minutes) is recorded all together, with weekly_minutes, or not at all (422 contract_schedule_incomplete). It must fit its week, daily_minutes at most weekly_minutes at most daily_minutes times scheduled_days_per_week, and weekly_paid_minutes at most weekly_minutes (422 contract_schedule_invalid). A correction that omits all three keeps the corrected row's working day. The settlement derives the ordinary daily wage from it. */
+                    daily_minutes?: number | null;
+                    /** @description Contractual working days in a week. */
+                    scheduled_days_per_week?: number | null;
+                    /** @description Paid minutes off work a week (the paid weekly holiday and any other paid day off), 0 when none. */
+                    weekly_paid_minutes?: number | null;
                     supersedes_id?: components["schemas"]["Uuid"] | null;
                 };
             };
@@ -45988,6 +46009,9 @@ export interface operations {
                         /** @enum {string} */
                         pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                         weekly_minutes: number | null;
+                        daily_minutes?: number | null;
+                        scheduled_days_per_week?: number | null;
+                        weekly_paid_minutes?: number | null;
                         /** Format: uuid */
                         supersedes_id: string | null;
                         /** Format: uuid */
@@ -46017,6 +46041,9 @@ export interface operations {
                         /** @enum {string} */
                         pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                         weekly_minutes: number | null;
+                        daily_minutes?: number | null;
+                        scheduled_days_per_week?: number | null;
+                        weekly_paid_minutes?: number | null;
                         /** Format: uuid */
                         supersedes_id: string | null;
                         /** Format: uuid */

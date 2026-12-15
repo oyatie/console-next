@@ -15,11 +15,14 @@ beforeAll(async () => {
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{ name: "settlement-test", resolveId: id => id === "/settlement-test.js" ? "\0settlement-test" : undefined,
       load: id => id === "\0settlement-test" ? `
-        import {createElement} from 'react'; import {createRoot} from 'react-dom/client';
+        import {createElement} from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
         import {loadCatalog, t} from '@console/i18n';
-        import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+        import {QueryClient, QueryClientProvider, useQuery} from '@tanstack/react-query';
         import {configure} from '@console/api';
+        import {commitLabel} from '/apps/web/src/ui/composer/actions.ts';
+        import {caseQuery} from '/apps/web/src/features/people/api.ts';
         import {ExitPaymentTiming} from '/apps/web/src/features/people/ui/exit-payment-plan.tsx';
+        import {SettlementForm} from '/apps/web/src/features/people/ui/exit-settlement.tsx';
         import Gallery from '/apps/web/src/features/people/ui/exit-settlement.gallery.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko'); const root=createRoot(document.getElementById('root')); root.render(createElement(Gallery));
@@ -30,6 +33,18 @@ beforeAll(async () => {
           })));
           return {choose:t('exit.paymentTiming.choose'),save:t('exit.paymentTiming.save'),date:t('exit.paymentTiming.date'),prepare:t('exit.paymentRun.prepare'),submit:t('exit.paymentRun.submit'),
             fields:Object.fromEntries(['gross_entitlement_won','prior_gross_won','prior_net_won','deductions_won','net_won','statutory_ref','statement_evidence_id','destination_evidence_id'].map(k=>[k,t('exit.paymentRun.'+k)]))};
+        };
+        // The settlement step as the case page holds it: the form follows the case read, which each command refreshes.
+        const Live=()=>{ const q=useQuery(caseQuery('settle-case')); return q.data ? createElement(SettlementForm,{c:q.data,onDone:m=>{window.done=m;}}) : null; };
+        // A fresh tree each time: a query keeps the client it was first read with.
+        let shown=0;
+        window.showSettlement=()=>{
+          configure({baseUrl:location.origin}); window.done=undefined;
+          flushSync(()=>root.render(createElement(QueryClientProvider,{key:++shown,client:new QueryClient()},createElement(Live))));
+          return {calculate:commitLabel({kind:'settlement',mode:'calculate',count:1}),submit:commitLabel({kind:'settlement',mode:'request',count:1}),
+            changed:t('common.failed.code.settlement_inputs_changed'),unverified:t('common.failed.code.settlement_inputs_unverified'),
+            whyChanged:t('exit.settlement.why.changed'),whyUnverified:t('exit.settlement.why.unverified'),notEligible:t('exit.settlement.notEligible.serviceYears',{threshold:1}),threeMonths:t('exit.settlement.sources.threeMonths'),
+            fields:Object.fromEntries(['periodStart','periodEnd','calendarDays','totalWage','ordinaryWage'].map(k=>[k,t('exit.settlement.'+k)]))};
         };
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -85,4 +100,86 @@ test("a verified component submits only the reconciled outstanding settlement", 
   const sent = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/payment-runs"));
   await submit.click();
   expect((await sent).postDataJSON()).toEqual({...statement,kind:"FINAL_PAY",planned_pay_date:"2026-11-05"});
+});
+
+type Labels = { calculate: string; submit: string; changed: string; unverified: string; whyChanged: string; whyUnverified: string; notEligible: string; threeMonths: string; fields: Record<string, string> };
+const showSettlement = async () => {
+  await page.waitForFunction(() => "showSettlement" in window);
+  return page.evaluate(() => (window as unknown as { showSettlement: () => Labels }).showSettlement());
+};
+const settled = { insurance_loss_payload: {}, approval_payload: {}, generated_at: "2026-10-14T00:00:00Z", certification_status: "UNCERTIFIED_DRAFT" };
+const wages = { average_wage_period_start: "2026-07-13", average_wage_period_end: "2026-10-12", average_wage_calendar_days: 92, average_wage_total_won: 9_200_000, monthly_ordinary_wage_won: 3_000_000 };
+const exitCase = (status: string, settlement_package: object) => ({
+  id: "settle-case", employee_id: "settle-person", employee_name: "Synthetic Person", effective_exit_date: "2026-10-13", exit_event_state: "APPLIED", status, settlement_package,
+});
+/** Serves the case read from `now()` and answers each draft or submit with `answer`, recording what was sent. */
+async function serve(now: () => object, answer: (body: { submit: boolean; settlement_input?: object }) => { status?: number; json: object }) {
+  await page.unrouteAll();
+  const sent: object[] = [];
+  await page.route("**/api/v1/hr/exit-cases/settle-case", route => route.fulfill({ json: now() }));
+  await page.route("**/api/v1/hr/exit-cases/settle-case/approval-draft", route => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    return route.fulfill(answer(body));
+  });
+  return sent;
+}
+
+// Refused because the inputs changed, or because the figures were computed before their inputs were kept: either
+// way they are not shown as current, the reason says which, and calculating them again clears it.
+for (const code of ["settlement_inputs_changed", "settlement_inputs_unverified"] as const)
+test(`a submit refused with ${code} clears once the figures are calculated again, then submits`, async () => {
+  let current = exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 731, statutory_basis: {}, severance_pay_won: 4_567_890, ...wages });
+  let refused = false;
+  const sent = await serve(() => current, (body) => {
+    if (body.submit && !refused) { refused = true; return { status: 409, json: { error: { code, message: "server words" } } }; }
+    if (body.submit) current = { ...current, status: "SUBMITTED" };
+    return { json: current };
+  });
+  const labels = await showSettlement();
+  const [refusal, why] = code === "settlement_inputs_changed" ? [labels.changed, labels.whyChanged] : [labels.unverified, labels.whyUnverified];
+  const submit = page.getByRole("button", { name: labels.submit, exact: true });
+  await page.getByText("4,567,890").first().waitFor();
+  await submit.click();
+  await page.getByText(refusal).waitFor();
+  await page.getByText(why).first().waitFor();
+  expect(await page.getByText("4,567,890").count()).toBe(0);
+  await page.getByRole("button", { name: labels.calculate, exact: true }).click();
+  // Calculated again: the refusal is gone and submit is open, before anything is sent again.
+  await page.getByText(refusal).waitFor({ state: "detached" });
+  await page.getByText("4,567,890").first().waitFor();
+  expect(await submit.getAttribute("aria-disabled")).toBeNull();
+  await submit.click();
+  await page.waitForFunction(() => (window as unknown as { done?: string }).done !== undefined);
+  expect(sent).toEqual([{ submit: true }, { submit: false, settlement_input: wages }, { submit: true }]);
+});
+
+test("a not-eligible settlement whose person became eligible asks for the wage figures once saved", async () => {
+  const rules = { calculation_references: { rules: [{ code: "SEVERANCE_MIN_SERVICE_YEARS", effective_from: "2026-01-01", citation: { instrument_ko: "Test statute", article_ko: "Test article" } }] } };
+  let current = exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 1, severance_pay_won: 0,
+    statutory_basis: { ...rules, severance_eligibility: { outcome: "NOT_ELIGIBLE", reason: "UNDER_SERVICE_YEARS", threshold: { num: 1, den: 1 } } } });
+  // What the server answers once the service start moved back: the package kept, needing the wage figures.
+  const needing = exitCase("HQ_CONFIRMED", { id: "package", status: "NEEDS_SOURCE", ...settled, service_days: 731, statutory_basis: rules,
+    missing_source_fields: ["average_wage_period_start", "average_wage_period_end", "average_wage_calendar_days", "average_wage_total_won", "pre_exit_three_month_wage_sources"] });
+  const sent = await serve(() => current, () => { current = needing; return { json: current }; });
+  const labels = await showSettlement();
+  await page.getByText(labels.notEligible).first().waitFor();
+  expect(await page.getByRole("textbox", { name: labels.fields.totalWage }).count()).toBe(0);
+  await page.getByRole("button", { name: labels.calculate, exact: true }).click();
+  const total = page.getByRole("textbox", { name: labels.fields.totalWage });
+  await total.waitFor();
+  expect(await page.getByText(labels.threeMonths).count()).toBe(1);
+  // Asked for, not yet wrong: nothing is marked before the operator has tried to save the figures.
+  expect(await page.locator('[aria-invalid="true"]').count()).toBe(0);
+  expect(await page.getByRole("button", { name: labels.submit, exact: true }).getAttribute("aria-disabled")).toBe("true");
+  for (const [key, value] of [["periodStart", wages.average_wage_period_start], ["periodEnd", wages.average_wage_period_end]] as const) {
+    await page.getByRole("textbox", { name: labels.fields[key] }).fill(value);
+    await page.getByRole("textbox", { name: labels.fields[key] }).press("Tab");
+  }
+  await page.getByRole("textbox", { name: labels.fields.calendarDays }).fill("92");
+  await total.fill("9200000");
+  await page.getByRole("textbox", { name: labels.fields.ordinaryWage }).fill("3000000");
+  await page.getByRole("button", { name: labels.calculate, exact: true }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent).toEqual([{ submit: false }, { submit: false, settlement_input: wages }]);
 });

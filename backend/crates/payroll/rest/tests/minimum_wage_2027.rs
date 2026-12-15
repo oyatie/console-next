@@ -310,7 +310,7 @@ async fn payslip_draft_applies_2026_vs_2027_minimum_wage_floors_dynamically(owne
 
     let check_2027 = console_payroll_domain::check_minimum_wage(
         2_200_000,
-        Some(209),
+        Some(209.into()),
         time::macros::date!(2027 - 01 - 15),
     )
     .unwrap();

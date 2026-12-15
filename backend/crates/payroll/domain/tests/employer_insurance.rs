@@ -88,7 +88,13 @@ fn employer_insurance_marks_2027_rated_premiums_provisional_and_rejects_2028()
     assert_eq!(january.amount_won, Some(7_500));
     assert!(january.provisional);
     assert!(!employment.premium(date!(2026 - 12 - 01))?.provisional);
-    assert!(employment.premium(date!(2028 - 01 - 01)).is_err());
+    assert_eq!(
+        employment
+            .premium(date!(2028 - 01 - 01))
+            .err()
+            .and_then(|e| e.code),
+        Some("employer_insurance_year_unsupported")
+    );
 
     let accident = W::Published {
         assessment_base_won: 1_000_000,

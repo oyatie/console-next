@@ -1,5 +1,7 @@
 //! The settlement package upsert (moved from `app/src/hr.rs`, R2-exits).
 
+use console_hr_application::contract::employee_terms_on;
+use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_payroll_domain::severance_window::completes_service_years;
@@ -9,8 +11,12 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HrError;
+use crate::contract::ContractRows;
+use crate::digest::sha256_hex;
 use crate::exits::payloads::{build_insurance_loss_payload, exit_statutory_basis};
-use crate::exits::settlement::{build_settlement_calculation, with_ordinary_wage_basis};
+use crate::exits::settlement::{
+    build_settlement_calculation, canonical_json, with_ordinary_wage_basis,
+};
 use crate::exits::store::load_exit_case_context;
 use crate::exits::types::ExitSettlementInput;
 
@@ -20,7 +26,9 @@ pub async fn upsert_exit_settlement_package(
     case_id: Uuid,
     settlement_input: Option<ExitSettlementInput>,
 ) -> Result<Uuid, HrError> {
-    let context = load_exit_case_context(tx, org_uuid, case_id, false).await?;
+    // Locks the person (the contract writer's lock), then the case: the terms and the fingerprint below read
+    // the same contract, and the service dates are read under the lock.
+    let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
     let exit = parse_yyyy_mm_dd(&context.effective_exit_date)?;
     let rule = crate::legal_rules::rule(
         tx.as_mut(),
@@ -47,6 +55,14 @@ pub async fn upsert_exit_settlement_package(
         }
         _ => false,
     };
+    // Only wage sources make a daily wage to derive from the contract in force on the exit date.
+    let terms = if settlement_input.is_some() {
+        employee_terms_on(&ContractRows, tx, org_uuid, context.employee_id, exit)
+            .await?
+            .map(|row| row.terms)
+    } else {
+        None
+    };
     let (
         package_status,
         service_days,
@@ -58,10 +74,14 @@ pub async fn upsert_exit_settlement_package(
         severance_pay_won,
         missing_source_fields,
         monthly_ordinary_wage_won,
-        ordinary_daily_wage_won,
+        ordinary_daily_wage,
         statutory_daily_wage_milliwon,
-    ) = build_settlement_calculation(&context, settlement_input.as_ref(), years)?;
+    ) = build_settlement_calculation(&context, settlement_input.as_ref(), years, terms.as_ref())?;
+    let ordinary_daily_wage_won = ordinary_daily_wage.map(|ordinary| ordinary.won);
     let mut statutory_basis = exit_statutory_basis();
+    if let Some(ordinary) = ordinary_daily_wage {
+        statutory_basis["ordinary_daily_wage"] = ordinary.basis_json();
+    }
     statutory_basis["calculation_references"] = json!({"rules": [{
         "code": rule.code, "effective_from": rule.effective_from,
         "citation": {"instrument_ko": rule.instrument, "article_ko": rule.article},
@@ -90,6 +110,7 @@ pub async fn upsert_exit_settlement_package(
         monthly_ordinary_wage_won,
         ordinary_daily_wage_won,
         statutory_daily_wage_milliwon,
+        statutory_basis.get("ordinary_daily_wage"),
     );
 
     let package_id: Uuid = sqlx::query_scalar(
@@ -162,6 +183,18 @@ pub async fn upsert_exit_settlement_package(
     .bind(statutory_daily_wage_milliwon)
     .fetch_one(tx.as_mut())
     .await?;
+    // Read back from the stored package, as submit reads it.
+    let fingerprint = inputs_fingerprint(tx, org_uuid, &context, package_id).await?;
+    sqlx::query(
+        "UPDATE employee_exit_settlement_packages \
+         SET statutory_basis = jsonb_set(statutory_basis, '{inputs_fingerprint}', to_jsonb($3::TEXT)) \
+         WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org_uuid)
+    .bind(package_id)
+    .bind(fingerprint)
+    .execute(tx.as_mut())
+    .await?;
 
     if package_status == "READY_FOR_APPROVAL" {
         sqlx::query(
@@ -182,4 +215,45 @@ pub async fn upsert_exit_settlement_package(
     }
 
     Ok(package_id)
+}
+
+/// What a package's figures were computed from, besides the statutory register: the service dates, the
+/// wage figures the package keeps, and the contract in force on the exit date when those figures make a
+/// daily wage from it. Read alike when the figures are computed and when they are filed, so a change to any
+/// of them in between is seen. Contract rows are append-only, so the row in force names its terms.
+/// # Errors
+/// A failed read, or a contract history that names no single contract on the exit date.
+pub async fn inputs_fingerprint(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    context: &ExitCaseContext,
+    package_id: Uuid,
+) -> Result<String, HrError> {
+    let wages: serde_json::Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object('start', average_wage_period_start, 'end', average_wage_period_end, \
+         'days', average_wage_calendar_days, 'total', average_wage_total_won, \
+         'ordinary', monthly_ordinary_wage_won) \
+         FROM employee_exit_settlement_packages WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org_uuid)
+    .bind(package_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    // Only an ordinary wage makes a daily wage from the contract's working day.
+    let contract = if wages["ordinary"].is_null() {
+        None
+    } else {
+        let exit = parse_yyyy_mm_dd(&context.effective_exit_date)?;
+        employee_terms_on(&ContractRows, tx, org_uuid, context.employee_id, exit)
+            .await?
+            .map(|row| row.id)
+    };
+    let inputs = json!({
+        "hire_date": context.hire_date,
+        "service_start_date": context.service_start_date,
+        "exit_date": context.effective_exit_date,
+        "contract_id": contract,
+        "wages": wages,
+    });
+    Ok(sha256_hex(canonical_json(&inputs).to_string().as_bytes()))
 }

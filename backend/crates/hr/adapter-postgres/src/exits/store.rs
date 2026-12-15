@@ -18,12 +18,26 @@ use crate::lifecycle::record::{cancel_scheduled_lifecycle_event_tx, record_lifec
 use crate::lifecycle::rules::lifecycle_refusal;
 use crate::lifecycle::store::load_employee_for_lifecycle;
 
+/// Reads a case and its person's service dates. With `lock_case`, the person is locked before the case (the
+/// contract writer's lock): one order, person then case, wherever both are locked, as rehire and the lifecycle
+/// writers do, so no two writers each hold one and wait for the other. A case's person never changes.
 pub async fn load_exit_case_context(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
     case_id: Uuid,
     lock_case: bool,
 ) -> Result<ExitCaseContext, HrError> {
+    if lock_case {
+        let employee_id: Uuid = sqlx::query_scalar(
+            "SELECT employee_id FROM employee_exit_cases WHERE org_id = $1 AND id = $2",
+        )
+        .bind(org_uuid)
+        .bind(case_id)
+        .fetch_optional(tx.as_mut())
+        .await?
+        .ok_or_else(|| HrError::from_kernel(KernelError::not_found("exit case not found")))?;
+        crate::contract::require_employee(tx, org_uuid, employee_id, true).await?;
+    }
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"
         SELECT

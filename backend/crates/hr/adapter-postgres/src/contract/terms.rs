@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use super::RecordContractRequest;
 use crate::HrError;
 use console_hr_application::contract::ContractRowsPort;
-use console_hr_domain::contract::{ContractRow, ContractTerms};
+use console_hr_domain::contract::{
+    ContractRow, ContractTerms, MonthlyStandardHours, in_force, monthly_standard_hours,
+    ordinary_day, validate_terms,
+};
+use console_hr_domain::text::parse_yyyy_mm_dd;
 use sqlx::{Postgres, Transaction};
+use time::Date;
 use uuid::Uuid;
 
 pub struct ContractRows;
@@ -53,4 +59,49 @@ pub(crate) async fn insert_row(
     .bind(terms.terms_effective_from)
     .fetch_one(tx.as_mut())
     .await?)
+}
+
+/// The terms a record or correction request states, validated at the boundary.
+pub(super) fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms, HrError> {
+    let terms = ContractTerms {
+        kind: request.kind,
+        start_date: parse_yyyy_mm_dd(&request.start_date)?,
+        end_date: request
+            .end_date
+            .as_deref()
+            .map(parse_yyyy_mm_dd)
+            .transpose()?,
+        wage_won: request.wage_won,
+        pay_unit: request.pay_unit,
+        weekly_minutes: request.weekly_minutes,
+        daily_minutes: request.daily_minutes,
+        scheduled_days_per_week: request.scheduled_days_per_week,
+        weekly_paid_minutes: request.weekly_paid_minutes,
+        terms_effective_from: None,
+    };
+    validate_terms(&terms)?;
+    Ok(terms)
+}
+
+/// The exact monthly standard hours the contract in force on `day` derives from its recorded working
+/// day: unrounded, since a minimum-wage check must not divide by hours rounded in the employer's favour.
+/// `None` when it records none, and when its history does not name one contract on that day or records
+/// the day only in part: the caller then keeps its own figure.
+/// # Errors
+/// Only a failed read.
+pub async fn contract_standard_hours_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    day: Date,
+) -> Result<Option<MonthlyStandardHours>, HrError> {
+    let rows = super::load_rows(tx, org, employee).await?;
+    let Some(row) = in_force(&rows, day) else {
+        return Ok(None);
+    };
+    // The same validity as the settlement's working day: a whole schedule of at least an hour a month.
+    Ok(match ordinary_day(&row.terms) {
+        Ok(Some(_)) => monthly_standard_hours(&row.terms),
+        _ => None,
+    })
 }

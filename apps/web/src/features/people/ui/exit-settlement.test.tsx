@@ -2,7 +2,8 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
-import { i18n, loadCatalog } from "@console/i18n";
+import { ApiError } from "../../../reference/authz/api";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { fmtDate } from "@console/i18n/format";
 import { SettlementFigures } from "./exit-facts";
@@ -10,10 +11,11 @@ import { SettlementForm } from "./exit-settlement";
 
 // oxlint-disable-next-line react/forbid-elements -- Native links expose the router mock’s destination.
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, params, search, children }: { to: string; params?: { id: string }; search?: { act?: string }; children: ReactNode }) => <a href={`${to.replace("$id", params?.id ?? "")}${search?.act ? `?act=${search.act}` : ""}`}>{children}</a> }));
-vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: false, error: null }) }));
+vi.mock("../../../lib/react/command", async (actual) => ({ ...await actual<object>(), useCommand: () => ({ isPending: false, error: null }) }));
+const submitted = vi.hoisted(() => ({ error: null as unknown }));
 vi.mock("./use-exit-command", () => ({
   EXIT_INVALIDATES: [], focusFirstInvalid: vi.fn(),
-  useExitCommand: () => ({ phase: { kind: "idle" }, locked: false, error: null }),
+  useExitCommand: () => ({ phase: { kind: "idle" }, locked: false, error: submitted.error, reset: vi.fn() }),
 }));
 
 type Package = components["schemas"]["EmployeeExitSettlementPackage"];
@@ -33,7 +35,7 @@ const form = (p: Package, state: Case["exit_event_state"] = "APPLIED") => render
   id: "case", employee_id: "person", employee_name: "합성 직원", effective_exit_date: "2026-10-21",
   exit_event_state: state, settlement_package: p,
 } as Case} onDone={() => {}} />);
-beforeEach(async () => { i18n.set("ko"); await loadCatalog("ko"); });
+beforeEach(async () => { submitted.error = null; i18n.set("ko"); await loadCatalog("ko"); });
 
 test.each([
   ["UNDER_SERVICE_YEARS", 2, 1, "근속 2년 미만"],
@@ -167,4 +169,55 @@ test("each citation group has its own accessible name and eligible daily wages r
   expect(html).toContain('>둘째 법령 · 제2조</span>');
   expect(html).toContain("평균임금 (1일)"); expect(html).toContain("100,000원");
   expect(html).toContain("통상임금 (1일)"); expect(html).toContain("110,000원");
+});
+
+test("an ordinary daily wage that assumed the standard week says so; one from the contract does not", () => {
+  const p = pkg();
+  p.statutory_basis = { severance_eligibility: { outcome: "ELIGIBLE" } };
+  p.average_daily_wage_milliwon = 100_000_000; p.ordinary_daily_wage_won = 114_832;
+  p.daily_wage_basis = "STANDARD_WEEK_ASSUMED";
+  const note = t("exit.settlement.standardWeekAssumed");
+  expect(renderToStaticMarkup(<SettlementFigures pkg={p} />)).toContain(note);
+  p.daily_wage_basis = "CONTRACT";
+  expect(renderToStaticMarkup(<SettlementFigures pkg={p} />)).not.toContain(note);
+});
+
+test("figures whose contract or wage figures changed after they were computed are held for a recalculation", () => {
+  const p = pkg();
+  p.statutory_basis = { severance_eligibility: { outcome: "ELIGIBLE" } }; p.severance_pay_won = 4_567_890;
+  Object.assign(p, { average_wage_period_start: "2026-07-21", average_wage_period_end: "2026-10-20", average_wage_calendar_days: 92, average_wage_total_won: 9_000_000, monthly_ordinary_wage_won: 3_000_000 });
+  const ready = form(p);
+  expect(ready).not.toContain('aria-disabled="true"');
+  expect(ready).toContain("4,567,890");
+  submitted.error = new ApiError(409, "settlement_inputs_changed", "server words");
+  const held = form(p);
+  expect(held).toContain(t("common.failed.code.settlement_inputs_changed"));
+  expect(held).toContain(t("exit.settlement.why.changed"));
+  expect(held).toContain('aria-disabled="true"');
+  expect(held).not.toContain("4,567,890");
+  expect(held).not.toContain("server words");
+});
+
+
+test("figures computed before their inputs were kept are held for a recalculation without saying anything changed", () => {
+  const p = pkg();
+  p.statutory_basis = { severance_eligibility: { outcome: "ELIGIBLE" } }; p.severance_pay_won = 4_567_890;
+  Object.assign(p, { average_wage_period_start: "2026-07-21", average_wage_period_end: "2026-10-20", average_wage_calendar_days: 92, average_wage_total_won: 9_000_000, monthly_ordinary_wage_won: 3_000_000 });
+  submitted.error = new ApiError(409, "settlement_inputs_unverified", "server words");
+  const held = form(p);
+  expect(held).toContain(t("common.failed.code.settlement_inputs_unverified"));
+  expect(held).toContain(t("exit.settlement.why.unverified"));
+  expect(held).not.toContain(t("common.failed.code.settlement_inputs_changed"));
+  expect(held).not.toContain(t("exit.settlement.why.changed"));
+  expect(held).toContain('aria-disabled="true"');
+  expect(held).not.toContain("4,567,890");
+});
+
+test("a package that needs wage figures names each one it lists", () => {
+  const p = pkg();
+  p.statutory_basis = {}; p.status = "NEEDS_SOURCE";
+  p.missing_source_fields = ["average_wage_period_start", "average_wage_period_end", "average_wage_calendar_days", "average_wage_total_won", "pre_exit_three_month_wage_sources"];
+  const html = form(p);
+  expect(html).toContain(t("exit.settlement.sources.threeMonths"));
+  expect(html).not.toContain("pre_exit_three_month_wage_sources");
 });
