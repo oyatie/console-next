@@ -118,10 +118,21 @@ async fn a_save_that_drafts_nothing_is_recorded_as_a_recompute(pool: PgPool) {
     for _ in 0..2 {
         save(&w, id, json!({"submit":false})).await.unwrap();
     }
-    // An open case page is woken by it as by a draft.
-    let wakes: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM realtime_topic_map WHERE action = 'employee.exit.settlement_recomputed' AND resource_type = 'exit_case')")
-        .fetch_one(&pool).await.unwrap();
-    assert!(wakes);
+    // Each wakes the case page and its trail, whose items they decide, as HQ confirmation does.
+    let wakes: Vec<(String, String)> = sqlx::query_as("SELECT action, resource_type FROM realtime_topic_map WHERE target_type = 'employee_exit_case' AND action IN ('employee.exit.approval_draft','employee.exit.settlement_recomputed') ORDER BY 1, 2")
+        .fetch_all(&pool).await.unwrap();
+    let wake = |action: &str, resource: &str| (action.to_owned(), resource.to_owned());
+    assert_eq!(
+        wakes,
+        [
+            wake("employee.exit.approval_draft", "exit_case"),
+            wake("employee.exit.approval_draft", "lifecycle_case"),
+            wake("employee.exit.approval_draft", "lifecycle_case_item"),
+            wake("employee.exit.settlement_recomputed", "exit_case"),
+            wake("employee.exit.settlement_recomputed", "lifecycle_case"),
+            wake("employee.exit.settlement_recomputed", "lifecycle_case_item"),
+        ]
+    );
     let trail: Vec<(String, Value)> = sqlx::query_as(
         "SELECT action, after_snap FROM audit_events WHERE org_id = $1 AND target_id = $2 \
          AND action IN ('employee.exit.approval_draft','employee.exit.settlement_recomputed') ORDER BY occurred_at",
