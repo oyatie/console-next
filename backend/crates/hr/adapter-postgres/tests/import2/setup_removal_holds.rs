@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! What a setup removal must never take with the place: a person who has since moved elsewhere, a
+//! person someone signs in as, or an employment to another legal entity (only a group transfer
+//! moves that). The person is untouched each time. People and numbers are synthetic.
+
+use console_entity_adapter_postgres::PgEntityStore;
+use console_hr_adapter_postgres::lifecycle::requests::CreateEmployeeLifecycleEventRequest;
+use console_hr_adapter_postgres::setup_removal::{SetupRemovalPlace, SetupRemovalRequest};
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::entity_fixture;
+use crate::file_place::actor;
+use crate::harness::{Importer, importer};
+use crate::setup_removal::{removal, staffed};
+
+/// A second workplace of the workplace's legal entity, under the same certificate.
+pub(crate) async fn sibling(i: &Importer, workplace: Uuid, name: &str) -> Uuid {
+    let (legal_entity, registration): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT legal_entity_id, registration_id FROM workplaces WHERE org_id = $1 AND id = $2",
+    )
+    .bind(i.org())
+    .bind(workplace)
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    let store = PgEntityStore::new(i.f.rt.clone());
+    let cmd = entity_fixture::cmd(&actor(i));
+    let input = entity_fixture::workplace_from(registration, name);
+    let made = store.create_workplace(&cmd, legal_entity, input, entity_fixture::port());
+    made.await.unwrap().record.id
+}
+
+/// The person in the workplace's team (Avery), and their status and current workplace.
+async fn avery(i: &Importer, team: Uuid) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM employees WHERE org_id = $1 AND org_unit_id = $2")
+        .bind(i.org())
+        .bind(team)
+        .fetch_one(&i.owner)
+        .await
+        .unwrap()
+}
+
+async fn standing(i: &Importer, person: Uuid) -> (String, Option<Uuid>) {
+    sqlx::query_as(
+        "SELECT e.employment_status, p.workplace_id FROM employees e \
+           LEFT JOIN employment_current_placements p ON p.org_id = e.org_id AND p.employee_id = e.id \
+          WHERE e.org_id = $1 AND e.id = $2",
+    )
+    .bind(i.org())
+    .bind(person)
+    .fetch_one(&i.owner)
+    .await
+    .unwrap()
+}
+
+fn workplace(id: Uuid) -> SetupRemovalPlace {
+    SetupRemovalPlace {
+        workplace_id: Some(id),
+        ..SetupRemovalPlace::default()
+    }
+}
+
+fn cancel(at: SetupRemovalPlace, people: i64) -> SetupRemovalRequest {
+    SetupRemovalRequest {
+        cancel_registrations: true,
+        ..removal(at, people)
+    }
+}
+
+/// Hired at W, transferred to V: cancelling W's registrations would void someone working at V.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_person_transferred_away_is_not_cancelled_with_the_workplace(pool: PgPool) {
+    let i = importer(pool).await;
+    let (w, team) = staffed(&i).await;
+    let v = sibling(&i, w, "Synthetic Annex").await;
+    let person = avery(&i, team).await;
+    let on = time::OffsetDateTime::now_utc().date() - time::Duration::days(3);
+    let body: CreateEmployeeLifecycleEventRequest = serde_json::from_value(json!({
+        "event_type": "TRANSFER", "effective_date": on.to_string(), "to_workplace_id": v, "comment": "synthetic",
+    }))
+    .unwrap();
+    let key = Uuid::new_v4().to_string();
+    let hr = &i.f.hr;
+    hr.record_lifecycle_event(i.f.principal.clone(), person, key, body)
+        .await
+        .unwrap();
+    let read = hr.setup_removal_people(&i.f.principal, workplace(w)).await;
+    assert_eq!(read.unwrap().people, 3);
+    let refused = hr
+        .setup_remove_place(i.f.principal.clone(), cancel(workplace(w), 3))
+        .await;
+    assert_eq!(refused.unwrap_err().code, "removal_person_placed_elsewhere");
+    assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(v)));
+}

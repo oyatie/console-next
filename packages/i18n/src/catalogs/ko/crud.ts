@@ -45,6 +45,7 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.refused.removal_people_changed": "그사이 이곳의 직원이 달라졌습니다 · 다시 확인하십시오",
   "crud.refused.import_applying": "가져오기를 적용하는 중입니다 · 끝난 뒤 다시 하십시오",
   "crud.refused.org_unit_scheduled_moves": "이 부서로 예정된 발령이 있습니다 · 먼저 그 발령을 취소하십시오",
+  "crud.refused.removal_person_placed_elsewhere": "이곳에 있다가 다른 곳으로 옮긴 직원이 있습니다 · 등록 취소 대신 이동을 선택하십시오",
   "crud.refused.org_unit_never_used": "쓰인 적 없는 부서는 폐지하지 않고 삭제합니다",
   "crud.refused.org_change_routed": "조직 변경은 결재를 거치도록 설정되어 있습니다 · 조직 변경으로 올리십시오",
   "crud.refused.site_is_a_workplace": "사업장 자체는 사업장에서 삭제하거나 폐쇄합니다",

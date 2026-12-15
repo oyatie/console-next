@@ -11,15 +11,24 @@ use uuid::Uuid;
 use crate::HrError;
 
 /// Everyone placed at the removed workplace or legal entity (`$3`, `$4`: the whole entity), and
-/// everyone not exited in one of the units it ends (`$2`), in id order.
+/// everyone not exited in one of the units it ends (`$2`), in id order. `placed`: their latest
+/// placement is there; `earlier`: only an earlier one is (they have moved elsewhere since).
 macro_rules! touched_sql {
     () => {
-        "WITH placed AS ( \
-           SELECT a.employee_id FROM employment_assignments a \
-            WHERE a.org_id = $1 AND a.superseded_at IS NULL AND $3::uuid IS NOT NULL \
-              AND (a.workplace_id = $3 OR $4 AND (a.legal_entity_id = $3 \
-                   OR a.workplace_id IN (SELECT w.id FROM workplaces w WHERE w.legal_entity_id = $3)))) \
-         SELECT e.id, e.exit_on, e.id IN (SELECT employee_id FROM placed) AS placed \
+        "WITH live AS ( \
+           SELECT a.employee_id, a.valid_from, a.valid_to, (a.workplace_id = $3 OR $4 AND \
+                  (a.legal_entity_id = $3 OR a.workplace_id IN (SELECT w.id FROM workplaces w \
+                   WHERE w.org_id = $1 AND w.legal_entity_id = $3))) AS here \
+             FROM employment_assignments a \
+            WHERE a.org_id = $1 AND a.superseded_at IS NULL AND $3::uuid IS NOT NULL), \
+         latest AS ( \
+           SELECT DISTINCT ON (employee_id) employee_id, here FROM live \
+            ORDER BY employee_id, valid_to IS NULL DESC, valid_from DESC), \
+         placed AS (SELECT DISTINCT employee_id FROM live WHERE here) \
+         SELECT e.id, e.exit_on, \
+                e.id IN (SELECT employee_id FROM latest WHERE here) AS placed, \
+                e.id IN (SELECT employee_id FROM placed) \
+                  AND e.id NOT IN (SELECT employee_id FROM latest WHERE here) AS earlier \
            FROM employees e \
           WHERE e.org_id = $1 AND e.employment_status <> 'VOIDED' \
             AND (e.id IN (SELECT employee_id FROM placed) \
@@ -34,9 +43,12 @@ macro_rules! touched_sql {
 pub(super) struct Touched {
     pub id: Uuid,
     pub exit_on: Option<Date>,
-    /// Placed at the removed workplace or legal entity (a department removal places nobody):
+    /// Placed at the removed workplace or legal entity now (a department removal places nobody):
     /// only they move or have their registration cancelled; the rest only lose the department.
     pub placed: bool,
+    /// Placed there earlier and elsewhere now: their history there moves with the others, and
+    /// cancelling their registration is refused (it would void someone working elsewhere).
+    pub earlier: bool,
 }
 
 /// The people the removal touches, in id order; `lock` takes them `FOR UPDATE` (the write).
@@ -57,7 +69,7 @@ pub(super) async fn touched(
     } else {
         sqlx::query_as(touched_sql!())
     };
-    let rows: Vec<(Uuid, Option<Date>, bool)> = query
+    let rows: Vec<(Uuid, Option<Date>, bool, bool)> = query
         .bind(org)
         .bind(units)
         .bind(placed_at)
@@ -66,10 +78,11 @@ pub(super) async fn touched(
         .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, exit_on, placed)| Touched {
+        .map(|(id, exit_on, placed, earlier)| Touched {
             id,
             exit_on,
             placed,
+            earlier,
         })
         .collect())
 }

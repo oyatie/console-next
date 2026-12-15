@@ -206,7 +206,8 @@ impl HrService {
                 let mut events = Vec::new();
                 let unit = matches!(place, RemovedPlace::Unit(_));
                 // Moving or cancelling a registration is a change to that person's record.
-                let subjects: Vec<Uuid> = (touched.iter().filter(|p| p.placed)).map(|p| p.id).collect();
+                let there = touched.iter().filter(|p| p.placed || p.earlier);
+                let subjects: Vec<Uuid> = there.map(|p| p.id).collect();
                 let (tenant, me) = (principal.org_id, principal.user_id);
                 let feature = Feature::EmployeeDirectoryManage;
                 own_record_guard_many(tx, tenant, me, &subjects, feature).await?;
@@ -219,6 +220,13 @@ impl HrService {
                         done.moved = count(moved.len());
                     }
                     (None, true) => {
+                        if touched.iter().any(|p| p.earlier) {
+                            return Err(refused(
+                                StatusCode::CONFLICT,
+                                "removal_person_placed_elsewhere",
+                                "someone placed here earlier works elsewhere now; move the people instead",
+                            ));
+                        }
                         for person in touched.iter().filter(|p| p.placed) {
                             let why = (body.register_kept, SETUP_DELETE);
                             let (_, event) =
