@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { checklistRef } from "../../../reference/entity/api";
-import { cancelReceipt } from "./bulk-cancel-receipt";
+import { refusalText } from "../../../reference/crud/present";
+import { cancelReceipt, cancelRefusalText } from "./bulk-cancel-receipt";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterBulk } from "./roster-bulk";
 
@@ -48,7 +49,15 @@ test("the receipt counts the cancelled and lists each refused person with the wa
   const html = renderToStaticMarkup(<BulkCancelRefused refused={receipt.refused} />);
   expect(html).toContain(`aria-label="${t("crud.bulkCancel.refused", { count: 3 })}"`);
   expect(html).toContain(t("crud.refused.account_linked"));
-  expect(html).toContain(t("crud.refused.not_found"));
+  expect(html).toContain(t("crud.bulkCancel.refusal.not_found"));
   expect(html).toContain("the server&#x27;s own words");
   expect(html).not.toContain("Avery Kim");
+});
+
+// A refusal of the whole request reads as its way out in the dialog; the shared end-refusal copy is not widened.
+test("the dialog words a whole-request refusal by its own copy, then the shared one", () => {
+  expect(cancelRefusalText("phase_not_setup")).toBe(t("crud.bulkCancel.refusal.phase_not_setup"));
+  expect(cancelRefusalText("import_applying")).toBe(t("crud.refused.import_applying"));
+  expect(cancelRefusalText("import_rollback_queued")).toBe(t("crud.refused.import_rollback_queued"));
+  expect(refusalText("not_found")).toBeUndefined();
 });

@@ -5,7 +5,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Composer } from "../../../ui/composer/composer";
 import { bulkSetupDelete } from "../api";
-import { cancelReceipt, type BulkCancelRefusal } from "./bulk-cancel-receipt";
+import { cancelReceipt, cancelRefusalText, type BulkCancelRefusal } from "./bulk-cancel-receipt";
 
 /**
  * Registration cancel for the people picked on the roster, setup only: one dialog with the count and one destructive button,
@@ -33,7 +33,7 @@ export function BulkCancelSheet({ picked, onClose, onDone }: {
       title={t("crud.bulkCancel.title", { count })}
       onClose={onClose}
       pending={run.isPending}
-      notice={<CommandError error={run.error} />}
+      notice={<CommandError error={run.error} own={cancelRefusalText} />}
       consequence={t("crud.bulkCancel.consequence", { count })}
       action={{ kind: "registration", mode: "cancel", count }}
       tone="danger"

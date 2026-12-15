@@ -38,7 +38,6 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.unit.moveAndDissolve": "구성원 전보 후 폐지",
   "crud.unit.propose": "조직 변경으로 폐지",
   "crud.refused.unknown": "서버가 거절했습니다",
-  "crud.refused.not_found": "이미 취소되었거나 더 이상 등록되어 있지 않습니다",
   "crud.refused.org_unit_has_people_history": "배치된 적이 있는 사람이 {count, number}명 있어 삭제하지 않습니다 · 폐지하면 이력에 남습니다",
   "crud.refused.org_unit_has_history": "다른 기록(이전 하위 부서, 권한 범위, 발령 초안)이 이 부서를 가리켜 삭제하지 않습니다 · 폐지하십시오",
   "crud.refused.org_unit_change_open": "이 부서를 다루는 조직 변경이 진행 중입니다 · 그 변경을 먼저 끝내거나 취소하십시오",
@@ -108,4 +107,6 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.bulkCancel.consequence": "{count, number}명이 명단과 조직에서 빠지고 개인정보가 파기됩니다 · 되돌릴 수 없습니다 · 감사 기록에 남습니다",
   "crud.bulkCancel.done": "등록 취소 {ok, number}명 · 거절 {refused, number}명",
   "crud.bulkCancel.refused": "취소하지 않은 사람 {count, number}명",
+  "crud.bulkCancel.refusal.not_found": "이미 취소되었거나 더 이상 등록되어 있지 않습니다",
+  "crud.bulkCancel.refusal.phase_not_setup": "운영이 시작되었습니다 · 등록 취소는 직원 기록에서 하십시오",
 };
