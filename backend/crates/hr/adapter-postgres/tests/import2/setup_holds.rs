@@ -223,28 +223,48 @@ async fn a_legal_entity_name_is_asked_once_for_all_its_people(pool: PgPool) {
     assert_eq!(asked, [("Synthetic One Co", 3), ("Synthetic Two Co", 2)]);
 }
 
-/// During setup a held row is left out with no reason asked: the client sends the setup entry
-/// code, and the row is excluded. After go-live that code is no reason to leave a row out.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_row_is_left_out_without_a_reason_during_setup_only(pool: PgPool) {
-    use console_hr_domain::import::plan::Exclusion;
-    let mut i = importer(pool).await;
-    i.add_identity = false;
-    let run = staged(&i, &FILE).await;
-    let held = i.dry_run(run, decisions()).await;
-    let mut leave_out = decisions();
-    leave_out.exclusions.insert(
-        held.rows[2].source_key.clone(),
-        Exclusion {
+/// The setup entry code: what a row left out during setup records, no reason asked.
+fn left_out(key: &str) -> console_hr_domain::import::plan::Decisions {
+    let mut d = decisions();
+    d.exclusions.insert(
+        key.to_owned(),
+        console_hr_domain::import::plan::Exclusion {
             reason_code: "SETUP_ENTRY".into(),
             note: None,
         },
     );
-    let plan = i.dry_run(run, leave_out.clone()).await;
+    d
+}
+
+/// During setup a held row is left out with no reason asked: the client sends the setup entry
+/// code, the row is excluded and the rest apply.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn during_setup_a_row_is_left_out_without_a_reason(pool: PgPool) {
+    let mut i = importer(pool).await;
+    i.add_identity = false;
+    let run = staged(&i, &FILE).await;
+    let held = i.dry_run(run, decisions()).await;
+    let plan = i.dry_run(run, left_out(&held.rows[2].source_key)).await;
     assert_eq!(plan.rows[2].outcome, "excluded");
     assert_eq!(plan.excluded_rows, 1);
+    let report = i.apply(run, &plan.dry_run_digest).await.unwrap();
+    assert_eq!(report.inserted, 3);
+    assert_eq!(
+        i.count("SELECT count(*) FROM employees WHERE org_id = $1 AND name = 'Synthetic Three'")
+            .await,
+        0,
+        "the row left out is not written"
+    );
+}
 
+/// After go-live the setup entry code is no reason to leave a row out.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn after_go_live_a_row_left_out_needs_a_reason(pool: PgPool) {
+    let mut i = importer(pool).await;
+    i.add_identity = false;
     i.operating().await;
-    let refused = i.try_dry_run(run, leave_out).await.unwrap_err();
+    let run = staged(&i, &FILE).await;
+    let held = i.dry_run(run, decisions()).await;
+    let refused = (i.try_dry_run(run, left_out(&held.rows[2].source_key)).await).unwrap_err();
     assert_eq!(refused.status.as_u16(), 422, "{refused:?}");
 }
