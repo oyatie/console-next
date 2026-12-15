@@ -87,3 +87,52 @@ async fn a_placement_with_no_legal_entity_is_refused_by_name(pool: PgPool) {
     assert_eq!(refused.unwrap_err().code, "removal_placement_unmapped");
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
 }
+
+/// A voided person's placement left live (as a record written before voids withdrew placements
+/// may be) moves with the rest but counts as no one, so it never holds the removal.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_voided_persons_stale_placement_does_not_hold_a_move(pool: PgPool) {
+    use console_hr_adapter_postgres::setup_removal::SetupRemovalRequest;
+    let i = importer(pool).await;
+    let (w, _) = staffed(&i).await;
+    let elsewhere = crate::setup_removal_holds::sibling(&i, w, "Synthetic Annex").await;
+    let gone = i.person("Blair Hart").await.0;
+    let at: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT updated_at FROM employees WHERE id = $1")
+            .bind(gone)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+    let version = at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let one: SetupDeleteRequest =
+        serde_json::from_value(json!({ "expected_updated_at": version })).unwrap();
+    (i.f.hr
+        .setup_delete_employee(i.f.principal.clone(), gone, one))
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+           valid_from, cause, actor_id, command_id) \
+         SELECT org_id, $2, legal_entity_id, id, '2023-01-02', 'CORRECTION', $3, gen_random_uuid() \
+           FROM workplaces WHERE org_id = $1 AND id = $4",
+    )
+    .bind(i.org())
+    .bind(gone)
+    .bind(*i.f.principal.user_id.as_uuid())
+    .bind(w)
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let moving = SetupRemovalRequest {
+        move_to_workplace_id: Some(elsewhere),
+        ..crate::setup_removal::removal(workplace(w), 2)
+    };
+    let done =
+        i.f.hr
+            .setup_remove_place(i.f.principal.clone(), moving)
+            .await
+            .unwrap();
+    assert_eq!(done.moved, 2);
+}
