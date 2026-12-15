@@ -23292,6 +23292,8 @@ export interface components {
                 from_file: number;
                 outside_file: number;
                 now: number;
+                /** @description Of now, the people whose department text bound no department (0 on the line with no workplace, whose people are all unplaced). With that line's now they add up to the unplaced list. */
+                department_unplaced: number;
             }[];
             counts: components["schemas"]["EmployeeImportReconcileCounts"];
             signoff: components["schemas"]["EmployeeImportSignoff"] | null;
@@ -23573,7 +23575,7 @@ export interface components {
             unchecked: number;
             note: string | null;
         };
-        /** @description W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place). */
+        /** @description W03: new people who come in as unplaced, by reason (unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place): everyone the unplaced list shows, with no workplace or with a department text that bound no department, even at a workplace. */
         EmployeeImportUnplaced: {
             rows: number;
             by_reason: {
