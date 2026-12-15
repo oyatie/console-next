@@ -31,10 +31,10 @@ test("사업장: add with no defaults, the panel, change the representative work
   await pickKind(add, c, "지점");
   await c.click(add.getByRole("radiogroup", { name: /^원천징수 신고/ }).getByText("본점(본점)에서 함께 신고"));
   await c.click(option(admin, "4대보험", "본사(주된 사업장) 번호로 함께"));
-  await expect(save).toHaveAttribute("aria-disabled", "true");
   await c.select(add.getByLabel("어느 사업장 번호로"), "본점 · 같은 법인");
-  // A 사업장 with no certificate needs its address on this server (the mockup leaves it to a to-do: backend ask).
-  await expect(save).toHaveAccessibleDescription("남은 항목: 소재지");
+  // In setup a 사업장 answered in part is added by its name alone; answered in full, it is recorded in full.
+  await expect(save).not.toHaveAttribute("aria-disabled", "true");
+  await expect(add).toContainText(t("workplace.create.named"));
   await typeAddress(admin, "소재지", "경기도 성남시 분당구 판교역로 166", "13529", c);
   await expect(add).toContainText("추가하면 주식회사 사업장구조 아래 판교지점 상자가 바로 생기고");
   await expect(add).toContainText(t("workplace.create.todo.registration"));
@@ -90,6 +90,14 @@ test("사업장: add with no defaults, the panel, change the representative work
   // 6. The first 사업장 is still reachable from the chart, its panel naming it the head office.
   const main = await openUnit(admin, "본점");
   await expect(main.getByRole("definition").filter({ hasText: /본점/ }).first()).toBeVisible();
+
+  // 7. In setup a 사업장 is added from its name alone (the owner's setup rule); the rest is asked before go-live.
+  const named = await addWorkplaceFromEntity(admin, /사업장구조/);
+  await named.getByLabel("사업장 이름").fill("이름만지점");
+  await expect(named).toContainText(t("workplace.create.named"));
+  await named.getByRole("button", { name: "사업장 추가", exact: true }).click();
+  await expect(named).toBeHidden();
+  await expect(box(admin, "이름만지점")).toBeVisible();
 });
 
 const chooseRadioTarget = (scope: import("@playwright/test").Locator) => scope.getByRole("radio", { name: /^판교지점/ }).locator("xpath=ancestor::label[1]");
