@@ -50,6 +50,7 @@ pub mod name_evidence;
 mod name_review;
 mod org_batch;
 mod org_batch_date;
+mod org_batch_tx;
 mod org_batch_undo;
 mod org_details;
 // --- lane: CRUD ---
@@ -101,7 +102,7 @@ pub use governed::{
     GovernedCorrectionPort, OpsCover, OpsCoverFuture, RequestedCorrection,
 };
 pub use head_appointments::{appoint_head_in_tx, end_head_in_tx, list_heads_in_tx};
-pub use org_batch::org_setup_batch_in_tx;
+pub use org_batch_tx::org_setup_batch_in_tx;
 pub use org_batch_undo::undo_org_setup_batch_in_tx;
 pub use org_end::{EndOffer, OrgUnitEndOptions, OrgUnitErased};
 pub use org_units::{OrgUnitSetupFuture, OrgUnitSetupWritePort, RoutedFuture};
