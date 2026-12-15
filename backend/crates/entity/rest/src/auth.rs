@@ -176,16 +176,7 @@ pub(crate) async fn tenant_people_writer(
     headers: &HeaderMap,
 ) -> Result<Actor> {
     let principal = principal(s, headers).await?;
-    let feature = Feature::EmployeeDirectoryManage;
-    let tenant_wide = principal.is_tenant_ops
-        || principal
-            .roles
-            .iter()
-            .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
-        || principal
-            .scopes_for(feature)
-            .any(|g| g.kind == NodeKind::Tenant);
-    if !tenant_wide {
+    if !tenant_wide(&principal, Feature::EmployeeDirectoryManage) {
         return Err(KernelError::forbidden(
             "this works on the whole tenant; a grant over all of it is needed",
         )
@@ -193,6 +184,19 @@ pub(crate) async fn tenant_people_writer(
         .into());
     }
     writer(s, headers, Need::People).await
+}
+
+/// Whether `principal` holds `feature` over the whole tenant: tenant ops, a legacy holder role,
+/// or a grant naming the tenant.
+fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
+    principal.is_tenant_ops
+        || principal
+            .roles
+            .iter()
+            .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
+        || principal
+            .scopes_for(feature)
+            .any(|g| g.kind == NodeKind::Tenant)
 }
 
 /// A legal entity, business registration or workplace writer:
@@ -293,3 +297,7 @@ pub(crate) async fn record_reader(
 ) -> Result<(Actor, bool)> {
     actor(s, headers, Need::Read, target).await
 }
+
+#[cfg(test)]
+#[path = "auth_tests.rs"]
+mod tests;
