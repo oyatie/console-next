@@ -93,20 +93,28 @@ async fn erasure_clears_person_and_frozen_employee_account_snapshots(pool: PgPoo
     let employee = detail.employee;
     let account: Uuid = sqlx::query_scalar("INSERT INTO users(org_id,employee_id,display_name) VALUES($1,$2,'Original account') RETURNING id")
         .bind(f.principal.org_id.as_uuid()).bind(employee.id).fetch_one(&pool).await.unwrap();
-    f.hr.setup_delete_employee(
-        f.principal.clone(),
-        employee.id,
-        console_hr_adapter_postgres::registration_void::SetupDeleteRequest {
-            expected_updated_at: employee
-                .updated_at
-                .format(&time::format_description::well_known::Rfc3339)
-                .unwrap(),
-            reason_code: "DUPLICATE_ENTRY".into(),
-            register_kept: false,
-        },
-    )
-    .await
-    .unwrap();
+    let delete = || console_hr_adapter_postgres::registration_void::SetupDeleteRequest {
+        expected_updated_at: employee
+            .updated_at
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap(),
+        reason_code: "DUPLICATE_ENTRY".into(),
+        register_kept: false,
+    };
+    // A linked account holds the record; once unlinked, the account still is the person.
+    let linked =
+        f.hr.setup_delete_employee(f.principal.clone(), employee.id, delete())
+            .await;
+    assert_eq!(linked.unwrap_err().code, "account_linked");
+    // As an approved account-link change to no employee writes it (account_link.rs).
+    sqlx::query("UPDATE users SET employee_id = NULL WHERE id = $1")
+        .bind(account)
+        .execute(&pool)
+        .await
+        .unwrap();
+    f.hr.setup_delete_employee(f.principal.clone(), employee.id, delete())
+        .await
+        .unwrap();
     let raw: (String,Option<time::Date>,Option<String>) = sqlx::query_as("SELECT e.name,e.birth_date,p.phone_e164 FROM employees e JOIN employee_employment_profiles p ON p.employee_id=e.id WHERE e.id=$1")
         .bind(employee.id).fetch_one(&pool).await.unwrap();
     assert_eq!(raw, ("(파기됨)".into(), None, None));
