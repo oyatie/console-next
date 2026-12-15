@@ -4,7 +4,12 @@ use super::*;
 
 /// Someone employed today with no legal entity: `hire` (`None`: a month ahead, not yet employed)
 /// in org unit `unit`.
-async fn unplaced(owner: &PgPool, row: i32, hire: Option<&str>, unit: Option<Uuid>) -> Uuid {
+pub(super) async fn unplaced(
+    owner: &PgPool,
+    row: i32,
+    hire: Option<&str>,
+    unit: Option<Uuid>,
+) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, \
            source_key, employment_status, hire_on, org_unit_id) \
@@ -140,7 +145,8 @@ async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_depa
     assert_eq!(store.assign_entity(&cmd(&actor), assign).await.unwrap(), 0);
 }
 
-/// After go-live the one-click fix is closed: placing people is a governed hire then.
+/// After go-live the one-click fix is closed: placing people is a governed hire then, and its
+/// button counts nobody.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn after_go_live_the_one_call_assign_is_refused(owner: PgPool) {
     let (store, actor) = tenant(&owner, ORG_A, "A").await;
@@ -151,6 +157,11 @@ async fn after_go_live_the_one_call_assign_is_refused(owner: PgPool) {
         .execute(&owner)
         .await
         .unwrap();
+    let shown = store
+        .assign_entity_count(&actor, Some(entity))
+        .await
+        .unwrap();
+    assert_eq!(shown, 0);
     let refused = store
         .assign_entity(
             &cmd(&actor),
@@ -204,7 +215,7 @@ async fn a_rehire_whose_earlier_assignment_ended_is_placed_again_from_the_new_hi
 }
 
 /// The people the go-live blocker counts: employed today with no legal entity.
-async fn without_entity(owner: &PgPool) -> i64 {
+pub(super) async fn without_entity(owner: &PgPool) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM employees e WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL \
            AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \

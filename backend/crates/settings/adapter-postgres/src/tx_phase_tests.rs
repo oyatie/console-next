@@ -122,3 +122,24 @@ async fn a_settings_preview_reads_the_phase_without_a_lock(pool: sqlx::PgPool) {
         .unwrap();
     assert_eq!(xid, None);
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_settings_preview_asks_no_reason_in_setup_without_a_lock(pool: sqlx::PgPool) {
+    let org = OrgId::new();
+    console_platform_test_support::seed_org_and_super_admin(&pool, *org.as_uuid(), "why").await;
+    let mut tx = pool.begin().await.unwrap();
+    let reason = PgSettingsTx {
+        tx: &mut tx,
+        org,
+        write: false,
+    }
+    .validate_reason("", None)
+    .await
+    .unwrap();
+    assert_eq!(reason.code, SETUP_REASON);
+    let xid: Option<String> = sqlx::query_scalar("SELECT pg_current_xact_id_if_assigned()::text")
+        .fetch_one(tx.as_mut())
+        .await
+        .unwrap();
+    assert_eq!(xid, None);
+}
