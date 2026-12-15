@@ -5,7 +5,7 @@ use console_identity_adapter_postgres::second_person::{HolderCapability, PgHolde
 use console_identity_application::holders::HolderResolver;
 use console_kernel_core::OrgId;
 use console_onboarding_domain::{PreviewDetails, Record, Records, SetupFacts};
-use console_settings_adapter_postgres::approval_routes_in_tx;
+use console_settings_adapter_postgres::approval_route_configured_in_tx;
 use console_settings_domain::SettingKey;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -171,7 +171,8 @@ pub(crate) async fn permission_facts(
 ) -> Result<SetupFacts, PgOnboardingError> {
     Ok(SetupFacts {
         phase_is_setup,
-        org_change_routed: approval_routes_in_tx(
+        // What routes from go-live: setup routes nothing, but go-live asks for the approver.
+        org_change_routed: approval_route_configured_in_tx(
             tx.as_mut(),
             org,
             SettingKey::ApprovalPolicyOrgStructure,
