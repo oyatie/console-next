@@ -216,5 +216,5 @@ async fn the_apply_driver_takes_the_recording_lock_before_it_writes(pool: PgPool
         i.f.hr
             .drive_apply(Some(i.store.clone()), i.f.principal.org_id, run);
     let (driven, ()) = tokio::join!(with_driver_slot(driving), release);
-    driven.unwrap();
+    assert_eq!(driven.unwrap().inserted, 1);
 }
