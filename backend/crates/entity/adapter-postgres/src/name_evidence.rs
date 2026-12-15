@@ -85,17 +85,20 @@ pub async fn company_candidates(
 }
 
 /// The open workplaces of the tenant's one legal entity, its primary first, when it has
-/// exactly one open legal entity (certificate-confirmed or not); none otherwise.
+/// exactly one legal entity (certificate-confirmed or not) and that one is open; none
+/// otherwise. A closed one counts: a former employee of it must not be filled with another.
 ///
 /// # Errors
 /// A database fault.
 pub async fn sole_entity_workplaces(tx: &mut Tx<'_>) -> Result<Option<Vec<Uuid>>, PgEntityError> {
     let point = ReadPoint::new(crate::today_kst(tx).await?, ReadOptions::default());
     let entities = crate::read::entity_records_at(tx, None, None, true, point).await?;
-    let mut open = entities.iter().filter(|e| e.closed_on.is_none());
-    let (Some(e), None) = (open.next(), open.next()) else {
+    let [e] = entities.as_slice() else {
         return Ok(None);
     };
+    if e.closed_on.is_some() {
+        return Ok(None);
+    }
     let mut workplaces: Vec<Uuid> = (e.workplaces.iter())
         .filter(|w| w.closed_on.is_none())
         .map(|w| w.id)
