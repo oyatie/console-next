@@ -31,7 +31,7 @@ test("the schedule column offers assignment only for days the marks say are shor
     totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
   });
   const day = { date: "2026-10-01", plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
-  // A day of a leave of absence owes no schedule, so the server sends it without the missing-schedule mark.
+  // A day of a leave of absence with nothing recorded owes no schedule, so the server sends it without the missing-schedule mark.
   const away = row("00000000-0000-0000-0000-000000000001", [{ ...day, marks: [], off_work: "LEAVE_OF_ABSENCE" }]);
   const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
   const view = (rows: GridRow[]) => renderToStaticMarkup(<MonthGridView rows={rows} total={rows.length} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);

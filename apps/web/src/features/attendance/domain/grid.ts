@@ -28,7 +28,7 @@ export const baseOf = (drafts: Drafts, key: string, current: string | null) => (
 /** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). */
 export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean };
 
-/** A day short of a schedule, as the server's marks judge it: a leave of absence owes none. */
+/** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
 export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
 
 /** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted. */

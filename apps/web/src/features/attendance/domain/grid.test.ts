@@ -66,7 +66,7 @@ test("fill as scheduled leaves a work day alone when the person was off work by 
 });
 
 test("fill as scheduled counts an unscheduled day of a leave of absence as a day off by right, as its marks do", () => {
-  // The server leaves the missing-schedule mark off a day of a leave of absence: no schedule is owed then.
+  // The server leaves the missing-schedule mark off a day of a leave of absence with nothing recorded: no schedule is owed then.
   const r = fillSchedule([{ ...cell("away|1", "NO_SCHEDULE"), unscheduled: false, offWork: true }, cell("unscheduled|1", "NO_SCHEDULE")], {});
   expect(r.drafts).toEqual({});
   expect(r.skipped).toEqual({ rest: 0, leave: 1, recorded: 0, locked: 0, unscheduled: 1 });
