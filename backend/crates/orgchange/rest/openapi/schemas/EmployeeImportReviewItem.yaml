@@ -22,7 +22,8 @@ properties:
       file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they
       are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id.
       company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live
-      (setup) no item with a row blocks; a row nobody settled is held and the rest apply, and a person whose employment
+      (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a
+      file whose every row would be held is asked first, as after go-live), and a person whose employment
       type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and
       leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded
       from the day of the dry run, as other, until filled in.
