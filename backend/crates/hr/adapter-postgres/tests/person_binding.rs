@@ -87,7 +87,7 @@ async fn record_write_refuses_missing_binding_without_creating_a_person(pool: Pg
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn erasure_clears_person_and_frozen_employee_account_snapshots(pool: PgPool) {
+async fn erasure_clears_the_employee_and_leaves_an_unlinked_account_its_own_profile(pool: PgPool) {
     let f = fixture::fixture(pool.clone()).await;
     let detail = f.create(f.body("erase", "REGULAR")).await.unwrap();
     let employee = detail.employee;
@@ -101,7 +101,14 @@ async fn erasure_clears_person_and_frozen_employee_account_snapshots(pool: PgPoo
         reason_code: "DUPLICATE_ENTRY".into(),
         register_kept: false,
     };
-    // A linked account holds the record; once unlinked, the account still is the person.
+    // A linked account holds the record. Unlinked, the account becomes its own person with the
+    // name and phone it showed, so the employee's erasure never reaches the live account.
+    let shown: (String, Option<String>) =
+        sqlx::query_as("SELECT display_name,phone FROM person_accounts_current WHERE id=$1")
+            .bind(account)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     let linked =
         f.hr.setup_delete_employee(f.principal.clone(), employee.id, delete())
             .await;
@@ -112,6 +119,15 @@ async fn erasure_clears_person_and_frozen_employee_account_snapshots(pool: PgPoo
         .execute(&pool)
         .await
         .unwrap();
+    let own: bool = sqlx::query_scalar(
+        "SELECT person_id = id AND EXISTS (SELECT 1 FROM persons p WHERE p.id = users.id) \
+           FROM users WHERE id = $1",
+    )
+    .bind(account)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(own, "the unlinked account has its own person");
     f.hr.setup_delete_employee(f.principal.clone(), employee.id, delete())
         .await
         .unwrap();
@@ -124,12 +140,12 @@ async fn erasure_clears_person_and_frozen_employee_account_snapshots(pool: PgPoo
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(current, ("(파기됨)".into(), None));
-    let legacy: (String, Option<String>) =
-        sqlx::query_as("SELECT display_name,phone FROM users WHERE id=$1")
-            .bind(account)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(legacy, current);
+    assert_eq!(current, shown);
+    // The account row's own name snapshot is untouched too (the erasure no longer reaches it).
+    let legacy: String = sqlx::query_scalar("SELECT display_name FROM users WHERE id=$1")
+        .bind(account)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(legacy, shown.0);
 }
