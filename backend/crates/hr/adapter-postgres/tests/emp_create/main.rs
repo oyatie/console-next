@@ -14,6 +14,8 @@ mod register;
 mod register_inbox;
 mod rules;
 mod void;
+mod void_destroy_catalog;
+mod void_destroy_scope;
 mod void_governed;
 mod void_linked;
 mod void_race;

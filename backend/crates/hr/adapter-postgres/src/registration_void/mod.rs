@@ -6,7 +6,8 @@
 //! - After go-live: [`HrService::void_employee`], governed like a high-risk
 //!   correction (second person, or a sole holder's step-up with the review
 //!   flag); the personal data goes after `people.void_pii_retention`
-//!   ([`HrService::destroy_due_void_pii`]).
+//!   ([`HrService::destroy_due_void_pii`]); the destroy queues the photo objects, which
+//!   [`HrService::drain_photo_purges`] removes from object storage after it commits.
 //! - [`HrService::list_voided`] is the "voided registrations" list.
 //!
 //! A voided row is hidden from every runtime read by 0277's `hide_voided`
@@ -18,6 +19,7 @@ mod apply;
 pub mod ends;
 mod facts;
 pub mod list;
+pub mod photo_purge;
 pub mod purge;
 mod setup_delete;
 mod void;
