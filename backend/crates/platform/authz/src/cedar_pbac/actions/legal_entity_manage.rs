@@ -13,8 +13,10 @@ use uuid::Uuid;
 
 use super::super::action_schema::{ActionSchema, FactType, RequiredFact};
 use super::super::facts::Facts;
-use super::super::facts::scope::{RESOURCE_ENTITIES, SCOPE_ENTITIES, SCOPE_TENANT, scope_facts};
-use crate::{Feature, PermissionLevel, Principal};
+use super::super::facts::scope::{
+    RESOURCE_ENTITIES, SCOPE_ENTITIES, SCOPE_TENANT, granted_scope, scope_facts,
+};
+use crate::{Feature, PermissionLevel, Principal, Role};
 
 const HAS_FEATURE_GRANT: RequiredFact = RequiredFact {
     name: "has_feature_grant",
@@ -41,16 +43,33 @@ when {
 "#,
 };
 
-/// The facts of one decision: the holder's reach (`granted`, `None` = the whole tenant), the
-/// record's own ids, and whether a grant covering the holder's scope carries the permission.
+/// The facts of one decision: the record's own ids, whether a grant covering the holder's scope
+/// carries the permission, and the reach it is decided within. Tenant ops reach the whole tenant;
+/// the legacy role holders keep their reader's `reach` (`None` = the whole tenant); anyone else
+/// reaches only the nodes their own manage grants name, so a reading grant in another domain never
+/// widens it, and a grant naming no legal entity or workplace manages nothing.
 #[must_use]
-pub fn decision_facts(principal: &Principal, granted: Option<&[Uuid]>, resource: &[Uuid]) -> Facts {
+pub fn decision_facts(principal: &Principal, reach: Option<&[Uuid]>, resource: &[Uuid]) -> Facts {
     let held = crate::decide::has_covering_feature_grant(
         principal,
         Feature::LegalEntityManage,
         PermissionLevel::Allow,
         None,
     );
+    let legacy =
+        principal.roles.contains(&Role::SuperAdmin) || principal.roles.contains(&Role::Executive);
+    let own = (!principal.is_tenant_ops && !legacy).then(|| {
+        granted_scope(
+            principal
+                .scopes_for(Feature::LegalEntityManage)
+                .map(|g| (g.kind, g.id)),
+        )
+    });
+    let granted = match &own {
+        Some(own) => own.as_deref(),
+        None if principal.is_tenant_ops => None,
+        None => reach,
+    };
     scope_facts(Facts::new(), granted, resource).bool(HAS_FEATURE_GRANT.name, held)
 }
 
