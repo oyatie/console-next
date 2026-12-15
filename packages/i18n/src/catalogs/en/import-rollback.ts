@@ -7,7 +7,6 @@ export const enImportRollback = {
   "importRollback.runs.col.status": "Status",
   "importRollback.runs.col.applied": "Applied",
   "importRollback.runs.col.counts": "Registered · updated",
-  "importRollback.runs.counts": "{inserted, number} registered · {updated, number} updated",
   "importRollback.run.title": "Import record",
   "importRollback.run.applied": "Applied by {name} at {at}",
   "importRollback.run.notApplied": "This import was not applied",

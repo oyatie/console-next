@@ -147,7 +147,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.block.pending": "선택한 내용으로 다시 모의 반영하십시오",
   "import.block.reasons": "제외 사유를 선택하지 않은 행이 {count, number}개 있습니다. 기타를 선택하면 메모를 입력하십시오",
   "import.apply": "명부 반영: 신규 {insert, number}명 · 갱신 {update, number}명",
-  "import.apply.consequence": "신규 {insert, number}명을 등록하고 {update, number}명의 정보를 갱신합니다. 기존 직원의 바뀐 정보는 정보 정정 기록으로 남습니다. 가져오기로 변경하지 않는 차이 {held, number}건은 각 행에 안내된 절차로 처리하십시오.",
+  "import.apply.consequence": "신규 {insert, number}명을 등록하고 {update, number}명의 정보를 갱신합니다.{update, plural, =0 {} other { 갱신하는 정보는 정보 정정 기록으로 남습니다.}}{held, plural, =0 {} other { 가져오기로 변경하지 않는 차이 {held, number}건은 각 행에 안내된 절차로 처리하십시오.}}",
   "import.changed": "모의 반영 뒤 바뀐 행이 {count, number}개 있어 다시 계산했습니다. 바뀐 결과를 확인한 다음 반영하십시오.",
 
   // Done
@@ -156,6 +156,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.done.held.field": "항목",
   "import.done.held.change": "파일 내용",
   "import.done.held.route": "처리 방법",
+  "import.done.skipped": "반영하지 않은 행 {count, number}건: 파일에서 정정한 뒤 다시 가져오십시오",
   "import.done.announce": "명부를 반영했습니다. 신규 {inserted, number}명, 갱신 {updated, number}명",
   "import.summary": "신규 {inserted, number}명 · 갱신 {updated, number}명 · 건너뜀 {skipped, number}명",
   "import.again": "다른 명부 가져오기",
@@ -233,6 +234,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.error.import_apply_forbidden": "현재 권한으로는 이 가져오기를 반영할 수 없습니다. 관리자에게 권한 확인을 요청하십시오.",
   "import.apply.setupCreates": "추가할 법인 {entities, number} · 사업장 {workplaces, number} · 부서 {departments, number}",
   "import.apply.emptyType": "고용형태 없이 {count, number}명",
+  "import.apply.noDepartment": "부서 미정 {count, number}명",
   "import.apply.unplaced": "미배치 {count, number}명",
   "import.apply.phoneUnstored": "이미 등록된 사람이라 변경하지 않는 전화번호 {count, number}건 (검토 목록에 표시)",
   "import.unplaced.unit_unknown": "찾지 못한 부서",

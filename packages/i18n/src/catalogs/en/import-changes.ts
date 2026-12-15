@@ -10,5 +10,4 @@ export const enImportChanges = {
   "importChanges.col.file": "File",
   "importChanges.col.record": "Recorded as",
   "importChanges.correction": "Correction",
-  "importChanges.route": "via {route}",
 } as const;

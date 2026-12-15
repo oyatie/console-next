@@ -34,6 +34,11 @@ const DryRunStep = lazy(() => chunk(import("./dryrun-step")).then((m) => ({ defa
 const SheetEntry = lazy(() => chunk(import("./sheet-entry")).then((m) => ({ default: m.SheetEntry })));
 const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refetch: () => Promise.resolve() };
 
+/** The dry run's body: the result card, then every card after it in the page's flow (none slides under it as the page scrolls). */
+export function DryRunBody({ summary, body }: Pick<DryRunConsoleParts, "summary" | "body">) {
+  return <>{summary}{body}</>;
+}
+
 export function ImportConsole() {
   const ws = useImportWorkspace();
   const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
@@ -113,7 +118,7 @@ export function ImportConsole() {
           restartLabel={backLabel}
           consoleShell={(parts: DryRunConsoleParts) =>
             renderWizard({
-              body: <><div className={s.triageSticky}>{parts.summary}</div>{parts.body}</>,
+              body: <DryRunBody summary={parts.summary} body={parts.body} />,
               aside: <ImportConsoleInspector dry={dry} picks={picks} currentItem={parts.currentItem} activeRow={parts.activeRow} sexMapped={parts.sexMapped} busy={parts.resolveBusy} onResolve={parts.onResolve} onSheets={parts.onSheets} onDryRun={parts.onDryRun} onExpired={parts.onExpired} />,
               asideLabel: t("import.dry.inspector"),
               consequence: parts.consequence,

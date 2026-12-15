@@ -183,7 +183,7 @@ test("result opened by run id shows the stored file, actor, zoned time and immut
 test("recent import rows link to the served result record with counts from its stored summary", async () => {
   const out = await recordedScreen(<RecentRuns />);
   expect(out).toContain(`href="/people/import?run=${recordedRun.id}"`);
-  expect(out).toContain("등록 10 · 갱신 1");
+  expect(out).toContain(t("import.summary", { inserted: 10, updated: 1, skipped: 1 }));
   expect(out).toContain(t("import.status.APPLIED"));
 });
 

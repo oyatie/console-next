@@ -8,7 +8,6 @@ export const koImportRollback: Record<keyof typeof enImportRollback, string> = {
   "importRollback.runs.col.status": "상태",
   "importRollback.runs.col.applied": "반영",
   "importRollback.runs.col.counts": "등록·갱신",
-  "importRollback.runs.counts": "등록 {inserted, number} · 갱신 {updated, number}",
   "importRollback.run.title": "가져오기 기록",
   "importRollback.run.applied": "{name}님이 {at}에 반영했습니다",
   "importRollback.run.notApplied": "반영하지 않은 가져오기입니다",

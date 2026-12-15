@@ -13,9 +13,11 @@ import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf, soleCompanyCandidate } from "../domain/review";
 import { withChoice, type Picks } from "../domain/steps";
-import { choiceLabel, fieldLabel, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
+import { choiceLabel, fieldLabel, itemValue, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
 import s from "./import.module.css";
 
+// The identity fields a person's card corrects (a registration number has its own screen).
+const CORRECTABLE = new Set(["name", "birth_date", "hire_date"]);
 const Identity = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.Identity })));
 const ExcludeRow = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ExcludeRow })));
 const NumberAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.NumberAnswer })));
@@ -57,7 +59,7 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       </div>
       <p className="muted">
         {item.reason === "remembered" ? t("importReview.remembered.why") : item.reason === "auto_mapped" ? t("importReview.autoWhy") : where}
-        {item.value != null && !undatedOpening(item, row) && <> · {t("importReview.valueOf", { field: item.source_column ?? (item.field ? fieldLabel(item.field) : ""), value: item.value })}</>}
+        {itemValue(item, row) != null && <> · {t("importReview.valueOf", { field: item.source_column ?? (item.field ? fieldLabel(item.field) : ""), value: itemValue(item, row) })}</>}
         {row && <> · {row.name}</>}
         {item.rows > 1 && <> · {t("importReview.rows", { count: item.rows })}</>}
       </p>
@@ -95,6 +97,14 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         <>
           <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>
         </>
+      )}
+      {/* After go-live a different name or date is the person's correction: open it beside this run. */}
+      {item.reason === "identity_mismatch" && row?.employee_id && CORRECTABLE.has(item.field ?? "") && (
+        <Toolbar>
+          <Link to="/people/$id" params={{ id: row.employee_id }} search={{ act: `fix:${item.field ?? ""}` }} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
+            {t("importReview.correctPerson")}
+          </Link>
+        </Toolbar>
       )}
       {kind === "info" && <p>{info(item, row)}</p>}
       {/* Set up in another tab: this run stays open here and is checked again without a new upload. A row's company label

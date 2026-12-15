@@ -27,7 +27,14 @@ export type ValueGroup = { decision: ValueDecision; rows: ValueRow[]; open: numb
 export function valueGroups(dry: ImportDryRun): ValueGroup[] {
   const served = dry.review.items.filter(isValueItem);
   return VALUE_DECISIONS.map((decision) => {
-    const asked = served.filter((i) => i.resolution!.decision === decision);
+    // Items that share an answer key are one question: one answer covers all their rows (the first served stands for them).
+    const byKey = new Map<string, ReviewItem>();
+    for (const i of served) {
+      if (i.resolution!.decision !== decision) continue;
+      const seen = byKey.get(i.resolution!.key);
+      byKey.set(i.resolution!.key, seen ? { ...seen, rows: seen.rows + i.rows, blocking: seen.blocking || i.blocking } : i);
+    }
+    const asked = [...byKey.values()];
     const keys = new Set(asked.map((i) => i.resolution!.key));
     const memory = dry.remembered.filter((r) => r.decision === decision && !keys.has(r.key)).map((r) => fromMemory(decision, r.key));
     // Labels the catalog mapped without asking (BE-MIG W02): listed, never silent, and overridable like any answer.
