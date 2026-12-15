@@ -58,6 +58,11 @@ impl HrService {
         body: BulkSetupDeleteRequest,
     ) -> Result<BulkSetupDeleteResponse, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
+        if body.employee_ids.is_empty() || body.employee_ids.len() > MAX_SETUP_DELETES {
+            return Err(HrError::validation(format!(
+                "employee_ids must name between 1 and {MAX_SETUP_DELETES} people"
+            )));
+        }
         // Sorted, so people are locked in one order whoever asks; a repeated id is one person.
         let ids: Vec<Uuid> = body
             .employee_ids
@@ -65,11 +70,6 @@ impl HrService {
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
-        if ids.is_empty() || ids.len() > MAX_SETUP_DELETES {
-            return Err(HrError::validation(format!(
-                "employee_ids must name between 1 and {MAX_SETUP_DELETES} people"
-            )));
-        }
         let org = *principal.org_id.as_uuid();
         with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {

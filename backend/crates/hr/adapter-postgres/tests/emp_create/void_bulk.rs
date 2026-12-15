@@ -234,3 +234,27 @@ async fn two_bulk_setup_deletes_over_the_same_people_cancel_each_once(pool: PgPo
     }
     assert!(!cancelled.is_empty(), "one of the two went through");
 }
+
+/// An import's apply holds the tenant's recording lock while it records people: a bulk delete waits
+/// for it two seconds at most, then is refused whole, and goes through once the apply lets go.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bulk_setup_delete_is_refused_whole_while_an_import_records_people(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let org = *f.principal.org_id.as_uuid();
+    let id = register(&f, "bl-1", "2026-09-01", "L-001").await;
+    let mut apply = pool.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{org}"))
+        .execute(apply.as_mut())
+        .await
+        .unwrap();
+    assert_eq!(code(bulk(&f, &[id]).await), (409, "import_applying"));
+    apply.rollback().await.unwrap();
+    assert!(visible(&f, id).await, "nobody is cancelled");
+    assert_eq!(audits(&pool, "employee.setup_delete", id).await, 0);
+    let done = bulk(&f, &[id]).await.unwrap();
+    assert!(
+        done.results[0].ok,
+        "the same request goes through once the lock is free"
+    );
+}
