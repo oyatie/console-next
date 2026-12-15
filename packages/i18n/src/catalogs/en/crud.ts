@@ -46,7 +46,7 @@ export const enCrud = {
   "crud.refused.import_applying": "An import is being applied · try again once it has finished",
   "crud.refused.import_rollback_queued": "An import rollback is waiting to run · try again once it has finished",
   "crud.refused.org_unit_scheduled_moves": "A transfer is scheduled into it · cancel that transfer first",
-  "crud.refused.removal_person_placed_elsewhere": "Someone placed here earlier works elsewhere now · move the people instead of cancelling",
+  "crud.refused.removal_person_placed_elsewhere": "Someone here has since been transferred elsewhere · move the people instead of cancelling",
   "crud.refused.account_linked": "A sign-in account is linked to this person · unlink the account first",
   "crud.refused.removal_needs_group_transfer": "The workplace belongs to another legal entity · move the people with a group transfer",
   "crud.refused.org_unit_never_used": "A department never used is deleted, not dissolved",
