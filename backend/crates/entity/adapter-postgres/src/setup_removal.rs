@@ -64,6 +64,38 @@ pub async fn removal_units_in_tx(
     Ok(named)
 }
 
+/// Retires the placements at the removed workplace or legal entity that a voided person still holds
+/// (written before voids withdrew placements): superseded, as the void itself does, and never
+/// copied elsewhere, so they hold neither a move nor a cancel. A record hidden as voided counts as
+/// voided. Returns how many.
+///
+/// # Errors
+/// Database faults.
+pub async fn retire_voided_placements_in_tx(
+    tx: &mut Tx<'_>,
+    org: Uuid,
+    place: RemovedPlace,
+) -> Result<u64, PgEntityError> {
+    let Some((column, id)) = place.column() else {
+        return Ok(0);
+    };
+    let done = sqlx::query(
+        "UPDATE employment_assignments a SET superseded_at = now() \
+          WHERE a.org_id = $3 AND a.superseded_at IS NULL \
+            AND (a.workplace_id = $1 OR $2 AND (a.legal_entity_id = $1 \
+                 OR a.workplace_id IN (SELECT w.id FROM workplaces w \
+                                        WHERE w.org_id = $3 AND w.legal_entity_id = $1))) \
+            AND NOT EXISTS (SELECT 1 FROM employees e WHERE e.org_id = a.org_id \
+                              AND e.id = a.employee_id AND e.employment_status <> 'VOIDED')",
+    )
+    .bind(id)
+    .bind(column == "legal_entity_id")
+    .bind(org)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(done.rows_affected())
+}
+
 /// Re-points every placement at the removed workplace (or at any workplace of the removed legal
 /// entity) to workplace `to`, as a correction of where the person works: setup dates nothing, so
 /// the replacement keeps each placement's period, as mapping an imported company does. Returns
@@ -92,13 +124,8 @@ pub async fn repoint_placements_in_tx(
     if to == id || (whole_entity && entity == id) {
         return Err(Refusal::field("move_to_workplace_id", "move_target_invalid").into());
     }
-    // A voided person's placement left live (written before voids withdrew placements) moves with
-    // the rest, so the place empties, but counts as no one; a hidden voided record reads as voided.
-    let rows: Vec<(Uuid, Uuid, time::Date, Option<Uuid>, bool)> = sqlx::query_as(
-        "SELECT a.id, a.employee_id, a.valid_from, a.legal_entity_id, \
-                COALESCE(e.employment_status = 'VOIDED', true) AS voided \
-           FROM employment_assignments a \
-           LEFT JOIN employees e ON e.org_id = a.org_id AND e.id = a.employee_id \
+    let rows: Vec<(Uuid, Uuid, time::Date, Option<Uuid>)> = sqlx::query_as(
+        "SELECT a.id, a.employee_id, a.valid_from, a.legal_entity_id FROM employment_assignments a \
           WHERE a.org_id = $3 AND a.superseded_at IS NULL \
             AND (a.workplace_id = $1 OR $2 AND (a.legal_entity_id = $1 \
                  OR a.workplace_id IN (SELECT w.id FROM workplaces w \
@@ -113,7 +140,7 @@ pub async fn repoint_placements_in_tx(
     // Only the people the caller locked and counted move: someone placed here since was neither.
     if rows
         .iter()
-        .any(|(_, employee, .., voided)| !voided && !people.contains(employee))
+        .any(|(_, employee, ..)| !people.contains(employee))
     {
         return Err(Refusal::conflict(
             "removal_people_changed",
@@ -122,10 +149,7 @@ pub async fn repoint_placements_in_tx(
         .into());
     }
     // A migrated placement may name a workplace and no legal entity yet: nothing says which.
-    if rows
-        .iter()
-        .any(|(.., from_entity, _)| from_entity.is_none())
-    {
+    if rows.iter().any(|(.., from_entity)| from_entity.is_none()) {
         return Err(Refusal::conflict(
             "removal_placement_unmapped",
             "a placement here has no legal entity yet; map it before moving the people",
@@ -136,7 +160,7 @@ pub async fn repoint_placements_in_tx(
     // to another entity is a group transfer, which no correction can stand in for.
     if rows
         .iter()
-        .any(|(.., from_entity, _)| *from_entity != Some(entity))
+        .any(|(.., from_entity)| *from_entity != Some(entity))
     {
         return Err(Refusal::conflict(
             "removal_needs_group_transfer",
@@ -145,7 +169,7 @@ pub async fn repoint_placements_in_tx(
         .into());
     }
     let mut moved = Vec::with_capacity(rows.len());
-    for (row, employee, from, _, voided) in rows {
+    for (row, employee, from, _) in rows {
         crate::employment_moves::open_workplace_entity(tx.as_mut(), org, to, Some(from)).await?;
         sqlx::query(
             "UPDATE employment_assignments SET superseded_at = now() WHERE org_id = $2 AND id = $1",
@@ -169,7 +193,7 @@ pub async fn repoint_placements_in_tx(
         .bind(org)
         .execute(tx.as_mut())
         .await?;
-        if !voided && moved.last() != Some(&employee) {
+        if moved.last() != Some(&employee) {
             moved.push(employee);
         }
     }

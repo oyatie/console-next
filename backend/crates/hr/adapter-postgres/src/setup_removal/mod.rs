@@ -21,7 +21,7 @@ mod types;
 pub use types::{SetupRemovalPeople, SetupRemovalPlace, SetupRemovalReceipt, SetupRemovalRequest};
 
 use console_entity_adapter_postgres::setup_removal::{
-    RemovedPlace, removal_units_in_tx, repoint_placements_in_tx,
+    RemovedPlace, removal_units_in_tx, repoint_placements_in_tx, retire_voided_placements_in_tx,
 };
 use console_entity_adapter_postgres::{org_setup_batch_in_tx, void_drafts_in_tx};
 use console_entity_application::{Actor, EntityScope, OrgSetupOp};
@@ -204,6 +204,9 @@ impl HrService {
                     ));
                 }
                 let who = actor(&principal);
+                retire_voided_placements_in_tx(tx, org, place)
+                    .await
+                    .map_err(entity_error)?;
                 let mut done = SetupRemovalReceipt::default();
                 let mut done_inside = 0;
                 let mut events = Vec::new();

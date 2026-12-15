@@ -7,13 +7,6 @@
 [test-groups.cluster-global]
 max-threads = 1
 
-# Suites that run the migrations in their own databases (`migrations = false`), some of them as
-# console_app. Roles are cluster-wide, and migration 0260's console_app branch alters the role
-# without first locking its pg_authid row, so two such runs at once fail with "tuple concurrently
-# updated". They run one at a time among themselves, beside everything else.
-[test-groups.self-migrating]
-max-threads = 1
-
 # Use binary() for whole suites and test() for individual role mutators.
 # The old `test(/apalis_adapter/)` form grouped only the tests whose
 # own name happened to contain the binary name. Measured 2026-08-18 with
@@ -33,6 +26,7 @@ filter = '''
   + binary(apalis_schema_contract)
   + binary(apalis_runtime_release)
   + binary(group_of_one_expand_contract)
+  + binary(head_appointments_backfill_lineage)
   + test(=migrated_canonical_tables_have_only_expected_writers)
   + test(=definitions_migrated_by_console_app_are_read_only_for_runtime)
   + test(=placement_migrations_run_as_console_app)
@@ -42,30 +36,11 @@ filter = '''
   + test(/serving_pool_rejects_overrides_and_restores_role_defaults_after_release$/)
 '''
 test-group = 'cluster-global'
-# Roles are cluster-wide; role mutators and console_app migrations must run alone.
+# Roles are cluster-wide; role mutators and console_app migrations must run alone. Migration 0260's
+# console_app branch alters the role without first locking its pg_authid row, so any run of 0260
+# beside it (any test's migrator) fails with "tuple concurrently updated". Suites that migrate as
+# superuser need no group: 0260's superuser branch takes that row lock first.
 threads-required = "num-test-threads"
-
-# After cluster-global: nextest takes the first matching override, so the one cluster-global test
-# in phone_correction and in placement_migration_contract stays there.
-[[profile.default.overrides]]
-filter = '''
-  binary(auth_command_role)
-  + binary(bootstrap_person)
-  + binary(feature_catalog_covers_every_feature)
-  + binary(forget_unmappable_import_labels)
-  + binary(formatted_import_scrub)
-  + binary(head_appointments_backfill_lineage)
-  + binary(outbound_mail_preparation_upgrade)
-  + binary(person_account_contacts)
-  + binary(person_binding_upgrade)
-  + binary(phone_correction)
-  + binary(placement_migration_contract)
-  + binary(populated_release_migration_contract)
-  + binary(release_module_registry)
-  + binary(restricted_import_scrub_migration)
-  + binary(setting_definitions)
-'''
-test-group = 'self-migrating'
 
 [profile.ci]
 # Hosted: no flake-hide retries. Slow timeout generous for PG.
