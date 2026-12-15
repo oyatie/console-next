@@ -168,17 +168,17 @@ macro_rules! filing_event_on {
 /// The start of employment period `h` (an `employment_heads` row of employee `e`): the employee's
 /// corrected hire date for the current period, the one no later period or rehire follows, else the
 /// period's own. Periods keep the exit they were backfilled with, so an exit since then does not
-/// end the current one.
+/// end the current one. Aliases are unusual (`rh`): the register rewrites `r.` text after this.
 #[macro_export]
 macro_rules! employment_start {
     () => {
         concat!(
             " (CASE WHEN NOT EXISTS (SELECT 1 FROM employment_heads n \
                WHERE n.org_id = h.org_id AND n.employee_id = h.employee_id AND n.hire_date > h.hire_date) \
-             AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events r WHERE r.org_id = h.org_id \
-               AND r.employee_id = h.employee_id AND r.event_type = 'REHIRE' AND r.state = 'APPLIED' \
-               AND entity_try_iso_date(r.effective_date) > h.hire_date AND NOT",
-            $crate::event_voided!("r"),
+             AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events rh WHERE rh.org_id = h.org_id \
+               AND rh.employee_id = h.employee_id AND rh.event_type = 'REHIRE' AND rh.state = 'APPLIED' \
+               AND entity_try_iso_date(rh.effective_date) > h.hire_date AND NOT",
+            $crate::event_voided!("rh"),
             ") THEN COALESCE(e.hire_on, h.hire_date) ELSE h.hire_date END) "
         )
     };

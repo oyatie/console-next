@@ -131,9 +131,8 @@ impl HrService {
             let select = REGISTER_SELECT
                 .replacen("SELECT e.employee_number", "SELECT e.id AS employee_id, e.employee_number", 1)
                 .replace("(now() AT TIME ZONE 'Asia/Seoul')::date", DAY)
-                .replace("e.exit_on", &format!("CASE WHEN COALESCE(h.exit_date, e.exit_on) <= {DAY} THEN COALESCE(h.exit_date, e.exit_on) END"))
-                // After the exit rewrite: the start's own exit test reads the stored exit.
                 .replace("e.hire_on", concat!("COALESCE(", crate::employment_start!(), ", e.hire_on)"))
+                .replace("e.exit_on", &format!("CASE WHEN COALESCE(h.exit_date, e.exit_on) <= {DAY} THEN COALESCE(h.exit_date, e.exit_on) END"))
                 .replace("e.org_unit, e.job", "CASE WHEN later.id IS NOT NULL THEN later.from_org_unit ELSE e.org_unit END AS org_unit, CASE WHEN later.id IS NOT NULL THEN later.from_job ELSE e.job END AS job")
                 .replace("AND r.state = 'APPLIED'", &format!("AND r.state = 'APPLIED' AND r.effective_date::date <= {DAY}"))
                 .replace("AND NOT EXISTS (SELECT 1 FROM employee_contracts", &format!("AND c.start_date <= {DAY} AND NOT EXISTS (SELECT 1 FROM employee_contracts"))
