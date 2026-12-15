@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The import's driver slots, shared by apply and rollback drives, are counted per process
 //! ([`MAX_DRIVERS`]), so tests in one process shed each other's drives (503
 //! `import_apply_busy`). A test that drives an import takes every slot for its whole run:
