@@ -263,3 +263,46 @@ async fn a_directory_manager_alone_does_not_remove_a_workplace(pool: PgPool) {
     let left = "SELECT count(*) FROM employees WHERE org_id = $1 AND employment_status <> 'VOIDED'";
     assert_eq!(i.count(left).await, 3);
 }
+
+/// Someone placed at the workplace earlier and elsewhere now keeps where they are; only their
+/// history there moves with the others.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_move_takes_the_history_of_someone_who_has_moved_on(pool: PgPool) {
+    use crate::setup_removal_holds::{avery, sibling, standing, workplace};
+    let i = importer(pool).await;
+    let (w, team) = staffed(&i).await;
+    let (v, elsewhere) = (
+        sibling(&i, w, "Synthetic Annex").await,
+        sibling(&i, w, "Synthetic Depot").await,
+    );
+    let person = avery(&i, team).await;
+    let on = time::OffsetDateTime::now_utc().date() - time::Duration::days(3);
+    let body = serde_json::from_value(serde_json::json!({
+        "event_type": "TRANSFER", "effective_date": on.to_string(), "to_workplace_id": v,
+        "comment": "synthetic",
+    }))
+    .unwrap();
+    let key = uuid::Uuid::new_v4().to_string();
+    (i.f.hr
+        .record_lifecycle_event(i.f.principal.clone(), person, key, body))
+    .await
+    .unwrap();
+    let moving = SetupRemovalRequest {
+        move_to_workplace_id: Some(elsewhere),
+        ..removal(workplace(w), 3)
+    };
+    let done =
+        i.f.hr
+            .setup_remove_place(i.f.principal.clone(), moving)
+            .await
+            .unwrap();
+    assert_eq!(done.moved, 3);
+    assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(v)));
+    let left = i
+        .count(&format!(
+            "SELECT count(*) FROM employment_assignments \
+              WHERE org_id = $1 AND workplace_id = '{w}' AND superseded_at IS NULL"
+        ))
+        .await;
+    assert_eq!(left, 0);
+}

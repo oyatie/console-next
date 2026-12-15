@@ -160,4 +160,20 @@ async fn in_setup_a_merge_into_a_run_person_holds_the_rollback(pool: PgPool) {
         .any(|b| b["kind"] == "changed_since");
     assert!(held, "{blockers}");
     assert!(preview.allowed.is_empty());
+    // Sent anyway, the rollback is refused, and the kept person stays.
+    let body = console_hr_adapter_postgres::import::rollback::RollbackRequest {
+        preview_digest: preview.preview_digest,
+        acknowledged: true,
+        reason_code: None,
+        note: None,
+        step_up: None,
+    };
+    let solo = console_hr_adapter_postgres::corrections::SecondPersonContext {
+        other_eligible_holders: 0,
+        sole_holder_refuse: false,
+        routed: false,
+    };
+    let rolled = (i.f.hr).rollback_import(i.f.principal.clone(), run, body, None, solo);
+    assert_eq!(rolled.await.unwrap_err().status, http::StatusCode::CONFLICT);
+    assert_eq!(i.person("Parker Twin").await.2, "ACTIVE");
 }
