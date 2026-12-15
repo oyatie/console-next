@@ -15,6 +15,9 @@ const SETUP_REASONS: Record<string, MessageId> = { SETUP_ENTRY: "requests.reason
 /** A reason the server records itself during setup: never a code a later record carries over. */
 export const isSetupReason = (code: string) => Object.hasOwn(SETUP_REASONS, code);
 
+/** A free-text reason as it reads: the server's own setup reason in words, anything else as typed. */
+export const reasonText = (text: string) => (isSetupReason(text) ? t(SETUP_REASONS[text]!) : text);
+
 export const reasonCodesQuery = (domain: ReasonDomain) => ({ ...get("/api/v1/reason-codes", { params: { query: { domain } } }), staleTime: 5 * 60_000 });
 
 /** A code's words: the catalog's for a system code, the tenant's own label otherwise, else the code itself (drift stays visible). */

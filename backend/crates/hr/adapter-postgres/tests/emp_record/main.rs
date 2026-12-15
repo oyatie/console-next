@@ -13,6 +13,8 @@ mod company;
 mod entries;
 mod fixture;
 mod former;
+#[path = "../support/go_live.rs"]
+mod go_live;
 mod import;
 mod restricted;
 mod restricted_holder;
