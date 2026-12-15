@@ -7,6 +7,13 @@
 [test-groups.cluster-global]
 max-threads = 1
 
+# Suites that run the migrations in their own databases (`migrations = false`), some of them as
+# console_app. Roles are cluster-wide, and migration 0260's console_app branch alters the role
+# without first locking its pg_authid row, so two such runs at once fail with "tuple concurrently
+# updated". They run one at a time among themselves, beside everything else.
+[test-groups.self-migrating]
+max-threads = 1
+
 # Use binary() for whole suites and test() for individual role mutators.
 # The old `test(/apalis_adapter/)` form grouped only the tests whose
 # own name happened to contain the binary name. Measured 2026-08-18 with
@@ -37,6 +44,28 @@ filter = '''
 test-group = 'cluster-global'
 # Roles are cluster-wide; role mutators and console_app migrations must run alone.
 threads-required = "num-test-threads"
+
+# After cluster-global: nextest takes the first matching override, so the one cluster-global test
+# in phone_correction and in placement_migration_contract stays there.
+[[profile.default.overrides]]
+filter = '''
+  binary(auth_command_role)
+  + binary(bootstrap_person)
+  + binary(feature_catalog_covers_every_feature)
+  + binary(forget_unmappable_import_labels)
+  + binary(formatted_import_scrub)
+  + binary(head_appointments_backfill_lineage)
+  + binary(outbound_mail_preparation_upgrade)
+  + binary(person_account_contacts)
+  + binary(person_binding_upgrade)
+  + binary(phone_correction)
+  + binary(placement_migration_contract)
+  + binary(populated_release_migration_contract)
+  + binary(release_module_registry)
+  + binary(restricted_import_scrub_migration)
+  + binary(setting_definitions)
+'''
+test-group = 'self-migrating'
 
 [profile.ci]
 # Hosted: no flake-hide retries. Slow timeout generous for PG.
