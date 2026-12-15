@@ -182,3 +182,43 @@ fn a_department_answer_naming_another_entitys_unit_is_not_applied() {
         assert_eq!(places(&plan), vec![Some((Some(b_sales), Some(b_head)))]);
     }
 }
+
+#[test]
+fn a_department_cell_naming_the_rows_workplace_places_the_person_there_without_a_question() {
+    let Org {
+        mut world,
+        decisions,
+        heads: [a_head, _],
+        ..
+    } = org();
+    let annex = Uuid::new_v4();
+    world.workplaces.insert("Annex".into(), vec![annex]);
+    let rows = [
+        at("a1", "Entity A", Some("Head Office"), None),
+        at("a2", "Entity A", Some("Head Office"), Some("Head Office")),
+        at("n1", "", Some("Annex"), None),
+        // Two entities' Head Office, and no entity to settle it: asked, never picked.
+        at("n2", "", Some("Head Office"), None),
+        // Another entity's workplace is never taken: B has no Annex.
+        at("b1", "Entity B", Some("Annex"), None),
+    ];
+    let plan = world.plan(&rows, &decisions);
+    let placed = |p: &PlannedRow| {
+        let n = p.new_person.as_ref().unwrap();
+        (
+            n.org_unit_id,
+            n.workplace_id,
+            n.unplaced_reason,
+            p.unit_name.clone(),
+        )
+    };
+    assert_eq!(placed(&plan[0]), (None, Some(a_head), None, None));
+    assert_eq!(placed(&plan[1]), (None, Some(a_head), None, None));
+    assert_eq!(placed(&plan[2]), (None, Some(annex), None, None));
+    assert_eq!(
+        placed(&plan[3]),
+        (None, None, Some("unit_unknown"), Some("Head Office".into()))
+    );
+    assert_eq!(placed(&plan[4]).1, None);
+    assert_eq!(plan[4].unit_name.as_deref(), Some("Annex"));
+}
