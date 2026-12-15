@@ -1,6 +1,6 @@
 type: object
 additionalProperties: false
-required: [expected_updated_at, reason_code]
+required: [expected_updated_at]
 properties:
   expected_updated_at:
     type: string
@@ -10,6 +10,7 @@ properties:
     type: string
     minLength: 1
     maxLength: 100
+    description: Optional; a setup delete asks no reason and records SETUP_DELETE.
   register_kept:
     type: boolean
     default: false
