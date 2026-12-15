@@ -39,8 +39,8 @@ const detail: Detail = {
   classification: {}, allowed_events: [], allowed_scheduled_events: [], warnings: [],
 } as unknown as Detail;
 
-/** The documents tab as drawn, with the access and certificate reads in the given states. */
-async function docsTab({ access, certs }: { access: "pending" | "ops" | "refused"; certs: "pending" | number }) {
+/** The card as drawn, with the access and certificate reads in the given states. */
+async function card({ access, certs }: { access: "pending" | "ops" | "refused"; certs: "pending" | number }) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "documents", permission: "read" }] }) } as never);
   if (access !== "pending") await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ phase: "OPERATING", is_ops: access === "ops", entries: [] }) } as never);
@@ -51,6 +51,12 @@ async function docsTab({ access, certs }: { access: "pending" | "ops" | "refused
     </QueryClientProvider>,
   );
   client.clear();
+  return html;
+}
+
+/** The documents tab as drawn, with the access and certificate reads in the given states. */
+async function docsTab(reads: Parameters<typeof card>[0]) {
+  const html = await card(reads);
   const nav = html.match(new RegExp(`<nav aria-label="${t("empCard.tabs")}"[^>]*>(.*?)</nav>`))?.[1] ?? "";
   return nav.match(new RegExp(`<bdi data-link="true">${t("empCard.tab.docs")}(.*?)</bdi>`))?.[1];
 }
@@ -64,4 +70,15 @@ test("the documents tab keeps its count's place while the access or certificates
   expect(await docsTab({ access: "pending", certs: "pending" })).toMatch(slot);
   // A reader the access read refuses the certificates gets no count at all.
   expect(await docsTab({ access: "refused", certs: "pending" })).toBe("");
+});
+
+// Drawn only once the certificates answered, the head's count chip widened its name row, and the card's actions wrapped
+// under it, moving the page below.
+test("the head keeps the certificate count chip's place while the certificates read is out", async () => {
+  const chip = `<span class="chip chip--outline">${t("people.panel.certsCount", { count: 0 })}</span>`;
+  const held = new RegExp(`<span class="chip chip--outline [^"]+">${t("people.panel.certsCount", { count: 0 })}</span>`);
+  expect(await card({ access: "ops", certs: "pending" })).toMatch(held);
+  const answered = await card({ access: "ops", certs: 0 });
+  expect(answered).toContain(chip);
+  expect(answered).not.toMatch(held);
 });
