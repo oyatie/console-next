@@ -34,7 +34,7 @@ pub(crate) async fn sibling(i: &Importer, workplace: Uuid, name: &str) -> Uuid {
 }
 
 /// The person in the workplace's team (Avery), and their status and current workplace.
-async fn avery(i: &Importer, team: Uuid) -> Uuid {
+pub(crate) async fn avery(i: &Importer, team: Uuid) -> Uuid {
     sqlx::query_scalar("SELECT id FROM employees WHERE org_id = $1 AND org_unit_id = $2")
         .bind(i.org())
         .bind(team)
@@ -43,7 +43,7 @@ async fn avery(i: &Importer, team: Uuid) -> Uuid {
         .unwrap()
 }
 
-async fn standing(i: &Importer, person: Uuid) -> (String, Option<Uuid>) {
+pub(crate) async fn standing(i: &Importer, person: Uuid) -> (String, Option<Uuid>) {
     sqlx::query_as(
         "SELECT e.employment_status, p.workplace_id FROM employees e \
            LEFT JOIN employment_current_placements p ON p.org_id = e.org_id AND p.employee_id = e.id \
@@ -56,14 +56,14 @@ async fn standing(i: &Importer, person: Uuid) -> (String, Option<Uuid>) {
     .unwrap()
 }
 
-fn workplace(id: Uuid) -> SetupRemovalPlace {
+pub(crate) fn workplace(id: Uuid) -> SetupRemovalPlace {
     SetupRemovalPlace {
         workplace_id: Some(id),
         ..SetupRemovalPlace::default()
     }
 }
 
-fn cancel(at: SetupRemovalPlace, people: i64) -> SetupRemovalRequest {
+pub(crate) fn cancel(at: SetupRemovalPlace, people: i64) -> SetupRemovalRequest {
     SetupRemovalRequest {
         cancel_registrations: true,
         ..removal(at, people)
@@ -102,12 +102,14 @@ async fn a_person_with_a_sign_in_account_is_not_cancelled(pool: PgPool) {
     let i = importer(pool).await;
     let (w, team) = staffed(&i).await;
     let person = avery(&i, team).await;
+    let colleague = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO users (id, display_name, roles, org_id, employee_id) \
-         VALUES (gen_random_uuid(), 'Synthetic Colleague', '{}', $1, $2)",
+         VALUES ($3, 'Synthetic Colleague', '{}', $1, $2)",
     )
     .bind(i.org())
     .bind(person)
+    .bind(colleague)
     .execute(&i.owner)
     .await
     .unwrap();
@@ -131,6 +133,36 @@ async fn a_person_with_a_sign_in_account_is_not_cancelled(pool: PgPool) {
         .setup_delete_employee(i.f.principal.clone(), person, one)
         .await;
     assert_eq!(refused.unwrap_err().code, "account_linked");
+    assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
+    // Unlinked, the account still is the person: the record stays and the account keeps its name.
+    sqlx::query("UPDATE users SET employee_id = NULL WHERE org_id = $1 AND id = $2")
+        .bind(i.org())
+        .bind(colleague)
+        .execute(&i.owner)
+        .await
+        .unwrap();
+    let at: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT updated_at FROM employees WHERE id = $1")
+            .bind(person)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+    let version = at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let one: SetupDeleteRequest =
+        serde_json::from_value(json!({ "expected_updated_at": version })).unwrap();
+    let refused = hr
+        .setup_delete_employee(i.f.principal.clone(), person, one)
+        .await;
+    assert_eq!(refused.unwrap_err().code, "account_linked");
+    // The account shows its person's name, which a destroy would have replaced.
+    let name: String = sqlx::query_scalar("SELECT display_name FROM users WHERE id = $1")
+        .bind(colleague)
+        .fetch_one(&i.owner)
+        .await
+        .unwrap();
+    assert_eq!(name, "Avery Stone");
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
 }
 

@@ -84,10 +84,17 @@ pub(crate) async fn setup_delete_in_tx(
 ) -> Result<(time::OffsetDateTime, console_kernel_core::AuditEvent), HrError> {
     let org_uuid = *principal.org_id.as_uuid();
     let locked = lock(tx, org_uuid, employee_id).await?;
-    // Someone signs in as this person: voiding would destroy the record their account stands on.
+    // Someone signs in as this person: voiding would destroy the record their account stands on,
+    // and erasing the person (as the destroy does when no other live record names them) would
+    // erase the account's name and phone too. An unlinked account keeps the person, so it counts.
     // A link being written holds a key share on the row, so the lock above waits for it to commit.
     let linked: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM users WHERE org_id = $1 AND employee_id = $2)",
+        "SELECT EXISTS (SELECT 1 FROM users u WHERE u.org_id = $1 AND (u.employee_id = $2 \
+           OR u.person_id = console_employee_person($1, $2) AND NOT EXISTS ( \
+              SELECT 1 FROM employee_person_bindings b \
+                JOIN employees o ON o.org_id = b.org_id AND o.id = b.employee_id \
+               WHERE b.org_id = $1 AND b.person_id = u.person_id AND b.employee_id <> $2 \
+                 AND o.voided_at IS NULL)))",
     )
     .bind(org_uuid)
     .bind(employee_id)
@@ -97,7 +104,7 @@ pub(crate) async fn setup_delete_in_tx(
         return Err(crate::rrn::govern::refused(
             http::StatusCode::CONFLICT,
             "account_linked",
-            "a sign-in account is linked to this person; unlink it before deleting the record",
+            "a sign-in account belongs to this person; their record cannot be deleted",
         ));
     }
     if let Some(expected) = expected {
