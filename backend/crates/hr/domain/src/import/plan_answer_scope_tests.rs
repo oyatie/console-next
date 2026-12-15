@@ -163,3 +163,22 @@ fn a_department_answer_for_rows_without_an_entity_never_moves_an_entitys_people(
         }
     }
 }
+
+#[test]
+fn a_department_answer_naming_another_entitys_unit_is_not_applied() {
+    let Org {
+        world,
+        mut decisions,
+        heads: [_, b_head],
+        sales: [a_sales, b_sales],
+    } = org();
+    for workplace in [Some("Head Office"), None] {
+        let rows = [at("b1", "Entity B", Some("Sales"), workplace)];
+        // B's own question answered with A's Sales (the candidates span the tenant).
+        let key = answer_key(&rows[0], "Sales", true);
+        decisions.unit_map.insert(key, Some(a_sales));
+        let plan = world.plan(&rows, &decisions);
+        assert_eq!(plan[0].refusal_code, None, "{:?}", plan[0]);
+        assert_eq!(places(&plan), vec![Some((Some(b_sales), Some(b_head)))]);
+    }
+}
