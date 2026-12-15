@@ -8,7 +8,7 @@ use console_kernel_core::TraceContext;
 use console_onboarding_adapter_postgres::{OnboardingActor, PgOnboardingStore};
 
 /// Two legal entities with two workplaces each, as the import drafts them: `(entity, [workplace; 2])`.
-async fn drafted(
+pub(super) async fn drafted(
     owner: &PgPool,
     actor: &console_entity_application::Actor,
 ) -> Vec<(Uuid, [Uuid; 2])> {
