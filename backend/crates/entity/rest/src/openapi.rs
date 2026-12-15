@@ -944,6 +944,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/IdentifierCorrectionCasePage.yaml"),
     },
     NamedYaml {
+        name: "IdentifierCorrectionInput",
+        body: include_str!("../openapi/schemas/IdentifierCorrectionInput.yaml"),
+    },
+    NamedYaml {
         name: "IdentifierCorrectionReason",
         body: include_str!("../openapi/schemas/IdentifierCorrectionReason.yaml"),
     },

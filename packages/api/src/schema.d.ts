@@ -25874,9 +25874,7 @@ export interface components {
             /** Format: int64 */
             next_offset: number | null;
         };
-        /** @enum {string} */
-        IdentifierCorrectionReason: "TYPO_AT_ENTRY" | "REGISTRY_DIFFERS" | "OTHER_EVIDENCED";
-        IdentifierCorrectionRequest: {
+        IdentifierCorrectionInput: {
             /**
              * @description biz_kind or crn on a legal entity; brn on a business registration. Leaving CORPORATION clears the crn too.
              * @enum {string}
@@ -25891,6 +25889,30 @@ export interface components {
             document_id?: string;
             /** @description Required after go-live; during setup it may be left out and is recorded as TYPO_AT_ENTRY. */
             reason_code?: components["schemas"]["IdentifierCorrectionReason"];
+            /**
+             * Format: uuid
+             * @description After go-live, the approved or sole-holder recorded governed exception for exactly this correction.
+             */
+            exception_id?: string | null;
+            /** @description After go-live, the tenant ops account covering the correction itself (decisions #26 item d, break-glass): its passkey step-up envelope {binding, assertion}, kind EXCEPTION_DECIDE, object the legal entity (or business registration) id, payload the line "ENTITY_IDENTIFIER_CORRECTION\n{field}\n{canonical value}\n{document_id}". With another eligible holder the server returns 202 PENDING and its exception_id; otherwise it records a sole-holder exception (post-hoc review due) and consumes it. Ignored for anyone else. */
+            step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"] | null;
+        };
+        /** @enum {string} */
+        IdentifierCorrectionReason: "TYPO_AT_ENTRY" | "REGISTRY_DIFFERS" | "OTHER_EVIDENCED";
+        IdentifierCorrectionRequest: {
+            /**
+             * @description biz_kind or crn on a legal entity; brn on a business registration. Leaving CORPORATION clears the crn too.
+             * @enum {string}
+             */
+            field: "biz_kind" | "crn" | "brn";
+            /** @description The corrected value (masked or canonical; stored canonical). */
+            value: string;
+            /**
+             * Format: uuid
+             * @description The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept.
+             */
+            document_id: string;
+            reason_code: components["schemas"]["IdentifierCorrectionReason"];
             /**
              * Format: uuid
              * @description After go-live, the approved or sole-holder recorded governed exception for exactly this correction.
@@ -42232,7 +42254,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IdentifierCorrectionRequest"];
+                "application/json": components["schemas"]["IdentifierCorrectionInput"];
             };
         };
         responses: {
@@ -55278,7 +55300,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IdentifierCorrectionRequest"];
+                "application/json": components["schemas"]["IdentifierCorrectionInput"];
             };
         };
         responses: {
