@@ -99,13 +99,15 @@ fn a_header_is_read_the_same_however_it_is_written() {
             );
         }
     }
+    // Messages name a registration header by its place in the list: code scanning reads any text
+    // built from the registration field as a sensitive value written to a log.
     let rrn = employee_import_field_for_target("rrn").unwrap();
-    for word in rrn.aliases.iter().copied().chain(["RRN"]) {
-        for label in spellings(word) {
+    for (n, word) in rrn.aliases.iter().copied().chain(["RRN"]).enumerate() {
+        for (form, label) in spellings(word).iter().enumerate() {
             assert_eq!(
-                sample_text(&label, None, "Night").as_deref(),
+                sample_text(label, None, "Night").as_deref(),
                 Some("••••••-•••••••"),
-                "{label}"
+                "registration header {n}, spelling {form}"
             );
         }
     }
@@ -148,12 +150,17 @@ fn a_header_that_implies_personal_data_hides_its_column() {
 /// A registration header with more after it (a part, a note) still hides its column.
 #[test]
 fn a_registration_header_with_a_suffix_hides_its_column() {
+    // Named by its place in the list, not its text, as above.
     let rrn = employee_import_field_for_target("rrn").unwrap();
-    for alias in &rrn.aliases {
+    for (n, alias) in rrn.aliases.iter().enumerate() {
         for label in [format!("{alias} (1)"), format!("{alias} front")] {
             for text in ["000000", "see file"] {
                 let sample = sample_text(&label, None, text);
-                assert_ne!(sample.as_deref(), Some(text), "{label}");
+                assert_ne!(
+                    sample.as_deref(),
+                    Some(text),
+                    "registration header {n} with a suffix"
+                );
             }
         }
     }
