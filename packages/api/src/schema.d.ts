@@ -23105,7 +23105,7 @@ export interface components {
              * @description When the console needs the column, from the field catalogue. required — the import refuses the row, or holds it until filled in; before_go_live — the row is imported, but go-live is refused while a current employee has none; optional — nothing is refused without it.
              * @enum {string}
              */
-            tier?: "required" | "before_go_live" | "optional";
+            tier: "required" | "before_go_live" | "optional";
             /** @description identity — a resident or alien registration number; choice — one of options; unit, company and workplace — one of the form's units, legal entities or workplaces when the tenant has any, else free text. */
             kind: string;
             format: string;
@@ -23191,7 +23191,7 @@ export interface components {
                 employment_type?: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE" | null;
                 /** @description MR-7: the unit name that bound no unit, kept on the person (source_metadata). */
                 unresolved_org_unit?: string | null;
-                /** @description The departments the file's department cell names, outermost first (one for a plain name; absent with no department). A cell may state a path with > (or ›); the department at its end is the one bound. */
+                /** @description The departments the file's department cell names, outermost first (one for a plain name; absent with no department). A cell may state a path with >, › or ＞; a path that leads to exactly one department of the row's legal entity (and, among several, of its workplace) binds it; otherwise the department is asked about once per distinct value and the path is carried for the setup that creates departments. */
                 org_unit_path?: string[];
                 /**
                  * @description Why a current person comes in as unplaced (absent: placed, or a former employee).
