@@ -14,8 +14,6 @@ use console_hr_domain::lifecycle::schedule::ScheduleChange;
 use console_kernel_core::{KernelError, OrgId, UserId};
 use console_ontology_canonical_adapter_postgres::{employment, employment_job_title};
 use console_platform_authz::cedar_pbac::actions::lifecycle_event::{self, EventFacts};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use sqlx::Row;
 use time::Date;
 use uuid::Uuid;
@@ -28,31 +26,8 @@ use super::schedule_sql::{replay_lifecycle_schedule, scheduled_cascades};
 use super::store::load_employee_for_lifecycle;
 pub(super) use super::title_reason::check_void_reason;
 use super::title_reason::coded;
-use super::types::EmployeeLifecycleEventResponse;
+pub use super::void_body::{RescindLifecycleEventRequest, RescindOutcome};
 use crate::HrError;
-
-/// Body of `POST …/lifecycle-events/{event_id}/rescind` and of the batch rescind.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RescindLifecycleEventRequest {
-    /// A `lifecycle_cancel` code; required after go-live, blank in SETUP.
-    #[serde(default)]
-    pub reason_code: String,
-    #[serde(default)]
-    pub note: Option<String>,
-    /// False (the default) previews `cascades` and writes nothing.
-    #[serde(default)]
-    pub confirm_cascades: bool,
-}
-
-#[derive(Debug, Serialize)]
-pub struct RescindOutcome {
-    /// The employee's SCHEDULED events, re-validated against the restored
-    /// head when the rescission runs (a conflict then refuses it).
-    pub cascades: Vec<Value>,
-    /// The RESCIND row, once confirmed.
-    pub rescinded: Option<EmployeeLifecycleEventResponse>,
-}
 
 /// The `from_` side of the event being voided.
 pub(super) struct Original {
