@@ -138,7 +138,7 @@ export const enImport = {
   "import.block.pending": "Run the dry run again with your answers",
   "import.block.reasons": "{count, number} excluded row(s) have no reason yet. With Other, enter a note",
   "import.apply": "Apply roster: {insert, number} new · {update, number} updated",
-  "import.apply.consequence": "Registers {insert, number} new and updates {update, number} employees. Each change to an existing employee is kept as a record correction. The {held, number} difference(s) an import never writes are handled by the flow each row names.",
+  "import.apply.consequence": "Registers {insert, number} new and updates {update, number} employees.{update, plural, =0 {} other { Each update is kept as a record correction.}}{held, plural, =0 {} other { The {held, number} difference(s) an import never writes are handled by the flow each row names.}}",
   "import.changed": "{count, number} row(s) changed after the dry run, so it was run again. Check the new result, then apply.",
 
   "import.done.title": "Roster applied",

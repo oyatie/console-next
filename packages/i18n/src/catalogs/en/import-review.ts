@@ -87,6 +87,7 @@ export const enImportReview = {
   "importReview.crews.readFailed": "Crews the file names could not be read",
   "importReview.crews.noneJoining": "Nobody joins a crew: everyone listed is already in their crew or held below.",
   "importReview.crews.noGrant": "The file names crews, but you may not assign crews at these workplaces, so none were assigned.",
+  "importReview.correctPerson": "Open the employee's correction",
   "importReview.checkAgain": "Check again",
   "importReview.setup.workplace": "Add the workplace",
   "importReview.newUnits.title": "{count, plural, one {# department to create} other {# departments to create}}",

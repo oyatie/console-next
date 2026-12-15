@@ -147,7 +147,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.block.pending": "선택한 내용으로 다시 모의 반영하십시오",
   "import.block.reasons": "제외 사유를 선택하지 않은 행이 {count, number}개 있습니다. 기타를 선택하면 메모를 입력하십시오",
   "import.apply": "명부 반영: 신규 {insert, number}명 · 갱신 {update, number}명",
-  "import.apply.consequence": "신규 {insert, number}명을 등록하고 {update, number}명의 정보를 갱신합니다. 기존 직원의 바뀐 정보는 정보 정정 기록으로 남습니다. 가져오기로 변경하지 않는 차이 {held, number}건은 각 행에 안내된 절차로 처리하십시오.",
+  "import.apply.consequence": "신규 {insert, number}명을 등록하고 {update, number}명의 정보를 갱신합니다.{update, plural, =0 {} other { 갱신하는 정보는 정보 정정 기록으로 남습니다.}}{held, plural, =0 {} other { 가져오기로 변경하지 않는 차이 {held, number}건은 각 행에 안내된 절차로 처리하십시오.}}",
   "import.changed": "모의 반영 뒤 바뀐 행이 {count, number}개 있어 다시 계산했습니다. 바뀐 결과를 확인한 다음 반영하십시오.",
 
   // Done

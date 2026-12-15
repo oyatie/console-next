@@ -91,6 +91,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.crews.readFailed": "파일의 근무조를 읽지 못했습니다",
   "importReview.crews.noneJoining": "새로 배정할 사람이 없습니다. 모두 이미 그 근무조에 있거나 아래에 보류되어 있습니다.",
   "importReview.crews.noGrant": "파일에 근무조가 있지만 이 사업장들의 근무조를 배정할 권한이 없어 배정하지 않았습니다.",
+  "importReview.correctPerson": "직원 정보 정정 열기",
   "importReview.checkAgain": "다시 확인",
   "importReview.setup.workplace": "사업장 추가",
   "importReview.newUnits.title": "추가할 부서 {count, number}개",

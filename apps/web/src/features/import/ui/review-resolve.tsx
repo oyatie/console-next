@@ -16,6 +16,8 @@ import { withChoice, type Picks } from "../domain/steps";
 import { choiceLabel, fieldLabel, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
 import s from "./import.module.css";
 
+// The identity fields a person's card corrects (a registration number has its own screen).
+const CORRECTABLE = new Set(["name", "birth_date", "hire_date"]);
 const Identity = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.Identity })));
 const ExcludeRow = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ExcludeRow })));
 const NumberAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.NumberAnswer })));
@@ -95,6 +97,14 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         <>
           <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>
         </>
+      )}
+      {/* After go-live a different name or date is the person's correction: open it beside this run. */}
+      {item.reason === "identity_mismatch" && row?.employee_id && CORRECTABLE.has(item.field ?? "") && (
+        <Toolbar>
+          <Link to="/people/$id" params={{ id: row.employee_id }} search={{ act: `fix:${item.field ?? ""}` }} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
+            {t("importReview.correctPerson")}
+          </Link>
+        </Toolbar>
       )}
       {kind === "info" && <p>{info(item, row)}</p>}
       {/* Set up in another tab: this run stays open here and is checked again without a new upload. A row's company label
