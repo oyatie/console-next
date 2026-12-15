@@ -44,6 +44,7 @@ mod r3_facts;
 mod r3_import;
 mod r3_opening;
 mod reconcile;
+mod reconcile_unplaced;
 mod restricted_remap;
 mod rollback;
 mod rollback_burst;
