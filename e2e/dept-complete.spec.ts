@@ -45,9 +45,9 @@ test("staffed people at 사업장 직속 are a go-live reminder, not a blocker, 
   await admin.getByRole("button", { name: "선택한 3명 일괄 발령" }).click();
   await admin.getByRole("group", { name: "무엇을" }).getByRole("button", { name: "전보", exact: true }).click();
   await admin.getByRole("listbox", { name: "어디로" }).getByRole("option", { name: new RegExp(`^${SETUP_DEPARTMENT}`) }).click();
-  await admin.getByRole("button", { name: /오늘/ }).click();
-  await admin.getByRole("radiogroup", { name: /^사유/ }).getByText("조직 개편", { exact: true }).click();
-  await admin.getByRole("textbox", { name: /^메모/ }).fill("설정 단계 부서 배치");
+  // In setup the move applies today and asks no reason or memo: the server records its own.
+  await expect(admin.getByRole("radiogroup", { name: /^사유/ })).toHaveCount(0);
+  await expect(admin.getByRole("textbox", { name: /^메모/ })).toHaveCount(0);
   await admin.getByRole("button", { name: "전보 3명 적용", exact: true }).click();
   await expect(admin.getByRole("status").filter({ hasText: "3명 전보 반영함" })).toBeVisible();
   await go(admin, "/setup/go-live");

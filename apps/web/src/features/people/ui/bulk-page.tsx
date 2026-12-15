@@ -57,7 +57,9 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const [kind, setKind] = useState<Kind | null>(null);
   const [unitId, setUnit] = useState("");
   const [position, setPosition] = useState("");
-  const [date, setDate] = useState("");
+  // During setup a bulk appointment applies today unless another day is picked.
+  const [chosenDate, setDate] = useState<string | null>(null);
+  const date = chosenDate ?? (setup ? today : "");
   const [code, setCode] = useState<string | null>(null);
   const [memo, setMemo] = useState("");
   const [tried, setTried] = useState(false);
@@ -120,8 +122,8 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
     position: kind === "PROMOTE" && ok.some((r) => !(perRow[r.key] || position.trim())) ? (perPerson ? t("bulk.position.missingPer", { n: ok.filter((r) => !(perRow[r.key] || position.trim())).length }) : t("bulk.position.missing")) : undefined,
     date: when === "none" ? t("bulk.date.missing") : undefined,
     catalog: invalidTitle ? t("bulk.position.catalogMissing") : undefined,
-    code: codes && (!code || (demotion && code !== DEMOTION_REASON)) ? t(demotion ? "lifecycle.promote.demotionMissing" : "reason.field.missing") : undefined,
-    memo: !memo.trim() ? t("bulk.reason.missing") : undefined,
+    code: codes && (!setup || demotion) && (!code || (demotion && code !== DEMOTION_REASON)) ? t(demotion ? "lifecycle.promote.demotionMissing" : "reason.field.missing") : undefined,
+    memo: (!setup || demotion) && !memo.trim() ? t("bulk.reason.missing") : undefined,
   };
   const gaps = Object.values(missing).filter(Boolean).length;
   const shown = (m?: string) => (tried ? m : undefined);
@@ -159,7 +161,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   );
   const whereNode = <BulkWhere kind={kind} titles={titles} units={targets} from={from.size === 1 ? new Set(from.keys()) : new Set()} site={site} entity={entity} hidden={Math.max(0, entities.length - 1)} unitId={unitId} onUnit={setUnit} position={position} onPosition={setPosition} count={ok.length} unitError={shown(missing.unit)} positionError={perPerson ? undefined : shown(missing.catalog ?? missing.position)} positionOptional={perPerson} />;
   const peopleNode = <BulkPeople kind={kind} rows={rows} pending={resolved.ready ? 0 : picked.size} units={units} unitId={unitId} position={position} titles={titles} perRow={perRow} onPerRow={(k, v) => setPerRow((x) => ({ ...x, [k]: v }))} sub={site ? t(toSite && toSite !== site ? "bulk.page.peopleSub.move" : "bulk.page.peopleSub.same", { site, from: site, to: toSite ?? "" }) : ""} onDrop={(k) => bulkSelection.drop(k)} foot={t("bulk.page.recheck", { total: ok.length })} refused={cmd.refused} error={perPerson ? shown(missing.catalog ?? missing.position) : undefined} />;
-  const whenNode = <BulkWhen demotion={demotion} kind={kind} today={today} date={date} onDate={setDate} code={code} onCode={setCode} memo={memo} onMemo={setMemo} shown={{ date: shown(missing.date), code: shown(missing.code), memo: shown(missing.memo) }} tried={tried} heads={heads} echo={t(when === "future" ? "lifecycle.when.future" : "lifecycle.when.today")} />;
+  const whenNode = <BulkWhen demotion={demotion} setup={setup} kind={kind} today={today} date={date} onDate={setDate} code={code} onCode={setCode} memo={memo} onMemo={setMemo} shown={{ date: shown(missing.date), code: shown(missing.code), memo: shown(missing.memo) }} tried={tried} heads={heads} echo={t(when === "future" ? "lifecycle.when.future" : "lifecycle.when.today")} />;
   const consequenceNode = whereDone ? <b>{t("bulk.page.foot", { n: ok.length, from: kind === "PROMOTE" ? "" : fromName, to: toName, date, state: t(when === "future" ? "bulk.page.footState.future" : "bulk.page.footState.now") })}</b> : t("bulk.page.footNone", { n: ok.length });
   const rescindModal = rescinding && batch ? <Suspense fallback={null}><BulkRescind batchId={batch.id} count={batch.count} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setBatch(null), setDone(t("bulk.rescind.done", { count: n })))} /></Suspense> : null;
 
