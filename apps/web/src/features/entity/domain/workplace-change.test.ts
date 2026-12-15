@@ -26,8 +26,8 @@ test("regression: company-07 이전 is a dated change of the workplace's own add
 });
 
 test("a one-fact edit on a scheduled change's day keeps that change and sends only what the form changed", () => {
-  const scheduled = { ...base, name: "서울본사", phone: null } as WorkplaceInput;
+  const scheduled = { ...base, name: "Seoul HQ", phone: null } as WorkplaceInput;
   const edited = { ...base, phone: "+8225550178" } as WorkplaceInput;
-  expect(editedState(scheduled, base, edited)).toEqual({ ...base, name: "서울본사", phone: "+8225550178" });
+  expect(editedState(scheduled, base, edited)).toEqual({ ...base, name: "Seoul HQ", phone: "+8225550178" });
   expect(editedState(null, base, edited)).toEqual(edited);
 });
