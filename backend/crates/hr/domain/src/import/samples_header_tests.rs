@@ -84,8 +84,10 @@ fn a_header_is_read_the_same_however_it_is_written() {
             );
         }
     }
+    let birth = employee_import_field_for_target("birth_date").unwrap();
     for word in ["DOB", "Birth"]
         .into_iter()
+        .chain(birth.aliases.iter().copied())
         .map(str::to_owned)
         .chain(HEADERS.sample_birth_fragments.iter().cloned())
     {
@@ -138,5 +140,19 @@ fn a_header_that_implies_personal_data_hides_its_column() {
             HIDDEN,
             "{label}"
         );
+    }
+}
+
+/// A registration header with more after it (a part, a note) still hides its column.
+#[test]
+fn a_registration_header_with_a_suffix_hides_its_column() {
+    let rrn = employee_import_field_for_target("rrn").unwrap();
+    for alias in &rrn.aliases {
+        for label in [format!("{alias} (1)"), format!("{alias} front")] {
+            for text in ["000000", "see file"] {
+                let sample = sample_text(&label, None, text);
+                assert_ne!(sample.as_deref(), Some(text), "{label}");
+            }
+        }
     }
 }

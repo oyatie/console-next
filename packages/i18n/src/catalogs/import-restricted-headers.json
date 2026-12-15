@@ -111,13 +111,16 @@
     "거주지",
     "본적",
     "passport",
-    "여권"
+    "여권",
+    "residentregistration",
+    "alienregistration",
+    "foreignerregistration",
+    "외국인등록"
   ],
   "sampleBirthFragments": [
     "birth",
     "dob",
     "생일",
-    "출생일",
-    "생년월일"
+    "출생일"
   ]
 }
