@@ -31,8 +31,8 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
   const run = useQuery({ ...runQuery(runId), refetchOnMount: "always" });
   // The crews card sits above the gaps and the rollback: they draw with its answer, so it never pushes them down.
   const crews = useQuery({ ...crewsQuery(runId), enabled: run.data?.status === "APPLIED" });
-  // Opened later (from the import list), the result reads the rows it held back from its finished job.
-  const job = useQuery({ ...applyJobQuery(runId), enabled: !report && run.data?.status === "APPLIED" });
+  // Opened later (from the import list), the result reads the rows it held back from its finished job, only when it held some.
+  const job = useQuery({ ...applyJobQuery(runId), enabled: !report && run.data?.status === "APPLIED" && (run.data.apply_summary?.skipped ?? 0) > 0 });
   const navigate = useNavigate();
   const { refetch } = run;
   const completed = useCallback(() => void refetch(), [refetch]);

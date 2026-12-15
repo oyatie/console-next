@@ -31,7 +31,6 @@ import { useExpiry } from "./use-expiry";
 import s from "./import.module.css";
 
 export type DryRunConsoleParts = {
-  summary: ReactNode;
   body: ReactNode;
   currentItem: ReviewItem | undefined;
   activeRow: ImportRow | undefined;
@@ -237,8 +236,10 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
         />
       </Card>
     );
+    // The result card leads the body in the page's flow: the cards after it never slide under it as the page scrolls.
     const body = (
       <>
+        {summary}
         <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
         <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
         <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
@@ -257,7 +258,6 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
     return (
       <>
         {consoleShell({
-          summary,
           body,
           currentItem,
           activeRow,
