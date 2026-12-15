@@ -107,11 +107,18 @@ pub async fn designate_ops_holder_in_tx(
         ));
     }
 
-    sqlx::query("UPDATE users SET is_tenant_ops = true WHERE org_id = $1 AND id = $2")
-        .bind(org_uuid)
-        .bind(target)
-        .execute(tx.as_mut())
-        .await?;
+    // The second holder stands where the founding admin does: legacy role reads (screens,
+    // `SUPER_ADMIN` row filters) admit them too. Release, as for the founder, leaves the role.
+    sqlx::query(
+        "UPDATE users SET is_tenant_ops = true, \
+             roles = CASE WHEN 'SUPER_ADMIN' = ANY(roles) THEN roles \
+                          ELSE array_append(roles, 'SUPER_ADMIN') END \
+         WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org_uuid)
+    .bind(target)
+    .execute(tx.as_mut())
+    .await?;
 
     sqlx::query(
         "INSERT INTO ops_account_holders (org_id, user_id, designated_by, designated_at)
