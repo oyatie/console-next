@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { apiAs, soloTenant } from "./chaos";
-import { acceptConsent, firstSignIn, go, kstDate, option, passkeyLogin, registerEmployee, routeReady, stepUp, takeCode } from "./flows";
+import { acceptConsent, firstSignIn, go, kstDate, option, passkeyLogin, registerEmployee, reloadAndWait, routeReady, stepUp, takeCode } from "./flows";
 import { setupCompany, startOperations, tenantInSetup } from "./setup-flows";
 import { expectAccessible } from "./a11y";
 import { inviteAccount } from "./access-flows";
@@ -129,7 +129,7 @@ test("exit-report draft survives close/reload, discards explicitly, and never cr
   await admin.keyboard.press("Escape");
   await expect(form).toBeHidden();
   await expect(admin).toHaveURL(new RegExp(`${record}$`));
-  await admin.reload();
+  await reloadAndWait(admin);
   await admin.getByRole("button", { name: "퇴직 보고", exact: true }).click();
   form = admin.getByRole("dialog", { name: "퇴직 보고", exact: true });
   await expect(form.getByRole("textbox", { name: /^퇴직 경위/ })).toHaveValue(note);

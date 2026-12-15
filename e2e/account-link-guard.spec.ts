@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { confirmGrantNotice, inviteAccount } from "./access-flows";
 import { apiAs } from "./chaos";
-import { go, unique } from "./flows";
+import { go, reloadAndWait, unique } from "./flows";
 import { letGrantsAge } from "./second-person-fixture";
 import { fillRegister, openRegistered, pressRegister, receiptOf } from "./helpers/register";
 import { tenantInSetup } from "./setup-flows";
@@ -48,7 +48,7 @@ test("employee account binding requires passkey and waits for a second person, i
   await expect(card.getByRole("button", { name: /승인/ })).toHaveCount(0);
   expect((await read<{ employee_id: string | null }>(`/api/v1/users/${target}`)).employee_id).toBeNull();
 
-  await admin.reload();
+  await reloadAndWait(admin);
   await admin.getByRole("navigation", { name: "인사카드 탭" }).getByRole("link", { name: "권한", exact: true }).click();
   await card.getByRole("combobox").fill("연결대상");
   await admin.getByRole("option", { name: /연결대상/ }).click();

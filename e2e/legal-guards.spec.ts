@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { addDays } from "../apps/web/src/ui/date/days";
-import { go, kstDate, registerEmployee } from "./flows";
+import { go, kstDate, registerEmployee, reloadAndWait } from "./flows";
 import { staffedTenant } from "./setup-flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { fillDate, signOff } from "./sheet";
@@ -50,8 +50,10 @@ test("legal rules appear before submit: protected dismissal, notice pay, renewal
   const short = await api(`/hr/exit-cases/${exitCase.id}/confirm`, "POST", { dismissal_notice: notice, signoffs: acks });
   expect([short.status(), await codeOf(short)]).toEqual([409, "dismissal_notice_short"]);
   await go(admin, `/people/${exitedId}`);
-  await admin.reload();
+  // A click while the record settles after the reload can be dropped: wait for the route, then for the step in the URL.
+  await reloadAndWait(admin);
   await admin.getByRole("button", { name: "인사 확인하고 퇴직 처리", exact: true }).click();
+  await expect(admin).toHaveURL(/[?&]act=exit\.confirm_exit/);
   sheet = admin.getByRole("dialog");
   const written = sheet.getByRole("group", { name: "해고 서면 통지 (근로기준법 제27조)" });
   await written.getByRole("textbox", { name: /^해고사유/ }).fill(notice.reason_text);
