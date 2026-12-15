@@ -94,6 +94,7 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     schedule::HOLIDAY_RETIRE_PATH,
     schedule::ME_SCHEDULE_PATH,
     overtime::PATH,
+    overtime::DECLARED_PATH,
     records::DAYS_PATH,
     records::MONTH_PATH,
     records::PERSON_MONTH_PATH,
@@ -1297,11 +1298,12 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            13 + 13 + 9 + 1,
-            "13 manager paths, 13 schedule paths, 9 record/import paths, and 1 overtime decision resource"
+            13 + 13 + 9 + 2,
+            "13 manager paths, 13 schedule paths, 9 record/import paths, and 2 overtime decision resources"
         );
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::DECLARED_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH));
