@@ -9,7 +9,7 @@ import { refresh, session } from "@console/api";
 import { t } from "@console/i18n";
 import { ChangeNotice } from "../../ui/live/change-notice";
 import { HeldNotice } from "../../ui/live/held-notice";
-import { fetchSharedRead, navigationRead, read } from "../../lib/query";
+import { fetchSharedRead, navigationRead, railRefreshed, read } from "../../lib/query";
 import { isAnswer } from "../../lib/react/query-defaults";
 import { QueryState } from "../../lib/react/query-state";
 import { ReadFailureContext } from "../../lib/react/read-failure-context";
@@ -29,7 +29,6 @@ import { meQuery } from "../../features/account/api";
 import { useMainScrollRestoration } from "../scroll-restoration";
 import { checklistQuery, modulesQuery } from "../../features/onboarding/api";
 import { canReadSetupChecklist } from "../../features/onboarding/domain/phase";
-import { railRefreshed } from "../../lib/react/command";
 import { fixFor } from "../../features/onboarding/domain/rail";
 import { useExperienceSync } from "../../experience/store";
 import { InviteWithRolesSlot, type InviteWithRolesSlotProps } from "../../reference/authz/ui/use-invite-roles-slot";
@@ -135,7 +134,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const bannerRecovery = useMemo(() => ({ register: () => () => {}, retry: retryShell }), [retryShell]);
   const answered = ready && access.isSuccess && me.isSuccess && !supportFault;
   // Late readiness reads reveal entries on the next navigation, or with the result of the user's own command that re-read
-  // them (lib/react/command), never between inputs. A cold fault has no readiness snapshot; its first answer can recover
+  // them (lib/query landRail), never between inputs. A cold fault has no readiness snapshot; its first answer can recover
   // immediately after retry.
   if (answered && (railTargets?.key !== railKey || railTargets?.pathname !== pathname || railTargets.revision !== railRevision || modules.isSuccess && railTargets.modules == null)) setRailTargets({ key: railKey, pathname, revision: railRevision, phase, tenantName: me.data?.tenant?.name, linked: me.data?.employee_link_status === "LINKED", value: setupTargets,
     access: access.data, supportApproval: support.isSuccess && !!support.data?.can_approve,

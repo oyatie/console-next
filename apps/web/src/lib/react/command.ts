@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, unwrap } from "@console/api";
-import { invalidatePaths, invalidateWhere, underPath, type PathPrefix } from "../query";
+import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
 import { announce } from "./announce";
 
 /**
@@ -18,30 +18,6 @@ export const outcomeUnknown = (error: unknown) => error instanceof TypeError || 
 export const COMMAND_NOT_APPLIED = Symbol("command_not_applied");
 const renewalUnreachable = (error: unknown): error is ApiError => error instanceof ApiError && error.code === "session_renewal_unreachable";
 export const keepsKey = outcomeUnknown;
-
-let railRevision = 0;
-const railListeners = new Set<() => void>();
-/** Counts commands that re-read a read the menu is drawn from (`meta.rail`): the shell redraws its menu with each one. */
-export const railRefreshed = {
-  get: () => railRevision,
-  subscribe(l: () => void) {
-    railListeners.add(l);
-    return () => void railListeners.delete(l);
-  },
-};
-/**
- * Waits for the menu's reads this command's invalidation is re-reading, then has the shell redraw its menu, so an entry
- * the command made ready lands with its result instead of moving the menu at a later screen. A failed re-read holds nothing.
- */
-async function landRail(qc: QueryClient, prefixes: readonly PathPrefix[]) {
-  const rail = qc.getQueryCache().findAll({ type: "active", fetchStatus: "fetching",
-    predicate: (q) => q.meta?.rail === true && prefixes.some((prefix) => underPath(prefix)(q.queryKey)) });
-  if (!rail.length) return;
-  // A failed re-read keeps the menu as drawn: the shell's fault fallback is for a cold load, not a mid-page redraw.
-  if (!(await Promise.allSettled(rail.map((q) => q.promise))).some((r) => r.status === "fulfilled")) return;
-  railRevision++;
-  railListeners.forEach((l) => l());
-}
 
 /** Each uncertain failure's recovery (its command's `check`), so the shared refusal can offer it in place. */
 const recoveries = new WeakMap<object, () => void>();
