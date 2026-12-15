@@ -187,7 +187,7 @@ test("월간 근무표: type, refuse, fix, paste, save with 근거, undo, correc
   await expectAccessible(admin, "conflict");
 
   // The server refuses typed overtime on its own too (status and code), and writes nothing.
-  const typed = await api("/attendance/entries", "POST", { cells: [{ employee_id: yoon, work_date: date, value: "+2" }], source: "MANUAL", evidence: { kind: "PAPER_SHEET" } }, { "Idempotency-Key": `attrec-${Date.now()}-typed-ot` });
+  const typed = await api("/attendance/entries", "POST", { cells: [{ employee_id: yoon, work_date: date, value: "9-18+2" }], source: "MANUAL", evidence: { kind: "PAPER_SHEET" } }, { "Idempotency-Key": `attrec-${Date.now()}-typed-ot` });
   expect([typed.status(), await codeOf(typed)]).toEqual([422, "cells_refused"]);
 });
 
