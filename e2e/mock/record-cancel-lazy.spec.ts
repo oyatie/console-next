@@ -45,7 +45,9 @@ for (const width of [1440, 390]) {
       release();
       const sheet = page.getByRole("dialog", { name: t("crud.person.cancelTitle", { name: moveDetail.employee.name }), exact: true });
       await expect(sheet).toBeVisible();
-      await expect(sheet.getByRole("radiogroup", { name: t("crud.person.cancelWhy") })).toBeVisible();
+      // The setup delete asks no reason (the server records its own): the loaded sheet names the setup delete.
+      await expect(sheet.getByText(t("crud.person.cancelSetup"), { exact: true })).toBeVisible();
+      await expect(sheet.getByRole("radiogroup", { name: t("crud.person.cancelWhy") })).toHaveCount(0);
       await expectStable(page, "loaded cancellation sheet");
       for (const theme of ["light", "dark"]) {
         await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
