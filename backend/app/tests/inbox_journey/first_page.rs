@@ -3,7 +3,14 @@
 
 use super::*;
 
-/// Twenty first-page reads with every pooled connection under `mode`, held to the 300 ms p95.
+/// Reads before the timed ones: each pooled connection plans its statements on first use.
+const WARM_UP: usize = 5;
+/// Timed reads. A p95 of twenty was the 19th read, so two scheduler or IO stalls on a shared
+/// runner decided it; of a hundred it is the 95th, and five stalls leave it on the page's cost.
+const READS: usize = 100;
+
+/// A hundred timed first-page reads with every pooled connection under `mode`, held to the
+/// 300 ms p95.
 pub(super) async fn within_budget(
     ctx: &http::Ctx,
     probe: &inbox_pool::Probe,
@@ -20,13 +27,13 @@ pub(super) async fn within_budget(
     let mut elapsed = Vec::new();
     let mut peak = 0;
     probe.reset();
-    for _ in 0..20 {
+    for read in 0..WARM_UP + READS {
         let started = Instant::now();
         let ((status, page), observed) = probe
             .measure(ctx.call("GET", &format!("{INBOX}?limit=50&filter=turn"), None))
             .await;
         peak = peak.max(observed);
-        elapsed.push(started.elapsed());
+        let took = started.elapsed();
         assert_eq!(status, StatusCode::OK, "{page}");
         assert_eq!(page["items"].as_array().unwrap().len(), 50);
         assert_eq!(
@@ -35,11 +42,15 @@ pub(super) async fn within_budget(
             "D-day must rank on page 1 beyond 2,000 undated items"
         );
         assert_eq!(page["items"][0]["days_remaining"], 0);
+        if read >= WARM_UP {
+            elapsed.push(took);
+        }
     }
     elapsed.sort();
-    let p95 = elapsed[18];
+    // Nearest rank: the 95th of a hundred.
+    let p95 = elapsed[(READS * 95).div_ceil(100) - 1];
     eprintln!(
-        "inbox: 2,000 product-created people, {mode}, 20 reads, p95={p95:?}, peak pooled leases={peak}, configured source cap={}, acquisitions={}",
+        "inbox: 2,000 product-created people, {mode}, {READS} reads after {WARM_UP} untimed, p95={p95:?}, peak pooled leases={peak}, configured source cap={}, acquisitions={}",
         probe.cap(),
         probe.acquisitions()
     );

@@ -22981,11 +22981,11 @@ export interface components {
             company_map?: {
                 [key: string]: components["schemas"]["Uuid"] | null;
             };
-            /** @description Unit name in the file → an ACTIVE Site/Department/Team id, or null: unplaced. */
+            /** @description The resolution.key of a department question (its text, within its legal entity and workplace when the row names them) → an ACTIVE department or team id, or null: unplaced. */
             unit_map?: {
                 [key: string]: components["schemas"]["Uuid"] | null;
             };
-            /** @description MR-7: workplace text in the file → an open workplace id, or null: not a workplace (a site name). */
+            /** @description The resolution.key of a workplace question (its text, within its legal entity when the row names one) → an open workplace id, or null: not a workplace (a site name). */
             workplace_map?: {
                 [key: string]: components["schemas"]["Uuid"] | null;
             };

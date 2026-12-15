@@ -325,3 +325,6 @@ mod entity;
 
 #[path = "plan_answers_tests.rs"]
 mod answers;
+
+#[path = "plan_scope_tests.rs"]
+mod scope;

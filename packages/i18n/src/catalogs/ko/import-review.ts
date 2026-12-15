@@ -96,6 +96,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.newUnits.title": "추가할 부서 {count, number}개",
   "importReview.newUnits.list": "추가할 부서",
   "importReview.newUnits.col.name": "부서",
+  "importReview.newUnits.col.workplace": "사업장",
   "importReview.newUnits.col.people": "표에서",
   "importReview.newUnits.create": "부서 {count, number}개 추가",
   "importReview.newUnits.created": "부서 {count, number}개를 추가했습니다. 파일을 다시 확인합니다.",

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::names::NameCandidate;
+use super::names::{NameCandidate, answer_key};
 use super::normalize::employment_type_choices;
 use super::plan::{ImportRow, PlannedRow};
 use super::plan_group::{ReviewGroup, review_groups};
@@ -123,7 +123,9 @@ impl Builder<'_> {
         });
     }
 
-    fn value(&mut self, plan: &PlannedRow, map: &ValueMap, text: &str) {
+    /// One item per answer `key` (the text, or the text within its legal entity and
+    /// workplace), covering every row with it.
+    fn value(&mut self, plan: &PlannedRow, map: &ValueMap, text: &str, key: &str) {
         let ValueMap {
             reason,
             blocking,
@@ -131,7 +133,7 @@ impl Builder<'_> {
             field,
             choices,
         } = *map;
-        let group = (decision, text.to_owned());
+        let group = (decision, key.to_owned());
         if let Some(at) = self.grouped.get(&group) {
             self.items[*at].rows += 1;
             return;
@@ -139,7 +141,7 @@ impl Builder<'_> {
         self.grouped.insert(group, self.items.len());
         self.items.push(ReviewItem {
             source_column: None,
-            id: format!("{decision}#{text}"),
+            id: format!("{decision}#{key}"),
             reason,
             blocking,
             sheet: plan.sheet.clone(),
@@ -150,7 +152,7 @@ impl Builder<'_> {
             rows: 1,
             resolution: resolution(
                 decision,
-                text,
+                key,
                 if decision == EMPLOYMENT_TYPE.decision {
                     employment_type_choices(text)
                 } else {
@@ -225,11 +227,11 @@ pub fn review_queue(
             }
             ("refused", Some("status_unmapped")) => {
                 let text = row.status.clone().unwrap_or_default();
-                b.value(plan, &STATUS, &text);
+                b.value(plan, &STATUS, &text, &text);
             }
             ("refused", Some("leave_type_unmapped")) => {
                 let text = row.leave_type.clone().unwrap_or_default();
-                b.value(plan, &LEAVE, &text);
+                b.value(plan, &LEAVE, &text, &text);
             }
             // A conflict is settled by picking who the row is. A mismatch is not: picking the
             // person it names plans the same mismatch, so it is excluded (falls to the arm below).
@@ -266,15 +268,15 @@ pub fn review_queue(
             _ => {}
         }
         if let Some(text) = &plan.unit_name {
-            b.value(plan, &UNIT, text);
+            b.value(plan, &UNIT, text, &answer_key(row, text, true));
         }
         if let Some(text) = &plan.workplace_name {
-            b.value(plan, &WORKPLACE, text);
+            b.value(plan, &WORKPLACE, text, &answer_key(row, text, false));
         }
         for deferred in &plan.deferred {
             match (deferred.route, &deferred.to) {
                 ("value_map", Some(text)) => {
-                    b.value(plan, &EMPLOYMENT_TYPE, text);
+                    b.value(plan, &EMPLOYMENT_TYPE, text, text);
                 }
                 _ => b.row(plan, "deferred_change", false, Some(deferred.field), None),
             }
