@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 /** The setup-removal read: who removing the place touches. */
 type People = { people: number; former_in_register: number };
 

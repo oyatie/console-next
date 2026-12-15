@@ -11497,6 +11497,7 @@ paths:
           $ref: '#/components/responses/Conflict'
   /api/v1/employees/setup-removals:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - employees
       operationId: setupRemovalPeople
@@ -11550,6 +11551,7 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - employees
       operationId: setupRemovePlace
@@ -71389,6 +71391,7 @@ components:
         change_mode:
           type: string
     SetupRemovalPeople:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [people, former_in_register, scheduled_in]
@@ -71406,6 +71409,7 @@ components:
           format: int64
           description: Transfers scheduled into a department the removal ends.
     SetupRemovalReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [unplaced, moved, cancelled]
@@ -71423,6 +71427,7 @@ components:
           format: int64
           description: Registrations cancelled.
     SetupRemovalRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [people]
