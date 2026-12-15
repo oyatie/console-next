@@ -375,7 +375,3 @@ mod tests;
 #[cfg(test)]
 #[path = "setup_org_values_tests.rs"]
 mod values_tests;
-
-#[cfg(test)]
-#[path = "setup_org_spelling_tests.rs"]
-mod spelling_tests;

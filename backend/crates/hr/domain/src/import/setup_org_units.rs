@@ -21,19 +21,14 @@ pub(super) fn add_departments(plan: &[PlannedRow], run: Uuid, org: &mut Org, set
         let mut parent: Option<Uuid> = None;
         for (depth, name) in path.iter().enumerate() {
             let key = path[..=depth].join(" > ");
-            // Spellings of one path are one department, named as the file first spells it.
-            let same = crate::import::unit_path::unit_key(&key);
-            let id = stable_id(run, "department", &format!("{at}\0{same}"));
+            let id = stable_id(run, "department", &format!("{at}\0{key}"));
             if setup.departments.iter().any(|d| d.id == id) {
                 parent = Some(id);
                 continue;
             }
             // A department above the new one that the workplace already has is used as it is.
             if depth + 1 < path.len() {
-                let name_key = crate::import::names::org_name_key(name);
-                let here: Vec<Uuid> = (org.units.iter())
-                    .filter(|(on_file, _)| crate::import::names::org_name_key(on_file) == name_key)
-                    .flat_map(|(_, ids)| ids)
+                let here: Vec<Uuid> = (org.units.get(name).into_iter().flatten())
                     .filter(|unit| org.unit_workplaces.get(unit) == Some(&at))
                     .copied()
                     .collect();

@@ -144,8 +144,6 @@ async fn an_unmapped_employment_type_blocks_apply_until_answered(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn regression_near_miss_units_are_offered_and_bound_only_on_answer(pool: PgPool) {
     let i = importer(pool).await;
-    // After go-live: during setup a near miss binds, so the import creates no second department.
-    i.operating().await;
     let sales = i.unit("영업2팀").await;
     let run = staged(
         &i,

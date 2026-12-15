@@ -268,28 +268,14 @@ pub async fn in_setup(
     .await?)
 }
 
-/// Unit name → ids, narrowed to the names the rows use, in any spelling and along a path
-/// (the unit map's own names come from the operator and are checked one by one).
+/// Unit name → ids, narrowed to the names the rows use (the unit map's own
+/// names come from the operator and are checked one by one).
 pub fn units_named(
     all: BTreeMap<String, Vec<Uuid>>,
     rows: &[ImportRow],
 ) -> BTreeMap<String, Vec<Uuid>> {
-    use console_hr_domain::import::{names::org_name_key, unit_path::unit_key};
-    // A department is kept under any spelling a row gives it, a path's departments included.
-    let keys: std::collections::BTreeSet<String> = (rows.iter())
-        .filter_map(|row| row.org_unit.as_deref())
-        .flat_map(|text| {
-            unit_key(text)
-                .split(" > ")
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
-        .collect();
     all.into_iter()
-        .filter(|(name, _)| {
-            rows.iter().any(|row| row.org_unit.as_ref() == Some(name))
-                || keys.contains(&org_name_key(name))
-        })
+        .filter(|(name, _)| rows.iter().any(|row| row.org_unit.as_ref() == Some(name)))
         .collect()
 }
 

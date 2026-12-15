@@ -66,7 +66,7 @@ pub(super) fn namesakes(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> Vec<Uuid> {
-    let ids = unit_ids(name, facts);
+    let ids = unit_ids(name, facts).map_or(&[][..], Vec::as_slice);
     let sits = |id: &Uuid| facts.unit_workplaces.get(id);
     let pick = |keep: &dyn Fn(&Uuid) -> bool| ids.iter().copied().filter(|id| keep(id)).collect();
     let mut theirs: Vec<Uuid> = ids.to_vec();
