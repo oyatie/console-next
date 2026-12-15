@@ -14,12 +14,13 @@ properties:
     description: The header cell as the workbook writes it; a required column ends with " *".
   required:
     type: boolean
-    description: Only the name and the registration number are required.
+    description: The name, the registration number and the hire date are required. A row without a hire date is still
+      imported and held for the date.
   kind:
     type: string
-    x-extensible-enum: [text, identity, date, phone, choice, unit, workplace]
-    description: identity — a resident or alien registration number; choice — one of options; unit and workplace —
-      one of the form's units or workplaces when the tenant has any, else free text.
+    x-extensible-enum: [text, identity, date, phone, choice, unit, company, workplace]
+    description: identity — a resident or alien registration number; choice — one of options; unit, company and
+      workplace — one of the form's units, legal entities or workplaces when the tenant has any, else free text.
   format:
     type: string
     x-extensible-enum: [text, iso_date, decimal_days, decimal_hours, catalogue_label, e164, business_registration_number,

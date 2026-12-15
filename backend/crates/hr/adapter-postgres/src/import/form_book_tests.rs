@@ -27,6 +27,7 @@ fn the_form_has_a_roster_instructions_and_two_hidden_sheets() {
         let form = form_for(
             ko,
             vec!["Team Synthetic".into()],
+            vec!["Synthetic Entity".into()],
             vec!["Synthetic Site".into()],
         );
         let book = read(&form);
@@ -64,7 +65,7 @@ fn the_form_has_a_roster_instructions_and_two_hidden_sheets() {
 
 #[test]
 fn identity_phone_and_number_columns_are_text_and_dates_are_dates_with_help() {
-    let form = form_for(true, vec![], vec![]);
+    let form = form_for(true, vec![], vec![], vec![]);
     let book = read(&form);
     let roster = book.sheet(0).unwrap();
     let format = |key: &str| {
@@ -110,7 +111,11 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
         "=HYPERLINK(\"x\")".to_owned(),
         "North, South \"Site\"".to_owned(),
     ];
-    let form = form_for(true, units, tricky.clone());
+    let entities = vec![
+        "Synthetic Entity A".to_owned(),
+        "Synthetic Entity B".to_owned(),
+    ];
+    let form = form_for(true, units, entities.clone(), tricky.clone());
     let mut book = read(&form);
     let roster = book.sheet(0).unwrap();
     let lists: Vec<_> = roster
@@ -129,7 +134,7 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
     let listed: Vec<_> = form
         .columns
         .iter()
-        .filter(|c| !c.options.is_empty() || matches!(c.kind, "unit" | "workplace"))
+        .filter(|c| !c.options.is_empty() || matches!(c.kind, "unit" | "company" | "workplace"))
         .map(|c| c.key)
         .collect();
     assert_eq!(
@@ -139,12 +144,13 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
             "employment_status",
             "employment_type",
             "org_unit",
+            "company",
             "workplace",
             "leave_type"
         ]
     );
     assert_eq!(lists.len(), listed.len());
-    // A list of fixed values refuses other text; department and workplace lists only suggest.
+    // A list of fixed values refuses other text; department, entity and workplace lists only suggest.
     let strict: Vec<_> = roster
         .data_validations()
         .unwrap()
@@ -153,7 +159,7 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
         .filter(|v| matches!(v.get_type(), DataValidationValues::List))
         .map(|v| v.show_error_message())
         .collect();
-    assert_eq!(strict, [true, true, true, false, false, true]);
+    assert_eq!(strict, [true, true, true, false, false, false, true]);
     let unit = column_of(&form, "org_unit");
     let (_, range) = lists
         .iter()
@@ -165,13 +171,15 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
     );
     // Names that look like formulas or carry separators stay plain text in the list sheet.
     let sheet = book.sheet_by_name(LISTS_SHEET).unwrap();
-    let column = u32::try_from(listed.iter().position(|k| *k == "workplace").unwrap()).unwrap() + 1;
-    for (y, name) in tricky.iter().enumerate() {
-        let cell = sheet.cell((column, u32::try_from(y).unwrap() + 1)).unwrap();
-        assert_eq!(
-            (cell.value().as_ref(), cell.is_formula()),
-            (name.as_str(), false)
-        );
+    for (key, names) in [("company", &entities), ("workplace", &tricky)] {
+        let column = u32::try_from(listed.iter().position(|k| *k == key).unwrap()).unwrap() + 1;
+        for (y, name) in names.iter().enumerate() {
+            let cell = sheet.cell((column, u32::try_from(y).unwrap() + 1)).unwrap();
+            assert_eq!(
+                (cell.value().as_ref(), cell.is_formula()),
+                (name.as_str(), false)
+            );
+        }
     }
     // The header stays in view while scrolling.
     let pane = book
@@ -187,7 +195,7 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
 
 #[test]
 fn a_tenant_without_units_or_workplaces_types_them_freely() {
-    let form = form_for(false, vec![], vec![]);
+    let form = form_for(false, vec![], vec![], vec![]);
     let book = read(&form);
     let lists = book
         .sheet(0)

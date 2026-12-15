@@ -62,20 +62,27 @@ fn actor(i: &Importer) -> Actor {
 
 /// The entity, certified, with one workplace named `site`; `(workplace, store)`.
 pub(crate) async fn set_up(i: &Importer, site: &str) -> (Uuid, PgEntityStore) {
+    entity(i, (ENTITY, "000211-0006241", "000-81-00009"), site).await
+}
+
+/// A certified corporation `(name, corporate no., business no.)` with one workplace named
+/// `site`; `(workplace, store)`.
+pub(crate) async fn entity(
+    i: &Importer,
+    (name, crn, brn): (&str, &str, &str),
+    site: &str,
+) -> (Uuid, PgEntityStore) {
     let actor = actor(i);
     let store = PgEntityStore::new(i.f.rt.clone());
     let cmd = || entity_fixture::cmd(&actor);
     let entity = store
-        .create_entity(
-            &cmd(),
-            entity_fixture::corporation(ENTITY, "000211-0006241"),
-        )
+        .create_entity(&cmd(), entity_fixture::corporation(name, crn))
         .await
         .unwrap()
         .record
         .id;
     let registration = store
-        .create_registration(&cmd(), entity, entity_fixture::certificate("000-81-00009"))
+        .create_registration(&cmd(), entity, entity_fixture::certificate(brn))
         .await
         .unwrap()
         .record

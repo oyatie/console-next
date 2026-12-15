@@ -17,9 +17,9 @@ type Form = components["schemas"]["EmployeeImportForm"];
 type Preview = components["schemas"]["EmployeeImportPreviewResponse"];
 
 // The form the server writes, filled in Excel's place and uploaded as it came: every column is the form's, read by its
-// key, and one action confirms the sheet. A person without a hire date still comes in.
+// key with no question. A person without a hire date still comes in.
 
-test("the import form downloads in Korean, comes back filled with every column mapped, and one action confirms it", { tag: ["@hr"] }, async ({ browser }) => {
+test("the import form downloads in Korean, comes back filled with every column mapped, and asks nothing about its columns", { tag: ["@hr"] }, async ({ browser }) => {
   test.setTimeout(240_000);
   await loadCatalog("ko");
   const { admin } = await tenantInSetup(browser, "importform", "Form Trading Co", false, "Form Trading HQ");
@@ -61,11 +61,9 @@ test("the import form downloads in Korean, comes back filled with every column m
   expect(first.sheets.map((s) => s.name)).toEqual([roster.name]);
   expect(first.sheets[0]!.columns!.map((c) => [c.target, c.source])).toEqual(form.columns.map((c) => [c.key, "form"]));
 
-  const confirm = admin.getByRole("button", { name: t("importSheet.confirmSaved", { count: 1 }) });
-  await expectAccessible(admin, "import form: one confirmation");
-  const confirmed = admin.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/employees/import/preview"));
-  await confirm.click();
-  expect((await confirmed).ok()).toBe(true);
+  expect(first.sheets_needing_mapping).toBe(0);
+  await expect(admin.getByRole("button", { name: t("importSheet.confirmSaved", { count: 1 }) })).toHaveCount(0);
+  await expectAccessible(admin, "import form: mapped with no question");
   await admin.getByRole("button", { name: ko["import.dryRun"] }).click();
   await settled(admin);
   await expect(await gridRow(queue(admin), ko["importReview.reason.missing_hire_date"])).not.toContainText(ko["importReview.blocking"]);

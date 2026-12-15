@@ -165,6 +165,7 @@ pub fn form_columns(ko: bool) -> Vec<FormColumn> {
             let kind = match (field.target, &field.value_type, &field.format) {
                 ("org_unit", ..) => "unit",
                 ("workplace", ..) => "workplace",
+                ("company", ..) => "company",
                 _ if !options.is_empty() => "choice",
                 (_, ValueType::Date, _) => "date",
                 (_, _, ValueFormat::ResidentRegistrationNumber) => "identity",

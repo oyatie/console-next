@@ -142,10 +142,12 @@ pub fn parse_workbook(
                 header_row,
                 columns: plans,
             } => {
-                // Require a person's mapping before staging any cells or calling the vault.
-                unconfirmed = plans
-                    .iter()
-                    .any(|c| c.target.is_some() && c.source != MappingSource::Operator);
+                // Require a person's mapping before staging any cells or calling the vault; our own
+                // form, its header exactly as the marker wrote it, is mapped by its keys already.
+                unconfirmed = plans.iter().any(|c| {
+                    c.target.is_some()
+                        && !matches!(c.source, MappingSource::Operator | MappingSource::Form)
+                });
                 if unconfirmed {
                     rows = sheet
                         .rows
@@ -162,6 +164,8 @@ pub fn parse_workbook(
                 } else {
                     let source = if plans.iter().any(|c| c.source == MappingSource::Operator) {
                         "operator"
+                    } else if plans.iter().any(|c| c.source == MappingSource::Form) {
+                        "form"
                     } else if plans.iter().any(|c| c.source == MappingSource::Remembered) {
                         "remembered"
                     } else {

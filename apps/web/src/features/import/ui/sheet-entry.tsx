@@ -105,7 +105,8 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
   const columns = useMemo<SheetGridColumn<SheetRow>[]>(() => form.columns.map((col) => ({
     key: col.key,
     header: <>{col.label}{col.required && <Marker required />}</>,
-    options: col.kind === "choice" ? col.options?.map((o) => o.label) : col.kind === "unit" ? form.units : col.kind === "workplace" ? form.workplaces : undefined,
+    options: col.kind === "choice" ? col.options?.map((o) => o.label) : col.kind === "unit" ? form.units : col.kind === "company" ? form.companies
+      : col.kind === "workplace" ? form.workplaces : undefined,
     blankEdit: col.kind === "identity",
     cell: (row, r) => {
       const v = row.cells[col.key];

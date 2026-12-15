@@ -161,3 +161,30 @@ fn a_stated_status_stays_unchanged_or_requires_its_own_flow() {
         );
     }
 }
+
+/// A row naming an employer not confirmed yet is placed within that entity once it
+/// is: its department and workplace are not unknown, so nothing is asked of them yet.
+#[test]
+fn a_row_waiting_on_its_employer_asks_nothing_of_its_department_or_workplace() {
+    let mut world = World::new(vec![]);
+    world
+        .units
+        .insert("Sales".into(), vec![uuid::Uuid::new_v4()]);
+    world
+        .workplaces
+        .insert("Head Office".into(), vec![uuid::Uuid::new_v4()]);
+    let file = ImportRow {
+        company: "Entity A".into(),
+        org_unit: Some("Sales".into()),
+        workplace: Some("Head Office".into()),
+        ..row("k", Some("k"), "Avery Stone")
+    };
+    let plan = &world.plan(&[file], &Decisions::default())[0];
+    assert_eq!(
+        (plan.unit_name.as_deref(), plan.workplace_name.as_deref()),
+        (None, None)
+    );
+    // Applied unconfirmed, the person keeps the file's department to be placed later.
+    let person = plan.new_person.as_ref().unwrap();
+    assert_eq!(person.unresolved_org_unit.as_deref(), Some("Sales"));
+}

@@ -262,7 +262,13 @@ fn new_person(
     let mut left = false;
     let (org_unit, org_unit_id, unresolved, workplace, workplace_name) = if status == "EXITED" {
         let (unit, _) = plan_place::unit(row.org_unit.as_ref(), facts, decisions);
-        let at_exit = plan_place::workplace(unit, row.workplace.as_ref(), facts, decisions)
+        let theirs = plan_place::entity_workplaces(row, facts, decisions, true);
+        let read = theirs.as_ref().map(|workplaces| PlanFacts {
+            workplaces,
+            ..*facts
+        });
+        let read = read.as_ref().unwrap_or(facts);
+        let at_exit = plan_place::workplace(unit, row.workplace.as_ref(), read, decisions)
             .ok()
             .and_then(|(workplace, _)| workplace)
             .filter(|w| {
@@ -286,6 +292,8 @@ fn new_person(
             at.named,
         )
     };
+    // Read within the employer once it is confirmed: not unknown yet, so not asked about.
+    let waiting = plan_place::awaits_employer(row, decisions);
     let mut data_health_flags = Vec::new();
     if hire.is_none() {
         data_health_flags.push("missing_hire_date");
@@ -320,8 +328,8 @@ fn new_person(
             id_type,
             data_health_flags,
         }),
-        unit_name: if left { None } else { unresolved },
-        workplace_name,
+        unit_name: unresolved.filter(|_| !left && !waiting),
+        workplace_name: workplace_name.filter(|_| !waiting),
         deferred: unmapped.into_iter().collect(),
         ..base
     }

@@ -23086,7 +23086,9 @@ export interface components {
             columns: components["schemas"]["EmployeeImportFormColumn"][];
             /** @description The tenant's current department names (site, department and team units), for the department list. */
             units: string[];
-            /** @description The tenant's open workplace names, for the workplace list. */
+            /** @description The names of the tenant's legal entities the import can confirm as an employer, for the legal entity list. */
+            companies: string[];
+            /** @description The tenant's open workplace names, each once, for the workplace list; a name two legal entities share is read within the row's legal entity. */
             workplaces: string[];
         };
         /** @description One column of the employee import form. */
@@ -23097,9 +23099,9 @@ export interface components {
             label: string;
             /** @description The header cell as the workbook writes it; a required column ends with " *". */
             header: string;
-            /** @description Only the name and the registration number are required. */
+            /** @description The name, the registration number and the hire date are required. A row without a hire date is still imported and held for the date. */
             required: boolean;
-            /** @description identity — a resident or alien registration number; choice — one of options; unit and workplace — one of the form's units or workplaces when the tenant has any, else free text. */
+            /** @description identity — a resident or alien registration number; choice — one of options; unit, company and workplace — one of the form's units, legal entities or workplaces when the tenant has any, else free text. */
             kind: string;
             format: string;
             /** @description choice only — the values a cell takes, each read by the importer as its code without a question. */
