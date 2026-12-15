@@ -90,12 +90,12 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   await shell(admin).navigation.getByRole("link", { name: new RegExp(`^${bootKo["shell.link.todo"]}`) }).click();
   await routeReady(admin, "/");
   expect((await refreshed).status()).toBe(200);
-  await expect(rail).toContainText("미배치 18");
+  // The one legal entity's one workplace takes the 18 rows naming no 부서: placed, and the rail asks for their 부서.
+  await expect(rail).toContainText("부서 없는 직원 18명");
+  await expect(rail).not.toContainText("미배치");
   await expect(employees).not.toHaveAttribute("aria-current", "step");
-  await expect(employees.getByRole("link")).toHaveCount(1);
-  await expect(employees.getByRole("link")).toHaveAttribute("href", "/people/unplaced");
   const counts = await read<{ summary: { people: number; placed: number; unplaced: number } }>("/api/v1/onboarding/checklist");
-  expect(counts.summary).toMatchObject({ people: 2000, placed: 1982, unplaced: 18 });
+  expect(counts.summary).toMatchObject({ people: 2000, placed: 2000, unplaced: 0 });
   await expect(admin.getByText("일괄 작업", { exact: true })).toBeVisible();
   for (const name of ["조직 시트 내려받기", "설정 단계 기록"]) await expect(admin.getByRole("main").getByText(name, { exact: true }).last()).toBeVisible();
   await inviteAccount(admin, "테스트 사용자", "none");
@@ -108,7 +108,7 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   await admin.screenshot({ path: info.outputPath("rail-2000.png"), fullPage: true });
   await go(admin, "/setup/go-live");
   const breakdown = admin.getByRole("table", { name: "법인 · 사업장별 인원" });
-  await expect(breakdown).toContainText("1,982");
+  await expect(breakdown).toContainText("2,000");
   await expect(breakdown.getByRole("row").filter({ hasText: "사업장 · 본사" }).getByRole("cell").nth(2)).toHaveText("2"); // 본사 and the setup 부서
   await expect(admin.getByRole("table", { name: "운영 시작부터 적용되는 역할" })).toContainText("테스트 사용자");
   await expect(admin.getByRole("main")).toContainText("준비된 권한 1건");
