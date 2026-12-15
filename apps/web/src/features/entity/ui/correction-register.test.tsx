@@ -5,6 +5,7 @@ import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog } from "@console/i18n";
 import { type IdentifierCorrectionCase } from "../api";
 import { CorrectionRegister } from "./correction-register";
+import form from "../../../ui/patterns/form.module.css";
 
 beforeAll(async () => { await loadCatalog("ko"); await loadCatalog("en"); });
 
@@ -46,4 +47,13 @@ test("the register uses live invalidation without a manual refresh control", () 
   const client = new QueryClient({ defaultOptions: { queries: { initialData: { capabilities: [{ feature: "org_change_apply", permission: "allow", org_wide: true }], items: [], next_offset: null } } } });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><CorrectionRegister /></QueryClientProvider>);
   expect(html).not.toContain(">Refresh<");
+});
+
+// On the legal-entity list the register follows the table as a section of its own, inset like the unattached workplaces after it.
+test("the list's register sits in a padded section, not flush on the page edge", () => {
+  i18n.set("en");
+  const client = new QueryClient({ defaultOptions: { queries: { initialData: { capabilities: [{ feature: "org_change_apply", permission: "allow", org_wide: true }], items: [row("RECORDED", "recorded")], next_offset: null } } } });
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><CorrectionRegister flat /></QueryClientProvider>);
+  expect(form.section).toBeTruthy();
+  expect(html.startsWith(`<div class="${form.section}"><section id="identifier-corrections"`)).toBe(true);
 });

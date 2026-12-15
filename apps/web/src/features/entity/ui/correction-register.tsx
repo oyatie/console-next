@@ -11,6 +11,7 @@ import { useCommand } from "../../../lib/react/command";
 import { BIZ_KIND, IDENTIFIER_CORRECTION_STATUS, label } from "../../../lib/labels";
 import { FORMATS } from "../../../lib/pure/formats";
 import { SectionHead } from "../../../ui/card/section-head";
+import { FormSection } from "../../../ui/patterns/form-section";
 import { ActionBar } from "../../../ui/action-bar/action-bar";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Button } from "../../../ui/button/button";
@@ -35,18 +36,24 @@ const valueText = (r: Case) => !r.proposal ? t("entityOps.info.none") : r.propos
  * Org-wide readers only: branch-scoped entity viewers have no register read permission. `hidden`: read but not yet
  * shown, while what sits above it is still arriving.
  */
-export function CorrectionRegister(props: { entityId?: string; correctionId?: string; onSelect?: (id: string | null) => void; hidden?: boolean }) {
+type Props = {
+  entityId?: string; correctionId?: string; onSelect?: (id: string | null) => void; hidden?: boolean;
+  /** On a page of its own (the legal-entity list): inset as a section, as the sections around it are. */
+  flat?: boolean;
+};
+
+export function CorrectionRegister(props: Props) {
   const can = useCan();
   return can("legal_entity_manage", "tenant") || can("org_change_apply", "tenant") ? <Register {...props} /> : null;
 }
 
-function Register({ entityId, correctionId, onSelect, hidden }: { entityId?: string; correctionId?: string; onSelect?: (id: string | null) => void; hidden?: boolean }) {
+function Register({ entityId, correctionId, onSelect, hidden, flat }: Props) {
   const [offsets, setOffsets] = useState([0]);
   const [selected, setSelected] = useState<string | null>(null);
   const select = onSelect ?? setSelected;
   const active = correctionId ?? selected;
   const q = useQuery({ ...correctionRegisterQuery(entityId, offsets.at(-1)), retry: false, refetchOnMount: "always" });
-  return (
+  const register = (
     <section id="identifier-corrections" aria-labelledby="identifier-corrections-title" hidden={hidden}>
       <SectionHead level={2} id="identifier-corrections-title">
         {t("entityRecord.corrections.title")}
@@ -67,6 +74,7 @@ function Register({ entityId, correctionId, onSelect, hidden }: { entityId?: str
       {active && <CorrectionDetail key={active} id={active} row={q.data?.items.find((item) => item.id === active)} onClose={() => select(null)} />}
     </section>
   );
+  return flat ? <FormSection>{register}</FormSection> : register;
 }
 
 function CorrectionDetail({ id, row, onClose }: { id: string; row?: Case; onClose: () => void }) {
