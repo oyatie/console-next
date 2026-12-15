@@ -8,7 +8,7 @@ import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
 import { toneCounts } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellKey, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
@@ -63,11 +63,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   const rect = rectIn(range, axes);
   const f = range && indexOf(range.focus, axes);
   const keyAt = (r: number, c: number) => cellKey(rows[r]!.employee_id, days[c]!);
-  const facts = (r: number, c: number): CellFacts => {
-    const row = rows[r]!;
-    const cell = row.cells[c];
-    return { key: keyAt(r, c), planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed(row.month_state), offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks) };
-  };
+  const facts = (r: number, c: number): CellFacts => cellFacts(keyAt(r, c), rows[r]!, c, closed(rows[r]!.month_state));
   const selected = () => {
     const out: CellFacts[] = [];
     if (rect) for (let r = rect.top; r <= rect.bottom; r += 1) for (let c = rect.left; c <= rect.right; c += 1) out.push(facts(r, c));
