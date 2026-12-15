@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The apply's half of a setup import's organisation. The legal entities, workplaces and
+//! departments the dry run planned are created in the apply's transaction, before its
+//! people: drafts under the ids the plan names, departments as one setup batch. A batch's
+//! departments take ids of their own, which replace the planned ones in the rows and in the
+//! stored plan the settle reads. The run keeps what it created, so its rollback removes it.
+
+use std::collections::BTreeMap;
+
+use console_entity_adapter_postgres::{
+    Draft, OrgUnitSetupWritePort, create_drafts_in_tx, org_setup_batch_in_tx,
+    undo_org_setup_batch_in_tx, void_drafts_in_tx,
+};
+use console_entity_application::{Actor, EntityScope, OrgParent, OrgSetupOp};
+use console_hr_domain::import::setup_org::SetupOrg;
+use console_kernel_core::{AuditEvent, OrgId, TraceContext, UserId};
+use serde_json::{Value, json};
+use sqlx::{Acquire, Postgres};
+use uuid::Uuid;
+
+use crate::HrError;
+
+fn actor(org: OrgId, user: UserId) -> Actor {
+    Actor {
+        org,
+        user,
+        trace: TraceContext::generate(),
+        command_id: Some(Uuid::new_v4()),
+        scope: EntityScope::Tenant,
+    }
+}
+
+fn entity_error(error: console_entity_adapter_postgres::PgEntityError) -> HrError {
+    HrError::internal(format!(
+        "the setup organisation could not be written: {error}"
+    ))
+}
+
+fn day(text: Option<&String>) -> Option<time::Date> {
+    text.and_then(|d| console_hr_domain::text::parse_yyyy_mm_dd(d).ok())
+}
+
+/// Creates `setup` and returns `rows` with each planned department id replaced by the
+/// created one, and the audit events.
+///
+/// # Errors
+/// The org tree's refusal (the tenant went live since the dry run, a name now taken), a
+/// missing org-tree writer, or a database fault.
+pub(crate) async fn create_setup_org(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    (org, user, run): (OrgId, UserId, Uuid),
+    rows: Value,
+    setup: &SetupOrg,
+    port: Option<&dyn OrgUnitSetupWritePort>,
+) -> Result<(Value, Vec<AuditEvent>), HrError> {
+    if setup.is_empty() {
+        return Ok((rows, Vec::new()));
+    }
+    // Once live, the organisation changes through its own screens, never as an import's side effect.
+    if !crate::import::plan_facts::in_setup(tx, *org.as_uuid()).await? {
+        return Err(HrError::from_kernel(
+            console_kernel_core::KernelError::conflict(
+                "the organisation is created from a file only while the tenant sets up",
+            ),
+        ));
+    }
+    let port = port.ok_or_else(|| HrError::internal("the import has no org-tree writer"))?;
+    let entities: Vec<Draft> = (setup.legal_entities.iter())
+        .map(|e| Draft {
+            id: e.id,
+            name: e.name.clone(),
+            opened: day(e.opened.as_ref()),
+        })
+        .collect();
+    let workplaces: Vec<(Uuid, Draft)> = (setup.workplaces.iter())
+        .map(|w| {
+            let draft = Draft {
+                id: w.id,
+                name: w.name.clone(),
+                opened: day(w.opened.as_ref()),
+            };
+            (w.legal_entity_id, draft)
+        })
+        .collect();
+    let mut events = create_drafts_in_tx(tx, &actor(org, user), (&entities, &workplaces), port)
+        .await
+        .map_err(entity_error)?;
+    let mut created = BTreeMap::<String, String>::new();
+    let mut batch = None;
+    if !setup.departments.is_empty() {
+        let planned = |id: Uuid| setup.departments.iter().any(|d| d.id == id);
+        let ops: Vec<OrgSetupOp> = (setup.departments.iter())
+            .map(|d| OrgSetupOp::Create {
+                client_ref: Some(d.id.to_string()),
+                name: Some(d.name.clone()),
+                parent: OrgParent {
+                    workplace_id: d.parent_id.is_none().then_some(d.workplace_id),
+                    parent_org_unit_id: d.parent_id.filter(|p| !planned(*p)),
+                    parent_ref: (d.parent_id.filter(|p| planned(*p))).map(|p| p.to_string()),
+                },
+                code: None,
+                head_employee_id: None,
+            })
+            .collect();
+        let (receipt, more) = org_setup_batch_in_tx(tx, &actor(org, user), &ops, port)
+            .await
+            .map_err(entity_error)?;
+        events.extend(more);
+        for unit in receipt.units {
+            if let Some(planned) = unit.client_ref {
+                created.insert(planned, unit.org_unit_id.to_string());
+            }
+        }
+        batch = Some(receipt.batch_id);
+    }
+    let swap = |text: String| {
+        (created.iter()).fold(text, |text, (planned, real)| text.replace(planned, real))
+    };
+    let unreadable = |_| HrError::internal("the planned rows could not be rewritten");
+    let rows = serde_json::from_str(&swap(rows.to_string())).map_err(unreadable)?;
+    let stored: Value = sqlx::query_scalar(
+        "SELECT dry_run_summary FROM data_import_runs WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org.as_uuid())
+    .bind(run)
+    .fetch_one(tx.as_mut())
+    .await?;
+    let mut stored: Value = serde_json::from_str(&swap(stored.to_string())).map_err(unreadable)?;
+    stored["setup_created"] = json!({
+        "legal_entities": setup.legal_entities.iter().map(|e| e.id).collect::<Vec<_>>(),
+        "workplaces": setup.workplaces.iter().map(|w| w.id).collect::<Vec<_>>(),
+        "department_batch": batch,
+    });
+    sqlx::query("UPDATE data_import_runs SET dry_run_summary = $3 WHERE org_id = $1 AND id = $2")
+        .bind(org.as_uuid())
+        .bind(run)
+        .bind(&stored)
+        .execute(tx.as_mut())
+        .await?;
+    Ok((rows, events))
+}
+
+/// Removes what the run's apply created for its organisation, once its people are gone:
+/// the departments' batch is undone, then the drafted workplaces and legal entities are
+/// voided. A run that created nothing is left as it is, and so is what it created once the
+/// tenant is live: from then on the organisation changes through its own governed path.
+///
+/// # Errors
+/// The org tree's refusal (someone was placed there since), a missing org-tree writer,
+/// or a database fault.
+pub(crate) async fn remove_setup_org(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    (org, user, run): (OrgId, UserId, Uuid),
+    port: Option<&dyn OrgUnitSetupWritePort>,
+) -> Result<Vec<AuditEvent>, HrError> {
+    let created: Option<Value> = sqlx::query_scalar(
+        "SELECT dry_run_summary->'setup_created' FROM data_import_runs WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org.as_uuid())
+    .bind(run)
+    .fetch_one(tx.as_mut())
+    .await?;
+    let Some(created) = created.filter(|c| !c.is_null()) else {
+        return Ok(Vec::new());
+    };
+    if !crate::import::plan_facts::in_setup(tx, *org.as_uuid()).await? {
+        return Ok(Vec::new());
+    }
+    let port = port.ok_or_else(|| HrError::internal("the import has no org-tree writer"))?;
+    let ids = |key: &str| -> Vec<Uuid> {
+        (created[key].as_array().into_iter().flatten())
+            .filter_map(|id| id.as_str().and_then(|id| Uuid::parse_str(id).ok()))
+            .collect()
+    };
+    let mut events = Vec::new();
+    let who = actor(org, user);
+    if let Some(batch) = created["department_batch"]
+        .as_str()
+        .and_then(|id| Uuid::parse_str(id).ok())
+    {
+        let mut step = tx.begin().await?;
+        let undone = undo_org_setup_batch_in_tx(&mut step, &who, batch, port).await;
+        events.extend(kept(step, undone.map(|(_, undone)| undone)).await?);
+    }
+    // Workplaces first: a legal entity goes only once nothing under it is left.
+    let (entities, workplaces) = (ids("legal_entities"), ids("workplaces"));
+    let singles = (workplaces.iter().map(|w| (None, Some(*w))))
+        .chain(entities.iter().map(|e| (Some(*e), None)));
+    for (entity, workplace) in singles {
+        let (entity, workplace) = (Vec::from_iter(entity), Vec::from_iter(workplace));
+        let mut step = tx.begin().await?;
+        let ids = (&entity[..], &workplace[..]);
+        let voided = void_drafts_in_tx(&mut step, &who, ids, "IMPORT_ROLLBACK", port).await;
+        events.extend(kept(step, voided).await?);
+    }
+    Ok(events)
+}
+
+/// A removal step's events, committed; a record someone placed people in or changed since
+/// is kept instead (the step is rolled back), as the people of a later run stay.
+async fn kept(
+    step: sqlx::Transaction<'_, Postgres>,
+    done: Result<Vec<AuditEvent>, console_entity_adapter_postgres::PgEntityError>,
+) -> Result<Vec<AuditEvent>, HrError> {
+    use console_entity_adapter_postgres::PgEntityError;
+    match done {
+        Ok(events) => {
+            step.commit().await?;
+            Ok(events)
+        }
+        Err(PgEntityError::Refused(refusal))
+            if refusal.kind == console_kernel_core::ErrorKind::Conflict =>
+        {
+            step.rollback().await?;
+            Ok(Vec::new())
+        }
+        Err(error) => Err(entity_error(error)),
+    }
+}

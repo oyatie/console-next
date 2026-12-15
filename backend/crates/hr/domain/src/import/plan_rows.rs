@@ -305,10 +305,6 @@ fn new_person(
     };
     // Read within the employer once it is confirmed: not unknown yet, so not asked about.
     let waiting = plan_place::awaits_employer(row, decisions);
-    let mut data_health_flags = Vec::new();
-    if hire.is_none() {
-        data_health_flags.push("missing_hire_date");
-    }
     PlannedRow {
         new_person: Some(NewPerson {
             employee_number: row.employee_number.clone(),
@@ -322,6 +318,12 @@ fn new_person(
             migrated_former: status == "EXITED",
             workplace_id: workplace,
             employment_type: kind,
+            data_health_flags: plan_status::backfill(
+                row,
+                hire.is_none(),
+                facts.setup && leave.is_some(),
+                facts.setup && unmapped.is_some(),
+            ),
             unresolved_org_unit: unresolved.clone(),
             org_unit_path: (row.org_unit.as_deref())
                 .map(|text| super::unit_path::unit_path(text, facts.units))
@@ -340,7 +342,6 @@ fn new_person(
             contract_end_date,
             probation_end_date,
             id_type,
-            data_health_flags,
         }),
         unit_name: unresolved.filter(|_| !left && !waiting),
         workplace_name: workplace_name.filter(|_| !waiting),

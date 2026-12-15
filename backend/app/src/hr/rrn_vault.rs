@@ -18,7 +18,9 @@ use uuid::Uuid;
 pub(super) fn new_hr_state(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> super::HrState {
     let rrn_vault = crate::rrn_vault_tenant::from_env_logged_for_pool(pool.clone());
     super::HrState {
-        hr: HrService::new(pool.clone()).with_rrn_vault(rrn_vault.clone()),
+        hr: HrService::new(pool.clone())
+            .with_rrn_vault(rrn_vault.clone())
+            .with_org_units(crate::entity_wiring::org_unit_port()),
         pool,
         leave_command_store: None,
         jwt_verifier,

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use console_entity_adapter_postgres::employment_moves::{entity_label, open_workplace_entity};
 use console_hr_domain::import::plan::PlannedRow;
+use console_hr_domain::import::setup_org::SetupOrg;
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -57,6 +58,7 @@ pub async fn entity_names(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     plan: &[PlannedRow],
+    setup: &SetupOrg,
 ) -> Result<BTreeMap<Uuid, String>, HrError> {
     let mut names = BTreeMap::new();
     for workplace in plan
@@ -66,12 +68,20 @@ pub async fn entity_names(
         if names.contains_key(&workplace) {
             continue;
         }
-        let entity = open_workplace_entity(tx.as_mut(), org, workplace, None)
-            .await
-            .map_err(coded)?;
-        let name = entity_label(tx.as_mut(), org, entity, today_kst())
-            .await
-            .map_err(coded)?
+        // A workplace or legal entity the apply creates first is named as the file names it.
+        let entity = match setup.workplaces.iter().find(|w| w.id == workplace) {
+            Some(new) => new.legal_entity_id,
+            None => open_workplace_entity(tx.as_mut(), org, workplace, None)
+                .await
+                .map_err(coded)?,
+        };
+        let label = match setup.legal_entities.iter().find(|e| e.id == entity) {
+            Some(new) => Some(new.name.clone()),
+            None => entity_label(tx.as_mut(), org, entity, today_kst())
+                .await
+                .map_err(coded)?,
+        };
+        let name = label
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| ENTITY_UNDECIDED.to_owned());
         names.insert(workplace, name);

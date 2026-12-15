@@ -17,6 +17,7 @@ console-entity-domain = { workspace = true }
 console-hr-domain = { workspace = true }
 console-identity-application = { workspace = true }
 console-entity-adapter-postgres = { workspace = true }
+console-entity-application = { workspace = true }
 console-kernel-core = { workspace = true }
 console-leave-adapter-postgres = { workspace = true }
 console-leave-domain = { workspace = true }
@@ -49,7 +50,6 @@ uuid = { workspace = true }
 [dev-dependencies]
 console-compliance-adapter-postgres = { workspace = true }
 # UX-R2 ENDS close_plan tests: the entity suites' fixtures (법인, 사업장, 부서) and canonical port.
-console-entity-application = { workspace = true }
 console-ontology-canonical-domain = { path = "../../ontology/canonical-domain" }
 console-inbox-adapter-postgres = { workspace = true }
 console-platform-test-support = { workspace = true }

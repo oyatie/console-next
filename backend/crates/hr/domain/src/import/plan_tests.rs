@@ -299,3 +299,6 @@ mod scope;
 
 #[path = "plan_sole_entity_tests.rs"]
 mod sole_entity;
+
+#[path = "plan_setup_tests.rs"]
+mod setup;

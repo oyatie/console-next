@@ -11,6 +11,7 @@ use crate::harness::{decisions, importer, table};
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn pre_hire_not_issued_inline_repair_and_domestic_residence_end_to_end(pool: PgPool) {
     let i = importer(pool.clone()).await;
+    i.operating().await;
 
     // 1. Two-digit year triggers two_digit_year + YYYY-MM-DD + cells resolution;
     //    restricted targets ("rrn"/"phone"/"name") in decisions.cells fail closed with 422.
