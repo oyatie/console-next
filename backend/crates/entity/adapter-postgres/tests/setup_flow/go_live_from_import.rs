@@ -169,6 +169,36 @@ async fn an_imported_tenant_goes_live_after_one_registration_per_legal_entity(ow
     revised(&owner, &store, &actor, made[0].1[1]).await.unwrap();
 }
 
+/// A legal entity whose registration number leaves its kind open (class 82) does not hold go-live
+/// once it has its registration: the kind is asked where it matters later, not here.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_registration_whose_number_leaves_the_kind_open_does_not_hold_go_live(owner: PgPool) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    // rls-arming: ok test fixture makes the founder the tenant's sole ops holder.
+    sqlx::query("UPDATE users SET is_tenant_ops = true WHERE id = $1")
+        .bind(actor.user.as_uuid())
+        .execute(&owner)
+        .await
+        .unwrap();
+    let made = drafted(&owner, &actor).await;
+    for ((entity, _), brn) in made.iter().zip(["000-82-00006", "000-81-00014"]) {
+        store
+            .create_registration(&cmd(&actor), *entity, certificate(brn))
+            .await
+            .unwrap();
+    }
+    let rt = console_platform_test_support::runtime_role_pool(&owner).await;
+    let founder = OnboardingActor {
+        org: actor.org,
+        user: actor.user,
+        roles: vec!["SUPER_ADMIN".into()],
+        trace: TraceContext::generate(),
+    };
+    let preview = PgOnboardingStore::new(rt).preview(&founder).await.unwrap();
+    let listed = codes(&preview);
+    assert!(!listed.contains(&"entity_needs_confirmation"), "{listed:?}");
+}
+
 /// A full edit of an imported workplace: its name, address and opening date, as its sheet sends them.
 pub(super) async fn revised(
     owner: &PgPool,
