@@ -3,7 +3,7 @@
 use console_entity_application::{Actor, CreateWorkplace, Saved, WorkplaceRevision, WorkplaceView};
 use console_entity_domain::codes::BizKind;
 use console_entity_domain::{Refusal, Warning};
-use console_kernel_core::WriteClass;
+use console_kernel_core::{TenantPhase, WriteClass};
 use console_platform_db::with_audits;
 use serde_json::json;
 use sqlx::Row;
@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::command::{Outcome, claim, finish};
 use crate::org_units::OrgUnitSetupWritePort;
+use crate::setup_draft::{Draft, create_drafts_in_tx};
 use crate::workplace_tx::{create_workplace_in_tx, revise_workplace_in_tx};
 use crate::{PgEntityError, PgEntityStore, Tx, admit, today_kst};
 use std::sync::Arc;
@@ -120,16 +121,27 @@ impl PgEntityStore {
                     return Ok((replay(tx, done).await?, vec![]));
                 }
                 let admitted = admit(tx, WriteClass::EntityStructure).await?;
-                let (id, events) = create_workplace_in_tx(
-                    tx,
-                    &actor,
-                    admitted,
-                    entity,
-                    &cmd,
-                    port.as_ref(),
-                    references,
-                )
-                .await?;
+                // In setup a workplace given its name alone is drafted, as a roster import drafts one.
+                let named = named_only(&cmd).filter(|_| admitted.phase == TenantPhase::Setup);
+                let (id, events) = match named {
+                    Some(draft) => (
+                        draft.id,
+                        create_drafts_in_tx(tx, &actor, (&[], &[(entity, draft)]), port.as_ref())
+                            .await?,
+                    ),
+                    None => {
+                        create_workplace_in_tx(
+                            tx,
+                            &actor,
+                            admitted,
+                            entity,
+                            &cmd,
+                            port.as_ref(),
+                            references,
+                        )
+                        .await?
+                    }
+                };
                 let today = today_kst(tx).await?;
                 finish(
                     tx,
@@ -329,3 +341,25 @@ pub(crate) async fn one_view(
 }
 
 pub(crate) use crate::workplace_views::views;
+
+/// A create that gives the workplace's name (and the day it opens) and nothing else: in setup it
+/// is drafted, its other details asked before go-live. `None` for any other body.
+fn named_only(cmd: &CreateWorkplace) -> Option<Draft> {
+    let body = serde_json::to_value(cmd).ok()?;
+    let bare = body.as_object()?.iter().all(|(k, v)| {
+        matches!(k.as_str(), "name" | "opened_on") || v.is_null() || *v == json!(false)
+    });
+    let name = cmd.input.name.as_deref().map(str::trim);
+    let name = name.filter(|n| !n.is_empty() && n.chars().count() <= 200)?;
+    let opened = match cmd.input.opened_on.as_deref() {
+        Some(d) => {
+            Some(time::Date::parse(d, &time::format_description::well_known::Iso8601::DATE).ok()?)
+        }
+        None => None,
+    };
+    bare.then(|| Draft {
+        id: Uuid::new_v4(),
+        name: name.to_owned(),
+        opened,
+    })
+}
