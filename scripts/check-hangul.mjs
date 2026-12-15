@@ -111,6 +111,13 @@ export function hangulDebt(sources, allow) {
       }
       text = JSON.stringify(catalogue, null, 2);
     }
+    // The client's copy of those synonyms, generated from the catalogue: the same input data.
+    if (file === "apps/web/src/reference/import/aliases.json") {
+      const mirror = JSON.parse(text);
+      if (!mirror?.aliases || Object.values(mirror.aliases).some(list => !Array.isArray(list) || list.some(alias => typeof alias !== "string"))) throw new Error("import aliases must be strings");
+      mirror.aliases = {};
+      text = JSON.stringify(mirror, null, 2);
+    }
     // Attendance entry grammar: Korean input words are input syntax, not copy; the rest of each file stays checked.
     if (file === ENTRY_WORDS || file === ENTRY_GRAMMAR_CASES) text = JSON.stringify(withoutEntryInput(file, JSON.parse(text)), null, 2);
     const category = hangulCategory(file);
