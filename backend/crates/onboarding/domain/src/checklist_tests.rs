@@ -29,10 +29,9 @@ fn an_empty_tenant_starts_at_the_certificate_and_blocks_downstream_with_fixes() 
         states[1],
         ("workplace", StepState::Blocked, Some("create_legal_entity"))
     );
-    assert_eq!(
-        states[5],
-        ("employees", StepState::Blocked, Some("create_workplace"))
-    );
+    // A roster import creates the workplaces it names: the step opens on it.
+    assert_eq!(states[5], ("employees", StepState::Todo, None));
+    assert_eq!(c.steps[5].action, "import_roster");
     assert_eq!(states[4], ("passkey", StepState::Todo, None));
     assert!(
         c.steps
