@@ -141,11 +141,11 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
         listed,
         [
             "id_type",
-            "employment_status",
-            "employment_type",
-            "org_unit",
             "company",
             "workplace",
+            "org_unit",
+            "employment_status",
+            "employment_type",
             "leave_type"
         ]
     );
@@ -159,7 +159,7 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
         .filter(|v| matches!(v.get_type(), DataValidationValues::List))
         .map(|v| v.show_error_message())
         .collect();
-    assert_eq!(strict, [true, true, true, false, false, false, true]);
+    assert_eq!(strict, [true, false, false, false, true, true, true]);
     let unit = column_of(&form, "org_unit");
     let (_, range) = lists
         .iter()

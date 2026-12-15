@@ -1,7 +1,7 @@
 {
   "_license": "LicenseRef-Proprietary",
   "id": "console.employee_import_form",
-  "version": 2,
+  "version": 3,
   "sheets": {
     "roster": {
       "en": "Employees",
@@ -86,6 +86,27 @@
       "label": {
         "en": "Employee number",
         "ko": "사번"
+      }
+    },
+    {
+      "key": "company",
+      "label": {
+        "en": "Legal entity",
+        "ko": "법인"
+      }
+    },
+    {
+      "key": "workplace",
+      "label": {
+        "en": "Statutory workplace",
+        "ko": "사업장"
+      }
+    },
+    {
+      "key": "org_unit",
+      "label": {
+        "en": "Department",
+        "ko": "부서"
       }
     },
     {
@@ -213,27 +234,6 @@
             }
           }
         ]
-      }
-    },
-    {
-      "key": "org_unit",
-      "label": {
-        "en": "Department",
-        "ko": "부서"
-      }
-    },
-    {
-      "key": "company",
-      "label": {
-        "en": "Legal entity",
-        "ko": "법인"
-      }
-    },
-    {
-      "key": "workplace",
-      "label": {
-        "en": "Statutory workplace",
-        "ko": "사업장"
       }
     },
     {
