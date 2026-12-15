@@ -65,6 +65,7 @@ impl HrService {
         let me = *principal.user_id.as_uuid();
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
+        let org_units = self.org_units.clone();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let row = sqlx::query(concat!(
@@ -147,7 +148,13 @@ impl HrService {
                 }
                 // Kinds with something to carry out apply it in this transaction.
                 let mut events = if decision == ChangeRequestDecision::Apply {
-                    apply_requested_correction_in_tx(tx, &principal, &current, holders).await?
+                    apply_requested_correction_in_tx(
+                        tx,
+                        &principal,
+                        &current,
+                        (holders, org_units.as_deref()),
+                    )
+                    .await?
                 } else {
                     Vec::new()
                 };

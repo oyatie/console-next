@@ -161,6 +161,10 @@ pub fn setup_plan(
         on_file: entities,
         key: name_key_of,
         run,
+        people: (rows.iter().map(|row| row.name.trim()))
+            .filter(|name| !name.is_empty())
+            .map(name_key_of)
+            .collect(),
     };
     bind_entities(rows, &file, &mut org, &mut answers, &mut setup);
     // A row naming no legal entity is not put in the one on file while another is created.
@@ -179,7 +183,14 @@ struct Entities<'a> {
     on_file: &'a [EntityOnFile],
     key: NameKey,
     run: Uuid,
+    /// The names of the file's people, as legal entity names compare.
+    people: BTreeSet<String>,
 }
+
+/// What joins several names in one cell.
+const LIST_SEPARATORS: [char; 9] = [
+    ',', '\u{ff0c}', '\u{3001}', '\u{b7}', '/', ';', '\u{ff1b}', '\n', '\r',
+];
 
 /// How a row names its legal entity: by number when it gives one, else by name.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -203,6 +214,15 @@ impl Entities<'_> {
         }
     }
 
+    /// Whether only the operator can say what a company value is: several names in one cell
+    /// (a merged cell's spill), or the name of one of the file's people.
+    fn undecidable(&self, name: &str) -> bool {
+        let items = (name.split(LIST_SEPARATORS))
+            .filter(|item| !item.trim().is_empty())
+            .count();
+        items > 1 || self.people.contains(&(self.key)(name))
+    }
+
     /// The legal entity `named` binds: the one on file, else a new one when nothing on file
     /// could be it; `None` when the operator is asked.
     fn bind(&self, named: &Named, name: &str, setup: &mut SetupOrg) -> Option<Uuid> {
@@ -221,7 +241,7 @@ impl Entities<'_> {
         }
         // A number on file under no legal entity is a new one, unless one of the row's name is
         // on file: that one may be it, before its certificate, so it is asked about.
-        if name.is_empty() || self.on_file.iter().any(|e| same_name(&e)) {
+        if name.is_empty() || self.on_file.iter().any(|e| same_name(&e)) || self.undecidable(name) {
             return None;
         }
         let identity = match named {
@@ -342,3 +362,6 @@ mod units;
 #[cfg(test)]
 #[path = "setup_org_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "setup_org_values_tests.rs"]
+mod values_tests;

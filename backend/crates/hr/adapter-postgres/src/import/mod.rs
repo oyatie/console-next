@@ -42,6 +42,7 @@ pub mod settle_setup;
 mod setup_create;
 pub mod sheet;
 mod sheet_canonical;
+mod sheet_company;
 mod sheet_identity;
 mod sheet_place;
 pub mod workbook;

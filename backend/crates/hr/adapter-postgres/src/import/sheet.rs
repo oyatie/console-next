@@ -194,6 +194,10 @@ pub fn sheet_rows(
             .map(|(t, c)| (t, cell_ref(c, row.index)))
             .collect();
         place.cells(&mut cells);
+        let formal = crate::import::sheet_company::formal(row, &plans, targets.column("company"));
+        if let Some(formal) = &formal {
+            cells.insert("company", cell_ref(formal.column, row.index));
+        }
         let extracted = extract_row_identity(
             ctx,
             &sheet.name,
@@ -224,7 +228,9 @@ pub fn sheet_rows(
         // person's legal entity from the workplace the plan places them at
         // (`company`), else "legal entity undetermined".
         // A sheet that labels its legal entity above the header gives it to every row.
-        let (company, company_source) = match (targets.text(row, "company"), &place.company) {
+        let mapped =
+            (formal.as_ref().map(|f| f.text.clone())).or_else(|| targets.text(row, "company"));
+        let (company, company_source) = match (mapped, &place.company) {
             (Some(text), _) => (text, "mapped_column"),
             (None, Some((text, _))) => (text.clone(), "file_label"),
             (None, None) => (String::new(), "none"),
@@ -256,7 +262,9 @@ pub fn sheet_rows(
                 "company_source": company_source,
                 // The sheet is one place only when a label names its workplace.
                 "place_source": place.workplace.is_some().then_some("file"),
-                "company_column": targets.0.iter().find(|c| c.target == Some("company")).map(|c| c.label.as_str()),
+                "company_column": formal.as_ref().map(|f| f.label.as_str()).or_else(|| targets.0.iter().find(|c| c.target == Some("company")).map(|c| c.label.as_str())),
+                // The short name the file also gives the row's legal entity.
+                "company_alias": formal.as_ref().and_then(|f| f.alias.as_deref()),
                 "dropped_restricted_columns": dropped,
                 "cells": cells,
             }),
