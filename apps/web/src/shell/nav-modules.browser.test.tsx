@@ -5,8 +5,18 @@ import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { AT, id } from "../../../../e2e/mock/fixtures";
 import { clearShifts } from "../../../../e2e/stability";
-import { browserEngine } from "../lib/browser-test";
+import { browserEngine, type Page } from "../lib/browser-test";
 import { navFixture, navModules } from "./nav.browser-fixture";
+
+/** Opens the shell at desktop width before attendance is ready: 인사 is in the menu and 근태 is not. */
+async function openSetupRail(page: Page, url: string) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url);
+  const rail = page.getByRole("navigation", { name: "주 메뉴" });
+  await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
+  await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+  return rail;
+}
 
 test("cached active support session stays visible when access and support refetches both fail", async () => {
   await loadCatalog("ko");
@@ -42,11 +52,7 @@ test("late module readiness stays cached until navigation, including return to a
     return route.fulfill({ json: modules });
   });
   try {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(server.resolvedUrls!.local[0]!);
-    const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
-    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+    const rail = await openSetupRail(page, server.resolvedUrls!.local[0]!);
     await rail.getByRole("link", { name: t("shell.link.people"), exact: true }).click();
     await element(page).toHaveURL(/\/people$/);
     expect(reads).toBe(1);
@@ -80,11 +86,7 @@ test("a readiness command draws its entries with its own result, so a later navi
     return route.fulfill({ json: {} });
   });
   try {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(server.resolvedUrls!.local[0]!);
-    const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
-    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+    const rail = await openSetupRail(page, server.resolvedUrls!.local[0]!);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(600);
     await page.evaluate(clearShifts);
