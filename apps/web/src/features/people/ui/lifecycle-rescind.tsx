@@ -11,6 +11,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { eventsQuery, mySub, rescindEvent, type Cascade, type LifecycleEvent } from "../api";
+import { checklistRef } from "../../../reference/entity/api";
 import { describeEvent, fmtDay } from "../present";
 import { Composer } from "../../../ui/composer/composer";
 import { LifecycleRefusal } from "./lifecycle-refusal";
@@ -46,7 +47,9 @@ export function RescindSheet({ d, x, act, onClose, onRecorded, onOpen }: {
   const events = useQuery(eventsQuery(e.id));
   const needsNote = useNeedsNote("lifecycle_cancel", v.voidCode);
   const action = label(LIFECYCLE_EVENT, x.event_type);
-  const missing = { code: !v.voidCode, note: needsNote && !v.voidNote.trim() };
+  // In setup a rescission asks no reason (owner): the server records its own.
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
+  const missing = { code: !setup && !v.voidCode, note: !setup && needsNote && !v.voidNote.trim() };
   const count = Object.values(missing).filter(Boolean).length;
   const body = (confirm: boolean) => ({ reason_code: v.voidCode ?? "", note: v.voidNote.trim(), confirm });
   const done = (out: LifecycleEvent) => {
@@ -137,10 +140,12 @@ export function RescindSheet({ d, x, act, onClose, onRecorded, onOpen }: {
           </ul>
         </div>
       )}
+      {!setup && <>
       <ReasonCodeField domain="lifecycle_cancel" label={t("lifecycle.rescind.reason")} value={v.voidCode} onChange={(voidCode) => set({ voidCode })} error={show("code") ? t("reason.field.missing") : undefined} />
       <Field label={t("lifecycle.rescind.note")} required={needsNote} hint={t("lifecycle.reason.count", { count: v.voidNote.length, max: NOTE_MAX })} error={show("note") ? t("lifecycle.reason.missing") : undefined}>
         {(p) => <TextArea {...p} maxLength={NOTE_MAX} value={v.voidNote} onChange={(ev) => set({ voidNote: ev.target.value })} />}
       </Field>
+      </>}
     </Composer>
   );
 }

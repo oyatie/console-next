@@ -16,9 +16,9 @@ use super::{
     BulkCorrectionCounts, BulkCorrectionJob, BulkCorrectionPreview, BulkCorrectionRequest,
 };
 use crate::authz::authorize_hr_org_wide;
-use crate::corrections::SecondPersonContext;
+use crate::corrections::{SecondPersonContext, in_setup, reason_in_phase};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
-use crate::requests::{note, reason_code};
+use crate::requests::note;
 use crate::{HrError, HrService};
 
 pub(super) struct CheckedRequest {
@@ -30,14 +30,15 @@ pub(super) struct CheckedRequest {
 }
 
 /// The request-level checks shared by preview and commit: the shape, the
-/// reason, and for a selection the shared values once (a bad value is the
+/// note, and for a selection the shared values once. The reason is checked in
+/// the write's transaction, which knows the phase ([`reason_in_phase`]) (a bad value is the
 /// request's error, not a refusal repeated on every row).
 pub(super) fn check_request(body: BulkCorrectionRequest) -> Result<CheckedRequest, HrError> {
     Ok(CheckedRequest {
         preview_digest: body.preview_digest,
         step_up: body.step_up,
         targets: check_targets(body.selection, body.changes, body.rows)?,
-        reason: reason_code(&body.reason_code, "reason_code")?,
+        reason: body.reason_code,
         note: note(body.note.as_deref())?,
     })
 }
@@ -68,6 +69,7 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                let reason = reason_in_phase(&reason, in_setup(tx, org_uuid).await?)?;
                 let inputs = resolve(tx, &mut targets).await?;
                 let CorrectionPlan { preview, records } =
                     plan(tx, org_uuid, inputs, holders, &reason, note.as_deref()).await?;

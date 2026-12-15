@@ -179,6 +179,7 @@ export const koEntity: Record<keyof typeof enEntity, string> = {
   "entity.won": "{amount}원",
   "entity.field.restricted": "볼 권한 없음",
   "entity.edit.notReady": "변경할 내용과 적용일, 변경 사유를 입력하면 저장할 수 있습니다",
+  "entity.edit.notReady.asEntered": "변경할 내용을 입력하면 저장할 수 있습니다",
   "entity.void.reasonNeeded": "사유를 선택하면 삭제할 수 있습니다",
   "entity.list.tax_office": "세무서",
   "entity.list.nts_industry_code": "국세청 업종코드",

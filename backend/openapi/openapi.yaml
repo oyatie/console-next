@@ -11279,11 +11279,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [reason_code]
               properties:
                 reason_code:
                   type: string
-                  description: A lifecycle_cancel code (422 reason_code_invalid).
+                  description: A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
                 note:
                   type: [string, 'null']
                   maxLength: 1000
@@ -12872,13 +12871,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [replacement, reason_code]
+              required: [replacement]
               properties:
                 replacement:
                   $ref: '#/components/schemas/CreateEmployeeLifecycleEventRequest'
                 reason_code:
                   type: string
-                  description: A lifecycle_cancel code (INPUT_ERROR, ...).
+                  description: A lifecycle_cancel code (INPUT_ERROR, ...). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
                 note:
                   type: [string, 'null']
                   maxLength: 1000
@@ -12944,11 +12943,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [reason_code]
               properties:
                 reason_code:
                   type: string
-                  description: A lifecycle_cancel code (422 reason_code_invalid).
+                  description: A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
                 note:
                   type: [string, 'null']
                   maxLength: 1000
@@ -39378,7 +39376,6 @@ components:
       type: object
       required:
       - operations
-      - reason_code
       additionalProperties: false
       properties:
         operations:
@@ -39389,7 +39386,7 @@ components:
             $ref: '#/components/schemas/AccessGrantOperation'
         reason_code:
           type: string
-          description: Reason-code domain `role_change`.
+          description: Reason-code domain `role_change`. Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
         reason_note:
           type:
           - string
@@ -43868,7 +43865,6 @@ components:
     BulkEmployeeCorrectionRequest:
       type: object
       additionalProperties: false
-      required: [reason_code]
       description: Either selection with changes, or rows (1..5000), never both.
       properties:
         selection:
@@ -43932,6 +43928,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+          description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
         note:
           type: string
           maxLength: 1000

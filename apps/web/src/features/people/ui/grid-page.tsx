@@ -1,5 +1,6 @@
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Columns3, ClipboardPaste } from "lucide-react";
 import type { components } from "@console/api/schema";
@@ -10,6 +11,7 @@ import { announce } from "../../../lib/react/announce";
 import { QueryState } from "../../../lib/react/query-state";
 import { useCommand } from "../../../lib/react/command";
 import { modHint } from "../../../lib/mod-hint";
+import { checklistRef } from "../../../reference/entity/api";
 import { Banner } from "../../../ui/banner/banner";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -58,6 +60,8 @@ function GridWorkspace() {
   const [step, setStep] = useState<"edit" | "check" | "done">("edit");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [reason, setReason] = useState<string | null>(null);
+  // In setup no reason is asked (owner): the server records its own.
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const [memo, setMemo] = useState("");
   const [tried, setTried] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -124,7 +128,7 @@ function GridWorkspace() {
       return Object.keys(changes).length ? [{ employee_id: r.id, changes, expected_updated_at: data.updatedAt(i) }] : [];
     }),
     // The check runs before a reason is picked (it shows what would be written); the commit re-checks with it.
-    reason_code: reason ?? "PREVIEW",
+    reason_code: reason ?? (setup ? undefined : "PREVIEW"),
     note: memo.trim() || undefined,
   });
   const check = useCommand({ run: () => previewBulkCorrection(body()), onSuccess: (p) => (setPreview(p), setStep("check")) });
@@ -201,7 +205,7 @@ function GridWorkspace() {
         </>
       )}
       {step === "done" && result && c && <GridDone result={result} cells={c.cells} now={c.now} reason={reason ? t(`bulkGrid.reason.${reason}` as never) : ""} left={errors} refusedCells={preview ? Object.values(refusedCells(preview)).reduce((n, m) => n + Object.keys(m).length, 0) : 0} onFix={fixLeft} />}
-      {step === "check" && preview && <GridPreview preview={preview} columns={fields} label={fieldLabel} show={(key, raw) => { const f = GRID_FIELDS.find((x) => x.key === key); return f ? shownText(f, raw, words(f.key)) : (raw ?? ""); }} who={(id) => rows.find((r) => r.id === id)} reason={reason} onReason={setReason} memo={memo} onMemo={setMemo} tried={tried} />}
+      {step === "check" && preview && <GridPreview preview={preview} columns={fields} label={fieldLabel} show={(key, raw) => { const f = GRID_FIELDS.find((x) => x.key === key); return f ? shownText(f, raw, words(f.key)) : (raw ?? ""); }} who={(id) => rows.find((r) => r.id === id)} reason={reason} onReason={setReason} memo={memo} onMemo={setMemo} tried={tried} setup={setup} />}
     </>
   );
 
@@ -225,7 +229,7 @@ function GridWorkspace() {
         onFirstError={firstError}
         onCheck={() => check.mutate()}
         onBack={() => (preview && setMarks(refusedCells(preview)), setStep("edit"))}
-        onCommit={() => (setTried(true), reason && commit.mutate())}
+        onCommit={() => (setTried(true), (reason || setup) && commit.mutate())}
         onClose={() => void nav({ to: "/people", search: {} })}
       />
     </Suspense>

@@ -29,11 +29,10 @@ requestBody:
       schema:
         type: object
         additionalProperties: false
-        required: [reason_code]
         properties:
           reason_code:
             type: string
-            description: A lifecycle_cancel code (422 reason_code_invalid).
+            description: A lifecycle_cancel code (422 reason_code_invalid). Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
           note:
             type: [string, 'null']
             maxLength: 1000

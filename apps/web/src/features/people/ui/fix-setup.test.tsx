@@ -44,7 +44,7 @@ test("after go-live a correction still asks why", () => {
 test("in setup a field only a correction can fix opens the correction with no change-or-correct choice", () => {
   const html = renderToStaticMarkup(<FixRevise c={card(true)} field="name" onClose={noop} onCorrected={noop} onChanged={noop} />);
   expect(html).not.toContain(t("empFix.revise.what"));
-  expect(html).toContain(t("empFix.cons.pick"));
+  expect(html).toContain(t("empFix.cons.pick.setup"));
 });
 
 test("after go-live the change-or-correct choice stays", () => {
@@ -55,4 +55,16 @@ test("after go-live the change-or-correct choice stays", () => {
 test("in setup a high-risk correction applies at once, with no second person", () => {
   expect(correct(true)).not.toContain(t("empFix.second"));
   expect(correct(false)).toContain(t("empFix.second"));
+});
+
+test("in setup the hire-date copy promises neither a second person nor a reason; after go-live it is unchanged", () => {
+  const setup = correct(true);
+  expect(setup).not.toContain(t("empFix.cons.two"));
+  expect(setup).toContain(t("empFix.cons.pick.setup"));
+  expect(setup).toContain(t("empFix.cons.now.setup"));
+  expect(setup).toContain(t("empFix.follows.hire.setup"));
+  const live = correct(false);
+  expect(live).toContain(t("empFix.cons.two"));
+  expect(live).toContain(t("empFix.cons.pick"));
+  expect(live).toContain(t("empFix.follows.hire"));
 });

@@ -92,10 +92,10 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
   const isTargetOps = Boolean(account.is_tenant_ops) || account.id === primaryOps || Boolean(opsIds?.has(account.id));
   const ops = isTargetOps ? account.id : primaryOps;
   const blocked = account.id === me ? "self" : account.id === ops ? "ops" : null;
-  const problems = gaps.some((g) => g.length) || (setup && !when) || (!setup && startProblem(start, today)) || reasonProblem(reason, OTHER) !== null;
+  const problems = gaps.some((g) => g.length) || (setup && !when) || (!setup && (startProblem(start, today) || reasonProblem(reason, OTHER) !== null));
   const from = !setup && start.when === "DATE" ? start.date : null;
   const send = () =>
-    check.mutate({ operations: lines.filter(ready).map((l) => grantOp(account.id, l, setup && when === "SETUP", from)), reason_code: reason.code!, reason_note: reason.memo.trim() || null });
+    check.mutate({ operations: lines.filter(ready).map((l) => grantOp(account.id, l, setup && when === "SETUP", from)), reason_code: setup ? undefined : reason.code!, reason_note: setup ? null : reason.memo.trim() || null });
   const close = () => (setLines([blankLine(crypto.randomUUID())]), setTried(false), setWhen(null), setStart({ when: null, date: "" }), setReason({ code: null, memo: "" }), onClose());
   const named = lines.filter(ready).map((l) => t("access.grant.named", { role: roles.find((r) => r.id === l.role_id)?.name_ko ?? "", scope: scopeLabel(roots, l.scope), until: t("access.until", { date: l.end }) }));
   const live = !setup || when === "SETUP";
@@ -175,7 +175,8 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
           </div>
         )}
         {!setup && <StartPick value={start} onChange={setStart} today={today} tried={tried} />}
-        <ReasonField label={t("access.grant.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />
+        {/* In setup no reason is asked (owner): the server records its own. */}
+        {!setup && <ReasonField label={t("access.grant.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />}
       </>}
     </Sheet>
   );
