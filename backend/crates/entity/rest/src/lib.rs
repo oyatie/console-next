@@ -79,6 +79,7 @@ pub const ORG_STRUCTURE_ORDER_PATH: &str = "/api/v1/org-structure/order";
 pub const ASSIGNMENTS_PATH: &str = "/api/v1/employment-assignments";
 pub const UNMAPPED_COMPANIES_PATH: &str = "/api/v1/employment-assignments/unmapped-companies";
 pub const MAP_COMPANY_PATH: &str = "/api/v1/employment-assignments/map-company";
+pub const ASSIGN_ENTITY_PATH: &str = "/api/v1/employment-assignments/assign-entity";
 // --- lane: ENT-CAPTURE ---
 pub const LEGAL_ENTITY_REVISIONS_PATH: &str = "/api/v1/legal-entities/{entityId}/revisions";
 pub const LEGAL_ENTITY_DOCUMENTS_PATH: &str = "/api/v1/legal-entities/{entityId}/documents";
@@ -210,6 +211,7 @@ pub fn router(state: EntityRestState) -> Router {
         )
         .route(UNMAPPED_COMPANIES_PATH, get(h::unmapped_companies))
         .route(MAP_COMPANY_PATH, post(h::map_company))
+        .route(ASSIGN_ENTITY_PATH, post(h::assign_entity))
         .route(LEGAL_ENTITY_REVISIONS_PATH, get(records::entity_history))
         .route(
             REGISTRATION_REVISIONS_PATH,
