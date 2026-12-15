@@ -54839,7 +54839,7 @@ components:
         people_without_department:
           type: integer
           format: int64
-          description: People employed today without a live department; counted from blocker records.
+          description: People employed today without a live department; counted from their go-live reminder's records.
         unresolved_departments:
           type: integer
           format: int64
@@ -55568,8 +55568,6 @@ components:
       required:
       - field
       - value
-      - document_id
-      - reason_code
       properties:
         field:
           type: string
@@ -55584,9 +55582,11 @@ components:
         document_id:
           type: string
           format: uuid
-          description: The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept.
+          description: The evidence uploaded first (POST /api/v1/entity-documents); attached to the record and kept. Required after
+            go-live; during setup it may be left out.
         reason_code:
           $ref: '#/components/schemas/IdentifierCorrectionReason'
+          description: Required after go-live; during setup it may be left out and is recorded as TYPO_AT_ENTRY.
         exception_id:
           type:
           - string
@@ -70969,7 +70969,7 @@ components:
         people_without_department:
           type: integer
           format: int64
-          description: People employed today without a live department; counted from blocker records.
+          description: People employed today without a live department; counted from their go-live reminder's records.
         unresolved_departments:
           type: integer
           format: int64
@@ -74088,12 +74088,12 @@ components:
           - $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
     VoidRecordRequest:
       type: object
-      required:
-      - reason_code
       properties:
         reason_code:
           type: string
           maxLength: 100
+          description: Why the record is deleted. Required after go-live; during setup it may be left out and is recorded as
+            SETUP_DELETE.
     VoidSettlementRequest:
       type: object
       required:
