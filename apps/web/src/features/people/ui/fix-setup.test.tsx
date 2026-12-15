@@ -47,8 +47,14 @@ test("in setup a field only a correction can fix opens the correction with no ch
   expect(html).toContain(t("empFix.cons.pick.setup"));
 });
 
-test("after go-live the change-or-correct choice stays", () => {
+test("after go-live a field no dated change serves also opens straight on the correction", () => {
   const html = renderToStaticMarkup(<FixRevise c={card(false)} field="name" onClose={noop} onCorrected={noop} onChanged={noop} />);
+  expect(html).not.toContain(t("empFix.revise.what"));
+  expect(html).toContain(t("empFix.cons.pick"));
+});
+
+test("after go-live a field a dated change serves keeps the change-or-correct choice", () => {
+  const html = renderToStaticMarkup(<FixRevise c={card(false)} field="grade" onClose={noop} onCorrected={noop} onChanged={noop} />);
   expect(html).toContain(t("empFix.revise.what"));
 });
 

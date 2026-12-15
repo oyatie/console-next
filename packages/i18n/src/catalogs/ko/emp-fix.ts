@@ -65,7 +65,6 @@ export const koEmpFix: Record<keyof typeof enEmpFix, string> = {
   "empFix.revise.what": "무엇을 기록합니까",
   "empFix.revise.rev": "{field|이가} 바뀝니다 · 변경 (발령)",
   "empFix.revise.rev.d": "언제부터 바뀌는지 정합니다. 지금 기록({value})은 그 전날까지로 닫히고 이력에 남습니다.",
-  "empFix.revise.rev.unserved": "날짜를 정해 변경하는 기록이 아직 없어 정정으로만 수정합니다",
   "empFix.revise.cor": "처음부터 잘못 적었습니다 · 정정",
   "empFix.revise.cor.d": "기록된 {value|이가} 원래 틀린 값일 때만 선택합니다. 사유가 필요하고 정정으로 기록됩니다.",
   "empFix.revise.nothing": "아직 아무것도 바뀌지 않았습니다 · 변경과 정정 중 하나를 선택하십시오",

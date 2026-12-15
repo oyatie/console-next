@@ -64,7 +64,6 @@ export const enEmpFix = {
   "empFix.revise.what": "What are you recording",
   "empFix.revise.rev": "{field} changes · change (action)",
   "empFix.revise.rev.d": "Choose from when. The current record ({value}) closes the day before and stays in history.",
-  "empFix.revise.rev.unserved": "No dated change exists for this yet; correct it instead",
   "empFix.revise.cor": "It was wrong from the start · correction",
   "empFix.revise.cor.d": "Only when the recorded {value} was never right. A reason is needed; it is recorded as a correction.",
   "empFix.revise.nothing": "Nothing changed yet · choose change or correction",
