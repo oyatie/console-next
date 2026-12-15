@@ -301,6 +301,22 @@ pub(crate) async fn unmapped_companies(
     Ok(Json(json!({ "items": s.store.unmapped_companies(&a).await? })).into_response())
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct AssignEntityCountQuery {
+    legal_entity_id: Option<Uuid>,
+}
+
+/// How many the one-click assign would place now: what its button promises.
+pub(crate) async fn assign_entity_count(
+    State(s): State<EntityRestState>,
+    h: HeaderMap,
+    Query(q): Query<AssignEntityCountQuery>,
+) -> Result<Response> {
+    let a = tenant_people_writer(&s, &h).await?;
+    let placed = s.store.assign_entity_count(&a, q.legal_entity_id).await?;
+    Ok(Json(json!({ "placed": placed })).into_response())
+}
+
 pub(crate) async fn assign_entity(
     State(s): State<EntityRestState>,
     h: HeaderMap,

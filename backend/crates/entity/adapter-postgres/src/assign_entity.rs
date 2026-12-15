@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The go-live legal-entity blocker's one-call fix, during setup only: everyone it counts
-//! (employed today, no legal entity) placed at one legal entity, each where their department is.
+//! (employed today, no legal entity) placed where their department is, else at the chosen one.
 
 use console_entity_application::{Actor, AssignEntity};
 use console_entity_domain::Refusal;
 use console_kernel_core::{ChangeMode, WriteClass};
-use console_platform_db::with_audits;
+use console_platform_db::{with_audits, with_org_conn};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -13,15 +13,17 @@ use crate::assignment::check_pair;
 use crate::command::{Outcome, claim, command_id, finish};
 use crate::{PgEntityError, PgEntityStore, admit, audit};
 
-/// The people the go-live blocker counts (employed today, no legal entity resolved), each at the
-/// workplace of their department's placement when it is in legal entity `$2`, else at `$3`; a
-/// department placed in another legal entity leaves the person alone. Each row starts at their
-/// hire date (today when unknown), never before the workplace opens, and only where no live
-/// assignment is still open then. One row per person, stamped with the click's command id `$5`.
-// Each person's legal entity is their department's (its nearest placement naming one); its workplace
-// the department's own in that legal entity, else that legal entity's only open one, never a guess
-// between several. Someone whose department names no legal entity goes to the chosen one ($2) at $3.
-const PLACE: &str = "WITH RECURSIVE heads AS (SELECT DISTINCT ON (r.org_unit_id) r.org_unit_id AS id, \
+/// The people the click places (`fresh`), one predicate for the apply and for the count the button
+/// shows, so the button never promises anyone the apply would leave. Of the people the go-live
+/// blocker counts (employed today, no legal entity resolved), each goes to their department's legal
+/// entity (its nearest placement naming one) at the department's workplace there, else that legal
+/// entity's only open one, never a guess between several; someone whose department names none goes
+/// to the chosen legal entity `$2` at `$3`. A row starts at the hire date (today when unknown), never
+/// before the workplace opens, and only where no live assignment is still open then. `$lock` locks
+/// the people for the apply.
+macro_rules! placeable {
+    ($lock:literal) => {
+        concat!("WITH RECURSIVE heads AS (SELECT DISTINCT ON (r.org_unit_id) r.org_unit_id AS id, \
          NULLIF(r.attributes ->> 'parent_id', '')::uuid AS parent \
        FROM org_unit_revisions r WHERE r.org_id = $1 ORDER BY r.org_unit_id, r.version DESC), \
      people AS (SELECT e.id, e.hire_on, e.org_unit_id FROM employees e \
@@ -29,7 +31,7 @@ const PLACE: &str = "WITH RECURSIVE heads AS (SELECT DISTINCT ON (r.org_unit_id)
          AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
          AND NOT EXISTS (SELECT 1 FROM employment_resolved_assignments r \
            WHERE r.org_id = e.org_id AND r.employee_id = e.id AND r.legal_entity_id IS NOT NULL) \
-       FOR UPDATE OF e), \
+       ", $lock, "), \
      up AS (SELECT h.id AS unit, h.id AS at, h.parent, 0 AS depth FROM heads h \
          WHERE h.id IN (SELECT org_unit_id FROM people) \
        UNION ALL SELECT up.unit, h.id, h.parent, up.depth + 1 FROM up JOIN heads h ON h.id = up.parent \
@@ -52,14 +54,20 @@ const PLACE: &str = "WITH RECURSIVE heads AS (SELECT DISTINCT ON (r.org_unit_id)
        FROM aimed a JOIN workplaces w ON w.org_id = $1 AND w.id = a.workplace \
        JOIN legal_entities l ON l.org_id = $1 AND l.id = w.legal_entity_id \
        WHERE w.legal_entity_id = a.entity AND w.voided_at IS NULL AND w.closed_on IS NULL \
-         AND l.voided_at IS NULL AND l.closed_on IS NULL) \
-     INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+         AND l.voided_at IS NULL AND l.closed_on IS NULL), \
+     fresh AS (SELECT d.* FROM dated d WHERE NOT EXISTS (SELECT 1 FROM employment_assignments x \
+       WHERE x.org_id = $1 AND x.employee_id = d.id AND x.superseded_at IS NULL \
+       AND (x.valid_to IS NULL OR x.valid_to > d.start))) ")
+    };
+}
+const PLACE: &str = concat!(
+    placeable!("FOR UPDATE OF e"),
+    "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
        valid_from, cause, actor_id, command_id) \
-     SELECT $1, d.id, d.entity, d.workplace, d.start, 'SETUP_BIND', $4, $5 FROM dated d \
-     WHERE NOT EXISTS (SELECT 1 FROM employment_assignments x WHERE x.org_id = $1 \
-       AND x.employee_id = d.id AND x.superseded_at IS NULL \
-       AND (x.valid_to IS NULL OR x.valid_to > d.start)) \
-     RETURNING employee_id, legal_entity_id";
+     SELECT $1, f.id, f.entity, f.workplace, f.start, 'SETUP_BIND', $4, $5 FROM fresh f \
+     RETURNING employee_id, legal_entity_id"
+);
+const PLACEABLE: &str = concat!(placeable!(""), "SELECT count(*) FROM fresh");
 
 impl PgEntityStore {
     /// During setup, place everyone the go-live blocker counts, each from their own hire date, in
@@ -89,17 +97,7 @@ impl PgEntityStore {
                 };
                 let fallback = match cmd.workplace_id {
                     Some(workplace) => { check_pair(tx, entity, workplace).await?; Some(workplace) }
-                    None => sqlx::query_scalar(
-                        "SELECT w.id FROM workplaces w JOIN legal_entities e ON e.id = w.legal_entity_id \
-                         WHERE w.legal_entity_id = $1 AND w.voided_at IS NULL AND w.closed_on IS NULL \
-                           AND e.voided_at IS NULL AND e.closed_on IS NULL \
-                         ORDER BY COALESCE(w.id = e.primary_workplace_id, false) DESC, \
-                           COALESCE(w.id = e.head_office_workplace_id, false) DESC, w.sort_order NULLS LAST, w.created_at, w.id \
-                         LIMIT 1",
-                    )
-                    .bind(entity)
-                    .fetch_optional(tx.as_mut())
-                    .await?,
+                    None => primary_workplace(tx, entity).await?,
                 };
                 let Some(fallback) = fallback else {
                     return Err(Refusal::field("legal_entity_id", "not_found").into());
@@ -127,4 +125,53 @@ impl PgEntityStore {
         })
         .await
     }
+}
+
+impl PgEntityStore {
+    /// How many the one-click assign would place now with `legal_entity_id` chosen (none chosen:
+    /// only the people their department places): the same predicate as the apply, without a lock.
+    ///
+    /// # Errors
+    /// Database faults.
+    pub async fn assign_entity_count(
+        &self,
+        actor: &Actor,
+        legal_entity_id: Option<Uuid>,
+    ) -> Result<i64, PgEntityError> {
+        let org = *actor.org.as_uuid();
+        with_org_conn(&self.pool, actor.org, move |tx| {
+            Box::pin(async move {
+                let fallback = match legal_entity_id {
+                    Some(entity) => primary_workplace(tx, entity).await?,
+                    None => None,
+                };
+                let count: i64 = sqlx::query_scalar(PLACEABLE)
+                    .bind(org)
+                    .bind(legal_entity_id)
+                    .bind(fallback)
+                    .fetch_one(tx.as_mut())
+                    .await?;
+                Ok(count)
+            })
+        })
+        .await
+    }
+}
+
+/// The open legal entity `entity`'s primary workplace: its primary, else its head office, else its first.
+async fn primary_workplace(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    entity: Uuid,
+) -> Result<Option<Uuid>, PgEntityError> {
+    Ok(sqlx::query_scalar(
+        "SELECT w.id FROM workplaces w JOIN legal_entities e ON e.id = w.legal_entity_id \
+         WHERE w.legal_entity_id = $1 AND w.voided_at IS NULL AND w.closed_on IS NULL \
+           AND e.voided_at IS NULL AND e.closed_on IS NULL \
+         ORDER BY COALESCE(w.id = e.primary_workplace_id, false) DESC, \
+           COALESCE(w.id = e.head_office_workplace_id, false) DESC, w.sort_order NULLS LAST, w.created_at, w.id \
+         LIMIT 1",
+    )
+    .bind(entity)
+    .fetch_optional(tx.as_mut())
+    .await?)
 }

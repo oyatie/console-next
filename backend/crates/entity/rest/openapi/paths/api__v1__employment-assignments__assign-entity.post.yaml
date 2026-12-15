@@ -2,9 +2,11 @@
 tags:
 - entity
 operationId: assignEntity
-summary: Place everyone with no legal entity at one legal entity
-description: Every current person with no assignment is placed at the legal entity, at its primary workplace unless
-  one is named, each from their own hire date (the go-live blocker's fix). People already placed are left as they are.
+summary: Place everyone with no legal entity
+description: Every current person with no assignment is placed at their department's legal entity and workplace,
+  and someone whose department names no legal entity at the chosen one's primary workplace unless one is named, each
+  from their own hire date (the go-live blocker's fix). A department in a legal entity with several workplaces and
+  none of its own is never guessed for. People already placed are left as they are.
 security:
 - bearerAuth: []
 parameters:

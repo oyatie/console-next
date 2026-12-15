@@ -211,7 +211,10 @@ pub fn router(state: EntityRestState) -> Router {
         )
         .route(UNMAPPED_COMPANIES_PATH, get(h::unmapped_companies))
         .route(MAP_COMPANY_PATH, post(h::map_company))
-        .route(ASSIGN_ENTITY_PATH, post(h::assign_entity))
+        .route(
+            ASSIGN_ENTITY_PATH,
+            get(h::assign_entity_count).post(h::assign_entity),
+        )
         .route(LEGAL_ENTITY_REVISIONS_PATH, get(records::entity_history))
         .route(
             REGISTRATION_REVISIONS_PATH,

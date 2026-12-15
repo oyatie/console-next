@@ -236,7 +236,11 @@ async fn whichever_legal_entity_is_chosen_the_click_places_the_count_it_shows(ow
         unplaced(&owner, 1, Some("2026-01-02"), Some(unit)).await,
         unplaced(&owner, 2, Some("2026-01-03"), Some(unit)).await,
     ];
-    let shown = without_entity(&owner).await;
+    assert_eq!(without_entity(&owner).await, 2);
+    let shown = store
+        .assign_entity_count(&actor, Some(other))
+        .await
+        .unwrap();
     assert_eq!(shown, 2);
     let assign = AssignEntity {
         legal_entity_id: Some(other),
@@ -296,7 +300,17 @@ async fn a_department_with_no_workplace_takes_its_legal_entitys_only_workplace_a
         legal_entity_id: Some(entity),
         workplace_id: None,
     };
-    assert_eq!(store.assign_entity(&cmd(&actor), assign).await.unwrap(), 1);
+    // The button promises only whom the click places; the one left stays on the blocker.
+    let shown = store
+        .assign_entity_count(&actor, Some(entity))
+        .await
+        .unwrap();
+    assert_eq!(shown, 1);
+    assert_eq!(
+        store.assign_entity(&cmd(&actor), assign).await.unwrap(),
+        shown
+    );
+    assert_eq!(without_entity(&owner).await, 1);
     let at: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
         "SELECT employee_id, legal_entity_id, workplace_id FROM employment_assignments \
          WHERE employee_id = ANY($1) AND superseded_at IS NULL",
