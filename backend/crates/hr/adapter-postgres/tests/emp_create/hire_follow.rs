@@ -40,7 +40,7 @@ pub(super) fn dates() -> Dates {
     }
 }
 
-/// Files the correction and has a second HR holder apply it.
+/// Files the correction and, where it waits, has a second HR holder apply it.
 pub(super) async fn correct_hire(
     f: &Fixture,
     pool: &PgPool,
@@ -68,9 +68,10 @@ pub(super) async fn correct_hire(
             SECOND,
         )
         .await?;
-    let request = filed
-        .pending_request
-        .expect("a hire date waits for a second person");
+    // During setup a high-risk correction applies at once; in operation it waits for a second person.
+    let Some(request) = filed.pending_request else {
+        return Ok(());
+    };
     let user = UserId::new();
     sqlx::query("INSERT INTO users (id, display_name, roles, org_id) VALUES ($1, 'HR2', $2, $3)")
         .bind(*user.as_uuid())

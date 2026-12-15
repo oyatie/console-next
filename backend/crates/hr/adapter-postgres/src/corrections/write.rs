@@ -240,7 +240,7 @@ pub(crate) async fn apply_fields_in_tx(
     };
     super::id_type::emit_if_id_registered(tx, org, employee_id, meta.corrected_by, head, fields)
         .await?;
-    super::hire_follow::follow_in_tx(tx, org, employee_id, head, fields).await?;
+    super::hire_follow::follow_in_tx(tx, org, employee_id, meta.corrected_by, head, fields).await?;
     if let (Some(_), Some(old)) = (
         value_of(fields, "employee_number"),
         head.current("employee_number"),

@@ -19,6 +19,7 @@ mod command;
 mod documents;
 pub mod employment_end;
 pub mod employment_hire;
+pub mod employment_hire_date;
 pub mod employment_moves;
 mod employment_rows;
 mod entity_batch;
