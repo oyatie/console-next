@@ -22,7 +22,7 @@ export const ORG_READS: PathPrefix[] = ["/api/v1/regions", "/api/v1/branches", "
 /** Every read a structure command may change: the tree, units, entities and workplaces, setup, changes and people. */
 export const STRUCTURE_READS: PathPrefix[] = ["/api/v1/org-structure", "/api/v1/org-units", "/api/v1/branches", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/onboarding", "/api/v1/org-changes", "/api/v1/employees"];
 /** Where a setup removal is: exactly one of the three. */
-export type RemovedPlace = { org_unit_id: string } | { workplace_id: string } | { legal_entity_id: string };
+type RemovedPlace = { org_unit_id: string } | { workplace_id: string } | { legal_entity_id: string };
 export type SetupRemovalPeople = components["schemas"]["SetupRemovalPeople"];
 /** Who removing a place during setup touches: the count the removal sends back, and what cancelling them would ask. */
 export const setupRemovalQuery = (at: RemovedPlace) => get("/api/v1/employees/setup-removals", { params: { query: at } });
