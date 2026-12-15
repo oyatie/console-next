@@ -70,3 +70,58 @@ async fn a_transfer_committed_while_a_cancel_waits_is_seen(pool: PgPool) {
     );
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(v)));
 }
+
+/// An apply takes the tenant's recording lock before it writes anything, its queued job included,
+/// so a removal that checked for an apply is never overtaken by one.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_apply_waits_for_the_recording_lock_before_it_queues(pool: PgPool) {
+    use crate::file_place::{SITE, set_up};
+    use crate::harness::table;
+    use console_hr_domain::import::detect::WorkbookMappingRequest;
+    let i = importer(pool).await;
+    set_up(&i, SITE).await;
+    let rows: [&[&str]; 2] = [
+        &["Employee Name", "Hire Date", "Workplace"],
+        &["Avery Stone", "2024-03-04", SITE],
+    ];
+    let sheet = [table("Roster", 0, &rows)];
+    let mapping = WorkbookMappingRequest::default();
+    let run = i
+        .preview("race.xlsx", &sheet, &mapping)
+        .await
+        .unwrap()
+        .run_id;
+    let plan = i.dry_run(run, crate::harness::decisions()).await;
+    let mut gate = i.owner.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{}", i.org()))
+        .execute(gate.as_mut())
+        .await
+        .unwrap();
+    let release = async {
+        for _ in 0..200 {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity \
+                  WHERE datname = current_database() AND wait_event = 'advisory'",
+            )
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+            if waiting > 0 {
+                let job: Option<String> = sqlx::query_scalar(
+                    "SELECT apply_job->>'state' FROM data_import_runs WHERE id = $1",
+                )
+                .bind(run)
+                .fetch_one(&i.owner)
+                .await
+                .unwrap();
+                assert_eq!(job, None, "the apply queued before it took the lock");
+                return gate.commit().await.unwrap();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("the apply did not wait for the recording lock");
+    };
+    let (applied, ()) = tokio::join!(i.apply(run, &plan.dry_run_digest), release);
+    applied.unwrap();
+}

@@ -183,8 +183,8 @@ impl HrService {
         let org = *principal.org_id.as_uuid();
         with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
-                // The tenant's recording lock before any unit or person, as an import's settle
-                // chunk and rollback take them, so a removal and a rollback run one after the other.
+                // The tenant's recording lock before any unit or person, as an apply (its start, its
+                // driver and its settle chunks) and both rollbacks take it, so none interleave.
                 crate::import::identities::lock_recording(tx, org).await?;
                 admitted(tx, org).await?;
                 let units = removal_units_in_tx(tx, place).await.map_err(entity_error)?;
