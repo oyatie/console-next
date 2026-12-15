@@ -19,16 +19,17 @@ const e = {
   regular_workers: { value: null, status: "HOLD", live_headcount: 0, missing: [], basis: "LSA_DECREE_7_2" },
 } as unknown as LegalEntity;
 
-test("the aside's history lists the certificate's number correction and address change beside the entity's own", () => {
+test("the aside's history lists the certificate's number correction and address change beside the entity's own", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
-  client.setQueryData(entityHistoryQuery("entity").queryKey, { items: [rev(2, "56", [{ field: "name", before: "Old Co", after: "New Co" }], "CORRECTION"), rev(1, "50", [])] });
-  client.setQueryData(registrationHistoryQuery("reg-1").queryKey, { items: [
+  const seed = (query: object, data: unknown) => client.prefetchQuery({ ...query, queryFn: async () => data } as never);
+  await seed(entityHistoryQuery("entity"), { items: [rev(2, "56", [{ field: "name", before: "Old Co", after: "New Co" }], "CORRECTION"), rev(1, "50", [])] });
+  await seed(registrationHistoryQuery("reg-1"), { items: [
     rev(2, "59", [{ field: "business_address", before: "Teheran-ro 152", after: "Teheran-ro 152, 3F 301" }], "CHANGE"),
     rev(0, "58", [{ field: "brn", before: "0008100014", after: "0008600023" }], "TYPO"),
     rev(1, "50", []),
   ] });
-  client.setQueryData(entityEndQuery("entity").queryKey, { delete: { allowed: true, refusal: null } });
-  client.setQueryData(registrationChecksQuery("reg-1").queryKey, { items: [], latest_status: null, latest_validate: null, availability: { available: false, reason: "NOT_CONFIGURED" } });
+  await seed(entityEndQuery("entity"), { delete: { allowed: true, refusal: null } });
+  await seed(registrationChecksQuery("reg-1"), { items: [], latest_status: null, latest_validate: null, availability: { available: false, reason: "NOT_CONFIGURED" } });
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const html = renderToStaticMarkup(
     <QueryClientProvider client={client}><RouterContextProvider router={router}>
