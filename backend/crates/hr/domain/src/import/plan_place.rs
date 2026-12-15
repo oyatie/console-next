@@ -91,8 +91,8 @@ fn entity_places<'a>(
 }
 
 /// The workplace of a current person: the one the unit sits in, else the one
-/// the workplace text names (the operator's answer, else the one open
-/// workplace of that exact name). `Err` when the two disagree; the second
+/// the workplace text names (the operator's answer when it is one of the row's
+/// legal entity's, else the one open workplace of that exact name). `Err` when the two disagree; the second
 /// value is the text when it named no workplace.
 pub(super) fn workplace(
     row: &ImportRow,
@@ -102,7 +102,12 @@ pub(super) fn workplace(
 ) -> Result<(Option<Uuid>, Option<String>), ()> {
     let text = row.workplace.as_ref();
     let at_unit = unit.and_then(|unit| facts.unit_workplaces.get(&unit).copied());
-    let answer = text.and_then(|value| decisions.workplace_map.get(&answer_key(row, value, false)));
+    // An answer naming a workplace outside the row's confirmed legal entity is not applied.
+    let theirs =
+        |id: &Uuid| entity_places(row, facts, decisions).is_none_or(|own| own.contains(id));
+    let answer = text
+        .and_then(|value| decisions.workplace_map.get(&answer_key(row, value, false)))
+        .filter(|answer| answer.as_ref().is_none_or(theirs));
     let named = match answer {
         Some(answer) => *answer,
         None => text.and_then(|value| super::names::bound_name(value, facts.workplaces)),
