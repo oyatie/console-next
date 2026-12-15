@@ -177,6 +177,8 @@ export const koStatutory: Record<keyof typeof enStatutory, string> = {
   "statutory.insurerLabel": "공단",
   "statutory.detailTitle": "신고 상세",
   "statutory.acquiredOn": "취득일",
+  "statutory.correctedHire": "정정된 입사일",
+  "statutory.correctedHire.refile": "취득일 정정 신고는 따로",
   "statutory.deadlineStatus": "기한 검토 상태",
   "statutory.missingCount": "확인 필요 {count, number}건",
 };

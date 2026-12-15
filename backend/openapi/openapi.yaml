@@ -51572,6 +51572,15 @@ components:
           description: EMPLOYMENT_TYPE_CHANGE only, the employment type after.
         effective_date:
           type: string
+          description: The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the
+            hire date as corrected since; corrected_from then carries the date that was entered.
+        corrected_from:
+          type: string
+          description: Present when the hire date was corrected after this opening event was recorded; the date as entered.
+        acquisition_refile:
+          type: boolean
+          description: Present and true when a social-insurance acquisition was already reported with the entered date; reporting the
+            corrected date is a separate filing.
         comment_code:
           type: [string, 'null']
           description: System-authored comment catalog code; absent on legacy or user-written notes.
@@ -56178,6 +56187,7 @@ components:
         total_remuneration_won: { type: integer, format: int64, nullable: true, minimum: 0 }
         is_request: { type: boolean }
         acquired_on: { type: string, format: date, nullable: true }
+        corrected_hire_date: { type: string, format: date, description: "An acquisition already reported whose hire date was corrected since: the corrected date. Reporting it is a separate filing." }
         loss_options:
           type: array
           items:
@@ -57912,6 +57922,9 @@ components:
           nullable: true
         effective_date:
           type: "string"
+        corrected_from:
+          type: "string"
+          description: "A hire case whose hire date was corrected: the date as entered (effective_date is the corrected one)."
         linked_case_id:
           type: "string"
           format: "uuid"

@@ -81,6 +81,9 @@ pub struct FilingTask {
     pub total_remuneration_won: Option<i64>,
     pub is_request: bool,
     pub acquired_on: Option<String>,
+    /// The hire date as corrected after this acquisition was reported: its correction is a separate report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrected_hire_date: Option<String>,
     pub not_applicable_options: Vec<Reason>,
 }
 #[derive(Debug, Serialize)]

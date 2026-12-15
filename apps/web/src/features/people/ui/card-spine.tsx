@@ -48,7 +48,7 @@ export function CardSpine({ c, onAct, onLedger, onHistory }: { c: Card; onAct: (
       item: {
         key: x.id,
         tone: tone(x),
-        when: <>{fmtDate(x.event_type === "TERMINATE" || x.event_type === "OFFBOARD" ? retirementDate(x.effective_date) : x.effective_date)} {x.state === "SCHEDULED" && <Tag kind="plan">{t("empCard.spine.planned")}</Tag>} {x.batch_id && <Tag>{t("empCard.spine.batch")}</Tag>}</>,
+        when: <>{fmtDate(x.event_type === "TERMINATE" || x.event_type === "OFFBOARD" ? retirementDate(x.effective_date) : x.effective_date)} {x.state === "SCHEDULED" && <Tag kind="plan">{t("empCard.spine.planned")}</Tag>} {x.batch_id && <Tag>{t("empCard.spine.batch")}</Tag>} {x.corrected_from && <Tag>{t("person.history.correctedFrom", { date: fmtDate(x.corrected_from) })}</Tag>} {x.acquisition_refile && <Tag>{t("person.history.acquisitionRefile")}</Tag>}</>,
         what: <b>{eventLine(x, c.title) ?? title} <EnumCode e={LEAVE_TYPE} value={x.leave_type} /></b>,
         meta: x.state === "SCHEDULED" && cancellable(x) ? (
           <>

@@ -31,6 +31,8 @@ export const enPerson = {
   "person.history.today": "Today · {date}",
   "person.history.showCancelled": "Include withdrawn ({count, number})",
   "person.history.recorded": "Recorded by {actor} · {at}",
+  "person.history.correctedFrom": "Before correction {date}",
+  "person.history.acquisitionRefile": "Report the acquisition date correction separately",
   "person.history.dueToday": "Applies today",
   "person.history.edit": "Change the scheduled {action}",
   "person.history.exitCancel": "Withdraw in the exit case",

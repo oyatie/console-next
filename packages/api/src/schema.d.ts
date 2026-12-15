@@ -23698,7 +23698,12 @@ export interface components {
             from_employment_type?: components["schemas"]["EmploymentType"];
             /** @description EMPLOYMENT_TYPE_CHANGE only, the employment type after. */
             to_employment_type?: components["schemas"]["EmploymentType"];
+            /** @description The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the hire date as corrected since; corrected_from then carries the date that was entered. */
             effective_date: string;
+            /** @description Present when the hire date was corrected after this opening event was recorded; the date as entered. */
+            corrected_from?: string;
+            /** @description Present and true when a social-insurance acquisition was already reported with the entered date; reporting the corrected date is a separate filing. */
+            acquisition_refile?: boolean;
             /** @description System-authored comment catalog code; absent on legacy or user-written notes. */
             comment_code?: string | null;
             comment: string;
@@ -26159,6 +26164,11 @@ export interface components {
             is_request: boolean;
             /** Format: date */
             acquired_on: string | null;
+            /**
+             * Format: date
+             * @description An acquisition already reported whose hire date was corrected since: the corrected date. Reporting it is a separate filing.
+             */
+            corrected_hire_date?: string;
             loss_options: {
                 code: string;
                 label: string;
@@ -27094,6 +27104,8 @@ export interface components {
             /** Format: uuid */
             trigger_id: string | null;
             effective_date: string;
+            /** @description A hire case whose hire date was corrected: the date as entered (effective_date is the corrected one). */
+            corrected_from?: string;
             /** Format: uuid */
             linked_case_id: string | null;
             cancellation_reason: string | null;

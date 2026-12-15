@@ -127,6 +127,8 @@ export const enStatutory = {
   "statutory.insurerLabel": "Insurer",
   "statutory.detailTitle": "Filing details",
   "statutory.acquiredOn": "Acquisition date",
+  "statutory.correctedHire": "Corrected hire date",
+  "statutory.correctedHire.refile": "Report the acquisition date correction separately",
   "statutory.deadlineStatus": "Deadline review status",
   "statutory.missingCount": "{count, number} items need verification",
 } as const;

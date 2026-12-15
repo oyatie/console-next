@@ -71,7 +71,7 @@ export function PersonHistory({ employee, events, verbs, manage, today, done, on
       title: v.title,
       state: due ? <Chip tone="warn">{t("person.history.dueToday")}</Chip> : v.state && <Chip tone={v.state.tone}>{v.state.label}</Chip>,
       detail: <>{v.detail} <EnumCode e={LEAVE_TYPE} value={x.leave_type} /></>,
-      meta: <>{t("person.history.recorded", { actor: actor(x.created_by_name), at: fmtDateTime(x.created_at) })}<ActorBadge kind={x.actor_kind} /><OutcomeLink id={x.command_id} /></>,
+      meta: <>{t("person.history.recorded", { actor: actor(x.created_by_name), at: fmtDateTime(x.created_at) })}{x.corrected_from && <> · {t("person.history.correctedFrom", { date: fmtDay(x.corrected_from) })}</>}{x.acquisition_refile && <> <Chip tone="warn">{t("person.history.acquisitionRefile")}</Chip></>}<ActorBadge kind={x.actor_kind} /><OutcomeLink id={x.command_id} /></>,
       struck: x.state === "CANCELLED" || Boolean(x.voided_by),
       highlight: done?.eventId === x.id,
       verbs: <>{manage && rowVerbs(x, { employee, all, offered, onAct })}<LifecycleTrail employeeId={employee.id} eventId={x.id} /></>,

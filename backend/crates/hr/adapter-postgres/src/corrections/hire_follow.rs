@@ -1,0 +1,90 @@
+//! What follows a corrected hire date in the same transaction. The opening lifecycle event keeps
+//! the date that was entered (the ledger is append-only; readers present the corrected one through
+//! `directory/employment_start.rs`); the hire case and a contract that started on the old date move.
+
+use http::StatusCode;
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+use super::head::LockedEmployee;
+use super::refusal;
+use super::write::{FieldValue, value_of};
+use crate::HrError;
+
+/// Refuses a hire date that a pending hire or the contract cannot take.
+pub(super) async fn check(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee_id: Uuid,
+    head: &LockedEmployee,
+    fields: &[FieldValue],
+) -> Result<(), HrError> {
+    let Some(Some(hire)) = value_of(fields, "hire_date") else {
+        return Ok(());
+    };
+    // shortcut: a pending hire starts with its scheduled onboarding, which this path does not
+    // move; moving it (cancel and schedule again) replaces this refusal.
+    let started = time::Date::parse(hire, &time::format_description::well_known::Iso8601::DATE)
+        .is_ok_and(|day| day <= crate::clock::today_kst());
+    if head.employment_status == "PRE_HIRE" && started {
+        return Err(refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "pre_hire_hire_date_needs_start",
+            "a pending hire whose start date has come is started, not corrected",
+        ));
+    }
+    let after_end: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM employee_employment_profiles \
+         WHERE org_id = $1 AND employee_id = $2 AND contract_end_date < entity_try_iso_date($3))",
+    )
+    .bind(org)
+    .bind(employee_id)
+    .bind(hire)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if after_end {
+        return Err(refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "hire_date_after_contract_end",
+            "hire_date must be on or before the contract end date",
+        ));
+    }
+    Ok(())
+}
+
+/// Moves the current employment's hire case, and a contract that started on the old hire date,
+/// to the new one. Open case items take their due dates from the case date when next read.
+pub(super) async fn follow_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee_id: Uuid,
+    head: &LockedEmployee,
+    fields: &[FieldValue],
+) -> Result<(), HrError> {
+    let Some(Some(new)) = value_of(fields, "hire_date") else {
+        return Ok(());
+    };
+    sqlx::query(concat!(
+        "UPDATE lifecycle_cases c SET effective_date = entity_try_iso_date($3), version = c.version + 1 \
+         FROM employee_lifecycle_events l \
+         WHERE c.org_id = $1 AND c.employee_id = $2 AND c.kind = 'HIRE' AND c.state <> 'CANCELLED' \
+           AND c.effective_date <> entity_try_iso_date($3) AND l.org_id = c.org_id AND l.id = c.trigger_id AND",
+        crate::current_opening_event!("l")
+    ))
+    .bind(org)
+    .bind(employee_id)
+    .bind(new)
+    .execute(tx.as_mut())
+    .await?;
+    sqlx::query(
+        "UPDATE employee_employment_profiles SET contract_start_date = entity_try_iso_date($4) \
+         WHERE org_id = $1 AND employee_id = $2 AND contract_start_date = entity_try_iso_date($3)",
+    )
+    .bind(org)
+    .bind(employee_id)
+    .bind(head.hire_date.as_deref())
+    .bind(new)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}

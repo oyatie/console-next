@@ -15,7 +15,7 @@ export { ItemWindow } from "./lifecycle-item-window";
 
 export function TrailItems({ value, onRecord }: { value: LifecycleCase; onRecord?: (target: string) => void }) {
   return <div className="form" id={`case-${value.id}`}>
-    <p>{trailText(`lifecycle.trail.kind.${value.kind}`)} · <time dateTime={value.effective_date}>{fmtDate(value.effective_date)}</time> · {trailText(`lifecycle.trail.state.${value.state}`)}</p>
+    <p>{trailText(`lifecycle.trail.kind.${value.kind}`)} · <time dateTime={value.effective_date}>{fmtDate(value.effective_date)}</time>{value.corrected_from && <> ({t("person.history.correctedFrom", { date: fmtDate(value.corrected_from) })})</>} · {trailText(`lifecycle.trail.state.${value.state}`)}</p>
     {value.linked_case_id && <LinkedCase id={value.linked_case_id} />}
     {(["documents", "filing", "payment", "access", "return"] as const).map((key) => {
       const items = value.items.filter((item) => trailGroup(item.kind) === key);
