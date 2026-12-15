@@ -41,15 +41,16 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
   const label = t(`empFix.field.${field}`);
   const catalogPending = useCatalogPending(field in CATALOG_FIELD);
   const change = toChange(field, v, c);
-  const two = HIGH_RISK.has(field) && (field !== "group_service_start_date" || now.raw != null);
+  // In setup a correction applies at once (owner): no second person.
+  const two = !c.setup && HIGH_RISK.has(field) && (field !== "group_service_start_date" || now.raw != null);
   const run = useCommand({
-    run: () => correctEmployee(c.e.id, keep ? c.e.updated_at : opened.at, change as CorrectionChanges, why!),
+    run: () => correctEmployee(c.e.id, keep ? c.e.updated_at : opened.at, change as CorrectionChanges, why ?? undefined),
     invalidates: ["/api/v1/employees", "/api/v1/change-requests"],
     settle: true,
     onSuccess: onDone,
   });
   const stale = run.isError && isStale(run.error);
-  const missing = !change ? "value" : !why ? "why" : stale && keep === null ? "conflict" : null;
+  const missing = !change ? "value" : !why && !c.setup ? "why" : stale && keep === null ? "conflict" : null;
   const press = () => {
     if (missing) return void document.getElementById(`fix-${missing}`)?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
     if (stale && keep === false) return onClose();
@@ -89,10 +90,11 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
         <div id="fix-value"><FixValue c={c} field={field} value={v} onChange={setV} focus /></div>
         {shift != null && typedDate && <><span /><span className={s.ok}>{t("empFix.shift", { date: fmtDay(typedDate), days: Math.abs(shift), dir: shift < 0 ? "earlier" : "later" })}</span></>}
       </div></Surface>
-      <div id="fix-why">
+      {/* In setup no reason is asked (owner): the server records its own. */}
+      {!c.setup && <div id="fix-why">
         <ChipChoice label={t("empFix.why")} options={FIX_REASONS.map((r) => ({ value: r, label: t(`empFix.reason.${r}`) }))} value={why} onChange={setWhy} />
         <p className={s.note}>{t("empFix.law")}</p>
-      </div>
+      </div>}
       <Surface look="outline">
         <b>{t("empFix.follows")}</b>
         <p className={s.note}>{t(field === "hire_date" ? "empFix.follows.hire" : "empFix.follows.none")}</p>

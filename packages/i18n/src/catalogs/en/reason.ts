@@ -91,4 +91,5 @@ export const enReason = {
   "reason.sign_in_id_change.SYSTEM_DEFAULT": "Assigned automatically",
   "reason.settings_change.POLICY_REVIEW": "Policy review",
   "reason.settings_change.OTHER": "Other",
+  "reason.settings_change.SETUP_ENTRY": "Set during setup",
 } as const;

@@ -13,6 +13,7 @@ import { ServerPicker } from "../../../ui/server-picker/server-picker";
 import { PersonLabel } from "../../../reference/person/ui/person-label";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { personLabel } from "../../../reference/person/present";
+import { checklistRef } from "../../../reference/entity/api";
 import { personBindingReviewsQuery, resolveIdentity, samePersonQuery, type Resolution } from "../api";
 import { Composer } from "../../../ui/composer/composer";
 import s from "./lifecycle.module.css";
@@ -23,11 +24,13 @@ const REASON_MAX = 100;
 /**
  * Settles an identity review (BW-18): either these are different people (the flag clears), or this record is the
  * same person as another one, which it is merged into. A merge is irreversible, so it asks for the user's passkey
- * bound to this record and the record kept, and waits for a second person when one exists.
+ * bound to this record and the record kept, and waits for a second person when one exists. In setup it asks no reason
+ * and no passkey, and applies at once (owner).
  */
 export function IdentitySheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; onDone: (out: Resolution) => void }) {
   const e = d.employee;
   const evidence = useQuery(personBindingReviewsQuery(e.id));
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const [verdict, setVerdict] = useState<"SAME" | "DIFFERENT" | null>(null);
   const [query, setQuery] = useState(e.name);
   const [keep, setKeep] = useState<string | null>(null);
@@ -35,10 +38,10 @@ export function IdentitySheet({ d, onClose, onDone }: { d: Detail; onClose: () =
   const [tried, setTried] = useState(false);
   const found = useQuery({ ...samePersonQuery(query), enabled: verdict === "SAME" && query.trim().length > 0 });
   const others = (found.data?.items ?? []).filter((x) => x.id !== e.id);
-  const missing = { verdict: !verdict, keep: verdict === "SAME" && !keep, reason: !reason.trim() };
+  const missing = { verdict: !verdict, keep: verdict === "SAME" && !keep, reason: !setup && !reason.trim() };
   const count = Object.values(missing).filter(Boolean).length;
   const run = useCommand({
-    run: () => resolveIdentity(e.id, { verdict: verdict!, keep: verdict === "SAME" ? keep! : undefined, reason: reason.trim() }),
+    run: () => resolveIdentity(e.id, { verdict: verdict!, keep: verdict === "SAME" ? keep! : undefined, reason: reason.trim(), setup }),
     invalidates: ["/api/v1/employees", "/api/v1/change-requests", "/api/v1/person-binding-reviews"],
     onSuccess: onDone,
   });
@@ -69,7 +72,7 @@ export function IdentitySheet({ d, onClose, onDone }: { d: Detail; onClose: () =
         required
         options={[
           { value: "DIFFERENT", label: t("identity.different"), description: t("identity.different.note") },
-          { value: "SAME", label: t("identity.same"), description: t("identity.same.note") },
+          { value: "SAME", label: t("identity.same"), description: t(setup ? "identity.same.noteSetup" : "identity.same.note") },
         ]}
         value={verdict}
         onChange={(x) => (run.reset(), setVerdict(x as "SAME" | "DIFFERENT"))}
@@ -93,9 +96,9 @@ export function IdentitySheet({ d, onClose, onDone }: { d: Detail; onClose: () =
           {tried && missing.keep && <p className={s.error}>{t("identity.keep.missing")}</p>}
         </>
       )}
-      <Field label={t("profile.reason")} required hint={t("lifecycle.reason.count", { count: reason.length, max: REASON_MAX })} error={tried && missing.reason ? t("lifecycle.reason.missing") : undefined}>
+      {!setup && <Field label={t("profile.reason")} required hint={t("lifecycle.reason.count", { count: reason.length, max: REASON_MAX })} error={tried && missing.reason ? t("lifecycle.reason.missing") : undefined}>
         {(p) => <TextInput {...p} value={reason} maxLength={REASON_MAX} onChange={(x) => (run.reset(), setReason(x.target.value))} />}
-      </Field>
+      </Field>}
       </>}
     </Composer>
   );

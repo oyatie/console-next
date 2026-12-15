@@ -115,6 +115,7 @@ export const koAccessCodes: Record<keyof typeof enAccessCodes, string> = {
   "accessCodes.caveat.exit_settlement_branch": "퇴직 정산·종결은 아직 지점 기준",
   "accessCodes.refusal.scope_node_closed": "종료된 법인이나 사업장에는 권한을 줄 수 없습니다",
   "accessCodes.reason.PROMOTION_OR_REASSIGNMENT": "업무 배정·변경",
+  "accessCodes.reason.SETUP_ENTRY": "운영 시작 전 부여",
   "accessCodes.reason.EXIT_OR_LEAVE": "퇴직·휴직",
   "accessCodes.reason.ACCESS_CLEANUP": "권한 정리",
   "accessCodes.reason.ERROR_CORRECTION": "잘못 부여한 권한 정정",
