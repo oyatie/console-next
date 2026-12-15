@@ -4,6 +4,9 @@
 
 use super::support::{TestReads, assign, future, key, office, seed, world};
 use console_attendance_adapter_postgres::BoardQuery;
+use console_attendance_application::records::{
+    CellInput, EntrySource, Evidence, EvidenceKind, SaveInput,
+};
 use console_attendance_domain::schedule::Level;
 use sqlx::PgPool;
 use time::Duration;
@@ -59,6 +62,57 @@ async fn a_person_on_a_leave_of_absence_with_nothing_recorded_owes_no_schedule_i
         .await
         .unwrap();
     assert_eq!((preview.people_changed, preview.unscheduled_after), (2, 0));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_person_on_a_leave_of_absence_who_recorded_time_owes_a_schedule_in_the_tree_and_the_preview(
+    owner: PgPool,
+) {
+    let w = world(owner).await;
+    let (org, admin, seoul) = (w.org, w.admin, w.people[2]);
+    let worked = date!(2026 - 03 - 03);
+    // Nobody has a schedule; the person at Seoul is on a leave of absence from the start of the year and records time
+    // on one of its days, which still needs a schedule to judge it.
+    seed(
+        &w.owner,
+        format!(
+            "INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,from_status,to_status,effective_date,leave_type,comment,created_by,state) \
+             VALUES ('{org}','{seoul}','LEAVE_OF_ABSENCE','ACTIVE','ON_LEAVE','2026-01-01','PERSONAL','leave','{admin}','APPLIED');"
+        ),
+    )
+    .await;
+    let time = SaveInput {
+        cells: vec![CellInput {
+            employee_id: seoul,
+            work_date: worked,
+            value: "9-18".into(),
+            long_span_confirmed: false,
+            base_entry_id: None,
+        }],
+        source: EntrySource::Manual,
+        evidence: Evidence {
+            kind: EvidenceKind::PaperSheet,
+            note: None,
+            confirmer_employee_id: None,
+        },
+    };
+    w.store.save_entries(&w.hr(), &key(), time).await.unwrap();
+    let tree = w.store.schedule_tree(&w.hr(), Some(worked)).await.unwrap();
+    assert_eq!((tree.people_total, tree.people_unscheduled), (3, 3));
+    let (p, _) = w
+        .store
+        .create_pattern(&w.hr(), &key(), office("Office"))
+        .await
+        .unwrap();
+    let preview = w
+        .store
+        .preview_schedule(
+            &w.hr(),
+            assign(Level::Workplace, w.workplaces[0], p.id, worked),
+        )
+        .await
+        .unwrap();
+    assert_eq!((preview.people_changed, preview.unscheduled_after), (2, 1));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

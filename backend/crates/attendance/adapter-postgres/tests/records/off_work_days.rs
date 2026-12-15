@@ -109,6 +109,17 @@ async fn a_leave_of_absence_owes_no_schedule_on_the_grid_the_board_or_the_close(
         ),
         (3, 3, 0)
     );
+    let issue = |b: &console_attendance_application::records_read::DayBoard| {
+        b.issue_groups
+            .iter()
+            .find(|i| i.kind == Mark::NoSchedule)
+            .map(|i| i.count)
+    };
+    assert_eq!(
+        (issue(&quiet), issue(&recorded)),
+        (Some(2), Some(3)),
+        "the issue list counts the day of the leave with recorded time as short of a schedule, and no other"
+    );
     let filtered = board(worked, true).await.unwrap();
     assert!(
         filtered
