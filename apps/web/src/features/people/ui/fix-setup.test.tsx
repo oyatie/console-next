@@ -53,8 +53,16 @@ test("after go-live the change-or-correct choice stays", () => {
 });
 
 test("in setup a high-risk correction applies at once, with no second person", () => {
-  expect(correct(true)).not.toContain(t("empFix.second"));
-  expect(correct(false)).toContain(t("empFix.second"));
+  expect(correct(true)).not.toContain(t("empFix.review"));
+  expect(correct(false)).toContain(t("empFix.review"));
+});
+
+// After go-live a second person confirms only where a correction confirmer is set; otherwise a passkey applies it at
+// once with a review mark. The sheet cannot know which before it is sent, so it promises neither alone.
+test("after go-live a high-risk correction is marked for review, not promised to a second person", () => {
+  const live = correct(false);
+  expect(live).toContain(t("empFix.review"));
+  expect(live).toContain(t("empFix.cons.two"));
 });
 
 test("in setup the hire-date copy promises neither a second person nor a reason; after go-live it is unchanged", () => {
