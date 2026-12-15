@@ -6,6 +6,8 @@
 //! `org_change_apply`. `route` keeps the BW-01 ordered steps and the apply
 //! permission. Driven through the store entry points the REST handlers call.
 
+#[path = "../../../../app/tests/support/go_live.rs"]
+mod go_live;
 #[path = "../../../../test-support/org_change_fixtures.rs"]
 mod org_change_fixtures;
 
@@ -91,6 +93,8 @@ async fn none_leaves_a_future_change_approved_for_its_drafter(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn route_still_creates_the_ordered_steps(pool: PgPool) {
     let org = seed_org(&pool).await;
+    // Routing holds once the tenant is live; setup applies a change dated today at once.
+    go_live::go_live(&pool, *org.as_uuid()).await;
     console_platform_request_context::scope_org(org, async move {
         let branch = seed_branch(&pool, org).await;
         let actor = seed_user(&pool, org).await;

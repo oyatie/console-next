@@ -20,6 +20,8 @@ use time::{Duration, OffsetDateTime, macros::offset};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "support/go_live.rs"]
+mod go_live;
 mod org_change_support;
 use org_change_support::{runtime_role_pool, seed_user};
 
@@ -334,6 +336,8 @@ async fn reorg_lifecycle_runs_draft_to_applied_with_ordered_sod(pool: PgPool) {
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let org = OrgId::one();
+    // The route under test holds once the tenant is live; setup applies a change dated today at once.
+    go_live::go_live(&pool, *org.as_uuid()).await;
     let region = seed_region(&pool, org, "리전-개편").await;
     // Decisions #18 retired creating and renaming regions/branches; closing
     // legacy ones is what a REORG of them still does.
@@ -773,6 +777,8 @@ async fn dissolve_applies_on_its_date_behind_the_referential_net(pool: PgPool) {
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let org = OrgId::one();
+    // The route under test holds once the tenant is live; setup applies a change dated today at once.
+    go_live::go_live(&pool, *org.as_uuid()).await;
     let region = seed_region(&pool, org, "리전-폐지").await;
     let branch = seed_branch(&pool, org, region, "폐지지점").await;
     let resident = seed_user_in_branch(&pool, org, "MEMBER", branch).await;
@@ -1065,6 +1071,8 @@ async fn authorization_denies_without_leakage_and_conceals_other_tenants(pool: P
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let org = OrgId::one();
+    // The route under test holds once the tenant is live; setup applies a change dated today at once.
+    go_live::go_live(&pool, *org.as_uuid()).await;
     let region = seed_region(&pool, org, "리전-차단").await;
     let branch = seed_branch(&pool, org, region, "상주지점").await;
     let _resident = seed_user_in_branch(&pool, org, "MEMBER", branch).await;
@@ -1373,6 +1381,8 @@ async fn effectuate_is_frozen_inside_a_locked_period_and_records_the_attempt(poo
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let org = OrgId::one();
+    // The route under test holds once the tenant is live; setup applies a change dated today at once.
+    go_live::go_live(&pool, *org.as_uuid()).await;
     let outsider = seed_org(&pool, "freeze-outsider").await;
     let region = seed_region(&pool, org, "리전-동결").await;
     let frozen_branch = seed_branch(&pool, org, region, "동결지점").await;
