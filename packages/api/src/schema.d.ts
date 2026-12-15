@@ -23103,7 +23103,7 @@ export interface components {
                 hidden?: boolean;
                 /** @description How many cells under the header hold a value (a count, never the values). Absent on runs read before columns carried it. */
                 filled?: number;
-                /** @description In the response only (never stored or logged) — the column's cell in each of sample_rows, null when empty. A registration number or a mobile number in any column, and every restricted, birth-date or address column, are the card's masks (never a full registration number); other text is as typed, cut at 40 characters. */
+                /** @description In the response only (never stored or logged) — the column's cell in each of sample_rows, null when empty. Each cell is checked in its NFKC form. A registration number in any column shows the registration mask and a birth-date column the birth-date mask. A phone, account, card or passport number, or any text with an at sign, in any column, and every phone, restricted, address, email or account column, show only "••••". A value its mapped target reads as its own format (an employee number, a business registration number written 3-2-5, a date with a time of day) passes the shape checks. Other text is as typed, cut at 40 characters. */
                 samples?: (string | null)[];
                 target?: string | null;
                 /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
