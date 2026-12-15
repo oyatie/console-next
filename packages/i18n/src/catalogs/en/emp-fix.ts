@@ -44,7 +44,7 @@ export const enEmpFix = {
   "empFix.reason.OTHER": "Other",
   "empFix.law": "Labor Standards Act §41②: register entries are corrected without delay · the old value and the reason stay with the new one",
   "empFix.follows": "Records that follow this correction",
-  "empFix.follows.hire": "The hire record, contract start, probation start and register item 7 follow this date. The server cannot preview dependent records yet; check them after it is confirmed. Social-insurance acquisition dates do not change (the console does not file them).",
+  "empFix.follows.hire": "The hire record, contract start, probation start and register item 7 follow this date. The server cannot preview dependent records yet; check them after it is confirmed. Social-insurance acquisition dates already reported do not change.",
   "empFix.follows.none": "Only this field changes · other records stay",
   "empFix.derived.tenure": "Derived · service {from} → {to} (recomputed, not stored)",
   "empFix.evidence": "Attaching evidence comes here once document storage opens",
@@ -135,5 +135,8 @@ export const enEmpFix = {
   "empFix.catalog.empty": "No {field} entries yet. Add one here to select it.",
   "empFix.catalog.denied": "Adding or editing {field} entries requires catalog management permission across the tenant. Ask an HR administrator with that permission.",
   "empFix.catalog.scope": "Entity scope cannot correct personnel cards or manage the tenant grade and title catalogs. Request the change from HR.",
+  "empFix.hire.preHireStart": "A pending hire's hire date is not corrected. If the hire date is today or earlier, start the hire instead.",
+  "empFix.hire.openStart": "Open the hire",
+  "empFix.hire.afterContractEnd": "The hire date cannot be after the contract end date. Change the contract end date first.",
   "empFix.catalog.unavailable": "Nothing was saved because the selected catalog entry cannot be used. Choose an active entry from the same list.",
 } as const;

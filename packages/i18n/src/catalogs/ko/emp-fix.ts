@@ -45,7 +45,7 @@ export const koEmpFix: Record<keyof typeof enEmpFix, string> = {
   "empFix.reason.OTHER": "기타",
   "empFix.law": "근로기준법 제41조②: 명부에 적은 사항이 바뀌면 지체 없이 정정합니다 · 정정한 값과 원래 값·사유가 함께 남습니다",
   "empFix.follows": "이 정정으로 함께 바뀌는 기록",
-  "empFix.follows.hire": "입사 기록·계약 시작일·수습 시작일·명부 7번이 이 날짜를 따릅니다. 서버가 함께 바뀌는 기록을 미리 보여 주는 기능은 아직 없어, 확인된 뒤 각 기록에서 다시 봅니다. 4대보험 취득일은 바뀌지 않습니다 (콘솔은 신고하지 않습니다).",
+  "empFix.follows.hire": "입사 기록·계약 시작일·수습 시작일·명부 7번이 이 날짜를 따릅니다. 서버가 함께 바뀌는 기록을 미리 보여 주는 기능은 아직 없어, 확인된 뒤 각 기록에서 다시 봅니다. 이미 신고한 4대보험 취득일은 바뀌지 않습니다.",
   "empFix.follows.none": "이 칸만 바뀝니다 · 다른 기록은 그대로입니다",
   "empFix.derived.tenure": "계산값 · 근속 {from} → {to} (저장하지 않고 다시 셉니다)",
   "empFix.evidence": "증빙 문서를 붙이는 기능은 문서 보관이 열리면 여기서 선택합니다",
@@ -136,5 +136,8 @@ export const koEmpFix: Record<keyof typeof enEmpFix, string> = {
   "empFix.catalog.empty": "등록된 {field} 항목이 없습니다. 목록에 추가하면 바로 선택됩니다.",
   "empFix.catalog.denied": "{field} 목록 추가·수정에는 전체 범위의 목록 관리 권한이 필요합니다. 해당 권한을 가진 인사 담당자에게 요청하십시오.",
   "empFix.catalog.scope": "법인 범위에서는 인사카드를 정정하거나 전체 범위의 직급·직위 목록을 관리할 수 없습니다. 인사 담당자에게 변경을 요청하십시오.",
+  "empFix.hire.preHireStart": "입사 예정자의 입사일은 정정하지 않습니다. 입사일이 오늘 이전이면 입사 처리로 진행하십시오.",
+  "empFix.hire.openStart": "입사 처리 열기",
+  "empFix.hire.afterContractEnd": "입사일은 계약 종료일보다 늦을 수 없습니다. 계약 종료일을 먼저 변경하십시오.",
   "empFix.catalog.unavailable": "선택한 목록 항목을 사용할 수 없어 저장하지 않았습니다. 현재 사용 중인 같은 종류의 항목을 다시 선택하십시오.",
 };

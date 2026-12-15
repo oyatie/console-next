@@ -43,7 +43,7 @@ export function FixHost({ c, act, onClose, onAct }: { c: Card; act?: string; onC
         ? <Sheet open title={t("people.employment.missing.title")} onClose={onClose} consequence={null} actions={null}><MissingEmployment number={c.e.employee_number} /></Sheet>
         : FIELD_CLASS[field] === "rev"
         ? <FixRevise key={field} c={c} field={field} onClose={onClose} onCorrected={corrected} onChanged={changed} />
-        : <FixCorrect key={field} c={c} field={field} onClose={onClose} onDone={corrected} />)}
+        : <FixCorrect key={field} c={c} field={field} onClose={onClose} onDone={corrected} onStart={c.planned?.event_type === "ONBOARD" ? () => onAct(`edit:${c.planned!.id}`) : undefined} />)}
       {act === "multi" && <FixMulti c={c} onClose={onClose} onDone={corrected} onAct={onAct} />}
       {act === "cert" && <CardCert c={c} onClose={onClose} />}
     </>

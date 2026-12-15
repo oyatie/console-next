@@ -23,6 +23,8 @@ export type FilingTask = {
   basis: FilingBasis | null; applicability: {status: "APPLIES"} | {status: "NOT_APPLICABLE"; reason: FilingReason} | {status: "UNKNOWN"; missing: string[]};
   applicability_facts: FilingFacts; can_record_sensitive_facts: boolean; birth_date_known: boolean; state: string; record_action: string | null; not_applicable_reason: FilingReason | null; not_applicable_options: FilingReason[];
   total_remuneration_won: number | null; is_request: boolean; acquired_on: string | null;
+  /** An acquisition reported before its hire date was corrected: the corrected date (a separate report). */
+  corrected_hire_date?: string;
   loss_options: { code: string; label: string; requires_detail: boolean; held: boolean }[];
 };
 export type FilingPage = { items: FilingTask[]; total: number; pending: number; next: string | null };

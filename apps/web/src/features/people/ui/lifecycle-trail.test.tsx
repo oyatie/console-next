@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { ApiError } from "../../../reference/statutory/api";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { CommandError } from "../../../lib/react/command-error";
 import type { CaseItem, LifecycleCase } from "../api/lifecycle-trail";
 import { ItemWindow, TrailItems } from "./lifecycle-trail";
@@ -141,4 +142,12 @@ test.each([
   expect(html).toMatch(/<button[^>]*disabled=""/);
   expect(html).not.toContain("<input");
   expect(html).toContain(t("lifecycle.trail.attest"));
+});
+
+test("a hire case moved by a hire-date correction shows the date as entered", () => {
+  const before = t("person.history.correctedFrom", { date: fmtDate("2026-10-01") });
+  const html = renderToStaticMarkup(<TrailItems value={{ ...dossier([]), effective_date: "2026-08-17", corrected_from: "2026-10-01" }} />);
+  expect(html).toContain('dateTime="2026-08-17"');
+  expect(html).toContain(before);
+  expect(renderToStaticMarkup(<TrailItems value={dossier([])} />)).not.toContain(before);
 });
