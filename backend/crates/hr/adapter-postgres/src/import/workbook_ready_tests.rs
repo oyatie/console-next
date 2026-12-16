@@ -83,6 +83,32 @@ fn staged(parsed: &ParsedEmployeeImportWorkbook) -> String {
 }
 
 #[test]
+fn an_id_beside_a_label_above_the_header_is_never_the_rows_place() {
+    let id = synthetic("850315", 6, 12345, true).replace('-', ".");
+    for label in ["company", "workplace"] {
+        let roster = sheet(
+            "Synthetic",
+            &[
+                &[label, &id],
+                &["name", "position"],
+                &["Synthetic person", "Synthetic title"],
+            ],
+        );
+        let mapping = json!({"sheets": {"Synthetic": {"header_row": 2,
+            "columns": {"A": "name", "B": "position"}}}});
+        let parsed = read(&[roster], &BTreeMap::new(), mapping, Some(&NoVault));
+        assert_eq!(parsed.rows.len(), 1, "{label}");
+        let kept = staged(&parsed);
+        assert!(!kept.contains(&id[7..]), "{label}: {kept}");
+        // Read as a label with nothing beside it: the sheet says so.
+        assert!(
+            (parsed.notes.iter()).any(|n| n.reason == format!("file_{label}_missing")),
+            "{label}"
+        );
+    }
+}
+
+#[test]
 fn an_id_typed_with_any_separator_never_reaches_a_staged_row_of_another_field() {
     let id = synthetic("850315", 6, 12345, true).replace('-', "");
     let (birth, rest) = id.split_at(6);
