@@ -18,7 +18,7 @@ use crate::personal::{
 use crate::register::normalize_register_note;
 
 /// The import targets that are roster facts; each is also its correction field.
-pub const FACT_TARGETS: [&str; 9] = [
+pub const FACT_TARGETS: [&str; 11] = [
     "nationality",
     "residence_status",
     "first_hire_date",
@@ -28,6 +28,8 @@ pub const FACT_TARGETS: [&str; 9] = [
     "qualifications",
     "register_note",
     "severance_interim_date",
+    "personal_email",
+    "address",
 ];
 
 /// The reference catalogs a fact cell is read against.
@@ -131,8 +133,33 @@ pub fn read_fact(target: &str, raw: &str, catalogs: &FactCatalogs) -> Option<Str
                 .flatten()
         }
         "register_note" => normalize_register_note(text).ok().flatten(),
+        "personal_email" => crate::profile::facts::normalize_email(text, target).ok(),
+        "address" => manual_address(text),
         _ => None,
     }
+}
+
+/// A home address typed on one line, read as the record form reads one (an unverified
+/// manual address): the province is the first word and the district the next one or two
+/// words ending in si, gun or gu (in Hangul or romanized). The write checks the rest.
+fn manual_address(text: &str) -> Option<String> {
+    let road = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut words = road.split(' ');
+    let si = words.next()?;
+    let district = |word: &str| {
+        word.ends_with(['\u{C2DC}', '\u{AD70}', '\u{AD6C}'])
+            || ["-si", "-gun", "-gu"]
+                .iter()
+                .any(|end| word.to_ascii_lowercase().ends_with(end))
+    };
+    let sgg: Vec<&str> = words.take_while(|word| district(word)).take(2).collect();
+    (!sgg.is_empty()).then(|| {
+        serde_json::json!({
+            "source": "MANUAL_UNVERIFIED", "road_addr_part1": road, "si_nm": si,
+            "sgg_nm": sgg.join(" "),
+        })
+        .to_string()
+    })
 }
 
 /// A row's fact cells: what reads, and the targets that do not.

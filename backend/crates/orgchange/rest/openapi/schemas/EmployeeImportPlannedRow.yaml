@@ -46,7 +46,7 @@ properties:
         field:
           type: string
           x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
-            work_arrangement, qualifications, register_note, severance_interim_date]
+            work_arrangement, qualifications, register_note, severance_interim_date, personal_email, address]
         from:
           type: [string, 'null']
         to:

@@ -47,3 +47,6 @@ properties:
   severance_interim_date:
     type: [string, 'null']
     format: date
+  personal_email:
+    type: [string, 'null']
+    description: The reveal mask when recorded; only POST /api/v1/employees/{id}/reveal returns the email.

@@ -22,9 +22,9 @@ use super::rrn::is_rrn_value;
 /// Rows searched for a header (non-empty rows from the top).
 pub const HEADER_SCAN_ROWS: usize = 25;
 
-/// Targets that hold a list, so several columns may map to one (a roster's
-/// numbered qualification columns).
-pub const LIST_TARGETS: [&str; 1] = ["qualifications"];
+/// Targets several columns may map to: a roster's numbered qualification columns,
+/// and the note, which keeps a column no field takes (a career summary) as text.
+pub const LIST_TARGETS: [&str; 2] = ["qualifications", "register_note"];
 
 /// A list target's own label with a running number after it (the second qualification column).
 fn numbered_list_target(label: &str) -> Option<&'static str> {
@@ -240,11 +240,14 @@ fn operator_columns(
 fn reject_restricted_remapping(columns: &[ColumnPlan]) -> Result<(), MappingError> {
     for column in columns {
         let normalized = normalize_header_label(&column.label);
-        if is_dropped_employee_import_header(&normalized)
-            && column
-                .target
-                .is_some_and(|target| Some(target) != allowed_restricted_target(&normalized))
-        {
+        // A field label that holds a restricted word (a home address) keeps it out of every other field.
+        let allowed = allowed_restricted_target(&normalized).or_else(|| {
+            super::classification::is_restricted_employee_import_header(&normalized)
+                .then(|| super::facts::label_target(&normalized))
+                .flatten()
+        });
+        let guarded = is_dropped_employee_import_header(&normalized) || allowed.is_some();
+        if guarded && column.target.is_some_and(|target| Some(target) != allowed) {
             return Err(MappingError::RestrictedColumn(format!(
                 "{} ({})",
                 column_letter(column.column),

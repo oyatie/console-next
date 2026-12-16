@@ -50616,7 +50616,7 @@ components:
               field:
                 type: string
                 x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
-                  work_arrangement, qualifications, register_note, severance_interim_date]
+                  work_arrangement, qualifications, register_note, severance_interim_date, personal_email, address]
               from:
                 type: [string, 'null']
               to:
@@ -68708,6 +68708,9 @@ components:
         severance_interim_date:
           type: [string, 'null']
           format: date
+        personal_email:
+          type: [string, 'null']
+          description: The reveal mask when recorded; only POST /api/v1/employees/{id}/reveal returns the email.
     RegisterFactsQueryRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

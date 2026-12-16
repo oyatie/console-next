@@ -29,14 +29,25 @@ impl Targets<'_> {
         (!text.is_empty() && !is_rrn_value(&text)).then_some(text)
     }
 
-    /// Every column of `target` (a list target may have several), joined by line breaks.
+    /// Every column of `target` (a list target may have several), joined by line breaks; a
+    /// note gathered from several columns names each column, so its text keeps its meaning.
     fn texts(&self, row: &GridRow, target: &str) -> Option<String> {
-        let texts: Vec<String> = (self.0.iter())
+        let cells: Vec<(&str, String)> = (self.0.iter())
             .filter(|c| c.target == Some(target))
-            .map(|c| row.text(c.column))
-            .filter(|text| !text.is_empty() && !is_rrn_value(text))
+            .map(|c| (c.label.as_str(), row.text(c.column)))
+            .filter(|(_, text)| !text.is_empty() && !is_rrn_value(text))
             .collect();
-        (!texts.is_empty()).then(|| texts.join("\n"))
+        let labelled = target == "register_note" && cells.len() > 1;
+        let lines: Vec<String> = (cells.into_iter())
+            .map(|(label, text)| {
+                if labelled {
+                    format!("{label}: {text}")
+                } else {
+                    text
+                }
+            })
+            .collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
     }
 }
 

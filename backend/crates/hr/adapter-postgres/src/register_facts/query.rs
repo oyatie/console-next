@@ -55,6 +55,8 @@ pub struct RegisterFactsQueryItem {
     pub work_arrangement: Option<String>,
     pub qualifications: Option<Vec<String>>,
     pub severance_interim_date: Option<String>,
+    /// The reveal mask, as the personal-facts read gives it.
+    pub personal_email: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -128,7 +130,7 @@ impl HrService {
                      to_char(pf.first_hire_date, 'YYYY-MM-DD') AS first_hire_date, \
                      to_char(pf.leave_base_date, 'YYYY-MM-DD') AS leave_base_date, \
                      pf.leave_settlement_basis, pf.work_arrangement, pf.qualifications::text AS qualifications, \
-                     to_char(pf.severance_interim_date, 'YYYY-MM-DD') AS severance_interim_date \
+                     to_char(pf.severance_interim_date, 'YYYY-MM-DD') AS severance_interim_date, pf.personal_email \
                      FROM person_employees_current e \
                      LEFT JOIN employee_register_facts f ON f.org_id = e.org_id AND f.employee_id = e.id \
                      LEFT JOIN employee_addresses a ON a.org_id = f.org_id AND a.id = f.address_id \
@@ -211,6 +213,9 @@ impl HrService {
                             .try_get::<Option<String>, _>("qualifications")?
                             .and_then(|json| serde_json::from_str(&json).ok()),
                         severance_interim_date: row.try_get("severance_interim_date")?,
+                        personal_email: row
+                            .try_get::<Option<String>, _>("personal_email")?
+                            .map(|email| RevealField::PersonalEmail.masked(&email)),
                     });
                 }
                 let next_cursor = if has_more {

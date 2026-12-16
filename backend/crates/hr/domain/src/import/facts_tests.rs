@@ -132,3 +132,26 @@ fn every_fact_label_maps_to_its_field_and_is_kept() {
         assert_eq!(label_target(&format!(" {label} ")), Some(target));
     }
 }
+
+/// A personal email reads as the record keeps it; a home address typed on one line reads
+/// as the record form's unverified address: the province first, then the district.
+#[test]
+fn an_email_and_a_one_line_address_read_like_the_record_form() {
+    let c = catalogs();
+    let read = |target: &str, raw: &str| read_fact(target, raw, &c);
+    assert_eq!(
+        read("personal_email", " Avery@Example.COM ").as_deref(),
+        Some("Avery@example.com")
+    );
+    assert_eq!(read("personal_email", "not an email"), None);
+    let address: serde_json::Value =
+        serde_json::from_str(&read("address", "Seoul  Gangnam-gu Teheran-ro 1").unwrap()).unwrap();
+    assert_eq!(
+        address,
+        serde_json::json!({
+            "source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
+            "si_nm": "Seoul", "sgg_nm": "Gangnam-gu",
+        })
+    );
+    assert_eq!(read("address", "Somewhere without a district"), None);
+}

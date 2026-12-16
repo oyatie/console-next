@@ -956,6 +956,40 @@
       "format": "iso_date",
       "example": "2024-12-31",
       "code_catalogue": null
+    },
+    {
+      "target": "personal_email",
+      "aliases": [
+        "personal_email"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.personal_email",
+        "en": "import.target.personal_email"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "avery@example.com",
+      "code_catalogue": null
+    },
+    {
+      "target": "address",
+      "aliases": [
+        "address"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.address",
+        "en": "import.target.address"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "Seoul Jongno-gu Sejong-daero 1",
+      "code_catalogue": null
     }
   ]
 }

@@ -194,8 +194,14 @@ pub(super) async fn load(
                 let Some(field) = change["field"].as_str() else {
                     continue;
                 };
-                let current = register.stored(field).or_else(|| personal.stored(field));
-                if !setup && current != change["to"].as_str() {
+                let stored = register.stored(field).or_else(|| personal.stored(field));
+                let current = match (field, stored) {
+                    ("address", Some(json)) => {
+                        crate::import::fact_catalogs::canonical_address(json)
+                    }
+                    (_, stored) => stored.map(str::to_owned),
+                };
+                if !setup && current.as_deref() != change["to"].as_str() {
                     blockers.push(Blocker {
                         employee_id: id,
                         employee_number: number.clone(),
@@ -207,7 +213,7 @@ pub(super) async fn load(
                 }
                 fields.push(InverseField {
                     field: field.into(),
-                    current: current.map(str::to_owned),
+                    current,
                     before: change["from"].as_str().map(str::to_owned),
                 });
             }

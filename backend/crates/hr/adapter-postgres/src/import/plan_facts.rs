@@ -184,6 +184,11 @@ pub async fn people_for_rows(
                     'leave_settlement_basis', pf.leave_settlement_basis, \
                     'work_arrangement', pf.work_arrangement, 'qualifications', pf.qualifications, \
                     'severance_interim_date', pf.severance_interim_date, \
+                    'personal_email', pf.personal_email, \
+                    'address', (SELECT to_jsonb(a) - '{org_id,id,employee_id,created_by,created_at}'::text[] \
+                                FROM employee_register_facts rf JOIN employee_addresses a \
+                                  ON a.org_id = rf.org_id AND a.id = rf.address_id \
+                                WHERE rf.org_id = e.org_id AND rf.employee_id = e.id), \
                     'register_note', (SELECT rf.register_note FROM employee_register_facts rf \
                                       WHERE rf.org_id = e.org_id AND rf.employee_id = e.id))) \
                  FROM (SELECT 1) one LEFT JOIN employee_personal_facts pf \
@@ -249,13 +254,7 @@ pub async fn people_for_rows(
                 rrn_hmac_v2: p.rrn_hmac_v2,
                 aliases: p.aliases,
                 id_type: p.id_type,
-                // The stored form the correction path writes: a date as its day, a list as compact JSON.
-                facts: (p.facts.map(|f| f.0).unwrap_or_default().into_iter())
-                    .map(|(field, value)| match value {
-                        serde_json::Value::String(text) => (field, text),
-                        other => (field, other.to_string()),
-                    })
-                    .collect(),
+                facts: super::fact_catalogs::stored_facts(p.facts.map(|f| f.0)),
             })
         })
         .collect()

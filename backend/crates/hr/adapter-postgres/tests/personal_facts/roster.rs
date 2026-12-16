@@ -52,7 +52,9 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
             "nationality": "VN", "residence_status": "E-7-1", "first_hire_date": "2001-03-02",
             "leave_base_date": "2024-01-01", "leave_settlement_basis": "fiscal_year",
             "work_arrangement": "ROTATION", "qualifications": ["Electrician", " Electrician", "Welder"],
-            "severance_interim_date": "2023-12-31",
+            "severance_interim_date": "2023-12-31", "personal_email": "Avery@Example.com",
+            "address": {"source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
+                        "si_nm": "Seoul", "sgg_nm": "Gangnam-gu"},
         }),
     )
     .await
@@ -68,7 +70,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         Some(vec!["Electrician".to_owned(), "Welder".to_owned()])
     );
     let rows = ledger(&pool, w.in_a).await;
-    assert_eq!(rows.len(), 8);
+    assert_eq!(rows.len(), 10);
     let listed = rows
         .iter()
         .find(|(field, _, _)| field == "qualifications")
@@ -144,4 +146,11 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         Some(json!({})),
         "no personal fact outlives the destruction"
     );
+    let addresses: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM employee_addresses WHERE employee_id = $1")
+            .bind(w.in_a)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(addresses, 0, "the home address goes with the rest");
 }

@@ -53,6 +53,7 @@ pub async fn plan_run(
     let catalogs = fact_catalogs(tx).await?;
     for (row, source) in rows.iter_mut().zip(&stored) {
         (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
+        crate::import::fact_catalogs::finish_facts(&mut row.facts, &mut row.facts_unread);
     }
     let setup = in_setup(tx, org_uuid).await?;
     if setup {

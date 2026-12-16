@@ -19,7 +19,7 @@ ALTER TABLE employee_corrections ADD CONSTRAINT employee_corrections_field_check
 ));
 
 -- A voided record's personal data is destroyed after its retention (employee_void_destroy_pii);
--- its personal facts and register note go with it, as its sealed number does (0296).
+-- its personal facts, register note and home addresses go with it, as its sealed number does (0296).
 CREATE FUNCTION employee_personal_facts_destroy_with_pii() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -30,8 +30,9 @@ BEGIN
         work_arrangement = NULL, qualifications = NULL, severance_interim_date = NULL,
         updated_at = now()
      WHERE org_id = NEW.org_id AND employee_id = NEW.id;
-    UPDATE employee_register_facts SET register_note = NULL, updated_at = now()
+    UPDATE employee_register_facts SET register_note = NULL, address_id = NULL, updated_at = now()
      WHERE org_id = NEW.org_id AND employee_id = NEW.id;
+    DELETE FROM employee_addresses WHERE org_id = NEW.org_id AND employee_id = NEW.id;
     RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION employee_personal_facts_destroy_with_pii() FROM PUBLIC, console_rt;

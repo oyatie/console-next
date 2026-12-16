@@ -13,7 +13,7 @@ use crate::harness::{Importer, decisions, importer, table};
 
 /// Each column under its field's own key (the Korean labels are proved by the domain's
 /// label test); the qualifications run over two numbered columns.
-const HEADER: [&str; 13] = [
+const HEADER: [&str; 16] = [
     "employee_number",
     "name",
     "hire_date",
@@ -27,6 +27,9 @@ const HEADER: [&str; 13] = [
     "qualifications2",
     "register_note",
     "severance_interim_date",
+    "personal_email",
+    "address",
+    "register_note2",
 ];
 
 async fn facts(i: &Importer, number: &str) -> Value {
@@ -35,7 +38,9 @@ async fn facts(i: &Importer, number: &str) -> Value {
          'first_hire_date', f.first_hire_date, 'leave_base_date', f.leave_base_date, \
          'leave_settlement_basis', f.leave_settlement_basis, 'work_arrangement', f.work_arrangement, \
          'qualifications', f.qualifications, 'severance_interim_date', f.severance_interim_date, \
-         'register_note', r.register_note) \
+         'register_note', r.register_note, 'personal_email', f.personal_email, \
+         'address', (SELECT jsonb_strip_nulls(to_jsonb(a) - '{org_id,id,employee_id,created_by,created_at}'::text[]) \
+                     FROM employee_addresses a WHERE a.org_id = r.org_id AND a.id = r.address_id)) \
          FROM employees e LEFT JOIN employee_personal_facts f ON f.org_id = e.org_id AND f.employee_id = e.id \
          LEFT JOIN employee_register_facts r ON r.org_id = e.org_id AND r.employee_id = e.id \
          WHERE e.org_id = $1 AND e.employee_number = $2",
@@ -87,6 +92,9 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             "Welder",
             "Prefers nights",
             "2023-12-31",
+            "Van@Example.com",
+            "Seoul Gangnam-gu Teheran-ro 1",
+            "Welding 2015-2018",
         ],
         &[
             "F-2",
@@ -102,6 +110,9 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             "",
             "",
             "",
+            "",
+            "",
+            "",
         ],
     ];
     let (run1, plan) = run(&i, first).await;
@@ -113,7 +124,7 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     };
     let foreign = serde_json::to_value(by("F-1")).unwrap();
     assert_eq!(foreign["outcome"], "insert", "{foreign}");
-    assert_eq!(foreign["facts"].as_array().unwrap().len(), 9, "{foreign}");
+    assert_eq!(foreign["facts"].as_array().unwrap().len(), 11, "{foreign}");
     let korean = serde_json::to_value(by("F-2")).unwrap();
     assert_eq!(
         korean["outcome"], "insert",
@@ -131,7 +142,11 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             "nationality": "VN", "residence_status": "E-9", "first_hire_date": "2019-03-02",
             "leave_base_date": "2024-03-04", "leave_settlement_basis": "FISCAL_YEAR",
             "work_arrangement": "ROTATION", "qualifications": ["Forklift operator", "Welder"],
-            "severance_interim_date": "2023-12-31", "register_note": "Prefers nights",
+            "severance_interim_date": "2023-12-31",
+            "register_note": "register_note: Prefers nights\nregister_note2: Welding 2015-2018",
+            "personal_email": "Van@example.com",
+            "address": {"source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
+                        "si_nm": "Seoul", "sgg_nm": "Gangnam-gu"},
         })
     );
     assert_eq!(facts(&i, "F-2").await["nationality"], "KR");
@@ -167,6 +182,9 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             "Welder",
             "Prefers nights",
             "2023-12-31",
+            "Van@Example.com",
+            "Seoul Gangnam-gu Teheran-ro 1",
+            "Welding 2015-2018",
         ],
     ];
     let (run2, plan) = run(&i, changed).await;
