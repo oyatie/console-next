@@ -241,13 +241,9 @@ fn an_rrn_column_is_sealed_apart_or_dropped_and_never_in_the_raw_row() {
     // The unreadable number is no note of its own: its row is refused as rrn_invalid, and that
     // refusal is the one review item, with the cell.
     assert!(sealed.notes.is_empty(), "{:?}", sealed.notes);
+    let canonical = sealed.rows[1].canonical.as_ref().unwrap();
     assert_eq!(
-        sealed.rows[1]
-            .canonical
-            .as_ref()
-            .unwrap()
-            .rrn_validation_error
-            .as_deref(),
+        canonical.rrn_validation_error.as_deref(),
         Some("rrn_invalid")
     );
     for row in &sealed.rows {

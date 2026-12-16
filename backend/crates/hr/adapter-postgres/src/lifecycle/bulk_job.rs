@@ -221,8 +221,7 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 super::action_refusals::require_bulk_permission(tx, &principal).await?;
-                let mut input = bulk_input(body)?;
-                setup_note(tx, *org.as_uuid(), &mut input.transition).await?;
+                setup_note(tx, *org.as_uuid(), &mut bulk_input(body)?.transition).await?;
                 let text = request.to_string();
                 let inserted = sqlx::query(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO employee_lifecycle_bulk_jobs \
