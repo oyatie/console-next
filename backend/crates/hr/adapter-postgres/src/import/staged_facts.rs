@@ -30,8 +30,7 @@ pub async fn stage(
     let values: Vec<&String> = facts.iter().map(|(_, _, v)| v).collect();
     sqlx::query(
         "INSERT INTO data_import_row_facts (org_id, run_id, source_key, field, value) \
-         SELECT $1, $2, k, f, v FROM unnest($3::TEXT[], $4::TEXT[], $5::TEXT[]) AS t(k, f, v) \
-         ON CONFLICT (org_id, run_id, source_key, field) DO UPDATE SET value = EXCLUDED.value",
+         SELECT $1, $2, k, f, v FROM unnest($3::TEXT[], $4::TEXT[], $5::TEXT[]) AS t(k, f, v)",
     )
     .bind(org)
     .bind(run)
@@ -106,20 +105,64 @@ pub async fn drop_staged(
 
 /// Whether a staged value says what the record holds: an address by its road address.
 pub fn same(field: &str, recorded: Option<&str>, row: Option<&str>) -> bool {
-    let road = |json: &str| {
-        serde_json::from_str::<serde_json::Value>(json)
-            .ok()
-            .and_then(|v| {
-                v["road_addr_part1"]
-                    .as_str()
-                    .map(|r| r.split_whitespace().collect::<Vec<_>>().join(" "))
-            })
-    };
     match (field, recorded, row) {
         ("address", Some(on_file), Some(row)) => {
-            road(on_file).is_some_and(|r| Some(r) == road(row))
+            let read = |json: &str| serde_json::from_str::<serde_json::Value>(json).ok();
+            let (Some(on_file), Some(row)) = (read(on_file), read(row)) else {
+                return false;
+            };
+            let part = |key: &str| on_file[key].as_str().unwrap_or_default();
+            let bare = |text: &str| text.split_whitespace().collect::<String>();
+            let typed = bare(row["road_addr_part1"].as_str().unwrap_or_default());
+            let (road, dong, detail) = (
+                part("road_addr_part1"),
+                part("road_addr_part2"),
+                part("detail"),
+            );
+            // The row's one line against the recorded address as it could be typed: the road
+            // address alone or with its dong part and its detail.
+            !typed.is_empty()
+                && [
+                    road.to_owned(),
+                    format!("{road}{dong}"),
+                    format!("{road}{detail}"),
+                    format!("{road}{dong}{detail}"),
+                ]
+                .iter()
+                .any(|form| bare(form) == typed)
         }
         (_, Some(on_file), Some(row)) => on_file == row,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_address_typed_with_its_detail_is_the_recorded_one() {
+        let recorded = r#"{"source":"JUSO","road_addr_part1":"Seoul Gangnam-gu Teheran-ro 152","road_addr_part2":"(Yeoksam-dong)","detail":"101-202","zip_no":"06236"}"#;
+        let row =
+            |text: &str| format!(r#"{{"source":"MANUAL_UNVERIFIED","road_addr_part1":"{text}"}}"#);
+        for typed in [
+            "Seoul Gangnam-gu Teheran-ro 152",
+            "Seoul  Gangnam-gu Teheran-ro 152 101-202",
+            "Seoul Gangnam-gu Teheran-ro 152 (Yeoksam-dong) 101-202",
+        ] {
+            assert!(
+                super::same("address", Some(recorded), Some(&row(typed))),
+                "{typed}"
+            );
+        }
+        assert!(!super::same(
+            "address",
+            Some(recorded),
+            Some(&row("Seoul Gangnam-gu Teheran-ro 153"))
+        ));
+        assert!(!super::same(
+            "address",
+            None,
+            Some(&row("Seoul Gangnam-gu Teheran-ro 152"))
+        ));
+        assert!(super::same("register_note", Some("a"), Some("a")));
     }
 }

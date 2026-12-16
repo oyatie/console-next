@@ -122,6 +122,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.rows.blank": "(빈 값)",
   "import.rows.held": "{field}: {before} → {after} · {route}",
   "import.rows.factUnread": "{field}: 값을 읽지 못해 비워 둡니다. 나중에 채우십시오.",
+  "import.rows.staged": "{field}: 파일의 값으로 기록",
   "import.rows.refused": "{field}: {why}",
   "import.rows.unitName": "부서 {name|을를} 찾지 못해 미배치로 들어옵니다",
   "import.rows.unitToCreate": "추가할 부서에서 {name|을를} 추가하면 그 부서에 배치됩니다",

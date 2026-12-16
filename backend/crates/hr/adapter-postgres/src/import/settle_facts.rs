@@ -188,12 +188,10 @@ async fn record_facts(
         let (field, to) = (field.as_str(), to.as_deref());
         let old = register.stored(field).or_else(|| personal.stored(field));
         // A staged value the record holds already is kept as it is (a verified address is
-        // never replaced by the row's unverified reading of the same text), and counts as
-        // recorded either way.
-        if *staged && crate::import::staged_facts::same(field, old, to) {
-            ledgered += 1;
-            continue;
-        }
+        // never replaced by the row's unverified reading of the same text); its ledger row
+        // records the value kept, so the run reads alike whether the file's value was equal.
+        let keep = *staged && crate::import::staged_facts::same(field, old, to);
+        let to = if keep { old } else { to };
         let change = json!({
             "field": field,
             "from": crate::corrections::ledger_value(field, old),
@@ -203,6 +201,9 @@ async fn record_facts(
             continue;
         }
         ledgered += 1;
+        if keep {
+            continue;
+        }
         let item = [(field, to)];
         if crate::register_facts::is_register_field(field) {
             crate::register_facts::store::write_in_tx(tx, org, employee, &item, actor, None)

@@ -170,7 +170,13 @@ pub fn read_staged(target: &str, raw: &str) -> Option<String> {
 /// manual address): the province is the first word and the district the next one or two
 /// words ending in si, gun or gu (in Hangul or romanized).
 fn manual_address(text: &str) -> Option<String> {
-    let road = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    // A postal code written ahead of the address, "(06236)" or "06236", is not its province.
+    let zip = |word: &str| {
+        let digits = word.trim_start_matches('(').trim_end_matches(')');
+        digits.len() == 5 && digits.bytes().all(|b| b.is_ascii_digit())
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let road = words[usize::from(words.first().is_some_and(|w| zip(w)))..].join(" ");
     let mut words = road.split(' ');
     let si = words.next()?;
     let district = |word: &str| {

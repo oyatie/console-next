@@ -167,14 +167,21 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         (&Value::Null, &json!(STAGED))
     );
     assert_eq!(by_number(&again, "F-2").outcome, "unchanged");
+    let before = facts(&i, "F-1").await;
     i.apply(run_again, &again.dry_run_digest).await.unwrap();
     assert_eq!(
+        facts(&i, "F-1").await,
+        before,
+        "an equal value is kept as it is"
+    );
+    assert_eq!(
         i.count(&format!(
-            "SELECT count(*) FROM employee_corrections WHERE org_id = $1 AND import_run_id = '{run_again}'"
+            "SELECT count(*) FROM employee_corrections WHERE org_id = $1 AND import_run_id = '{run_again}' \
+             AND old_value IS NOT DISTINCT FROM new_value"
         ))
         .await,
-        0,
-        "an equal value is kept as it is"
+        3,
+        "its ledger row records the value kept, as a changed one would be recorded"
     );
     assert_eq!(staged(&i).await, 0);
     let changed: &[&str] = &[
