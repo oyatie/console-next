@@ -115,6 +115,7 @@ test("people columns hold their content: a six-syllable name stays whole, the pl
   await go(admin, "/org");
   await addDepartments(admin, workplace, [department]);
   await registerEmployee(admin, { name: SIX_SYLLABLES, number: "FIT-0001", unit: department, position: "Principal" });
+  const fitRecord = new URL(admin.url()).pathname;
   const role = t("lifecycle.appoint.role");
   await hrAct(admin, t("lifecycle.menu.appoint"));
   const appoint = sheet(admin, new RegExp(t("lifecycle.title.APPOINT")));
@@ -192,5 +193,18 @@ test("people columns hold their content: a six-syllable name stays whole, the pl
     await admin.keyboard.press("Escape");
   }
   await expectStable(admin, "people columns");
+
+  // The printed record gives the title and the position kind a row each (no grade recorded: its row is blank).
+  await go(admin, fitRecord);
+  await expect(admin.getByRole("heading", { level: 1, name: new RegExp(SIX_SYLLABLES) })).toBeVisible();
+  await admin.getByRole("group", { name: t("empCard.verbs") }).getByRole("button", { name: t("empCard.verb.print") }).click();
+  const paper = admin.getByRole("article", { name: t("empDoc.print.preview") });
+  await expect(paper).toContainText("FIT-0001");
+  const printed = (label: string) => paper.locator("th", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::td[1]");
+  await expect(printed(t("enum.jobTitleKind.TITLE"))).toHaveText("Principal");
+  await expect(printed(t("enum.jobTitleKind.POSITION"))).toHaveText("Team Lead");
+  await expect(printed(t("enum.jobTitleKind.GRADE"))).toHaveText("—");
+  await test.info().attach("people-fit-print-1280", { body: await paper.screenshot(), contentType: "image/png" });
+  await admin.getByRole("button", { name: t("empDoc.print.close") }).click();
   await admin.context().close();
 });

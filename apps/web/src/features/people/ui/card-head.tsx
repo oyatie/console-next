@@ -21,7 +21,7 @@ import { Kbd } from "../../../ui/record/record-section";
 import { serviceSpan } from "../domain/card";
 import { verbStates } from "../domain/lifecycle";
 import { retirementDate } from "../domain/employment";
-import { whyText, plannedWhat } from "../present";
+import { whyText, plannedWhat, titleLine } from "../present";
 import { useOwnRecord } from "./use-case-actions";
 import { unitPositionQuery } from "../api/record";
 import { useLinkedAccount } from "./use-linked-account";
@@ -75,8 +75,7 @@ export function CardHead({ c, onTab, onAct, onGo, onKeys }: { c: Card; onTab: (t
     { id: "cancel", text: t("empCard.more.void"), label: t("empCard.more.void") },
     { id: "exit.report", text: t("empCard.more.exit"), label: t("empCard.more.exit") },
   ];
-  const k = d.classification;
-  const facts = [c.title(k.grade_id) ?? e.position, c.title(k.position_kind_id), e.hire_date && t("empCard.hired", { date: fmtDate(e.hire_date) }), span && t("empCard.tenure", span)].filter(Boolean).join(" · ");
+  const facts = [titleLine(e), e.hire_date && t("empCard.hired", { date: fmtDate(e.hire_date) }), span && t("empCard.tenure", span)].filter(Boolean).join(" · ");
   const p = c.planned;
   // What the reservation does, in the words of the field it changes (duty title: foreman), else the act's name.
   const next = p

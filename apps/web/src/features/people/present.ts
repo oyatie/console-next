@@ -302,3 +302,16 @@ export function workingDayText(c: Pick<Contract, "weekly_minutes" | "daily_minut
 /** The refusals the correction sheet words itself, each with what to do instead. */
 const HIRE_REFUSAL: Partial<Record<string, MessageId>> = { pre_hire_hire_date_needs_start: "empFix.hire.preHireStart", hire_date_after_contract_end: "empFix.hire.afterContractEnd", hire_date_after_first_placement_end: "empFix.hire.afterFirstPlacementEnd", hire_date_overlaps_earlier_placement: "empFix.hire.overlapsEarlierPlacement", job_title_unknown: "empFix.catalog.unavailable" };
 export const refusalText = (code: string) => { const id = HIRE_REFUSAL[code]; return id && t(id); };
+
+type TitleLabels = Partial<Pick<components["schemas"]["Employee"], "job_title_label" | "position_kind_label" | "grade_label">>;
+
+/** The title, position kind and grade in effect, each from the label the read sends, in that order; none stands in for another. */
+export function titleSlots(e: TitleLabels) {
+  return (["TITLE", "POSITION", "GRADE"] as const).flatMap(kind => {
+    const value = { TITLE: e.job_title_label, POSITION: e.position_kind_label, GRADE: e.grade_label }[kind];
+    return value ? [{ kind, label: t(`enum.jobTitleKind.${kind}`), value }] : [];
+  });
+}
+
+/** The same slots on one line, for a head or a summary. */
+export const titleLine = (e: TitleLabels) => titleSlots(e).map(slot => slot.value).join(" · ");

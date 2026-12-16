@@ -7,6 +7,7 @@ import { t } from "@console/i18n";
 import { fmtKrw } from "@console/i18n/format";
 import { Chip } from "../../../ui/chip";
 import { serviceSpan } from "../domain/card";
+import { titleSlots } from "../present";
 import { FieldValue } from "./field-value";
 import { RrnValue } from "./rrn-value";
 import type { Card } from "./use-card";
@@ -27,12 +28,11 @@ export function buildPanelBasicItems(opts: {
   c: CardData;
   who: string;
   today: string;
-  gradeRole: string;
   phone?: string | null;
   rrnRecorded?: boolean;
   rrnMasked?: string | null;
 }) {
-  const { e, c, who, today, gradeRole, phone, rrnRecorded, rrnMasked } = opts;
+  const { e, c, who, today, phone, rrnRecorded, rrnMasked } = opts;
   const span = e.hire_date ? serviceSpan(e.hire_date, today) : null;
   const r = c.register.data;
   const p = c.personal.data;
@@ -61,7 +61,7 @@ export function buildPanelBasicItems(opts: {
         DASH
       ),
     },
-    ...(gradeRole ? [{ key: "gradeRole", label: t("people.field.jobPosition"), value: gradeRole }] : []),
+    ...titleSlots(e).map(slot => ({ key: `title:${slot.kind}`, label: slot.label, value: slot.value })),
     ...(e.worksite_name ? [{ key: "worksite", label: t("people.panel.worksite"), value: e.worksite_name }] : []),
     ...customFor("JOB"),
   ];

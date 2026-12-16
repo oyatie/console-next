@@ -27,7 +27,6 @@ export function PrintPaper({ c, parts, at }: { c: Card; parts: readonly string[]
   const p = c.personal.data;
   const reg = useCardRegister(c);
   const has = (x: string) => parts.includes(x);
-  const k = d.classification;
   const events = (c.events.data?.items ?? []).filter((x) => x.state !== "CANCELLED").sort((a, b) => b.effective_date.localeCompare(a.effective_date));
   const records = (c.records.data?.items ?? []).filter((x) => !x.voided && HISTORY.includes(x.section));
   const phone = (d.employment ?? d.pending_employment)?.phone_e164 ?? d.phone_e164;
@@ -46,7 +45,9 @@ export function PrintPaper({ c, parts, at }: { c: Card; parts: readonly string[]
             [t("empCard.f.address"), r?.address ?? ""],
             [t("empCard.f.phone"), phone ?? ""],
             [t("empDoc.print.place"), [c.place.workplace, ...c.place.path].filter(Boolean).join(" › ")],
-            [t("empDoc.print.gradeTitle"), [c.title(k.grade_id) ?? e.position, c.title(k.position_kind_id)].filter(Boolean).join(" · ")],
+            [t("enum.jobTitleKind.TITLE"), e.job_title_label ?? ""],
+            [t("enum.jobTitleKind.POSITION"), e.position_kind_label ?? ""],
+            [t("enum.jobTitleKind.GRADE"), e.grade_label ?? ""],
             [t("empCard.f.hire"), day(e.hire_date)],
             [t("empCard.f.type"), d.employment?.employment_type ? label(EMPLOYMENT_TYPE, d.employment.employment_type) : ""],
           ]}

@@ -64,7 +64,6 @@ export const koEmpDoc: Record<keyof typeof enEmpDoc, string> = {
   "empDoc.print.wm": "미리 보기 · {at}",
   "empDoc.print.photo": "사진",
   "empDoc.print.place": "소속",
-  "empDoc.print.gradeTitle": "직급·직책",
   "empDoc.print.register": "근로자 명부 항목 (시행령 제20조)",
   "empDoc.print.masked": "있음 · 가림",
   "empDoc.print.col.from": "적용일",
