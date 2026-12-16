@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
 import type { EmployeeViewFilters } from "@console/api/pending";
 import { rosterWindowQuery } from "../api/roster";
 import { editable, rowById } from "../../../ui/long-table/row-keys";
@@ -12,7 +12,7 @@ import { columnSelection } from "../../../lib/react/use-column-selection";
 import { todayKst } from "../../../lib/pure/today";
 import { useReasonCodesReady } from "../../../lib/reason-codes";
 import { unitsQuery } from "../../../reference/org/api";
-import { activeView, exactNumber, joinReview, parseIds, parseReview, parseStatus, type Review, type StatusView } from "../domain/roster";
+import { activeView, enterTarget, joinReview, parseIds, parseReview, parseStatus, type Review, type StatusView } from "../domain/roster";
 import { parseOrder, type RosterOrder } from "../domain/roster-order";
 import { useRoster } from "./use-roster";
 import { useRosterColumns } from "./use-roster-columns";
@@ -25,11 +25,12 @@ const route = getRouteApi("/app/people");
 
 /**
  * Where the roster was, kept in memory (never the URL or storage: the search may be a person's name) so Back from
- * a record restores the search, the scroll position and the row the user came from. Keyed by the URL filters.
+ * a record restores the search, the scroll position and the row the user came from. Keyed by the URL filters, and
+ * kept only for a return to the same history entry: a new visit starts with no search.
  * the scroll is restored while the loaded pages are still cached (gcTime, 5 min); past that only page 1
  * comes back and the position is clamped to it.
  */
-let memory: { key: string; q: string; top: number; row: string | null } | null = null;
+let memory: { key: string; q: string; top: number; row: string | null; entry?: string } | null = null;
 const listened = new WeakSet<HTMLElement>();
 const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch });
 
@@ -52,7 +53,8 @@ export function useRosterScreen() {
   const selectedUnit = openUnit ? unitItems.find((u) => u.id === openUnit) : undefined;
   const sort = parseOrder(search.sort);
   const key = JSON.stringify([status, review, inProbation, addressMissing, unit ?? null, ids, sort]);
-  const [back] = useState(() => (memory?.key === key ? memory : null));
+  const entry = useLocation({ select: (l) => l.state.__TSR_key });
+  const [back] = useState(() => (memory?.key === key && memory.entry === entry ? memory : null));
   const [q, setQ] = useState(back?.q ?? "");
   const [jump, setJump] = useState<string | null>(null);
   const [exitView, setExitView] = useState<ExitView>("kept");
@@ -94,7 +96,7 @@ export function useRosterScreen() {
   );
   const view = useRosterColumns();
   // The memory always describes the current filters (a new filter starts at the top).
-  useEffect(() => remember(key, q, { q }), [key, q]);
+  useEffect(() => remember(key, q, { entry, q }), [key, q, entry]);
 
   const setEmpTypes = (next: SetStateAction<Set<EmpType>>) => {
     if (sel.kind === "all") setSel(NO_SELECTION);
@@ -147,7 +149,7 @@ export function useRosterScreen() {
     if (sel.kind === "all" && v !== q) setSel(NO_SELECTION);
     setQ(v);
     setJump(go ? v || null : null);
-    remember(key, q, { q: v, top: 0 });
+    remember(key, q, { entry, q: v, top: 0 });
     void navigate({ search: (prev) => ({ ...prev, sel: undefined, sel2: undefined }), replace: true });
   };
   const reset = () => {
@@ -188,12 +190,12 @@ export function useRosterScreen() {
     focusSoon("people-title");
   };
   const openRecord = (id: string) => {
-    remember(key, q, { row: id });
+    remember(key, q, { entry, row: id });
     void navigate({ to: "/people/$id", params: { id } });
   };
 
-  // Enter on a search that is exactly one person's employee number opens that person.
-  const hit = jump && jump === q && !r.loading ? exactNumber(r.rows, jump) : null;
+  // Enter on a search opens its one match, or the one person whose employee number it is exactly.
+  const hit = jump && jump === q && !r.loading ? enterTarget(r.rows, jump, r.total) : null;
   const hitId = hit?.id;
   useEffect(() => {
     if (hitId) void navigate({ to: "/people/$id", params: { id: hitId } });
@@ -224,7 +226,7 @@ export function useRosterScreen() {
     scroller.current = el;
   };
 
-  const onRowFocus = (id: string) => remember(key, q, { row: id });
+  const onRowFocus = (id: string) => remember(key, q, { entry, row: id });
 
   const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
   const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
@@ -239,6 +241,6 @@ export function useRosterScreen() {
     recorded, batch, setBatch, rescinding, setRescinding, setRecorded, rescindReady, refused,
     r, view, setFilter, find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord,
     scroller, rowCount, scrollRef, onRowFocus, filtered, customFilters, sameName,
-    onRowAction: (id: string) => (id === open ? openRecord(id) : (remember(key, q, { row: id }), select(id))),
+    onRowAction: (id: string) => (id === open ? openRecord(id) : (remember(key, q, { entry, row: id }), select(id))),
   };
 }

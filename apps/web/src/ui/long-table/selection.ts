@@ -11,7 +11,8 @@ export const ALL_MATCHING: Selection = { kind: "all", excluded: new Set() };
 
 /** The keys React Aria should show as selected among the loaded rows. */
 export function shownKeys(sel: Selection, loaded: readonly string[]): "all" | Set<string> {
-  if (sel.kind === "ids") return new Set(sel.ids);
+  // Only the shown rows: a selection the grid cannot see would turn every row click into a selection toggle.
+  if (sel.kind === "ids") return new Set(loaded.filter((id) => sel.ids.has(id)));
   return sel.excluded.size === 0 ? "all" : new Set(loaded.filter((id) => !sel.excluded.has(id)));
 }
 
@@ -23,7 +24,8 @@ export function shownKeys(sel: Selection, loaded: readonly string[]): "all" | Se
 export function applyKeys(prev: Selection, keys: "all" | ReadonlySet<string | number>, loaded: readonly string[]): Selection {
   if (keys === "all") return prev.kind === "all" ? ALL_MATCHING : { kind: "ids", ids: new Set(loaded) };
   if (prev.kind === "all") return keys.size === 0 ? NO_SELECTION : { kind: "all", excluded: new Set(loaded.filter((id) => !keys.has(id))) };
-  return { kind: "ids", ids: new Set([...keys].map(String)) };
+  // React Aria knows the shown rows only; the rows selected but not shown stay selected.
+  return { kind: "ids", ids: new Set([...[...prev.ids].filter((id) => !loaded.includes(id)), ...[...keys].map(String)]) };
 }
 
 /** How many rows the selection covers, given the server's total for the filter. */

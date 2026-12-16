@@ -28,3 +28,11 @@ test("all matching: re-checking the header restores every match; clearing it cle
 test("explicit ids follow React Aria's set", () => {
   expect(applyKeys(NO_SELECTION, new Set(["b"]), loaded)).toEqual({ kind: "ids", ids: new Set(["b"]) });
 });
+
+test("rows selected but not shown stay selected, and are not handed to the grid, so a click on a shown row opens it", () => {
+  const hidden = { kind: "ids", ids: new Set(["x"]) } as const;
+  expect(shownKeys(hidden, loaded)).toEqual(new Set());
+  expect(shownKeys({ kind: "ids", ids: new Set(["x", "b"]) }, loaded)).toEqual(new Set(["b"]));
+  expect(applyKeys(hidden, new Set(["a"]), loaded)).toEqual({ kind: "ids", ids: new Set(["x", "a"]) });
+  expect(applyKeys({ kind: "ids", ids: new Set(["x", "a"]) }, new Set(), loaded)).toEqual({ kind: "ids", ids: new Set(["x"]) });
+});
