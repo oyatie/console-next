@@ -82,6 +82,19 @@ pub(super) fn apply_cell_overrides(rows: &[ImportRow], decisions: &Decisions) ->
         .collect()
 }
 
+/// Why a new person's row is refused for its number, if it is: a new person is a name and a
+/// registration number. A number that is there but unreadable is named as such, never as missing;
+/// a declared pending hire without one (`NOT_ISSUED`) is the one exception and is checked on its own.
+pub(super) fn new_identity_refusal(row: &ImportRow) -> Option<&'static str> {
+    if row.rrn_validation_error.as_deref() == Some("rrn_invalid") {
+        Some("rrn_invalid")
+    } else if !row_has_rrn(row) && !declares_not_issued(row) {
+        Some("identity_number_required")
+    } else {
+        None
+    }
+}
+
 /// The row states that no registration number is issued yet.
 pub(super) fn declares_not_issued(row: &ImportRow) -> bool {
     row.id_type.as_deref().and_then(parse_id_type_import) == Some(IdType::NotIssued)

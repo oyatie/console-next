@@ -31,9 +31,8 @@ use std::collections::BTreeMap;
 
 use super::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
-    apply_cell_overrides, declares_not_issued, is_pre_hire_not_issued_candidate,
-    not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, row_has_rrn,
-    validate_row_id_precheck,
+    apply_cell_overrides, is_pre_hire_not_issued_candidate, new_identity_refusal,
+    not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, validate_row_id_precheck,
 };
 use super::plan_group;
 use super::plan_identity::{Identity, candidate, identify};
@@ -213,16 +212,10 @@ fn plan_row(
                 ..planned
             }
         }
-        // A number that is there but unreadable is named as such, never as missing.
-        Identity::New if row.rrn_validation_error.as_deref() == Some("rrn_invalid") => {
-            refused(base, "rrn_invalid", "rrn")
-        }
-        // A new person is a name and a registration number; a declared pending hire
-        // without one (`NOT_ISSUED`) is the one exception and is checked on its own.
-        Identity::New if !row_has_rrn(row) && !declares_not_issued(row) => {
-            refused(base, "identity_number_required", "rrn")
-        }
-        Identity::New => new_person(base, row, (hire, exit, birth), facts, decisions),
+        Identity::New => match new_identity_refusal(row) {
+            Some(code) => refused(base, code, "rrn"),
+            None => new_person(base, row, (hire, exit, birth), facts, decisions),
+        },
         Identity::Settled(planned) => *planned,
     }
 }

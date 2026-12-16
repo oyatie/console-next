@@ -243,11 +243,8 @@ fn an_rrn_column_is_sealed_apart_or_dropped_and_never_in_the_raw_row() {
         .map(|n| (n.reason, n.cell.clone()))
         .collect();
     assert_eq!(reasons, [("rrn_invalid", Some("B3".into()))]);
-    let canonical = sealed.rows[1].canonical.as_ref().unwrap();
-    assert_eq!(
-        canonical.rrn_validation_error.as_deref(),
-        Some("rrn_invalid")
-    );
+    let marked = sealed.rows[1].canonical.as_ref().unwrap();
+    assert_eq!(marked.rrn_validation_error.as_deref(), Some("rrn_invalid"));
     for row in &sealed.rows {
         assert!(!row.raw_row.to_string().contains("1234567"));
         assert!(!row.source_metadata.to_string().contains("1234567"));

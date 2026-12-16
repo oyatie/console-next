@@ -18,9 +18,8 @@ use sqlx::{PgPool, Postgres, Row};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::bulk_plan::bulk_input;
-use super::normalize::setup_note;
 use super::requests::BulkEmployeeLifecycleEventRequest;
+use super::{bulk_plan::bulk_input, normalize::setup_note};
 use crate::idempotency::idempotency_key_reused;
 use crate::{HrError, HrService};
 
