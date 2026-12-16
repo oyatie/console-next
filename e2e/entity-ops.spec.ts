@@ -4,7 +4,8 @@ import { expectAccessible } from "./a11y";
 import { go, kstDate, option, shownDate } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { expectFieldChange } from "./helpers/entity";
-import { wizardBrn, registerEntity, registerWorkplace, typeAddress } from "./setup-flows";
+import { wizardBrn, registerEntity, registerWorkplace, SETUP_DEPARTMENT, startOperations, typeAddress } from "./setup-flows";
+import { addDepartments } from "./structure-flows";
 
 // UX-R1 ENTITY, from an empty tenant through the UI; each failed on the parent FE (no such verb or no such hold):
 // company-06 휴업·재개, company-07 이전 with its date, company-11 every 사업장 fact, worst-case-25 the check digit,
@@ -64,18 +65,6 @@ test("a 사업장 records 휴업 with its expected end, then 재개, and moves o
   await expect(resume).toBeHidden({ timeout: 15_000 });
   await expect(panel.getByRole("definition").filter({ hasText: /^계속$/ })).toBeVisible();
 
-  // 이전: the address row's 수정 opens the address, dated, with the people placed there named.
-  await panel.getByRole("button", { name: "소재지 수정" }).click();
-  const move = dialog(a, "서울 본사 소재지");
-  await expect(move.getByRole("button", { name: "기록" })).toHaveAttribute("aria-disabled", "true");
-  await option(a, "무엇을 기록합니까", "이전했습니다").click();
-  await typeAddress(a, "새 소재지", "서울특별시 서초구 강남대로 465", "06611");
-  await fillDate(move, kstDate(0), "이전일");
-  await expect(move).toContainText("사업자등록 정정, 이전등기, 4대보험 변경신고는 이 화면에서 하지 않습니다");
-  await move.getByRole("button", { name: "기록" }).click();
-  await expect(move).toBeHidden({ timeout: 15_000 });
-  await expect(panel).toContainText("서울특별시 서초구 강남대로 465");
-
   // Every 사업장 fact is editable from its own row in the panel: 주생산품 and 팩스 among them, each sheet only that fact.
   // The 법인's re-read (the record the sheets open on) is slowed by 1.5 s (regression: 팩스 opened before it landed was
   // refused 409 against the user's own 주생산품): a sheet closes once its record has re-read, so the next is never stale.
@@ -99,6 +88,26 @@ test("a 사업장 records 휴업 with its expected end, then 재개, and moves o
     await expect(panel).toContainText(shown);
   }
   await a.unroute(ENTITY);
+
+  // Only an operating tenant dates a 사업장 move (setup fixes the address as entered), so the move comes after go-live:
+  // one 부서 under the 사업장, 운영 시작, then back to its panel.
+  const record = new URL(a.url()).pathname;
+  await go(a, "/org");
+  await addDepartments(a, "서울 본사", [SETUP_DEPARTMENT]);
+  await startOperations(a);
+  await go(a, record);
+  await a.getByRole("tab", { name: /^사업장 \d/ }).click();
+  // 이전: the address row's 수정 opens the address, dated, with the people placed there named.
+  await panel.getByRole("button", { name: "소재지 수정" }).click();
+  const move = dialog(a, "서울 본사 소재지");
+  await expect(move.getByRole("button", { name: "기록" })).toHaveAttribute("aria-disabled", "true");
+  await option(a, "무엇을 기록합니까", "이전했습니다").click();
+  await typeAddress(a, "새 소재지", "서울특별시 서초구 강남대로 465", "06611");
+  await fillDate(move, kstDate(0), "이전일");
+  await expect(move).toContainText("사업자등록 정정, 이전등기, 4대보험 변경신고는 이 화면에서 하지 않습니다");
+  await move.getByRole("button", { name: "기록" }).click();
+  await expect(move).toBeHidden({ timeout: 15_000 });
+  await expect(panel).toContainText("서울특별시 서초구 강남대로 465");
 });
 
 test("a wrong check digit is held until confirmed, and a 법인 is recorded while being founded", { tag: ["@org", "@regression"] }, async ({ browser }) => {

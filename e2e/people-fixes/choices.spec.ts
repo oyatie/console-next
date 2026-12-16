@@ -77,7 +77,8 @@ test("solo: bulk catalog promotions preserve IDs and demotion rules; inactive en
   await appoint.getByRole("button", { name: "다시 사용하고 선택" }).click();
   await expect(appoint.getByRole("radio", { name: "팀장", exact: true })).toBeChecked();
   await todayPreset(appoint).click();
-  await reasonBox(appoint).fill("부서장 임면");
+  // peopleWorld leaves the tenant in setup: the sheet asks no reason, the server records its own.
+  await expect(reasonBox(appoint)).toHaveCount(0);
   await appoint.getByRole("button", { name: commitLabel({ kind: "APPOINT", mode: "apply", count: 1 }) }).click();
   await expect(appoint).toBeHidden();
   await expectAccessible(admin, "people: reactivated entry selected and recorded");
@@ -93,7 +94,8 @@ test("solo: a conversion correction keeps its contract end and a fixed-term refu
   await convert.getByRole("radiogroup", { name: /^어떤 형태로/ }).getByText("계약직", { exact: true }).click();
   await todayPreset(convert).click();
   await fillDate(convert, kstDate(400), "계약 종료일");
-  await reasonBox(convert).fill("기간제 전환");
+  // peopleWorld leaves the tenant in setup: no sheet here asks a reason, the server records its own.
+  await expect(reasonBox(convert)).toHaveCount(0);
   await convert.getByRole("button", { name: commitLabel({ kind: "EMPLOYMENT_TYPE_CHANGE", mode: "apply", count: 1 }) }).click();
   await expect(convert).toBeHidden();
   await openHistory(admin);
@@ -102,8 +104,8 @@ test("solo: a conversion correction keeps its contract end and a fixed-term refu
   await expect(correct).toContainText("이 정정에서 변경할 수 없습니다");
   await expect(correct.locator('input[type="date"]')).toHaveCount(0);
   await expect(correct.getByRole("radio", { name: /^정규직/ })).toBeDisabled();
-  await reasonBox(correct).fill("계약서 표기 정정");
   // Setup asks no correction reason: the server records its own.
+  await expect(reasonBox(correct)).toHaveCount(0);
   await expect(correct.getByRole("radiogroup", { name: /^정정 사유/ })).toHaveCount(0);
   await correct.getByRole("button", { name: "고용 형태 변경 1명 정정" }).click();
   await expect(correct).toBeHidden();
@@ -112,7 +114,7 @@ test("solo: a conversion correction keeps its contract end and a fixed-term refu
   const renew = sheet(admin, /계약 갱신/);
   await fillDate(renew, kstDate(401));
   await fillDate(renew, kstDate(1100), "새 계약 종료일");
-  await reasonBox(renew).fill("장기 계약 갱신 검토");
+  await expect(reasonBox(renew)).toHaveCount(0);
   const events = async () => (await (await api(`/employees/${worker.id}/lifecycle-events`)).json()) as object;
   const eventsBefore = await events();
   const refused = admin.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(`/employees/${worker.id}/lifecycle-events`));

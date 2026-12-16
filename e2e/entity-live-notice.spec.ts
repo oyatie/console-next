@@ -26,9 +26,9 @@ test("regression: an open 고치기 sheet says the record changed elsewhere, and
   await b.goto(record);
   await expect(b.getByRole("heading", { name: /실시간법인/, level: 1 })).toBeVisible();
 
-  const mine = await reviseFact(a, "대표전화", "cor");
+  const mine = await reviseFact(a, "대표전화", "setup");
   await mine.getByRole("textbox", { name: /^대표전화/ }).fill("021110001");
-  const theirs = await reviseFact(b, "대표전화", "cor");
+  const theirs = await reviseFact(b, "대표전화", "setup");
   await theirs.getByRole("textbox", { name: /^대표전화/ }).fill("022220002");
   await theirs.getByRole("button", { name: "정정 기록" }).click();
   await expect(theirs).toBeHidden();
