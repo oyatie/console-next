@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, unwrap } from "@console/api";
 import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
@@ -163,16 +163,4 @@ export function useCommand<I, O>(opts: {
       reset();
     },
   };
-}
-
-/**
- * A write's result that arrives without a command (a job's end, read from the event stream): re-reads the menu's reads
- * under `prefixes` and resolves once the menu has redrawn with them, as a command's success does before its result.
- */
-export function useLandRail() {
-  const qc = useQueryClient();
-  return useCallback((prefixes: readonly PathPrefix[]) => {
-    invalidatePaths(qc, prefixes);
-    return landRail(qc, prefixes);
-  }, [qc]);
 }
