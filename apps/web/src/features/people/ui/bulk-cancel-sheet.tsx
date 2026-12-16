@@ -30,8 +30,8 @@ export function BulkCancelSheet({ picked, onClose, onDone }: {
       onDone(receipt.message, receipt.refused);
     },
   });
-  const progress = run.isSending && count > SETUP_DELETES_PER_REQUEST
-    ? <p role="status">{t("crud.bulkCancel.progress", { done: answered, total: count })}</p> : null;
+  // While several requests run, the consequence line says how many have been answered, and announces it.
+  const sending = run.isSending && count > SETUP_DELETES_PER_REQUEST;
   return (
     <Composer
       commitId="crud-bulk-cancel"
@@ -39,8 +39,8 @@ export function BulkCancelSheet({ picked, onClose, onDone }: {
       title={t("crud.bulkCancel.title", { count })}
       onClose={onClose}
       pending={run.isPending}
-      notice={progress ?? <CommandError error={run.error} own={cancelRefusalText} />}
-      consequence={t("crud.bulkCancel.consequence", { count })}
+      notice={<CommandError error={run.error} own={cancelRefusalText} />}
+      consequence={sending ? <div role="status">{t("crud.bulkCancel.progress", { done: answered, total: count })}</div> : t("crud.bulkCancel.consequence", { count })}
       action={{ kind: "registration", mode: "cancel", count }}
       tone="danger"
       onSubmit={() => run.mutate(undefined)}
