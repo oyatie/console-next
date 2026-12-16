@@ -22,14 +22,14 @@ type Employee = components["schemas"]["Employee"];
 type Act = "/people/bulk" | "/people/grid" | "/people/renew" | "exit" | "cancel";
 const inSheet = (act: Act): act is "exit" | "cancel" => act === "exit" || act === "cancel";
 
+/** Every select-all open in this page, so a remounted selection bar never reuses an earlier open's read. */
+let opens = 0;
+
 /**
  * The selection bar's actions: open the bulk assignment workspace or the bulk exit (CRUD: one report each, as one by
  * one) for the selected people (never more than one command takes), and drop picked people the current list no longer shows. A select-all-matching selection becomes ids
  * (one read of the filter, exclusions dropped) when the dialog opens, so its count and names are seen before commit.
  */
-/** Every select-all open in this page, so a remounted selection bar never reuses an earlier open's read. */
-let opens = 0;
-
 export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   sel: Selection;
   rows: Employee[];
