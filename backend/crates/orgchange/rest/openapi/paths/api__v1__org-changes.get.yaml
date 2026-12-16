@@ -3,7 +3,8 @@ tags:
 - org
 operationId: listOrgChanges
 summary: List org changes
-description: RLS-filtered page of the tenant's org-change requests, newest first.
+description: RLS-filtered page of the tenant's org-change requests, newest first. A caller whose grants stop short of the tenant
+  gets, and counts in total, only the requests whose every unit its grants reach.
 security:
 - bearerAuth: []
 parameters:

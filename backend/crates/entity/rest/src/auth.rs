@@ -9,6 +9,8 @@
 use axum::http::HeaderMap;
 use console_entity_application::{Actor, EntityScope, Target};
 use console_entity_domain::Refusal;
+use console_hr_adapter_postgres::HrError;
+use console_hr_adapter_postgres::authz::{Tier, authorize_hr_person_in, authorize_hr_place};
 use console_kernel_core::{ErrorKind, KernelError, TraceContext};
 use console_platform_authz::access::NodeKind;
 use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
@@ -18,6 +20,7 @@ use console_platform_authz::{
     Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal, Role,
     authorize_capability,
 };
+use console_platform_db::with_org_conn;
 use uuid::Uuid;
 
 use crate::EntityRestState;
@@ -138,6 +141,15 @@ pub(crate) async fn read_gate(
     };
     authorize_capability(&principal, Action::new(feature))?;
     let actor = scoped(s, &principal).await?;
+    // A record outside the reader's reach reads as one that does not exist.
+    if !s.store.reaches(&actor, target).await? {
+        return Err(Refusal::not_found(match target {
+            Target::Entity(_) | Target::Tenant => "legal_entity_not_found",
+            Target::Registration(_) => "registration_not_found",
+            Target::Workplace(_) => "workplace_not_found",
+        })
+        .into());
+    }
     let resource = s.store.target_ids(&actor, target).await?;
     let personal = may_manage(&principal, &actor.scope, &resource);
     let gate = Gate {
@@ -162,10 +174,66 @@ fn with_key(mut actor: Actor, headers: &HeaderMap) -> Result<Actor> {
     Ok(actor)
 }
 
-/// A setup-unit or placement writer (legacy permissions).
+/// A writer whose door works across the tenant (setup units and batches, reorders under a
+/// workplace or unit, company-text mapping). A caller whose reach stops short of the tenant is
+/// refused before anything is read or written: these doors name no target its scope could hold.
 pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need) -> Result<Actor> {
     let (actor, _) = actor(s, headers, need, Target::Tenant).await?;
+    with_key(whole_tenant(actor)?, headers)
+}
+
+/// `actor` when its reach is the whole tenant; 403 `scope_tenant_wide_only` otherwise.
+pub(crate) fn whole_tenant(actor: Actor) -> Result<Actor> {
+    if actor.scope.granted().is_some() {
+        return Err(KernelError::forbidden(
+            "this works on the whole tenant; a grant over all of it is needed",
+        )
+        .with_code("scope_tenant_wide_only")
+        .into());
+    }
+    Ok(actor)
+}
+
+/// A placement writer: a caller whose reach stops short of the tenant must hold
+/// `employee_directory_manage` over both the person and the place, decided as registration and
+/// transfers decide them. An unknown person or place reads as one outside the scope.
+pub(crate) async fn placement_writer(
+    s: &EntityRestState,
+    headers: &HeaderMap,
+    employee: Uuid,
+    entity: Option<Uuid>,
+    workplace: Option<Uuid>,
+) -> Result<Actor> {
+    let (actor, _, gate) = read_gate(s, headers, Need::People, Target::Tenant).await?;
+    if actor.scope.granted().is_some() {
+        let principal = gate.principal;
+        let feature = Feature::EmployeeDirectoryManage;
+        with_org_conn::<_, _, HrError>(s.store.pool(), actor.org, move |tx| {
+            Box::pin(async move {
+                authorize_hr_person_in(tx, &principal, feature, employee, Tier::Branch).await?;
+                authorize_hr_place(tx, &principal, feature, (entity, workplace, None)).await
+            })
+        })
+        .await
+        .map_err(hr_refusal)?;
+    }
     with_key(actor, headers)
+}
+
+/// An HR refusal in this face's envelope.
+fn hr_refusal(e: HrError) -> RestError {
+    let kind = match e.status.as_u16() {
+        403 => ErrorKind::Forbidden,
+        404 => ErrorKind::NotFound,
+        409 => ErrorKind::Conflict,
+        422 => ErrorKind::Validation,
+        _ => ErrorKind::Internal,
+    };
+    if kind == ErrorKind::Internal {
+        tracing::error!(code = e.code, error = %e.message, "placement scope check fault");
+        return Refusal::new(kind, "internal", "internal server error").into();
+    }
+    Refusal::new(kind, e.code, e.message).into()
 }
 
 /// A read over every person in the tenant: an [`actor`] of people whose

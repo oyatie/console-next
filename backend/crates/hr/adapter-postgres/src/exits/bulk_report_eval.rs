@@ -54,14 +54,30 @@ pub(crate) async fn evaluate_bulk_items(
     let mut seen_alerts = HashSet::new();
 
     for (index, item) in items.iter().enumerate() {
+        let outside = || {
+            fail_item(
+                item.employee_id,
+                &out_of_scope(principal, Feature::ExitCaseReport),
+            )
+        };
         let Some((emp_branch, status, hire)) = preload.employees.get(&item.employee_id) else {
-            let code = if preload.scoped {
-                "out_of_scope"
+            // Where grants decide, nobody and a person outside them are one refusal.
+            results[index] = Some(if preload.scoped || preload.case_facts.is_some() {
+                outside()
             } else {
-                "not_found"
-            };
-            results[index] = Some(err_result(item.employee_id, code, "employee not found"));
+                err_result(item.employee_id, "not_found", "employee not found")
+            });
             continue;
+        };
+        // Grants decide each person before anything about their branch or alerts is answered.
+        let by_grants = if let (Some(cf), Some(acc)) = (&preload.case_facts, &preload.access) {
+            if !cf.permits(acc, org, item.employee_id, Feature::ExitCaseReport)? {
+                results[index] = Some(outside());
+                continue;
+            }
+            true
+        } else {
+            false
         };
 
         let alert_branch = if let Some(alert_id) = item.absence_alert_id {
@@ -105,16 +121,10 @@ pub(crate) async fn evaluate_bulk_items(
             continue;
         }
 
-        let auth_res = if let (Some(cf), Some(acc)) = (&preload.case_facts, &preload.access) {
-            if cf.permits(acc, org, item.employee_id, Feature::ExitCaseReport)? {
-                Ok(())
-            } else {
-                Err(out_of_scope(principal, Feature::ExitCaseReport))
-            }
-        } else {
-            authorize_hr_scoped_write(principal, Feature::ExitCaseReport, derived_branch)
-        };
-        if let Err(err) = auth_res {
+        if !by_grants
+            && let Err(err) =
+                authorize_hr_scoped_write(principal, Feature::ExitCaseReport, derived_branch)
+        {
             results[index] = Some(fail_item(item.employee_id, &err));
             continue;
         }

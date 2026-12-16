@@ -10,9 +10,27 @@ use console_settings_domain::{OverrideRow, SettingKey, SettingValue, resolve};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{PgEntityError, PgEntityStore};
+use crate::{PgEntityError, PgEntityStore, Tx};
 
 impl PgEntityStore {
+    /// Whether `target` lies inside `actor`'s reach, by the rule the record reads use. A
+    /// tenant-level read filters itself, and the whole tenant reaches everything.
+    ///
+    /// # Errors
+    /// Database faults.
+    pub async fn reaches(&self, actor: &Actor, target: Target) -> Result<bool, PgEntityError> {
+        let Some(granted) = actor.scope.granted().map(<[Uuid]>::to_vec) else {
+            return Ok(true);
+        };
+        if matches!(target, Target::Tenant) {
+            return Ok(true);
+        }
+        with_org_conn(&self.pool, actor.org, move |tx| {
+            Box::pin(async move { reaches_target(tx, &granted, target).await })
+        })
+        .await
+    }
+
     /// `[legal entity]`, `[legal entity, workplace]`, or nothing for a
     /// tenant-level act or an unknown record (which then only a tenant-wide
     /// scope reaches, and the write itself answers not-found).
@@ -170,4 +188,37 @@ impl PgEntityStore {
         })
         .await
     }
+}
+
+/// Whether `target` lies inside `granted`: a legal entity when it or one of its workplaces is
+/// granted, a workplace when it or its legal entity is, a registration through its legal entity.
+/// A tenant-level act lies outside any partial reach.
+pub(crate) async fn reaches_target(
+    tx: &mut Tx<'_>,
+    granted: &[Uuid],
+    target: Target,
+) -> Result<bool, PgEntityError> {
+    let (sql, id) = match target {
+        Target::Tenant => return Ok(false),
+        Target::Entity(id) => (
+            "SELECT EXISTS (SELECT 1 FROM legal_entities e WHERE e.id = $1 AND (e.id = ANY($2) \
+               OR EXISTS (SELECT 1 FROM workplaces w WHERE w.legal_entity_id = e.id AND w.id = ANY($2))))",
+            id,
+        ),
+        Target::Registration(id) => (
+            "SELECT EXISTS (SELECT 1 FROM business_registrations r WHERE r.id = $1 AND (r.legal_entity_id = ANY($2) \
+               OR EXISTS (SELECT 1 FROM workplaces w WHERE w.legal_entity_id = r.legal_entity_id AND w.id = ANY($2))))",
+            id,
+        ),
+        Target::Workplace(id) => (
+            "SELECT EXISTS (SELECT 1 FROM workplaces w WHERE w.id = $1 \
+               AND (w.id = ANY($2) OR w.legal_entity_id = ANY($2)))",
+            id,
+        ),
+    };
+    Ok(sqlx::query_scalar(sql)
+        .bind(id)
+        .bind(granted)
+        .fetch_one(tx.as_mut())
+        .await?)
 }

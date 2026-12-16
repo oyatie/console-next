@@ -14,6 +14,7 @@ use console_entity_domain::codes::{
     BizKind, CloseReason, RepresentationMode, VatUnitBasis, VatUnitMode,
 };
 use console_entity_domain::legal_entity::CodeRef;
+use console_entity_domain::workplace::WithholdingTarget;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
@@ -150,7 +151,39 @@ pub(crate) async fn entity_records_at(
         }
         e.identity_problems = console_entity_application::name_evidence::identity_problems(e);
     }
+    if granted.is_some() {
+        blank_unreached_workplaces(&mut entities);
+    }
     Ok(entities)
+}
+
+/// A scoped reader's records name no workplace it cannot read: its workplaces are already
+/// filtered to its reach, so any other workplace id they point at is blanked.
+fn blank_unreached_workplaces(entities: &mut [LegalEntityView]) {
+    let seen: std::collections::HashSet<Uuid> = entities
+        .iter()
+        .flat_map(|e| e.workplaces.iter().map(|w| w.id))
+        .collect();
+    let keep = |id: &mut Option<Uuid>| {
+        if id.is_some_and(|id| !seen.contains(&id)) {
+            *id = None;
+        }
+    };
+    for e in entities {
+        keep(&mut e.primary_workplace_id);
+        keep(&mut e.head_office_workplace_id);
+        for r in &mut e.registrations {
+            keep(&mut r.holder_workplace_id);
+        }
+        for w in &mut e.workplaces {
+            for i in &mut w.insurance {
+                keep(&mut i.main_workplace_id);
+            }
+            if let WithholdingTarget::Workplace { workplace_id, .. } = &mut w.withholding {
+                keep(workplace_id);
+            }
+        }
+    }
 }
 
 type States = HashMap<Uuid, (Option<LegalEntityState>, Vec<LegalEntityState>)>;

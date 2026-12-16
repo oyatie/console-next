@@ -84,6 +84,40 @@ impl World {
         emp
     }
 
+    /// A second workplace in legal entity A with one person on its own unit, outside workplace A
+    /// and its departments (opt in: the base world's counts stay as they are). A department
+    /// opened after go-live is an org change, so the person sits on the workplace's unit.
+    /// Returns (workplace, its unit, the person).
+    pub async fn sibling(&self) -> (String, String, String) {
+        let reg: String = sqlx::query_scalar(
+            "SELECT id::text FROM business_registrations WHERE legal_entity_id = $1::uuid",
+        )
+        .bind(&self.le_a)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        let wp = self
+            .ok(
+                "POST",
+                &format!("/api/v1/legal-entities/{}/workplaces", self.le_a),
+                json!({
+                    "name": "Sibling plant", "registration_id": reg, "same_address_as_registration": true,
+                    "opened_on": "2021-01-04", "is_head_office": false, "kind_code": "BRANCH",
+                    "insurance": { "shortcut": "ALL_ESTABLISHED_NUMBERS_LATER" },
+                }),
+            )
+            .await;
+        let (workplace, branch, unit) = (
+            id(&wp, "/record/id"),
+            id(&wp, "/record/default_branch_id"),
+            id(&wp, "/record/org_unit_id"),
+        );
+        let person = self
+            .person("A-901", &branch, &unit, Some((&self.le_a, &workplace)))
+            .await;
+        (workplace, unit, person)
+    }
+
     /// A new account with no legacy role, holding the HR operations role over one node.
     pub async fn holder(&mut self, kind: &str, node: Option<&str>) -> Ctx {
         let user = add_user(&self.pool, self.org, &[]).await;
@@ -141,6 +175,16 @@ impl World {
         .unwrap();
         tx.commit().await.unwrap();
     }
+}
+
+/// A refusal body without its per-request correlation fields.
+pub fn opaque(mut body: Value) -> Value {
+    if let Some(error) = body["error"].as_object_mut() {
+        for field in ["trace_id", "support_ref", "support_ref_at", "operation_id"] {
+            error.remove(field);
+        }
+    }
+    body
 }
 
 pub async fn world(pool: PgPool) -> World {

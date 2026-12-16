@@ -2,7 +2,7 @@
 
 use console_hr_domain::profile::enums::EmploymentType;
 use console_hr_domain::text::parse_yyyy_mm_dd;
-use console_kernel_core::{KernelError, OrgId, UserId};
+use console_kernel_core::KernelError;
 use console_leave_adapter_postgres::PgLeaveStore;
 use console_ontology_canonical_adapter_postgres::employment;
 use console_platform_authz::{Feature, Principal};
@@ -97,18 +97,18 @@ pub use super::employee_number::{
 /// Returns the employee, whether this was a replay, and the warning.
 pub async fn register_in_tx(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    org: OrgId,
-    actor: UserId,
+    principal: &Principal,
     request: &NormalizedCreateEmployeeRequest,
     employee_id: Uuid,
 ) -> Result<(EmployeeDetailResponse, bool, Option<EmployeeCreateWarning>), HrError> {
+    let (org, actor) = (principal.org_id, principal.user_id);
     let org_uuid = *org.as_uuid();
     let request_hash = sha256_hex(
         serde_json::to_string(request)
             .map_err(|_| HrError::validation("employee request could not be serialized"))?
             .as_bytes(),
     );
-    let duplicate_override = registration_checks(tx, org_uuid, request).await?;
+    let duplicate_override = registration_checks(tx, principal, request).await?;
     let (detail, replayed) =
         create_employee_core(tx, org_uuid, actor, request, &request_hash, employee_id).await?;
     if !replayed && let Some(given) = duplicate_override.as_ref() {
@@ -192,7 +192,7 @@ impl HrService {
                 authorize_hr_place(tx, &principal, manage, place).await?;
                 crate::setup_reset::refuse_resetting(tx).await?;
                 let (detail, replayed, hire_warning) =
-                    register_in_tx(tx, org, actor, &request, employee_id).await?;
+                    register_in_tx(tx, &principal, &request, employee_id).await?;
                 let employee = &detail.employee;
                 let mut warnings = same_name_in_unit(
                     tx,

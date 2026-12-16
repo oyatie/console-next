@@ -1,7 +1,7 @@
 //! Bulk legal entity · workplace batch receipts (MR-29): the list, one
 //! receipt, and the records a batch touched (for the per-subject check of its undo).
 
-use console_entity_application::{Actor, EntitySetupBatchView};
+use console_entity_application::{Actor, EntitySetupBatchView, Target};
 use console_entity_domain::Refusal;
 use console_kernel_core::TenantPhase;
 use console_platform_db::with_org_conn;
@@ -20,11 +20,17 @@ impl PgEntityStore {
         &self,
         actor: &Actor,
     ) -> Result<Vec<EntitySetupBatchView>, PgEntityError> {
+        let granted = actor.scope.granted().map(<[Uuid]>::to_vec);
         with_org_conn(&self.pool, actor.org, move |tx| {
             Box::pin(async move {
                 let rows = sqlx::query(
-                    "SELECT id, false AS registration, created_at FROM entity_setup_batches \
-                     UNION ALL SELECT command_id, true, created_at FROM entity_commands \
+                    "SELECT id, false AS registration, created_at, \
+                       ARRAY(SELECT s->>'target_type' FROM jsonb_array_elements(steps) s) AS kinds, \
+                       ARRAY(SELECT s->>'target_id' FROM jsonb_array_elements(steps) s) AS ids \
+                     FROM entity_setup_batches \
+                     UNION ALL SELECT command_id, true, created_at, \
+                       ARRAY[CASE action WHEN 'workplace.create' THEN 'workplace' ELSE 'legal_entity' END], \
+                       ARRAY[outcome->>'target'] FROM entity_commands \
                        WHERE action IN ('legal_entity.create', 'workplace.create') AND outcome->>'target' IS NOT NULL \
                      ORDER BY created_at DESC, id LIMIT 200",
                 )
@@ -33,6 +39,12 @@ impl PgEntityStore {
                 let mut out = Vec::with_capacity(rows.len());
                 for row in rows {
                     let id = row.try_get("id")?;
+                    // A scoped reader sees a receipt only when every record it names is in reach.
+                    if let Some(granted) = &granted
+                        && !all_reached(tx, granted, row.try_get("kinds")?, row.try_get("ids")?).await?
+                    {
+                        continue;
+                    }
                     out.push(if row.try_get("registration")? {
                         registration_view(tx, id).await?
                     } else {
@@ -77,6 +89,27 @@ impl PgEntityStore {
         })
         .await
     }
+}
+
+async fn all_reached(
+    tx: &mut Tx<'_>,
+    granted: &[Uuid],
+    kinds: Vec<Option<String>>,
+    ids: Vec<Option<String>>,
+) -> Result<bool, PgEntityError> {
+    for (kind, id) in kinds.into_iter().zip(ids) {
+        let Some(id) = id.and_then(|id| Uuid::parse_str(&id).ok()) else {
+            return Ok(false);
+        };
+        let target = match kind.as_deref() {
+            Some("workplace") => Target::Workplace(id),
+            _ => Target::Entity(id),
+        };
+        if !crate::scope::reaches_target(tx, granted, target).await? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 pub(crate) fn uuid(v: &Value) -> Option<Uuid> {
