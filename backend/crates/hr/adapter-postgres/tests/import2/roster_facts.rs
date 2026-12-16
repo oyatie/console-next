@@ -241,6 +241,7 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         .rollback_import(i.f.principal.clone(), run2, request, None, solo)
         .await
         .unwrap();
+    assert_eq!(staged(&i).await, 0, "nothing staged outlives the rollback");
     let back = facts(&i, "F-1").await;
     assert_eq!(
         (
