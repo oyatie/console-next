@@ -2,6 +2,7 @@
 //! EMP-CREATE: registration with the EMP-MODEL facts, on a `console_rt` pool
 //! (the 0256 grants and RLS are what is proved), and its pure rules.
 
+mod change_set_commit_reads;
 mod dates;
 mod fixture;
 mod hire_follow;
@@ -14,6 +15,8 @@ mod register;
 mod register_inbox;
 #[path = "../support/registration_hires.rs"]
 mod registration_hires;
+#[path = "../support/rows_read.rs"]
+mod rows_read;
 mod rules;
 mod void;
 mod void_bulk;
