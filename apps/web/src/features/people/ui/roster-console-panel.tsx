@@ -13,7 +13,7 @@ import { modulesQuery } from "../../../reference/onboarding/api";
 import { moduleReady } from "../../../reference/onboarding/domain/modules";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
-import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
+import { RecordIdentityBar, RecordPaneActions, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { Tabs, type TabItem } from "../../../ui/tabs/tabs";
 import { employeeQuery } from "../api";
 import { certificatesQuery } from "../api/certificates";
@@ -234,9 +234,9 @@ function ConsolePeek({
         {/* Only the read's failure is drawn here, with the end actions: a pending line would lift them when it answered. */}
         {c.manage && settled ? <QueryState q={c.register} loading={null}>{() => null}</QueryState> : null}
         {c.manage && settled ? (
-          <nav className={`row ${s.peekEnds}`} aria-label={t("crud.person.ends")}>
+          <RecordPaneActions label={t("crud.person.ends")}>
             <EndActions id={e.id} />
-          </nav>
+          </RecordPaneActions>
         ) : null}
       </div>
     </div>
