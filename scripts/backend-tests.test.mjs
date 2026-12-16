@@ -301,7 +301,7 @@ test("database shards run one prebuilt archive per feature variant and never com
     mkdirSync(path.join(root, "target/nextest/ci"), { recursive: true });
     writeFileSync(path.join(root, "lib.rs"), '#[test] fn ordinary() {}\n#[sqlx::test] async fn database(pool: PgPool) {}\n#[cfg(not(feature = "test-postgres"))] #[sqlx::test] async fn default_database() {}\n');
     writeFileSync(path.join(root, "metadata.json"), JSON.stringify({ workspace_root: root, target_directory: path.join(root, "target"), workspace_members: ["example"], packages: [{ id: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [] }] }));
-    writeFileSync(path.join(root, "default-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "default_database"]))));
+    writeFileSync(path.join(root, "default-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "default_database"]), { ...suite(["plain"]), "binary-id": "example::plain" })));
     writeFileSync(path.join(root, "featured-list.json"), JSON.stringify(listing(suite(["ordinary", "database"]))));
     writeFileSync(path.join(root, "featured.xml"), junit([["example::mixed", "database"]]));
     writeFileSync(path.join(root, "default.xml"), junit([["example::mixed", "default_database"]]));
@@ -334,6 +334,8 @@ else {
       assert.deepEqual(archive.slice(2, archive.indexOf("--profile")), list.slice(2, list.indexOf("--profile")));
       assert.ok(archive.includes("--workspace") && archive.includes("--locked"));
       assert.equal(archive.includes("--features"), variant === "featured");
+      // Shards run only database tests from the default variant; every featured binary may hold a feature-only test.
+      assert.equal(archive.includes("-E") && archive[archive.indexOf("-E") + 1], variant === "default" && "binary_id(=example::mixed)");
     }
     rmSync(path.join(root, "calls.jsonl"), { force: true });
     const shard = spawnSync(process.execPath, [script, "--db", "--shard", "1/1", "--binaries", binaries], { encoding: "utf8", env: { ...env, DATABASE_URL: "postgres://postgres@127.0.0.1/postgres" } });
@@ -479,6 +481,10 @@ test("database builds reclaim hosted disk before compilation and report disk eve
   const cleanup = build.steps.find(step => step.name === "Reclaim runner disk");
   assert.ok(cleanup && !cleanup.if, "every database build must reclaim disk");
   assert.ok(build.steps.indexOf(cleanup) < build.steps.findIndex(step => step.name === "Build and archive the test binaries"));
+  // Shards hold both downloaded archives and an extracted variant.
+  const shardCleanup = job.steps.find(step => step.name === "Reclaim runner disk");
+  assert.ok(shardCleanup && !shardCleanup.if, "every database shard must reclaim disk");
+  assert.ok(job.steps.indexOf(shardCleanup) < job.steps.findIndex(step => step.with?.pattern === "db-test-binaries-*"));
   assert.equal(build.env.CARGO_PROFILE_DEV_DEBUG, "0");
   assert.equal(build.env.CARGO_PROFILE_TEST_DEBUG, "0");
   const runIndex = job.steps.findIndex(step => step.name === "Run duration shard");
@@ -491,9 +497,9 @@ test("database builds reclaim hosted disk before compilation and report disk eve
       df: `require('node:fs').appendFileSync(process.env.CALLS, 'df\\n'); console.log('available disk');`,
       sudo: `require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(process.argv.slice(2)) + '\\n'); process.exit(Number(process.env.CLEANUP_STATUS));`,
     })) writeFileSync(path.join(root, name), `#!${process.execPath}\n${script}\n`, { mode: 0o755 });
-    for (const status of [0, 73]) {
-      const calls = path.join(root, `calls-${status}`);
-      const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", cleanup.run], { encoding: "utf8", env: {
+    for (const [status, step] of [[0, cleanup], [73, cleanup], [0, shardCleanup], [73, shardCleanup]]) {
+      const calls = path.join(root, `calls-${status}-${step === cleanup ? "build" : "shard"}`);
+      const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", step.run], { encoding: "utf8", env: {
         ...process.env, PATH: `${root}:${process.env.PATH}`, CALLS: calls, CLEANUP_STATUS: String(status), GITHUB_WORKSPACE: root,
       } });
       assert.equal(result.status, status, result.stdout + result.stderr);

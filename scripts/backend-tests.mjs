@@ -295,18 +295,6 @@ function main() {
   const buildArgs = (selectedFeatures = [], targetFilters = []) => [...targets, ...targetFilters, "--locked", ...selectedFeatures];
   const nextestArgs = (selectedFeatures, targetFilters) => [...buildArgs(selectedFeatures, targetFilters), ...config, "--ignore-default-filter"];
   const defaultArgs = nextestArgs(command.database ? [] : features), featuredArgs = nextestArgs(features);
-  if (command.build) {
-    // One job builds each feature variant and hands its listing and binaries to every shard, so no shard compiles.
-    const [variant, directory] = command.build, selected = variant === "featured" ? features : [];
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(path.join(directory, `${variant}.json`), JSON.stringify(cargoJSON(["nextest", "list", ...nextestArgs(selected), "--message-format", "json"])));
-    const archive = path.join(directory, `${variant}.tar.zst`), archiving = performance.now();
-    const result = spawnSync("cargo", ["nextest", "archive", ...buildArgs(selected), ...config, "--archive-file", archive], { ...options, stdio: "inherit" });
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, `cargo nextest archive failed (${result.status ?? result.signal})`);
-    summary(`Database test binaries (${variant}): ${(statSync(archive).size / 2 ** 20).toFixed(0)} MiB archive written in ${((performance.now() - archiving) / 1000).toFixed(1)}s; ${((performance.now() - started) / 1000).toFixed(1)}s including the build.`, env);
-    return;
-  }
   // Prebuilt binaries extract into this workspace, where compile-time paths such as CARGO_BIN_EXE_* point.
   const prebuilt = (variant) => ["--archive-file", path.join(command.binaries, `${variant}.tar.zst`), "--extract-to", metadata.workspace_root, "--extract-overwrite", ...config, "--ignore-default-filter"];
   const listed = (variant, args) => command.binaries ? JSON.parse(readFileSync(path.join(command.binaries, `${variant}.json`), "utf8"))
@@ -314,6 +302,24 @@ function main() {
   const packageSources = metadata.packages.filter(pkg => metadata.workspace_members.includes(pkg.id)).map((pkg) => [pkg, sources(path.dirname(pkg.manifest_path))]);
   validateIgnoredTests(packageSources.flatMap(([, files]) => files));
   const byPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTests(files)]));
+  if (command.build) {
+    // One job builds each feature variant and hands its listing and binaries to every shard, so no shard compiles.
+    const [variant, directory] = command.build, selected = variant === "featured" ? features : [];
+    mkdirSync(directory, { recursive: true });
+    const listing = cargoJSON(["nextest", "list", ...nextestArgs(selected), "--message-format", "json"]);
+    writeFileSync(path.join(directory, `${variant}.json`), JSON.stringify(listing));
+    // Shards run only database tests from the default variant, so its archive carries only binaries that list one.
+    // Every featured binary stays: tests that only the featured features compile are known only beside the default listing.
+    const filter = variant === "default" ? ["-E", [...new Set(classifyTests(listing, byPackage).database.map(([binary]) => binary))]
+      .map((binary) => `binary_id(${matcher(binary)})`).join(" | ")] : [];
+    assert.ok(!filter.length || filter[1] && Buffer.byteLength(filter[1]) < 128 * 1024, "invalid default archive filter");
+    const archive = path.join(directory, `${variant}.tar.zst`), archiving = performance.now();
+    const result = spawnSync("cargo", ["nextest", "archive", ...buildArgs(selected), ...config, ...filter, "--archive-file", archive], { ...options, stdio: "inherit" });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, `cargo nextest archive failed (${result.status ?? result.signal})`);
+    summary(`Database test binaries (${variant}): ${(statSync(archive).size / 2 ** 20).toFixed(0)} MiB archive written in ${((performance.now() - archiving) / 1000).toFixed(1)}s; ${((performance.now() - started) / 1000).toFixed(1)}s including the build.`, env);
+    return;
+  }
   let inventory, defaultInventory;
   if (command.database) {
     // List and prune default test executables before building featured targets to avoid holding two full sets on disk.
@@ -369,6 +375,8 @@ function main() {
     rmSync(path.join(report, "junit.xml"), { force: true });
     const result = spawnSync("cargo", ["nextest", "run", ...run.args, "--no-fail-fast", "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
     assert.ifError(result.error);
+    // Extracted binaries fill the disk most just after a run; report it before pruning.
+    if (command.binaries) spawnSync("df", ["-h", metadata.workspace_root], { stdio: "inherit" });
     const xml = readFileSync(path.join(report, "junit.xml"), "utf8");
     if (command.database) renameSync(path.join(report, "junit.xml"), path.join(report, `junit-${run.name}.xml`));
     const counts = attributes(xml.match(/<testsuites\s[^>]*>/)?.[0] ?? "");

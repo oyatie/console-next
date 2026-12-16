@@ -60,14 +60,18 @@ jobs:
       matrix:
         variant: [featured, default]
     runs-on: ubuntu-24.04-arm
-    # A cold build of the featured variant has taken 51 minutes on a slow runner.
-    timeout-minutes: 90
+    # A cold build of the featured variant has taken 54 minutes on a slow runner, before archiving and upload.
+    timeout-minutes: 80
     permissions:
       contents: read
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
+      # Every shard downloads and extracts these binaries, so their symbol tables cost transfer and disk. Nothing in the
+      # suite reads its own symbols, and failures print without a backtrace unless RUST_BACKTRACE is set.
+      CARGO_PROFILE_DEV_STRIP: symbols
+      CARGO_PROFILE_TEST_STRIP: symbols
       CARGO_NEXTEST_VERSION: 0.9.138
       CARGO_TERM_COLOR: always
       SQLX_OFFLINE: 'true'
@@ -126,8 +130,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04-arm
-    # The tests alone have taken 31 minutes on a slow runner; the binaries arrive built.
-    timeout-minutes: 60
+    # The tests alone have taken 35 minutes on a slow runner; the binaries arrive built, to download and extract.
+    timeout-minutes: 70
     permissions:
       actions: read
       contents: read
@@ -164,6 +168,14 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: {node-version-file: .node-version}
+      - name: Reclaim runner disk
+        run: |
+          echo 'Disk before cleanup:'
+          df -h "$GITHUB_WORKSPACE"
+          # This Rust/PostgreSQL job does not use the hosted .NET, Swift or CodeQL SDKs.
+          sudo rm -rf -- /usr/share/dotnet /usr/share/swift /opt/hostedtoolcache/CodeQL
+          echo 'Disk after cleanup, before extracting the test binaries:'
+          df -h "$GITHUB_WORKSPACE"
       - name: Install pinned Rust test runner
         run: |
           curl --fail --silent --show-error --location -o "${RUNNER_TEMP}/nextest.tar.gz" \
