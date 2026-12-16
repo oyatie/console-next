@@ -112,7 +112,12 @@ pub fn same(field: &str, recorded: Option<&str>, row: Option<&str>) -> bool {
                 return false;
             };
             let part = |key: &str| on_file[key].as_str().unwrap_or_default();
-            let bare = |text: &str| text.split_whitespace().collect::<String>();
+            // Letters and digits alone: spacing, commas and brackets differ between spellings.
+            let bare = |text: &str| {
+                text.chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .collect::<String>()
+            };
             let typed = bare(row["road_addr_part1"].as_str().unwrap_or_default());
             let (road, dong, detail) = (
                 part("road_addr_part1"),
@@ -120,16 +125,16 @@ pub fn same(field: &str, recorded: Option<&str>, row: Option<&str>) -> bool {
                 part("detail"),
             );
             // The row's one line against the recorded address as it could be typed: the road
-            // address alone or with its dong part and its detail.
-            !typed.is_empty()
-                && [
-                    road.to_owned(),
-                    format!("{road}{dong}"),
-                    format!("{road}{detail}"),
-                    format!("{road}{dong}{detail}"),
-                ]
-                .iter()
-                .any(|form| bare(form) == typed)
+            // address alone or with its dong part and its detail, in either order.
+            let forms = [
+                road.to_owned(),
+                format!("{road}{dong}"),
+                format!("{road}{detail}"),
+                format!("{road}{dong}{detail}"),
+                format!("{road}{detail}{dong}"),
+                part("as_printed").to_owned(),
+            ];
+            !typed.is_empty() && forms.iter().any(|form| bare(form) == typed)
         }
         (_, Some(on_file), Some(row)) => on_file == row,
         _ => false,
@@ -147,6 +152,7 @@ mod tests {
             "Seoul Gangnam-gu Teheran-ro 152",
             "Seoul  Gangnam-gu Teheran-ro 152 101-202",
             "Seoul Gangnam-gu Teheran-ro 152 (Yeoksam-dong) 101-202",
+            "Seoul Gangnam-gu Teheran-ro 152, 101-202(Yeoksam-dong)",
         ] {
             assert!(
                 super::same("address", Some(recorded), Some(&row(typed))),

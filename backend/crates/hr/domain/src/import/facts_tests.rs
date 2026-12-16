@@ -162,17 +162,20 @@ fn staged_facts_read_like_the_record_and_are_restricted() {
                            "si_nm": "Seoul", "sgg_nm": "Gangnam-gu"})
     );
     assert_eq!(read_staged("address", "Somewhere without a district"), None);
-    let zipped: serde_json::Value = serde_json::from_str(
-        &read_staged("address", "(06236) Seoul Gangnam-gu Teheran-ro 1").unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        (&zipped["si_nm"], &zipped["road_addr_part1"]),
-        (
-            &serde_json::json!("Seoul"),
-            &serde_json::json!("Seoul Gangnam-gu Teheran-ro 1")
-        )
-    );
+    for zipped in [
+        "(06236) Seoul Gangnam-gu Teheran-ro 1",
+        "[135-080] Seoul Gangnam-gu Teheran-ro 1",
+    ] {
+        let read: serde_json::Value =
+            serde_json::from_str(&read_staged("address", zipped).unwrap()).unwrap();
+        assert_eq!(
+            (&read["si_nm"], &read["road_addr_part1"]),
+            (
+                &serde_json::json!("Seoul"),
+                &serde_json::json!("Seoul Gangnam-gu Teheran-ro 1")
+            )
+        );
+    }
     assert_eq!(
         read_staged("register_note", " prefers nights ").as_deref(),
         Some("prefers nights")
