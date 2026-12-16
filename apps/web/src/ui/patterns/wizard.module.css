@@ -77,6 +77,11 @@
   min-width: 0;
 }
 
+/* An inline bar sits on the page's own inset, so its last button never meets the window's edge. */
+.actionWrap > :not([data-sticky]) {
+  padding: var(--space-3) var(--space-5);
+}
+
 /* A sticky bar is held by its wrapper, so the wrapper is what docks at the viewport's foot over a body that runs past it. */
 .actionWrap:has(> [data-sticky]) {
   position: sticky;
