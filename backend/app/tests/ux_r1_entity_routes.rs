@@ -144,33 +144,6 @@ async fn founding_and_reader_verbs_over_http(pool: PgPool) {
     );
 }
 
-/// After go-live the whole record is required: a legal entity without its number is refused, with
-/// nothing written.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn after_go_live_a_legal_entity_without_its_number_is_refused(pool: PgPool) {
-    let c = ctx(&pool).await;
-    sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING'")
-        .execute(&pool)
-        .await
-        .unwrap();
-    let (status, body) = c
-        .call(
-            "POST",
-            "/api/v1/legal-entities",
-            Some(corporation("Dara Holdings", None, false)),
-        )
-        .await;
-    assert_eq!(
-        (status, body["error"]["errors"][0]["code"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("required"))
-    );
-    assert_eq!(
-        audits(&pool, "legal_entity.create").await,
-        0,
-        "nothing written"
-    );
-}
-
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_close_is_corrected_over_http_and_refused_where_it_must_be(pool: PgPool) {
     let c = ctx(&pool).await;
@@ -333,3 +306,6 @@ fn app_state(runtime: PgPool, leave_command: PgPool, keys: &(String, String)) ->
         .map(|state| state.with_leave_command_database(leave_command))
         .unwrap()
 }
+
+#[path = "ux_r1_entity_routes/go_live.rs"]
+mod go_live;
