@@ -25,6 +25,8 @@ export type ModuleNavItem = {
   name?: string;
   /** What the count means, read after the name. */
   description?: string;
+  /** Room for a destination that is not open yet: drawn unseen in its place, so it lands without moving the items after it. */
+  held?: boolean;
 };
 
 type ModuleNavLinkRenderProps = {
@@ -106,7 +108,7 @@ export function ModuleNavBar({
       ? overflowState
       : { visibleIndices: items.map((_, idx) => idx), overflowIndices: [] };
   const visibleIndices = partition.visibleIndices.filter(idx => idx >= 0 && idx < items.length);
-  const overflowIndices = partition.overflowIndices.filter(idx => idx >= 0 && idx < items.length);
+  const overflowIndices = partition.overflowIndices.filter(idx => idx >= 0 && idx < items.length && !items[idx]!.held);
   const resolvedMoreLabel = moreLabel ?? t("shell.nav.more");
 
   const renderContent = (item: ModuleNavItem) => {
@@ -168,6 +170,7 @@ export function ModuleNavBar({
       <ul className={s.list}>
         {visibleIndices.map(idx => {
           const item = items[idx]!;
+          if (item.held) return <li key={item.id} className={`${s.entry} ${s.held}`} aria-hidden="true"><div className={s.link}>{renderContent(item)}</div></li>;
           return (
             <li key={item.id} className={s.entry}>
               {renderItem(item, idx)}

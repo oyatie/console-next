@@ -20,6 +20,10 @@
   flex-shrink: 0;
 }
 
+.held {
+  visibility: hidden;
+}
+
 .link {
   position: relative;
   display: inline-flex;

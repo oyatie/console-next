@@ -84,7 +84,9 @@ function ConsoleLayout({
   const scopeNames = scopes ? grantScopeNames(scopes) : null;
   const scopeLabel = scopeNames?.length ? scopeNames.length === 1 ? scopeNames[0] : t("shell.scope.more", { name: scopeNames[0], count: scopeNames.length - 1 }) : undefined;
 
-  const allLinks: readonly NavLink[] = useMemo(() => menu?.flatMap(group => group.links) ?? [], [menu]);
+  // A held entry is the bar's room for a link not open yet: drawn there unseen, and a destination nowhere else.
+  const barLinks: readonly NavLink[] = useMemo(() => menu?.flatMap(group => group.links) ?? [], [menu]);
+  const allLinks = useMemo(() => barLinks.filter(link => !link.held), [barLinks]);
   const showMyDesk = !platform && effectiveTenantPhase !== "SETUP" && effectiveProfile?.employee_link_status === "LINKED";
   const currentModuleTo = useMemo(
     () =>
@@ -98,13 +100,14 @@ function ConsoleLayout({
   );
 
   const navItems: readonly ModuleNavItem[] = useMemo(() => {
-    const base = allLinks.map(link =>
-      link.countKey === "inbox"
+    const base = barLinks.map(link =>
+      link.held ? { id: link.to, href: link.to, label: t(link.label), held: true }
+      : link.countKey === "inbox"
         ? { id: link.to, href: link.to, label: t(link.label), reserveCount: true, count: inboxCount, countMore: !inboxExact, name: inboxName, description: inboxDescription }
         : { id: link.to, href: link.to, label: t(link.label), reserveCount: link.countKey === "approvals", count: link.countKey === "approvals" ? approvalsCount : undefined },
     );
     return showMyDesk ? [...base, { id: "/me/desk", href: "/me/desk", label: t("shell.link.meDesk") }] : base;
-  }, [allLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, showMyDesk]);
+  }, [barLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, showMyDesk]);
 
   const { title: currentTitle, genericTitle, isFallback, tabTarget } = useResolvedTabTitle({
     pathname,

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
-import { AT, id } from "../../../../e2e/mock/fixtures";
+import { AT, id, user } from "../../../../e2e/mock/fixtures";
 import { clearShifts } from "../../../../e2e/stability";
 import { browserEngine, type Page } from "../lib/browser-test";
 import { navFixture, navModules } from "./nav.browser-fixture";
@@ -69,6 +69,31 @@ test("late module readiness stays cached until navigation, including return to a
     await rail.getByRole("link", { name: t("shell.link.people"), exact: true }).click();
     await element(rail.getByRole("link", { name: "근태", exact: true })).toBeVisible();
     expect(reads).toBe(2);
+    expect(errors).toEqual([]);
+  } finally { await browser.close(); await server.close(); }
+}, 60_000);
+
+test("in setup an entry whose module is not ready yet holds its place, so it lands without moving the links after it", async () => {
+  await loadCatalog("ko");
+  const { server, browser, page, errors } = await navFixture();
+  let ready = false;
+  await page.route("**/api/v1/users/me", route => route.fulfill({ json: { ...user, tenant: { ...user.tenant, phase: "SETUP", go_live_at: null } } }));
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { account_id: user.id, is_ops: true, phase: "SETUP", as_of: AT, entries: [] } }));
+  await page.route("**/api/v1/onboarding/checklist", route => route.fulfill({ status: 403, json: { error: { code: "forbidden" } } }));
+  await page.route("**/api/v1/onboarding/modules", route => route.fulfill({ json: (["home", "org", "access", "people", "attendance"] as const)
+    .map(key => ({ key, ready: key !== "attendance" || ready, unblock: key === "attendance" && !ready ? "register_employee" as const : null })) }));
+  try {
+    const rail = await openSetupRail(page, server.resolvedUrls!.local[0]!);
+    await page.evaluate(() => document.fonts.ready);
+    const places = () => rail.getByRole("link").evaluateAll(links => Object.fromEntries(links.map(a => [a.textContent!.trim(), Math.round(a.getBoundingClientRect().x)])));
+    const drawn = await places();
+    // People are registered: attendance is ready, and the next screen (one the bar does not mark current) draws it.
+    ready = true;
+    await page.evaluate(() => window.refetchNavModules());
+    await page.evaluate(() => window.navigateNav("/people/requests"));
+    await element(rail.getByRole("link", { name: "근태", exact: true })).toBeVisible();
+    const landed = await places();
+    expect(Object.fromEntries(Object.keys(drawn).map(name => [name, landed[name]]))).toEqual(drawn);
     expect(errors).toEqual([]);
   } finally { await browser.close(); await server.close(); }
 }, 60_000);
