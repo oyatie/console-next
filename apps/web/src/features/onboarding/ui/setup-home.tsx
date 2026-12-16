@@ -19,6 +19,7 @@ import { finished } from "../domain/rail";
 import { onboardingError } from "../present";
 import { SheetDownload } from "./setup-bulk";
 import { StartOver } from "./start-over";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useStepParts, type StepParts } from "./setup-steps";
 
 /** What Home hands the setup arrangement: its read, its heading, and any inbox rows that are not setup steps. */
@@ -69,6 +70,7 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   const focusPane = () => surface.current?.closest("[data-pane-grid]")?.querySelector<HTMLElement>('aside[data-pane="record"] h2[tabindex]')?.focus();
   const counts = c.steps[0]?.counts;
   const orgAllowed = c.steps.some((x) => x.key === "org" && x.can_act);
+  const startOver = useReleaseToggle("setup-start-over");
   const columns: Column<StepParts>[] = [
     // A phone card keeps the state, the step, its one action and, under them, the details.
     { header: t("setup.col.order"), card: "omit", cell: (p) => <span className="num">{p.n}</span> },
@@ -107,7 +109,7 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
           </section>
           {rows}
           {contact}
-          {orgAllowed && <StartOver />}
+          {orgAllowed && startOver && <StartOver />}
         </div>
       }
       onSelect={setOpen}

@@ -40,6 +40,17 @@ pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
         "/api/v1/employees/lifecycle-events/bulk",
         "hr-bulk-history",
     ),
+    // Start over ships dark until its job is bound to the counts its dialog showed and scrubs import staging.
+    (
+        "GET",
+        "/api/v1/employees/setup-start-over",
+        "setup-start-over",
+    ),
+    (
+        "POST",
+        "/api/v1/employees/setup-start-over",
+        "setup-start-over",
+    ),
     (
         "POST",
         "/api/v1/attendance/batches/import",
