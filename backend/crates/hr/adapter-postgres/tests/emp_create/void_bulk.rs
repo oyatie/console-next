@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The SETUP delete of many people in one request: everyone who can be cancelled is, as one by
+//! one, and everyone refused keeps their record and comes back with the refusal's code.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use console_hr_adapter_postgres::HrError;
+use console_hr_adapter_postgres::registration_void::{
+    BulkSetupDeleteRequest, BulkSetupDeleteResponse,
+};
+use console_kernel_core::{BranchScope, UserId};
+use console_platform_authz::{Principal, Role};
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::fixture::{Fixture, fixture};
+use crate::void::{code, delete_body, go_live, register, tombstone, version, visible};
+
+fn body(ids: &[Uuid]) -> BulkSetupDeleteRequest {
+    serde_json::from_value(json!({ "employee_ids": ids })).unwrap()
+}
+
+async fn bulk(f: &Fixture, ids: &[Uuid]) -> Result<BulkSetupDeleteResponse, HrError> {
+    f.hr.bulk_setup_delete_employees(f.principal.clone(), body(ids))
+        .await
+}
+
+/// Each person's answer: `None` when cancelled, else the refusal's code.
+fn answers(done: &BulkSetupDeleteResponse) -> BTreeMap<Uuid, Option<&'static str>> {
+    done.results
+        .iter()
+        .map(|r| (r.employee_id, if r.ok { None } else { r.code }))
+        .collect()
+}
+
+async fn audits(pool: &PgPool, action: &str, target: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE action = $1 AND target_id = $2")
+        .bind(action)
+        .bind(target.to_string())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bulk_setup_delete_cancels_everyone_it_can_and_names_each_refusal(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let org = *f.principal.org_id.as_uuid();
+    let first = register(&f, "bk-1", "2026-09-01", "B-001").await;
+    let second = register(&f, "bk-2", "2026-09-01", "B-002").await;
+    // A former person inside the worker register period: before go-live the company's own
+    // register is the register of record, so the one-button dialog asks nothing about it.
+    let former = register(&f, "bk-3", "2025-01-02", "B-003").await;
+    sqlx::query(
+        "UPDATE employees SET employment_status = 'EXITED', \
+         exit_date = to_char((now() AT TIME ZONE 'Asia/Seoul')::date - 30, 'YYYY-MM-DD') WHERE id = $1",
+    )
+    .bind(former)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let linked = register(&f, "bk-4", "2026-09-01", "B-004").await;
+    sqlx::query(
+        "INSERT INTO users (id, display_name, roles, org_id, employee_id) \
+         VALUES (gen_random_uuid(), 'Synthetic Colleague', '{}', $1, $2)",
+    )
+    .bind(org)
+    .bind(linked)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let kept = register(&f, "bk-5", "2026-09-01", "B-005").await;
+    let duplicate = register(&f, "bk-6", "2026-09-01", "B-006").await;
+    sqlx::query(
+        "WITH merge AS (INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
+           merged_into_employee_id, reason_code, resolved_by, step_up_assertion_id) \
+           VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())) \
+         UPDATE employees SET merged_into_employee_id = $3 WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org)
+    .bind(duplicate)
+    .bind(kept)
+    .bind(*f.principal.user_id.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let gone = register(&f, "bk-7", "2026-09-01", "B-007").await;
+    f.hr.setup_delete_employee(
+        f.principal.clone(),
+        gone,
+        delete_body(version(&pool, gone).await, false),
+    )
+    .await
+    .unwrap();
+    let elsewhere = fixture(pool.clone()).await;
+    let foreign = register(&elsewhere, "bk-8", "2026-09-01", "B-008").await;
+
+    let asked = [first, linked, kept, gone, foreign, former, second, first];
+    let done = bulk(&f, &asked).await.unwrap();
+
+    let expected = BTreeMap::from([
+        (first, None),
+        (second, None),
+        (former, None),
+        (linked, Some("account_linked")),
+        (kept, Some("employee_merged_into")),
+        (gone, Some("not_found")),
+        (foreign, Some("not_found")),
+    ]);
+    assert_eq!(answers(&done), expected, "one answer per distinct id");
+    let order: Vec<Uuid> = done.results.iter().map(|r| r.employee_id).collect();
+    assert!(order.is_sorted(), "answers come in id order");
+    assert!(
+        done.results.iter().all(|r| r.ok || r.message.is_some()),
+        "every refusal carries its message"
+    );
+    for id in [first, second, former] {
+        assert!(
+            !visible(&f, id).await,
+            "a cancelled person leaves every read"
+        );
+        assert!(
+            tombstone(&pool, id).await.4,
+            "their personal data is destroyed"
+        );
+        assert_eq!(audits(&pool, "employee.setup_delete", id).await, 1);
+    }
+    for id in [linked, kept] {
+        assert!(visible(&f, id).await, "a refused person keeps their record");
+        assert_eq!(audits(&pool, "employee.setup_delete", id).await, 0);
+    }
+    assert!(
+        visible(&elsewhere, foreign).await,
+        "another tenant's person is untouched"
+    );
+    let batch: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT after_snap FROM audit_events WHERE org_id = $1 AND action = 'employee.setup_delete.bulk'",
+    )
+    .bind(org)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        batch,
+        vec![json!({ "requested": 7, "cancelled": 3, "refused": 4 })]
+    );
+    // Their employee numbers are free again, as after one delete.
+    register(&f, "bk-9", "2026-09-01", "B-001").await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bulk_setup_delete_is_refused_whole_after_go_live_without_the_door_or_over_the_cap(
+    pool: PgPool,
+) {
+    let f = fixture(pool.clone()).await;
+    let org = *f.principal.org_id.as_uuid();
+    let id = register(&f, "bg-1", "2026-09-01", "G-001").await;
+
+    // Over the tenant's import row limit: refused before anyone is touched.
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides (org_id, key, value, set_by, reason_code) \
+         VALUES ($1, 'import.apply.max_rows', to_jsonb(100::BIGINT), $2, 'TEST')",
+    )
+    .bind(org)
+    .bind(*f.principal.user_id.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let many: Vec<Uuid> = std::iter::once(id)
+        .chain((0..100).map(|_| Uuid::new_v4()))
+        .collect();
+    assert_eq!(code(bulk(&f, &many).await), (422, "validation"));
+    assert_eq!(code(bulk(&f, &[]).await), (422, "validation"));
+
+    // Without org-wide employee_directory_manage.
+    let member = Principal::new(
+        UserId::new(),
+        f.principal.org_id,
+        BTreeSet::from([Role::Member]),
+        BranchScope::All,
+    );
+    let refused = f.hr.bulk_setup_delete_employees(member, body(&[id])).await;
+    assert_eq!(code(refused).0, 403);
+    assert!(visible(&f, id).await);
+
+    go_live(&pool, org).await;
+    assert_eq!(code(bulk(&f, &[id]).await), (409, "phase_not_setup"));
+    assert!(visible(&f, id).await, "nothing is written after go-live");
+    assert_eq!(audits(&pool, "employee.setup_delete", id).await, 0);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn two_bulk_setup_deletes_over_the_same_people_cancel_each_once(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let mut people = Vec::new();
+    for n in 0..6 {
+        people.push(register(&f, &format!("bc-{n}"), "2026-09-01", &format!("C-00{n}")).await);
+    }
+    // Overlapping, and named in opposite orders.
+    let one: Vec<Uuid> = people[..4].to_vec();
+    let two: Vec<Uuid> = people[2..].iter().rev().copied().collect();
+    let within = Duration::from_secs(60);
+    let (a, b) = tokio::join!(
+        tokio::time::timeout(within, bulk(&f, &one)),
+        tokio::time::timeout(within, bulk(&f, &two)),
+    );
+    let (a, b) = (a.expect("no deadlock"), b.expect("no deadlock"));
+    let mut cancelled = BTreeMap::<Uuid, usize>::new();
+    for answer in [a, b] {
+        match answer {
+            Ok(done) => {
+                for r in &done.results {
+                    if r.ok {
+                        *cancelled.entry(r.employee_id).or_default() += 1;
+                    } else {
+                        assert_eq!(r.code, Some("not_found"), "only the other's cancels refuse");
+                    }
+                }
+            }
+            // The other held the tenant's recording lock past the wait: refused whole.
+            Err(e) => assert_eq!((e.status.as_u16(), e.code), (409, "import_applying")),
+        }
+    }
+    for id in &people {
+        let times = cancelled.get(id).copied().unwrap_or(0);
+        assert!(times <= 1, "never cancelled twice");
+        assert_eq!(
+            audits(&pool, "employee.setup_delete", *id).await,
+            i64::try_from(times).unwrap()
+        );
+        assert_eq!(visible(&f, *id).await, times == 0);
+    }
+    assert!(!cancelled.is_empty(), "one of the two went through");
+}
+
+/// An import's apply holds the tenant's recording lock while it records people: a bulk delete waits
+/// for it two seconds at most, then is refused whole, and goes through once the apply lets go.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bulk_setup_delete_is_refused_whole_while_an_import_records_people(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let org = *f.principal.org_id.as_uuid();
+    let id = register(&f, "bl-1", "2026-09-01", "L-001").await;
+    let mut apply = pool.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{org}"))
+        .execute(apply.as_mut())
+        .await
+        .unwrap();
+    assert_eq!(code(bulk(&f, &[id]).await), (409, "import_applying"));
+    apply.rollback().await.unwrap();
+    assert!(visible(&f, id).await, "nobody is cancelled");
+    assert_eq!(audits(&pool, "employee.setup_delete", id).await, 0);
+    let done = bulk(&f, &[id]).await.unwrap();
+    assert!(
+        done.results[0].ok,
+        "the same request goes through once the lock is free"
+    );
+}

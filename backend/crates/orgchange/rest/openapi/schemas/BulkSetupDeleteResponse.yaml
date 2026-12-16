@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [results]
+properties:
+  results:
+    type: array
+    description: One per distinct id, in id order.
+    items:
+      $ref: '#/components/schemas/BulkSetupDeleteResult'

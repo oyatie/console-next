@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeAll, expect, test, vi } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import { checklistRef } from "../../../reference/entity/api";
+import { refusalText } from "../../../reference/crud/present";
+import { cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
+import { BulkCancelRefused } from "./bulk-cancel-refused";
+import { RosterBulk } from "./roster-bulk";
+
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...await original<typeof import("@tanstack/react-router")>(),
+  useNavigate: () => () => {},
+}));
+beforeAll(() => loadCatalog("ko"));
+
+const picked = { kind: "ids", ids: new Set(["a", "b"]) } as const;
+
+/** The selection bar for two picked people, with the tenant's phase as read (`undefined`: still pending). */
+async function bar(phase?: "SETUP" | "OPERATING") {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
+  if (phase) await client.fetchQuery({ ...checklistRef, queryFn: async () => ({ phase, steps: [], done: 0, total: 0 }) as never });
+  return renderToStaticMarkup(<QueryClientProvider client={client}><RosterBulk sel={picked} rows={[]} total={2} query={{}} onClear={() => {}} /></QueryClientProvider>);
+}
+
+// The bulk registration cancel destroys personal data and exists only before go-live: after it, and before the phase is known,
+// the selection bar does not draw it at all (the server refuses it after go-live as phase_not_setup).
+test("the selection bar offers the registration cancel only while the tenant sets up", async () => {
+  const label = `>${t("crud.bulkCancel.open", { count: 2 })}</button>`;
+  expect(await bar("SETUP")).toContain(label);
+  expect(await bar("OPERATING")).not.toContain(label);
+  expect(await bar()).not.toContain(label);
+  expect(await bar("OPERATING")).toContain(`>${t("crud.bulkExit.open", { count: 2 })}</button>`);
+});
+
+// Partial success: the receipt counts those cancelled and lists everyone refused by name, each with the way out its
+// refusal names (unlink the account first, and so on), or the server's own words for a code without copy.
+test("the receipt counts the cancelled and lists each refused person with the way out", () => {
+  const names = new Map([["a", "Avery Kim"], ["b", "Blair Park"], ["c", "Casey Lee"], ["d", "Drew Choi"]]);
+  const receipt = cancelReceipt([
+    { employee_id: "a", ok: true },
+    { employee_id: "b", ok: false, code: "account_linked", message: "a sign-in account is linked" },
+    { employee_id: "c", ok: false, code: "not_found", message: "employee was not found" },
+    { employee_id: "d", ok: false, code: "something_new", message: "the server's own words" },
+  ], names);
+  expect(receipt.message).toBe(t("crud.bulkCancel.done", { ok: 1, refused: 3 }));
+  expect(receipt.refused.map((r) => r.name)).toEqual(["Blair Park", "Casey Lee", "Drew Choi"]);
+  const html = renderToStaticMarkup(<BulkCancelRefused refused={receipt.refused} />);
+  expect(html).toContain(`aria-label="${t("crud.bulkCancel.refused", { count: 3 })}"`);
+  expect(html).toContain(t("crud.refused.account_linked"));
+  expect(html).toContain(t("crud.bulkCancel.refusal.not_found"));
+  expect(html).toContain("the server&#x27;s own words");
+  expect(html).not.toContain("Avery Kim");
+});
+
+// A refusal of the whole request reads as its way out in the dialog; the shared end-refusal copy is not widened.
+test("the dialog words a whole-request refusal by its own copy, then the shared one", () => {
+  expect(cancelRefusalText("phase_not_setup")).toBe(t("crud.bulkCancel.refusal.phase_not_setup"));
+  expect(cancelRefusalText("import_applying")).toBe(t("crud.refused.import_applying"));
+  expect(cancelRefusalText("import_rollback_queued")).toBe(t("crud.refused.import_rollback_queued"));
+  expect(refusalText("not_found")).toBeUndefined();
+});

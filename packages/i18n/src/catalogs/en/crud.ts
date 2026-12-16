@@ -101,4 +101,12 @@ export const enCrud = {
   "crud.bulkExit.openList": "Open exits",
   "crud.bulkExit.results": "Per person",
   "crud.bulkExit.reported": "Reported",
+  "crud.bulkCancel.open": "Cancel registration of {count, number} selected",
+  "crud.bulkCancel.kicker": "Cancel registration · {count, number}",
+  "crud.bulkCancel.title": "Cancel {count, plural, one {# registration} other {# registrations}}",
+  "crud.bulkCancel.consequence": "{count, plural, one {# person leaves} other {# people leave}} the roster and the structure, and their personal data is destroyed · this cannot be undone · audited",
+  "crud.bulkCancel.done": "Cancelled {ok, plural, one {# registration} other {# registrations}} · {refused, number} refused",
+  "crud.bulkCancel.refused": "Not cancelled · {count, number}",
+  "crud.bulkCancel.refusal.not_found": "Already cancelled, or no longer on file",
+  "crud.bulkCancel.refusal.phase_not_setup": "Operations have started · cancel a registration from the person's record instead",
 } as const;

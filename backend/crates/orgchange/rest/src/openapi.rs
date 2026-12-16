@@ -575,6 +575,13 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/employees/setup-deletes",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__employees__setup-deletes.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/employees/{id}",
         operations: &[
             Operation {
@@ -1450,6 +1457,18 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "BulkSelection",
         body: include_str!("../openapi/schemas/BulkSelection.yaml"),
+    },
+    NamedYaml {
+        name: "BulkSetupDeleteRequest",
+        body: include_str!("../openapi/schemas/BulkSetupDeleteRequest.yaml"),
+    },
+    NamedYaml {
+        name: "BulkSetupDeleteResponse",
+        body: include_str!("../openapi/schemas/BulkSetupDeleteResponse.yaml"),
+    },
+    NamedYaml {
+        name: "BulkSetupDeleteResult",
+        body: include_str!("../openapi/schemas/BulkSetupDeleteResult.yaml"),
     },
     NamedYaml {
         name: "BulkTransferLine",

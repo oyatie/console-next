@@ -101,4 +101,12 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.bulkExit.openList": "퇴직 관리 열기",
   "crud.bulkExit.results": "사람마다 결과",
   "crud.bulkExit.reported": "보고함",
+  "crud.bulkCancel.open": "선택한 {count, number}명 등록 취소",
+  "crud.bulkCancel.kicker": "등록 취소 · {count, number}명",
+  "crud.bulkCancel.title": "{count, number}명 등록 취소",
+  "crud.bulkCancel.consequence": "{count, number}명이 명단과 조직에서 빠지고 개인정보가 파기됩니다 · 되돌릴 수 없습니다 · 감사 기록에 남습니다",
+  "crud.bulkCancel.done": "등록 취소 {ok, number}명 · 거절 {refused, number}명",
+  "crud.bulkCancel.refused": "취소하지 않은 사람 {count, number}명",
+  "crud.bulkCancel.refusal.not_found": "이미 취소되었거나 더 이상 등록되어 있지 않습니다",
+  "crud.bulkCancel.refusal.phase_not_setup": "운영이 시작되었습니다 · 등록 취소는 직원 기록에서 하십시오",
 };
