@@ -24,7 +24,7 @@ vi.mock("./roster-unit-panel", () => ({ RosterUnitPanel: () => <div data-related
 const table = vi.hoisted(() => vi.fn());
 const rosterRead = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => vi.fn(), useRouteContext: () => ({ peopleAccess: { unplaced: { domain: "hr_basic", level: "edit", tenant: true } } }) }),
+  getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => vi.fn(), useMatch: () => "/people", useRouteContext: () => ({ peopleAccess: { unplaced: { domain: "hr_basic", level: "edit", tenant: true } } }) }),
   Link: () => null,
   useNavigate: () => vi.fn(),
   useRouter: () => ({ subscribe: vi.fn() }),
