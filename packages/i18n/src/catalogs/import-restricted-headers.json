@@ -23,6 +23,18 @@
     "phone_number",
     "mobile"
   ],
+  "addressAliases": [
+    "현주소",
+    "자택주소",
+    "집주소"
+  ],
+  "sejongProvinces": [
+    "세종특별자치시",
+    "세종시",
+    "세종",
+    "Sejong",
+    "Sejong-si"
+  ],
   "formLabels": {
     "rrn": [
       "주민등록번호",

@@ -19,6 +19,7 @@ pub mod parsed;
 pub mod period;
 pub mod persist;
 pub mod plan_facts;
+pub(crate) mod plan_staged;
 pub mod preview;
 pub mod rollback;
 mod rollback_facts;

@@ -943,7 +943,10 @@
     {
       "target": "address",
       "aliases": [
-        "address"
+        "address",
+        "현주소",
+        "자택주소",
+        "집주소"
       ],
       "classification": "restricted",
       "required": false,

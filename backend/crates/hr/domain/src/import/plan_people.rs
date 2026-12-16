@@ -205,8 +205,7 @@ pub(super) fn existing(
         })
         .collect();
     PlannedRow {
-        // A staged fact is planned whatever the record holds: an equal value planned as
-        // unchanged would confirm a guess. The settle keeps an equal one as it is.
+        // The run's plan weighs a staged fact against the record at the uploader's read level.
         outcome: if diff.is_empty() && fact_changes.is_empty() && row.staged_facts.is_empty() {
             "unchanged"
         } else {

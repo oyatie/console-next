@@ -31,8 +31,8 @@ pub const FACT_TARGETS: [&str; 8] = [
 
 /// Facts staged apart from the stored row, like a mobile phone: a home address, a personal
 /// email and the note. Their headers are restricted to their own field, their cells never
-/// reach the stored row, and the plan names them without their values (`staged_facts`);
-/// the settle takes the values from the stage.
+/// reach the stored row, and the plan names them without their values (`staged_facts`),
+/// weighed at the uploader's read level; the settle takes the values from the stage.
 pub const STAGED_FACTS: [&str; 3] = ["address", "personal_email", "register_note"];
 
 /// How the note shows in a rollback preview (the reveal masks the address and the
@@ -75,6 +75,8 @@ pub fn country_keys(code: &str, ko: &str, en: &str, terms: &str) -> Vec<(String,
 struct FactRules {
     field_labels: BTreeMap<String, String>,
     fact_value_words: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    /// Sejong's province as an address may name it (no city, county or district).
+    sejong_provinces: Vec<String>,
 }
 
 static RULES: LazyLock<FactRules> = LazyLock::new(|| {
@@ -194,7 +196,15 @@ fn manual_address(text: &str) -> Option<String> {
                 .iter()
                 .any(|end| word.to_ascii_lowercase().ends_with(end))
     };
-    let sgg: Vec<&str> = words.take_while(|word| district(word)).take(2).collect();
+    let mut sgg: Vec<&str> = words.take_while(|word| district(word)).take(2).collect();
+    // Sejong has no city, county or district: its province stands for its district too.
+    let sejong = RULES
+        .sejong_provinces
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(si));
+    if sgg.is_empty() && sejong {
+        sgg.push(si);
+    }
     (!sgg.is_empty()).then(|| {
         serde_json::json!({
             "source": "MANUAL_UNVERIFIED", "road_addr_part1": road, "si_nm": si,

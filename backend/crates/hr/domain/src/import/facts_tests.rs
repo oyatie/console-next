@@ -214,3 +214,73 @@ fn a_staged_fact_column_shows_no_samples() {
         Some("Prefers nights")
     );
 }
+
+/// Sejong has no city, county or district: its province stands for its district too, as the
+/// record form keeps a manual address.
+#[test]
+fn a_sejong_address_reads_with_its_province_as_its_district() {
+    let read: serde_json::Value =
+        serde_json::from_str(&read_staged("address", "Sejong-si Hannuri-daero 2130").unwrap())
+            .unwrap();
+    assert_eq!(
+        (&read["si_nm"], &read["sgg_nm"]),
+        (
+            &serde_json::json!("Sejong-si"),
+            &serde_json::json!("Sejong-si")
+        )
+    );
+    let sejong: String = [0xC138_u32, 0xC885, 0xD2B9, 0xBCC4, 0xC790, 0xCE58, 0xC2DC]
+        .into_iter()
+        .filter_map(char::from_u32)
+        .collect();
+    let read: serde_json::Value = serde_json::from_str(
+        &read_staged("address", &format!("{sejong} Hannuri-daero 2130")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(read["sgg_nm"], serde_json::json!(sejong));
+    assert_eq!(
+        read_staged("address", "Somewhere Hannuri-daero 2130"),
+        None,
+        "no district, not Sejong"
+    );
+    assert_eq!(
+        read_staged("address", "Sejong-daero 209"),
+        None,
+        "a road named for Sejong is no province"
+    );
+}
+
+/// The shared header rules' home-address headers (the web reads the same list) map to the
+/// home address alone.
+#[test]
+fn the_home_address_headers_map_to_the_address_only() {
+    let rules: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json"
+    ))
+    .unwrap();
+    let aliases = rules["addressAliases"].as_array().unwrap();
+    // The catalogue's own home-address headers beyond the key are the shared list, no more.
+    let catalogue: Vec<&str> =
+        crate::import::classification::employee_import_field_for_target("address")
+            .unwrap()
+            .aliases
+            .iter()
+            .copied()
+            .filter(|alias| *alias != "address")
+            .collect();
+    assert_eq!(
+        catalogue,
+        aliases
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect::<Vec<_>>()
+    );
+    for alias in aliases {
+        let alias = alias.as_str().unwrap();
+        assert_eq!(
+            crate::import::classification::restricted_header_target(alias),
+            (true, Some("address")),
+            "{alias}"
+        );
+    }
+}

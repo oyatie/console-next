@@ -90,10 +90,10 @@ fn a_residence_status_without_a_foreign_nationality_is_held_not_refused() {
     );
 }
 
-/// A staged fact (personal email, home address, note) is planned whatever the record
-/// holds: an equal value planned as unchanged would confirm a guess.
+/// The planner hands a staged fact (personal email, home address, note) on by name; the
+/// run's plan weighs it against the record at the uploader's read level.
 #[test]
-fn a_staged_fact_is_planned_even_when_the_record_holds_it() {
+fn a_staged_fact_is_handed_on_by_name() {
     let world = World::new(vec![person("E-1", "Kim One", "ACTIVE")]);
     let mut known = row("f|r2", Some("E-1"), "Kim One");
     known.staged_facts = vec!["personal_email".to_owned()];

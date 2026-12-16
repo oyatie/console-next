@@ -16,6 +16,7 @@ function importHeaderMatchKey(header: string): string {
 
 const rrnKeys = new Set(rules.rrnAliases.map(importHeaderMatchKey));
 const phoneKeys = new Set(rules.phoneAliases.map(importHeaderMatchKey));
+const addressKeys = new Set(rules.addressAliases.map(importHeaderMatchKey));
 // Our own form's restricted columns (identity number, mobile phone, home address, personal email, note), with or
 // without the required mark, each kept to its own target (backend `form_target_for_header`); a test keeps them equal to the form.
 const formKeys = new Map(Object.entries(rules.formLabels).flatMap(([target, labels]) => labels.map((l) => [importHeaderMatchKey(l), target] as const)));
@@ -55,6 +56,7 @@ export function allowedRestrictedTarget(header: string): string | null {
   const key = importHeaderMatchKey(header);
   if (key === "rrn" || rrnKeys.has(key)) return "rrn";
   if (key === "phone" || phoneKeys.has(key)) return "phone";
+  if (addressKeys.has(key)) return "address";
   return formKeys.get(key.replace(/\*+$/, "")) ?? null;
 }
 
