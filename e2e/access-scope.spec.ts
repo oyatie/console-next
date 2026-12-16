@@ -229,6 +229,8 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   const outside = await registerAt(admin, "최물류", "늘봄물류", "영업부");
   await startOperations(admin);
   const hr = await firstSignIn(browser, code);
+  // The bearer the page sends, watched from its first request on: a watcher made at the call has seen none.
+  const hrBearer = bearerOf(hr);
 
   // Nothing granted yet: one refused state — the screen, what the account holds today, who can grant, a request
   // record and a way back; nothing of the refused screen beside it (people-self-38, -13).
@@ -295,7 +297,7 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await expect(hr.getByRole("rowheader", { name: "박담당", exact: true })).toBeVisible();
   await expect(hr.getByRole("rowheader", { name: "최물류", exact: true })).toHaveCount(0);
   // The top bar names the legal entity the grant reaches, not every legal entity.
-  const held = ((await (await apiOf(hr, bearerOf(hr))("/access/me")).json()) as { entries: { enforcement: string; scope: { node_name?: string } }[] }).entries;
+  const held = ((await (await apiOf(hr, hrBearer)("/access/me")).json()) as { entries: { enforcement: string; scope: { node_name?: string } }[] }).entries;
   const bar = hr.locator('header[data-surface="chrome"]');
   await expect(bar.getByText(held.find(e => e.enforcement === "ENFORCED")!.scope.node_name!, { exact: true })).toBeVisible();
   await expect(bar.getByText(bootKo["shell.scope.allEntities"], { exact: true })).toHaveCount(0);
@@ -309,7 +311,7 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
 
   // Registration offers only the legal entity's own places and lands inside it; another legal entity's place is
   // refused, typed, and nothing is written. Nothing the sheet reads is refused to the scoped holder.
-  const [asAdmin, asHr] = [apiOf(admin, token), apiOf(hr, bearerOf(hr))];
+  const [asAdmin, asHr] = [apiOf(admin, token), apiOf(hr, hrBearer)];
   type Placed = { org_unit: string; org_unit_id: string; legal_entity_id: string; workplace_id: string };
   const placeOf = async (id: string) => ((await (await asAdmin(`/employees/${id}`)).json()) as { employee: Placed }).employee;
   const [own, other] = [await placeOf(inside), await placeOf(outside)];
