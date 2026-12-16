@@ -7,6 +7,7 @@ import { checklistRef } from "../../../reference/entity/api";
 import { ApiError, myAccessQuery, type AccessEffective } from "../../../reference/authz/api";
 import { refusalText } from "../../../reference/crud/present";
 import { outcomeUnknown } from "../../../lib/react/command";
+import { CommandError } from "../../../lib/react/command-error";
 import { cancelFailure, cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterBulk } from "./roster-bulk";
@@ -91,4 +92,13 @@ test("a server failure or timeout reads as nobody cancelled, to send again", () 
   expect(cancelFailure(refused)).toBe(refused);
   // A dropped connection may still have reached the server: its outcome stays to be checked.
   expect(outcomeUnknown(cancelFailure(new TypeError("Failed to fetch")))).toBe(true);
+});
+
+// The dialog's own words for it, not the generic unknown-outcome check. A gateway's bare 502 or 504 carries no answer
+// from the server, so whether the cancel committed is not known: that one stays an outcome to check.
+test("the dialog says nobody was cancelled, and a gateway's bare 5xx stays to be checked", () => {
+  const html = renderToStaticMarkup(<CommandError error={cancelFailure(new ApiError(503, "unavailable", "service temporarily unavailable"))} own={cancelRefusalText} />);
+  expect(html).toContain(t("crud.bulkCancel.refusal.setup_deletes_not_applied"));
+  expect(html).not.toContain(t("requestOutcome.checking"));
+  expect(outcomeUnknown(cancelFailure(new ApiError(504, "http_504", "Gateway Timeout", [], undefined, false)))).toBe(true);
 });
