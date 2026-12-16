@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import type { Node, Place } from "../../../reference/org/domain/structure";
+import { SetupDelete } from "../../../reference/org/ui/use-unit-edit";
 import { DeptActions } from "./dept-actions";
 
 const reads = vi.hoisted(() => ({ end: undefined as unknown, changes: [] as unknown[], failed: false }));
@@ -46,4 +47,16 @@ test("the end action waits for its server options with a focusable reason", () =
   const failed = render();
   expect(failed).toContain('id="act-dept-delete"');
   expect(failed).not.toContain('aria-disabled="true"');
+});
+
+test("in setup a department nobody is in is deleted from its panel at once, without waiting for its end options", () => {
+  const erase = vi.fn();
+  const empty: Place = { ...place, node: { ...node, headcount: 0, direct_headcount: 0 } };
+  const inSetup = (p: Place) => renderToStaticMarkup(<SetupDelete.Provider value={erase}><DeptActions place={p} setup /></SetupDelete.Provider>);
+  const html = inSetup(empty);
+  expect(html).toMatch(/<button[^>]*id="act-dept-delete"[^>]*>/);
+  expect(html).not.toContain('aria-disabled="true"');
+  expect(html).toContain(t("orgUnit.act.delete"));
+  // People in it need an answer where they go: the end options are awaited and its sheet asks.
+  expect(inSetup(place)).toMatch(/<button[^>]*aria-disabled="true"[^>]*>/);
 });

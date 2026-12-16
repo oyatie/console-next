@@ -1,4 +1,4 @@
-import { UnitEdit } from "../../../reference/org/ui/use-unit-edit";
+import { SetupDelete, UnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { useStructureEdit } from "./use-structure-gestures";
 import type { OrgStructure } from "@console/api/pending";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
@@ -95,8 +95,15 @@ export function StructurePage({ proposal, panel, sheets }: {
         children: panel(paneled.id, tree.data!, cmd.readOnly),
       };
   const onFocus = (id: string | undefined) => void navigate({ search: (q) => ({ ...q, focus: id }) });
+  const erase = s?.phase === "SETUP" && canEdit ? (id: string) => {
+    const n = s.byId.get(id);
+    if (!n || n.kind !== "dept") return;
+    select(new Set());
+    cmd.apply({ ops: [{ op: "DISSOLVE", org_unit_id: n.id, expected_version: n.version ?? 1 }], message: t("structure.receipt.deleted", { name: n.name }) });
+  } : undefined;
   return (
     <UnitEdit.Provider value={canEdit}>
+    <SetupDelete.Provider value={erase}>
       <Suspense fallback={<ChartSkeleton />}>
         <StructureConsole
           s={s}
@@ -121,6 +128,7 @@ export function StructurePage({ proposal, panel, sheets }: {
           sheets={sheets}
         />
       </Suspense>
+    </SetupDelete.Provider>
     </UnitEdit.Provider>
   );
 }
