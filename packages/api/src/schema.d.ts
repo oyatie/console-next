@@ -23247,8 +23247,9 @@ export interface components {
             /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
             facts?: {
                 field: string;
+                /** @description The recorded value; a personal email or home address only as its mask. */
                 from?: string | null;
-                /** @description The stored form; qualifications is a JSON list of names. */
+                /** @description The stored form; qualifications is a JSON list of names, an address its checked JSON. */
                 to: string;
             }[];
             /** @description Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
@@ -30333,7 +30334,7 @@ export interface components {
                 /** Format: int64 */
                 count: number;
             };
-            /** @description Foreign registration types with no nationality, and foreign nationals with no residence status. */
+            /** @description Foreign registration types with no nationality, and foreign nationals with no residence status. Only for a caller who manages the records; absent otherwise, and the two drilldown categories list nobody. */
             foreign_worker?: {
                 /** Format: int64 */
                 nationality_missing: number;
