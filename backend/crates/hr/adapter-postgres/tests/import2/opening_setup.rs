@@ -9,6 +9,14 @@ use sqlx::PgPool;
 use crate::harness::{decisions, importer, table};
 use crate::r3_opening::OPENING_HEADERS;
 
+/// The only person who may decide: a correction or rollback in setup applies at once.
+const SOLO: console_hr_adapter_postgres::corrections::SecondPersonContext =
+    console_hr_adapter_postgres::corrections::SecondPersonContext {
+        other_eligible_holders: 0,
+        sole_holder_refuse: false,
+        routed: false,
+    };
+
 /// The day the tenant's clock reads: what the workplace add sheet sends as the opening date when
 /// nobody enters one.
 async fn today(i: &crate::harness::Importer) -> String {
@@ -18,23 +26,26 @@ async fn today(i: &crate::harness::Importer) -> String {
         .unwrap()
 }
 
-/// A certified employer (incorporated 2020-03-02) with one workplace, created through the
-/// entity store as the add sheet saves it, its opening date `opened_on`.
-async fn workplace_opened(i: &crate::harness::Importer, opened_on: &str) -> uuid::Uuid {
+/// A certified employer incorporated and opened on `employer` with one workplace, created
+/// through the entity store as the add sheet saves it, its opening date `opened_on`.
+async fn workplace_opened(
+    i: &crate::harness::Importer,
+    (employer, opened_on): (&str, &str),
+) -> uuid::Uuid {
     use crate::entity_fixture::{certificate, cmd, corporation, port, workplace_from};
     let actor = crate::file_place::actor(i);
     let store = console_entity_adapter_postgres::PgEntityStore::new(i.f.rt.clone());
-    let entity = store
-        .create_entity(
-            &cmd(&actor),
-            corporation(crate::file_place::ENTITY, "000211-0006241"),
-        )
+    let mut corporation = corporation(crate::file_place::ENTITY, "000211-0006241");
+    corporation.incorporated_on = Some(employer.into());
+    let entity = (store.create_entity(&cmd(&actor), corporation))
         .await
         .unwrap()
         .record
         .id;
+    let mut certificate = certificate("000-81-00009");
+    certificate.opened_on = Some(employer.into());
     let registration = store
-        .create_registration(&cmd(&actor), entity, certificate("000-81-00009"))
+        .create_registration(&cmd(&actor), entity, certificate)
         .await
         .unwrap()
         .record
@@ -100,7 +111,7 @@ async fn during_setup_a_workplace_saved_without_its_opening_date_places_from_the
 ) {
     let i = importer(pool).await;
     let saved = today(&i).await;
-    let workplace = workplace_opened(&i, &saved).await;
+    let workplace = workplace_opened(&i, ("2020-03-02", &saved)).await;
     let (run, notes, digest) = hired_2024(&i, workplace).await;
     assert_eq!(notes, [], "no opening date was entered: nothing to note");
     let before_apply = now(&i).await;
@@ -124,12 +135,7 @@ async fn during_setup_a_workplace_saved_without_its_opening_date_places_from_the
         note: None,
         step_up: None,
     };
-    let solo = console_hr_adapter_postgres::corrections::SecondPersonContext {
-        other_eligible_holders: 0,
-        sole_holder_refuse: false,
-        routed: false,
-    };
-    (i.f.hr.rollback_import(principal, run, body, None, solo))
+    (i.f.hr.rollback_import(principal, run, body, None, SOLO))
         .await
         .unwrap();
     let opened: String = sqlx::query_scalar("SELECT entity_workplace_opens_on($1)::text")
@@ -176,7 +182,7 @@ async fn during_setup_an_entered_later_opening_date_is_noted_and_starts_the_plac
     pool: PgPool,
 ) {
     let i = importer(pool).await;
-    let workplace = workplace_opened(&i, "2025-03-04").await;
+    let workplace = workplace_opened(&i, ("2020-03-02", "2025-03-04")).await;
     let (run, notes, digest) = hired_2024(&i, workplace).await;
     assert_eq!(notes, [(Some(2), Some("2025-03-04".to_owned()))]);
     i.apply(run, &digest).await.unwrap();
@@ -195,7 +201,7 @@ async fn after_go_live_a_workplace_saved_without_its_opening_date_still_notes_an
 ) {
     let i = importer(pool).await;
     let saved = today(&i).await;
-    let workplace = workplace_opened(&i, &saved).await;
+    let workplace = workplace_opened(&i, ("2020-03-02", &saved)).await;
     i.operating().await;
     let (run, notes, digest) = hired_2024(&i, workplace).await;
     assert_eq!(notes, [(Some(2), Some(saved.clone()))]);
@@ -203,5 +209,47 @@ async fn after_go_live_a_workplace_saved_without_its_opening_date_still_notes_an
     assert_eq!(
         placed_and_opened(&i, workplace).await,
         (saved.clone(), saved)
+    );
+}
+
+/// During setup an employer whose dates are the day it was saved holds no one either, and a hire
+/// date corrected earlier moves the placement and the opening with it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn during_setup_a_hire_date_corrected_earlier_moves_the_placement_and_the_opening(
+    pool: PgPool,
+) {
+    use time::format_description::well_known::Rfc3339;
+    let i = importer(pool).await;
+    let saved = today(&i).await;
+    let workplace = workplace_opened(&i, (&saved, &saved)).await;
+    let (run, notes, digest) = hired_2024(&i, workplace).await;
+    assert_eq!(notes, []);
+    i.apply(run, &digest).await.unwrap();
+    let hired = "2024-09-01".to_owned();
+    assert_eq!(
+        placed_and_opened(&i, workplace).await,
+        (hired.clone(), hired)
+    );
+    let (employee, _, _) = i.person("Hana Kim").await;
+    let updated_at: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT updated_at FROM employees WHERE id = $1")
+            .bind(employee)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+    let body = serde_json::from_value(serde_json::json!({
+        "expected_updated_at": updated_at.format(&Rfc3339).unwrap(),
+        "changes": {"hire_date": "2024-03-01"}, "reason_code": "DATA_ENTRY_ERROR",
+    }))
+    .unwrap();
+    let passkeys = console_platform_test_support::soft_passkey::passkey_service();
+    (i.f.hr
+        .correct_employee(i.f.principal.clone(), &passkeys, employee, body, SOLO))
+    .await
+    .unwrap();
+    let corrected = "2024-03-01".to_owned();
+    assert_eq!(
+        placed_and_opened(&i, workplace).await,
+        (corrected.clone(), corrected)
     );
 }
