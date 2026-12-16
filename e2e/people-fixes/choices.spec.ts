@@ -45,8 +45,9 @@ test("solo: bulk catalog promotions preserve IDs and demotion rules; inactive en
   await admin.getByRole("group", { name: "무엇을" }).getByRole("button", { name: "승진" }).click();
   await admin.getByRole("combobox", { name: "승진인의 새 직위" }).selectOption({ label: "선임" });
   await todayPreset(admin).click();
-  await admin.getByRole("radiogroup", { name: /^사유/ }).getByText("정기 승진", { exact: true }).click();
-  await admin.getByRole("textbox", { name: /^메모/ }).fill("정기 평가");
+  // The tenant is still in setup: a bulk promotion asks no reason or memo, and the server records its own.
+  await expect(admin.getByRole("radiogroup", { name: /^사유/ })).toHaveCount(0);
+  await expect(admin.getByRole("textbox", { name: /^메모/ })).toHaveCount(0);
   await admin.getByRole("button", { name: commitLabel({ kind: "PROMOTE", mode: "apply", count: 1 }) }).click();
   await expect(admin.getByRole("status").filter({ hasText: /1명 승진/ }).first()).toBeVisible();
   expect((await read()).classification.job_title_id).toBe(titles.find((x) => x.label === "선임")!.id);
@@ -77,7 +78,6 @@ test("solo: bulk catalog promotions preserve IDs and demotion rules; inactive en
   await appoint.getByRole("button", { name: "다시 사용하고 선택" }).click();
   await expect(appoint.getByRole("radio", { name: "팀장", exact: true })).toBeChecked();
   await todayPreset(appoint).click();
-  // peopleWorld leaves the tenant in setup: the sheet asks no reason, the server records its own.
   await expect(reasonBox(appoint)).toHaveCount(0);
   await appoint.getByRole("button", { name: commitLabel({ kind: "APPOINT", mode: "apply", count: 1 }) }).click();
   await expect(appoint).toBeHidden();
@@ -94,7 +94,7 @@ test("solo: a conversion correction keeps its contract end and a fixed-term refu
   await convert.getByRole("radiogroup", { name: /^어떤 형태로/ }).getByText("계약직", { exact: true }).click();
   await todayPreset(convert).click();
   await fillDate(convert, kstDate(400), "계약 종료일");
-  // peopleWorld leaves the tenant in setup: no sheet here asks a reason, the server records its own.
+  // The tenant is still in setup: the conversion asks no note, and the server records its own.
   await expect(reasonBox(convert)).toHaveCount(0);
   await convert.getByRole("button", { name: commitLabel({ kind: "EMPLOYMENT_TYPE_CHANGE", mode: "apply", count: 1 }) }).click();
   await expect(convert).toBeHidden();
@@ -104,10 +104,10 @@ test("solo: a conversion correction keeps its contract end and a fixed-term refu
   await expect(correct).toContainText("이 정정에서 변경할 수 없습니다");
   await expect(correct.locator('input[type="date"]')).toHaveCount(0);
   await expect(correct.getByRole("radio", { name: /^정규직/ })).toBeDisabled();
-  // Setup asks no correction reason: the server records its own.
   await expect(reasonBox(correct)).toHaveCount(0);
+  // Setup asks no correction reason: the server records its own.
   await expect(correct.getByRole("radiogroup", { name: /^정정 사유/ })).toHaveCount(0);
-  await correct.getByRole("button", { name: "고용 형태 변경 1명 정정" }).click();
+  await correct.getByRole("button", { name: "고용형태 변경 1명 정정" }).click();
   await expect(correct).toBeHidden();
   await go(admin, `/people/${worker.id}`);
   await hrAct(admin, "계약 갱신");

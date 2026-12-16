@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { isSetupReason, reasonLabel } from "./reason-codes";
+import { isSetupReason, reasonLabel, reasonText } from "./reason-codes";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -19,4 +19,9 @@ test("the server's own setup reasons are told apart from the codes a person pick
   expect(isSetupReason("SETUP_DELETE")).toBe(true);
   expect(isSetupReason("REORGANIZATION")).toBe(false);
   expect(isSetupReason("constructor")).toBe(false);
+});
+
+test("a free-text reason reads as typed, and the server's own setup reason in words", () => {
+  expect(reasonText("SETUP_ENTRY")).toBe(t("requests.reason.SETUP_ENTRY"));
+  expect(reasonText("typo in the school name")).toBe("typo in the school name");
 });

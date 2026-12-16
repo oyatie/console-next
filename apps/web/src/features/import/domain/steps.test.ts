@@ -90,6 +90,9 @@ describe("dry run answers", () => {
     expect(reasonsMissing(p, "OTHER")).toBe(1);
     p = withRowAnswer(p, "k2", { exclude: { reason_code: "OTHER", note: "test row" } });
     expect(reasonsMissing(p, "OTHER")).toBe(0);
+    // Left out in setup, the row needs its reason again once operations have started.
+    const held = withRowAnswer(p, "k2", { exclude: { reason_code: "SETUP_ENTRY" } });
+    expect([reasonsMissing(held, "OTHER"), reasonsMissing(held, "OTHER", "SETUP_ENTRY")]).toEqual([0, 1]);
     expect(withRowAnswer(p, "k2", null)).toEqual(initialPicks());
   });
 });

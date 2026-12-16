@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enImportRollback = {
-  "importRollback.homeBranch": "Home branch",
+  "importRollback.homeBranch": "Assigned workplace",
   "importRollback.branchUnset": "Unassigned",
   "importRollback.runs.title": "Recent imports",
   "importRollback.runs.col.file": "File",
@@ -19,7 +19,7 @@ export const enImportRollback = {
   "importRollback.openPeople": "Open People",
   "importRollback.kept": "Kept: import records, change history and audit records. Employee numbers are never reassigned.",
   "importRollback.counts": "Void {inserted, number} registrations · restore {updated, number} people",
-  "importRollback.void": "Void the registration this import created",
+  "importRollback.voidList": "Void the {count, plural, one {# registration} other {# registrations}} this import created",
   "importRollback.removes": "Records this rollback also removes",
   "importRollback.removes.legalEntities": "Also removes legal entities: {names}",
   "importRollback.removes.workplaces": "Also removes workplaces: {names}",
@@ -39,7 +39,7 @@ export const enImportRollback = {
   "importRollback.completedAt": "Rolled back by {name} at {at}",
   "importRollback.requestedAt": "Rollback requested at {at}",
   "importRollback.effect.profile_created": "employment profile",
-  "importRollback.effect.rrn_recorded": "resident number",
+  "importRollback.effect.rrn_recorded": "resident registration number",
   "importRollback.effect.placed": "workplace placement",
   "importRollback.effect.employment_opened": "employment",
   "importRollback.effect.onboard_scheduled": "onboarding event",

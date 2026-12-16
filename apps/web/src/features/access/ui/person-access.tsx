@@ -102,7 +102,9 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
   const held = grants.data?.items ?? [];
   const e = eff.data;
   const one = e && new Set(e.entries.map((entry) => entry.enforcement)).size === 1 ? e.entries[0]?.enforcement : undefined;
-  const pageRead = readGroup([eff, grants]);
+  // The page waits for who I am too: a grant sheet needs the phase, and a failed read shows. Not for ops: without it the
+  // page only hides what is ops-only.
+  const pageRead = readGroup([eff, grants, ctx.meQ]);
 
   return (
     <RecordPattern
@@ -177,7 +179,8 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
       }
       overlays={
         <>
-          {granting && account && e && !e.is_ops && ctx.cat.data && ctx.rolesLoaded && (
+          {/* Who I am carries the phase that decides whether a reason is asked: the sheet waits for it. */}
+          {granting && account && e && !e.is_ops && ctx.cat.data && ctx.rolesLoaded && ctx.me && (
             <GrantSheet account={account} me={ctx.me} ops={ctx.ops} opsIds={ctx.opsIds} cat={ctx.cat.data} roles={ctx.roles} setup={ctx.setup} onClose={() => onGrant(false)} onGranted={(m, _made, id) => (onGrant(false), setDone(m), setOperationId(id))} />
           )}
           <GrantChange key={changing ? `${changing.g.id}:${changing.mode}` : "none"} grant={changing?.g ?? null} mode={changing?.mode} onClose={() => setChanging(null)} onDone={(m) => (setChanging(null), setDone(m), setOperationId(undefined))} />

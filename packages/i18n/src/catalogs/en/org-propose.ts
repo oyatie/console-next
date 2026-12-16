@@ -33,7 +33,7 @@ export const enOrgPropose = {
   "orgPropose.field.name.current": "Current name: {name}",
   "orgPropose.field.name.echo": "{from} → {to}",
   "orgPropose.field.name.example.COMPANY": "Hanbit Industries",
-  "orgPropose.field.name.example.SITE": "Busan Site",
+  "orgPropose.field.name.example.SITE": "Busan Workplace",
   "orgPropose.field.name.example.DEPARTMENT": "Sales",
   "orgPropose.field.name.example.TEAM": "Talent Development",
   "orgPropose.field.name.unchanged": "The new name is the same as the current one",
@@ -105,7 +105,7 @@ export const enOrgPropose = {
   "orgPropose.checks.frozen": "The effective date falls in a locked {domain} period ({from} – {to}) · it cannot be applied until the lock is lifted",
   "orgPropose.blocked.members": "Transfer the members first to dissolve",
   "orgPropose.blocked.children": "Dissolve or move the sub-units first to dissolve",
-  "orgPropose.move.siteFixed": "A site sits directly under its legal entity. Its departments can be moved one by one.",
+  "orgPropose.move.siteFixed": "A workplace sits directly under its legal entity. Its departments can be moved one by one.",
   "orgPropose.move.noParent": "There is no {kinds} to move it under",
   "orgPropose.route": "Once submitted, HR → Finance → Legal → Executive approve in turn. The drafter cannot approve.",
 

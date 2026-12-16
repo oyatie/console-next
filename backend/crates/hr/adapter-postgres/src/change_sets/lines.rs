@@ -15,6 +15,7 @@ use super::store::{draft_audit, load_lines, lock_open_set};
 use super::{ChangeSetLine, MAX_CHANGE_SET_LINES, PutChangeSetLineRequest, line_transition};
 use crate::authz::authorize_hr_org_wide;
 use crate::directory::create::require_assignable_org_unit;
+use crate::lifecycle::normalize::setup_note;
 use crate::lifecycle::title_reason::{fill_promote_title, validate_lifecycle_reason};
 use crate::{HrError, HrService};
 
@@ -37,6 +38,9 @@ impl HrService {
                 let intent = lock_open_set(tx, org, owner, set).await?;
                 let mut transition =
                     line_transition(&intent, &body, EmployeeLifecycleSignoffs::default())?;
+                // After go-live a line without a note is refused as it is drafted; in setup the
+                // commit records the setup reason.
+                setup_note(tx, org, &mut transition.clone()).await?;
                 let head: i32 = sqlx::query_scalar(
                     "SELECT head_version FROM employees WHERE org_id = $1 AND id = $2",
                 )

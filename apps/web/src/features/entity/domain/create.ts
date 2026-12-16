@@ -103,12 +103,16 @@ export const entityGaps = (d: Draft): EntityGap[] => createRequirements(d).entit
 export const registrationGaps = (d: Draft) => createRequirements(d).registration.filter((field) => !requirementMet[field](d));
 export const registrationReady = (d: Draft) => registrationGaps(d).length === 0;
 
-/** The quick sheet shares this refusal between its save controls and command guard. */
-export function quickBlock(d: Draft) {
+/**
+ * The quick sheet shares this refusal between its save controls and command guard. In setup the name alone is enough:
+ * the server keeps a draft, and its registration is asked before go-live.
+ */
+export function quickBlock(d: Draft, setup = false) {
   if (personName(d.name, d.representatives)) return "entity.refusal.legal_name_is_person";
   if (d.displayName.trim() && personName(d.displayName.trim(), d.representatives)) return "entity.refusal.display_name_is_person";
   if (d.englishName.trim() && !latinName(d.englishName.trim())) return "entity.refusal.english_name_not_latin";
   if (d.englishName.trim() && personName(d.englishName.trim(), d.representatives)) return "entity.refusal.english_name_is_person";
+  if (setup) return d.name.trim() ? null : "entityQuick.hold.basics";
   if (!d.bizKind || !d.name.trim() || !d.representatives.some((n) => n.trim())) return "entityQuick.hold.basics";
   return entityGaps(d).length ? "entityQuick.hold.corp" : null;
 }
@@ -120,14 +124,15 @@ export function entityBody(d: Draft): LegalEntityInput {
   const head = headOfficeAddress(d);
   const directors = d.directors.filter((x) => x.role && !blank(x.name)).map((x) => ({ role: x.role!, name: x.name.trim(), appointed_on: x.appointedOn || null }));
   return {
-    biz_kind: d.bizKind!,
+    // A setup draft may not know its kind or representative yet: what is unknown is left out.
+    ...(d.bizKind ? { biz_kind: d.bizKind } : {}),
     name: d.name.trim(),
     display_name: d.displayName.trim() || null,
     english_name: d.englishName.trim() || null,
     representatives: reps,
     additional_representatives: 0,
     // One named representative (or none yet) is a fact; more than one was asked (entityGaps).
-    representation_mode: reps.length > 1 ? d.representationMode! : "SINGLE",
+    ...(reps.length > 1 ? { representation_mode: d.representationMode! } : reps.length === 1 ? { representation_mode: "SINGLE" as const } : {}),
     crn: corp && !isFounding(d) ? d.crn : null,
     founding: isFounding(d),
     // company-21: with no incorporation date, the record starts at the certificate's opening date, not today.

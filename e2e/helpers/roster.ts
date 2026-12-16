@@ -17,7 +17,7 @@ export const expectStat = (page: Page, label: string, count: string) => expect(r
 /** The roster's search, by name or 사번. */
 export const rosterFind = (page: Page) => page.getByRole("searchbox", { name: ko["roster.find"], exact: true });
 
-/** The roster's filter rail (소속, 고용 형태, 누락 정보, 예정 and its reset), named in `words` (the page's language). */
+/** The roster's filter rail (소속, 고용형태, 누락 정보, 예정 and its reset), named in `words` (the page's language). */
 export const filterRail = (page: Page, words: Record<ScreenMessageId, string> = ko) => page.getByRole("navigation", { name: words["people.filter.label"], exact: true });
 
 /** The rail's 소속 facet: 법인 and their 사업장, each with its count. */

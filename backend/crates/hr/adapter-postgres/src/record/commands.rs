@@ -148,6 +148,13 @@ impl HrService {
                 if found.head.fields == fields {
                     return Ok(((view(found), false), Vec::new()));
                 }
+                // Setup asks no reason: a correction sent without one records the setup reason.
+                let reason = match reason {
+                    None if crate::corrections::in_setup(tx, org).await? => {
+                        Some(crate::corrections::SETUP_REASON.to_owned())
+                    }
+                    reason => reason,
+                };
                 let actor = *principal.user_id.as_uuid();
                 let w = Write {
                     principal: &principal,

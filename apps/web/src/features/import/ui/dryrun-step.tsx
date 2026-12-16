@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { downloadCsv } from "../../../lib/csv-download";
 import { useCommand } from "../../../lib/react/command";
+import { checklistRef } from "../../../reference/entity/api";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
@@ -10,7 +12,7 @@ import { Chip } from "../../../ui/chip";
 import { Checks } from "../../../ui/choice/checks";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { StatRow } from "../../../ui/key-value/key-value";
-import { apply, changedRows, dryRun, importCode, lostAnswer, OTHER, readJob, retryAfterOf } from "../api";
+import { apply, changedRows, dryRun, importCode, lostAnswer, OTHER, readJob, retryAfterOf, SETUP_ENTRY } from "../api";
 import type { ApplyJob, ImportDryRun, ImportPreview, ImportReport, ImportRow, ReviewItem } from "../domain/contract";
 import { withoutDepartment } from "../domain/changes";
 import { keepJob } from "../domain/job";
@@ -124,7 +126,8 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
     commit.mutate(undefined, {
       onError: (e) => void (importCode(e) === "import_apply_busy" && (setHold(true), setTimeout(() => setHold(false), retryAfterOf(e) ?? BUSY_WAIT_MS))),
     });
-  const missing = reasonsMissing(picks, OTHER);
+  const operating = useQuery({ ...checklistRef, retry: false }).data?.phase === "OPERATING";
+  const missing = reasonsMissing(picks, OTHER, operating ? SETUP_ENTRY : undefined);
   const held = deferredCount(dry);
   const unsettledRows = dry.rows.filter((r) => !["insert", "update", "unchanged", "excluded"].includes(r.outcome));
   const reason =
@@ -229,7 +232,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
           label={t("import.triage.label")}
           items={[
             { key: "all", label: t("import.triage.all"), value: fmtNumber(counts.all), active: triage === "all", onPress: () => setTriage("all") },
-            { key: "valid", label: t("import.triage.valid"), value: fmtNumber(counts.valid), tone: "ok", active: triage === "valid", onPress: () => setTriage("valid") },
+            { key: "valid", label: t("import.triage.valid"), value: fmtNumber(counts.valid), active: triage === "valid", onPress: () => setTriage("valid") },
             { key: "warn", label: t("import.triage.warn"), value: fmtNumber(counts.warn), tone: "warn", active: triage === "warn", onPress: () => setTriage("warn") },
             // Before go-live a row nobody settled is left out and the rest apply: nothing blocks, so it never says so.
             { key: "blocker", label: t(counts.blocker > 0 && dry.review.blocking === 0 ? "import.triage.held" : "import.triage.blocker"), value: fmtNumber(counts.blocker), tone: "danger", active: triage === "blocker", onPress: () => setTriage("blocker") },

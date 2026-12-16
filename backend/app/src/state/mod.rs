@@ -111,4 +111,7 @@ pub struct AppState {
     pub(crate) nts: Arc<console_entity_adapter_nts::NtsClient>,
     /// BG-8: set on SIGTERM; `/readyz` answers 503 from then on.
     pub(crate) draining: Arc<std::sync::atomic::AtomicBool>,
+    /// False only when `CONSOLE_REQUIRE_RRN_VAULT` is set and the vault's keys did not load at
+    /// start: `/readyz` then answers 503 without saying why (the reason is logged).
+    pub(crate) rrn_vault_ready: bool,
 }

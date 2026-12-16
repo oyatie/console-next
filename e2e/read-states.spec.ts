@@ -286,7 +286,7 @@ test.describe("one state contract across console routes", () => {
       await page.goto("/");
       await asked;
       await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
-      const setup = page.getByRole("group", { name: "운영 준비", exact: true });
+      const setup = page.getByRole("region", { name: "운영 준비", exact: true });
       await expect(setup).toBeVisible();
       await expect(setup.getByRole("link", { name: "법인 등록", exact: true }).first()).toBeVisible();
       await expect(page.getByText("처리하거나 확인할 일이 없습니다", { exact: true })).toHaveCount(0);
@@ -308,7 +308,7 @@ test.describe("one state contract across console routes", () => {
       await expect(page.getByText("처리하거나 확인할 일이 없습니다", { exact: true })).toHaveCount(0);
       await expect(page.getByText("이 계정으로 처리할 업무가 없습니다", { exact: true })).toHaveCount(0);
       release();
-      await expect(page.getByRole("group", { name: "운영 준비", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "운영 준비", exact: true })).toBeVisible();
       await expect(page.getByRole("main").locator('[aria-busy="true"]')).toHaveCount(0);
       await expectAccessible(page, "Home setup after pending authz");
     } finally {

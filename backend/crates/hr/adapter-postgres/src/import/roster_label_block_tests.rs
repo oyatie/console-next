@@ -12,7 +12,7 @@ use console_hr_domain::import::grid::column_letter;
 use uuid::Uuid;
 
 use super::roster_label_block_sheet::{
-    COMPANY, HOLDER, PAY, SHEET, UNHOMED, WORKPLACE, header, sheet,
+    COMPANY, HOLDER, HOMED, PAY, SHEET, UNHOMED, WORKPLACE, header, sheet,
 };
 use crate::import::parsed::ImportRowStatus;
 use crate::import::sheet::SheetContext;
@@ -77,6 +77,13 @@ fn a_label_block_roster_maps_itself_and_keeps_its_template_rows_out() {
         );
         let kept = PAY.iter().chain(&UNHOMED).find(|v| stored.contains(**v));
         assert_eq!(kept, None, "{stored}");
+        for (target, value) in HOMED {
+            assert_eq!(
+                canonical.facts.get(target).map(String::as_str),
+                Some(value),
+                "{target}"
+            );
+        }
     }
     // The account holder's samples are hidden in the preview's column editor.
     let holder = parsed.shown[0]["columns"]

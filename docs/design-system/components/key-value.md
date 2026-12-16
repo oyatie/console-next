@@ -110,10 +110,10 @@ Neither component takes `className` or passes another attribute through.
 | Part | Look |
 |---|---|
 | Row | One line of equal columns, one for each item, flush edge-to-edge. |
-| Stat | 8 px padding top and bottom (`--space-2`), 12 px at the sides (`--space-3`). The label, value, and optional meta are 4 px apart (`--space-1`). A 1 px `--border` line at the inline start of every stat but the first. |
+| Stat | 8 px padding top and bottom (`--space-2`), 12 px at the sides (`--space-3`). The label sits 4 px above the value (`--space-1`). A 1 px `--border` line at the inline start of every stat but the first. |
 | Label | 12 px (`--text-xs`), `--steel` (tinted and `--fw-semibold` when `tone` or `active` is set). Interactive tiles render either a stretched `<button>` (`onPress`) or stretched `<a>` (`to`/`href`) with full-tile hover, press, focus-visible, and forced-colors states. |
-| Value | 30 px (`--text-2xl`) with `--lh-tight`, `--fw-strong`, tabular numbers. It may break anywhere. |
-| Meta | 12 px (`--text-xs`), `--steel`, omitted when `meta` is `null` or `undefined`. |
+| Value | 20 px (`--text-xl`, the board's summary-strip figure) with `--lh-tight`, `--fw-strong`, tabular numbers. It may break anywhere. |
+| Meta | 12 px (`--text-xs`), `--steel`, on the value's line after a 6 px gap (`--space-1-5`), wrapping below it when the tile is too narrow; omitted when `meta` is `null` or `undefined`. |
 
 ## States
 
@@ -306,7 +306,7 @@ The members of `KeyValueItem` are under Anatomy.
 | `--primary-soft` | `background` |
 | `--radius-sm` | `border-radius` |
 | `--space-1` | `gap` |
-| `--space-1-5` | `padding` |
+| `--space-1-5` | `gap`, `padding` |
 | `--space-2` | `column-gap`, `gap`, `padding` |
 | `--space-3` | `gap`, `padding` |
 | `--space-6` | `height` |
@@ -314,10 +314,10 @@ The members of `KeyValueItem` are under Anatomy.
 | `--surface-2` | `background` |
 | `--surface-hover` | `background` |
 | `--surface-pressed` | `background` |
-| `--text-2xl` | `font-size` |
 | `--text-body` | `font-size` |
 | `--text-lg` | `font-size` |
 | `--text-sm` | `font-size` |
+| `--text-xl` | `font-size` |
 | `--text-xs` | `font-size` |
 | `--warn-bg` | `background` |
 | `--warn-tx` | `color` |

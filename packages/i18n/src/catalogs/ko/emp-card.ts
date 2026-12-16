@@ -254,7 +254,7 @@ export const koEmpCard: Record<keyof typeof enEmpCard, string> = {
   "empCard.inline.save": "저장",
   "empCard.inline.cancel": "취소",
   "empCard.conflict.head": "다른 담당자가 먼저 변경했습니다 · {field}",
-  "empCard.conflict.headOther": "그사이 다른 담당자가 이 사람의 다른 칸을 변경했습니다 · {field}는 아직 저장하지 않았습니다",
+  "empCard.conflict.headOther": "그사이 다른 담당자가 이 사람의 다른 칸을 변경했습니다 · {field|은는} 아직 저장하지 않았습니다",
   "empCard.conflict.kept": "덮어쓰지 않았습니다 · 내가 쓴 값은 남아 있습니다",
   "empCard.conflict.which": "어느 값을 둡니까 · 기본값 없음",
   "empCard.conflict.mine": "내 값 유지 · {value}",

@@ -3,6 +3,7 @@ import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { FIELDS, type Field } from "../domain/corrections";
 import { valueText } from "../present";
+import { WORK_ARRANGEMENTS } from "../domain/roster-facts";
 
 const CORRECTION_FIELD_KEYS: Record<string, string> = {
   name: "empCard.f.name",
@@ -31,6 +32,13 @@ const CORRECTION_FIELD_KEYS: Record<string, string> = {
   probation_end_date: "empCard.f.probation",
   contract_end_date: "empCard.f.contractEnd",
   group_service_start_date: "empCard.f.group",
+  residence_status: "rosterFacts.residenceStatus",
+  first_hire_date: "rosterFacts.firstHire",
+  leave_base_date: "rosterFacts.leaveBase",
+  leave_settlement_basis: "rosterFacts.leaveBasis",
+  work_arrangement: "empCard.f.workForm",
+  qualifications: "rosterFacts.qualifications",
+  severance_interim_date: "rosterFacts.severanceInterim",
 };
 
 /** Human-readable label for a field recorded in the employee corrections ledger. */
@@ -46,6 +54,7 @@ export function correctionValueText(
   title?: (id: string | null | undefined) => string | undefined,
 ): string {
   if (v == null || v === "") return "—";
+  if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v.join(", ");
   if (typeof v === "object") return JSON.stringify(v);
   const raw = String(v);
   if (
@@ -62,11 +71,16 @@ export function correctionValueText(
     field === "exit_date" ||
     field === "probation_end_date" ||
     field === "contract_end_date" ||
-    field === "group_service_start_date"
+    field === "group_service_start_date" ||
+    field === "first_hire_date" ||
+    field === "leave_base_date" ||
+    field === "severance_interim_date"
   ) {
     return fmtDate(raw);
   }
   if (field === "sex" && (raw === "MALE" || raw === "FEMALE")) return t(`empCard.sex.${raw}`);
+  if (field === "leave_settlement_basis" && (raw === "HIRE_DATE" || raw === "FISCAL_YEAR")) return t(`rosterFacts.leaveBasis.${raw}`);
+  if (field === "work_arrangement" && (WORK_ARRANGEMENTS as readonly string[]).includes(raw)) return t(`attendancePatterns.kind.${raw as (typeof WORK_ARRANGEMENTS)[number]}`);
   if ((FIELDS as readonly string[]).includes(field)) return valueText(field as Field, v);
   return raw;
 }

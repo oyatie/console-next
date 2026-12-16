@@ -141,7 +141,8 @@ test("Console: the head's back link keeps its place when the queue read lands at
   });
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}unplaced-console-test`);
-    const back = page.getByRole("link", { name: t("unplaced.back"), exact: true });
+    // The crumb back to the people list is the head's way out; it holds still while the queue lands.
+    const back = page.getByRole("navigation", { name: t("uiCrumbs.label"), exact: true }).getByRole("link", { name: t("people.title"), exact: true });
     await back.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const before = await back.boundingBox();

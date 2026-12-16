@@ -4,10 +4,10 @@
 
 use super::normalize::employment_type_code;
 use super::plan::{
-    Candidate, Decisions, Deferred, FieldChange, ImportRow, OnFile, PlanFacts, PlannedRow,
+    Candidate, Decisions, Deferred, FactChange, FieldChange, ImportRow, OnFile, PlanFacts,
+    PlannedRow,
 };
 use super::plan_identity::candidate;
-use super::plan_rows::refused;
 use super::plan_status::status_of;
 
 /// People of the same name (spaces ignored) a row without an employee number
@@ -184,12 +184,34 @@ pub(super) fn existing(
         }),
         _ => {}
     }
+    // A roster fact is a low-risk correction: a different value replaces the recorded one.
+    let (mut row_facts, mut unread) = (row.facts.clone(), row.facts_unread.clone());
+    super::facts::hold_inconsistent(
+        &mut row_facts,
+        &mut unread,
+        (
+            person.facts.get("nationality").map(String::as_str),
+            person.facts.get("residence_status").map(String::as_str),
+        ),
+        hire.or_else(|| person.period_starts.last().copied()),
+    );
+    let fact_changes: Vec<FactChange> = row_facts
+        .iter()
+        .filter(|(field, to)| person.facts.get(*field) != Some(*to))
+        .map(|(field, to)| FactChange {
+            field: field.clone(),
+            from: person.facts.get(field).cloned(),
+            to: to.clone(),
+        })
+        .collect();
     PlannedRow {
-        outcome: if diff.is_empty() {
+        outcome: if diff.is_empty() && fact_changes.is_empty() {
             "unchanged"
         } else {
             "update"
         },
+        facts: fact_changes,
+        facts_unread: unread,
         employee_id: Some(person.id),
         employee_number: person.employee_number.clone(),
         observed: Some(person.observed.clone()),
@@ -261,4 +283,12 @@ pub(super) fn employment_type(
             }),
         ),
     }
+}
+
+pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static str) -> PlannedRow {
+    row.outcome = "refused";
+    row.facts.clear();
+    row.refusal_code = Some(code);
+    row.refusal_field = Some(field);
+    row
 }

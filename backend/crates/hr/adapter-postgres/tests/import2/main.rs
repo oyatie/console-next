@@ -27,6 +27,7 @@ mod form_lists;
 mod harness;
 mod identity;
 mod memory;
+mod memory_company;
 mod mig_job;
 mod mig_reconcile;
 mod mig_roster;
@@ -50,6 +51,7 @@ mod reconcile_unplaced;
 mod restricted_remap;
 mod rollback;
 mod rollback_burst;
+mod roster_facts;
 mod roster_identity;
 mod roster_label_block;
 mod rrn_audit;
@@ -72,6 +74,7 @@ mod setup_start_over;
 mod setup_start_over_counts;
 mod setup_start_over_failed;
 mod setup_start_over_forget;
+mod setup_start_over_operator;
 #[allow(dead_code)]
 #[path = "../import_home_branch/shared.rs"]
 mod shared;

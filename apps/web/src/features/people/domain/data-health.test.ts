@@ -36,6 +36,7 @@ function sampleHealth(overrides: Partial<PeopleDataHealthResponse> = {}): People
     bank_account: { registered: 17, missing: 3 },
     identity_review: { needs_review: 1 },
     failed_actions: { count: 1 },
+    foreign_worker: { nationality_missing: 2, residence_missing: 1 },
     drilldown_items: [
       {
         employee_id: "00000000-0000-4000-8000-000000000001",
@@ -70,7 +71,7 @@ describe("data-health domain", () => {
     expect(completenessRate(5, 8)).toBe(0);
   });
 
-  test("buildCategorySummaries maps all 14 server categories and drilldown IDs", () => {
+  test("buildCategorySummaries maps all 16 server categories and drilldown IDs", () => {
     const data = sampleHealth();
     const summaries = buildCategorySummaries(data);
     expect(summaries.map((s) => s.id)).toEqual([...DATA_HEALTH_CATEGORIES]);
@@ -87,6 +88,9 @@ describe("data-health domain", () => {
     });
     expect(summaries.find((s) => s.id === "register_incomplete")).toMatchObject({ missing: 6, rosterReview: "register" });
     expect(summaries.find((s) => s.id === "department_missing")).toMatchObject({ missing: 1, destination: "unplaced" });
+    // A foreign worker's nationality and visa status are filled from the bulk grid, which has both columns.
+    expect(summaries.find((s) => s.id === "nationality_missing")).toMatchObject({ kpi: "identity", missing: 2, destination: "grid" });
+    expect(summaries.find((s) => s.id === "residence_missing")).toMatchObject({ kpi: "identity", missing: 1, destination: "grid" });
   });
 
   test("kpiSummary and kpiCategory compute aggregate KPI tiles and server category mapping", () => {
@@ -95,7 +99,7 @@ describe("data-health domain", () => {
       all: 20,
       register: 6,
       unplaced: 3,
-      identity: 5,
+      identity: 8,
       actionsContracts: 4,
     });
     expect(kpiCategory("all", data)).toBeNull();

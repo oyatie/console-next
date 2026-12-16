@@ -47,9 +47,13 @@ pub(super) fn extract_row_identity(
 
     if name_present && let Some((column, cell)) = rrn_col_cell {
         match Rrn::parse(&cell.text()) {
-            Err(_) => out
-                .notes
-                .push(note("rrn_invalid", Some(cell_ref(column, row_index)))),
+            // A number that is there but cannot be read is invalid, never "missing": a new person's
+            // row is refused as rrn_invalid; a known person is matched by number and name, noted.
+            Err(_) => {
+                out.notes
+                    .push(note("rrn_invalid", Some(cell_ref(column, row_index))));
+                rrn_validation_error = Some("rrn_invalid".to_owned());
+            }
             Ok(rrn) if matches!(rrn.seventh_digit(), 5..=8) && !rrn.passes_mod11() => {
                 out.notes
                     .push(note("rrn_mod11_invalid", Some(cell_ref(column, row_index))));

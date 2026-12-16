@@ -222,8 +222,9 @@ async function rollbackScreen(run: ImportRun = recordedRun, plan = rollbackPlan,
 test("rollback preview lists the inverse and keeps execution disabled until acknowledged", async () => {
   const out = await rollbackScreen();
   expect(out).toContain("After → Before");
-  expect(out).toContain(t("importRollback.void"));
   expect(out).toContain('href="/people/person-existing"');
+  // The people the run registered are voided whole: one line for all of them, each listed behind it, none spelled out.
+  expect([out.includes(t("importRollback.voidList", { count: 1 })), out.includes('href="/people/person-new"'), out.includes('aria-label="E-0002"')]).toEqual([true, true, false]);
   expect(out).toContain(t("importRollback.acknowledged"));
   expect(out).toContain('type="checkbox"');
   expect(out).toMatch(/<button[^>]*(?:disabled|aria-disabled="true")[^>]*>[\s\S]*?되돌리기/);
@@ -297,7 +298,7 @@ test.each([false, true])("an unavailable rollback preview remains a read failure
 
 test("rollback names the home branch being cleared instead of exposing its field code", async () => {
   const out = await rollbackScreen(recordedRun, { ...rollbackPlan, rows: [{ employee_id: "matched", employee_number: "HB-01", inserted: false, fields: [{ field: "home_branch_id", current: "본점", before: null }], effects: ["home_branch_set"] }] });
-  expect(out).toContain("지점: 본점 → 미지정");
+  expect(out).toContain("소속 사업장: 본점 → 미지정");
   expect(out).not.toContain("home_branch");
 });
 

@@ -54,3 +54,44 @@ properties:
         search_terms:
           type: string
           description: Alternate country names and codes for search, owned by the catalog.
+  residence_status:
+    type: [string, 'null']
+    pattern: '^[A-Z]-[1-9][0-9]*$'
+    description: Residence status code of the official catalog; null when not entered.
+  residence_statuses:
+    type: array
+    description: Residence statuses in force in the official catalog, for the editor.
+    items:
+      type: object
+      required: [code, label_ko, label_en]
+      properties:
+        code:
+          type: string
+        label_ko:
+          type: string
+        label_en:
+          type: string
+  first_hire_date:
+    type: [string, 'null']
+    format: date
+    description: First hire date; informational, never the hire date or the continuous-service start.
+  leave_base_date:
+    type: [string, 'null']
+    format: date
+    description: The date the company counts annual leave from.
+  leave_settlement_basis:
+    type: [string, 'null']
+    x-extensible-enum: [HIRE_DATE, FISCAL_YEAR]
+  work_arrangement:
+    type: [string, 'null']
+    x-extensible-enum: [WEEKLY, STAGGERED, ROTATION, FLEXIBLE, SELECTIVE, DEEMED, DISCRETIONARY]
+    description: Working-time arrangement, the kinds the attendance patterns name.
+  qualifications:
+    type: [array, 'null']
+    items:
+      type: string
+    description: Qualification names; null when none is entered.
+  severance_interim_date:
+    type: [string, 'null']
+    format: date
+    description: Severance interim-settlement date.

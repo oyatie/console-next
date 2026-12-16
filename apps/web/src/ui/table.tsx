@@ -56,11 +56,13 @@ function computeGroupPins<R>(
  * Bounded lists use this native table; headcount lists use LongTable's server paging and virtualization.
  * Read states belong to the surrounding QueryState boundary; it removes content after a server refusal.
  */
-export function Table<R>({ label, rows, columns, rowId, selected, onSelect, onOpen, tone, detail, groups, columnGroups, footerRow, scrollLayout, density, mobileLayout, tableClassName, groupedStyles }: {
+export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSelect, onOpen, tone, detail, groups, columnGroups, footerRow, scrollLayout, density, mobileLayout, tableClassName, groupedStyles }: {
   label: string;
   rows: R[];
   columns: Column<R>[];
   rowId: (r: R) => string;
+  /** Extra attributes for a row: the state a screen's tests and styles address it by (`data-*`, `aria-current`). */
+  rowAttrs?: (r: R) => { [k: `data-${string}`]: string | undefined; "aria-current"?: "step" | undefined };
   selected?: string;
   onSelect?: (id: string) => void;
   onOpen?: (id: string) => void;
@@ -177,6 +179,7 @@ export function Table<R>({ label, rows, columns, rowId, selected, onSelect, onOp
     return (
       <Fragment key={id}>
       <tr
+        {...rowAttrs?.(r)}
         data-tone={tone?.(r)}
         data-id={id}
         tabIndex={onSelect ? (id === current ? 0 : -1) : undefined}

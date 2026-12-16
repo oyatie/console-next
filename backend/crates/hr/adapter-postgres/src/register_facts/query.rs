@@ -46,6 +46,17 @@ pub struct RegisterFactsQueryItem {
     pub exit_reason_label: Option<String>,
     pub register_note: Option<String>,
     pub birth_date: Option<String>,
+    /// The roster facts the bulk grid fills, as the personal-facts read gives them.
+    pub nationality: Option<String>,
+    pub residence_status: Option<String>,
+    pub first_hire_date: Option<String>,
+    pub leave_base_date: Option<String>,
+    pub leave_settlement_basis: Option<String>,
+    pub work_arrangement: Option<String>,
+    pub qualifications: Option<Vec<String>>,
+    pub severance_interim_date: Option<String>,
+    /// The reveal mask, as the personal-facts read gives it.
+    pub personal_email: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -115,10 +126,15 @@ impl HrService {
                      CASE WHEN a.id IS NOT NULL THEN \
                        (to_jsonb(a) - '{org_id,id,employee_id,created_by,created_at}'::text[])::text \
                      END AS address, \
-                     car.careers \
+                     car.careers, pf.nationality, pf.residence_status, \
+                     to_char(pf.first_hire_date, 'YYYY-MM-DD') AS first_hire_date, \
+                     to_char(pf.leave_base_date, 'YYYY-MM-DD') AS leave_base_date, \
+                     pf.leave_settlement_basis, pf.work_arrangement, pf.qualifications::text AS qualifications, \
+                     to_char(pf.severance_interim_date, 'YYYY-MM-DD') AS severance_interim_date, pf.personal_email \
                      FROM person_employees_current e \
                      LEFT JOIN employee_register_facts f ON f.org_id = e.org_id AND f.employee_id = e.id \
                      LEFT JOIN employee_addresses a ON a.org_id = f.org_id AND a.id = f.address_id \
+                     LEFT JOIN employee_personal_facts pf ON pf.org_id = e.org_id AND pf.employee_id = e.id \
                      LEFT JOIN employee_employment_profiles p ON p.org_id = e.org_id AND p.employee_id = e.id \
                      CROSS JOIN LATERAL (SELECT ",
                     exit_reason_code_sql!(),
@@ -187,6 +203,19 @@ impl HrService {
                         register_note: row.try_get("register_note")?,
                         birth_date: birth_date
                             .map(|d| RevealField::BirthDate.masked(&d.to_string())),
+                        nationality: row.try_get("nationality")?,
+                        residence_status: row.try_get("residence_status")?,
+                        first_hire_date: row.try_get("first_hire_date")?,
+                        leave_base_date: row.try_get("leave_base_date")?,
+                        leave_settlement_basis: row.try_get("leave_settlement_basis")?,
+                        work_arrangement: row.try_get("work_arrangement")?,
+                        qualifications: row
+                            .try_get::<Option<String>, _>("qualifications")?
+                            .and_then(|json| serde_json::from_str(&json).ok()),
+                        severance_interim_date: row.try_get("severance_interim_date")?,
+                        personal_email: row
+                            .try_get::<Option<String>, _>("personal_email")?
+                            .map(|email| RevealField::PersonalEmail.masked(&email)),
                     });
                 }
                 let next_cursor = if has_more {

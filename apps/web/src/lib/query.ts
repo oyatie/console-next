@@ -17,6 +17,9 @@ type ReadContext = { client?: QueryClient; queryKey?: readonly unknown[]; signal
 const firstReadSignal = (context?: ReadContext) =>
   context?.client && context.queryKey && context.client.getQueryData(context.queryKey) !== undefined ? undefined : context?.signal;
 
+/** Cancels a read in flight, keyed as the read itself is: its answer never lands (lib/react/idle-prefetch). */
+export const cancelRead = (client: QueryClient, read: { queryKey: readonly unknown[] }) => client.cancelQueries({ queryKey: read.queryKey });
+
 /**
  * A GET as a query: the key is the path template and its params.
  * `init` is optional even where the path needs params (the server answers 4xx); type it per
@@ -125,11 +128,16 @@ export const railRefreshed = {
  * the command made ready lands with its result instead of moving the menu at a later screen.
  */
 export async function landRail(qc: QueryClient, prefixes: readonly PathPrefix[]) {
-  const rail = qc.getQueryCache().findAll({ type: "active", fetchStatus: "fetching",
+  const fetching = () => qc.getQueryCache().findAll({ type: "active", fetchStatus: "fetching",
     predicate: (q) => q.meta?.rail === true && prefixes.some((prefix) => underPath(prefix)(q.queryKey)) });
+  let rail = fetching();
   if (!rail.length) return;
-  // A failed re-read keeps the menu as drawn: the shell's fault fallback is for a cold load, not a mid-page redraw.
-  if (!(await Promise.allSettled(rail.map((q) => q.promise))).some((r) => r.status === "fulfilled")) return;
+  // The live stream's echo of this command's write can cancel the re-read awaited here for a newer one: wait for that.
+  while (!(await Promise.allSettled(rail.map((q) => q.promise))).some((r) => r.status === "fulfilled")) {
+    rail = fetching();
+    // A failed re-read keeps the menu as drawn: the shell's fault fallback is for a cold load, not a mid-page redraw.
+    if (!rail.length) return;
+  }
   railRevision++;
   railListeners.forEach((l) => l());
 }

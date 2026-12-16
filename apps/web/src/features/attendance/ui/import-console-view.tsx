@@ -168,7 +168,7 @@ export function ImportConsoleView() {
             label={t("attendance.import.step.dryRun")}
             items={[
               { key: "all", label: t("attendance.import.kpi.all"), value: dryRun.input_rows, active: kpiFilter === "all", onPress: () => setKpiFilter("all") },
-              { key: "ready", label: t("attendance.import.kpi.ready"), value: dryRun.ready_rows, tone: "ok" },
+              { key: "ready", label: t("attendance.import.kpi.ready"), value: dryRun.ready_rows },
               { key: "errors", label: t("attendance.import.kpi.errors"), value: dryRun.error_rows, tone: dryRun.error_rows > 0 ? "danger" : undefined, active: kpiFilter === "error", onPress: () => setKpiFilter("error") },
               { key: "duplicates", label: t("attendance.import.kpi.duplicates"), value: dryRun.duplicate_rows, tone: dryRun.duplicate_rows > 0 ? "warn" : undefined, active: kpiFilter === "duplicate", onPress: () => setKpiFilter("duplicate") },
               { key: "missing", label: t("attendance.import.kpi.missing"), value: dryRun.missing_employee_rows, tone: dryRun.missing_employee_rows > 0 ? "warn" : undefined, active: kpiFilter === "missing", onPress: () => setKpiFilter("missing") },

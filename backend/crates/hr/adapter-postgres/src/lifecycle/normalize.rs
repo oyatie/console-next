@@ -46,6 +46,25 @@ pub(crate) fn comment_required() -> HrError {
     HrError::validation("comment is required")
 }
 
+/// Setup asks no note, as for one event: a batch or change set sent without one records the setup
+/// reason. After go-live a blank note is refused, as the strict normalization refuses it. Call it
+/// after the request's reason code is checked: the setup reason is no code of the event's domain.
+pub(crate) async fn setup_note(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: uuid::Uuid,
+    transition: &mut NormalizedEmployeeLifecycleTransition,
+) -> Result<(), HrError> {
+    if transition.comment.is_empty() {
+        if !crate::corrections::in_setup(tx, org).await? {
+            return Err(comment_required());
+        }
+        transition
+            .reason_code
+            .get_or_insert_with(|| crate::corrections::SETUP_REASON.to_owned());
+    }
+    Ok(())
+}
+
 fn normalize(
     body: CreateEmployeeLifecycleEventRequest,
     unexplained: bool,

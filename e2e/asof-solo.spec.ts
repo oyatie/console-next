@@ -16,6 +16,13 @@ test("solo ops reads past and projected records, preserves known-at corrections 
   const admin = await openTenant(browser, "ideal-asof", "시점상사");
   await setupCompany(admin, "시점상사", "본사");
   const record = new URL(admin.url()).pathname;
+  // Only an operating tenant dates a legal entity change (setup fixes a fact as entered), so the tenant is staffed and goes live
+  // before the record is corrected and its name changed ahead.
+  await addDepts(admin, "본사", ["영업팀", "종료팀"]);
+  await registerEmployee(admin, { name: "김영업", unit: "영업팀", hired: kstDate(-30) });
+  await registerEmployee(admin, { name: "김종료", unit: "종료팀", hired: kstDate(-30) });
+  await startOperations(admin);
+  await go(admin, record);
   const entityId = record.split("/").at(-1)!;
   const today = kstDate();
   const yesterday = kstDate(-1);
@@ -128,10 +135,6 @@ test("solo ops reads past and projected records, preserves known-at corrections 
   await expect(admin.getByRole("dialog")).toHaveCount(0);
   await expect(admin.getByRole("link", { name: "법인 추가", exact: true })).toHaveCount(0);
 
-  await addDepts(admin, "본사", ["영업팀", "종료팀"]);
-  await registerEmployee(admin, { name: "김영업", unit: "영업팀", hired: kstDate(-30) });
-  await registerEmployee(admin, { name: "김종료", unit: "종료팀", hired: kstDate(-30) });
-  await startOperations(admin);
   await go(admin, "/org");
 
   // Scheduled rename and creation share a future change-date marker, while today's tree stays unchanged.

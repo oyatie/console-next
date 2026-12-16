@@ -51,7 +51,7 @@ export const enSupportDesk = {
   "desk.category.OTHER": "Other",
   "desk.option.branch": "Branch",
   "desk.option.assignee": "Assignee",
-  "desk.option.site": "Site",
+  "desk.option.site": "Workplace",
   "desk.option.work_order": "Work order",
   "desk.choose": "Choose an option",
   "desk.chooseBranch": "Choose a branch first.",

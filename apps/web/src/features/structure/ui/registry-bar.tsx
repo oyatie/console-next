@@ -1,8 +1,10 @@
+import { useContext } from "react";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, CornerDownRight, GitMerge, Network, Rows3, Trash2 } from "lucide-react";
 import { t } from "@console/i18n";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
+import { SetupDelete } from "../../../reference/org/ui/use-unit-edit";
 import type { ChartNode, Structure } from "../domain/model";
 import { LIST_FILTERS, type ListFilter } from "../domain/registry";
 import { collapseSelection, movable, orderStep } from "../domain/rules";
@@ -37,12 +39,14 @@ export function RegistryActions({ s, sel }: { s: Structure; sel: ReadonlySet<str
   const sites = top.length > 0 && top.every((n) => n.kind === "site");
   const sheet = (id: string, act: "dept-merge" | "dept-delete" | "wp-delete" | "wp-close") => void nav({ search: (q) => ({ ...q, sel: id, act, kind: undefined }) });
   const deleteAct = one?.kind === "dept" ? "dept-delete" : one?.kind === "site" ? (s.phase === "SETUP" ? "wp-delete" : "wp-close") : undefined;
+  // In setup a department goes through the structure page's delete, as on the chart.
+  const erase = useContext(SetupDelete);
   return (
     <>
       {!s.readOnly && depts.length > 0 && <Button variant="primary" onClick={() => void navigate({ to: "/org/move", search: { ids: depts.map((d) => d.id).join(",") } })}><CornerDownRight size={16} aria-hidden />{t("structure.selection.move")}</Button>}
       {!s.readOnly && one?.kind === "dept" && <Button onClick={() => sheet(one.id, "dept-merge")}><GitMerge size={16} aria-hidden />{t("structure.menu.merge")}</Button>}
       {!s.readOnly && sites && <Link to="/org/workplaces/edit" className="btn"><Rows3 size={16} aria-hidden />{t("structureChart.list.editTogether")}</Link>}
-      {!s.readOnly && one && deleteAct && <Button onClick={() => sheet(one.id, deleteAct)}><Trash2 size={16} aria-hidden />{t("structure.selection.delete")}</Button>}
+      {!s.readOnly && one && deleteAct && <Button onClick={() => (deleteAct === "dept-delete" && erase ? erase(one.id) : sheet(one.id, deleteAct))}><Trash2 size={16} aria-hidden />{t("structure.selection.delete")}</Button>}
       <Button onClick={() => void nav({ search: (p) => ({ ...p, view: undefined, focus: undefined }) })}><Network size={16} aria-hidden />{t("structure.list.showOnChart")}</Button>
     </>
   );

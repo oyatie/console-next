@@ -232,3 +232,25 @@ async fn a_reservation_whose_department_left_the_entity_fails_on_its_date(pool: 
     let after = f.written().await;
     assert_eq!((after.1, after.3), (before.1, before.3), "not moved");
 }
+
+/// Setup asks no note: a bulk transfer within the legal entity sent without one is recorded.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_setup_bulk_transfer_needs_no_note(pool: PgPool) {
+    let f = fixture(pool, false).await;
+    let (_, _, ours, _, _) = two_entities(&f).await;
+    let body = || -> BulkEmployeeLifecycleEventRequest {
+        serde_json::from_value(json!({
+            "event_type": "TRANSFER", "employee_ids": [f.employee], "to_org_unit_id": ours,
+            "effective_date": day(0), "comment": "",
+        }))
+        .unwrap()
+    };
+    let preview =
+        f.hr.preview_bulk_lifecycle_events(f.principal.clone(), body())
+            .await;
+    assert!(preview.is_ok(), "{preview:?}");
+    let done =
+        f.hr.bulk_lifecycle_events(f.principal.clone(), key(), body())
+            .await;
+    assert!(done.is_ok(), "{done:?}");
+}

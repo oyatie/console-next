@@ -60,6 +60,7 @@ import { koEvaluation } from "./ko/evaluation";
 import { koMe } from "./ko/me";
 import { koTeam } from "./ko/team";
 import { koImport } from "./ko/import";
+import { koImportReference } from "./ko/import-reference";
 import { koImportSheet } from "./ko/import-sheet";
 import { koImportReview } from "./ko/import-review";
 import { koBulletin } from "./ko/bulletin";
@@ -147,6 +148,7 @@ import { koBulkGrid } from "./ko/bulk-grid";
 import { koDataHealth } from "./ko/data-health";
 import { koUiRecord } from "./ko/ui-record";
 import { koEmpCard } from "./ko/emp-card";
+import { koRosterFacts } from "./ko/roster-facts";
 import { koEmpFix } from "./ko/emp-fix";
 import { koEmpRec } from "./ko/emp-rec";
 import { koEmpDoc } from "./ko/emp-doc";
@@ -192,7 +194,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koAttendanceRecords,
   ...koAttendanceOverview,
   ...koAttendanceClose,
-  ...koImport,
+  ...koImport, ...koImportReference,
   ...koImportRollback,
   ...koImportSheet,
   ...koImportReview,
@@ -260,8 +262,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koOrgUnit,
   ...koBulkMove,
   ...koPlacement,
-  ...koSetup,
-  ...koSetupStartOver,
+  ...koSetup, ...koSetupStartOver,
   ...koReason,
   ...koProfile,
   ...koIdentity,
@@ -283,7 +284,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koTimeline,
   ...koRequestOutcome,
   ...koUiRecord,
-  ...koEmpCard,
+  ...koEmpCard, ...koRosterFacts,
   ...koEmpFix,
   ...koEmpRec,
   ...koEmpDoc,

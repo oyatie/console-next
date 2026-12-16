@@ -73,7 +73,7 @@ test("the record pane's optional tabs come together and keep their count slots",
 // The end actions sit under the tab body. Drawn while a read that adds a row above them was pending, they moved down
 // under a press as the row landed (the register read's pending line once lifted them 16 px as it answered).
 test("the record pane draws its end actions once every row above them has landed, and only then", async () => {
-  const ends = `<nav class="row" aria-label="${t("crud.person.ends")}"`;
+  const ends = `aria-label="${t("crud.person.ends")}"`;
   const all = Object.keys(rows) as (keyof typeof rows)[];
   const settled = await pane({ modules: true, certificates: 0, answer: all });
   expect(settled).toContain(ends);

@@ -4,31 +4,41 @@ import { fillDate } from "./sheet";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
-import { go } from "./flows";
+import { go, option } from "./flows";
+import { openTenant } from "./helpers/tenant";
 import { tenantInSetup } from "./setup-flows";
 
-// S7 조직 시트 가져오기 from an empty tenant, through the UI only: an .xlsx read in the browser, its columns mapped by
-// header (a 부서코드 column kept as the code, r3 org-06), every value that is not an exact name picked by hand (an unknown
-// 법인 spelling, a 사업장 differing only in spacing, a new 사업장), a row with no 사업장 counted as an error, and the
-// import applied without it — one undo for all of it, listed in the history.
+// The org sheet import from an empty tenant, through the UI only: an .xlsx read in the browser, its columns mapped by
+// header (a department code column kept as the code), the legal entity named exactly taken as the default answer and a
+// new workplace under it defaulting to added, a workplace differing only in spacing picked by hand, a row with no
+// workplace counted as an error, and the import applied without it — one undo for all of it, listed in the history.
 
 const ENTITY = "새온정밀";
+const LEGAL = `주식회사 ${ENTITY}`;
+const PLANT = "평택공장";
 const radio = (scope: Page | Locator, group: string, name: string) => scope.getByRole("radiogroup", { name: new RegExp(group) }).getByText(name, { exact: true });
+const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The values step's answer `name` for the file value `value`. */
+const answer = (scope: Page | Locator, value: string, name: string) => radio(scope, `^${literal(t("orgBulk.import.pick.label", { value }))}`, name);
 
-async function sheet(): Promise<Buffer> {
+test.beforeAll(() => loadCatalog("ko"));
+
+async function xlsx(rows: string[][]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("부서");
-  for (const r of [
-    ["회사", "사업장", "본부", "팀", "부서코드", "비고"],
-    [`주식회사 ${ENTITY}`, "서울 본사", "경영지원본부", "인사팀", "HQ-HR", ""],
-    [ENTITY, "서울 본사", "경영지원본부", "재무팀", "HQ-FI", ""],
-    [`주식회사 ${ENTITY}`, "서울본사", "영업본부", "해외영업팀", "", ""],
-    [`주식회사 ${ENTITY}`, "평택공장", "생산부", "생산1팀", "", "11월 개설"],
-    [`주식회사 ${ENTITY}`, "", "", "총무팀", "", ""],
-  ])
-    ws.addRow(r);
+  for (const r of rows) ws.addRow(r);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
+
+const sheet = () =>
+  xlsx([
+    ["회사", "사업장", "본부", "팀", "부서코드", "비고"],
+    [LEGAL, "서울 본사", "경영지원본부", "인사팀", "HQ-HR", ""],
+    [ENTITY, "서울 본사", "경영지원본부", "재무팀", "HQ-FI", ""],
+    [LEGAL, "서울본사", "영업본부", "해외영업팀", "", ""],
+    [LEGAL, PLANT, "생산부", "생산1팀", "", "11월 개설"],
+    [LEGAL, "", "", "총무팀", "", ""],
+  ]);
 
 test("import an org sheet: columns, exact-only values, preview with an error row, apply and undo @org", async ({ browser }) => {
   const { admin: page } = await tenantInSetup(browser, "orgimport", ENTITY, false, "서울 본사");
@@ -48,16 +58,19 @@ test("import an org sheet: columns, exact-only values, preview with an error row
   await expectAccessible(page, "org import columns");
   await c.click(page.getByRole("button", { name: "다음: 값 연결" }));
 
-  // Values: nothing similar is guessed; each open value is a pick with nothing preselected.
+  // Values: the legal entity named exactly is the default answer and a new workplace under it defaults to added, each
+  // changed by picking another; nothing similar is guessed: a near miss is a pick with nothing preselected.
   const next = page.getByRole("button", { name: "다음: 미리보기" });
   await expect(next).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByText("선택할 항목 4개를 선택하면 미리보기로 갑니다")).toBeVisible();
+  await expect(answer(page, LEGAL, LEGAL)).toBeChecked();
+  await expect(page.getByText(t("orgBulk.import.problem.unknown.entity"))).toHaveCount(0);
+  await expect(answer(page, PLANT, t("orgBulk.import.pick.create", { value: PLANT, entity: LEGAL }))).toBeChecked();
   await expect(page.getByText("이름이 같은 사업장이 없습니다 · 띄어쓰기만 다른 사업장이 있습니다: 서울 본사")).toBeVisible();
   await expectAccessible(page, "org import values");
-  await c.click(radio(page, `^주식회사 ${ENTITY} · 어디에`, `주식회사 ${ENTITY}`));
-  await c.click(radio(page, `^${ENTITY} · 어디에`, `주식회사 ${ENTITY}`));
+  // The short spelling names no legal entity exactly, so it is asked, as the near miss is.
+  await expect(page.getByText(t("orgBulk.import.valuesFoot", { count: 2 }))).toBeVisible();
+  await c.click(answer(page, ENTITY, LEGAL));
   await c.click(radio(page, "^서울본사 · 어디에", "서울 본사로 연결"));
-  await c.click(radio(page, "^평택공장 · 어디에", `+ 새 사업장 “평택공장” 추가 · 주식회사 ${ENTITY} 아래`));
   await expect(page.getByText("모든 값을 맞췄습니다. 미리보기에서 추가될 모습을 확인합니다.")).toBeVisible();
   await c.click(next);
 
@@ -68,7 +81,9 @@ test("import an org sheet: columns, exact-only values, preview with an error row
   await expect(plan.getByRole("listitem").filter({ hasText: "서울 본사" })).toContainText("이미 있음 — 연결");
   await expect(plan.getByRole("listitem").filter({ hasText: "평택공장" })).toContainText("+ 신설 · 사업장");
   const apply = page.getByRole("button", { name: "오류 행 제외 후 적용 (4행)" });
-  await expect(apply).toHaveAttribute("aria-disabled", "true");
+  // In setup a new workplace's answers are optional: the apply is not held for them. Answered in full, it is created in
+  // full.
+  await expect(apply).not.toHaveAttribute("aria-disabled", "true");
   const card = page.getByRole("region", { name: `새 사업장 · 평택공장 · 주식회사 ${ENTITY}` });
   await c.click(radio(card, "원천징수 신고", "본점에서 함께 신고"));
   await c.click(radio(card, "4대보험", "본사(주된 사업장) 번호로 함께"));
@@ -97,4 +112,34 @@ test("import an org sheet: columns, exact-only values, preview with an error row
     const kind = t(`orgHistory.kind.${source}`, { actions: t("orgHistory.kind.UNDO") });
     await expect(table.getByRole("cell", { name: kind, exact: true })).toHaveCount(1);
   }
+});
+
+test("a legal entity added by its name alone takes the sheet's rows by that name, and its new workplace and departments are added @org", async ({ browser }) => {
+  const DRAFT = "(주)새온가람";
+  const admin = await openTenant(browser, "orgimport-draft", "Saeon Group");
+  // Setup's quick sheet keeps a legal entity from its name alone: a draft with no business registration certificate.
+  await go(admin, "/org/entities");
+  await admin.getByRole("link", { name: t("entityQuick.title") }).click();
+  const quick = admin.getByRole("dialog", { name: t("entityQuick.title") });
+  await option(admin, t("entityCreate.kind.label"), t("enum.bizKind.CORPORATION")).click();
+  await quick.getByLabel(t("entityCreate.field.corpName")).fill(DRAFT);
+  await quick.getByRole("button", { name: t("entityQuick.create"), exact: true }).click();
+  await expect(quick).toBeHidden();
+
+  await go(admin, "/org/import");
+  const chooser = admin.waitForEvent("filechooser");
+  await admin.getByRole("button", { name: t("uiFileDrop.pick") }).click();
+  const rows = [["company", "workplace", "department"], [DRAFT, "Daejeon Branch", "Sales 1"], [DRAFT, "Daejeon Branch", "Sales 2"]];
+  await (await chooser).setFiles({ name: "draft-entity.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await xlsx(rows) });
+  await admin.getByRole("button", { name: t("orgBulk.import.next.values") }).click();
+
+  // Nothing to choose: the legal entity is the one of that name, and its new workplace is added under it.
+  await expect(answer(admin, DRAFT, DRAFT)).toBeChecked();
+  await expect(answer(admin, "Daejeon Branch", t("orgBulk.import.pick.create", { value: "Daejeon Branch", entity: DRAFT }))).toBeChecked();
+  await expect(admin.getByText(t("orgBulk.import.valuesReady"))).toBeVisible();
+  await expect(admin.getByText(t("orgBulk.import.problem.noEntity"))).toHaveCount(0);
+  await admin.getByRole("button", { name: t("orgBulk.import.next.preview") }).click();
+  await admin.getByRole("button", { name: t("orgBulk.import.apply", { count: 3 }) }).click();
+  const receipt = admin.getByRole("status").filter({ hasText: t("uiReceipt.recorded") });
+  await expect(receipt).toContainText(t("orgBulk.import.done", { sites: 1, depts: 2 }));
 });

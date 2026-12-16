@@ -276,3 +276,38 @@ async fn a_sheet_rename_and_undo_derive_the_registration_name_without_storing_it
         .unwrap();
     assert_registration_name(&owner, &f, "주식회사 가나").await;
 }
+
+/// A pasted workplace named only (the setup paste asks nothing else) is drafted, as the one-by-one
+/// create drafts it: its details are asked before go-live.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_batch_drafts_a_workplace_from_its_name_alone(owner: PgPool) {
+    let f = fixture(&owner).await;
+    let named = console_entity_domain::workplace::WorkplaceInput {
+        name: Some("Pasted Site".into()),
+        ..Default::default()
+    };
+    let mut batch = console_entity_application::EntitySetupBatch {
+        dry_run: true,
+        preview_digest: None,
+        effective_from: None,
+        reason_code: None,
+        ops: vec![EntitySetupOp {
+            reference: Some("wp1".into()),
+            legal_entity_id: Some(f.entity),
+            workplace: Some(named),
+            ..op("CREATE_WORKPLACE")
+        }],
+    };
+    let preview = run(&f, batch.clone()).await;
+    assert_eq!(preview.items[0].outcome, "CREATED", "{preview:?}");
+    batch.dry_run = false;
+    batch.preview_digest = Some(preview.preview_digest.clone());
+    let applied = run(&f, batch).await;
+    let id = applied.items[0].target_id.unwrap();
+    let draft: bool = sqlx::query_scalar("SELECT needs_confirmation FROM workplaces WHERE id = $1")
+        .bind(id)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert!(draft);
+}

@@ -1,8 +1,9 @@
 import type { components } from "@console/api/schema";
+import { localChunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
 import { phoneE164, FORMATS } from "../../../lib/pure/formats";
-import { birthDate, type Draft } from "../domain/register";
-import { createEmployee, setupDeleteEmployee } from "../api";
+import { birthDate, numberKind, type Draft } from "../domain/register";
+import { createEmployee, problemOf, setupDeleteEmployee } from "../api";
 import type { resolvePlace } from "../domain/register-place";
 
 type Detail = components["schemas"]["EmployeeDetail"];
@@ -11,14 +12,53 @@ export type RegisterInput = { next: boolean; override?: components["schemas"]["D
 /** Reads a registration changes: the roster, units' headcount, entities' and workplaces' counts (their end options too) and the setup checklist. */
 export const REGISTER_READS = ["/api/v1/employees", "/api/v1/org-units", "/api/v1/legal-entities", "/api/v1/org-structure", "/api/v1/onboarding", "/api/v1/workplaces", "/api/v1/me/action-inbox", "/api/v1/statutory"] as const;
 
+type Kind = NonNullable<ReturnType<typeof numberKind>>;
+type Registration = { out: Detail; missed?: { kind: Kind; error: unknown } };
+/**
+ * The registration number's digits, held outside the draft and the command's input. `taken` clears the field once the
+ * person exists; `halted` keeps the refusal after which no later number in this run can be recorded.
+ */
+export type NumberHolder = { digits: { current: string }; halted: { current: unknown }; taken?: () => void };
+// After the hourly limit, or in a browser without passkeys, every further passkey prompt would fail the same way.
+const halts = (error: unknown) => problemOf(error)?.code === "rrn_record_rate_limited" || (error instanceof Error && error.message === "passkey_unavailable");
+
+/**
+ * Creates the person, then records the registration number typed with them: the record's passkey is bound to the new
+ * id, so it can only follow the create. The digits are taken only once the person exists (a refused create keeps them
+ * for the next try), and whatever the record answers, the registration stands: a number not recorded comes back in
+ * `missed`, never as the command's failure, which would send the person again.
+ */
+export async function registerThenRecord(
+  number: NumberHolder,
+  create: (idType: Kind | undefined) => Promise<Detail>,
+  record: (id: string, digits: string) => Promise<unknown>,
+): Promise<Registration> {
+  let digits = number.digits.current;
+  const kind = numberKind(digits);
+  const out = await create(kind ?? undefined);
+  number.digits.current = "";
+  number.taken?.();
+  if (!kind) return { out };
+  try {
+    if (number.halted.current !== undefined) return { out, missed: { kind, error: number.halted.current } };
+    await record(out.employee.id, digits);
+    return { out };
+  } catch (error) {
+    if (halts(error)) number.halted.current = error;
+    return { out, missed: { kind, error } };
+  } finally {
+    digits = "";
+  }
+}
+
 /**
  * One registration in one call (MR-22): the person, their company · workplace from the chosen place, and the BW-19 exception
- * when the user said a candidate is someone else. Company and site texts are display snapshots of that place.
+ * when the user said a candidate is someone else. Company and site texts are display snapshots of that place. `number`
+ * holds the registration number's digits outside the draft and the command's input, as the card's own entry does.
  */
-export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, onSuccess: (out: Detail, input: RegisterInput) => void) {
+export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, number: NumberHolder, onSuccess: (out: Registration, input: RegisterInput) => void) {
   return useCommand({
-    run: ({ override }: RegisterInput, key: string) => {
-      return createEmployee({
+    run: ({ override }: RegisterInput, key: string) => registerThenRecord(number, (id_type) => createEmployee({
             name: d.name.trim(),
             employee_number: d.numberMode === "manual" ? d.number.trim() : undefined,
             company: place?.entity || undefined,
@@ -37,10 +77,12 @@ export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, on
             hire_date: d.hire,
             contract_end_date: d.type === "CONTRACT" ? (d.contractEnd || undefined) : undefined,
             birth_date: birthDate(d) || undefined,
+            id_type,
             duplicate_override: override,
             idempotency_key: key,
-      });
-    },
+      // The record's code loads only when a number was typed. Wrapped so the record's own refusal is not taken for a
+      // failed chunk (which reloads the page), and a chunk that is gone comes back as a number not recorded.
+      }), (id, digits) => localChunk(import("../api/record")).then((m) => m.recordRrn(id, digits))),
     invalidates: REGISTER_READS,
     onSuccess,
   });

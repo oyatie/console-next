@@ -2,10 +2,14 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
+use console_hr_domain::import::facts::read_facts;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::setup_org::SetupOrg;
+use console_hr_domain::profile::mask::RevealField;
+use console_kernel_core::{OrgId, UserId};
+use console_platform_authz::Feature;
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -13,6 +17,7 @@ use crate::HrError;
 use crate::clock::today_kst;
 use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
+use crate::import::fact_catalogs::fact_catalogs;
 use crate::import::identities;
 use crate::import::plan_facts::{
     former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
@@ -48,6 +53,11 @@ pub async fn plan_run(
         .iter()
         .map(|row| import_row(row, (&hashes, &phones)))
         .collect();
+    let catalogs = fact_catalogs(tx).await?;
+    for (row, source) in rows.iter_mut().zip(&stored) {
+        (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
+        crate::import::fact_catalogs::finish_facts(&mut row.facts, &mut row.facts_unread);
+    }
     let setup = in_setup(tx, org_uuid).await?;
     if setup {
         super::setup_create::formal_names(&stored, &mut rows);
@@ -85,6 +95,15 @@ pub async fn plan_run(
             SetupOrg::default(),
         )
     };
+    let mut plan = plan;
+    // A recorded value the reveal governs (personal email, home address) leaves the plan only as
+    // its mask; the rollback takes the value back from the ledger.
+    for fact in plan.iter_mut().flat_map(|row| row.facts.iter_mut()) {
+        if let (Some(reveal), Some(from)) = (RevealField::from_column(&fact.field), &fact.from) {
+            fact.from = Some(reveal.masked(from));
+        }
+    }
+    hold_own_record(tx, org_uuid, run_id, &mut plan).await?;
     Ok(RunPlan {
         stored,
         rows,
@@ -92,4 +111,49 @@ pub async fn plan_run(
         answers,
         setup,
     })
+}
+
+/// The uploader's own record takes no roster fact from the run: an HR act on one's own
+/// record is refused (`own_record_guard`), so its facts are held like an unread cell.
+async fn hold_own_record(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    run_id: Uuid,
+    plan: &mut [PlannedRow],
+) -> Result<(), HrError> {
+    let people: Vec<Uuid> = (plan.iter())
+        .filter(|row| !row.facts.is_empty())
+        .filter_map(|row| row.employee_id)
+        .collect();
+    if people.is_empty() {
+        return Ok(());
+    }
+    let uploader: Uuid =
+        sqlx::query_scalar("SELECT created_by FROM data_import_runs WHERE org_id = $1 AND id = $2")
+            .bind(org_uuid)
+            .bind(run_id)
+            .fetch_one(tx.as_mut())
+            .await?;
+    let decisions = crate::own_record::own_record_decisions_many(
+        tx,
+        OrgId::from_uuid(org_uuid),
+        UserId::from_uuid(uploader),
+        &people,
+        Feature::EmployeeDirectoryManage,
+    )
+    .await?;
+    for row in plan.iter_mut() {
+        let own = row.employee_id.and_then(|id| decisions.get(&id));
+        if own.is_none_or(|own| *own == crate::own_record::OwnRecord::NotOwn) {
+            continue;
+        }
+        let held: Vec<String> = row.facts.drain(..).map(|fact| fact.field).collect();
+        row.facts_unread.extend(held);
+        row.facts_unread.sort();
+        row.facts_unread.dedup();
+        if row.outcome == "update" && row.diff.is_empty() {
+            row.outcome = "unchanged";
+        }
+    }
+    Ok(())
 }

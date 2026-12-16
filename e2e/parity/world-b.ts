@@ -59,7 +59,7 @@ async function importRoster(admin: Page, rows: Person[]) {
   await expect(admin.locator('[aria-current="step"]')).toHaveText("모의 반영", { timeout: 60_000 });
   const unmatched = admin.getByRole("region", { name: /^찾지 못한 값/ });
   for (const v of ["정규직", "계약직"]) {
-    const pick = unmatched.getByLabel(new RegExp(`${v}에 해당하는 고용 형태`));
+    const pick = unmatched.getByLabel(new RegExp(`${v}에 해당하는 고용형태`));
     if (await pick.isVisible()) await pick.selectOption({ label: v });
   }
   const rerun = admin.getByRole("button", { name: "선택한 내용으로 다시 모의 반영" });

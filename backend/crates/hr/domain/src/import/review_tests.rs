@@ -31,6 +31,8 @@ fn plan(
         candidates: Vec::new(),
         exclusion_code: None,
         matched_by: None,
+        facts: Vec::new(),
+        facts_unread: Vec::new(),
     }
 }
 
@@ -242,5 +244,34 @@ fn only_a_phone_on_file_is_sent_back_for_that_person_in_words() {
     assert_eq!(
         sent,
         [("on_file#phone_unstored:phone", false, Some("phone"), None)]
+    );
+}
+
+#[test]
+fn a_note_that_repeats_its_rows_refusal_is_one_item() {
+    let refused = plan("k", "refused", Some("rrn_invalid"), Some("rrn"));
+    let rows = [ImportRow {
+        source_key: "k".into(),
+        ..ImportRow::default()
+    }];
+    let note = |row: i32| Note {
+        reason: "rrn_invalid",
+        blocking: false,
+        sheet: refused.sheet.clone(),
+        row: Some(row),
+        cell: Some(format!("B{row}")),
+    };
+    // The same row's note goes; another row's (a known person, matched by number) stays.
+    let notes = [note(refused.row), note(refused.row + 1)];
+    let queue = review_queue(&rows, std::slice::from_ref(&refused), &notes, &|_, _| None);
+    let items: Vec<_> = (queue.items.iter())
+        .map(|i| (i.reason, i.blocking, i.row))
+        .collect();
+    assert_eq!(
+        items,
+        [
+            ("rrn_invalid", true, Some(3)),
+            ("rrn_invalid", false, Some(4))
+        ]
     );
 }

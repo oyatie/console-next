@@ -48,13 +48,14 @@ function splitPosition(pos?: string | null): { grade: string; role: string } {
   return { grade: parts[0] ?? "—", role: parts[1] ?? "" };
 }
 
+/** A quiet per-row mark: the gap is counted once in the summary strip and the foot, which lead to filling it. */
 function MissingBadge({ e }: { e: Employee }) {
   const labelText = missingLabel(e);
   if (!labelText) return null;
   return (
-    <Chip tone="warn">
-      <AlertTriangle size={11} aria-hidden="true" /> {labelText}
-    </Chip>
+    <bdi className={`${s.steel} t-xs`}>
+      <AlertTriangle size={11} aria-hidden="true" className="t-warn" /> {labelText}
+    </bdi>
   );
 }
 
@@ -128,14 +129,19 @@ function useColumns(
       header: t("people.col.number"),
       cell: (e) => <bdi className="code">{e.employee_number ?? t("people.number.none")}</bdi>,
       rowHeader: true,
-      width: 60,
-      minWidth: 56,
+      // Wide enough for a whole employee number such as E-0001029, and never narrower: a clipped one reads as another number.
+      width: 92,
+      minWidth: 92,
     };
     const entityCol: LongColumn<Employee> = {
       id: "entity",
       card: "fact",
       header: t("roster.col.entity"),
-      cell: (e) => <EntityName entity={entity(e)} alias={entity(e) ? undefined : e.company} />,
+      // With no entity decided (an import's usual setup state) the company text the person came with is the one state,
+      // quietly, not "unconfirmed" beside it; with no text either, a dash.
+      cell: (e) => entity(e) || e.legal_entity_id
+        ? <EntityName entity={entity(e)} alias={entity(e) ? undefined : e.company} />
+        : <bdi className={s.steel} title={e.company ?? undefined}>{e.company || "—"}</bdi>,
       width: "1.1fr",
       minWidth: 68,
     };
@@ -145,15 +151,16 @@ function useColumns(
       { id: "unit", card: "fact", header: t("roster.col.place"), cell: (e) => <bdi title={place(e)}>{place(e)}</bdi>, width: "1.5fr", minWidth: 84 },
       { id: "position", card: "fact", header: t("people.col.grade"), cell: (e) => <bdi>{splitPosition(e.position).grade}</bdi>, width: 48, minWidth: 42 },
       { id: "role", card: "omit", header: t("people.col.role"), cell: (e) => <bdi className={s.steel}>{splitPosition(e.position).role}</bdi>, width: 52, minWidth: 44 },
-      { id: "type", card: "fact", header: t("roster.col.type"), cell: (e) => (e.employment_type ? label(EMPLOYMENT_TYPE, e.employment_type) : <bdi className={s.warnText}>{t("roster.type.missing")}</bdi>), width: 58, minWidth: 50 },
+      { id: "type", card: "fact", header: t("roster.col.type"), cell: (e) => (e.employment_type ? label(EMPLOYMENT_TYPE, e.employment_type) : <bdi className={s.steel}>{t("roster.type.missing")}</bdi>), width: 58, minWidth: 50 },
       { id: "hired", card: "fact", header: t("people.col.hired"), cell: (e) => <bdi className="num">{e.hire_date ? e.hire_date : "—"}</bdi>, width: 84, minWidth: 76 },
       {
         id: "status",
         card: "status",
         header: t("people.col.missing"),
         cell: (e) => <MissingBadge e={e} />,
-        width: 58,
-        minWidth: 52,
+        // The widest badge (a warn glyph and two syllables) and the cell's padding, so it never meets the list's edge.
+        width: 66,
+        minWidth: 62,
       },
     ];
     return [

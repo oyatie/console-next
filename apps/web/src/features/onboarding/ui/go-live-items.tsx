@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { GoLiveItem } from "@console/api/pending";
 import { t } from "@console/i18n";
@@ -13,6 +14,8 @@ import { LongTable } from "../../../ui/long-table/long-table";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { signedInName } from "../api";
 import { recordFix, type GoLiveRecord } from "../domain/rail";
+import { entitiesRef } from "../../../reference/entity/api";
+import { entityName } from "../../../reference/entity/domain/names";
 import { AcceptTerms } from "./terms";
 import { AddPasskey } from "./add-passkey";
 import { FixLink } from "./fix-link";
@@ -22,25 +25,33 @@ import s from "./go-live.module.css";
 const itemText = (x: GoLiveItem) => codeText(`setup.golive.item.${x.code}`, x.code, { count: x.count ?? 0 });
 const hasEmployeeRecords = (x: GoLiveItem) => x.records.length > 0 && x.records.every((r) => r.kind === "employee");
 
+/** The people a line counts, closed by default: the line's count says how many, and a large import is hundreds of names. */
 function EmployeeRecords({ x }: { x: GoLiveItem }) {
-  return <LongTable label={itemText(x)} rows={x.records as GoLiveRecord[]} rowId={(r) => r.id} total={x.records.length}
+  return <details><summary>{t("setup.golive.people.show", { count: x.records.length })}</summary><LongTable label={itemText(x)} rows={x.records as GoLiveRecord[]} rowId={(r) => r.id} total={x.records.length}
     hasMore={false} onLoadMore={() => undefined} empty={t("setup.golive.details.none")}
     columns={[{ id: "person", header: t("setup.golive.details.person"), rowHeader: true, cell: (r) =>
-      r.kind === "employee" ? <Link to="/people/$id" params={{ id: r.id }} className={buttonClass("ghost")}>{r.name}</Link> : r.name }]} />;
+      r.kind === "employee" ? <Link to="/people/$id" params={{ id: r.id }} className={buttonClass("ghost")}>{r.name}</Link> : r.name }]} /></details>;
 }
 
 /** The fix of each record a line counts, opened on that record (company-53), e.g. attach a registration for one named workplace. */
 function RecordFixes({ x }: { x: GoLiveItem }) {
   const fix = codeText(`setup.fix.${x.remedy}`, t("setup.fix.open"));
+  // Two records of one line under the same name (each legal entity's head office) are told apart by their legal entity.
+  const entities = useQuery(entitiesRef).data?.items ?? [];
+  const records = x.records as GoLiveRecord[];
+  const named = (r: GoLiveRecord) => {
+    const owner = records.some((o) => o !== r && o.name === r.name) && entities.find((e) => e.id === r.legal_entity_id);
+    return owner ? `${r.name} · ${entityName(owner)}` : r.name;
+  };
   if (hasEmployeeRecords(x)) return <>
     <FixLink code={x.remedy} />
     <EmployeeRecords x={x} />
   </>;
   return (
     <>
-      {(x.records as GoLiveRecord[]).map((r) => {
+      {records.map((r) => {
         const target = recordFix(r, x.remedy ?? undefined);
-        return target ? <Link key={r.id} {...target} className={buttonClass()}>{t("setup.golive.fixOf", { fix, name: r.name })}</Link> : <KeyValue key={r.id} items={[{ key: r.id, label: t("setup.golive.details.place"), value: r.name }]} />;
+        return target ? <Link key={r.id} {...target} className={buttonClass()}>{t("setup.golive.fixOf", { fix, name: named(r) })}</Link> : <KeyValue key={r.id} items={[{ key: r.id, label: t("setup.golive.details.place"), value: named(r) }]} />;
       })}
     </>
   );

@@ -36,6 +36,15 @@ test.each([
   expect(quickBlock({ ...draft(), ...change, representatives: [...("representatives" in change ? change.representatives : draft().representatives)] })).toBe(id);
 });
 test("complete entity basics need no block", () => expect(quickBlock(draft())).toBeNull());
+// In setup a legal entity is added by its name alone; the go-live checklist asks for the rest.
+test("in setup the name alone needs no block, and a blank or personal name still does", () => {
+  const named = { ...emptyDraft(), name: "Acme" };
+  expect(quickBlock(named, true)).toBeNull();
+  expect(quickBlock({ ...named, bizKind: "CORPORATION" }, true)).toBeNull();
+  expect(quickBlock({ ...named, name: " " }, true)).toBe("entityQuick.hold.basics");
+  expect(quickBlock({ ...named, name: "Kim", representatives: ["Kim"] }, true)).toBe("entity.refusal.legal_name_is_person");
+  expect(quickBlock(named)).toBe("entityQuick.hold.basics");
+});
 test("a held entity primary explains itself once and offers no second disabled save", () => {
   const html = renderToStaticMarkup(<EntityQuickSheet open onClose={vi.fn()} onSaved={vi.fn()} />);
   const button = html.match(/<button[^>]*>법인 등록<\/button>/)![0];

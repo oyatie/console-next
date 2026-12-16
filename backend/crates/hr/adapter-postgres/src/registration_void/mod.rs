@@ -22,12 +22,16 @@ pub mod list;
 pub mod photo_purge;
 pub mod purge;
 mod setup_delete;
+mod setup_delete_bulk;
 mod void;
 
 pub use apply::apply_requested_void_in_tx;
 pub(crate) use apply::{void_event, void_in_tx};
 pub(crate) use facts::today_kst as today_kst_in;
 pub(crate) use setup_delete::setup_delete_in_tx;
+pub use setup_delete_bulk::{
+    BulkSetupDeleteRequest, BulkSetupDeleteResponse, BulkSetupDeleteResult, MAX_SETUP_DELETES,
+};
 
 /// The worker register period in years (`retention.labor.employee_register`).
 pub(crate) async fn register_years(

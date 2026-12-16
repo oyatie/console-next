@@ -13,6 +13,7 @@ mod hire_follow;
 mod id_type;
 pub mod identity;
 pub mod merge;
+mod number_conflict;
 pub mod patch;
 mod profile;
 pub mod read;

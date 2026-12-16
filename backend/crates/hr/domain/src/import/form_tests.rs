@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::import::detect::detect;
-use crate::import::grid::{Cell, GridRow};
+use crate::import::detect::{MappingSource, SheetDetection, detect};
+use crate::import::grid::{Cell, GridRow, GridSheet};
 use crate::import::normalize::{employment_type_code, leave_type_code, status_code};
 use crate::profile::identity::parse_id_type_import;
 
@@ -22,7 +22,7 @@ fn row(index: u32, cells: &[String]) -> GridRow {
     }
 }
 
-fn sheet(name: &str, rows: &[Vec<String>]) -> GridSheet {
+pub(super) fn sheet(name: &str, rows: &[Vec<String>]) -> GridSheet {
     GridSheet {
         hidden_columns: Vec::new(),
         name: name.into(),
@@ -34,7 +34,7 @@ fn sheet(name: &str, rows: &[Vec<String>]) -> GridSheet {
     }
 }
 
-fn headers(ko: bool) -> Vec<String> {
+pub(super) fn headers(ko: bool) -> Vec<String> {
     form_columns(ko).into_iter().map(|c| c.header).collect()
 }
 
@@ -49,7 +49,9 @@ fn workbook(ko: bool, roster_header: Vec<String>) -> Vec<GridSheet> {
     ]
 }
 
-fn mapped(detection: Option<SheetDetection>) -> Vec<(Option<&'static str>, MappingSource)> {
+pub(super) fn mapped(
+    detection: Option<SheetDetection>,
+) -> Vec<(Option<&'static str>, MappingSource)> {
     match detection {
         Some(SheetDetection::Mapped { columns, .. }) => {
             columns.into_iter().map(|c| (c.target, c.source)).collect()
@@ -191,38 +193,6 @@ fn a_changed_header_row_falls_back_to_suggestions() {
 }
 
 #[test]
-fn an_older_form_maps_by_key_and_an_edited_marker_is_no_marker() {
-    let mut rows = marker_rows(false);
-    rows[0][1] = "0".into();
-    let sheets = vec![
-        sheet("Employees", &[headers(false)]),
-        sheet(MARKER_SHEET, &rows),
-    ];
-    let marker = read_marker(&sheets).unwrap();
-    assert_eq!(marker.version, 0);
-    assert!(marker.detect(&sheets[0]).is_some());
-    // A key this release does not know, a duplicated key, or a stray row: detected like any sheet.
-    for edit in [
-        |r: &mut Vec<Vec<String>>| r[4][1] = "salary".into(),
-        |r: &mut Vec<Vec<String>>| r[4][1] = "name".into(),
-        |r: &mut Vec<Vec<String>>| r.push(vec!["note".into()]),
-        // Two fields traded: each header would map to the other's field.
-        |r: &mut Vec<Vec<String>>| {
-            let name = r[3][1].clone();
-            r[3][1] = std::mem::replace(&mut r[4][1], name);
-        },
-    ] {
-        let mut rows = marker_rows(false);
-        edit(&mut rows);
-        let sheets = vec![
-            sheet("Employees", &[headers(false)]),
-            sheet(MARKER_SHEET, &rows),
-        ];
-        assert!(read_marker(&sheets).is_none_or(|m| m.detect(&sheets[0]).is_none()));
-    }
-}
-
-#[test]
 fn the_forms_own_labels_name_their_fields() {
     for ko in [false, true] {
         for column in form_columns(ko) {
@@ -235,40 +205,31 @@ fn the_forms_own_labels_name_their_fields() {
 }
 
 #[test]
-fn an_edited_marker_hides_no_sheet_but_the_forms_own() {
-    let mut rows = marker_rows(false);
-    rows[2].push("Payroll".into());
-    let sheets = vec![
-        sheet("Employees", &[headers(false)]),
-        sheet(MARKER_SHEET, &rows),
-    ];
-    let marker = read_marker(&sheets).unwrap();
-    assert!(marker.is_form_sheet("Instructions"));
-    assert!(!marker.is_form_sheet("Payroll"));
+fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
+    for (key, old) in [
+        ("workplace", "Statutory workplace"),
+        ("position", "Position"),
+    ] {
+        assert_eq!(form_target_for_header(old), Some(key));
+        let mut header = headers(false);
+        let at = form_columns(false)
+            .iter()
+            .position(|c| c.key == key)
+            .unwrap();
+        header[at] = old.to_owned();
+        let mut rows = marker_rows(false);
+        let written = rows
+            .iter_mut()
+            .find(|r| r[0] == "column" && r[1] == key)
+            .unwrap();
+        written[2] = old.to_owned();
+        let sheets = vec![sheet("Employees", &[header]), sheet(MARKER_SHEET, &rows)];
+        assert!(
+            read_marker(&sheets).unwrap().detect(&sheets[0]).is_some(),
+            "{key}"
+        );
+    }
 }
-
-/// The order the second form wrote its columns in, by key; the first had no legal entity.
-const V2: [&str; 19] = [
-    "name",
-    "rrn",
-    "id_type",
-    "employee_number",
-    "hire_date",
-    "employment_status",
-    "employment_type",
-    "org_unit",
-    "company",
-    "workplace",
-    "job",
-    "position",
-    "phone",
-    "exit_date",
-    "contract_end_date",
-    "probation_end_date",
-    "leave_start_date",
-    "leave_type",
-    "leave_return_date",
-];
 
 #[test]
 fn the_org_columns_follow_the_identity_columns_in_tree_order() {
@@ -279,35 +240,4 @@ fn the_org_columns_follow_the_identity_columns_in_tree_order() {
         assert_eq!(keys[4..7], ["company", "workplace", "org_unit"]);
     }
     assert_eq!(form_spec().version, 3);
-}
-
-#[test]
-fn a_form_written_in_an_earlier_order_still_maps_with_no_question() {
-    let written: BTreeMap<_, _> = form_columns(false)
-        .into_iter()
-        .map(|c| (c.key, c.header))
-        .collect();
-    let v1: Vec<&str> = V2.into_iter().filter(|k| *k != "company").collect();
-    for (version, keys) in [("2", V2.to_vec()), ("1", v1)] {
-        // The first form did not mark the hire date required.
-        let header = |k: &str| match (version, k) {
-            ("1", "hire_date") => written[k].trim_end_matches(" *").to_owned(),
-            _ => written[k].clone(),
-        };
-        let mut rows = marker_rows(false);
-        rows[0][1] = version.into();
-        rows.truncate(3);
-        rows.extend(
-            keys.iter()
-                .map(|k| vec!["column".into(), (*k).into(), header(k)]),
-        );
-        let roster: Vec<String> = keys.iter().map(|k| header(k)).collect();
-        let sheets = vec![sheet("Employees", &[roster]), sheet(MARKER_SHEET, &rows)];
-        let got = mapped(read_marker(&sheets).unwrap().detect(&sheets[0]));
-        let want: Vec<_> = keys
-            .iter()
-            .map(|k| (known_target(k), MappingSource::Form))
-            .collect();
-        assert_eq!(got, want, "version {version}");
-    }
 }

@@ -86,12 +86,13 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await expect(grid.getByText(t("uiLongTable.loadingMore"), { exact: true })).toHaveCount(0);
     expect(fixture.requests.filter(query => query.get("sort") === "employee_number" && query.has("cursor"))).toHaveLength(0);
-    await grid.evaluate(el => { el.scrollTop = 0; });
     const sorted = page.waitForResponse(response => new URL(response.url()).searchParams.get("sort") === "employee_number");
     fixture.release();
     expect((await sorted).ok()).toBe(true);
-    // The mock serves one order for every sort, so the sorted page opens on the same first row.
+    // A new order opens at its top, wherever the previous rows were scrolled while it was read. The mock serves one
+    // order for every sort, so the sorted page opens on the same first row.
     await expect(rows.first()).toHaveText(before[0]!);
+    await expect.poll(() => grid.evaluate(el => el.scrollTop)).toBe(0);
     await expect(page).toHaveURL(/sort=employee_number/);
     await fits(page, `directory sorting ${width} ${theme}`);
     await expectAxe(page, `directory sorting ${width} ${theme}`);
@@ -100,13 +101,16 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
   });
 }
 
-// Console counts the rows read in the index bar's range readout, as d-people draws it at 1440.
-test("directory range readout counts the first server page at 1440 in console @ui-state", async ({ page }) => {
+// The list reads on as it scrolls (owner, 2026-12-16): the index bar shows the filter's total, with no range or pager.
+test("directory index bar shows the filter's total with no range or pager at 1440 in console @ui-state", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await directory(page);
   await page.goto("/people");
   await expect(page.getByRole("grid", { name: t("people.table"), exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: t("people.index.label"), exact: true })).toContainText(t("people.index.range", { start: 1, end: 100, total: fixture.count }));
+  const indexBar = page.getByRole("region", { name: t("people.index.label"), exact: true });
+  await expect(indexBar.getByText(t("people.index.total", { total: fixture.count }), { exact: true })).toBeVisible();
+  // Its only buttons are the fourteen initial consonants: no pager.
+  await expect(indexBar.getByRole("button")).toHaveCount(14);
   await expect(page.getByRole("note", { name: t("roster.foot.label") })).toHaveCount(0);
   expect(fixture.unexpected).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import { useContext, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import s from "./page-head.module.css";
 import { shown } from "../shown";
 import { PageHeadingLevel, PagePhase } from "../page/page-scope";
@@ -14,7 +15,7 @@ export type PageHeadProps = {
   title: ReactNode;
   /** The h1's id: a screen that moves focus to its title after a load or a commit names it (the h1 takes focus, never a tab stop). */
   titleId?: string;
-  /** Breadcrumb trail rendered above the heading row. */
+  /** Breadcrumb trail: the ancestors lead the heading row (the board's "People › Import"); a phone gives it its own line. */
   crumbs?: ReactNode;
   /** Status chip, phase line, or code facts placed immediately beside the title. */
   meta?: ReactNode;
@@ -42,8 +43,8 @@ export function PageHead({ title, titleId, crumbs, meta, filters, tools, primary
   const Title = level === 1 ? "h1" : "h2";
   return (
     <header className={s.head} data-band={band || undefined} data-tabs={shown(tabs) || undefined}>
-      {crumbs}
       <div className={s.row}>
+        {shown(crumbs) && <div className={s.lead}>{crumbs}<ChevronRight size={14} aria-hidden className={s.leadSep} /></div>}
         <Title id={titleId} className={s.title} tabIndex={-1}>{title}</Title>
         {shown(meta) && <div className={s.meta}>{meta}</div>}
         {shown(filters) && <div className={s.filters}>{filters}</div>}

@@ -3,14 +3,12 @@ import { expect, type Page } from "@playwright/test";
 import { rosterXlsx } from "./workbook";
 
 export const COMPANY = "정렬검증주식회사";
-const PEOPLE = 2000;
-
-export async function importPeople(page: Page) {
+export async function importPeople(page: Page, count = 2000) {
   const call = page.waitForRequest(r => r.url().includes("/api/v1/") && Boolean(r.headers().authorization));
   await page.goto("/people");
   const headers = { authorization: (await call).headers().authorization! };
-  for (let at = 0; at < PEOPLE; at += 250) {
-    const rows = Array.from({ length: Math.min(250, PEOPLE - at) }, (_, i) => {
+  for (let at = 0; at < count; at += 250) {
+    const rows = Array.from({ length: Math.min(250, count - at) }, (_, i) => {
       const n = String(at + i + 1).padStart(4, "0");
       return [`D-${n}`, `가상직원${n}`, "인사팀", "사원", `2024-03-${String(i % 28 + 1).padStart(2, "0")}`];
     });

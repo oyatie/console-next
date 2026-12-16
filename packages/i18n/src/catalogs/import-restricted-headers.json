@@ -33,6 +33,16 @@
       "Mobile phone"
     ]
   },
+  "fieldLabels": {
+    "nationality": "국적",
+    "residence_status": "비자분류",
+    "first_hire_date": "최초입사일",
+    "leave_base_date": "연차적용일",
+    "leave_settlement_basis": "연차정산",
+    "work_arrangement": "근무형태",
+    "qualifications": "자격증",
+    "severance_interim_date": "퇴직금 중도정산일"
+  },
   "canonicalDobAliases": [
     "생년월일",
     "birth_date",
@@ -117,12 +127,48 @@
     "foreignerregistration",
     "외국인등록",
     "accountholder",
-    "예금주"
+    "예금주",
+    "주소"
   ],
   "sampleBirthFragments": [
     "birth",
     "dob",
     "생일",
     "출생일"
-  ]
+  ],
+  "factValueWords": {
+    "work_arrangement": {
+      "WEEKLY": [
+        "통상",
+        "주간"
+      ],
+      "STAGGERED": [
+        "시차"
+      ],
+      "ROTATION": [
+        "교대"
+      ],
+      "FLEXIBLE": [
+        "탄력"
+      ],
+      "SELECTIVE": [
+        "선택"
+      ],
+      "DEEMED": [
+        "간주"
+      ],
+      "DISCRETIONARY": [
+        "재량"
+      ]
+    },
+    "leave_settlement_basis": {
+      "HIRE_DATE": [
+        "입사"
+      ],
+      "FISCAL_YEAR": [
+        "회계",
+        "1월1일"
+      ]
+    }
+  }
 }

@@ -34,7 +34,7 @@ pub(crate) fn grid(name: &str, cells: &[(u32, u32, Cell)]) -> GridSheet {
     }
 }
 
-fn t(text: &str) -> Cell {
+pub(super) fn t(text: &str) -> Cell {
     Cell::Text(text.into())
 }
 
@@ -77,7 +77,7 @@ impl RrnVault for Mirror {
 #[path = "../../tests/support/confirmed_mapping.rs"]
 pub(crate) mod confirmation;
 
-fn parse(
+pub(super) fn parse(
     sheets: &[GridSheet],
     vault: Option<&dyn RrnVault>,
     mapping: &WorkbookMappingRequest,
@@ -120,60 +120,6 @@ fn a_header_below_title_rows_maps_moved_columns() {
             |c| c.source_header == "직원번호" && c.target.as_deref() == Some("employee_number")
         )
     );
-}
-
-/// Only a column a field takes is stored: a restricted one never, and one
-/// no field takes (a note, a pay amount under any header) never either.
-#[test]
-fn only_mapped_cells_enter_a_raw_row_and_previews_mask() {
-    let sheet = grid(
-        "새온",
-        &[
-            (0, 0, t("성명")),
-            (0, 1, t("근무지\n(주소)")),
-            (0, 2, t("계좌번호")),
-            (0, 3, t("퇴직금 중간정산일")),
-            (0, 4, t("메모")),
-            (0, 5, t("기본급")),
-            (0, 6, t("국적")),
-            (1, 0, t("홍길동")),
-            (1, 1, t("서울")),
-            (1, 2, t("123-456")),
-            (1, 3, t("2025-12-31")),
-            (1, 4, t("현장 배치")),
-            (1, 5, t("2500000")),
-            (1, 6, t("대한민국")),
-            (2, 2, t("빈 이름 원천 행")),
-        ],
-    );
-    let parsed = parse(&[sheet], None, &WorkbookMappingRequest::default());
-    assert_eq!(parsed.rows.len(), 2);
-    assert_eq!(parsed.rows[0].row_status, ImportRowStatus::Candidate);
-    assert_eq!(parsed.rows[1].row_status, ImportRowStatus::Preserved);
-    assert_eq!(parsed.rows[0].raw_row["근무지(주소)"], json!("서울"));
-    assert_eq!(parsed.rows[1].raw_row.get("계좌번호"), None);
-    assert_eq!(
-        parsed.rows[0].raw_row,
-        json!({ "성명": "홍길동", "근무지(주소)": "서울" }),
-        "nothing but the mapped columns"
-    );
-    assert_eq!(
-        parsed.rows[0].source_metadata["dropped_restricted_columns"],
-        json!(["계좌번호", "퇴직금중간정산일", "메모", "기본급", "국적"])
-    );
-    for header in ["메모", "기본급", "국적"] {
-        let column = parsed.columns.iter().find(|c| c.source_header == header);
-        let column = column.unwrap_or_else(|| panic!("{header} is still listed"));
-        assert_eq!(
-            (column.classification.as_str(), column.preview_allowed),
-            ("restricted", false),
-            "{header}"
-        );
-    }
-    let preview = masked_preview_values(&parsed.rows[0].raw_row, &parsed.columns);
-    assert_eq!(preview["근무지(주소)"], json!("••••"));
-    assert_eq!(preview.get("계좌번호"), None);
-    assert_eq!(preview.get("메모"), None);
 }
 
 #[test]
@@ -238,12 +184,13 @@ fn an_rrn_column_is_sealed_apart_or_dropped_and_never_in_the_raw_row() {
             .as_deref(),
         Some("1001")
     );
-    let reasons: Vec<_> = sealed
-        .notes
-        .iter()
+    // The unreadable number is noted with its cell and marks the row, so a new person is refused.
+    let reasons: Vec<_> = (sealed.notes.iter())
         .map(|n| (n.reason, n.cell.clone()))
         .collect();
     assert_eq!(reasons, [("rrn_invalid", Some("B3".into()))]);
+    let marked = sealed.rows[1].canonical.as_ref().unwrap();
+    assert_eq!(marked.rrn_validation_error.as_deref(), Some("rrn_invalid"));
     for row in &sealed.rows {
         assert!(!row.raw_row.to_string().contains("1234567"));
         assert!(!row.source_metadata.to_string().contains("1234567"));
@@ -312,3 +259,6 @@ fn an_unrecognised_sheet_is_reported_and_keeps_no_cell_until_mapped() {
     let error = parse_workbook(&ctx, &[], &BTreeMap::new(), &unknown).unwrap_err();
     assert_eq!(error.code, "mapping_unknown_sheet");
 }
+
+#[path = "sheet_rrn_tests.rs"]
+mod rrn;

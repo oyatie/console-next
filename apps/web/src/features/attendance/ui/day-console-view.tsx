@@ -117,7 +117,8 @@ export function DayConsoleView() {
         title: t("attendance.title"),
         titleId: "attendance-day-title",
         meta: phaseLine,
-        filters: !empty ? (
+        // A day with no one on it keeps its date and scope, so the way to another day or place stays in the head.
+        filters: (
           <div className={s.filterPair}>
             <PeriodStepper unit="day" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
             <ScopePicker
@@ -128,6 +129,7 @@ export function DayConsoleView() {
               onChange={wp => go({ wp, kind: undefined, id: undefined, unit: undefined })}
               onSelectScope={selectScope}
             />
+            {!empty && <>
             <Segmented
               label={t("attendance.dayConsole.filter.label")}
               size="sm"
@@ -158,8 +160,9 @@ export function DayConsoleView() {
                 { id: "detail", label: t("attendanceRecords.board.detail") },
               ]}
             />
+            </>}
           </div>
-        ) : undefined,
+        ),
         actions: !empty ? (
           <div className={s.scheduleTools}>
             {saveOffered ? (

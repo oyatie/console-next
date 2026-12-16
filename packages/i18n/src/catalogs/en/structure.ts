@@ -124,7 +124,7 @@ export const enStructure = {
   "structure.receipt.deleted": "Deleted {name}",
   "structure.receipt.undone": "Undone",
   "structure.find.label": "Search units or codes",
-  "structure.find.placeholder": "Search — name, department code, registration number",
+  "structure.find.placeholder": "Search — name, department code, business registration number",
   "structure.find.none": "No unit matches “{q}”",
   "structure.find.position": "{at, number} / {total, number} · the result shown",
   "structure.find.perEntity": "{name} {count, number}",

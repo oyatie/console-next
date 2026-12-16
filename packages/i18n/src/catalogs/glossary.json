@@ -1,0 +1,339 @@
+{
+  "//": "Product terminology: one Korean and one English term per concept, from statutory and agency usage where one exists, else the catalogs' dominant HRIS usage. scripts/check-copy.mjs fails on a variant in Korean or English display copy, and on a label that is exactly the Korean term without the English term. Import header aliases and value spellings are input data and keep accepting the variants. enShort is the accepted label abbreviation; except names a catalog id whose quoted legal wording keeps a variant.",
+  "terms": [
+    {
+      "ko": "휴대전화",
+      "en": "mobile phone",
+      "basis": "Government forms and the public-data common standard terms (휴대전화번호); dominant in the catalogs",
+      "variants": [
+        "휴대폰",
+        "핸드폰",
+        "휴대 전화"
+      ],
+      "enVariants": [
+        "mobile number",
+        "mobile numbers",
+        "cell phone",
+        "cellphone"
+      ]
+    },
+    {
+      "ko": "주민등록번호",
+      "en": "resident registration number",
+      "enShort": "resident registration no.",
+      "basis": "주민등록법 제7조의2",
+      "variants": [
+        "주민번호",
+        "주민 번호",
+        "주민등록 번호"
+      ],
+      "enVariants": [
+        "RRN",
+        "RRNs",
+        "resident number",
+        "resident numbers",
+        "resident no.",
+        "resident ID",
+        "resident IDs"
+      ]
+    },
+    {
+      "ko": "외국인등록번호",
+      "en": "alien registration number",
+      "enShort": "alien registration no.",
+      "basis": "출입국관리법 제31조",
+      "variants": [
+        "외국인번호",
+        "외국인 등록번호"
+      ],
+      "enVariants": [
+        "ARC",
+        "foreigner registration number",
+        "foreign registration number"
+      ]
+    },
+    {
+      "ko": "사업자등록번호",
+      "en": "business registration number",
+      "enShort": "business registration no.",
+      "basis": "부가가치세법 제8조 (사업자등록), 국세청 사업자등록증",
+      "variants": [
+        "사업자번호",
+        "사업자 번호",
+        "사업자 등록번호"
+      ],
+      "enVariants": [
+        "BRN",
+        "BRNs",
+        "business number"
+      ]
+    },
+    {
+      "ko": "법인등록번호",
+      "en": "corporate registration number",
+      "enShort": "corporate registration no.",
+      "basis": "상업등기법, 법인 등기사항증명서",
+      "variants": [
+        "법인번호",
+        "법인 등록번호"
+      ],
+      "enVariants": [
+        "CRN",
+        "corporate number",
+        "corporation registration number"
+      ]
+    },
+    {
+      "ko": "근로자 명부",
+      "en": "employee register",
+      "basis": "근로기준법 제41조 (근로자의 명부), 시행령 제20조; the statute spaces the term",
+      "variants": [
+        "근로자명부",
+        "사원명부",
+        "사원 명부"
+      ],
+      "enVariants": [
+        "worker register",
+        "register of workers",
+        "workers' register"
+      ]
+    },
+    {
+      "ko": "입사일",
+      "en": "hire date",
+      "basis": "근로기준법 시행령 제20조 고용 연월일; 국세청 퇴직소득 원천징수영수증 입사일",
+      "variants": [
+        "입사일자",
+        "입사 일자",
+        "입사날짜",
+        "입사 날짜"
+      ],
+      "enVariants": [
+        "date of hire",
+        "join date",
+        "joining date"
+      ]
+    },
+    {
+      "ko": "퇴직일",
+      "en": "exit date",
+      "basis": "근로기준법 시행령 제20조 (해고, 퇴직 또는 사망한 연월일), 근로자퇴직급여 보장법; 퇴사 is colloquial (also enforced as term.퇴직)",
+      "variants": [
+        "퇴사"
+      ],
+      "enVariants": [
+        "retirement date",
+        "termination date",
+        "separation date",
+        "leaving date"
+      ]
+    },
+    {
+      "ko": "생년월일",
+      "en": "date of birth",
+      "basis": "근로기준법 제41조 근로자 명부 기재사항",
+      "variants": [
+        "출생일",
+        "출생 일자"
+      ],
+      "enVariants": [
+        "birth date",
+        "birth dates",
+        "birthdate",
+        "DOB"
+      ]
+    },
+    {
+      "ko": "사번",
+      "en": "employee number",
+      "enShort": "employee no.",
+      "basis": "HRIS convention, the only form in the catalogs",
+      "variants": [
+        "사원번호",
+        "사원 번호",
+        "직원번호",
+        "직원 번호"
+      ],
+      "enVariants": [
+        "employee ID",
+        "employee IDs",
+        "staff number",
+        "staff ID"
+      ]
+    },
+    {
+      "ko": "직급",
+      "en": "grade",
+      "basis": "Pay and seniority grade (1급, G3); distinct from 직위 and 직책",
+      "variants": []
+    },
+    {
+      "ko": "직위",
+      "en": "title",
+      "basis": "Rank title held by a person (부장, 과장); distinct from 직급 and 직책",
+      "variants": []
+    },
+    {
+      "ko": "직책",
+      "en": "position",
+      "basis": "Role with responsibility for a unit (팀장, 본부장); distinct from 직급 and 직위",
+      "variants": []
+    },
+    {
+      "ko": "사업장",
+      "en": "workplace",
+      "basis": "근로기준법 제11조, 4대보험 사업장 (also enforced as term.사업장)",
+      "variants": [],
+      "enVariants": [
+        "work site",
+        "work sites",
+        "worksite",
+        "worksites"
+      ]
+    },
+    {
+      "ko": "이메일",
+      "en": "email",
+      "basis": "Catalog convention (이메일 11 : 전자우편 1)",
+      "variants": [
+        "전자우편",
+        "이-메일"
+      ],
+      "enVariants": [
+        "e-mail"
+      ]
+    },
+    {
+      "ko": "고용형태",
+      "en": "employment type",
+      "basis": "고용정책 기본법 제15조의6 고용형태 현황 공시",
+      "variants": [
+        "고용 형태"
+      ]
+    },
+    {
+      "ko": "연장근로",
+      "en": "overtime",
+      "basis": "근로기준법 제53조, 제56조",
+      "variants": [
+        "연장근무",
+        "연장 근로",
+        "연장 근무",
+        "시간외근무",
+        "시간외 근무",
+        "잔업"
+      ]
+    },
+    {
+      "ko": "야간근로",
+      "en": "night work",
+      "basis": "근로기준법 제56조",
+      "variants": [
+        "야간근무",
+        "야간 근무",
+        "야간 근로",
+        "야근"
+      ]
+    },
+    {
+      "ko": "휴일근로",
+      "en": "holiday work",
+      "basis": "근로기준법 제56조",
+      "variants": [
+        "휴일근무",
+        "휴일 근무",
+        "휴일 근로",
+        "특근"
+      ]
+    },
+    {
+      "ko": "휴게",
+      "en": "break",
+      "basis": "근로기준법 제54조",
+      "variants": [
+        "휴식시간",
+        "휴식 시간",
+        "쉬는 시간"
+      ]
+    },
+    {
+      "ko": "소정근로시간",
+      "en": "contracted hours",
+      "basis": "근로기준법 제2조 제1항 제8호",
+      "variants": [
+        "소정 근로",
+        "소정 근무",
+        "소정근무"
+      ]
+    },
+    {
+      "ko": "임금명세서",
+      "en": "payslip",
+      "basis": "근로기준법 제48조 제2항 (임금명세서 교부)",
+      "variants": [
+        "급여명세서",
+        "급여 명세서",
+        "월급명세서"
+      ],
+      "enVariants": [
+        "pay slip",
+        "pay slips",
+        "pay stub",
+        "pay stubs"
+      ]
+    },
+    {
+      "ko": "4대보험",
+      "en": "social insurance",
+      "basis": "4대사회보험 정보연계센터 usage; dominant in the catalogs",
+      "variants": [
+        "4대 보험",
+        "사대보험"
+      ],
+      "enVariants": [
+        "four insurance",
+        "four insurances",
+        "four major insurance",
+        "four major insurances"
+      ]
+    },
+    {
+      "ko": "원천징수",
+      "en": "withholding",
+      "basis": "소득세법 제127조",
+      "variants": [
+        "원천 징수"
+      ]
+    },
+    {
+      "ko": "비밀번호",
+      "en": "password",
+      "basis": "Catalog convention",
+      "variants": [
+        "패스워드"
+      ]
+    },
+    {
+      "ko": "선택",
+      "basis": "Copy verb table: 선택 (also enforced as verb.선택 in the catalogs)",
+      "variants": [
+        "골라",
+        "고르십시오",
+        "고르고",
+        "고르면",
+        "고릅니다"
+      ]
+    },
+    {
+      "ko": "로그인",
+      "en": "sign in",
+      "enShort": "sign-in",
+      "basis": "Catalog convention",
+      "variants": [],
+      "enVariants": [
+        "log-in",
+        "logon"
+      ]
+    }
+  ]
+}

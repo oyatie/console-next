@@ -19,21 +19,20 @@ export function EntitySummaryStrip({
   hasWorkplaceFilter?: boolean;
   onSelect: (scope: ScopeSelection) => void;
 }) {
-  if (entities.length === 0) return null;
+  // One entity is the whole company, which the head's scope picker already names: a lone chip would only repeat it.
+  if (entities.length < 2) return null;
   const totalPeople = entities.reduce((sum, node) => sum + node.people, 0);
   return (
     <div className={s.entityStrip} role="group" aria-label={t("attendance.scope.entitiesLabel")}>
-      {entities.length > 1 ? (
-        <ToggleButton
-          size="sm"
-          look="chip"
-          pressed={!activeEntityId && !hasWorkplaceFilter}
-          onClick={() => onSelect({ kind: "ALL" })}
-          className={s.nowrap}
-        >
-          {t("attendance.scope.allEntities", { count: totalPeople })}
-        </ToggleButton>
-      ) : null}
+      <ToggleButton
+        size="sm"
+        look="chip"
+        pressed={!activeEntityId && !hasWorkplaceFilter}
+        onClick={() => onSelect({ kind: "ALL" })}
+        className={s.nowrap}
+      >
+        {t("attendance.scope.allEntities", { count: totalPeople })}
+      </ToggleButton>
       {entities.map(entity => {
         const active = activeEntityId === entity.id;
         return (

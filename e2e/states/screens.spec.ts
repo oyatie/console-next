@@ -28,7 +28,14 @@ function check(screen: Screen, state: State, width: number, pinHome = false) {
     let observed = false;
     try {
       let attempts = 0;
-      page.on("request", request => { if (new URL(request.url()).pathname === screen.read) attempts++; });
+      // Every later page of the read, from the first draw on: a list reads ahead in idle moments as well as on scroll.
+      const pages: URLSearchParams[] = [];
+      page.on("request", request => {
+        const url = new URL(request.url());
+        if (url.pathname !== screen.read) return;
+        attempts++;
+        if (url.searchParams.has("cursor") || url.searchParams.has("offset")) pages.push(url.searchParams);
+      });
       const requested = page.waitForRequest(request => new URL(request.url()).pathname === screen.read);
       await page.goto(screen.path);
       await requested;
@@ -63,16 +70,14 @@ function check(screen: Screen, state: State, width: number, pinHome = false) {
           if (state === "long") await expect(main.getByText(LONG_NAME, { exact: true }).first()).toBeVisible();
           if (state === "large") {
             const table = main.getByRole("grid");
-            for (let loaded = 100; loaded < fixture.count; loaded += 100) {
-              const nextPage = page.waitForResponse(response => {
-                const url = new URL(response.url());
-                return url.pathname === screen.read && url.searchParams.get("cursor") === id(100 + loaded - 1) && !url.searchParams.has("offset");
-              });
+            // Scrolled to its end until the last person is drawn: each later page by the previous page's cursor, never an offset.
+            await expect.poll(async () => {
               await table.evaluate(el => { el.scrollTop = el.scrollHeight; });
-              await nextPage;
-            }
-            await table.evaluate(el => { el.scrollTop = el.scrollHeight; });
-            await expect(table.getByText("UI-2000", { exact: true })).toBeVisible();
+              return table.getByText("UI-2000", { exact: true }).isVisible();
+            }, { timeout: 30_000 }).toBe(true);
+            const cursors = Array.from({ length: fixture.count / 100 - 1 }, (_, i) => id(199 + i * 100));
+            expect(pages.every(query => !query.has("offset"))).toBe(true);
+            expect([...new Set(pages.map(query => query.get("cursor")))].sort()).toEqual(cursors.sort());
             expect(await table.getByRole("row").count()).toBeLessThan(100);
           }
         } else if (screen.key === "org") {

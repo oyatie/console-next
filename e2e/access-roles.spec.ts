@@ -50,7 +50,7 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   await expect(row).toContainText("인사기본 조회");
   await expect(row).toContainText("0명");
 
-  // Duplicate, then delete the copy (no holders: a reason, nothing revoked).
+  // Duplicate, then delete the copy (no holders: nothing revoked; in setup no reason is asked).
   await admin.getByRole("link", { name: "인사 조회 역할 사본 생성" }).click();
   await expect(admin.getByRole("textbox", { name: /^역할 이름/ })).toHaveValue("인사 조회 사본");
   await expect(admin.getByRole("checkbox", { name: "인사기본 조회", checked: true })).toBeVisible();
@@ -58,7 +58,7 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   await admin.getByRole("button", { name: "인사 조회 사본 역할 삭제" }).click();
   const del = admin.getByRole("dialog", { name: "「인사 조회 사본」 역할 삭제" });
   await expect(del).toContainText("이 역할을 가진 사람이 없습니다.");
-  await chooseRadio(del, /^권한 정리/);
+  await expect(del.getByRole("radio", { name: /^권한 정리/ })).toHaveCount(0);
   await expectAccessible(admin, "role delete");
   await del.getByRole("button", { name: "역할 삭제" }).click();
   await expect(admin.getByRole("status").filter({ hasText: "「인사 조회 사본」 역할을 삭제했습니다" })).toBeVisible();

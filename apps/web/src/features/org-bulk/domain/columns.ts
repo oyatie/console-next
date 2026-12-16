@@ -4,7 +4,7 @@
 // named and left out (it is not an org unit).
 import importAliases from "../../../reference/import/aliases.json";
 const IMPORT_ALIASES = importAliases.aliases;
-import { nameKey } from "./outline";
+import { nameKey, PATH_SEP } from "./outline";
 
 export type Role = "entity" | "brn" | "workplace" | "path" | "parent" | "code" | "head" | "skip";
 /** Why a recognised column stays out: it is not an org unit at all (shift). */
@@ -63,7 +63,8 @@ export function readRows(rows: string[][], header: number, cols: ColumnMap[]): S
       ...(e >= 0 ? { entitySource: { cell: `${columnLetter(e)}${line}`, column: cols[e]!.header, value: r[e] ?? "" } } : {}),
       entity: e >= 0 ? nameKey(r[e] ?? "") : "",
       workplace: w >= 0 ? nameKey(r[w] ?? "") : "",
-      path: paths.map((i) => nameKey(r[i] ?? "")).filter((x) => x && x !== "-" && x !== "—"),
+      // A cell may hold a whole path ("A > B"), as the org sheet's own download writes it: one level per part.
+      path: paths.flatMap((i) => (r[i] ?? "").split(PATH_SEP).map(nameKey)).filter((x) => x && x !== "-" && x !== "—"),
       parent: cell(r, at("parent")),
       code: cell(r, at("code")),
       head: cell(r, at("head")),

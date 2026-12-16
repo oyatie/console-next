@@ -157,7 +157,7 @@ export function MonthTab() {
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
         </Banner>
       )}
-      {feedback && <p className="muted" role="status">{feedback}</p>}
+      {feedback && <p className={`muted ${s.selection}`} role="status">{feedback}</p>}
       {size.cells > 1 && (
         <p className={s.selection} role="status">
           {t(size.cells > CAP ? "attendanceRecords.selection.over" : "attendanceRecords.selection.count", { people: size.people, days: size.days, cells: size.cells })}

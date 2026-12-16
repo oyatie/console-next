@@ -18,8 +18,8 @@ use sqlx::{PgPool, Postgres, Row};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::bulk_plan::bulk_input;
 use super::requests::BulkEmployeeLifecycleEventRequest;
+use super::{bulk_plan::bulk_input, normalize::setup_note};
 use crate::idempotency::idempotency_key_reused;
 use crate::{HrError, HrService};
 
@@ -221,7 +221,7 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 super::action_refusals::require_bulk_permission(tx, &principal).await?;
-                bulk_input(body)?;
+                setup_note(tx, *org.as_uuid(), &mut bulk_input(body)?.transition).await?;
                 let text = request.to_string();
                 let inserted = sqlx::query(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO employee_lifecycle_bulk_jobs \

@@ -5,9 +5,11 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog } from "@console/i18n";
 import type { Composer } from "../../../ui/composer/composer";
 import { RegisterSheet } from "./register-sheet";
+import { receipts } from "./use-register-receipts";
 
-const state = vi.hoisted(() => ({ opensOn: "2020-03-02" as string | undefined, error: undefined as unknown, submit: () => {}, mutate: vi.fn() }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, isFetching: false, data: { items: [], entities: [], phase: "OPERATING" } }), useQueries: () => [] }));
+const state = vi.hoisted(() => ({ opensOn: "2020-03-02" as string | undefined, error: undefined as unknown, submit: () => {}, mutate: vi.fn(), phase: "OPERATING", scoped: false, registered: (() => {}) as (result: { out: unknown; missed?: unknown }, input: { next: boolean }) => void }));
+const scopedEdit = [{ domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "LEGAL_ENTITY" } }];
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, isFetching: false, data: { items: [], entities: [], phase: state.phase, is_ops: !state.scoped, entries: state.scoped ? scopedEdit : [] } }), useQueries: () => [] }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: ReactNode }) => <span data-to={to}>{children}</span> }));
 vi.mock("../../../ui/composer/composer", () => ({ Composer: (p: ComponentProps<typeof Composer>) => { state.submit = p.onSubmit!; return <>{p.consequence}{p.children}</>; } }));
 vi.mock("../domain/register", async (original) => {
@@ -18,7 +20,7 @@ vi.mock("../domain/register-place", () => ({
   placeOptions: () => [], workplaceChoices: () => [],
   resolvePlace: () => ({ unit: { id: "unit", kind: "SITE", name: "본사" }, site: "본사", branchId: "branch", own: true, opensOn: state.opensOn }),
 }));
-vi.mock("./use-register", () => ({ useRegister: () => ({ mutate: state.mutate, error: state.error }) }));
+vi.mock("./use-register", () => ({ useRegister: (_d: unknown, _place: unknown, _number: unknown, onSuccess: typeof state.registered) => ((state.registered = onSuccess), { mutate: state.mutate, error: state.error }) }));
 vi.mock("./register-person", () => ({ RegisterPerson: () => null }));
 vi.mock("./register-place", () => ({ RegisterPlace: ({ hidePreview }: { hidePreview?: boolean }) => <span>{!hidePreview && "등록할 인원 1명"}</span> }));
 vi.mock("./register-toast", () => ({ RegisterToast: () => null }));
@@ -58,4 +60,30 @@ test("a server-refused hire still offers import when the opening date was not in
   expect(html).toContain('data-to="/people/import"');
   expect(html).not.toContain("다른 사업장을 선택하십시오");
   state.error = undefined;
+});
+
+// Setup registers many people in a row: the sheet stays open for the next one until the person turns that off. After
+// go-live one hire at a time is the usual case, so it closes.
+test.each([["SETUP", true], ["OPERATING", false]])("in %s the sheet goes on to the next person by default: %s", (phase, next) => {
+  state.phase = phase;
+  state.opensOn = "2019-01-02";
+  render();
+  state.mutate.mockClear();
+  state.submit();
+  expect(state.mutate.mock.calls[0]?.[0]).toEqual({ next });
+  state.phase = "OPERATING";
+});
+
+// Undoing a setup registration deletes the person, which only a tenant-wide grant may do: a scoped admin's receipt
+// offers no undo it would be refused.
+test.each([[false, true], [true, false]])("a setup registration by a scoped admin (%s) is undoable: %s", (scoped, undoable) => {
+  state.phase = "SETUP";
+  state.scoped = scoped;
+  const push = vi.spyOn(receipts, "push").mockImplementation(() => {});
+  render();
+  state.registered({ out: { employee: { id: "e1", name: "A", employee_number: "1", updated_at: "2026-12-01T00:00:00Z" }, warnings: [] } }, { next: false });
+  expect(push.mock.calls[0]?.[0]).toMatchObject({ undoable });
+  push.mockRestore();
+  state.phase = "OPERATING";
+  state.scoped = false;
 });

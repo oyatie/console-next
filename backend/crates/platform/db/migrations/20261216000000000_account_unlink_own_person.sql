@@ -20,6 +20,21 @@ BEGIN
     IF NEW.is_tenant_ops THEN NEW.principal_kind:='OPERATIONS';
     ELSIF EXISTS(SELECT 1 FROM public.organizations WHERE id=NEW.org_id AND slug='platform') THEN NEW.principal_kind:='VENDOR';
     ELSE NEW.principal_kind:='TENANT_PERSON'; END IF;
+    -- Unlinked from its employee, an account (a tenant person, or the operations account the sole operator
+    -- bound to their own record) keeps its profile as its own person.
+    IF TG_OP='UPDATE' AND NEW.employee_id IS NULL AND OLD.employee_id IS NOT NULL
+       AND (NEW.principal_kind='TENANT_PERSON' OR (NEW.principal_kind='OPERATIONS' AND OLD.is_tenant_ops))
+       AND NEW.person_id IS NOT DISTINCT FROM OLD.person_id
+       AND NEW.person_id=public.console_employee_person(NEW.org_id,OLD.employee_id) THEN
+        INSERT INTO public.persons(org_id,id) VALUES(NEW.org_id,NEW.id) ON CONFLICT DO NOTHING;
+        IF public.console_person_facts(NEW.org_id,NEW.id) IS NULL THEN
+            attrs:=public.console_person_facts(NEW.org_id,OLD.person_id);
+            PERFORM public.console_revise_person_facts(NEW.org_id,NEW.id,jsonb_build_object(
+                'legal_name',coalesce(attrs->>'display_name',attrs->>'legal_name',OLD.display_name),
+                'phone',coalesce(attrs->>'phone',OLD.phone)),NEW.id);
+        END IF;
+        NEW.person_id:=NEW.id;
+    END IF;
     IF NEW.principal_kind<>'TENANT_PERSON' THEN
         IF NEW.principal_kind='VENDOR' OR (TG_OP='UPDATE' AND NOT OLD.is_tenant_ops) THEN
             NEW.person_id:=NULL;
@@ -38,19 +53,6 @@ BEGIN
                 RAISE EXCEPTION USING ERRCODE='23503', MESSAGE='person binding is not in this tenant';
             END IF;
         END IF;
-        IF TG_OP='UPDATE' AND NEW.employee_id IS NULL AND OLD.employee_id IS NOT NULL
-           AND NEW.person_id IS NOT DISTINCT FROM OLD.person_id
-           AND NEW.person_id=public.console_employee_person(NEW.org_id,OLD.employee_id) THEN
-            -- Unlinked from its employee, the account keeps its profile as its own person.
-            INSERT INTO public.persons(org_id,id) VALUES(NEW.org_id,NEW.id) ON CONFLICT DO NOTHING;
-            IF public.console_person_facts(NEW.org_id,NEW.id) IS NULL THEN
-                attrs:=public.console_person_facts(NEW.org_id,OLD.person_id);
-                PERFORM public.console_revise_person_facts(NEW.org_id,NEW.id,jsonb_build_object(
-                    'legal_name',coalesce(attrs->>'display_name',attrs->>'legal_name',OLD.display_name),
-                    'phone',coalesce(attrs->>'phone',OLD.phone)),NEW.id);
-            END IF;
-            NEW.person_id:=NEW.id;
-        END IF;
         IF NEW.person_id IS NULL THEN NEW.person_id:=NEW.id; END IF;
         attrs:=public.console_person_facts(NEW.org_id,NEW.person_id);
         IF attrs IS NOT NULL THEN
@@ -67,7 +69,7 @@ DO $$ DECLARE o RECORD; u RECORD; previous TEXT:=current_setting('app.current_or
         PERFORM set_config('app.current_org',o.id::TEXT,true);
         FOR u IN SELECT a.id,a.org_id,a.display_name,a.phone,
                         console_person_facts(a.org_id,a.person_id) AS facts FROM users a
-            WHERE a.org_id=o.id AND a.principal_kind='TENANT_PERSON' AND a.employee_id IS NULL
+            WHERE a.org_id=o.id AND a.principal_kind IN ('TENANT_PERSON','OPERATIONS') AND a.employee_id IS NULL
               AND a.person_id IS NOT NULL AND a.person_id<>a.id
               AND EXISTS (SELECT 1 FROM employee_person_bindings b
                            WHERE b.org_id=a.org_id AND b.person_id=a.person_id)

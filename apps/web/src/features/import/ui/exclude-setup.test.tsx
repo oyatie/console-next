@@ -5,6 +5,8 @@ import { loadCatalog, t } from "@console/i18n";
 import type { ImportRow, ReviewItem } from "../domain/contract";
 import type { Picks } from "../domain/steps";
 import { ExcludeRow } from "./resolve-controls";
+import { ReviewGroups } from "./review-groups";
+import type { ImportDryRun } from "../domain/contract";
 
 let phase = "SETUP";
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { phase, items: [] }, isPending: false }) }));
@@ -26,4 +28,20 @@ test("after go-live leaving a row out still asks why", () => {
   phase = "OPERATING";
   const html = render();
   expect(html).toContain(t("import.decide.reason", { sheet: "People", row: 4 }));
+});
+
+// The rows refused for one reason, left out together: in setup as one press, no reason asked.
+const dry = { review: { groups: [{ key: "identity_number_required:rrn", reason: "identity_number_required", field: "rrn", rows: 5, blocking: true }] } } as unknown as ImportDryRun;
+const groups = () => renderToStaticMarkup(<ReviewGroups dry={dry} picks={{ ...picks, group_answers: {} } as Picks} busy={false} onResolve={() => undefined} />);
+
+test("in setup a group of rows is left out together with no reason asked", () => {
+  phase = "SETUP";
+  const html = groups();
+  expect(html).toContain(t("importReview.groups.run", { rows: 5 }));
+  expect(html).not.toContain("radiogroup");
+});
+
+test("after go-live leaving a group of rows out still asks why", () => {
+  phase = "OPERATING";
+  expect(groups()).toContain("radiogroup");
 });

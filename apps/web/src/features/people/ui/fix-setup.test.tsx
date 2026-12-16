@@ -47,14 +47,28 @@ test("in setup a field only a correction can fix opens the correction with no ch
   expect(html).toContain(t("empFix.cons.pick.setup"));
 });
 
-test("after go-live the change-or-correct choice stays", () => {
+test("after go-live a field no dated change serves also opens straight on the correction", () => {
   const html = renderToStaticMarkup(<FixRevise c={card(false)} field="name" onClose={noop} onCorrected={noop} onChanged={noop} />);
+  expect(html).not.toContain(t("empFix.revise.what"));
+  expect(html).toContain(t("empFix.cons.pick"));
+});
+
+test("after go-live a field a dated change serves keeps the change-or-correct choice", () => {
+  const html = renderToStaticMarkup(<FixRevise c={card(false)} field="grade" onClose={noop} onCorrected={noop} onChanged={noop} />);
   expect(html).toContain(t("empFix.revise.what"));
 });
 
 test("in setup a high-risk correction applies at once, with no second person", () => {
-  expect(correct(true)).not.toContain(t("empFix.second"));
-  expect(correct(false)).toContain(t("empFix.second"));
+  expect(correct(true)).not.toContain(t("empFix.review"));
+  expect(correct(false)).toContain(t("empFix.review"));
+});
+
+// After go-live a second person confirms only where a correction confirmer is set; otherwise a passkey applies it at
+// once with a review mark. The sheet cannot know which before it is sent, so it promises neither alone.
+test("after go-live a high-risk correction is marked for review, not promised to a second person", () => {
+  const live = correct(false);
+  expect(live).toContain(t("empFix.review"));
+  expect(live).toContain(t("empFix.cons.two"));
 });
 
 test("in setup the hire-date copy promises neither a second person nor a reason; after go-live it is unchanged", () => {

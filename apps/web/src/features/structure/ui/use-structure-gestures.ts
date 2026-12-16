@@ -1,8 +1,9 @@
+import { useContext } from "react";
 import { useNavigate, getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { todayKst } from "../../../lib/pure/today";
 import { useCan } from "../../../reference/authz/ui/use-can";
-import { useUnitEdit } from "../../../reference/org/ui/use-unit-edit";
+import { SetupDelete, useUnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { setupDated, type InlineUnitValues } from "../../../reference/org/api";
 import type { SetupOp } from "../api";
 import type { ChartNode, Structure } from "../domain/model";
@@ -24,7 +25,7 @@ export function useStructureEdit(setup: boolean, readOnly = false) {
  * What each gesture does in the current phase. In setup a change is one batch, applied at once and
  * undoable. After go-live the same gesture opens the structure sheet for that unit (`?act=`: an org change with its
  * date and reason, applied or scheduled per the tenant's approval policy, decisions #26); moving opens the bulk move
- * page (S8). A single department deleted in setup opens its delete sheet (S6: where its members and sub-departments go).
+ * page (S8). A department deleted in setup goes at once when its undo restores it whole, else its delete sheet asks.
  */
 export function useStructureGestures(s: Structure, c: ChartState, cmd: Commands, ui: { move: (n: ChartNode[]) => void; remove: (n: ChartNode[]) => void; onFocus: (id: string | undefined) => void }) {
   const navigate = useNavigate();
@@ -83,9 +84,16 @@ export function useStructureGestures(s: Structure, c: ChartState, cmd: Commands,
     c.setSel(new Set());
     cmd.apply({ ops: nodes.map((n) => ({ op: "DISSOLVE", ...pin(n) })), message: t("structure.receipt.deleted", { name }) });
   };
-  // Setup asks where (or confirms the delete) and applies; after go-live the proposal card asks, so it opens directly.
+  // Setup asks where and applies; after go-live the proposal card asks, so it opens directly.
   const move = (nodes: ChartNode[]) => (readOnly ? undefined : setup ? ui.move(nodes) : nodes[0] && propose(nodes[0], "move"));
-  const remove = (nodes: ChartNode[]) => (readOnly ? undefined : nodes.length > 1 ? ui.remove(nodes) : nodes[0] && propose(nodes[0], "dissolve"));
+  // In setup one department goes through the structure page's delete, which reads its end options and either deletes
+  // it at once with an undo or opens its sheet; several ask in the dialog.
+  const erase = useContext(SetupDelete);
+  const remove = (nodes: ChartNode[]) => {
+    if (readOnly || !nodes.length) return;
+    if (erase && nodes.length === 1 && nodes[0]!.kind === "dept") return erase(nodes[0]!.id);
+    return nodes.length > 1 ? ui.remove(nodes) : propose(nodes[0]!, "dissolve");
+  };
   const dissolveOne = (n: ChartNode) => (readOnly ? undefined : propose(n, "dissolve"));
   const order = (n: ChartNode, step: -1 | 1) => {
     if (readOnly) return;

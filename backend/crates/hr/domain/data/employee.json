@@ -791,6 +791,154 @@
         "source": "domain",
         "resource": "profile::enums::IdType"
       }
+    },
+    {
+      "target": "nationality",
+      "aliases": [
+        "nationality"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.nationality",
+        "en": "import.target.nationality"
+      },
+      "value_type": "code",
+      "format": "catalogue_label",
+      "example": "VN",
+      "code_catalogue": {
+        "source": "domain",
+        "resource": "import::facts::read_fact"
+      }
+    },
+    {
+      "target": "residence_status",
+      "aliases": [
+        "residence_status"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.residence_status",
+        "en": "import.target.residence_status"
+      },
+      "value_type": "code",
+      "format": "catalogue_label",
+      "example": "E-9",
+      "code_catalogue": {
+        "source": "domain",
+        "resource": "import::facts::read_fact"
+      }
+    },
+    {
+      "target": "first_hire_date",
+      "aliases": [
+        "first_hire_date"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.first_hire_date",
+        "en": "import.target.first_hire_date"
+      },
+      "value_type": "date",
+      "format": "iso_date",
+      "example": "2015-03-02",
+      "code_catalogue": null
+    },
+    {
+      "target": "leave_base_date",
+      "aliases": [
+        "leave_base_date"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.leave_base_date",
+        "en": "import.target.leave_base_date"
+      },
+      "value_type": "date",
+      "format": "iso_date",
+      "example": "2026-01-01",
+      "code_catalogue": null
+    },
+    {
+      "target": "leave_settlement_basis",
+      "aliases": [
+        "leave_settlement_basis"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.leave_settlement_basis",
+        "en": "import.target.leave_settlement_basis"
+      },
+      "value_type": "code",
+      "format": "catalogue_label",
+      "example": "FISCAL_YEAR",
+      "code_catalogue": {
+        "source": "domain",
+        "resource": "import::facts::read_fact"
+      }
+    },
+    {
+      "target": "work_arrangement",
+      "aliases": [
+        "work_arrangement"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.work_arrangement",
+        "en": "import.target.work_arrangement"
+      },
+      "value_type": "code",
+      "format": "catalogue_label",
+      "example": "ROTATION",
+      "code_catalogue": {
+        "source": "domain",
+        "resource": "import::facts::read_fact"
+      }
+    },
+    {
+      "target": "qualifications",
+      "aliases": [
+        "qualifications"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.qualifications",
+        "en": "import.target.qualifications"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "Electrician",
+      "code_catalogue": null
+    },
+    {
+      "target": "severance_interim_date",
+      "aliases": [
+        "severance_interim_date"
+      ],
+      "classification": "canonical",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.severance_interim_date",
+        "en": "import.target.severance_interim_date"
+      },
+      "value_type": "date",
+      "format": "iso_date",
+      "example": "2024-12-31",
+      "code_catalogue": null
     }
   ]
 }

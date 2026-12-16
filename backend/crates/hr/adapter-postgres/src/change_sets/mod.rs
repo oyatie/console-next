@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::lifecycle::guards::RecordGuards;
-use crate::lifecycle::normalize::normalize_lifecycle_transition;
+use crate::lifecycle::normalize::normalize_unexplained_lifecycle_transition;
 use crate::lifecycle::requests::{CreateEmployeeLifecycleEventRequest, MAX_BULK_EMPLOYEES};
 use crate::lifecycle::types::EmployeeLifecycleEventResponse;
 
@@ -182,15 +182,16 @@ fn normalize_intent(intent: &str) -> Result<String, HrError> {
 }
 
 /// A line as the single-event rules see it: the bulk endpoint's per-kind
-/// field rules, then `normalize_lifecycle_transition` (dates, comment length,
-/// reason placement).
+/// field rules, then the normalization (dates, comment length, reason
+/// placement). A blank note is kept: `setup_note` takes it in setup and refuses
+/// it after go-live.
 fn line_transition(
     intent: &str,
     line: &PutChangeSetLineRequest,
     signoffs: EmployeeLifecycleSignoffs,
 ) -> Result<NormalizedEmployeeLifecycleTransition, HrError> {
-    // The bulk endpoint's placement rules; normalize_lifecycle_transition
-    // owns the per-kind rules of the MR-24/25 fields.
+    // The bulk endpoint's placement rules; the normalization owns the
+    // per-kind rules of the MR-24/25 fields.
     if intent == "TRANSFER" && line.to_org_unit_id.is_none() {
         return Err(HrError::validation(
             "to_org_unit_id is required for TRANSFER",
@@ -215,7 +216,7 @@ fn line_transition(
             "to_position must be 200 characters or fewer",
         ));
     }
-    normalize_lifecycle_transition(CreateEmployeeLifecycleEventRequest {
+    normalize_unexplained_lifecycle_transition(CreateEmployeeLifecycleEventRequest {
         event_type: intent.to_owned(),
         to_status: None,
         to_company: None,

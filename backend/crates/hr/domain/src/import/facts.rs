@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Roster facts an import records on a person (nationality, residence status,
+//! first hire date, annual-leave base date and settlement basis, work
+//! arrangement, qualifications and the severance interim-settlement date): how
+//! a cell reads into the stored form the correction path takes. A home address,
+//! a personal email and a note are not import facts: their cells would sit in
+//! clear in the append-only import staging, so they are entered on the record. A cell that cannot be read is held (left off and
+//! named), never cut short and never a reason to refuse the row.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
+
+use super::cells::parse_import_date;
+use super::pii::import_header_match_key;
+use crate::personal::{
+    normalize_coded, normalize_qualifications, normalize_residence_status, validate_first_hire,
+    validate_residence_nationality,
+};
+
+/// The import targets that are roster facts; each is also its correction field.
+pub const FACT_TARGETS: [&str; 8] = [
+    "nationality",
+    "residence_status",
+    "first_hire_date",
+    "leave_base_date",
+    "leave_settlement_basis",
+    "work_arrangement",
+    "qualifications",
+    "severance_interim_date",
+];
+
+/// The reference catalogs a fact cell is read against.
+#[derive(Debug, Clone, Default)]
+pub struct FactCatalogs {
+    /// Match key (code, Korean or English name, search term) → ISO code.
+    pub countries: BTreeMap<String, String>,
+    /// Residence status codes in force.
+    pub residence: BTreeSet<String>,
+}
+
+/// Lower case with spaces and punctuation removed, so `South Korea` and `southkorea` meet.
+fn key(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The match keys of one catalog country.
+#[must_use]
+pub fn country_keys(code: &str, ko: &str, en: &str, terms: &str) -> Vec<(String, String)> {
+    [code, ko, en]
+        .into_iter()
+        .chain(terms.split([',', ';']))
+        .map(key)
+        .filter(|k| !k.is_empty())
+        .map(|k| (k, code.to_owned()))
+        .collect()
+}
+
+/// The fact fields' own labels and the words a roster writes for the coded facts,
+/// shared with the web's column mapper (`fieldLabels`, `factValueWords`).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FactRules {
+    field_labels: BTreeMap<String, String>,
+    fact_value_words: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+}
+
+static RULES: LazyLock<FactRules> = LazyLock::new(|| {
+    // A corrupt built-in rule file must fail closed; the tests below read it.
+    #[expect(clippy::expect_used)]
+    serde_json::from_str(include_str!(
+        "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json"
+    ))
+    .expect("embedded import header rules must hold the fact labels and value words")
+});
+
+/// The fact target a header names when it is the field's own label (as the web reads it).
+#[must_use]
+pub fn label_target(header: &str) -> Option<&'static str> {
+    let wanted = import_header_match_key(header);
+    FACT_TARGETS.into_iter().find(|target| {
+        RULES
+            .field_labels
+            .get(*target)
+            .is_some_and(|label| import_header_match_key(label) == wanted)
+    })
+}
+
+fn coded(target: &str, raw: &str) -> Option<String> {
+    if let Ok(Some(code)) = normalize_coded(target, &raw.replace([' ', '-'], "_")) {
+        return Some(code);
+    }
+    let text: String = raw.split_whitespace().collect();
+    let words = RULES.fact_value_words.get(target)?;
+    let mut hits = (words.iter())
+        .filter(|(_, list)| list.iter().any(|word| text.contains(word.as_str())))
+        .map(|(code, _)| code);
+    let first = hits.next()?;
+    // A cell naming two different kinds is not a reading.
+    hits.next().is_none().then(|| first.clone())
+}
+
+/// One fact cell in stored form, or `None` when it cannot be read.
+#[must_use]
+pub fn read_fact(target: &str, raw: &str, catalogs: &FactCatalogs) -> Option<String> {
+    let text = raw.trim();
+    if text.is_empty() {
+        return None;
+    }
+    match target {
+        "nationality" => catalogs.countries.get(&key(text)).cloned(),
+        "residence_status" => normalize_residence_status(text)
+            .ok()
+            .flatten()
+            .filter(|code| catalogs.residence.contains(code)),
+        "first_hire_date" | "leave_base_date" | "severance_interim_date" => {
+            parse_import_date(text).map(|day| day.to_string())
+        }
+        "leave_settlement_basis" | "work_arrangement" => coded(target, text),
+        "qualifications" => {
+            let names = text
+                .split(['\n', ',', ';', '/', '·'])
+                .map(str::to_owned)
+                .collect();
+            let names = normalize_qualifications(names).ok()?;
+            (!names.is_empty())
+                .then(|| serde_json::to_string(&names).ok())
+                .flatten()
+        }
+        _ => None,
+    }
+}
+
+/// A row's fact cells: what reads, and the targets that do not.
+#[must_use]
+pub fn read_facts(
+    raw: &BTreeMap<String, String>,
+    catalogs: &FactCatalogs,
+) -> (BTreeMap<String, String>, Vec<String>) {
+    let mut facts = BTreeMap::new();
+    let mut unread = Vec::new();
+    for (target, text) in raw {
+        match read_fact(target, text, catalogs) {
+            Some(value) => {
+                facts.insert(target.clone(), value);
+            }
+            None if !text.trim().is_empty() => unread.push(target.clone()),
+            None => {}
+        }
+    }
+    (facts, unread)
+}
+
+/// Holds facts the person's record contradicts: a first hire date after the hire
+/// date, and a residence status beside no foreign nationality (the status the row
+/// gives is held; with the status recorded already, a nationality that leaves it
+/// without one is held instead).
+pub fn hold_inconsistent(
+    facts: &mut BTreeMap<String, String>,
+    unread: &mut Vec<String>,
+    (nationality, residence): (Option<&str>, Option<&str>),
+    hire: Option<time::Date>,
+) {
+    let late_first = facts
+        .get("first_hire_date")
+        .and_then(|day| parse_import_date(day))
+        .is_some_and(|first| validate_first_hire(first, hire).is_err());
+    let in_force = facts.get("nationality").map(String::as_str).or(nationality);
+    let stateless = (facts.contains_key("residence_status") || residence.is_some())
+        && validate_residence_nationality(in_force).is_err();
+    let contradicted = if facts.contains_key("residence_status") {
+        "residence_status"
+    } else {
+        "nationality"
+    };
+    for (held, field) in [(late_first, "first_hire_date"), (stateless, contradicted)] {
+        if held && facts.remove(field).is_some() {
+            unread.push(field.to_owned());
+        }
+    }
+    unread.sort();
+    unread.dedup();
+}
+
+/// A new person's facts as first records, with the ones held back named.
+#[must_use]
+pub fn first_records(
+    row: &super::plan::ImportRow,
+    hire: Option<time::Date>,
+) -> (Vec<super::plan::FactChange>, Vec<String>) {
+    let (mut facts, mut unread) = (row.facts.clone(), row.facts_unread.clone());
+    hold_inconsistent(&mut facts, &mut unread, (None, None), hire);
+    let first = (facts.into_iter())
+        .map(|(field, to)| super::plan::FactChange {
+            field,
+            from: None,
+            to,
+        })
+        .collect();
+    (first, unread)
+}
+
+#[cfg(test)]
+#[path = "facts_tests.rs"]
+mod tests;

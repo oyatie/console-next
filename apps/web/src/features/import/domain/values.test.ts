@@ -19,3 +19,13 @@ test("the same text under two answer keys stays two rows", () => {
   const [group] = valueGroups(dry([ask("a", "synthetic co@entity-a", 2), ask("b", "synthetic co@entity-b", 3)]));
   expect(group!.rows).toHaveLength(2);
 });
+
+test("a remembered legal entity answer reads as the company the file named, not its answer key", () => {
+  const remembered = (key: string) => ({ ...dry([]), remembered: [{ decision: "company_map", key }] }) as unknown as ImportDryRun;
+  const [named] = valueGroups(remembered("28:Synthetic Unrelated Holdings:"));
+  expect(named!.rows.map((r) => [r.remembered, r.item.value])).toEqual([[true, "Synthetic Unrelated Holdings"]]);
+  const [numbered] = valueGroups(remembered("12:Synthetic Co:1234567890"));
+  expect(numbered!.rows[0]!.item.value).toBe("Synthetic Co · 123-45-67890");
+  const [onlyNumber] = valueGroups(remembered("0::1234567890"));
+  expect(onlyNumber!.rows[0]!.item.value).toBe("123-45-67890");
+});

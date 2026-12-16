@@ -8,6 +8,8 @@ import { meQuery } from "../../features/account/api";
 import { chunk } from "../../lib/chunk-guard";
 import { streamReady } from "../../lib/live/session-stream";
 import { useKeys } from "../../lib/react/use-keys";
+import { myAccessQuery } from "../../reference/authz/api";
+import { grantScopeNames } from "../../reference/authz/domain/access";
 import { personName } from "../../reference/person/present";
 import type { ModuleNavItem } from "../../ui/module-nav/module-nav";
 import { PagePhoneHeader } from "../../ui/page/page-scope";
@@ -77,6 +79,10 @@ function ConsoleLayout({
   const effectiveProfile = userProfile ?? profileRead.data;
   const effectiveTenantName = tenantName ?? profileRead.data?.tenant?.name;
   const effectiveTenantPhase = tenantPhase ?? profileRead.data?.tenant?.phase;
+  // A grant narrower than the tenant names its places where the bar would say every legal entity.
+  const scopes = useQuery({ ...myAccessQuery, enabled: false }).data;
+  const scopeNames = scopes ? grantScopeNames(scopes) : null;
+  const scopeLabel = scopeNames?.length ? scopeNames.length === 1 ? scopeNames[0] : t("shell.scope.more", { name: scopeNames[0], count: scopeNames.length - 1 }) : undefined;
 
   const allLinks: readonly NavLink[] = useMemo(() => menu?.flatMap(group => group.links) ?? [], [menu]);
   const showMyDesk = !platform && effectiveTenantPhase !== "SETUP" && effectiveProfile?.employee_link_status === "LINKED";
@@ -220,6 +226,7 @@ function ConsoleLayout({
               defaultHref={defaultHref}
               tenantName={effectiveTenantName}
               tenantPhase={effectiveTenantPhase}
+              scopeLabel={scopeLabel}
               profilePending={profilePending}
               navigationState={navigationState}
               navigationNotice={navigationNotice}

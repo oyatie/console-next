@@ -22,5 +22,5 @@ export function PeopleRoute() {
       {!sheet && <RegisterToast />}
     </>
   );
-  return sheet ? <AccessGate domain="hr_basic" level="edit" tenant>{content}</AccessGate> : content;
+  return sheet ? <AccessGate domain="hr_basic" level="edit">{content}</AccessGate> : content;
 }

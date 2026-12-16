@@ -217,6 +217,12 @@ export function exactNumber(rows: readonly Employee[], text: string): Employee |
   return hits.length === 1 ? hits[0]! : null;
 }
 
+/** Who Enter on a search opens: its one match, or the one person whose employee number the text is among several. */
+export function enterTarget(rows: readonly Employee[], text: string, total: number | undefined): Employee | null {
+  if (!text.trim()) return null;
+  return total === 1 && rows.length === 1 ? rows[0]! : exactNumber(rows, text);
+}
+
 type Verb = Exclude<Detail["allowed_events"][number]["event_type"], "ONBOARD">;
 const VERBS = ["TRANSFER", "PROMOTE", "LEAVE_OF_ABSENCE", "RETURN_FROM_LEAVE", "CONTRACT_RENEWAL"] as const satisfies readonly Verb[];
 /**

@@ -7,7 +7,6 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { decodeSheetText, readDelimited, readXlsx, type Sheet } from "../../../lib/sheet-file";
 import { entitiesRef as entitiesQuery } from "../../../reference/entity/api";
-import { identityProblems } from "../../../reference/entity/domain/names";
 import { Button } from "../../../ui/button/button";
 import { FileDrop } from "../../../ui/file-drop/file-drop";
 import { Receipt } from "../../../ui/receipt/receipt";
@@ -16,7 +15,7 @@ import { columnsReady, guessColumns, headerRow, readRows, type ColumnMap } from 
 import { entityPrefix, importPlan } from "../domain/import-plan";
 import { emptyAnswers, entityOps, openQuestions, orgOps, ready, wpRef, type SiteAnswers } from "../domain/ops";
 import { planCounts } from "../domain/plan";
-import { entityValues, openPicks, rowEntity, workplaceValues, type Pick } from "../domain/values";
+import { entityValues, matchable, openPicks, rowEntity, withDefaults, workplaceValues, type Pick } from "../domain/values";
 import { CommittedReceipt } from "./committed";
 import { ImportColumns } from "./import-columns";
 import { ImportPreview } from "./import-preview";
@@ -51,23 +50,28 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
   const [done, setDone] = useState<{ c: Committed; sites: number; depts: number } | null>(null);
   const memo = useRef<{ entity?: Committed }>({});
   const records = useQuery(entitiesQuery);
-  const ents = allEntities.filter((n) => records.data?.items.some((e) => e.id === n.id && !e.needs_confirmation && identityProblems(e).length === 0));
+  const ents = allEntities.filter((n) => records.data?.items.some((e) => e.id === n.id && matchable(e)));
   const corp = (id: string) => records.data?.items.find((e) => e.id === id)?.biz_kind === "CORPORATION";
 
   const grid = useMemo(() => file?.sheets[sheet]?.rows ?? [], [file, sheet]);
   const rows = useMemo(() => readRows(grid, header, cols), [grid, header, cols]);
   const eItems = useMemo(() => entityValues(rows, ents, records.data?.items), [rows, ents, records.data?.items]);
-  const wItems = useMemo(() => workplaceValues(rows, ents, (r) => rowEntity(r, ents, picks, eItems)), [rows, ents, picks, eItems]);
+  // Each value's default answer stands until the person picks another; a legal entity's answer places its workplaces.
+  const ePicks = useMemo(() => withDefaults(eItems, picks), [eItems, picks]);
+  const wItems = useMemo(() => workplaceValues(rows, ents, (r) => rowEntity(r, ents, ePicks, eItems)), [rows, ents, ePicks, eItems]);
   const items = useMemo(() => [...eItems, ...wItems], [eItems, wItems]);
+  const answered = useMemo(() => withDefaults(items, picks), [items, picks]);
   const numbers = useMemo(() => [...new Set(rows.map((r) => r.head).filter(Boolean))].slice(0, 500), [rows]);
   const found = useQuery(headsQuery(numbers));
   const heads = useMemo(() => {
     const byNumber = new Map((found.data?.items ?? []).map((e) => [e.employee_number ?? "", e.id] as const));
     return new Map(found.isSuccess ? numbers.map((n) => [n, byNumber.get(n) ?? null] as const) : []);
   }, [found.data, found.isSuccess, numbers]);
-  const plan = useMemo(() => importPlan(rows, ents, items, picks, heads), [rows, ents, items, picks, heads]);
+  const plan = useMemo(() => importPlan(rows, ents, items, answered, heads), [rows, ents, items, answered, heads]);
   const sum = plan.byEntity.map((b) => planCounts(b.rows)).reduce((a, c) => ({ sites: a.sites + c.workplaces, depts: a.depts + c.depts, links: a.links + c.links }), { sites: 0, depts: 0, links: 0 });
-  const questions = plan.byEntity.reduce((n, b, i) => n + b.rows.filter((r) => r.level === "workplace" && r.status === "create").reduce((m, r) => m + openQuestions(answers[wpRef(r.at, entityPrefix(i))] ?? emptyAnswers()), 0), 0);
+  // The import applies during setup, where a new workplace's answers are optional: one not fully answered goes by its name.
+  const setup = !operating;
+  const questions = setup ? 0 : plan.byEntity.reduce((n, b, i) => n + b.rows.filter((r) => r.level === "workplace" && r.status === "create").reduce((m, r) => m + openQuestions(answers[wpRef(r.at, entityPrefix(i))] ?? emptyAnswers()), 0), 0);
 
   const pickSheet = (sheets: Sheet[], i: number) => {
     const g = sheets[i]!.rows;
@@ -93,7 +97,7 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
     run: (_: undefined, key: string) =>
       commitBatches(
         key,
-        plan.byEntity.flatMap((b, i) => entityOps({ kind: "entity", node: b.entity }, b.rows, answers, corp(b.entity.id), entityPrefix(i))),
+        plan.byEntity.flatMap((b, i) => entityOps({ kind: "entity", node: b.entity }, b.rows, answers, corp(b.entity.id), entityPrefix(i), setup)),
         (ids) => plan.byEntity.flatMap((b, i) => orgOps({ kind: "entity", node: b.entity }, b.rows, ids, entityPrefix(i), heads)),
         memo.current,
       ),
@@ -108,8 +112,8 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
     setFile(null); setStep("file"); setPicks({}); setAnswers({}); setDone(null); memo.current = {};
   };
 
-  const picksOpen = openPicks(items, picks);
-  const canApply = !operating && records.isSuccess && plan.byEntity.every((b, i) => ready(b.rows, answers, entityPrefix(i)) || b.rows.every((r) => r.status === "link")) && sum.sites + sum.depts > 0 && !commit.isPending;
+  const picksOpen = openPicks(items, answered);
+  const canApply = !operating && records.isSuccess && plan.byEntity.every((b, i) => ready(b.rows, answers, entityPrefix(i), setup) || b.rows.every((r) => r.status === "link")) && sum.sites + sum.depts > 0 && !commit.isPending;
   const used = cols.filter((c) => c.role !== "skip").length;
   const levels = cols.filter((c) => c.role === "path").length;
   const foot =
@@ -139,7 +143,7 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
           setCols(guessColumns(grid[h] ?? []));
         }} cols={cols} onCols={setCols} />
       )}
-      {step === "values" && <ImportValues items={items} picks={picks} onPick={(k, p) => setPicks((x) => ({ ...x, [k]: p }))} ents={ents} rowCount={rows.length} />}
+      {step === "values" && <ImportValues items={items} picks={answered} onPick={(k, p) => setPicks((x) => ({ ...x, [k]: p }))} ents={ents} rowCount={rows.length} />}
       {step === "preview" && <ImportPreview plan={plan} answers={answers} onAnswer={(ref, a) => setAnswers((x) => ({ ...x, [ref]: a }))} />}
       {step === "apply" && done && (
         <div className={s.body}>

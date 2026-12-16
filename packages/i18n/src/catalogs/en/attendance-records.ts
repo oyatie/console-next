@@ -56,7 +56,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.grammar.hint": "9-18 · 9:30-18:15 · 22-6+ (ends next day) · 9-12,13-18 (time away) · 7:52- (in only) · = (as scheduled) · x (absent) · o (outside work)",
   "attendanceRecords.grammar.hoursHint": "Hours without clock times: 8h · 8h30m · 8+2 (2 hours overtime) · +2 (the schedule plus 2 hours) · 8h 휴일 (holiday work) · 8h 야간 2h (2 of them at night)",
   "attendanceRecords.grid.label": "Month timesheet",
-  "attendanceRecords.grid.number": "No.",
+  "attendanceRecords.grid.number": "Employee no.",
   "attendanceRecords.grid.name": "Name",
   "attendanceRecords.grid.ownTag": "You",
   "attendanceRecords.grid.ownRow": "You cannot save your own row · another HR worker records it",

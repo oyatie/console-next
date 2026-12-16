@@ -56,7 +56,9 @@ export function draftProblem(d: Draft): DraftProblem | null {
   if (d.columns.some((c) => !isAllowedTargetForHeader(c.label, c.target))) return "restricted";
   const targets = d.columns.map((c) => c.target).filter((x): x is string => x != null);
   if (!targets.includes("name")) return "name";
-  if (new Set(targets).size !== targets.length) return "duplicate";
+  // Qualifications come one per column (a roster lists certificate 1, 2, ...): the server joins them into one list.
+  const single = targets.filter((x) => !LISTED.has(x));
+  if (new Set(single).size !== single.length) return "duplicate";
   // A ticked approval whose day the date field cleared or refused (it hands over "") would be dropped from the mapping.
   if (d.two_digit_year_base === "" && targets.some((x) => DATED.has(x))) return "yearBase";
   return null;
@@ -74,6 +76,9 @@ export const sheetMapping = (d: Draft): SheetMapping =>
     columns: Object.fromEntries(d.columns.map((c) => [c.column, c.target])),
     ...(d.two_digit_year_base && d.columns.some((c) => DATED.has(c.target ?? "")) ? { two_digit_year_base: d.two_digit_year_base } : {}),
   };
+
+/** Targets several columns may take together, each cell adding to the person's list. */
+const LISTED = new Set(["qualifications"]);
 
 /** The targets whose two-digit years a base date the operator approves lets the server read. */
 export const DATED = new Set(["hire_date", "exit_date"]);

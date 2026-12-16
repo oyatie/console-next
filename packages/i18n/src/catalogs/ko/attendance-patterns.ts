@@ -75,7 +75,7 @@ export const koAttendancePatterns: Record<keyof typeof enAttendancePatterns, str
   "attendancePatterns.day.breakStart": "휴게 시작",
   "attendancePatterns.day.breakEnd": "휴게 끝",
   "attendancePatterns.day.badClock": "09:00처럼 24시간 시각을 입력하십시오",
-  "attendancePatterns.day.holidayWork": "휴일 근무 예정",
+  "attendancePatterns.day.holidayWork": "휴일근로 예정",
   // Rotation slots
   "attendancePatterns.slots.cycle": "{days, number}일 주기",
   "attendancePatterns.slots.nth": "{n, number}일째 칸",

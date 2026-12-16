@@ -82,11 +82,13 @@ function Editor({
   // Changing what a held role allows changes access for its holders now: it carries a reason and a passkey.
   const changed = !sameLines(d.grid, start.grid, cat);
   const held = !!editing && editing.holder_count > 0 && changed;
-  const problems = !d.name.trim() || isEmpty(d.grid) || (held && reasonProblem(reason, OTHER) !== null);
+  // In setup the passkey stays but no reason is asked: the server records its own.
+  const askWhy = held && !setup;
+  const problems = !d.name.trim() || isEmpty(d.grid) || (askWhy && reasonProblem(reason, OTHER) !== null);
   const run = useCommand({
     run: () => {
       const body = { name_ko: d.name.trim(), description: d.description.trim() || null, lines: toLines(d.grid, cat.domains) };
-      return editing ? updateRole(editing, body, changed, held ? { reason_code: reason.code!, reason_note: reason.memo.trim() || null } : undefined) : createRole(body);
+      return editing ? updateRole(editing, body, changed, held ? { reason_code: askWhy ? reason.code! : undefined, reason_note: askWhy ? reason.memo.trim() || null : null } : undefined) : createRole(body);
     },
     invalidates: ACCESS_READS,
     announce: (r) => t("access.role.saved", { name: r.name_ko }),
@@ -184,7 +186,7 @@ function Editor({
                 <h2 id="ac-preview">{t("access.preview.title")}</h2>
                 <RolePreview domains={cat.domains} grid={d.grid} routed={routed} />
                 {held && <RoleDiff before={start.grid} after={d.grid} order={order} />}
-                {held && <ReasonField label={t("access.role.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />}
+                {askWhy && <ReasonField label={t("access.role.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />}
                 <ActionBar
                   notice={<PasskeyError error={run.error} own={accessRefusal} />}
                   consequence={effect}
@@ -222,7 +224,7 @@ export function RoleEditorPage({ roleId, copy, tab, onTab }: { roleId?: string; 
   const source = roleId ?? copy;
   const role = useQuery({ ...roleQuery(source ?? ""), enabled: !!source });
   const title = roleId ? t("access.role.title.edit") : copy ? t("access.role.title.copy") : t("access.role.title.new");
-  const setup = me.data?.phase !== "OPERATING";
+  const setup = me.data?.phase === "SETUP";
   const pageRead = readGroup(source ? [cat, role] : [cat]);
   const back = { to: "/access/roles", label: t("access.role.back") } as const;
 

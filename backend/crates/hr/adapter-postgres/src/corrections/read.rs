@@ -58,6 +58,13 @@ const PERSON_MANAGE_FIELDS: &[&str] = &[
     "photo",
     "group_service_start_date",
     "bank_account_registered",
+    "residence_status",
+    "first_hire_date",
+    "leave_base_date",
+    "leave_settlement_basis",
+    "work_arrangement",
+    "qualifications",
+    "severance_interim_date",
 ];
 
 /// Worker-register fields whose dedicated read (`register_facts`) requires org-wide

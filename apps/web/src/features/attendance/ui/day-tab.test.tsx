@@ -57,10 +57,11 @@ beforeEach(() => {
   stateQuery.mockClear();
 });
 
-test("a successful empty board hides its command-strip controls and names schedule assignment", () => {
+// A day with no one on it keeps its stepper, so another day is one step away rather than a dead end.
+test("a successful empty board keeps its day stepper, hides the row filters and names schedule assignment", () => {
   state.people = 0;
   const html = renderToStaticMarkup(<DayTab />);
-  expect(html).not.toContain(t("attendanceRecords.toolbar.prevDay"));
+  expect(html).toContain(t("attendanceRecords.toolbar.prevDay"));
   expect(html).not.toContain(t("attendanceRecords.board.issuesOnly"));
   expect(html).toContain(t("attendanceRecords.empty.toSchedule"));
   expect(html).toContain('data-href="/attendance"');

@@ -23,6 +23,18 @@ test("the record pane states no insurance enrolment the server did not send", ()
   expect(Object.keys(items).sort()).toEqual(["employmentItems", "personalItems"]);
 });
 
+test("the record pane names the worksite a worksite, not a work pattern", () => {
+  const { employmentItems } = buildPanelBasicItems({
+    e: { ...employee, worksite_name: "Synthetic plant" } as BasicOpts["e"],
+    c: { readable: true, register: { data: undefined }, personal: { data: undefined } } as unknown as BasicOpts["c"],
+    who: "",
+    today: "2026-11-24",
+    gradeRole: "",
+  });
+  const row = employmentItems.find(item => item.value === "Synthetic plant");
+  expect(row?.label).toBe(t("people.panel.worksite"));
+});
+
 test("the month summary counts no absence as leave and shows no pay before tax as net pay", () => {
   const attMonth = {
     days: [

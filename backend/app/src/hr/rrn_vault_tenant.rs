@@ -64,6 +64,27 @@ pub(crate) fn from_env_logged_for_pool(pool: PgPool) -> Option<Arc<dyn RrnVault>
     }
 }
 
+/// Whether the RRN vault lets `/readyz` answer ready: always without `CONSOLE_REQUIRE_RRN_VAULT`;
+/// with it, only when the vault's keys loaded. A refusal is logged at error with the reason, which
+/// names the variables but never their values; the public readiness answer names neither.
+pub(crate) fn required_vault_ready(
+    required: bool,
+    vault: impl FnOnce() -> Result<Option<EnvRrnVault>, String>,
+) -> bool {
+    if !required {
+        return true;
+    }
+    let reason = match vault() {
+        Ok(Some(_)) => return true,
+        Ok(None) => format!(
+            "{KEYRING_ENV}/{MASTER_KEY_ENV} and {HMAC_KEYRING_ENV}/{HMAC_KEY_ENV} are unset"
+        ),
+        Err(message) => message,
+    };
+    tracing::error!("CONSOLE_REQUIRE_RRN_VAULT is set but {reason}: /readyz answers 503");
+    false
+}
+
 pub(super) async fn scoped_for_org(
     vault: &EnvRrnVault,
     org: Uuid,
@@ -99,4 +120,38 @@ pub(super) async fn target_kek_for_org(
         )
         .await
         .map_err(|_| VaultError)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use base64::Engine as _;
+
+    use super::{from_owned_values, required_vault_ready};
+
+    fn loaded() -> Result<Option<crate::hr::rrn_vault::EnvRrnVault>, String> {
+        let key = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+        from_owned_values(None, Some(key.clone()), None, Some(key))
+    }
+
+    #[test]
+    fn a_required_vault_is_ready_only_when_its_keys_load() {
+        assert!(loaded().unwrap().is_some(), "the fixture keys load");
+        assert!(required_vault_ready(true, loaded));
+        assert!(
+            !required_vault_ready(true, || Ok(None)),
+            "required with no keys"
+        );
+        assert!(
+            !required_vault_ready(true, || Err("invalid".to_owned())),
+            "required with bad keys"
+        );
+    }
+
+    #[test]
+    fn without_the_flag_the_keys_are_not_read_and_readiness_is_unchanged() {
+        assert!(required_vault_ready(false, || panic!(
+            "read the keys without the flag"
+        )));
+    }
 }

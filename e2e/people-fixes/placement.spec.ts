@@ -47,8 +47,9 @@ test("solo: identically named workplaces keep their entity IDs; typed warnings s
   await expect(where).not.toContainText("첫법인인사팀");
   await where.getByRole("option", { name: /^본사/ }).click();
   await todayPreset(admin).click();
-  await admin.getByRole("radiogroup", { name: /^사유/ }).getByRole("radio").first().locator("xpath=ancestor::label[1]").click();
-  await admin.getByRole("textbox", { name: /^메모/ }).fill("본사로 복귀");
+  // The tenant is still in setup: a bulk transfer asks no reason or memo, and the server records its own.
+  await expect(admin.getByRole("radiogroup", { name: /^사유/ })).toHaveCount(0);
+  await expect(admin.getByRole("textbox", { name: /^메모/ })).toHaveCount(0);
   await admin.getByRole("button", { name: "전보 1명 적용" }).click();
   await expect(admin.getByRole("status").filter({ hasText: /1명 전보/ }).first()).toBeVisible();
   expect((await detail(b.id)).employee).toMatchObject({ legal_entity_id: before.employee.legal_entity_id, workplace_id: before.employee.workplace_id });

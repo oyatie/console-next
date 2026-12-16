@@ -2,8 +2,8 @@
 //! Moved from `app/src/hr.rs` (R2-import).
 
 use console_hr_domain::import::classification::{
-    allowed_restricted_target, employee_import_column_classification,
-    employee_import_target_for_header, is_dropped_employee_import_header, normalize_header_label,
+    employee_import_column_classification, employee_import_target_for_header,
+    normalize_header_label,
 };
 use console_hr_domain::import::rrn::is_rrn_value;
 use sqlx::Postgres;
@@ -73,9 +73,10 @@ pub fn reject_rrn_label(label: &str, message: &'static str) -> Result<(), HrErro
 /// own governed target, `rrn` or `phone`).
 #[must_use]
 pub fn allowed_column_target(header: &str, target: &str) -> bool {
-    let normalized = normalize_header_label(header);
-    !is_dropped_employee_import_header(&normalized)
-        || Some(target) == allowed_restricted_target(&normalized)
+    let (guarded, own) = console_hr_domain::import::classification::restricted_header_target(
+        &normalize_header_label(header),
+    );
+    !guarded || Some(target) == own
 }
 
 fn validate_profile_columns<'a>(

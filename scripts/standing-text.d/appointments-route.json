@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/people/ui/appointments-content.tsx#AppointmentsRoute": 75
+    "apps/web/src/features/people/ui/appointments-content.tsx#AppointmentsRoute": 72
   },
   "newScreens": {
     "apps/web/src/features/people/ui/appointments-content.tsx#AppointmentsRoute": {

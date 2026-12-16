@@ -35,6 +35,31 @@ properties:
           type: [string, 'null']
         to:
           type: string
+  facts:
+    type: array
+    description: insert or update — the roster facts this row records (a new person's first values, or an existing
+      person's changed ones), each written with a correction ledger row and undone by the import's rollback.
+    items:
+      type: object
+      required: [field, to]
+      properties:
+        field:
+          type: string
+          x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
+            work_arrangement, qualifications, severance_interim_date]
+        from:
+          type: [string, 'null']
+          description: The recorded value.
+        to:
+          type: string
+          description: The stored form; qualifications is a JSON list of names.
+  facts_unread:
+    type: array
+    description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
+      status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's
+      own record; nothing is recorded for them and the row still imports.
+    items:
+      type: string
   deferred:
     type: array
     description: Differences import never writes for an existing person, with the flow that does them.

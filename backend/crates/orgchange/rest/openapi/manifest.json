@@ -173,6 +173,9 @@
     "/api/v1/employees/voided": [
       "get"
     ],
+    "/api/v1/employees/setup-deletes": [
+      "post"
+    ],
     "/api/v1/employees/setup-removals": [
       "get",
       "post"
@@ -488,6 +491,9 @@
     "BulkReportExitCasesRequest",
     "BulkReportExitCasesResponse",
     "BulkSelection",
+    "BulkSetupDeleteRequest",
+    "BulkSetupDeleteResponse",
+    "BulkSetupDeleteResult",
     "BulkTransferLine",
     "CancelEmployeeLifecycleEventRequest",
     "CancelOrgChangeRequest",

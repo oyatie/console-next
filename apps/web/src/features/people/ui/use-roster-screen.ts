@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
 import type { EmployeeViewFilters } from "@console/api/pending";
 import { rosterWindowQuery } from "../api/roster";
 import { editable, rowById } from "../../../ui/long-table/row-keys";
@@ -12,23 +12,25 @@ import { columnSelection } from "../../../lib/react/use-column-selection";
 import { todayKst } from "../../../lib/pure/today";
 import { useReasonCodesReady } from "../../../lib/reason-codes";
 import { unitsQuery } from "../../../reference/org/api";
-import { activeView, exactNumber, joinReview, parseIds, parseReview, parseStatus, type Review, type StatusView } from "../domain/roster";
+import { activeView, enterTarget, joinReview, parseIds, parseReview, parseStatus, type Review, type StatusView } from "../domain/roster";
 import { parseOrder, type RosterOrder } from "../domain/roster-order";
 import { useRoster } from "./use-roster";
 import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
 import type { EmpType } from "./roster-console-data";
-import { bulkReceipt, type BulkBatch } from "../api/bulk-receipt";
+import { bulkReceipt, signedInAccount, type BulkBatch } from "../api/bulk-receipt";
+import type { BulkCancelRefusal } from "../api/bulk-cancel";
 
 const route = getRouteApi("/app/people");
 
 /**
  * Where the roster was, kept in memory (never the URL or storage: the search may be a person's name) so Back from
- * a record restores the search, the scroll position and the row the user came from. Keyed by the URL filters.
+ * a record restores the search, the scroll position, the row the user came from and the people picked. Keyed by the URL
+ * filters, and kept only for a return to the same history entry: a new visit starts with no search.
  * the scroll is restored while the loaded pages are still cached (gcTime, 5 min); past that only page 1
  * comes back and the position is clamped to it.
  */
-let memory: { key: string; q: string; top: number; row: string | null } | null = null;
+let memory: { key: string; q: string; top: number; row: string | null; sel?: { by: string | undefined; picked: Selection }; entry?: string } | null = null;
 const listened = new WeakSet<HTMLElement>();
 const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch });
 
@@ -51,26 +53,36 @@ export function useRosterScreen() {
   const selectedUnit = openUnit ? unitItems.find((u) => u.id === openUnit) : undefined;
   const sort = parseOrder(search.sort);
   const key = JSON.stringify([status, review, inProbation, addressMissing, unit ?? null, ids, sort]);
-  const [back] = useState(() => (memory?.key === key ? memory : null));
+  const entry = useLocation({ select: (l) => l.state.__TSR_key });
+  const [back] = useState(() => (memory?.key === key && memory.entry === entry ? memory : null));
   const [q, setQ] = useState(back?.q ?? "");
   const [jump, setJump] = useState<string | null>(null);
   const [exitView, setExitView] = useState<ExitView>("kept");
   // The search sits in the filter band, mounted before the table hands it there.
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
-  const [sel, setSel] = useState<Selection>(NO_SELECTION);
+  // The people picked by hand come back with the filters, for the same account, unless a bulk command has just
+  // recorded them. A select-all is not kept: the letter, types and date it was taken under are not in the key.
+  const [sel, setPicked] = useState<Selection>(() => (back?.sel && back.sel.by === signedInAccount() && !bulkReceipt.peek() ? back.sel.picked : NO_SELECTION));
+  const setSel = (next: Selection) => {
+    remember(key, q, { entry, sel: next.kind === "ids" && next.ids.size > 0 ? { by: signedInAccount(), picked: next } : undefined });
+    setPicked(next);
+  };
   // Taken once the roster has mounted: a render thrown away before then must still find it.
   const [arrived] = useState(bulkReceipt.peek);
   useEffect(() => bulkReceipt.clear(), []);
   // The last bulk appointment's record, until the filters change.
   const [recorded, setRecorded] = useState(arrived?.message);
   // The last bulk appointment, rescindable as one.
-  const [batch, setBatch] = useState<BulkBatch | null>(arrived?.batch ?? null);
+  // The batches a bulk act was recorded as (one per request of the server's cap), rescinded together.
+  const [batches, setBatches] = useState<BulkBatch[]>(arrived?.batches ?? []);
+  // Who a bulk registration cancel left in place, shown with the receipt and gone with it.
+  const [refused, setRefused] = useState<BulkCancelRefusal[]>([]);
   const [rescinding, setRescinding] = useState(false);
   const [empTypes, setEmpTypesState] = useState<Set<EmpType>>(() => new Set());
   const [activeChosung, setActiveChosungState] = useState<string | null>(null);
   const [asOf, setAsOfState] = useState<string | undefined>(undefined);
   // The rescission sheet's reasons, read before its button shows, so nothing lands under the pointer when it opens.
-  const rescindReady = useReasonCodesReady(batch ? "lifecycle_cancel" : null);
+  const rescindReady = useReasonCodesReady(batches.length ? "lifecycle_cancel" : null);
   const employmentTypes = empTypes.size > 0 ? [...empTypes].sort() : undefined;
   const r = useRoster(
     {
@@ -91,7 +103,7 @@ export function useRosterScreen() {
   );
   const view = useRosterColumns();
   // The memory always describes the current filters (a new filter starts at the top).
-  useEffect(() => remember(key, q, { q }), [key, q]);
+  useEffect(() => remember(key, q, { entry, q }), [key, q, entry]);
 
   const setEmpTypes = (next: SetStateAction<Set<EmpType>>) => {
     if (sel.kind === "all") setSel(NO_SELECTION);
@@ -144,7 +156,7 @@ export function useRosterScreen() {
     if (sel.kind === "all" && v !== q) setSel(NO_SELECTION);
     setQ(v);
     setJump(go ? v || null : null);
-    remember(key, q, { q: v, top: 0 });
+    remember(key, q, { entry, q: v, top: 0 });
     void navigate({ search: (prev) => ({ ...prev, sel: undefined, sel2: undefined }), replace: true });
   };
   const reset = () => {
@@ -175,25 +187,35 @@ export function useRosterScreen() {
     focusSoon("people-title");
   };
   const closePaste = () => void navigate({ search: (prev) => ({ ...prev, bulk: undefined }), replace: true });
-  const bulkDone = (message: string, recordedBatch?: BulkBatch) => {
+  const bulkDone = (message: string, recordedBatches: BulkBatch[] = [], left: BulkCancelRefusal[] = []) => {
     setSel(NO_SELECTION);
     setRecorded(message);
-    setBatch(recordedBatch ?? null);
+    setBatches(recordedBatches);
+    setRefused(left);
     if (search.bulk) closePaste();
     // The selection bar (and the control that had focus) goes with the selection: focus the page heading.
     focusSoon("people-title");
   };
   const openRecord = (id: string) => {
-    remember(key, q, { row: id });
+    remember(key, q, { entry, row: id });
     void navigate({ to: "/people/$id", params: { id } });
   };
 
-  // Enter on a search that is exactly one person's employee number opens that person.
-  const hit = jump && jump === q && !r.loading ? exactNumber(r.rows, jump) : null;
-  const hitId = hit?.id;
+  // Enter on a search opens its one match, or the one person whose employee number it is exactly. It is spent once the
+  // search lands, so a filter that later leaves one match opens no one unasked.
+  const [hit, setHit] = useState<{ id: string }>();
+  if (jump && jump === q && !r.loading) {
+    setJump(null);
+    const target = enterTarget(r.rows, jump, r.total);
+    setHit(target ? { id: target.id } : undefined);
+  }
+  // Each Enter is its own object, so the same person opened twice navigates twice and a re-render never does.
+  const opened = useRef<object>(undefined);
   useEffect(() => {
-    if (hitId) void navigate({ to: "/people/$id", params: { id: hitId } });
-  }, [hitId, navigate]);
+    if (!hit || opened.current === hit) return;
+    opened.current = hit;
+    void navigate({ to: "/people/$id", params: { id: hit.id } });
+  }, [hit, navigate]);
 
   // Back from a record: the same scroll position, focus on the row the user left from.
   const scroller = useRef<HTMLElement | null>(null);
@@ -212,6 +234,21 @@ export function useRosterScreen() {
       });
     });
   }, [back, rowCount]);
+  // A new filter or order opens at its top once its rows land; until then the previous rows stay where they were.
+  const topOf = useRef(key);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (r.loading || topOf.current === key) return;
+    topOf.current = key;
+    if (!el) return;
+    // The virtual list keeps its own scroll position, read only from scroll events, and re-lays out the new rows at
+    // it (clamped) once their size is known: one the reader left in the same frame, or the previous rows' bottom. The
+    // reset sends its scroll event at once, after the commit (React flushes none inside one) and before paint.
+    queueMicrotask(() => {
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event("scroll"));
+    });
+  }, [key, r.loading]);
   const scrollRef = (el: HTMLElement | null) => {
     if (el && !listened.has(el)) {
       listened.add(el);
@@ -220,7 +257,7 @@ export function useRosterScreen() {
     scroller.current = el;
   };
 
-  const onRowFocus = (id: string) => remember(key, q, { row: id });
+  const onRowFocus = (id: string) => remember(key, q, { entry, row: id });
 
   const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
   const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
@@ -232,9 +269,9 @@ export function useRosterScreen() {
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,
-    recorded, batch, setBatch, rescinding, setRescinding, setRecorded, rescindReady,
+    recorded, batches, setBatches, rescinding, setRescinding, setRecorded, rescindReady, refused,
     r, view, setFilter, find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord,
     scroller, rowCount, scrollRef, onRowFocus, filtered, customFilters, sameName,
-    onRowAction: (id: string) => (id === open ? openRecord(id) : (remember(key, q, { row: id }), select(id))),
+    onRowAction: (id: string) => (id === open ? openRecord(id) : (remember(key, q, { entry, row: id }), select(id))),
   };
 }

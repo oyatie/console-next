@@ -113,7 +113,7 @@ test("the source sentence leaves unapproved excess to its own row", () => {
 });
 
 for (const [locale, labels] of [
-  ["ko", ["소정 근무", "근무 일정의 휴게", "사전 승인된 연장근로", "사후 승인된 연장근로", "사전 승인 없는 근로", "휴일 근로", "근로 아님으로 확인", "근무 일정 없음"]],
+  ["ko", ["소정근로", "근무 일정의 휴게", "사전 승인된 연장근로", "사후 승인된 연장근로", "사전 승인 없는 근로", "휴일근로", "근로 아님으로 확인", "근무 일정 없음"]],
   ["en", ["Scheduled work", "Scheduled break", "Overtime approved in advance", "Overtime approved afterwards", "Work without prior approval", "Holiday work", "Confirmed non-work", "No work schedule"]],
 ] as const) test(`interval reason codes have readable ${locale} labels`, async () => {
   await loadCatalog(locale);

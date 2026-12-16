@@ -263,6 +263,21 @@ async fn while_a_start_over_runs_setup_writes_and_another_start_over_are_refused
         (delete.status.as_u16(), delete.code),
         (409, "setup_resetting")
     );
+    // The bulk setup delete is refused whole, before anyone is cancelled.
+    let bulk: console_hr_adapter_postgres::registration_void::BulkSetupDeleteRequest =
+        serde_json::from_value(serde_json::json!({ "employee_ids": [person] })).unwrap();
+    let bulk = hr
+        .bulk_setup_delete_employees(i.f.principal.clone(), bulk)
+        .await
+        .unwrap_err();
+    assert_eq!((bulk.status.as_u16(), bulk.code), (409, "setup_resetting"));
+    let voided: Option<time::OffsetDateTime> =
+        sqlx::query_scalar("SELECT voided_at FROM employees WHERE id = $1")
+            .bind(person)
+            .fetch_one(&i.owner)
+            .await
+            .unwrap();
+    assert_eq!(voided, None, "nobody cancelled");
     // A structure write is refused the same way.
     let store = console_entity_adapter_postgres::PgEntityStore::new(i.f.rt.clone());
     let actor = crate::file_place::actor(&i);

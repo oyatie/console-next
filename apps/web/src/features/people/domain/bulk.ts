@@ -1,24 +1,26 @@
 // Bulk appointment: a paste keyed by employee number (number · new unit or new position · name), matched against the
-// server's records, checked line by line and grouped into one all-or-nothing batch per target. The server still
-// decides each line at commit; the checks here only point at lines it would refuse or cannot read.
+// server's records, checked line by line and sent in all-or-nothing batches of up to the server's cap. The server
+// still decides each line at commit; the checks here only point at lines it would refuse or cannot read.
 import type { components } from "@console/api/schema";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 
 type Employee = components["schemas"]["Employee"];
 export type Kind = "TRANSFER" | "PROMOTE";
 
-/** The bulk endpoint's limit on employees per batch (BulkEmployeeLifecycleEventRequest.employee_ids maxItems). */
-export const MAX_LINES = 500;
+/** What the roster's selection bar opens besides the bulk appointment, in its order. Setup records the company as it is:
+ * an exit or a contract renewal is a dated event of an operating company, so setup offers neither. */
+type SelectionAct = "exit" | "/people/renew" | "/people/grid";
+export const selectionActs = (setup: boolean): SelectionAct[] => (setup ? ["/people/grid"] : ["exit", "/people/renew", "/people/grid"]);
 
 /** One pasted line, after duplicates of its employee number were merged into it (`merged` holds their line numbers). */
-export type PasteLine = { line: number; number: string; target: string; name: string; merged: number[]; issue?: "conflict" | "overLimit" };
+export type PasteLine = { line: number; number: string; target: string; name: string; merged: number[]; issue?: "conflict" };
 
 const same = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
 
 /**
  * Tab-separated (a spreadsheet copy) or comma-separated lines. A first line without a digit in its first cell is a
  * header and is skipped; blank lines are ignored. A repeated employee number merges into its first line, and is a
- * conflict when it names another target or name. Employee numbers past the batch limit are refused, never dropped.
+ * conflict when it names another target or name.
  */
 export function parsePaste(text: string): PasteLine[] {
   const out: PasteLine[] = [];
@@ -35,7 +37,7 @@ export function parsePaste(text: string): PasteLine[] {
       if (!same(prev.target, target) || (name && prev.name && !same(prev.name, name))) prev.issue = "conflict";
       return;
     }
-    const line: PasteLine = { line: i + 1, number, target, name, merged: [], issue: seen.size >= MAX_LINES ? "overLimit" : undefined };
+    const line: PasteLine = { line: i + 1, number, target, name, merged: [] };
     seen.set(key, line);
     out.push(line);
   });
@@ -52,7 +54,7 @@ export function matchUnit(text: string, units: readonly UnitRef[]): UnitRef[] {
 }
 
 /** Stops the line: fix the paste or take the line out. */
-export type Problem = "overLimit" | "conflict" | "notFound" | "numberAmbiguous" | "nameMismatch" | "targetMissing" | "unitNotFound" | "unitAmbiguous";
+export type Problem = "conflict" | "notFound" | "numberAmbiguous" | "nameMismatch" | "targetMissing" | "unitNotFound" | "unitAmbiguous";
 /** A precondition the server checks at commit, shown before it refuses the batch (never decided here). */
 export type Hint = "onLeave" | "exited" | "sameUnit" | "samePosition";
 

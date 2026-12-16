@@ -97,16 +97,18 @@ async fn in_setup_the_apply_takes_what_is_settled_and_flags_or_holds_the_rest(po
         asked,
         [
             ("employment_type_unmapped", Some(2)),
-            ("identity_number_required", Some(4)),
             ("leave_start_missing", Some(3)),
             ("leave_type_missing", Some(3)),
+            // A number that is there but malformed is named as such, once, never as missing.
             ("rrn_invalid", Some(4)),
         ]
     );
     let report = i.apply(run, &plan.dry_run_digest).await.unwrap();
     assert_eq!(report.inserted, 3);
-    let held: Vec<_> = report.skipped_rows.iter().map(|r| r.row).collect();
-    assert_eq!(held, [4]);
+    let held: Vec<_> = (report.skipped_rows.iter())
+        .map(|r| (r.row, r.reason_code.as_deref()))
+        .collect();
+    assert_eq!(held, [(4, Some("rrn_invalid"))]);
     let kind: Option<String> = sqlx::query_scalar(
         "SELECT p.employment_type FROM employees e \
          LEFT JOIN employee_employment_profiles p ON p.employee_id = e.id \
@@ -149,7 +151,7 @@ async fn after_go_live_the_same_file_is_asked_first_and_nothing_is_written(pool:
         [
             None,
             Some("leave_start_required"),
-            Some("identity_number_required"),
+            Some("rrn_invalid"),
             None
         ]
     );
@@ -267,4 +269,29 @@ async fn after_go_live_a_row_left_out_needs_a_reason(pool: PgPool) {
     let held = i.dry_run(run, decisions()).await;
     let refused = (i.try_dry_run(run, left_out(&held.rows[2].source_key)).await).unwrap_err();
     assert_eq!(refused.status.as_u16(), 422, "{refused:?}");
+}
+
+/// A dry run made in setup, with a row left out by the setup code, and applied once the tenant
+/// operates: the setup code is no reason any more, so the apply asks for a new dry run and writes
+/// nothing.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_setup_dry_run_with_a_row_left_out_is_not_applied_after_go_live(pool: PgPool) {
+    let mut i = importer(pool).await;
+    i.add_identity = false;
+    let run = staged(&i, &FILE).await;
+    let held = i.dry_run(run, decisions()).await;
+    let plan = i.dry_run(run, left_out(&held.rows[2].source_key)).await;
+    i.operating().await;
+    let refused = i.apply(run, &plan.dry_run_digest).await.unwrap_err();
+    assert_eq!(
+        (refused.status.as_u16(), refused.code),
+        (409, "dry_run_from_setup"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        i.count("SELECT count(*) FROM employees WHERE org_id = $1")
+            .await,
+        0,
+        "nothing is written"
+    );
 }

@@ -51,7 +51,7 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "employee is already EXITED; no lifecycle events are allowed",
-        "이미 퇴사한 직원에게는 인사 이벤트를 기록할 수 없습니다.",
+        "이미 퇴직한 직원에게는 인사 이벤트를 기록할 수 없습니다.",
     ),
     (
         "employee is ON_LEAVE; record RETURN_FROM_LEAVE first",
@@ -63,11 +63,11 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "OFFBOARD and TERMINATE must result in EXITED status",
-        "퇴사·해고는 퇴사(EXITED) 상태가 되어야 합니다.",
+        "퇴직·해고는 퇴직(EXITED) 상태가 되어야 합니다.",
     ),
     (
         "OFFBOARD and TERMINATE are recorded by confirming an exit case",
-        "퇴사·해고는 퇴사 건을 확인해야 기록됩니다.",
+        "퇴직·해고는 퇴직 건을 확인해야 기록됩니다.",
     ),
     (
         "TRANSFER must keep the employee ACTIVE",
@@ -115,15 +115,15 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "a scheduled exit is withdrawn by cancelling or rejecting its exit case",
-        "예정된 퇴사는 해당 퇴사 건을 취소하거나 반려해야 철회됩니다.",
+        "예정된 퇴직은 해당 퇴직 건을 취소하거나 반려해야 철회됩니다.",
     ),
     (
         "employee already has a scheduled exit; no exit case can be reported",
-        "이미 퇴사가 예약된 직원은 퇴사 보고를 할 수 없습니다.",
+        "이미 퇴직이 예약된 직원은 퇴직 보고를 할 수 없습니다.",
     ),
     (
         "the exit has not taken effect; submit the settlement once the employee has exited",
-        "퇴사가 아직 반영되지 않았습니다. 퇴사가 반영된 뒤 정산을 상신해 주십시오.",
+        "퇴직이 아직 반영되지 않았습니다. 퇴직이 반영된 뒤 정산을 상신해 주십시오.",
     ),
     (
         "reason must be 1000 characters or fewer",

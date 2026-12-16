@@ -181,6 +181,11 @@ pub(crate) async fn check_record_guards_with_facts(
                 .as_deref()
                 .map(str::trim)
                 .unwrap_or_default();
+            // Setup asks no reason: a replacement sent without one records the setup reason.
+            if code.is_empty() && crate::corrections::in_setup(tx, org_uuid).await? {
+                prepared.replace_reason_code = Some(crate::corrections::SETUP_REASON.to_owned());
+                return Ok(());
+            }
             if code.is_empty() {
                 return Err(coded(
                     KernelError::validation(
