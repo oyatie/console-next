@@ -10,9 +10,11 @@ vi.mock("../api", () => ({ factsQuery: vi.fn(), confirmProbation: vi.fn(), isFie
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({}) }));
 
 let FactsCard: typeof import("./facts-card").FactsCard;
+let FactsForm: typeof import("./facts-form").FactsForm;
 beforeAll(async () => {
   await loadCatalog("ko");
   ({ FactsCard } = await import("./facts-card"));
+  ({ FactsForm } = await import("./facts-form"));
 });
 
 function card(birth_date: string | null) {
@@ -47,14 +49,13 @@ test("a read-only record retains probation facts and offers no profile or probat
 
 test("FactsForm filters NOT_ISSUED out of ID_TYPE choices unless employeeStatus is PRE_HIRE", () => {
   card(null);
-  const activeHtml = renderToStaticMarkup(
-    <FactsCard e={{ id: "person", name: "Sample", status: "ACTIVE" } as Parameters<typeof FactsCard>[0]["e"]} editing={true} onEdit={() => {}} />,
+  const form = (employeeStatus: "ACTIVE" | "PRE_HIRE") => renderToStaticMarkup(
+    <FactsForm f={read.data} name="Sample" employeeStatus={employeeStatus} refetch={() => {}} onClose={() => {}} />,
   );
+  const activeHtml = form("ACTIVE");
   expect(activeHtml).toContain(t("enum.idType.DOMESTIC_RESIDENCE"));
   expect(activeHtml).not.toContain(t("enum.idType.NOT_ISSUED"));
 
-  const preHireHtml = renderToStaticMarkup(
-    <FactsCard e={{ id: "person", name: "Sample", status: "PRE_HIRE" } as Parameters<typeof FactsCard>[0]["e"]} editing={true} onEdit={() => {}} />,
-  );
+  const preHireHtml = form("PRE_HIRE");
   expect(preHireHtml).toContain(t("enum.idType.NOT_ISSUED"));
 });
