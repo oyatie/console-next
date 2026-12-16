@@ -294,6 +294,69 @@ else {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("database shards run one prebuilt archive per feature variant and never compile", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "backend-archives-"));
+  try {
+    mkdirSync(path.join(root, "bin"));
+    mkdirSync(path.join(root, "target/nextest/ci"), { recursive: true });
+    writeFileSync(path.join(root, "lib.rs"), '#[test] fn ordinary() {}\n#[sqlx::test] async fn database(pool: PgPool) {}\n#[cfg(not(feature = "test-postgres"))] #[sqlx::test] async fn default_database() {}\n');
+    writeFileSync(path.join(root, "metadata.json"), JSON.stringify({ workspace_root: root, target_directory: path.join(root, "target"), workspace_members: ["example"], packages: [{ id: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [] }] }));
+    writeFileSync(path.join(root, "default-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "default_database"]), { ...suite(["plain"]), "binary-id": "example::plain" })));
+    writeFileSync(path.join(root, "featured-list.json"), JSON.stringify(listing(suite(["ordinary", "database"]))));
+    writeFileSync(path.join(root, "featured.xml"), junit([["example::mixed", "database"]]));
+    writeFileSync(path.join(root, "default.xml"), junit([["example::mixed", "default_database"]]));
+    writeFileSync(path.join(root, "bin/cargo"), `#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path');
+const root = process.env.FIXTURE_ROOT, args = process.argv.slice(2);
+fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify(args) + '\\n');
+const variant = args.includes('--features') ? 'featured' : 'default';
+if (args[0] === 'metadata') process.stdout.write(fs.readFileSync(path.join(root, 'metadata.json')));
+else if (args[1] === 'list') process.stdout.write(fs.readFileSync(path.join(root, variant + '-list.json')));
+else if (args[1] === 'archive') fs.writeFileSync(args[args.indexOf('--archive-file') + 1], variant);
+else {
+  const archive = path.basename(args[args.indexOf('--archive-file') + 1], '.tar.zst');
+  fs.copyFileSync(path.join(root, archive + '.xml'), path.join(root, 'target/nextest/ci/junit.xml'));
+}
+`, { mode: 0o755 });
+    const binaries = path.join(root, "binaries");
+    const calls = () => readFileSync(path.join(root, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(args => args[0] === "nextest");
+    const script = new URL("./backend-tests.mjs", import.meta.url).pathname;
+    const env = { ...process.env, PATH: `${root}/bin`, FIXTURE_ROOT: root, DATABASE_URL: undefined, PGHOST: undefined };
+    for (const variant of ["featured", "default"]) {
+      rmSync(path.join(root, "calls.jsonl"), { force: true });
+      const build = spawnSync(process.execPath, [script, "--db", "--build", variant, binaries], { encoding: "utf8", env });
+      assert.equal(build.status, 0, build.stdout + build.stderr);
+      assert.deepEqual(JSON.parse(readFileSync(path.join(binaries, `${variant}.json`), "utf8")), JSON.parse(readFileSync(path.join(root, `${variant}-list.json`), "utf8")));
+      assert.equal(readFileSync(path.join(binaries, `${variant}.tar.zst`), "utf8"), variant);
+      const [list, archive] = calls();
+      assert.deepEqual([list[1], archive[1]], ["list", "archive"]);
+      // The archive builds exactly what the listing built, so the listing names the archived binaries.
+      assert.deepEqual(archive.slice(2, archive.indexOf("--profile")), list.slice(2, list.indexOf("--profile")));
+      assert.ok(archive.includes("--workspace") && archive.includes("--locked"));
+      assert.equal(archive.includes("--features"), variant === "featured");
+      // Shards run only database tests from the default variant; every featured binary may hold a feature-only test.
+      assert.equal(archive.includes("-E") && archive[archive.indexOf("-E") + 1], variant === "default" && "binary_id(=example::mixed)");
+    }
+    rmSync(path.join(root, "calls.jsonl"), { force: true });
+    const shard = spawnSync(process.execPath, [script, "--db", "--shard", "1/1", "--binaries", binaries], { encoding: "utf8", env: { ...env, DATABASE_URL: "postgres://postgres@127.0.0.1/postgres" } });
+    assert.equal(shard.status, 0, shard.stdout + shard.stderr);
+    const runs = calls();
+    assert.deepEqual(runs.map(args => args[1]), ["run", "run"], "a shard lists from the build's output and builds nothing");
+    for (const [args, variant, name] of [[runs[0], "featured", "database"], [runs[1], "default", "default_database"]]) {
+      assert.equal(args[args.indexOf("--archive-file") + 1], path.join(binaries, `${variant}.tar.zst`));
+      // Compile-time paths such as CARGO_BIN_EXE_* resolve only where the binaries were built.
+      assert.equal(args[args.indexOf("--extract-to") + 1], root);
+      for (const flag of ["--extract-overwrite", "--ignore-default-filter", "--no-fail-fast"]) assert.ok(args.includes(flag), flag);
+      for (const flag of ["--workspace", "--locked", "--features", "--test"]) assert.ok(!args.includes(flag), flag);
+      assert.equal(args.at(-1), `(binary_id(=example::mixed) & (test(=${name})))`);
+    }
+    for (const bad of [["--build", "featured", binaries], ["--db", "--build", "other", binaries], ["--db", "--build", "featured"], ["--db", "--build", "default", binaries, "--binaries", binaries]]) {
+      const refused = spawnSync(process.execPath, [script, ...bad], { encoding: "utf8", env });
+      assert.equal(refused.status, 1, bad.join(" "));
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("database result collection proves all shards and preserves measured durations", () => {
   const ids = [["binary", "one"], ["binary", "two"]];
   const plan = backendTests.planDatabaseTests(ids, {}, 2);
@@ -330,7 +393,7 @@ test("database runs keep separate queues for pull requests, dev pushes, nightly 
   }
 });
 
-test("an input-free branch dispatch runs the same three database jobs as automatic runs", () => {
+test("an input-free branch dispatch runs the same four database jobs as automatic runs", () => {
   assert.ok(Object.hasOwn(dbWorkflow.on, "workflow_dispatch"));
   assert.deepEqual(Object.keys(dbWorkflow.on.workflow_dispatch?.inputs ?? {}), []);
   for (const [event_name, ref] of [
@@ -338,7 +401,7 @@ test("an input-free branch dispatch runs the same three database jobs as automat
     ["schedule", "refs/heads/dev"], ["pull_request", "refs/pull/7/merge"],
   ]) {
     const github = { event_name, ref, ref_name: ref.split("/").slice(2).join("/") };
-    for (const id of ["db-test-timing-source", "db-tests", "db-test-timings"]) {
+    for (const id of ["db-test-timing-source", "db-test-build", "db-tests", "db-test-timings"]) {
       const job = dbWorkflow.jobs[id];
       const needs = Object.fromEntries([job.needs ?? []].flat().map(name => [name, { result: "success" }]));
       const condition = (job.if ?? "success()").replace(/^\$\{\{\s*|\s*\}\}$/g, "")
@@ -413,13 +476,18 @@ test("database failures do not call the disabled Issues service", () => {
 });
 
 test("database builds reclaim hosted disk before compilation and report disk even on failure", () => {
-  const job = yaml.load(readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8")).jobs["db-tests"];
-  const cleanup = job.steps.find(step => step.name === "Reclaim runner disk");
-  assert.ok(cleanup && !cleanup.if, "every database shard must reclaim disk");
+  const jobs = yaml.load(readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8")).jobs;
+  const build = jobs["db-test-build"], job = jobs["db-tests"];
+  const cleanup = build.steps.find(step => step.name === "Reclaim runner disk");
+  assert.ok(cleanup && !cleanup.if, "every database build must reclaim disk");
+  assert.ok(build.steps.indexOf(cleanup) < build.steps.findIndex(step => step.name === "Build and archive the test binaries"));
+  // Shards hold both downloaded archives and an extracted variant.
+  const shardCleanup = job.steps.find(step => step.name === "Reclaim runner disk");
+  assert.ok(shardCleanup && !shardCleanup.if, "every database shard must reclaim disk");
+  assert.ok(job.steps.indexOf(shardCleanup) < job.steps.findIndex(step => step.with?.pattern === "db-test-binaries-*"));
+  assert.equal(build.env.CARGO_PROFILE_DEV_DEBUG, "0");
+  assert.equal(build.env.CARGO_PROFILE_TEST_DEBUG, "0");
   const runIndex = job.steps.findIndex(step => step.name === "Run duration shard");
-  assert.ok(job.steps.indexOf(cleanup) < runIndex);
-  assert.equal(job.env.CARGO_PROFILE_DEV_DEBUG, "0");
-  assert.equal(job.env.CARGO_PROFILE_TEST_DEBUG, "0");
   const report = job.steps.find(step => step.name === "Report disk after database tests");
   assert.ok(report && job.steps.indexOf(report) > runIndex);
   assert.equal(report.if, "${{ !cancelled() }}");
@@ -429,9 +497,9 @@ test("database builds reclaim hosted disk before compilation and report disk eve
       df: `require('node:fs').appendFileSync(process.env.CALLS, 'df\\n'); console.log('available disk');`,
       sudo: `require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(process.argv.slice(2)) + '\\n'); process.exit(Number(process.env.CLEANUP_STATUS));`,
     })) writeFileSync(path.join(root, name), `#!${process.execPath}\n${script}\n`, { mode: 0o755 });
-    for (const status of [0, 73]) {
-      const calls = path.join(root, `calls-${status}`);
-      const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", cleanup.run], { encoding: "utf8", env: {
+    for (const [status, step] of [[0, cleanup], [73, cleanup], [0, shardCleanup], [73, shardCleanup]]) {
+      const calls = path.join(root, `calls-${status}-${step === cleanup ? "build" : "shard"}`);
+      const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", step.run], { encoding: "utf8", env: {
         ...process.env, PATH: `${root}:${process.env.PATH}`, CALLS: calls, CLEANUP_STATUS: String(status), GITHUB_WORKSPACE: root,
       } });
       assert.equal(result.status, status, result.stdout + result.stderr);

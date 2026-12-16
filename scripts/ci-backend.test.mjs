@@ -67,7 +67,11 @@ test("the live retention proof runs even when its database shard is red", () => 
   const steps = Object.values(db.jobs).flatMap(job => job.steps ?? []).filter(s => s.name === "Verify SeaweedFS compliance retention");
   assert.equal(steps.length, 1);
   assert.equal(steps[0].if, "${{ !cancelled() && matrix.shard == 1 }}");
-  assert.match(steps[0].run, /with-test-seaweedfs\.sh cargo nextest run.*--test seaweedfs_worm --no-tests fail/);
+  assert.match(steps[0].run, /with-test-seaweedfs\.sh cargo nextest run --archive-file "\$RUNNER_TEMP\/db-test-binaries\/seaweedfs\.tar\.zst" .*binary_id\(console-platform-storage::seaweedfs_worm\).* --no-tests fail/);
+  // The build job compiles the proof's binary with the feature that enables it, and nothing else, into that archive.
+  const build = db.jobs["db-test-build"].steps.find(s => s.name === "Build and archive the SeaweedFS retention test");
+  assert.equal(build.if, "matrix.variant == 'default'");
+  assert.match(build.run, /^cargo nextest archive --locked -p console-platform-storage --features test-seaweedfs --test seaweedfs_worm --archive-file "\$RUNNER_TEMP\/db-test-binaries\/seaweedfs\.tar\.zst"$/);
   const shards = db.jobs["db-tests"].steps.find(step => step.name === "Run duration shard");
   assert.ok(!shards.if && !shards["continue-on-error"]);
   assert.match(shards.run, /with-test-seaweedfs\.sh node scripts\/backend-tests\.mjs --db/);

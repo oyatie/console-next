@@ -103,7 +103,9 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone, setup = f
       {selectionActs(setup).includes("/people/renew") && <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>}
       <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/grid")}>{t("bulkGrid.open", { count })}</Button>
       <Button variant="primary" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog()}>
-        {resolving && !resolved && !matching.isError ? t("roster.bulk.resolving") : t("people.bulk.open", { count })}
+        {/* Only for its own press, and kept until the move clears the bar: words that came back when the read landed would
+            move everything after them. */}
+        {resolving && mode === "/people/bulk" && !matching.isError ? t("roster.bulk.resolving") : t("people.bulk.open", { count })}
       </Button>
       {resolving && matching.isError && <CommandError error={matching.error} />}
       {sheetFor && mode === "exit" && <Suspense fallback={null}><BulkExitSheet picked={sheetFor} onClose={closeSheet} /></Suspense>}

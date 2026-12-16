@@ -51,17 +51,87 @@ jobs:
         # The reconciliation job publishes timings from red runs too, and the planner validates them.
         run: node .github/ci-proof.cjs --any-conclusion db-test-timings db-tests.yml push schedule
 
+  # Each feature variant compiles once, in parallel, instead of once per shard: compiling and linking the test binaries
+  # took most of every shard's time. Shards run the archived binaries from this run's artifacts.
+  db-test-build:
+    name: Build database test binaries · ${{ matrix.variant }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [featured, default]
+    runs-on: ubuntu-24.04-arm
+    # A cold build of the featured variant has taken 54 minutes on a slow runner, before archiving and upload.
+    timeout-minutes: 80
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      # Every shard downloads and extracts these binaries, so their symbol tables cost transfer and disk. Nothing in the
+      # suite reads its own symbols, and failures print without a backtrace unless RUST_BACKTRACE is set.
+      CARGO_PROFILE_DEV_STRIP: symbols
+      CARGO_PROFILE_TEST_STRIP: symbols
+      CARGO_NEXTEST_VERSION: 0.9.138
+      CARGO_TERM_COLOR: always
+      SQLX_OFFLINE: 'true'
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with: {egress-policy: audit}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: {node-version-file: .node-version}
+      - name: Reclaim runner disk
+        run: |
+          echo 'Disk before cleanup:'
+          df -h "$GITHUB_WORKSPACE"
+          # This Rust build job does not use the hosted .NET, Swift or CodeQL SDKs.
+          sudo rm -rf -- /usr/share/dotnet /usr/share/swift /opt/hostedtoolcache/CodeQL
+          echo 'Disk after cleanup, before build:'
+          df -h "$GITHUB_WORKSPACE"
+      - name: Install pinned Rust test runner
+        run: |
+          curl --fail --silent --show-error --location -o "${RUNNER_TEMP}/nextest.tar.gz" \
+            "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${CARGO_NEXTEST_VERSION}/cargo-nextest-${CARGO_NEXTEST_VERSION}-aarch64-unknown-linux-gnu.tar.gz"
+          echo "e1c85dbe02dcf5b963803b3f96f4f561757f5c37cab68c932411dea20d57284e  ${RUNNER_TEMP}/nextest.tar.gz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/nextest.tar.gz" -C "${RUNNER_TEMP}" cargo-nextest
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+      # The system linker, GNU ld, links each of the more than a thousand test binaries; the toolchain's LLD links them faster.
+      - name: Link with the toolchain's LLD
+        working-directory: backend
+        run: echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld -C link-arg=-B$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld" >> "$GITHUB_ENV"
+      - name: Build and archive the test binaries
+        run: node scripts/backend-tests.mjs --db --build "${{ matrix.variant }}" "$RUNNER_TEMP/db-test-binaries"
+      # The retention proof's feature is outside both variants; build it here, warm, so the shard that runs it does not.
+      - name: Build and archive the SeaweedFS retention test
+        if: matrix.variant == 'default'
+        working-directory: backend
+        run: cargo nextest archive --locked -p console-platform-storage --features test-seaweedfs --test seaweedfs_worm --archive-file "$RUNNER_TEMP/db-test-binaries/seaweedfs.tar.zst"
+      - name: Report disk after the build
+        if: ${{ !cancelled() }}
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          ls -l "$RUNNER_TEMP/db-test-binaries" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        with:
+          name: db-test-binaries-${{ matrix.variant }}
+          path: ${{ runner.temp }}/db-test-binaries/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
   db-tests:
     name: Database tests · shard ${{ matrix.shard }}
-    needs: db-test-timing-source
+    needs: [db-test-timing-source, db-test-build]
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04-arm
-    # A cold build of both Rust profiles can take 82 minutes before tests start.
-    timeout-minutes: 150
+    # The tests alone have taken 35 minutes on a slow runner; the binaries arrive built, to download and extract.
+    timeout-minutes: 70
     permissions:
       actions: read
       contents: read
@@ -83,9 +153,6 @@ jobs:
           --health-start-period 60s
           --health-start-interval 1s
     env:
-      CARGO_INCREMENTAL: '0'
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_NEXTEST_VERSION: 0.9.138
       CARGO_TERM_COLOR: always
       DATABASE_URL: postgres://console_buck_admin@127.0.0.1:5432/console_ci_contract?options%5Bconsole.sqlx_test_bootstrap%5D=buck-sqlx-superuser-v1
@@ -107,7 +174,7 @@ jobs:
           df -h "$GITHUB_WORKSPACE"
           # This Rust/PostgreSQL job does not use the hosted .NET, Swift or CodeQL SDKs.
           sudo rm -rf -- /usr/share/dotnet /usr/share/swift /opt/hostedtoolcache/CodeQL
-          echo 'Disk after cleanup, before build:'
+          echo 'Disk after cleanup, before extracting the test binaries:'
           df -h "$GITHUB_WORKSPACE"
       - name: Install pinned Rust test runner
         run: |
@@ -123,6 +190,11 @@ jobs:
           run-id: ${{ needs.db-test-timing-source.outputs.run-id }}
           github-token: ${{ github.token }}
           path: .cache/db-test-timings
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+        with:
+          pattern: db-test-binaries-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/db-test-binaries
       - name: Provision PostgreSQL test roles
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
@@ -174,17 +246,17 @@ jobs:
           }
           JS
       - name: Run duration shard
-        run: bash scripts/with-test-seaweedfs.sh node scripts/backend-tests.mjs --db --shard "${{ matrix.shard }}/4" --timings .cache/db-test-timings/timings.json
+        run: bash scripts/with-test-seaweedfs.sh node scripts/backend-tests.mjs --db --shard "${{ matrix.shard }}/4" --timings .cache/db-test-timings/timings.json --binaries "$RUNNER_TEMP/db-test-binaries"
       - name: Verify SeaweedFS compliance retention
         if: ${{ !cancelled() && matrix.shard == 1 }}
         working-directory: backend
-        run: bash ../scripts/with-test-seaweedfs.sh cargo nextest run --locked -p console-platform-storage --features test-seaweedfs --test seaweedfs_worm --no-tests fail
+        run: bash ../scripts/with-test-seaweedfs.sh cargo nextest run --archive-file "$RUNNER_TEMP/db-test-binaries/seaweedfs.tar.zst" --extract-to . --extract-overwrite -E 'binary_id(console-platform-storage::seaweedfs_worm)' --no-tests fail
       - name: Report disk after database tests
         if: ${{ !cancelled() }}
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          echo 'Disk after database build and tests:'
+          echo 'Disk after database tests:'
           df -h "$GITHUB_WORKSPACE"
           if [ -n "${POSTGRES_CONTAINER:-}" ]; then
             echo 'PostgreSQL tmpfs after database tests:'

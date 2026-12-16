@@ -54,7 +54,13 @@ export function useChartState(
   }, [s]);
   // The units it knows are the ones this tree draws.
   useEffect(() => void kept.set(focus.id, { depth, expanded: [...expanded], known: [...s.byId.keys()] }), [focus.id, depth, expanded, s]);
-  const [cursor, setCursor] = useState<string>(arrived?.id ?? focus.id);
+  const [cursor, setCursorTo] = useState<string>(arrived?.id ?? focus.id);
+  /** Every move of the cursor, so a save that lands later can tell whether the person has moved it since. */
+  const moves = useRef(0);
+  const setCursor = (id: string) => {
+    moves.current++;
+    setCursorTo(id);
+  };
   const [adding, setAdding] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [hit, setHit] = useState(0);
@@ -119,6 +125,6 @@ export function useChartState(
     reveal(hits.ids[i]!);
   };
 
-  return { focus, depth, setDepth, expanded, toggle, setExpanded, L, shown, order, sel, select, setSel, clear, byKeys, setByKeys, cursor, setCursor, adding, setAdding, renaming, setRenaming, q, hits, hit, stepHit, reveal, seek };
+  return { focus, depth, setDepth, expanded, toggle, setExpanded, L, shown, order, sel, select, setSel, clear, byKeys, setByKeys, cursor, setCursor, moves, adding, setAdding, renaming, setRenaming, q, hits, hit, stepHit, reveal, seek };
 }
 export type ChartState = ReturnType<typeof useChartState>;

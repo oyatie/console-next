@@ -30,12 +30,13 @@
   display: none;
 }
 
-/* The page's tab names the list under it (entities, changes), so the list's own heading is read, not drawn. A
-   wizard opened in a tab (bulk entity entry) keeps its title. */
+/* The page's tab names the list under it (entities, changes), so the list's own heading is read, not drawn. It stays
+   in the row's flow, clipped to nothing visible, so it still gives the row its height: a tool that lands in the row
+   with a later read (the setup chip) does not grow it and push the as-of date and the list down. A wizard opened in a
+   tab (bulk entity entry) keeps its title. */
 .consoleFrame [data-pattern="list-record"] header[data-band] h2 {
-  position: absolute;
+  flex: none;
   width: 1px;
-  height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;

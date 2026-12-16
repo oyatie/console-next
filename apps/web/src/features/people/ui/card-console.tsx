@@ -137,7 +137,7 @@ function ConsoleCardShell({
     return (
       <RecordPattern
         q={q}
-        head={{ crumbs: <CardTrail />, title: t("empCard.denied.crumb"), titleId: "person" }}
+        head={{ trail: <CardTrail />, title: t("empCard.denied.crumb"), titleId: "person" }}
         back={{ to: "/people", label: t("peopleJump.keys.group.roster") }}
         sections={null}
       />

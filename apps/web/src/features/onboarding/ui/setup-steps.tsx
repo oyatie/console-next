@@ -38,7 +38,10 @@ export type StepParts = {
   /** One line: the remedy and its count, what it waits for, or what it holds once finished. */
   status?: string;
   why?: string;
+  /** Who does the step, as its row shows it: text, so the row's one control stays its action. */
   owner: ReactNode;
+  /** The same in the step's pane, where an owner is assigned once step owners are released. */
+  ownerFact: ReactNode;
   /** The step's one action, where the work is done; `primary` on the open step. */
   action: (o: { primary: boolean; sm: boolean }) => ReactNode;
   /** Other ways to do the step (paste, import), for its pane. */
@@ -117,7 +120,7 @@ export function useStepParts(c: Checklist, formDownload?: ReactNode) {
     const assigned = (s as ChecklistStep & { owner?: SetupStepOwner | null }).owner;
     // Colour only for what needs a person: an unfinished step this viewer cannot do names who can; a finished one is quiet.
     const owner = s.can_act
-      ? (ownersOn ? <StepOwnerControl stepKey={s.key} perm={perm} owner={assigned} accounts={accounts} canAssign /> : perm)
+      ? (ownersOn && assigned ? assigned.display_name : perm)
       : finished(s) ? <span className="muted"><Lock size={12} aria-hidden /> {perm}</span>
       : <Chip tone="warn"><Lock size={12} aria-hidden /> {t("setup.permissionNeeded", { permission: perm })}</Chip>;
     const acts = s.can_act && !waiting;
@@ -146,6 +149,7 @@ export function useStepParts(c: Checklist, formDownload?: ReactNode) {
     return {
       step: s, n: i + 1, title: codeText(`setup.step.${s.key}`, s.key), group: t(`setup.group.${s.group}`),
       waiting, status, why: codeText(`setup.why.${s.key}`, "") || undefined, owner, action, bulk, skip, notes,
+      ownerFact: s.can_act && ownersOn ? <StepOwnerControl stepKey={s.key} perm={perm} owner={assigned} accounts={accounts} canAssign /> : owner,
       blockers: s.key === "golive" && blockers?.length ? <ul className="stack" data-setup-blockers>
         {blockers.slice(0, 5).map((b) => {
           const record = b.records[0];
