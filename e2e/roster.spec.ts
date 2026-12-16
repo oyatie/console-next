@@ -74,12 +74,12 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
   // The header box selects the loaded page; its label takes the click (the checkbox input is visually hidden).
   const pageBox = table.getByRole("row").first().locator("label", { has: admin.getByRole("checkbox") });
   await pageBox.click();
-  await admin.getByRole("button", { name: `필터와 일치하는 ${fmt(total)}명 모두 선택` }).click();
-  await expect(admin.getByRole("status").filter({ hasText: `필터와 일치하는 ${fmt(total)}명 선택됨` })).toBeVisible();
-  await expect(admin.getByRole("button", { name: `선택한 ${fmt(total)}명 일괄 발령` })).not.toHaveAttribute("aria-disabled");
-  // A command reads every matching person, more than one list read returns (1,000): the exit dialog names all of them.
-  await admin.getByRole("button", { name: `선택한 ${fmt(total)}명 퇴직` }).click();
-  const exitAll = admin.getByRole("dialog", { name: `${fmt(total)}명 퇴직 보고` });
+  await admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }) }).click();
+  await expect(admin.getByRole("status").filter({ hasText: t("uiLongTable.selection.all", { count: total, excluded: 0, unit: "person" }) })).toBeVisible();
+  await expect(admin.getByRole("button", { name: t("people.bulk.open", { count: total }) })).not.toHaveAttribute("aria-disabled");
+  // A command reads every matching person, more than one list read returns (1,000): the exit dialog counts all of them.
+  await admin.getByRole("button", { name: t("crud.bulkExit.open", { count: total }) }).click();
+  const exitAll = admin.getByRole("dialog", { name: t("crud.bulkExit.title", { count: total }) });
   await expect(exitAll).toBeVisible();
   await expectAccessible(admin, "roster: select-all of the whole filter");
   await admin.keyboard.press("Escape");
@@ -102,7 +102,7 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
 
   // Every row loaded and ticked by the header box: more than one request takes, and the command is offered all the same.
   await pageBox.click();
-  await expect(admin.getByRole("button", { name: `선택한 ${fmt(total)}명 일괄 발령` })).not.toHaveAttribute("aria-disabled");
+  await expect(admin.getByRole("button", { name: t("people.bulk.open", { count: total }) })).not.toHaveAttribute("aria-disabled");
   await admin.getByRole("button", { name: "선택 해제" }).click();
   await (await grid)!.evaluate((el) => (el.scrollTop = 0));
 
