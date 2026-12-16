@@ -23244,6 +23244,15 @@ export interface components {
                 from?: string | null;
                 to: string;
             }[];
+            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
+            facts?: {
+                field: string;
+                from?: string | null;
+                /** @description The stored form; qualifications is a JSON list of names. */
+                to: string;
+            }[];
+            /** @description Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
+            facts_unread?: string[];
             /** @description Differences import never writes for an existing person, with the flow that does them. */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
@@ -23949,10 +23958,10 @@ export interface components {
                 /** @description Alternate country names and codes for search, owned by the catalog. */
                 search_terms?: string;
             }[];
-            /** @description Residence status (체류자격) code of the official catalog; null when not entered. */
-            residence_status: string | null;
+            /** @description Residence status code of the official catalog; null when not entered. */
+            residence_status?: string | null;
             /** @description Residence statuses in force in the official catalog, for the editor. */
-            residence_statuses: {
+            residence_statuses?: {
                 code: string;
                 label_ko: string;
                 label_en: string;
@@ -23961,22 +23970,22 @@ export interface components {
              * Format: date
              * @description First hire date; informational, never the hire date or the continuous-service start.
              */
-            first_hire_date: string | null;
+            first_hire_date?: string | null;
             /**
              * Format: date
              * @description The date the company counts annual leave from.
              */
-            leave_base_date: string | null;
-            leave_settlement_basis: string | null;
+            leave_base_date?: string | null;
+            leave_settlement_basis?: string | null;
             /** @description Working-time arrangement, the kinds the attendance patterns name. */
-            work_arrangement: string | null;
+            work_arrangement?: string | null;
             /** @description Qualification names; null when none is entered. */
-            qualifications: string[] | null;
+            qualifications?: string[] | null;
             /**
              * Format: date
              * @description Severance interim-settlement date.
              */
-            severance_interim_date: string | null;
+            severance_interim_date?: string | null;
         };
         EmployeePhotoUpload: {
             upload_id: components["schemas"]["Uuid"];
@@ -30324,6 +30333,13 @@ export interface components {
                 /** Format: int64 */
                 count: number;
             };
+            /** @description Foreign registration types with no nationality, and foreign nationals with no residence status. */
+            foreign_worker: {
+                /** Format: int64 */
+                nationality_missing: number;
+                /** Format: int64 */
+                residence_missing: number;
+            };
             drilldown_items: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string;
@@ -32101,6 +32117,17 @@ export interface components {
             exit_reason_label: string | null;
             register_note: string | null;
             birth_date: string | null;
+            nationality?: string | null;
+            residence_status?: string | null;
+            /** Format: date */
+            first_hire_date?: string | null;
+            /** Format: date */
+            leave_base_date?: string | null;
+            leave_settlement_basis?: string | null;
+            work_arrangement?: string | null;
+            qualifications?: string[] | null;
+            /** Format: date */
+            severance_interim_date?: string | null;
         };
         RegisterFactsQueryRequest: {
             ids?: components["schemas"]["Uuid"][] | null;
@@ -53857,7 +53884,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Filter drilldown items to employees missing the specified category. */
-                category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete";
+                category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
             };
