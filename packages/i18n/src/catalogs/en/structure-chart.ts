@@ -24,6 +24,7 @@ export const enStructureChart = {
   "structureChart.sheet.head": "Head name",
   "structureChart.sheet.people": "People",
   "structureChart.sheet.file": "org-sheet {date}.csv",
+  "structureChart.sheet.form": "org-sheet {date}.xlsx",
   "structureChart.entityUnknown": "{count, number} with no legal entity",
   "structureChart.history": "History",
   "structureChart.list.order": "Order",

@@ -3,13 +3,13 @@ import { afterAll, expect, test } from "vitest";
 import ExcelJS from "exceljs";
 import type { LegalEntity, OrgStructureNodeServed as Node } from "@console/api/pending";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { readDelimited, readXlsx } from "../lib/sheet-file";
-import { SHEET_COLUMNS, setupSheet } from "../features/onboarding/domain/sheet";
+import { readXlsx } from "../lib/sheet-file";
 import { xlsxBlob } from "../lib/sheet-write";
 import { ORG_SHEET_COLUMNS, orgSheetRows } from "../reference/org/domain/org-sheet";
 import { guessColumns, headerRow, readRows } from "../features/org-bulk/domain/columns";
 import { importPlan } from "../features/org-bulk/domain/import-plan";
 import { entityValues, openPicks, rowEntity, withDefaults, workplaceValues } from "../features/org-bulk/domain/values";
+import { formulaCases } from "../../../../scripts/fixtures/spreadsheet-cases";
 
 const node = (kind: Node["kind"], id: string, name: string, children: Node[] = [], more: Partial<Node> = {}): Node => ({ kind, id, name, headcount: 3, direct_headcount: 0, dispatched_headcount: 0, chips: [], children, ...more });
 const level = (n: { kind: string }) => t(`structure.level.${n.kind === "LEGAL_ENTITY" ? "entity" : n.kind === "DEPARTMENT" ? "dept" : "site"}`);
@@ -47,27 +47,13 @@ test.each(["ko", "en"] as const)("the org sheet form the console downloads re-im
   expect(plan.byEntity.flatMap((b) => b.rows.map((r) => `${r.name}:${r.status}`))).toEqual(["Head Office:link", "Sales HQ:link", "Sales 1:link", "Plant:link", "=Quality:link"]);
 });
 
-test("the org sheet form keeps a cell that looks like a formula as its text", async () => {
-  const blob = await xlsxBlob("Org", [["name"], ["=Quality"], ['=HYPERLINK("https://evil.example")']]);
+test("the org sheet form keeps every cell that looks like a formula as its text", async () => {
+  const values = ["=Quality", '=HYPERLINK("https://evil.example")', ...formulaCases.map((c) => c.value)];
+  const blob = await xlsxBlob("Org", [["name"], ...values.map((v) => [v])]);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await blob.arrayBuffer());
-  const cells = [2, 3].map((r) => wb.worksheets[0]!.getCell(`A${r}`));
-  expect(cells.map((c) => [c.type, c.value])).toEqual([[ExcelJS.ValueType.String, "=Quality"], [ExcelJS.ValueType.String, '=HYPERLINK("https://evil.example")']]);
-});
-
-// The CSV Home still downloads until it moves to the form, read back with a nested department added in its layout.
-test("the org sheet the console downloads re-imports as it is, with a nested department added in its own layout", async () => {
-  await loadCatalog("ko");
-  i18n.set("ko");
-  const tree = [node("LEGAL_ENTITY", "E9", "Demo Co.", [node("WORKPLACE", "W9", "Head Office", [node("DEPARTMENT", "D9", "Sales HQ", [node("DEPARTMENT", "D10", "Sales 1")])])])];
-  const csv = setupSheet({ tenant_name: "Demo", phase: "SETUP", entities: tree, unplaced: [] }, [], SHEET_COLUMNS.map((key) => t(`structureChart.sheet.${key}`)), level);
-  const rows = readDelimited(csv.slice(1));
-  rows.push([level({ kind: "DEPARTMENT" }), "Demo Co.", "Head Office", "Sales HQ > Sales 3", "", "", "0"]);
-  const read = readRows(rows, 0, guessColumns(rows[0]!));
-  const eItems = entityValues(read, tree);
-  // The person links the file's legal entity to the one on file, as the values step asks.
-  const picks = Object.fromEntries(eItems.map((i) => [i.key, { to: "id", id: "E9" } as const]));
-  const plan = importPlan(read, tree, [...eItems, ...workplaceValues(read, tree, (r) => rowEntity(r, tree, picks, eItems))], picks);
-  expect(plan.errors).toEqual([]);
-  expect(plan.byEntity.flatMap((b) => b.rows.map((r) => r.name))).toContain("Sales 3");
+  const cells = values.map((_, i) => wb.worksheets[0]!.getCell(`A${i + 2}`));
+  // The xlsx keeps a line break as a line feed, so a carriage return reads back as one.
+  const lines = (v: unknown) => String(v).replace(/\r\n?/g, "\n");
+  expect(cells.map((c) => [c.type, lines(c.value)])).toEqual(values.map((v) => [ExcelJS.ValueType.String, lines(v)]));
 });

@@ -25,6 +25,7 @@ export const koStructureChart: Record<keyof typeof enStructureChart, string> = {
   "structureChart.sheet.head": "장",
   "structureChart.sheet.people": "인원",
   "structureChart.sheet.file": "조직 시트 {date}.csv",
+  "structureChart.sheet.form": "조직 시트 {date}.xlsx",
   "structureChart.entityUnknown": "법인 미정 {count, number}명",
   "structureChart.history": "변경 이력",
   "structureChart.list.order": "순서",
