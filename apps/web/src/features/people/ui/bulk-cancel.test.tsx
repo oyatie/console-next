@@ -7,7 +7,9 @@ import { checklistRef } from "../../../reference/entity/api";
 import { myAccessQuery } from "../../../reference/authz/api";
 import type { AccessEffective } from "../../../reference/authz/api";
 import { refusalText } from "../../../reference/crud/present";
-import { cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
+import { ApiError } from "@console/api";
+import { outcomeUnknown } from "../../../lib/react/command";
+import { cancelFailure, cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterBulk } from "./roster-bulk";
 
@@ -77,4 +79,18 @@ test("the dialog words a whole-request refusal by its own copy, then the shared 
   expect(cancelRefusalText("import_applying")).toBe(t("crud.refused.import_applying"));
   expect(cancelRefusalText("import_rollback_queued")).toBe(t("crud.refused.import_rollback_queued"));
   expect(refusalText("not_found")).toBeUndefined();
+});
+
+// The cancel runs in one transaction: a server failure or the request timeout (503) undoes it whole, so the dialog says
+// nobody was cancelled and takes the same click again, instead of asking to check an outcome that is already known.
+test("a server failure or timeout reads as nobody cancelled, to send again", () => {
+  for (const failed of [new ApiError(503, "unavailable", "service temporarily unavailable"), new ApiError(500, "internal", "")]) {
+    const shown = cancelFailure(failed);
+    expect(outcomeUnknown(shown)).toBe(false);
+    expect(cancelRefusalText((shown as ApiError).code)).toBe(t("crud.bulkCancel.refusal.setup_deletes_not_applied"));
+  }
+  const refused = new ApiError(409, "phase_not_setup", "");
+  expect(cancelFailure(refused)).toBe(refused);
+  // A dropped connection may still have reached the server: its outcome stays to be checked.
+  expect(outcomeUnknown(cancelFailure(new TypeError("Failed to fetch")))).toBe(true);
 });
