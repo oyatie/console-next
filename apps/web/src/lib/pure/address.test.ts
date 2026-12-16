@@ -18,4 +18,5 @@ test("a Sejong address names no district: its province stands for it, as the ser
   const sejong = rules.sejongProvinces[0]!;
   expect(manualAddress(`${sejong} Hannuri-daero 2130`)?.sgg_nm).toBe(sejong);
   expect(manualAddress("Somewhere Hannuri-daero 2130")).toBeNull();
+  expect(manualAddress("Sejong-daero 209")).toBeNull();
 });

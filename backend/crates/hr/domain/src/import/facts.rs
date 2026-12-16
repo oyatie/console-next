@@ -198,8 +198,10 @@ fn manual_address(text: &str) -> Option<String> {
     };
     let mut sgg: Vec<&str> = words.take_while(|word| district(word)).take(2).collect();
     // Sejong has no city, county or district: its province stands for its district too.
-    let sejong = RULES.sejong_provinces.iter().any(|name| name == si)
-        || si.to_ascii_lowercase().starts_with("sejong");
+    let sejong = RULES
+        .sejong_provinces
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(si));
     if sgg.is_empty() && sejong {
         sgg.push(si);
     }

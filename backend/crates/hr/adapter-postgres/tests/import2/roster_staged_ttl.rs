@@ -78,6 +78,43 @@ async fn a_person_on_file_takes_an_address_and_email_only_while_the_record_has_n
     .await
     .unwrap();
     assert_eq!(email.as_deref(), Some("tess@example.com"));
+
+    // The kept re-run changed nothing, so the earlier run still rolls back, and its
+    // address and email go back to empty.
+    let preview =
+        i.f.hr
+            .preview_import_rollback(i.f.principal.clone(), fill)
+            .await
+            .unwrap();
+    assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
+    let request = console_hr_adapter_postgres::import::rollback::RollbackRequest {
+        preview_digest: preview.preview_digest.clone(),
+        acknowledged: true,
+        reason_code: Some("WRONG_FILE".into()),
+        note: None,
+        step_up: None,
+    };
+    let solo = console_hr_adapter_postgres::corrections::SecondPersonContext {
+        other_eligible_holders: 0,
+        sole_holder_refuse: false,
+        routed: false,
+    };
+    i.f.hr
+        .rollback_import(i.f.principal.clone(), fill, request, None, solo)
+        .await
+        .unwrap();
+    let cleared: (Option<String>, Option<uuid::Uuid>) = sqlx::query_as(
+        "SELECT f.personal_email, r.address_id FROM employees e \
+         LEFT JOIN employee_personal_facts f ON f.org_id = e.org_id AND f.employee_id = e.id \
+         LEFT JOIN employee_register_facts r ON r.org_id = e.org_id AND r.employee_id = e.id \
+         WHERE e.org_id = $1 AND e.employee_number = 'T-1'",
+    )
+    .bind(i.org())
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    assert_eq!(cleared, (None, None));
+    assert_eq!(staged(&i).await, 0);
 }
 
 /// A person's address rows, history included.

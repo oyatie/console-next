@@ -243,6 +243,11 @@ fn a_sejong_address_reads_with_its_province_as_its_district() {
         None,
         "no district, not Sejong"
     );
+    assert_eq!(
+        read_staged("address", "Sejong-daero 209"),
+        None,
+        "a road named for Sejong is no province"
+    );
 }
 
 /// The shared header rules' home-address headers (the web reads the same list) map to the
@@ -254,7 +259,22 @@ fn the_home_address_headers_map_to_the_address_only() {
     ))
     .unwrap();
     let aliases = rules["addressAliases"].as_array().unwrap();
-    assert!(!aliases.is_empty());
+    // The catalogue's own home-address headers beyond the key are the shared list, no more.
+    let catalogue: Vec<&str> =
+        crate::import::classification::employee_import_field_for_target("address")
+            .unwrap()
+            .aliases
+            .iter()
+            .copied()
+            .filter(|alias| *alias != "address")
+            .collect();
+    assert_eq!(
+        catalogue,
+        aliases
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect::<Vec<_>>()
+    );
     for alias in aliases {
         let alias = alias.as_str().unwrap();
         assert_eq!(
