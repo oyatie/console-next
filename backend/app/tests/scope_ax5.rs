@@ -28,6 +28,8 @@ mod attendance;
 mod export;
 #[path = "support/go_live.rs"]
 mod go_live;
+#[path = "scope_ax5/org_units.rs"]
+mod org_units;
 #[path = "support/refusals.rs"]
 mod refusals;
 #[path = "support/http.rs"]
@@ -119,16 +121,6 @@ fn sorted(ids: &[&String]) -> Vec<String> {
     let mut v: Vec<String> = ids.iter().map(|s| (*s).clone()).collect();
     v.sort();
     v
-}
-
-/// A refusal body without its per-request correlation fields.
-fn opaque(mut body: Value) -> Value {
-    if let Some(error) = body["error"].as_object_mut() {
-        for field in ["trace_id", "support_ref", "support_ref_at", "operation_id"] {
-            error.remove(field);
-        }
-    }
-    body
 }
 
 /// The person reads a holder may make, by path suffix after `/employees/{id}`.

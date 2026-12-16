@@ -119,7 +119,7 @@ async fn a_duplicate_candidate_outside_the_grant_is_as_if_absent(pool: PgPool) {
         });
         let (status, answer) = hr.call("POST", "/api/v1/employees", Some(body)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
-        answers.push(opaque(answer));
+        answers.push(world::opaque(answer));
     }
     assert_eq!(answers[0], answers[1], "no existence leak");
     let mut admitted = namesake("A-205");

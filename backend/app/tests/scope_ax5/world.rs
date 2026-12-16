@@ -143,6 +143,16 @@ impl World {
     }
 }
 
+/// A refusal body without its per-request correlation fields.
+pub fn opaque(mut body: Value) -> Value {
+    if let Some(error) = body["error"].as_object_mut() {
+        for field in ["trace_id", "support_ref", "support_ref_at", "operation_id"] {
+            error.remove(field);
+        }
+    }
+    body
+}
+
 pub async fn world(pool: PgPool) -> World {
     world_with_lines(
         pool,
