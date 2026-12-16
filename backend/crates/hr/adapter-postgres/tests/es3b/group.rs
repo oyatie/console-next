@@ -92,6 +92,13 @@ async fn a_group_transfer_is_a_setup_record_in_setup(pool: PgPool) {
     let (a, wa) = f.entity(1).await;
     let (_, wb) = f.entity(1).await;
     f.place(a, wa[0]).await;
+    // A settled group transfer opens a settlement case, which keeps the note: blank, it is refused, not a fault.
+    let mut blank = group(&day(-1), wb[0], "SETTLED");
+    blank["comment"] = json!("");
+    assert_eq!(
+        f.record(blank).await.unwrap_err(),
+        (422, "validation".to_owned())
+    );
     let moved = f.record(group(&day(-1), wb[0], "SETTLED")).await.unwrap();
     assert_eq!(f.live().await.last().unwrap().2, Some(wb[0]));
     assert_eq!(f.setup_records().await, 1);

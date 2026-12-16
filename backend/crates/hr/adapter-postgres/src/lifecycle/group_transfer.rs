@@ -165,6 +165,10 @@ pub async fn record_group_transfer_act(
         crate::cases::group_transfer::link(tx, *org.as_uuid(), event, None).await?;
         return Ok((None, Vec::new()));
     }
+    // The settlement case keeps the note: a group transfer that opens one needs it, in setup too.
+    if note.trim().is_empty() {
+        return Err(super::normalize::comment_required());
+    }
     let on = parse_yyyy_mm_dd(start)?;
     let (case, audit) =
         open_settlement_case(tx, (org, actor), (employee, event, branch), on, note).await?;
