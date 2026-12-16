@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
@@ -8,7 +10,7 @@ import { ApiError, myAccessQuery, type AccessEffective } from "../../../referenc
 import { refusalText } from "../../../reference/crud/present";
 import { outcomeUnknown } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { cancelFailure, cancelInChunks, cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
+import { cancelFailure, cancelInChunks, cancelReceipt, cancelRefusalText, SETUP_DELETES_PER_REQUEST } from "../api/bulk-cancel";
 import { allMatchingEmployees } from "../api/matching";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterBulk } from "./roster-bulk";
@@ -171,4 +173,10 @@ test("a select-all reads every page of the filter", async () => {
   expect((await allMatchingEmployees({}, undefined, read)).items).toHaveLength(2345);
   const stuck = async () => ({ items: people.slice(0, 1000), next_cursor: "same" }) as never;
   expect((await allMatchingEmployees({}, undefined, stuck)).items).toHaveLength(2000);
+});
+
+// The browser's request size is the server's: a bigger one would be refused (422) on every request.
+test("the browser sends at most the server's per-request count", () => {
+  const spec = createRequire(import.meta.url)("js-yaml").load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
+  expect(SETUP_DELETES_PER_REQUEST).toBe(spec.components.schemas.BulkSetupDeleteRequest.properties.employee_ids.maxItems);
 });
