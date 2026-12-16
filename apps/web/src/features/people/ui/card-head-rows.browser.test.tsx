@@ -58,3 +58,24 @@ test("the head drawn while the person is read keeps the rows the person's head f
     await page.unroute(/\/api\/v1\/employees\/[^/]+$/);
   }
 });
+
+test("the head drawn while the person is read keeps its rows when the read is refused", async () => {
+  const held = Promise.withResolvers<void>();
+  await page.route(/\/api\/v1\/employees\/[^/]+$/, async route => {
+    await held.promise;
+    await route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "forbidden" } } });
+  });
+  try {
+    await openBrowserTestPage(page, card.url("console"), page.getByRole("heading", { level: 1, name: t("empCard.denied.crumb") }));
+    const before = await boxes(page);
+    held.resolve();
+    await element(page.locator("main header").locator("..")).toBeVisible();
+    await page.waitForResponse(response => /\/api\/v1\/employees\/[^/]+$/.test(new URL(response.url()).pathname) && response.status() === 403);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const after = await boxes(page);
+    expect({ title: after.title, bottom: after.bottom }).toEqual({ title: before.title, bottom: before.bottom });
+  } finally {
+    held.resolve();
+    await page.unroute(/\/api\/v1\/employees\/[^/]+$/);
+  }
+});

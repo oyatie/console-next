@@ -24,6 +24,11 @@ export type PatternHead = Pick<
 > & {
   /** Record identity shown only while the governing read is authorized. `title` is the public fallback. */
   recordTitle?: ReactNode;
+  /**
+   * A trail that needs no read (a record's root crumb on its own line), drawn while the read is out and when it is
+   * refused, where `crumbs` would be held or dropped: the head keeps the rows the loaded record's head fills.
+   */
+  trail?: ReactNode;
   primary?: MenuAction & { disabled?: boolean; icon?: ReactNode };
   commands?: { label: string; items: readonly MenuAction[] };
 };
@@ -161,7 +166,7 @@ export function PatternShell({
                     band
                     title={available && q.data !== undefined ? head.recordTitle ?? head.title : head.title}
                     titleId={head.titleId}
-                    crumbs={held(head.crumbs)}
+                    crumbs={held(head.crumbs) ?? head.trail}
                     meta={held(head.meta)}
                     asOf={controls ? head.asOf : undefined}
                     filters={controls && shown(head.filters) ? <div className={s.inlineFilters}>{head.filters}</div> : undefined}
