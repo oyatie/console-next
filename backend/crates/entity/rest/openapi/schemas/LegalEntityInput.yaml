@@ -1,11 +1,11 @@
 type: object
-description: Create (or the full state of a revision of) a corporation / sole proprietor. After go-live, create and the
-  revise of a complete record require biz_kind, representation_mode and a representative, and a CORPORATION also
-  crn and head_office_address (422 required). During setup a create may give the name alone, or whatever else is
-  known; the legal entity is then a draft awaiting confirmation, whose business registration is asked before go-live
-  and whose other details are completed on its record. The revise of a record drafted that way or by the import,
-  during setup or while it awaits confirmation, may leave out what is not known yet (the record keeps its kind and
-  number) and stays a draft until the state sent is complete.
+description: Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address.
+  After go-live, create and the revise of a complete record also require biz_kind and representation_mode, and a
+  representative (422 required). During setup a create may give the name alone, or whatever else is known; the legal
+  entity is then a draft awaiting confirmation, whose business registration is asked before go-live and whose other
+  details are completed on its record. The revise of a record drafted that way or by the import, during setup or
+  while it awaits confirmation, may leave out what is not known yet (the record keeps its kind and number) and stays
+  a draft until the state sent is complete.
 required:
 - name
 - representatives
