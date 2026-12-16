@@ -5,18 +5,19 @@ import { expectAccessible } from "./a11y";
 import { apiAs } from "./chaos";
 import { clickCounter } from "./clicks";
 import { go, registerEmployee } from "./flows";
-import { SETUP_DEPARTMENT, setupCompany, tenantInSetup } from "./setup-flows";
+import { EXEC_NAME, SETUP_DEPARTMENT, setupCompany, tenantInSetup } from "./setup-flows";
 test.beforeAll(() => loadCatalog("ko"));
 
-const NAME = "다시시작";
+const NAME = "Restart";
 
 // Start over during setup: one dialog names what goes and what stays, with one destructive button and nothing to type; the
-// dialog closes, the job's standing shows on the setup home until it ends; the job empties the setup (the 법인, 사업장, 부서 and the people go; the account stays), and the same 법인 with the same
-// 사업자등록번호 is entered again from the setup home. Everything from an empty tenant.
-test("시작부터 다시: one dialog, one destructive button, an empty setup, and the same 사업자등록번호 again", { tag: "@org" }, async ({ browser }) => {
+// dialog closes, the job's standing shows on the setup home until it ends; the job empties the setup (the legal entities,
+// workplaces, departments and people go; the account stays), and the same legal entity with the same business
+// registration number is entered again from the setup home. Everything from an empty tenant.
+test("start over: one dialog, one destructive button, an empty setup, and the same business registration number again", { tag: "@org" }, async ({ browser }) => {
   const { admin } = await tenantInSetup(browser, "startover", NAME);
   const read = apiAs(admin);
-  await registerEmployee(admin, { name: "다시직원", unit: SETUP_DEPARTMENT });
+  await registerEmployee(admin, { name: EXEC_NAME, unit: SETUP_DEPARTMENT });
   await go(admin, "/");
   const c = clickCounter();
   await c.click(admin.getByRole("button", { name: t("setupStartOver.open"), exact: true }));
@@ -38,6 +39,6 @@ test("시작부터 다시: one dialog, one destructive button, an empty setup, a
   expect(entities.items).toHaveLength(0);
   const people = await read<{ items: unknown[] }>("/api/v1/employees");
   expect(people.items).toHaveLength(0);
-  // The same 법인, with the same 사업자등록번호, is entered again.
+  // The same legal entity, with the same business registration number, is entered again.
   await setupCompany(admin, NAME);
 });
