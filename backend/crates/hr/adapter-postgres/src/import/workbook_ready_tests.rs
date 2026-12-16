@@ -113,3 +113,41 @@ fn an_id_typed_with_any_separator_never_reaches_a_staged_row_of_another_field() 
         }
     }
 }
+
+fn waits(parsed: &ParsedEmployeeImportWorkbook, at: usize) -> bool {
+    parsed.shown[at]["status"] == "needs_mapping" && parsed.shown[at]["needs_confirmation"] == true
+}
+
+#[test]
+fn a_sheet_a_person_mapped_is_remembered_as_confirmed_and_a_waiting_one_is_not() {
+    let roster = sheet(
+        "Synthetic",
+        &[
+            &["name", "position"],
+            &["Synthetic person", "Synthetic title"],
+        ],
+    );
+    let mapping = json!({"sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name", "B": "position"}}}});
+    let parsed = read(
+        std::slice::from_ref(&roster),
+        &BTreeMap::new(),
+        mapping,
+        Some(&NoVault),
+    );
+    assert_eq!(parsed.rows.len(), 1);
+    assert_eq!(
+        parsed.remembered.first(),
+        Some(&(
+            sheet_memory_key("Synthetic"),
+            Some(SHEET_CONFIRMED.to_owned())
+        ))
+    );
+    let waiting = read(&[roster], &BTreeMap::new(), json!({}), Some(&NoVault));
+    assert!(waits(&waiting, 0));
+    assert!(
+        waiting
+            .remembered
+            .iter()
+            .all(|(key, _)| *key != sheet_memory_key("Synthetic"))
+    );
+}

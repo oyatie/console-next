@@ -11,7 +11,7 @@ use console_hr_domain::import::detect::{
 use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
-use console_hr_domain::import::roster_cells::sheet_memory_key;
+use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key};
 use console_hr_domain::import::samples::{SAMPLE_ROWS, SampleColumn};
 
 use serde_json::{Value, json};
@@ -112,15 +112,8 @@ pub fn parse_workbook(
         let was_skipped = memory.get(&memo).and_then(Option::as_deref) == Some("skip");
         let mapped = operator.is_some_and(|m| m.header_row.is_some() || !m.columns.is_empty());
         let chosen = operator.and_then(|m| m.skip).or(mapped.then_some(false));
-        match chosen {
-            Some(true) => parsed.remembered.push((memo.clone(), Some("skip".into()))),
-            Some(false) if was_skipped || operator.and_then(|m| m.skip).is_some() => {
-                parsed
-                    .remembered
-                    .push((memo.clone(), Some("import".into())));
-            }
-            _ => {}
-        }
+        // The sheet's own answer goes before its labels, once its reading is known.
+        let answer_at = parsed.remembered.len();
         let remembered_skip = chosen.is_none() && was_skipped;
         let by_form = form
             .as_ref()
@@ -205,6 +198,15 @@ pub fn parse_workbook(
                 cell: None,
             }),
             SheetDetection::Empty | SheetDetection::Skipped => {}
+        }
+        let answer = match chosen {
+            Some(true) => Some("skip"),
+            Some(false) if mapped && !unconfirmed => Some(SHEET_CONFIRMED),
+            Some(false) if was_skipped || operator.and_then(|m| m.skip).is_some() => Some("import"),
+            _ => None,
+        };
+        if let Some(answer) = answer {
+            (parsed.remembered).insert(answer_at, (memo.clone(), Some(answer.into())));
         }
         let mut stored = sheet_report(sheet, &detection, rows, false, two_digit_year_base);
         let mut shown = sheet_report(sheet, &detection, rows, true, two_digit_year_base);
