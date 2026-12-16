@@ -40,8 +40,9 @@ COMMENT ON COLUMN employee_photo_purges.last_error IS 'pd:none — the object st
 -- and residence statuses go whole; the extra personal facts, register facts, bank-account attestation values,
 -- roster field values, an import's before-image and an issued certificate's snapshot are cleared; every photo
 -- upload is queued for purging. That runs wherever the destroy runs, the retention purge included.
--- A setup delete (void_mode SETUP) also clears the free text kept work records hold about the person: comments,
--- notes and reasons become '(파기됨)' or NULL, while ids, dates, codes and amounts stay.
+-- A setup delete (void_mode SETUP) also clears the free text kept work records hold about the person: every comment,
+-- note, reason and evidence reference that holds text becomes '(파기됨)' (a NULL could break a record's own rules),
+-- while ids, dates, codes and amounts stay.
 CREATE OR REPLACE FUNCTION employee_void_destroy_pii(p_employee UUID, p_release_number BOOLEAN)
 RETURNS VOID
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -112,33 +113,39 @@ BEGIN
            AND (comment IS NOT NULL OR cancel_reason IS NOT NULL);
         UPDATE change_set_lines SET comment = '(파기됨)'
          WHERE org_id = v_org AND employee_id = p_employee AND comment <> '';
-        UPDATE employee_corrections SET note = NULL
+        UPDATE employee_corrections SET note = '(파기됨)'
          WHERE org_id = v_org AND employee_id = p_employee AND note IS NOT NULL;
-        UPDATE employee_number_changes SET note = NULL
+        UPDATE employee_number_changes SET note = '(파기됨)'
          WHERE org_id = v_org AND employee_id = p_employee AND note IS NOT NULL;
-        UPDATE org_unit_head_appointments SET note = NULL
+        UPDATE org_unit_head_appointments SET note = '(파기됨)'
          WHERE org_id = v_org AND employee_id = p_employee AND note IS NOT NULL;
         UPDATE employee_exit_cases SET
-            site_manager_note = '(파기됨)', confirmation_note = NULL, closed_reason = NULL,
+            site_manager_note = '(파기됨)',
+            confirmation_note = CASE WHEN confirmation_note IS NOT NULL THEN '(파기됨)' END,
+            closed_reason = CASE WHEN closed_reason IS NOT NULL THEN '(파기됨)' END,
             dismissal_notice_reason = CASE WHEN dismissal_notice_reason IS NOT NULL THEN '(파기됨)' END,
             dismissal_notice_evidence_ref = CASE WHEN dismissal_notice_evidence_ref IS NOT NULL THEN '(파기됨)' END
          WHERE org_id = v_org AND employee_id = p_employee;
         UPDATE employee_group_transfers SET consent_evidence_ref = '(파기됨)',
             succession_evidence_ref = CASE WHEN succession_evidence_ref IS NOT NULL THEN '(파기됨)' END
          WHERE org_id = v_org AND employee_id = p_employee;
-        UPDATE payroll_run_exceptions SET
-            resolved_reason = CASE WHEN resolved_reason IS NOT NULL THEN '(파기됨)' END
+        UPDATE payroll_run_exceptions SET resolved_reason = '(파기됨)'
          WHERE org_id = v_org AND employee_id = p_employee AND resolved_reason IS NOT NULL;
         UPDATE hr_certificates SET purpose = '(파기됨)',
             void_reason = CASE WHEN void_reason IS NOT NULL THEN '(파기됨)' END
          WHERE org_id = v_org AND employee_id = p_employee;
-        UPDATE attendance_entries SET reason = NULL
+        UPDATE attendance_entries SET reason = '(파기됨)'
          WHERE org_id = v_org AND employee_id = p_employee AND reason IS NOT NULL;
-        UPDATE attendance_schedule_layers SET cancel_reason = NULL, evidence_ref = NULL
+        UPDATE attendance_schedule_layers SET
+            cancel_reason = CASE WHEN cancel_reason IS NOT NULL THEN '(파기됨)' END,
+            evidence_ref = CASE WHEN evidence_ref IS NOT NULL THEN '(파기됨)' END
          WHERE org_id = v_org AND employee_id = p_employee
            AND (cancel_reason IS NOT NULL OR evidence_ref IS NOT NULL);
-        UPDATE attendance_overtime_approvals SET decision_reason = NULL
-         WHERE org_id = v_org AND employee_id = p_employee AND decision_reason IS NOT NULL;
+        UPDATE attendance_overtime_approvals SET
+            decision_reason = CASE WHEN decision_reason IS NOT NULL THEN '(파기됨)' END,
+            non_work = CASE WHEN non_work ? 'evidence_ref' THEN jsonb_set(non_work, '{evidence_ref}', '"(파기됨)"') ELSE non_work END
+         WHERE org_id = v_org AND employee_id = p_employee
+           AND (decision_reason IS NOT NULL OR non_work ? 'evidence_ref');
         UPDATE attendance_declared_overtime_approvals SET reason = '(파기됨)'
          WHERE org_id = v_org AND employee_id = p_employee;
     END IF;
