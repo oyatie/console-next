@@ -10,19 +10,20 @@ import { todayKst } from "../../../lib/pure/today";
 import { CommandError } from "../../../lib/react/command-error";
 import { useKeys } from "../../../lib/react/use-keys";
 import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { entityName } from "../../../reference/entity/domain/names";
 import { unitsQuery } from "../../../reference/org/api";
 import { Composer } from "../../../ui/composer/composer";
 import { duplicateCandidates, numberHolder, problemOf } from "../api";
-import { EMPTY, gaps, nextPerson, NO_PICK, type Draft, type DupPick } from "../domain/register";
+import { birthFromNumber, EMPTY, gaps, nextPerson, NO_PICK, type Draft, type DupPick } from "../domain/register";
 import { placeOptions, resolvePlace, workplaceChoices } from "../domain/register-place";
-import { peopleRefusal } from "../present";
+import { missedNumberText, peopleRefusal } from "../present";
 import { useTrailPreview } from "./lifecycle-trail-preview";
 import { RegisterFoot } from "./register-foot";
 import { RegisterPerson } from "./register-person";
 import { RegisterPlace } from "./register-place";
 import { RegisterTerms } from "./register-terms";
-import { useRegister } from "./use-register";
+import { useRegister, type NumberHolder } from "./use-register";
 import { receipts, useReceipts } from "./use-register-receipts";
 import s from "./register.module.css";
 
@@ -62,14 +63,24 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheet
   const options = placeOptions(units, roots, entities, d.where);
   const place = resolvePlace(options.find((o) => o.unit.id === d.unitId), entities, d.workplaceId);
   const beforeOpening = Boolean(d.hire && place?.opensOn && d.hire < place.opensOn);
-  const g = gaps(d, phoneE164(d.phone) !== null, !place || place.branchId !== null);
+  // The registration number stays out of the draft (and so out of the command's input), as the card's own entry keeps it.
+  // Recording one takes the tenant-wide directory grant the server checks; without it the field is left out.
+  const canRecord = useCan()("employee_directory_manage", "tenant");
+  const [numberShown, setNumberShown] = useState("");
+  const digits = useRef("");
+  const halted = useRef<unknown>(undefined);
+  const number: NumberHolder = { digits, halted, taken: () => setNumberShown("") };
+  // The birth date last put in the field from a number, so a corrected number moves it and a typed one is kept.
+  const filledBirth = useRef("");
+  const g = gaps(d, phoneE164(d.phone) !== null, !place || place.branchId !== null, numberShown);
   if (beforeOpening && !g.includes("hire")) g.push("hire");
   const knownGaps = g.filter((x) => placesRead || x !== "workplace");
   const shown = new Set(tried ? knownGaps : []);
 
-  const reg = useRegister(d, place, (out, { next }) => {
+  const reg = useRegister(d, place, number, ({ out, missed }, { next }) => {
     const e = out.employee;
-    receipts.push({ id: e.id, name: e.name, number: e.employee_number ?? "", updatedAt: e.updated_at, undoable: setup, warnings: out.warnings });
+    receipts.push({ id: e.id, name: e.name, number: e.employee_number ?? "", updatedAt: e.updated_at, undoable: setup, warnings: out.warnings, missedNumber: missed && missedNumberText(missed) });
+    filledBirth.current = "";
     setPick(NO_PICK);
     setTried(false);
     if (!next) return onClose();
@@ -79,6 +90,12 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheet
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     if (openingRefused) reg.reset();
     setD((x) => ({ ...x, [k]: v }));
+  };
+  const setNumber = (typed: string) => {
+    const born = birthFromNumber(d.birth, filledBirth.current, typed);
+    if (born !== null) set("birth", (filledBirth.current = born));
+    digits.current = typed;
+    setNumberShown(typed);
   };
   const cands = duplicateCandidates(reg.error);
   const openingRefused = problemOf(reg.error)?.code === "workplace_not_open_on_date";
@@ -142,7 +159,7 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheet
       )}
     >
       <div ref={body} className={s.form}>
-        <RegisterPerson consoleMode d={d} set={set} shown={shown} />
+        <RegisterPerson consoleMode d={d} set={set} shown={shown} idNumber={numberShown} onIdNumber={canRecord ? setNumber : undefined} />
         <Suspense fallback={null}>
           {cands.length > 0 && <RegisterDup
             mine={{ name: d.name.trim(), birth: d.birth, place: place ? `${place.site} › ${place.unit.name}` : "", hire: d.hire, status, number: d.numberMode === "manual" ? d.number : null }}
