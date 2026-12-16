@@ -46,14 +46,15 @@ export function entityValues(rows: SheetRow[], ents: Node[], records: readonly L
   return [...groups].map(([key, grouped]) => {
     const row = grouped[0]!;
     const open = (n: Node) => records.find((candidate) => candidate.id === n.id && !candidate.closed_on && matchable(candidate));
+    const legal = (record: ReturnType<typeof open>) => record?.current?.name;
     const candidates = ents.filter((n) => {
       const record = open(n);
       if (!record) return false;
-      return row.brn ? primaryCertificate(record)?.brn?.value === row.brn : [record.current?.name, record.current?.display_name, record.current?.english_name].some((label) => label && nameKey(label) === row.entity);
+      return row.brn ? primaryCertificate(record)?.brn?.value === row.brn : [legal(record), record.current?.display_name, record.current?.english_name].some((label) => label && nameKey(label) === row.entity);
     }).map((e) => ({ id: e.id, name: e.name, entity: e.name }));
     // The default is taken only from the registration number or the legal name itself; a short or English name is asked.
     const one = candidates.length === 1 ? ents.find((n) => n.id === candidates[0]!.id) : undefined;
-    const sure = one && (row.brn || nameKey(open(one)?.current?.name ?? "") === row.entity);
+    const sure = one && (row.brn || nameKey(legal(open(one)) ?? "") === row.entity);
     const settled = sure ? { fallback: { to: "id", id: one.id } as const } : { problem: candidates.length > 1 ? "ambiguous" as const : candidates.length ? "alias" as const : "unknown" as const };
     return { key, column: "entity", value: row.entity, brn: row.brn, entityId: null, rows: grouped.length, sources: grouped.flatMap((r) => r.entitySource ? [r.entitySource] : []), candidates, ...settled };
   });
