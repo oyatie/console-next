@@ -54,7 +54,7 @@ export const koBenefits = {
   "benefits.code.TENURE": "근속 기간",
   "benefits.code.AGE": "연령",
   "benefits.code.GENDER": "성별",
-  "benefits.code.EMPLOYMENT_TYPE": "고용 형태",
+  "benefits.code.EMPLOYMENT_TYPE": "고용형태",
   "benefits.code.CONTRACT": "계약",
   "benefits.code.COST_CENTER": "비용 센터",
   "benefits.code.CUSTOM": "직접 정의",

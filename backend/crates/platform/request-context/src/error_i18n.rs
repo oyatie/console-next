@@ -121,7 +121,7 @@ const CODES: &[(&str, &str)] = &[
     ),
     (
         "exit_case_open",
-        "이 직원에게는 이미 진행 중인 퇴사 건이 있습니다.",
+        "이 직원에게는 이미 진행 중인 퇴직 건이 있습니다.",
     ),
     // --- lane: PEOPLE-READS-2 ---
     (
@@ -148,7 +148,7 @@ const CODES: &[(&str, &str)] = &[
     ),
     (
         "access_request_note_required",
-        "기타를 고르면 사유를 적어 주십시오.",
+        "기타를 선택하면 사유를 입력하십시오.",
     ),
     ("access_request_not_found", "권한 요청을 찾을 수 없습니다."),
     ("access_request_closed", "이미 처리된 권한 요청입니다."),
@@ -194,7 +194,7 @@ const CODES: &[(&str, &str)] = &[
 const STATUS_LABELS: &[(&str, &str)] = &[
     ("ACTIVE", "재직"),
     ("ON_LEAVE", "휴직"),
-    ("EXITED", "퇴사"),
+    ("EXITED", "퇴직"),
     ("UNKNOWN", "확인 필요"),
 ];
 
@@ -204,7 +204,7 @@ const EVENT_LABELS: &[(&str, &str)] = &[
     ("LEAVE_OF_ABSENCE", "휴직"),
     ("RETURN_FROM_LEAVE", "복직"),
     ("CONTRACT_RENEWAL", "계약 갱신"),
-    ("TERMINATE", "퇴사"),
+    ("TERMINATE", "퇴직"),
 ];
 
 const SIGNOFF_LABELS: &[(&str, &str)] = &[
@@ -407,7 +407,7 @@ mod tests {
                 "lifecycle_scheduled_state",
                 "the employee will be EXITED from 2026-11-10 by the scheduled TERMINATE"
             ),
-            "2026-11-10부터 예약된 퇴사에 따라 퇴사 상태가 되므로 이 인사 이벤트를 기록할 수 없습니다."
+            "2026-11-10부터 예약된 퇴직에 따라 퇴직 상태가 되므로 이 인사 이벤트를 기록할 수 없습니다."
         );
         assert_eq!(
             korean_message(

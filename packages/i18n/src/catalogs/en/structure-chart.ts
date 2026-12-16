@@ -33,7 +33,7 @@ export const enStructureChart = {
   "structureChart.export.field.people": "People",
   "structureChart.export.field.unplaced": "Unplaced",
   "structureChart.export.field.code": "Department code",
-  "structureChart.export.field.brn": "Registration number prefix",
+  "structureChart.export.field.brn": "Business registration number prefix",
   "structureChart.export.pages": "Pages",
   "structureChart.export.page.one": "Fit on one page",
   "structureChart.export.page.site": "One page per workplace ({count, number} pages)",

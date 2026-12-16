@@ -52,7 +52,7 @@ pub fn build_insurance_loss_payload(context: &ExitCaseContext) -> Value {
 pub fn build_exit_approval_payload(context: &ExitCaseContext, note: Option<&str>) -> Value {
     json!({
         "document_type": "employee_exit_settlement",
-        "title": format!("{} 퇴사 정산 및 4대보험 상실신고", context.employee_name),
+        "title": format!("{} 퇴직 정산 및 4대보험 상실신고", context.employee_name),
         "target_date": context.effective_exit_date,
         "employee_id": context.employee_id,
         "company": context.company,

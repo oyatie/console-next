@@ -73,35 +73,35 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
         "이전 퇴직 결정이 끝나지 않았거나 남은 정산 절차를 확인하지 않았습니다.",
     ),
     // Exit cases
-    ("exit case not found", "퇴사 건을 찾을 수 없습니다."),
+    ("exit case not found", "퇴직 건을 찾을 수 없습니다."),
     (
         "exit approval draft requires HQ confirmation first",
         "결재 초안을 만들려면 먼저 본사 확인이 필요합니다.",
     ),
     (
         "HR confirmation requires a REPORTED exit case",
-        "인사 확인은 보고된 퇴사 건에만 할 수 있습니다.",
+        "인사 확인은 보고된 퇴직 건에만 할 수 있습니다.",
     ),
     (
         "only an open exit case (REPORTED through APPROVAL_DRAFTED) can be rejected",
-        "진행 중인 퇴사 건만 반려할 수 있습니다.",
+        "진행 중인 퇴직 건만 반려할 수 있습니다.",
     ),
     (
         "only a REPORTED or HR_CONFIRMED exit case can be cancelled",
-        "본사 확인 전의 퇴사 건만 취소할 수 있습니다.",
+        "본사 확인 전의 퇴직 건만 취소할 수 있습니다.",
     ),
     (
         "cancelling an exit case requires the reporter or HR confirmation capability",
-        "퇴사 보고를 취소할 권한이 없습니다.",
+        "퇴직 보고를 취소할 권한이 없습니다.",
     ),
     ("reason is required", "사유(reason)가 필요합니다."),
     (
         "employee is already EXITED; no exit case can be reported",
-        "이미 퇴사한 직원은 퇴사 보고를 할 수 없습니다.",
+        "이미 퇴직한 직원은 퇴직 보고를 할 수 없습니다.",
     ),
     (
         "employee is no longer EXITED; the exit cannot be reversed",
-        "직원이 퇴사 상태가 아니어서 퇴사를 되돌릴 수 없습니다.",
+        "직원이 퇴직 상태가 아니어서 퇴직을 되돌릴 수 없습니다.",
     ),
     (
         "exit settlement requires complete wage source fields before approval draft",
@@ -141,7 +141,7 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "rejecting an exit case requires an exit-case confirmation capability",
-        "퇴사 건을 반려할 권한이 없습니다.",
+        "퇴직 건을 반려할 권한이 없습니다.",
     ),
     (
         "absence alert not found for employee",

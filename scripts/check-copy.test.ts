@@ -347,6 +347,8 @@ function runtimeCli(extra: Record<string, string> = {}) {
     "scripts/copy-unused-baseline.json": '{"unused":[]}',
     "scripts/copy-terms-allow.json": '{"allow":[]}',
     "scripts/composer-allow.json": '{"allow":[]}',
+    // The fixture holds none of the catalog ids that the real glossary keeps as exceptions.
+    "packages/i18n/src/catalogs/glossary.json": JSON.stringify({ terms: copyGate.GLOSSARY.map(({ except: _, ...term }) => term) }),
     "apps/web/public/chunk-guard.js": "",
     "output/clean.txt": "HK-0001을 등록했습니다",
     "output/nested/broken.txt": "HK-0001이(가) 있습니다\nABC을(를) 등록했습니다",
@@ -698,4 +700,58 @@ test("the shared approval decision card is canonical while local copies remain r
   const file = "apps/web/src/features/approvals/ui/approval-viewer.tsx";
   expect(checkComposer(file, 'import { ApprovalCard } from "../../../ui/approval-card/approval-card"; <ApprovalCard />')).toEqual([]);
   expect(checkComposer(file, 'import { ApprovalCard } from "./approval-card"; <ApprovalCard />').join("\n")).toContain("parallel governed frame");
+});
+
+// The glossary half: synthetic terms keep these tests free of Hangul; the last two read the real glossary.
+const term = { ko: "TERM", en: "mobile phone", enShort: "mobile", basis: "test", variants: ["VARIANT"], enVariants: ["mobile number", "RRN"] };
+
+test("a glossary variant fails in Korean or English copy, and the preferred term passes", () => {
+  const ko = (text: string) => [{ id: "a.b", where: "ko/a.ts", text }];
+  const en = (text: string) => [{ id: "a.b", where: "en/a.ts", text }];
+  expect(copyGate.checkGlossary(ko("x VARIANT y"), [], [term])).toEqual([expect.stringContaining("a.b: glossary.TERM: 「VARIANT」 → TERM")]);
+  expect(copyGate.checkGlossary(ko("x TERM y"), [], [term])).toEqual([]);
+  expect(copyGate.checkGlossary([], en("Enter a Mobile Number"), [term])).toEqual([expect.stringContaining("“mobile number” → mobile phone")]);
+  expect(copyGate.checkGlossary([], en("Enter a mobile phone number"), [term])).toEqual([]);
+  // English variants match whole words, and an all-caps acronym only in capitals.
+  expect(copyGate.checkGlossary([], en("Mobile numbering plan · current · RRNs"), [term])).toEqual([]);
+  expect(copyGate.checkGlossary([], en("derived from RRN"), [term])).toHaveLength(1);
+});
+
+test("a label that is exactly the Korean term carries the English term, its short form or a plural", () => {
+  const pair = (enText: string) => copyGate.checkGlossary([{ id: "a.col", where: "ko/a.ts", text: "TERM" }], [{ id: "a.col", where: "en/a.ts", text: enText }], [term]);
+  for (const ok of ["Mobile phone", "mobile", "Mobile phones"]) expect(pair(ok), ok).toEqual([]);
+  expect(pair("Phone")).toEqual([expect.stringContaining("label 「TERM」 reads “phone” → mobile phone")]);
+  // A sentence that mentions the term is not a label, and a term without an English pairing is not paired.
+  expect(copyGate.checkGlossary([{ id: "a.s", where: "ko/a.ts", text: "TERM x" }], [{ id: "a.s", where: "en/a.ts", text: "Phone" }], [term])).toEqual([]);
+  expect(copyGate.checkGlossary([{ id: "a.col", where: "ko/a.ts", text: "TERM" }], [{ id: "a.col", where: "en/a.ts", text: "Phone" }], [{ ...term, en: undefined }])).toEqual([]);
+});
+
+test("an except id keeps quoted legal wording and fails once it no longer matches", () => {
+  const kept = { ...term, except: { "reason.code": "quoted legal code text" } };
+  expect(copyGate.checkGlossary([{ id: "reason.code", where: "ko/r.ts", text: "VARIANT" }], [], [kept])).toEqual([]);
+  expect(copyGate.checkGlossary([{ id: "reason.code", where: "ko/r.ts", text: "TERM" }], [], [kept])).toEqual(["glossary.json: TERM except reason.code no longer matches; remove it"]);
+});
+
+test("display JSON is read by locale: English under an en key, codes elsewhere are not copy", () => {
+  const json = JSON.stringify({ columns: [{ key: "phone", code: "RRN", label: { en: "Mobile number", ko: "TERM" } }] });
+  const { ko, en } = copyGate.glossaryEntries(["packages/i18n/src/catalogs/form.json"], () => json);
+  expect(ko).toEqual([]);
+  expect(en.map((e) => e.id)).toEqual(["columns.0.label.en"]);
+  expect(copyGate.checkGlossary(ko, en, [term])).toHaveLength(1);
+});
+
+test("every glossary entry names its basis, its variants are not its own term, and each variant is caught", () => {
+  for (const g of copyGate.GLOSSARY) {
+    expect(g.basis, g.ko).toBeTruthy();
+    expect(copyGate.checkGlossary([{ id: "x", where: "ko/x.ts", text: g.ko }], [], [{ ...g, except: {} }]), g.ko).toEqual([]);
+    for (const v of g.variants ?? []) {
+      expect(copyGate.checkGlossary([{ id: "x", where: "ko/x.ts", text: `x ${v}` }], [], [{ ...g, except: {} }]), v).toHaveLength(1);
+      // The tail of a longer Korean word is another word: a syllable taken from the glossary itself stands before it.
+      expect(copyGate.checkGlossary([{ id: "x", where: "ko/x.ts", text: `${[...g.ko].find((c) => /\p{Script=Hangul}/u.test(c))}${v}` }], [], [{ ...g, except: {} }]), v).toEqual([]);
+    }
+    for (const v of g.enVariants ?? []) {
+      expect(copyGate.checkGlossary([], [{ id: "x", where: "en/x.ts", text: v }], [{ ...g, except: {} }]), v).toHaveLength(1);
+      if (g.en) expect(copyGate.checkGlossary([], [{ id: "x", where: "en/x.ts", text: g.en }], [{ ...g, except: {} }]), g.en).toEqual([]);
+    }
+  }
 });

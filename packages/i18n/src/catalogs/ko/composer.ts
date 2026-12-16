@@ -36,7 +36,7 @@ export const koComposer: Record<keyof typeof enComposer, string> = {
   "composer.action.TRANSFER": "전보",
   "composer.action.PROMOTE": "승진",
   "composer.action.APPOINT": "보직",
-  "composer.action.EMPLOYMENT_TYPE_CHANGE": "고용 형태 변경",
+  "composer.action.EMPLOYMENT_TYPE_CHANGE": "고용형태 변경",
   "composer.action.CONTRACT_RENEWAL": "계약 갱신",
   "composer.action.LEAVE_OF_ABSENCE": "휴직",
   "composer.action.RETURN_FROM_LEAVE": "복직",

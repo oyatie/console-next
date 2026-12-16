@@ -2,7 +2,7 @@
 import type { enPayslip } from "../en/payslip";
 
 export const koPayslip: Record<keyof typeof enPayslip, string> = {
-  "payslip.title": "급여명세서",
+  "payslip.title": "임금명세서",
   "payslip.period.label": "귀속월",
   "payslip.payDateLabel": "지급일",
   "payslip.netPay": "실지급",
@@ -38,11 +38,11 @@ export const koPayslip: Record<keyof typeof enPayslip, string> = {
   "payslip.action.past": "지난 명세서",
   "payslip.past.title": "지난 명세서",
   "payslip.past.close": "닫기",
-  "payslip.past.empty": "선택할 수 있는 급여명세서가 없습니다.",
+  "payslip.past.empty": "선택할 수 있는 임금명세서가 없습니다.",
   "payslip.past.payDate": "지급일 {date}",
-  "payslip.empty.title": "발급된 급여명세서가 없습니다",
+  "payslip.empty.title": "발급된 임금명세서가 없습니다",
   "payslip.empty.reason": "급여가 교부되면 이곳에서 확인할 수 있습니다.",
-  "payslip.monthEmpty.title": "{month} 급여명세서가 없습니다",
+  "payslip.monthEmpty.title": "{month} 임금명세서가 없습니다",
   "payslip.monthEmpty.reason": "발급된 달을 선택하거나 지난 명세서에서 확인하십시오.",
   "payslip.monthEmpty.latest": "최근 명세서 열기",
   "payslip.detail.unavailable": "명세서 상세 정보를 읽을 수 없습니다.",

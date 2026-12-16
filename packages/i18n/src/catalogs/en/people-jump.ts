@@ -18,7 +18,7 @@ export const enPeopleJump = {
   "peopleJump.exited": "Search exited people (kept 3 years)",
   "peopleJump.exited.d": "Exited people are kept apart",
   "peopleJump.none": "Nobody matching 「{q}」 in your scope",
-  "peopleJump.none.d": "People outside your scope are never searched or counted · masked values (phone, birth date) are not searched",
+  "peopleJump.none.d": "People outside your scope are never searched or counted · masked values (phone, date of birth) are not searched",
   "peopleJump.foot.masked": "Masked values are not searched",
   "peopleJump.keys": "Keyboard shortcuts",
   "peopleJump.keys.filter": "Find a key or a task · e.g. undo",

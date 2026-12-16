@@ -29,7 +29,7 @@ export const enEntityRecordClose = {
   "entityRecordClose.dissolved": "Dissolved",
   "entityRecordClose.businessClosed": "Business closed",
   "entityRecordClose.effects": "On the closing date its {workplaces, number} open workplaces and {certs, number} certificates close too. Closure and social-insurance filings are not made into to-dos here; keep track of them yourself.",
-  "entityRecordClose.whyNotDelete": "An entity registered by mistake during setup would be deleted; after going live it can only close, so the worker register is kept.",
+  "entityRecordClose.whyNotDelete": "An entity registered by mistake during setup would be deleted; after going live it can only close, so the employee register is kept.",
   "entityRecordClose.blockedFoot": "Nothing has changed yet. Finish the {count, number} blockers to set a closing date.",
   "entityRecordClose.pick": "Choose the closing date and reason to close it.",
   "entityRecordClose.consequence": "Closes on {date}. Its {workplaces, number} workplaces and {certs, number} certificates close too and the entity becomes read-only.",

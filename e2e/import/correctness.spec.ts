@@ -88,7 +88,7 @@ test("import correctness: an unknown 고용형태 blocks until answered, a near 
 
   // 촉탁 left empty is an answer: the apply opens and names the people coming in without a type.
   await openItem(admin, contract);
-  await panel(admin).getByLabel(/촉탁에 해당하는 고용 형태/).selectOption({ label: "비워 둡니다" });
+  await panel(admin).getByLabel(/촉탁에 해당하는 고용형태/).selectOption({ label: "비워 둡니다" });
   await settled(admin);
   await expect(admin.getByText("고용형태 없이 1명")).toBeVisible();
   const apply = admin.getByRole("button", { name: t("import.apply", { insert: 3, update: 0 }) });

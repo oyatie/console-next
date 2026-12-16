@@ -19,7 +19,7 @@ export const koPrivacyRefusals: Record<keyof typeof enPrivacyRefusals, string> =
   "privacy.intake.channel": "접수 경로",
   "privacy.intake.channel.PHONE": "전화",
   "privacy.intake.channel.LETTER": "우편·서면",
-  "privacy.intake.channel.EMAIL": "전자우편",
+  "privacy.intake.channel.EMAIL": "이메일",
   "privacy.intake.channel.IN_PERSON": "방문 접수",
   "privacy.intake.channel.IN_APP": "앱 내 접수",
   "privacy.intake.receivedOn": "접수일자",

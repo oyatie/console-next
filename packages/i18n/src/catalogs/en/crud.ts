@@ -90,7 +90,7 @@ export const enCrud = {
   "crud.person.reason.NOT_OURS": "Not our employee",
   "crud.person.reason.OTHER": "Other mistake",
   "crud.person.attest": "I confirmed this is a mistaken registration with no work performed",
-  "crud.person.attestRecorded": "I verified the recorded start date ({date}) belongs to a mistaken registration, rather than actual employment",
+  "crud.person.attestRecorded": "I verified the recorded hire date ({date}) belongs to a mistaken registration, rather than actual employment",
   "crud.bulkExit.open": "Exit {count, number} selected",
   "crud.bulkExit.kicker": "Exit · {count, number}",
   "crud.bulkExit.title": "Report {count, number} exits",

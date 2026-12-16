@@ -78,7 +78,7 @@ export const enOrgBulk = {
   "orgBulk.import.step.apply": "Apply",
   "orgBulk.import.fileChip": "{file} · sheet “{sheet}” · {rows, number} rows",
   "orgBulk.import.drop": "Org sheet file",
-  "orgBulk.import.dropHint": "Excel (.xlsx), CSV or TSV · one department per row, with company, work site and department path columns",
+  "orgBulk.import.dropHint": "Excel (.xlsx), CSV or TSV · one department per row, with legal entity, workplace and department path columns",
   "orgBulk.import.private": "The file is read in this browser and only the mapped columns go to the server. Columns such as resident registration numbers are never sent.",
   "orgBulk.import.unreadable": "Couldn’t read this file. Save it as Excel (.xlsx) or CSV and upload it again.",
   "orgBulk.import.sheet": "Sheet to import",
@@ -192,5 +192,5 @@ export const enOrgBulk = {
   "orgBulk.links.paste": "Paste a list",
   "orgBulk.links.edit": "Edit workplaces together",
   "orgBulk.links.history": "Change history",
-  "orgBulk.import.role.brn": "Registration number",
+  "orgBulk.import.role.brn": "Business registration no.",
 } as const;

@@ -91,7 +91,7 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   for (const [type, meant] of [["상용직", "정규직"], ["기간제", "계약직"]] as const) {
     await openItem(admin, type);
     const typeBound = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));
-    await panel(admin).getByLabel(new RegExp(`${type}에 해당하는 고용 형태`)).selectOption({ label: meant });
+    await panel(admin).getByLabel(new RegExp(`${type}에 해당하는 고용형태`)).selectOption({ label: meant });
     expect((await typeBound).status()).toBe(200);
   }
   await settled(admin);

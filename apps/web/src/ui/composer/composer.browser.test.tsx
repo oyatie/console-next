@@ -166,7 +166,7 @@ test.each([[390, "inline"], [1440, "inline"], [390, "page"], [1440, "page"]] as 
   await open(state);
   const before = await actionBoxes();
   await page.locator("#toggle").click();
-  await page.getByRole("button", { name: /고용 형태 변경/ }).waitFor();
+  await page.getByRole("button", { name: /고용형태 변경/ }).waitFor();
   await expect.poll(actionBoxes).toEqual(before);
   await page.getByLabel("Reason").fill("Reviewed");
   await page.getByLabel("Reason").press("Control+Enter");

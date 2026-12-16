@@ -39,7 +39,7 @@ export const enImportRollback = {
   "importRollback.completedAt": "Rolled back by {name} at {at}",
   "importRollback.requestedAt": "Rollback requested at {at}",
   "importRollback.effect.profile_created": "employment profile",
-  "importRollback.effect.rrn_recorded": "resident number",
+  "importRollback.effect.rrn_recorded": "resident registration number",
   "importRollback.effect.placed": "workplace placement",
   "importRollback.effect.employment_opened": "employment",
   "importRollback.effect.onboard_scheduled": "onboarding event",

@@ -56,7 +56,7 @@ export const koReason: Record<keyof typeof enReason, string> = {
   "reason.field.unavailable": "사유 목록을 불러오지 못했습니다. 잠시 뒤 다시 여십시오",
   "reason.field.none": "그런 사유가 목록에 없습니다",
   "reason.rrn_reveal.PAYROLL_WITHHOLDING": "급여 원천징수",
-  "reason.rrn_reveal.SOCIAL_INSURANCE_FILING": "4대 보험 신고",
+  "reason.rrn_reveal.SOCIAL_INSURANCE_FILING": "4대보험 신고",
   "reason.rrn_reveal.IDENTITY_VERIFICATION": "본인 확인",
   "reason.rrn_reveal.DATA_SUBJECT_ACCESS": "정보 주체의 열람 요구",
   "reason.rrn_reveal.OTHER": "기타",

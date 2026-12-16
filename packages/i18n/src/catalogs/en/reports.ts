@@ -34,7 +34,7 @@ export const enReports = {
   "reports.previous": "Previous results",
   "reports.plans": "Today’s plans",
   "reports.urgent": "Urgent actions",
-  "reports.site": "Site",
+  "reports.site": "Workplace",
   "reports.number": "Management number",
   "reports.diagnosis": "Diagnosis",
   "reports.action": "Action taken",
