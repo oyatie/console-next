@@ -3,7 +3,8 @@ import { afterAll, expect, test } from "vitest";
 import ExcelJS from "exceljs";
 import type { LegalEntity, OrgStructureNodeServed as Node } from "@console/api/pending";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { readXlsx } from "../lib/sheet-file";
+import { readDelimited, readXlsx } from "../lib/sheet-file";
+import { SHEET_COLUMNS, setupSheet } from "../features/onboarding/domain/sheet";
 import { xlsxBlob } from "../lib/sheet-write";
 import { ORG_SHEET_COLUMNS, orgSheetRows } from "../reference/org/domain/org-sheet";
 import { guessColumns, headerRow, readRows } from "../features/org-bulk/domain/columns";
@@ -52,4 +53,21 @@ test("the org sheet form keeps a cell that looks like a formula as its text", as
   await wb.xlsx.load(await blob.arrayBuffer());
   const cells = [2, 3].map((r) => wb.worksheets[0]!.getCell(`A${r}`));
   expect(cells.map((c) => [c.type, c.value])).toEqual([[ExcelJS.ValueType.String, "=Quality"], [ExcelJS.ValueType.String, '=HYPERLINK("https://evil.example")']]);
+});
+
+// The CSV Home still downloads until it moves to the form, read back with a nested department added in its layout.
+test("the org sheet the console downloads re-imports as it is, with a nested department added in its own layout", async () => {
+  await loadCatalog("ko");
+  i18n.set("ko");
+  const tree = [node("LEGAL_ENTITY", "E9", "Demo Co.", [node("WORKPLACE", "W9", "Head Office", [node("DEPARTMENT", "D9", "Sales HQ", [node("DEPARTMENT", "D10", "Sales 1")])])])];
+  const csv = setupSheet({ tenant_name: "Demo", phase: "SETUP", entities: tree, unplaced: [] }, [], SHEET_COLUMNS.map((key) => t(`structureChart.sheet.${key}`)), level);
+  const rows = readDelimited(csv.slice(1));
+  rows.push([level({ kind: "DEPARTMENT" }), "Demo Co.", "Head Office", "Sales HQ > Sales 3", "", "", "0"]);
+  const read = readRows(rows, 0, guessColumns(rows[0]!));
+  const eItems = entityValues(read, tree);
+  // The person links the file's legal entity to the one on file, as the values step asks.
+  const picks = Object.fromEntries(eItems.map((i) => [i.key, { to: "id", id: "E9" } as const]));
+  const plan = importPlan(read, tree, [...eItems, ...workplaceValues(read, tree, (r) => rowEntity(r, tree, picks, eItems))], picks);
+  expect(plan.errors).toEqual([]);
+  expect(plan.byEntity.flatMap((b) => b.rows.map((r) => r.name))).toContain("Sales 3");
 });
