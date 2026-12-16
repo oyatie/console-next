@@ -25,8 +25,9 @@ fn founding(name: &str) -> LegalEntityInput {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_founding_entity_takes_its_number_once(owner: PgPool) {
     let (store, actor) = tenant(&owner, ORG, "F").await;
-    // A legal entity without a number is refused unless it is being founded.
-    let err = store
+    // In setup a corporation without its number, not being founded, is kept as a draft awaiting
+    // confirmation; the go-live checklist asks for the number (after go-live it is refused).
+    let drafted = store
         .create_entity(
             &cmd(&actor),
             LegalEntityInput {
@@ -35,8 +36,9 @@ async fn a_founding_entity_takes_its_number_once(owner: PgPool) {
             },
         )
         .await
-        .unwrap_err();
-    assert_eq!(code(err).1, vec![("crn".into(), "required")]);
+        .unwrap()
+        .record;
+    assert!(drafted.needs_confirmation && drafted.crn.is_none() && !drafted.founding);
     // "Under incorporation" is a legal entity's state only.
     let individual = LegalEntityInput {
         biz_kind: Some("INDIVIDUAL".into()),
@@ -51,7 +53,7 @@ async fn a_founding_entity_takes_its_number_once(owner: PgPool) {
         .fetch_one(&owner)
         .await
         .unwrap();
-    assert_eq!(before, 0, "nothing written by a refusal");
+    assert_eq!(before, 1, "the refused one wrote nothing beside the draft");
 
     let e = store
         .create_entity(&cmd(&actor), founding("주식회사 가나"))

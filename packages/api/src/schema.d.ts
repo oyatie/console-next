@@ -27078,7 +27078,7 @@ export interface components {
             known_at?: string | null;
             read_only?: boolean;
         };
-        /** @description Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address. Create and the revise of a complete record also require biz_kind and representation_mode, and a representative (422 required). The revise of a record the import drafted that is not complete yet, during setup or while it awaits confirmation, may leave out what is not known yet (the record keeps its kind and number) and stays a draft until the state sent is complete. */
+        /** @description Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address. After go-live, create and the revise of a complete record also require biz_kind and representation_mode, and a representative (422 required). During setup a create may give the name alone, or whatever else is known; the legal entity is then a draft awaiting confirmation, which the go-live checklist asks to complete. The revise of a record drafted that way or by the import, during setup or while it awaits confirmation, may leave out what is not known yet (the record keeps its kind and number) and stays a draft until the state sent is complete. */
         LegalEntityInput: {
             /** @description Optional English name - Latin letters, digits, spaces and & . , - ' ( ) only (english_name_not_latin). Omitted keeps it; null clears it. */
             english_name?: string | null;

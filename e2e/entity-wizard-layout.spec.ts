@@ -48,7 +48,7 @@ test("the 법인 wizard scrolls inside the shell, never the document (W06)", { t
   await expect(a.getByRole("banner")).toBeInViewport();
 });
 
-test("the quick 법인 sheet says what it needs, and that is what it asks for", { tag: ["@org", "@regression"] }, async ({ browser }) => {
+test("the quick 법인 sheet in setup takes the name alone and keeps the certificate path", { tag: ["@org", "@regression"] }, async ({ browser }) => {
   const a = await openTenant(browser, "efix-quick", "새온그룹");
   await go(a, "/org/entities");
   await a.getByRole("link", { name: "법인 추가" }).first().click();
@@ -59,17 +59,17 @@ test("the quick 법인 sheet says what it needs, and that is what it asks for", 
   await expect(s.getByRole("button", { name: "여러 법인 목록 붙여넣기" })).toHaveCount(0);
   await expect(s.getByRole("button", { name: "조직 시트 가져오기" })).toHaveCount(0);
   await expect(s.getByRole("textbox", { name: /^대표자/ })).toBeVisible();
-  await option(a, "사업자 구분", "개인사업자").click();
-  await s.getByRole("textbox", { name: /^상호/ }).fill("새온공방");
+  // Only the name is needed in setup: until it is typed the save says so.
   const create = s.getByRole("button", { name: "법인 등록", exact: true });
   await expect(create).toHaveAttribute("aria-disabled", "true");
   await expect(s.getByText(t("entityQuick.hold.basics"))).toBeVisible();
-  await s.getByRole("textbox", { name: /^성명/ }).fill("이새온");
+  await option(a, "사업자 구분", "개인사업자").click();
+  await s.getByRole("textbox", { name: /^상호/ }).fill("새온공방");
   await expect(create).not.toHaveAttribute("aria-disabled", "true");
-  // The corporation's refusal names the additional facts and offers the certificate path.
+  // A corporation is kept as a draft in setup too; the go-live checklist asks for its number and head office, and the
+  // certificate path stays offered.
   await option(a, "사업자 구분", "법인사업자").click();
-  await expect(create).toHaveAccessibleDescription(/법인등록번호와 본점 소재지가 있어야/);
+  await expect(create).not.toHaveAttribute("aria-disabled", "true");
   await expect(s.getByRole("button", { name: "등록증 보며 모두 입력" })).toBeEnabled();
-  await expect(create).toHaveAttribute("aria-disabled", "true");
   await expectAccessible(a, "S4 quick sheet: corporation");
 });
