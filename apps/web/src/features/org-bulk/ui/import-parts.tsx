@@ -67,7 +67,9 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
   }, [found.data, found.isSuccess, numbers]);
   const plan = useMemo(() => importPlan(rows, ents, items, picks, heads), [rows, ents, items, picks, heads]);
   const sum = plan.byEntity.map((b) => planCounts(b.rows)).reduce((a, c) => ({ sites: a.sites + c.workplaces, depts: a.depts + c.depts, links: a.links + c.links }), { sites: 0, depts: 0, links: 0 });
-  const questions = plan.byEntity.reduce((n, b, i) => n + b.rows.filter((r) => r.level === "workplace" && r.status === "create").reduce((m, r) => m + openQuestions(answers[wpRef(r.at, entityPrefix(i))] ?? emptyAnswers()), 0), 0);
+  // The import applies during setup, where a new workplace's answers are optional: one not fully answered goes by its name.
+  const setup = !operating;
+  const questions = setup ? 0 : plan.byEntity.reduce((n, b, i) => n + b.rows.filter((r) => r.level === "workplace" && r.status === "create").reduce((m, r) => m + openQuestions(answers[wpRef(r.at, entityPrefix(i))] ?? emptyAnswers()), 0), 0);
 
   const pickSheet = (sheets: Sheet[], i: number) => {
     const g = sheets[i]!.rows;
@@ -93,7 +95,7 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
     run: (_: undefined, key: string) =>
       commitBatches(
         key,
-        plan.byEntity.flatMap((b, i) => entityOps({ kind: "entity", node: b.entity }, b.rows, answers, corp(b.entity.id), entityPrefix(i))),
+        plan.byEntity.flatMap((b, i) => entityOps({ kind: "entity", node: b.entity }, b.rows, answers, corp(b.entity.id), entityPrefix(i), setup)),
         (ids) => plan.byEntity.flatMap((b, i) => orgOps({ kind: "entity", node: b.entity }, b.rows, ids, entityPrefix(i), heads)),
         memo.current,
       ),
@@ -109,7 +111,7 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
   };
 
   const picksOpen = openPicks(items, picks);
-  const canApply = !operating && records.isSuccess && plan.byEntity.every((b, i) => ready(b.rows, answers, entityPrefix(i)) || b.rows.every((r) => r.status === "link")) && sum.sites + sum.depts > 0 && !commit.isPending;
+  const canApply = !operating && records.isSuccess && plan.byEntity.every((b, i) => ready(b.rows, answers, entityPrefix(i), setup) || b.rows.every((r) => r.status === "link")) && sum.sites + sum.depts > 0 && !commit.isPending;
   const used = cols.filter((c) => c.role !== "skip").length;
   const levels = cols.filter((c) => c.role === "path").length;
   const foot =

@@ -6,7 +6,7 @@ import type { OrgStructureNodeServed as Node } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { entitiesRef as entitiesQuery } from "../../../reference/entity/api";
+import { checklistRef, entitiesRef as entitiesQuery } from "../../../reference/entity/api";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { TextArea } from "../../../ui/field/text-area";
@@ -40,11 +40,14 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
   const { rows: outline, shape } = useMemo(() => parseOutline(text), [text]);
   const plan = useMemo(() => planOutline(root, outline, names), [root, outline, names]);
   const counts = planCounts(plan);
+  // In setup a new workplace's answers are optional: one not fully answered goes by its name alone, and the go-live
+  // checklist asks its answers, address and opening date.
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const newSites = plan.filter((r) => r.level === "workplace" && r.status === "create");
-  const open = newSites.reduce((n, r) => n + openQuestions(answers[wpRef(r.at)] ?? emptyAnswers()), 0);
+  const open = setup ? 0 : newSites.reduce((n, r) => n + openQuestions(answers[wpRef(r.at)] ?? emptyAnswers()), 0);
   const mains = entity.children.filter((w) => w.kind === "WORKPLACE").map((w) => ({ id: w.id, name: w.name }));
   const commit = useCommand({
-    run: (_: undefined, key: string) => commitBatches(key, entityOps(root, plan, answers, corp), (ids) => orgOps(root, plan, ids), memo.current),
+    run: (_: undefined, key: string) => commitBatches(key, entityOps(root, plan, answers, corp, "", setup), (ids) => orgOps(root, plan, ids), memo.current),
     invalidates: BATCH_READS,
     announce: () => t("orgBulk.done", { workplaces: counts.workplaces, depts: counts.depts }),
     onSuccess: (c) => setDone({ c, w: counts.workplaces, d: counts.depts }),
@@ -52,7 +55,7 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
   const restart = () => {
     setText(""); setNames({}); setAnswers({}); setDone(null); memo.current = {};
   };
-  const can = entities.isSuccess && ready(plan, answers) && !commit.isPending;
+  const can = entities.isSuccess && ready(plan, answers, "", setup) && !commit.isPending;
   const foot =
     plan.length === 0 ? t("orgBulk.foot.empty")
     : counts.fix || open ? t("orgBulk.foot.blocked", { fix: counts.fix, open })

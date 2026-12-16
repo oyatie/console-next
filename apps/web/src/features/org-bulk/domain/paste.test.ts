@@ -75,6 +75,15 @@ describe("ops", () => {
     expect(ready(plan, { wp3: { ...a, insurance: "MAIN", mainWorkplaceId: null } })).toBe(false);
     expect(ready(plan, { wp3: a })).toBe(true);
   });
+  // In setup a new workplace is added by its name alone: the server keeps a draft, and the go-live checklist asks for
+  // its statutory answers, address and opening date.
+  it("in setup needs no answer of a new workplace and sends its name alone until it is fully answered", () => {
+    expect(ready(plan, {}, "", true)).toBe(true);
+    const named = { op: "CREATE_WORKPLACE", ref: "wp3", legal_entity_id: "E", workplace: { name: plan.find((r) => r.at === 3)!.name } };
+    expect(entityOps({ kind: "entity", node: entity }, plan, {}, true, "", true)).toEqual([named]);
+    expect(entityOps({ kind: "entity", node: entity }, plan, { wp3: { ...a, address: null } }, true, "", true)).toEqual([named]);
+    expect(entityOps({ kind: "entity", node: entity }, plan, { wp3: a }, true, "", true)[0]!.workplace!.insurance).toBeDefined();
+  });
   it("writes the 사업장 first and places 부서 by the refs it returns", () => {
     const ent = entityOps({ kind: "entity", node: entity }, plan, { wp3: a }, true);
     expect(ent).toHaveLength(1);
