@@ -1,6 +1,6 @@
 import { useId, type ReactNode, type Ref } from "react";
 import { Button } from "react-aria-components";
-import { ChevronRight, Lock, Pencil } from "lucide-react";
+import { ChevronRight, Lock } from "lucide-react";
 import { t } from "@console/i18n";
 import s from "./record.module.css";
 
@@ -30,6 +30,7 @@ export function FieldRow({ label, no, children, sub, mark, edit, wide, id }: { l
  * (COR-H), first "first entry" (COR-H, empty), inline "quick edit" (Class I), verb "by transfer ›" (a personnel action), lock (derived).
  * Every row's verb reads edit and is named "{field} edit" (docs/design/record-actions.md §3: one verb, found from the value's own row);
  * the class says, beside it, which way the edit is recorded. `text`/`name` replace both for a verb of its own (the employee-number change).
+ * The verb is a word, with no pencil: one beside every row of a record was decoration, not a cue.
  */
 export type MarkKind = "rc" | "cor" | "corTwo" | "first" | "inline" | "verb" | "lock";
 
@@ -49,7 +50,6 @@ export function FieldMark({ kind, field, text, onPress, name, ref }: { kind: Mar
     <span className={s.markRow}>
       {hint && <span id={id} className={s.markHint}>{hint}</span>}
       <Button ref={ref} className={s.mark} data-k={kind === "corTwo" ? "cor" : kind} aria-label={name ?? t("uiRecord.markOf", { field, mark: verb })} aria-describedby={hint ? id : undefined} onPress={onPress}>
-        <Pencil size={12} aria-hidden />
         {verb}
         {kind === "verb" && <ChevronRight size={12} aria-hidden />}
       </Button>
