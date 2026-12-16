@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { Checklist } from "@console/api/pending";
 import { t } from "@console/i18n";
@@ -21,6 +21,15 @@ import { SheetDownload } from "./setup-bulk";
 import { StartOver } from "./start-over";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useStepParts, type StepParts } from "./setup-steps";
+
+// The pane stands in for the steps where the pane grid stacks (a phone), and sits beside them everywhere else.
+const onPhoneChange = (change: () => void) => {
+  if (typeof matchMedia !== "function") return () => {};
+  const m = matchMedia(mediaQueries.phone);
+  m.addEventListener("change", change);
+  return () => m.removeEventListener("change", change);
+};
+const isPhone = () => typeof matchMedia === "function" && matchMedia(mediaQueries.phone).matches;
 
 /** What Home hands the setup arrangement: its read, its heading, and any inbox rows that are not setup steps. */
 type SetupSlots = { q: ReadState; title: ReactNode; titleId: string; rows?: ReactNode };
@@ -62,7 +71,9 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   }
   const surface = useRef<HTMLDivElement>(null);
   const picked = parts.find((p) => p.step.key === open);
-  const primary = picked?.action({ primary: true, sm: false });
+  // A step's one action is in its row; the pane repeats it only on a phone, where it is shown in place of the rows.
+  const phone = useSyncExternalStore(onPhoneChange, isPhone, () => false);
+  const primary = phone ? picked?.action({ primary: true, sm: false }) : undefined;
   const done = c.steps.filter(finished).length;
   const left = c.steps.filter((x) => !finished(x));
   const progress = t("uiSetupRail.progress", { done, total: c.steps.length });
@@ -121,7 +132,7 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
         meta: t("setup.pane.meta", { n: picked.n, total: c.steps.length, group: picked.group }),
         onClose: () => setOpen(null),
         returnFocus: () => rowOf(picked.step.key),
-        // A step with nothing to press here (finished, locked or waiting) has no footer.
+        // The footer holds the step's skip and, on a phone, its action; a step with neither has none.
         footer: (picked.skip || primary) ? <SetupStepFooter error={<CommandError error={skip.error} own={onboardingError} />}>
           {picked.skip && <Button disabled={skip.isPending} onClick={() => skip.mutate(picked.skip!)}>{t(`setup.skip.${picked.skip}`)}</Button>}
           {primary}

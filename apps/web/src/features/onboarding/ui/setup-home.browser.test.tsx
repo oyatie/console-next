@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Checklist, ChecklistStep } from "@console/api/pending";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-browser-test";
 
 const step = (key: string, group: ChecklistStep["group"], state: ChecklistStep["state"], extra: Partial<ChecklistStep> = {}): ChecklistStep => ({
@@ -121,3 +121,32 @@ test("the viewer's own write leaves a pane they opened on another unfinished ste
   expect((await layout()).pane).toBe("직원 등록");
 }, 30_000);
 
+
+test("a step's one action is in its row beside the pane, and in the pane only where the pane stands in for the rows", async () => {
+  await mounted.page.setViewportSize({ width: 1440, height: 900 });
+  await render(firstRun(true));
+  await mounted.page.locator('tr[data-id="overtime"] td').first().click();
+  await expect.poll(async () => (await layout()).pane).toBe(t("setup.step.overtime"));
+  const action = mounted.page.getByRole("link", { name: t("setup.fix.confirm_overtime_rule"), exact: true });
+  const inPane = mounted.page.locator('aside[data-pane="record"]').getByRole("link", { name: t("setup.fix.confirm_overtime_rule"), exact: true });
+  await expect.poll(() => action.count()).toBe(1);
+  expect(await inPane.count()).toBe(0);
+  // A phone shows the pane in place of the rows, so there the pane carries the action; back on the desk only the row does.
+  await mounted.page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => inPane.count()).toBe(1);
+  expect(await action.count()).toBe(1);
+  await mounted.page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(() => inPane.count()).toBe(0);
+  expect(await action.count()).toBe(1);
+  // Down to the narrowest desk (here without the shell's menu) the steps beside the open pane show the row's action whole.
+  for (const width of [1024, 768]) {
+    await mounted.page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => mounted.page.evaluate((name) => {
+      const link = [...document.querySelectorAll("a")].find(a => a.textContent === name && !a.closest("aside"))!;
+      const box = link.getBoundingClientRect();
+      const steps = link.closest("[data-pane-grid] > *")!.getBoundingClientRect();
+      const pane = document.querySelector('aside[data-pane="record"]')!.getBoundingClientRect();
+      return box.width > 0 && box.left >= steps.left && box.right <= Math.min(steps.right, pane.left);
+    }, t("setup.fix.confirm_overtime_rule"))).toBe(true);
+  }
+}, 30_000);

@@ -54,10 +54,10 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   const checklist = await read<{ steps: { key: string }[] }>("/api/v1/onboarding/checklist");
   expect(checklist.steps.map((s) => s.key)).toEqual(["entity", "workplace", "org", "passkey", "employees", "roles", "overtime", "golive"]);
   const entity = steps.first();
-  // The open step's row carries its one primary; its pane carries the two equal paths beside the same primary.
+  // The open step's row carries its one primary; its pane beside it carries the two equal paths and never repeats it.
   expect(await entity.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--primary btn--sm"]);
   const pane = admin.getByRole("complementary", { name: ko["setup.pane.label"], exact: true });
-  expect(await pane.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--sm", "btn btn--sm", "btn btn--primary"]);
+  expect(await pane.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--sm", "btn btn--sm"]);
   await entity.focus();
   await admin.keyboard.press("j");
   await expect(steps.nth(1)).toBeFocused();
