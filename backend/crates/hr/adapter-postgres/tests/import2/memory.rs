@@ -55,8 +55,9 @@ async fn mapped_labels_and_values_are_remembered_per_tenant(pool: PgPool) {
         .preview_unconfirmed("b.xlsx", &file(), &Default::default())
         .await
         .unwrap();
-    assert_eq!(again.sheets[0]["status"], "needs_mapping");
-    assert_eq!(again.sheets[0]["needs_confirmation"], true);
+    // A person here confirmed this sheet, the registration number's label included: it is read at once.
+    assert_eq!(again.sheets[0]["status"], "mapped");
+    assert!(again.sheets[0]["needs_confirmation"].is_null());
     assert_eq!(again.sheets[0]["columns"][0]["source"], "remembered");
     let confirmed = i
         .preview("b.xlsx", &file(), &Default::default())
@@ -69,6 +70,45 @@ async fn mapped_labels_and_values_are_remembered_per_tenant(pool: PgPool) {
             .any(|r| r.decision == "status_map" && r.key == "파견")
     );
     assert!(plan.rows.iter().all(|r| r.refusal_code.is_none()));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_confirmed_sheet_is_read_again_at_once_and_its_mapping_reads_no_other_sheet(
+    pool: PgPool,
+) {
+    let i = importer(pool).await;
+    let rrn = synthetic_rrn("second sheet");
+    let layout = |name: &str| {
+        table(
+            name,
+            0,
+            &[
+                &["name", "hire_date", HEADER],
+                &["Synthetic Person", "2024-01-02", &rrn],
+            ],
+        )
+    };
+    // A person confirms the sheet on the first file.
+    i.preview("a.xlsx", &[layout("People")], &Default::default())
+        .await
+        .unwrap();
+    let again = (i
+        .preview_unconfirmed(
+            "b.xlsx",
+            &[layout("People"), layout("Others")],
+            &Default::default(),
+        )
+        .await)
+        .unwrap();
+    assert_eq!(again.sheets[0]["status"], "mapped", "{}", again.sheets[0]);
+    assert_eq!(again.sheets[1]["status"], "needs_mapping");
+    assert_eq!(again.sheets[1]["needs_confirmation"], true);
+    assert_eq!(again.sheets[1]["columns"][2]["source"], "remembered");
+    assert_eq!(
+        (again.sheets_needing_mapping, again.sealed_identities),
+        (1, 1)
+    );
+    assert_eq!(again.input_rows, 1);
 }
 
 const COLUMNS: &str = "SELECT count(*) FROM import_column_memory WHERE org_id = $1";

@@ -275,7 +275,7 @@ pub fn sheet_rows(
 
 #[cfg(test)]
 #[path = "sheet_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "sheet_w12_tests.rs"]

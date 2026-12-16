@@ -68,14 +68,17 @@ fn unconfirmed_suggestions_never_read_cells_or_call_the_vault() {
             })
             .collect(),
     };
-    for sheet in [sheet, ordinary] {
-        for mapping in [
-            WorkbookMappingRequest::default(),
-            serde_json::from_value(json!({
-                "sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name"}}}
-            }))
-            .unwrap(),
-        ] {
+    let partly: WorkbookMappingRequest = serde_json::from_value(json!({
+        "sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name"}}}
+    }))
+    .unwrap();
+    // A person's mapping of the sheet, of its name alone, confirms it: the catalogue then reads an
+    // ordinary column, and only a restricted one it named still waits.
+    for (sheet, mappings) in [
+        (sheet, vec![WorkbookMappingRequest::default(), partly]),
+        (ordinary, vec![WorkbookMappingRequest::default()]),
+    ] {
+        for mapping in mappings {
             let parsed =
                 parse_workbook(&ctx, std::slice::from_ref(&sheet), &memory, &mapping).unwrap();
             assert!(parsed.rows.is_empty());
