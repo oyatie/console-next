@@ -74,7 +74,8 @@ async fn an_uncertified_severance_figure_verifies_for_payment(pool: PgPool) {
     };
     let (w, id) = not_eligible_drafted(&pool).await;
     hired_on(&pool, &w, "2024-10-13").await;
-    save(&w, id, json!({"submit":false})).await.unwrap();
+    // The wage figures are recorded first, so the figures are computed from inputs on record.
+    draft(&w, id).await.unwrap();
     let package = save(&w, id, json!({"submit":true}))
         .await
         .unwrap()
