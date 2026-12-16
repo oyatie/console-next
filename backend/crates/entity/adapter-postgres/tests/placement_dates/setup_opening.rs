@@ -37,9 +37,10 @@ async fn go_live(owner: &PgPool, actor: &Actor) {
     // rls-arming: ok test fixture records go-live as owner
     sqlx::query(
         "UPDATE tenant_phase SET phase = 'OPERATING', go_live_at = now(), go_live_by = $1, \
-         go_live_preview_digest = repeat('0', 64)",
+         go_live_preview_digest = repeat('0', 64) WHERE org_id = $2",
     )
     .bind(*actor.user.as_uuid())
+    .bind(*actor.org.as_uuid())
     .execute(tx.as_mut())
     .await
     .unwrap();

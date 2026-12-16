@@ -20,12 +20,15 @@
 -- two indexes. No stored data changes.
 SET LOCAL lock_timeout = '2s';
 
--- The earliest placement at a workplace or under a legal entity, read by the opening. Rows a data
--- migration carried over are not placements anyone recorded during setup.
+-- The earliest placement at a workplace or under a legal entity, read by the opening: the causes a
+-- placement recorded during setup carries (a hire then is SETUP_BIND; HIRE and data-migration rows
+-- are not setup placements).
 CREATE INDEX employment_assignments_setup_workplace_idx
-    ON employment_assignments (org_id, workplace_id, valid_from) WHERE (cause <> 'MIGRATION');
+    ON employment_assignments (org_id, workplace_id, valid_from)
+    WHERE (cause IN ('SETUP_BIND', 'TRANSFER', 'GROUP_TRANSFER', 'CORRECTION'));
 CREATE INDEX employment_assignments_setup_entity_idx
-    ON employment_assignments (org_id, legal_entity_id, valid_from) WHERE (cause <> 'MIGRATION');
+    ON employment_assignments (org_id, legal_entity_id, valid_from)
+    WHERE (cause IN ('SETUP_BIND', 'TRANSFER', 'GROUP_TRANSFER', 'CORRECTION'));
 
 -- A legal entity's opening on its own records, as known at known_at: its first record, or its
 -- incorporation date when one was entered, else its business registration's start, if earlier.
@@ -51,13 +54,13 @@ LANGUAGE sql STABLE PARALLEL SAFE AS $$
             (SELECT min(r.effective_from) FROM workplace_revisions r
              WHERE r.org_id = w.org_id AND r.workplace_id = w.id AND (known_at IS NULL OR r.created_at <= known_at)),
             (SELECT min(a.valid_from) FROM employment_assignments a
-             WHERE a.org_id = w.org_id AND a.workplace_id = w.id AND a.cause <> 'MIGRATION'
+             WHERE a.org_id = w.org_id AND a.workplace_id = w.id AND a.cause IN ('SETUP_BIND', 'TRANSFER', 'GROUP_TRANSFER', 'CORRECTION')
                AND a.created_at < s.until AND (known_at IS NULL OR a.created_at <= known_at)
                AND (a.superseded_at IS NULL OR a.superseded_at > known_at))),
         LEAST(
             entity_legal_entity_opens_on(w.org_id, w.legal_entity_id, known_at),
             (SELECT min(a.valid_from) FROM employment_assignments a
-             WHERE a.org_id = w.org_id AND a.legal_entity_id = w.legal_entity_id AND a.cause <> 'MIGRATION'
+             WHERE a.org_id = w.org_id AND a.legal_entity_id = w.legal_entity_id AND a.cause IN ('SETUP_BIND', 'TRANSFER', 'GROUP_TRANSFER', 'CORRECTION')
                AND a.created_at < s.until AND (known_at IS NULL OR a.created_at <= known_at)
                AND (a.superseded_at IS NULL OR a.superseded_at > known_at)))
     ) FROM workplaces w
@@ -100,7 +103,7 @@ LANGUAGE sql STABLE PARALLEL SAFE AS $$
     SELECT CASE
         WHEN p.phase IS DISTINCT FROM 'SETUP' OR entity_workplace_entered_opening(w.id) IS NOT NULL THEN 'ENTERED'
         WHEN EXISTS (SELECT 1 FROM employment_assignments a
-                     WHERE a.org_id = w.org_id AND a.workplace_id = w.id AND a.cause <> 'MIGRATION'
+                     WHERE a.org_id = w.org_id AND a.workplace_id = w.id AND a.cause IN ('SETUP_BIND', 'TRANSFER', 'GROUP_TRANSFER', 'CORRECTION')
                        AND a.superseded_at IS NULL AND a.valid_from = entity_workplace_opens_on(w.id))
             THEN 'EARLIEST_PLACEMENT'
         ELSE 'NOT_ENTERED' END
