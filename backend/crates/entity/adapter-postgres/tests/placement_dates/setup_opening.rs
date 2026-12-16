@@ -117,3 +117,36 @@ async fn an_initial_placement_starts_on_the_hire_date_during_setup_and_on_the_op
     let start = initial_placement_start(&mut conn, w.target, hired()).await;
     assert_eq!(start.unwrap(), saved);
 }
+
+/// `(opened_on_basis, placement_opens_on)` of the workplace as the entity read serves it.
+async fn basis(w: &World, workplace: Uuid) -> (String, Option<Date>) {
+    let records = w
+        .store
+        .list_entities_at(&w.actor, false, ReadOptions::default());
+    let records = records.await.unwrap();
+    let read = (records.iter().flat_map(|e| &e.workplaces))
+        .find(|p| p.id == workplace)
+        .unwrap();
+    (read.opened_on_basis.clone(), read.placement_opens_on)
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_workplace_read_says_what_its_opening_rests_on(owner: PgPool) {
+    let saved = today(&owner).await;
+    let w = world(&owner, "2020-03-02", &saved.to_string()).await;
+    let entered = |on| ("ENTERED".to_owned(), Some(on));
+    let opened = Date::from_calendar_date(2020, Month::March, 2).unwrap();
+    assert_eq!(basis(&w, w.source).await, entered(opened));
+    assert_eq!(
+        basis(&w, w.target).await,
+        ("NOT_ENTERED".into(), Some(saved))
+    );
+    let person = employee(&owner, &w.actor).await;
+    hire(&owner, &w.actor, person, w.target, hired())
+        .await
+        .unwrap();
+    let placed = ("EARLIEST_PLACEMENT".to_owned(), Some(hired()));
+    assert_eq!(basis(&w, w.target).await, placed);
+    go_live(&owner, &w.actor).await;
+    assert_eq!(basis(&w, w.target).await, entered(hired()));
+}
