@@ -22,10 +22,11 @@ const hook = (setup: boolean) => {
 };
 
 // The owner's setup rule: a 사업장 is made from its name; kind, address, withholding and insurance are filled in before go-live.
+// A blank opening date is sent as none: the server then knows nobody entered it.
 test("in setup a workplace with only its name is ready and is saved as its name alone", async () => {
   expect(hook(true).ready).toBe(true);
   await seen.run!(false, "key");
-  expect(seen.create).toHaveBeenCalledWith(expect.any(String), "entity", { name: "Plant", opened_on: "2026-12-15" });
+  expect(seen.create).toHaveBeenCalledWith(expect.any(String), "entity", { name: "Plant" });
 });
 
 test("after go-live a name alone is not enough", () => {
