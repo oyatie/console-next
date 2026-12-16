@@ -9,7 +9,7 @@ import { goLivePreviewQuery } from "../api";
 const commands = vi.hoisted(() => ({ mutate: vi.fn() }));
 vi.mock("../../../lib/react/command", async (original) => ({ ...(await original<typeof import("../../../lib/react/command")>()), useCommand: () => ({ mutate: commands.mutate, error: null, isPending: false }) }));
 const preview = vi.hoisted(() => ({ items: [] as Array<{ code: string; remedy: string; records: Array<{ kind: string; id: string; legal_entity_id: string; name: string }> }>, enabled: false, refused: false }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: (opts: { queryFn?: unknown; enabled?: boolean }) => {
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}), useQuery: (opts: { queryFn?: unknown; enabled?: boolean }) => {
   if (opts.queryFn === goLivePreviewQuery.queryFn) {
     preview.enabled = opts.enabled === true;
     return { data: { blockers: preview.items }, isError: preview.refused };

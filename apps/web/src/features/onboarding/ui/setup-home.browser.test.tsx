@@ -47,6 +47,8 @@ beforeAll(async () => {
       const q = { isPending: false, error: null, data: {}, refetch: () => undefined };
       window.renderSetup = (c) => root.render(h(QueryClientProvider, { client }, h(RouterContextProvider, { router },
         h(SetupHome, { c, q, title: '할 일', titleId: 'home-title' }))));
+      // Records a write of this tab, as a command does, so the next checklist reads as the viewer's own act.
+      window.ownWrite = () => { void client.getMutationCache().build(client, { mutationFn: () => new Promise(() => {}) }).execute(undefined); };
       window.renderSetup(${JSON.stringify(firstRun(false))});
     `,
   });
@@ -92,4 +94,15 @@ test("picking a step opens its pane, the progress band jumps to any step, and J 
   await mounted.page.locator('tr[data-id="passkey"]').focus();
   await mounted.page.keyboard.press("j");
   await expect.poll(() => mounted.page.evaluate(() => document.activeElement?.getAttribute("data-id"))).toBe("employees");
+}, 30_000);
+
+test("the viewer's own write moves the open step on to the next unfinished one", async () => {
+  await mounted.page.setViewportSize({ width: 1440, height: 900 });
+  await render(firstRun(false));
+  expect((await layout()).rows.find(r => r.current)?.id).toBe("entity");
+  // A write of this tab's in flight: the checklist that lands with it is the viewer's own act.
+  await mounted.page.evaluate(() => (window as unknown as { ownWrite: () => void }).ownWrite());
+  await render(firstRun(true));
+  await expect.poll(async () => (await layout()).rows.find(r => r.current)?.id).toBe("org");
+  await expect.poll(async () => (await layout()).pane).toBe("조직 구성");
 }, 30_000);

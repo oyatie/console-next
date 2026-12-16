@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { OWN_ECHO_MS } from "../freshness";
 import { api, ApiError, unwrap } from "@console/api";
 import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
 import { announce } from "./announce";
@@ -163,4 +164,13 @@ export function useCommand<I, O>(opts: {
       reset();
     },
   };
+}
+
+/**
+ * Whether this tab is sending a command or sent one within the echo window: a read that lands then answers the user's
+ * own act (a screen may move on with it), where one landing at any other time is someone else's change.
+ */
+export function useOwnWrite() {
+  const qc = useQueryClient();
+  return () => qc.getMutationCache().getAll().some((m) => m.state.status === "pending" || Date.now() - m.state.submittedAt < OWN_ECHO_MS);
 }

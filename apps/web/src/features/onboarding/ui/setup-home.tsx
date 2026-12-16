@@ -5,7 +5,7 @@ import { AlertTriangle, Ban, Check, Circle } from "lucide-react";
 import type { Checklist } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
-import { useCommand } from "../../../lib/react/command";
+import { useCommand, useOwnWrite } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
 import { Button, ToggleButton } from "../../../ui/button/button";
@@ -46,15 +46,18 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   const [held, setHeld] = useState(() => currentStep(c.steps));
   // A phone shows the pane in place of the list, so there the steps come first and a step opens when picked.
   const [open, setOpen] = useState<string | null>(() => typeof matchMedia === "function" && matchMedia(mediaQueries.phone).matches ? null : held ?? c.steps[0]?.key ?? null);
-  // The checklist the viewer's skip was pressed on: the first one after it moves the open step on.
-  const [skippedOn, setSkippedOn] = useState<Checklist>();
-  const pressedOn = useRef<Checklist>(undefined);
-  const skip = useCommand({ run: skipStep, invalidates: SETUP_READS, settle: true, onSuccess: () => setSkippedOn(pressedOn.current) });
-  if (skippedOn && skippedOn !== c) {
-    const next = currentStep(c.steps);
-    setSkippedOn(undefined);
-    setHeld(next);
-    if (next) setOpen(next);
+  const skip = useCommand({ run: skipStep, invalidates: SETUP_READS, settle: true });
+  // A checklist that lands while this tab writes, or just after, answers the viewer's own act (a skip, a passkey, a
+  // form saved on another screen): it moves the open step on. Any other is a colleague's, and moves nothing.
+  const ownWrite = useOwnWrite();
+  const [seen, setSeen] = useState(c);
+  if (seen !== c) {
+    setSeen(c);
+    if (ownWrite()) {
+      const next = currentStep(c.steps);
+      setHeld(next);
+      if (next && open !== null) setOpen(next);
+    }
   }
   const surface = useRef<HTMLDivElement>(null);
   const picked = parts.find((p) => p.step.key === open);
@@ -66,11 +69,12 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   const counts = c.steps[0]?.counts;
   const orgAllowed = c.steps.some((x) => x.key === "org" && x.can_act);
   const columns: Column<StepParts>[] = [
-    { header: t("setup.col.order"), cell: (p) => <span className="num">{p.n}</span> },
-    { header: t("setup.col.group"), cell: (p) => p.group },
-    { header: t("setup.col.step"), card: "title", cell: (p) => <strong>{p.title}</strong> },
+    // A phone card keeps the state, the step, its one action and, under them, the details.
+    { header: t("setup.col.order"), card: "omit", cell: (p) => <span className="num">{p.n}</span> },
+    { header: t("setup.col.group"), card: "omit", cell: (p) => p.group },
+    { header: t("setup.col.step"), card: "fact", cell: (p) => <strong>{p.title}</strong> },
     { header: t("setup.col.state"), card: "status", cell: (p) => <StateCell state={p.step.state} /> },
-    { header: t("setup.col.detail"), card: "fact", cell: (p) => p.status },
+    { header: t("setup.col.detail"), card: "title", cell: (p) => p.status },
     { header: t("setup.col.owner"), wide: true, cell: (p) => <span data-step-owner>{p.owner}</span> },
     { header: t("home.worklist.col.action"), card: "action", cell: (p) => p.action({ primary: p.step.key === held, sm: true }) },
   ];
@@ -128,7 +132,7 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
         onClose: () => setOpen(null),
         returnFocus: () => rowOf(picked.step.key),
         footer: <div className={s.footer}>
-          {picked.skip && <Button disabled={skip.isPending} onClick={() => { pressedOn.current = c; skip.mutate(picked.skip!); }}>{t(`setup.skip.${picked.skip}`)}</Button>}
+          {picked.skip && <Button disabled={skip.isPending} onClick={() => skip.mutate(picked.skip!)}>{t(`setup.skip.${picked.skip}`)}</Button>}
           {picked.action({ primary: true, sm: false })}
         </div>,
         // The other ways come first and every fact keeps its row, so a colleague's change re-draws text under them.

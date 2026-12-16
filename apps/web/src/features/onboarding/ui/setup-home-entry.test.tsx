@@ -9,7 +9,7 @@ import { SetupHome } from "./setup-home";
 
 // One legal entity on file with no workplace yet; every other read is empty.
 vi.mock("../../../lib/react/command", async (original) => ({ ...(await original<typeof import("../../../lib/react/command")>()), useCommand: () => ({ mutate: vi.fn(), error: null, isPending: false }) }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: (opts: { queryFn?: unknown }) => opts.queryFn === entitiesRef.queryFn
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}), useQuery: (opts: { queryFn?: unknown }) => opts.queryFn === entitiesRef.queryFn
   ? { data: { items: [{ id: "le-1", closed_on: null, primary_workplace_id: null }] }, isSuccess: true, isFetching: false }
   : { data: { items: [], blockers: [] }, isSuccess: true, isFetching: false } }));
 beforeAll(() => loadCatalog("ko"));
