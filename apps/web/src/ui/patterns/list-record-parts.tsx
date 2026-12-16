@@ -71,6 +71,11 @@ export function RecordPaneGroup({ className, held, shape, children }: { classNam
   return <div ref={box} className={className ? `${s.paneGroup} ${className}` : s.paneGroup}>{children}</div>;
 }
 
+/** A record pane's closing actions (exit, cancel), in a row inset like its sections. */
+export function RecordPaneActions({ label, children }: { label: string; children: ReactNode }) {
+  return <nav className={`row ${s.paneActions}`} aria-label={label}>{children}</nav>;
+}
+
 /** A record pane read's loading or failure, inset like its sections; it takes no room while the read shows nothing. */
 export function RecordPaneState({ children }: { children: ReactNode }) {
   return <div className={s.paneState}>{children}</div>;

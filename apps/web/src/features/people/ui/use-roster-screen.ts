@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useLocation } from "@tanstack/react-router";
 import type { EmployeeViewFilters } from "@console/api/pending";
@@ -234,6 +234,21 @@ export function useRosterScreen() {
       });
     });
   }, [back, rowCount]);
+  // A new filter or order opens at its top once its rows land; until then the previous rows stay where they were.
+  const topOf = useRef(key);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (r.loading || topOf.current === key) return;
+    topOf.current = key;
+    if (!el) return;
+    // The virtual list keeps its own scroll position, read only from scroll events, and re-lays out the new rows at
+    // it (clamped) once their size is known: one the reader left in the same frame, or the previous rows' bottom. The
+    // reset sends its scroll event at once, after the commit (React flushes none inside one) and before paint.
+    queueMicrotask(() => {
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event("scroll"));
+    });
+  }, [key, r.loading]);
   const scrollRef = (el: HTMLElement | null) => {
     if (el && !listened.has(el)) {
       listened.add(el);

@@ -86,12 +86,13 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await expect(grid.getByText(t("uiLongTable.loadingMore"), { exact: true })).toHaveCount(0);
     expect(fixture.requests.filter(query => query.get("sort") === "employee_number" && query.has("cursor"))).toHaveLength(0);
-    await grid.evaluate(el => { el.scrollTop = 0; });
     const sorted = page.waitForResponse(response => new URL(response.url()).searchParams.get("sort") === "employee_number");
     fixture.release();
     expect((await sorted).ok()).toBe(true);
-    // The mock serves one order for every sort, so the sorted page opens on the same first row.
+    // A new order opens at its top, wherever the previous rows were scrolled while it was read. The mock serves one
+    // order for every sort, so the sorted page opens on the same first row.
     await expect(rows.first()).toHaveText(before[0]!);
+    await expect.poll(() => grid.evaluate(el => el.scrollTop)).toBe(0);
     await expect(page).toHaveURL(/sort=employee_number/);
     await fits(page, `directory sorting ${width} ${theme}`);
     await expectAxe(page, `directory sorting ${width} ${theme}`);
