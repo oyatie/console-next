@@ -25,6 +25,9 @@ use crate::idempotency::idempotency_key_reused;
 use crate::own_record::record_break_glass;
 use crate::{HrError, HrService};
 
+/// The most people one bulk exit request takes. Measured at 42.50 ms a person (debug build), a third
+/// of the 30 s deadline holds 200, which is what the web sends per request; the server keeps
+/// accepting the 500 released clients send.
 pub const MAX_BULK_EXIT_ITEMS: usize = 500;
 
 #[derive(Debug, Deserialize, Serialize)]

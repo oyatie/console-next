@@ -10,7 +10,7 @@ description: >-
   endpoint does. If any employee is refused, nothing is recorded and the 422 names every
   refused employee in error.refusals. Otherwise one lifecycle event per employee is recorded, all sharing
   one batch_id, each with its own employee.lifecycle.record (or .schedule) audit, plus one employee.lifecycle.bulk audit
-  for the batch. The employees are named by exactly one of employee_ids (up to 500), lines (TRANSFER only, up to 500,
+  for the batch. The employees are named by exactly one of employee_ids (up to 550), lines (TRANSFER only, up to 550,
   each with its own to_org_unit_id; the batch-level to_org_unit_id is then absent), or selection (every employee the
   GET /api/v1/employees filters admit under the caller's scope, minus exclude_employee_ids, up to 3,000). A selection
   whose resolved count differs from expected_count is 409 bulk_selection_changed and records nothing.

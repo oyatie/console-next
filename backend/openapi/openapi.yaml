@@ -7688,7 +7688,7 @@ paths:
         (shape and the single event's per-kind field rules, employee 404, an ACTIVE unit for TRANSFER, an active
         title for PROMOTE, the reason code); catalog ids of APPOINT / grade and the
         state, no-op, schedule and supersede rules run at commit. The pin is expected_head_version, else the
-        employee's version now. At most 500 lines. A set that is not OPEN is 409 invalid_transition.
+        employee's version now. At most 600 lines. A set that is not OPEN is 409 invalid_transition.
       security:
       - bearerAuth: []
       parameters:
@@ -11046,7 +11046,7 @@ paths:
         endpoint does. If any employee is refused, nothing is recorded and the 422 names every
         refused employee in error.refusals. Otherwise one lifecycle event per employee is recorded, all sharing
         one batch_id, each with its own employee.lifecycle.record (or .schedule) audit, plus one employee.lifecycle.bulk audit
-        for the batch. The employees are named by exactly one of employee_ids (up to 500), lines (TRANSFER only, up to 500,
+        for the batch. The employees are named by exactly one of employee_ids (up to 550), lines (TRANSFER only, up to 550,
         each with its own to_org_unit_id; the batch-level to_org_unit_id is then absent), or selection (every employee the
         GET /api/v1/employees filters admit under the caller's scope, minus exclude_employee_ids, up to 3,000). A selection
         whose resolved count differs from expected_count is 409 bulk_selection_changed and records nothing.
@@ -44277,7 +44277,7 @@ components:
             refusal).
         employee_ids:
           type: array
-          maxItems: 500
+          maxItems: 550
           uniqueItems: true
           items:
             $ref: '#/components/schemas/Uuid'
@@ -44285,7 +44285,7 @@ components:
             selection names the employees.
         lines:
           type: array
-          maxItems: 500
+          maxItems: 550
           items:
             $ref: '#/components/schemas/BulkTransferLine'
           description: TRANSFER only, without to_org_unit_id. Each employee's own destination unit (a pasted sheet across
@@ -45244,6 +45244,7 @@ components:
         properties:
           lines:
             type: array
+            maxItems: 600
             items:
               $ref: '#/components/schemas/ChangeSetLine'
     ChangeSetLine:

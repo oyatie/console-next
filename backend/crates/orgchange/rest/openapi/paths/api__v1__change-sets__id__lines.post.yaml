@@ -6,7 +6,7 @@ description: One line per employee per set; a second post for the same employee 
   (shape and the single event's per-kind field rules, employee 404, an ACTIVE unit for TRANSFER, an active
   title for PROMOTE, the reason code); catalog ids of APPOINT / grade and the
   state, no-op, schedule and supersede rules run at commit. The pin is expected_head_version, else the
-  employee's version now. At most 500 lines. A set that is not OPEN is 409 invalid_transition.
+  employee's version now. At most 600 lines. A set that is not OPEN is 409 invalid_transition.
 security:
 - bearerAuth: []
 parameters:

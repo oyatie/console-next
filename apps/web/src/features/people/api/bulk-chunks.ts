@@ -43,8 +43,11 @@ export async function rescindBatches(batchIds: readonly string[], body: { reason
 export const batchGone = (e: unknown) =>
   e instanceof ApiError && (e.code === "not_found" || (e.refusals.length > 0 && e.refusals.every((r) => r.code === "lifecycle_event_voided")));
 
-/** `MAX_CHANGE_SET_LINES`: the most lines one change set holds, so the most people one commit records. */
-const CHANGE_SET_MAX = 500;
+/**
+ * `MAX_CHANGE_SET_LINES`: the most lines one change set holds, so the most people one commit records. A third of the
+ * 30 s request deadline at the measured 16.65 ms a line (debug build), rounded down to 50: floor(10,000 / 16.65 / 50) * 50.
+ */
+export const CHANGE_SET_MAX = 600;
 /** Per exact chunk and signoffs: its key, and the set its commit went to while that commit has no answer. */
 export type CommitKeys = Map<string, { key: string; unanswered?: string }>;
 
@@ -76,8 +79,11 @@ export const commitInChunks = (lines: readonly LineDraft[], intent: Intent, sign
   });
 
 
-/** `MAX_BULK_EMPLOYEES`: the most people one bulk lifecycle request, or its preview, names. */
-const LIFECYCLE_BULK_MAX = 500;
+/**
+ * `MAX_BULK_EMPLOYEES`: the most people one bulk lifecycle request, or its preview, names. A third of the 30 s request
+ * deadline at the measured 17.60 ms a person (debug build), rounded down to 50: floor(10,000 / 17.60 / 50) * 50.
+ */
+export const LIFECYCLE_BULK_MAX = 550;
 /** Each batch's people, in order, with the batch they belong to (a request holds one batch's act). */
 const lifecyclePeople = (batches: readonly BulkRequest[]) => batches.flatMap((b, batch) => (b.employee_ids ?? []).map((id) => ({ batch, id })));
 const lifecycleBody = (batches: readonly BulkRequest[], chunk: { batch: number; id: string }[]): BulkRequest => ({ ...batches[chunk[0]!.batch]!, employee_ids: chunk.map((p) => p.id) });
@@ -114,8 +120,12 @@ export const appointInChunks = (batches: readonly BulkRequest[], keys: Map<strin
 /** One outcome of a bulk exit report: the case, or the server's refusal code for that person. */
 export type BulkExitRow = { id: string; name: string; ok: boolean; code?: string };
 
-/** `MAX_BULK_EXIT_ITEMS`: the most people one bulk exit request takes. */
-const BULK_EXIT_LIMIT = 500;
+/**
+ * People per bulk exit request: a third of the 30 s request deadline at the measured 42.50 ms a person (debug build),
+ * rounded down to 50: floor(10,000 / 42.50 / 50) * 50. The server still takes up to `MAX_BULK_EXIT_ITEMS` (500), which
+ * released clients send.
+ */
+export const BULK_EXIT_LIMIT = 200;
 
 /**
  * Exit reported for several people with one date and note, in requests of up to the server's cap with a deterministic
