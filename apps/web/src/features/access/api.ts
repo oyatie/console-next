@@ -106,7 +106,7 @@ export const createRole = (body: RoleInput) =>
   unwrap(api.POST("/api/v1/access/roles", {
     body: { ...body, status: "ACTIVE", lines: body.lines as RoleLineInput[] },
   }));
-export type RoleReason = { reason_code: string; reason_note: string | null };
+export type RoleReason = { reason_code?: string; reason_note: string | null };
 /**
  * Edits a role. `lines` go only when they changed (`linesChanged`): on a held role that is high-risk, so the reason and
  * the editor's passkey go with them; a rename alone needs neither.

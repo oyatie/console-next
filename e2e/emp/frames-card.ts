@@ -16,9 +16,8 @@ export async function cardFrames(a: Page) {
     await savedToast(a);
   }
   // 주소 as first written (정정 of an empty value), through the address field's typed entry (no outside lookup, MVP).
+  // No dated change serves an address, so the sheet opens straight on the correction.
   await a.getByRole("button", { name: "주소 수정" }).click();
-  await sheet(a).getByText("처음부터 잘못 적었습니다 · 정정").click();
-  await sheet(a).getByRole("button", { name: "다음" }).click();
   await sheet(a).getByRole("button", { name: "주소를 직접 입력" }).first().click();
   await sheet(a).getByLabel("도로명주소").fill("경기도 평택시 포승읍 새온로 118");
   await sheet(a).getByLabel("우편번호 (5자리)").fill("17960");

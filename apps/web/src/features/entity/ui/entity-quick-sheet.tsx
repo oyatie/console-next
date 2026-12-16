@@ -8,7 +8,7 @@ import type { BizKind } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { EntityError } from "./entity-error";
-import { entitiesRef } from "../../../reference/entity/api";
+import { checklistRef, entitiesRef } from "../../../reference/entity/api";
 import { Button } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
@@ -37,8 +37,10 @@ export function EntityQuickSheet({ open, onClose, onSaved }: { open: boolean; on
   const n = entities.filter((e) => !e.closed_on).length + 1;
   const clash = legalNameTaken(name, entities);
   const draft = { ...emptyDraft(), bizKind: kind, name, representatives: [rep], displayName: alias, englishName: english };
-  // The server still asks a corporation for its CRN and head office before it records one (CS-BE); say so and offer the certificate.
-  const block = quickBlock(draft);
+  // After go-live the server asks a corporation for its CRN and head office before it records one (CS-BE); say so and offer
+  // the certificate. In setup the name alone is kept as a draft; its registration is asked before go-live.
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
+  const block = quickBlock(draft, setup);
   const hold = block ? t(block) : null;
   const save = useCommand({
     run: (_then: "stay" | "workplace", key: string) => createEntity(key, entityBody(draft)),
@@ -84,7 +86,7 @@ export function EntityQuickSheet({ open, onClose, onSaved }: { open: boolean; on
       {/* The optional names follow the legal name, never the representative's box. */}
       <OtherNames representatives={[rep]} displayName={alias} onDisplayName={setAlias} englishName={english} onEnglishName={setEnglish} />
       {/* The server also requires a named representative (CS-BE). */}
-      <Field label={t(kind === "INDIVIDUAL" ? "entityCreate.field.ownerName" : "entityCreate.field.representative")} required={createRequirements(draft).entity.includes("representatives")} >
+      <Field label={t(kind === "INDIVIDUAL" ? "entityCreate.field.ownerName" : "entityCreate.field.representative")} required={!setup && createRequirements(draft).entity.includes("representatives")} >
         {(f) => <TextInput {...f} maxLength={100} autoComplete="off" value={rep} onChange={(e) => setRep(e.target.value)} />}
       </Field>
       <div className="form__actions">

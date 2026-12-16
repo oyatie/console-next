@@ -31,9 +31,8 @@ use std::collections::BTreeMap;
 
 use super::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
-    apply_cell_overrides, declares_not_issued, is_pre_hire_not_issued_candidate,
-    not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, row_has_rrn,
-    validate_row_id_precheck,
+    apply_cell_overrides, is_pre_hire_not_issued_candidate, new_identity_refusal,
+    not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, validate_row_id_precheck,
 };
 use super::plan_group;
 use super::plan_identity::{Identity, candidate, identify};
@@ -204,21 +203,19 @@ fn plan_row(
             let planned = existing(base, row, person, hire, birth, decisions, facts);
             PlannedRow {
                 matched_by: Some(how),
-                // The person the registration number found, for the operator to compare.
-                candidates: if how == "rrn" && planned.outcome == "refused" {
-                    vec![candidate(person, "rrn")]
+                // The person the row's number found, for the operator to compare and correct.
+                candidates: if planned.outcome == "refused" && planned.candidates.is_empty() {
+                    vec![candidate(person, how)]
                 } else {
                     planned.candidates
                 },
                 ..planned
             }
         }
-        // A new person is a name and a registration number; a declared pending hire
-        // without one (`NOT_ISSUED`) is the one exception and is checked on its own.
-        Identity::New if !row_has_rrn(row) && !declares_not_issued(row) => {
-            refused(base, "identity_number_required", "rrn")
-        }
-        Identity::New => new_person(base, row, (hire, exit, birth), facts, decisions),
+        Identity::New => match new_identity_refusal(row) {
+            Some(code) => refused(base, code, "rrn"),
+            None => new_person(base, row, (hire, exit, birth), facts, decisions),
+        },
         Identity::Settled(planned) => *planned,
     }
 }

@@ -23,7 +23,8 @@ async function fillCommon(sheet: Locator, admin: Page, c: Clicks) {
     await c.click(todayPreset(sheet));
     await c.click(sheet.getByRole("radiogroup", { name: /^사유 분류/ }).getByText("조직 개편", { exact: true }));
     await sheet.getByRole("textbox", { name: /^사유/ }).fill("조직 개편");
-    await expect(admin.getByRole("button", { name: /전보 \d+명 적용$/ })).toHaveClass(/btn--danger/); // applies now: red
+    // A routine transfer applies now in the primary tone: it is undone by a rescission, not destructive.
+    await expect(admin.getByRole("button", { name: /전보 \d+명 적용$/ })).toHaveClass(/btn--primary/);
   };
 }
 

@@ -50,7 +50,8 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
   const reasons = useReasons();
   const today = todayKst();
   const [lines, setLines] = useState<DraftLine[]>([blankLine(crypto.randomUUID())]);
-  const [when, setWhen] = useState<string | null>(null);
+  // In setup a grant applies from setup, as an invitation's roles do; going live first is the person's choice.
+  const [when, setWhen] = useState<string | null>("SETUP");
   const [start, setStart] = useState<Start>({ when: null, date: "" });
   const [reason, setReason] = useState<Reason>({ code: null, memo: "" });
   const [tried, setTried] = useState(false);
@@ -96,7 +97,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
   const from = !setup && start.when === "DATE" ? start.date : null;
   const send = () =>
     check.mutate({ operations: lines.filter(ready).map((l) => grantOp(account.id, l, setup && when === "SETUP", from)), reason_code: setup ? undefined : reason.code!, reason_note: setup ? null : reason.memo.trim() || null });
-  const close = () => (setLines([blankLine(crypto.randomUUID())]), setTried(false), setWhen(null), setStart({ when: null, date: "" }), setReason({ code: null, memo: "" }), onClose());
+  const close = () => (setLines([blankLine(crypto.randomUUID())]), setTried(false), setWhen("SETUP"), setStart({ when: null, date: "" }), setReason({ code: null, memo: "" }), onClose());
   const named = lines.filter(ready).map((l) => t("access.grant.named", { role: roles.find((r) => r.id === l.role_id)?.name_ko ?? "", scope: scopeLabel(roots, l.scope), until: t("access.until", { date: l.end }) }));
   const live = !setup || when === "SETUP";
   // ROL-M4-grant-person: a narrower-than-tenant HR line says what it reaches (AX-5) before it is saved.

@@ -1634,7 +1634,7 @@ export interface paths {
         /**
          * Edit a role; every edit is a new version, enforced at once
          * @description Changing `lines` of a role that has enforced holders is an access change: it needs `reason_code`
-         *     (domain `role_change`) and a fresh passkey `step_up`, and the response lists `holders_affected`.
+         *     (domain `role_change`; during setup it may be left out and is recorded as SETUP_ENTRY) and a fresh passkey `step_up`, and the response lists `holders_affected`.
          *     (The versioned rollout lane with simulate and review, AX-7, comes after the pilot.)
          */
         patch: operations["updateAccessRole"];
@@ -1651,7 +1651,7 @@ export interface paths {
         put?: never;
         /**
          * Activate a draft, or retire an active role
-         * @description DRAFT → ACTIVE, ACTIVE → RETIRED. Retiring needs `reason_code`; it is refused with 409
+         * @description DRAFT → ACTIVE, ACTIVE → RETIRED. Retiring needs `reason_code` after go-live (during setup it may be left out and is recorded as SETUP_ENTRY); it is refused with 409
          *     `role_has_active_grants` while any grant of the role is not revoked and not expired — revoke
          *     them first (the grant preview lists them).
          */
@@ -5025,7 +5025,7 @@ export interface paths {
         /**
          * Apply a dry-run employee import run, bound to its dry run
          * @description Cedar action import_apply decides admission and is rechecked inside the write transaction. 403 import_apply_forbidden means the database refused the admitted command. 503 import_apply_timed_out means a statement or transaction exceeded the server time limit; nothing was written, and the stored job retains the same refusal code.
-         *     BW-10 7: applies the plan of the latest dry run, named by dry_run_digest. The run is re-planned against the live roster with the stored decisions; any difference is 409 rows_changed_since_preview listing the rows (error.refusals [{source_key, sheet, row, outcome_before, outcome_now}]); a digest that is not the latest dry run's is 409 dry_run_digest_mismatch; a row still refused or unresolved is 422 import_unresolved. Existing people only get the fields import may write (job duties, title, work location, an empty date of birth): never name, status, exit date, department or legal entity. New people are created ACTIVE, PRE_HIRE (future hire date, ONBOARD scheduled) or EXITED (former employees, marked migrated). A replay of the APPLIED run with the same digest returns the stored report. Preserved rows remain raw-ledger evidence only.
+         *     BW-10 7: applies the plan of the latest dry run, named by dry_run_digest. The run is re-planned against the live roster with the stored decisions; any difference is 409 rows_changed_since_preview listing the rows (error.refusals [{source_key, sheet, row, outcome_before, outcome_now}]); a digest that is not the latest dry run's is 409 dry_run_digest_mismatch; a dry run that left rows out under the setup reason and is applied after go-live is 409 dry_run_from_setup (run it again); a row still refused or unresolved is 422 import_unresolved. Existing people only get the fields import may write (job duties, title, work location, an empty date of birth): never name, status, exit date, department or legal entity. New people are created ACTIVE, PRE_HIRE (future hire date, ONBOARD scheduled) or EXITED (former employees, marked migrated). A replay of the APPLIED run with the same digest returns the stored report. Preserved rows remain raw-ledger evidence only.
          *     BE-MIG W11 (decisions #27, #28) — with Prefer respond-async every refusal above is still immediate, plus 422 import_row_limit (current-people rows over import.apply.max_rows, former employees apart, refusals [{max, rows}]) and 409 apply_in_progress (a job of this run with another digest is running); then a run that finishes within 2 s answers its 200 report (or its refusal), a longer one 202 with the job (the same digest again gets the same job; an applied and settled run gets its 200 report; RFC 7240). The job settles in chunks of 100 rows, each one transaction with a data_import.apply.progress audit on the run (the import_run realtime event); read it with GET. A job whose driver died is resumed by the schedule loop, or fails apply_interrupted when it stopped before writing (send it again). 503 import_apply_busy with Retry-After when the server already runs its apply drivers. Without the header the same job runs inline and the report is returned (200); 409 apply_in_progress while another driver runs it. Either way the driver outlives the request: a dropped connection or a request timeout never stops an apply half way (read the run with GET).
          */
         post: operations["applyEmployeeImport"];
@@ -20041,6 +20041,7 @@ export interface components {
              * @description YYYY-MM-DD, today or earlier (KST).
              */
             effective_date: string;
+            /** @description Why the acts are recorded. Blank only during setup, where the server records SETUP_ENTRY as their reason instead; after go-live a blank comment is 422 (comment is required). */
             comment: string;
             /** @description Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as given. */
             signoffs?: components["schemas"]["EmployeeLifecycleSignoffs"];
@@ -21372,7 +21373,7 @@ export interface components {
             expected_contract_end_date?: string | null;
             /** @description BW-11. A future-dated event of a kind and date that is already SCHEDULED is 409 scheduled_conflict (error.refusals[0] = {event_id, event_type, effective_date, recorded_by}) unless this names that event; it is then CANCELLED (superseded_by this event, cancel_reason_code replace_reason_code) in the same transaction. Naming any other event is 409 scheduled_replace_mismatch. */
             replaces_event_id?: components["schemas"]["Uuid"] | null;
-            /** @description Required with replaces_event_id (422 reason_code_required). A lifecycle_cancel code. */
+            /** @description Required with replaces_event_id after go-live (422 reason_code_required); during setup it may be left out and is recorded as SETUP_ENTRY. A lifecycle_cancel code. */
             replace_reason_code?: string | null;
             /**
              * @description Required for LEAVE_OF_ABSENCE (422 leave_type_required; leave_type_invalid for another value); 422 on any other event. WORK_INJURY is industrial accident medical care and does not require expected_return_date.
@@ -27113,7 +27114,7 @@ export interface components {
             known_at?: string | null;
             read_only?: boolean;
         };
-        /** @description Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address. Create and the revise of a complete record also require biz_kind and representation_mode, and a representative (422 required). The revise of a record the import drafted that is not complete yet, during setup or while it awaits confirmation, may leave out what is not known yet (the record keeps its kind and number) and stays a draft until the state sent is complete. */
+        /** @description Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address. After go-live, create and the revise of a complete record also require biz_kind and representation_mode, and a representative (422 required). During setup a create may give the name alone, or whatever else is known; the legal entity is then a draft awaiting confirmation, whose business registration is asked before go-live and whose other details are completed on its record. The revise of a record drafted that way or by the import, during setup or while it awaits confirmation, may leave out what is not known yet (the record keeps its kind and number) and stays a draft until the state sent is complete. */
         LegalEntityInput: {
             /** @description Optional English name - Latin letters, digits, spaces and & . , - ' ( ) only (english_name_not_latin). Omitted keeps it; null clears it. */
             english_name?: string | null;

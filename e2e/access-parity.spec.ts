@@ -190,7 +190,8 @@ test("roles parity capture: M1–M6 from an empty database", { tag: "@parity" },
   await admin.getByRole("button", { name: "인사 실무 역할 삭제" }).click();
   const del = admin.getByRole("dialog", { name: "「인사 실무」 역할 삭제" });
   await expect(del).toContainText("이 역할을 2명이 가지고 있습니다");
-  await chooseRadio(del, /^권한 정리/);
+  // The tenant is still in setup: the delete asks no reason.
+  await expect(del.getByRole("radio", { name: /^권한 정리/ })).toHaveCount(0);
   await expectAccessible(admin, "role delete (held)");
   await shot(admin, "M1-roles-delete");
   await del.getByRole("button", { name: "취소" }).click();

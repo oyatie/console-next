@@ -25,6 +25,7 @@ export function useAccessContext() {
     ops: ops.data?.account_id,
     opsHolders: ops.data?.holders,
     opsIds: new Set(ops.data?.holders?.map((h) => h.account_id) ?? (ops.data?.account_id ? [ops.data.account_id] : [])),
-    setup: me.data?.phase !== "OPERATING",
+    // Setup drops the reason a grant records; until the phase is read the screens ask it, as the server would.
+    setup: me.data?.phase === "SETUP",
   };
 }

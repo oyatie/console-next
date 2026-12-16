@@ -12,7 +12,7 @@ import { Dialog } from "../../../ui/dialog";
 import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import { Table } from "../../../ui/table";
-import { ACCESS_READS, accountsQuery, applyGrants, grantsQuery, previewGrants, removeRole, rolesQuery, type AccessGrant, type AccessRole, type GrantOp } from "../api";
+import { ACCESS_READS, accountsQuery, applyGrants, grantsQuery, meQuery, previewGrants, removeRole, rolesQuery, type AccessGrant, type AccessRole, type GrantOp } from "../api";
 import { accessRefusal, grantPerson, periodText, storedScope } from "../present";
 import { PersonLabel } from "../../../reference/person/ui/person-label";
 import { AccountText } from "./holder";
@@ -52,12 +52,14 @@ export function RoleDelete({ role, onClose, onDeleted }: { role: AccessRole | nu
   const grants = useQuery({ ...grantsQuery({ role_id: role?.id ?? "" }), enabled: !!role });
   const accounts = useQuery(accountsQuery);
   const roles = useQuery(rolesQuery);
+  // In setup no reason is asked; the server records its own. Until the phase is known the reason is asked.
+  const setup = useQuery(meQuery).data?.phase === "SETUP";
   const others = (roles.data?.items ?? []).filter((r) => r.id !== role?.id);
   const target = moving ? others.find((r) => r.id === to) : undefined;
   const run = useCommand({
     run: async (r: AccessRole, key: string) => {
       const live = grants.data?.items ?? [];
-      const why = { reason_code: reason.code!, reason_note: reason.memo.trim() || null };
+      const why = setup ? { reason_note: null } : { reason_code: reason.code!, reason_note: reason.memo.trim() || null };
       try {
         if (live.length) {
           const p = await previewGrants({ operations: opsFor(live, target?.id ?? null), ...why });
@@ -79,7 +81,7 @@ export function RoleDelete({ role, onClose, onDeleted }: { role: AccessRole | nu
   if (!role) return null;
   const n = grants.data?.items.length ?? 0;
   const close = () => (setReason({ code: null, memo: "" }), setTried(false), setMoving(false), setTo(null), onClose());
-  const commit = () => (reasonProblem(reason, OTHER) || (moving && !target) ? setTried(true) : run.mutate(role));
+  const commit = () => ((!setup && reasonProblem(reason, OTHER)) || (moving && !target) ? setTried(true) : run.mutate(role));
   const refused = [...refusalsOf(run.error).values()];
   const who = (g: AccessGrant) => accounts.data?.items.find((a) => a.id === g.account_id);
   const commitText = moving ? t("access.roles.move.commit", { count: n }) : t(n ? "access.roles.delete.commit.holders" : "access.roles.delete.commit", { count: n });
@@ -107,7 +109,7 @@ export function RoleDelete({ role, onClose, onDeleted }: { role: AccessRole | nu
         }
       </QueryState>
       {moving && <RolePick roles={others} value={to} onChange={setTo} label={t("access.roles.move.to")} error={tried && !target ? t("access.roles.move.missing") : undefined} />}
-      <ReasonField label={t("access.roles.delete.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />
+      {!setup && <ReasonField label={t("access.roles.delete.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />}
       <ActionBar
         notice={
           run.error instanceof Partial ? (

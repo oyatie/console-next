@@ -20,7 +20,7 @@ use super::bulk_selection::{
 };
 use super::fixed_term::check_fixed_term_renewal;
 use super::guards::{RecordGuards, check_record_guards_with_facts};
-use super::normalize::normalize_lifecycle_transition;
+use super::normalize::{normalize_unexplained_lifecycle_transition, setup_note};
 use super::prepare::{PreparedLifecycleEvent, prepare_lifecycle_event_with_context};
 use super::requests::{BulkEmployeeLifecycleEventRequest, CreateEmployeeLifecycleEventRequest};
 use super::schedule_sql::load_schedules_many;
@@ -100,35 +100,37 @@ pub(super) fn bulk_input(body: BulkEmployeeLifecycleEventRequest) -> Result<Bulk
         .iter()
         .map(|line| (line.employee_id, line.to_org_unit_id))
         .collect();
-    let transition = normalize_lifecycle_transition(CreateEmployeeLifecycleEventRequest {
-        event_type,
-        to_status: None,
-        to_company: None,
-        to_org_unit: None,
-        to_org_unit_id: body.to_org_unit_id,
-        to_position: body.to_position,
-        expected_return_date: None,
-        contract_end_date: body.contract_end_date,
-        leave_type: None,
-        to_job_title_id: body.to_job_title_id,
-        reason_code: body.reason_code,
-        exception_id: None,
-        to_workplace_id: None,
-        group_transfer: None,
-        guards: RecordGuards::default(),
-        classify: ClassificationChange {
-            to_grade_id: body.to_grade_id,
-            to_position_kind_id: body.to_position_kind_id,
-            vacate_position_kind: body.vacate_position_kind,
-            to_job_id: body.to_job_id,
-            to_job: body.to_job,
-            to_job_family_id: body.to_job_family_id,
-            to_employment_type: body.to_employment_type,
-        },
-        effective_date: body.effective_date,
-        comment: body.comment,
-        signoffs: body.signoffs,
-    })?;
+    // A blank note is kept blank here: `setup_note` refuses it after go-live, in the write's transaction.
+    let transition =
+        normalize_unexplained_lifecycle_transition(CreateEmployeeLifecycleEventRequest {
+            event_type,
+            to_status: None,
+            to_company: None,
+            to_org_unit: None,
+            to_org_unit_id: body.to_org_unit_id,
+            to_position: body.to_position,
+            expected_return_date: None,
+            contract_end_date: body.contract_end_date,
+            leave_type: None,
+            to_job_title_id: body.to_job_title_id,
+            reason_code: body.reason_code,
+            exception_id: None,
+            to_workplace_id: None,
+            group_transfer: None,
+            guards: RecordGuards::default(),
+            classify: ClassificationChange {
+                to_grade_id: body.to_grade_id,
+                to_position_kind_id: body.to_position_kind_id,
+                vacate_position_kind: body.vacate_position_kind,
+                to_job_id: body.to_job_id,
+                to_job: body.to_job,
+                to_job_family_id: body.to_job_family_id,
+                to_employment_type: body.to_employment_type,
+            },
+            effective_date: body.effective_date,
+            comment: body.comment,
+            signoffs: body.signoffs,
+        })?;
     Ok(BulkInput {
         transition,
         units,
@@ -150,6 +152,8 @@ pub(super) async fn plan_bulk(
 ) -> Result<BulkPlan, HrError> {
     let org_uuid = *org.as_uuid();
     validate_lifecycle_reason(tx, org, &input.transition).await?;
+    let mut batch = input.transition.clone();
+    setup_note(tx, org_uuid, &mut batch).await?;
     let employee_ids = match &input.selection {
         Some(selection) => resolve_selection(tx, selection, scope).await?,
         None if !input.lines.is_empty() => {
@@ -171,7 +175,7 @@ pub(super) async fn plan_bulk(
     let mut schedules = load_schedules_many(tx, org_uuid, &employee_ids).await?;
     let (mut loaded, mut refusals) = (BTreeMap::new(), Vec::new());
     for employee_id in distinct {
-        let transition = transition_for(&input.transition, &input.units, employee_id);
+        let transition = transition_for(&batch, &input.units, employee_id);
         match prepare_one(
             tx,
             org,

@@ -6,8 +6,8 @@ import { loadCatalog } from "@console/i18n";
 import type { Composer } from "../../../ui/composer/composer";
 import { RegisterSheet } from "./register-sheet";
 
-const state = vi.hoisted(() => ({ opensOn: "2020-03-02" as string | undefined, error: undefined as unknown, submit: () => {}, mutate: vi.fn() }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, isFetching: false, data: { items: [], entities: [], phase: "OPERATING" } }), useQueries: () => [] }));
+const state = vi.hoisted(() => ({ opensOn: "2020-03-02" as string | undefined, error: undefined as unknown, submit: () => {}, mutate: vi.fn(), phase: "OPERATING" }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, isFetching: false, data: { items: [], entities: [], phase: state.phase } }), useQueries: () => [] }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: ReactNode }) => <span data-to={to}>{children}</span> }));
 vi.mock("../../../ui/composer/composer", () => ({ Composer: (p: ComponentProps<typeof Composer>) => { state.submit = p.onSubmit!; return <>{p.consequence}{p.children}</>; } }));
 vi.mock("../domain/register", async (original) => {
@@ -58,4 +58,16 @@ test("a server-refused hire still offers import when the opening date was not in
   expect(html).toContain('data-to="/people/import"');
   expect(html).not.toContain("다른 사업장을 선택하십시오");
   state.error = undefined;
+});
+
+// Setup registers many people in a row: the sheet stays open for the next one until the person turns that off. After
+// go-live one hire at a time is the usual case, so it closes.
+test.each([["SETUP", true], ["OPERATING", false]])("in %s the sheet goes on to the next person by default: %s", (phase, next) => {
+  state.phase = phase;
+  state.opensOn = "2019-01-02";
+  render();
+  state.mutate.mockClear();
+  state.submit();
+  expect(state.mutate.mock.calls[0]?.[0]).toEqual({ next });
+  state.phase = "OPERATING";
 });

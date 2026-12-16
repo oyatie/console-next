@@ -35,13 +35,19 @@ const insurance = (a: SiteAnswers): { shortcut: "ALL_ESTABLISHED_NUMBERS_LATER" 
 export const wpRef = (at: number, prefix = "") => `${prefix}wp${at}`;
 const unitRef = (at: number, prefix: string) => `${prefix}u${at}`;
 
-/** The new workplace as CREATE_WORKPLACE ops (empty when the root is a workplace or nothing new). `corp`: a corporation files at its head office by statute, so only the exception is sent. */
-export function entityOps(root: PlanRoot, rows: PlanRow[], answers: Record<string, SiteAnswers>, corp: boolean, prefix = ""): EntitySetupOp[] {
+/**
+ * The new workplace as CREATE_WORKPLACE ops (empty when the root is a workplace or nothing new). `corp`: a corporation files
+ * at its head office by statute, so only the exception is sent. `setup`: a new workplace not fully answered goes by its name
+ * alone, which the server keeps as a draft whose answers, address and opening date are completed on its record.
+ */
+export function entityOps(root: PlanRoot, rows: PlanRow[], answers: Record<string, SiteAnswers>, corp: boolean, prefix = "", setup = false): EntitySetupOp[] {
   if (root.kind !== "entity") return [];
   return rows
     .filter((r) => r.level === "workplace" && r.status === "create")
     .map((r) => {
-      const a = answers[wpRef(r.at, prefix)]!;
+      const a = answers[wpRef(r.at, prefix)];
+      if (setup && !(a && answered(a))) return { op: "CREATE_WORKPLACE", ref: wpRef(r.at, prefix), legal_entity_id: root.node.id, workplace: { name: r.name } };
+      if (!a) throw new Error("unanswered workplace");
       const withholding: WithholdingMode | null = a.withholding === "OWN" ? "OWN_INDEPENDENT_ACCOUNTS" : corp ? null : "HEAD_OFFICE";
       return {
         op: "CREATE_WORKPLACE",
@@ -74,9 +80,9 @@ export function orgOps(root: PlanRoot, rows: PlanRow[], workplaceIds: Record<str
     });
 }
 
-/** Whether the plan can be committed: nothing left to fix and every new workplace answered. */
-export const ready = (rows: PlanRow[], answers: Record<string, SiteAnswers>, prefix = "") =>
+/** Whether the plan can be committed: nothing left to fix and every new workplace answered (optional in setup). */
+export const ready = (rows: PlanRow[], answers: Record<string, SiteAnswers>, prefix = "", setup = false) =>
   rows.length > 0 &&
   rows.every((r) => r.status === "link" || r.status === "create") &&
   rows.some((r) => r.status === "create") &&
-  rows.filter((r) => r.level === "workplace" && r.status === "create").every((r) => answers[wpRef(r.at, prefix)] && answered(answers[wpRef(r.at, prefix)]!));
+  (setup || rows.filter((r) => r.level === "workplace" && r.status === "create").every((r) => answers[wpRef(r.at, prefix)] && answered(answers[wpRef(r.at, prefix)]!)));

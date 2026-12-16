@@ -68,7 +68,9 @@ export async function gradeJourney(page: Page, setup = false) {
   await expect(change).toContainText("등록된 새 직급 항목이 없습니다");
   await inlineAdd(change, "직급", "G1");
   await statement(change.getByRole("radio", { name: /^오늘/ })).click();
-  await statement(change.getByRole("radio", { name: "정기 승진", exact: true })).click();
+  // In setup the change starts today and asks no reason; after go-live the reason is picked.
+  if (setup) await expect(change.getByRole("radio", { name: "정기 승진", exact: true })).toHaveCount(0);
+  else await statement(change.getByRole("radio", { name: "정기 승진", exact: true })).click();
   await expectAccessible(page, "grade: inline add and dated change");
   await change.getByRole("button", { name: "승진 1명 적용", exact: true }).click();
   await expect(change).toBeHidden();

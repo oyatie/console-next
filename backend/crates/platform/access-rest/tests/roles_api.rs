@@ -212,9 +212,7 @@ async fn an_account_with_no_grant_sees_only_the_catalog_and_itself(pool: PgPool)
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_held_role_changes_only_with_a_reason_and_a_step_up_and_retires_only_when_unheld(
-    pool: PgPool,
-) {
+async fn a_held_role_changes_only_with_a_step_up_and_retires_only_when_unheld(pool: PgPool) {
     let mut w = world(pool).await;
     let role = w
         .role(
@@ -234,14 +232,15 @@ async fn a_held_role_changes_only_with_a_reason_and_a_step_up_and_retires_only_w
     let grant_id = granted[0]["id"].as_str().unwrap().to_owned();
     let uri = format!("/api/v1/access/roles/{role}");
     let widen = json!({ "expected_version": 1, "lines": [{ "domain": "attendance", "levels": ["edit", "approve"] }] });
+    // In setup no reason is asked; the passkey still is (the reason after go-live is in grants_setup_reason).
     let (status, body) = w
         .call(Method::PATCH, &uri, w.ops, Some(widen.clone()))
         .await;
     assert_eq!(
         (status, body["error"]["code"].clone()),
         (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            json!("reason_code_invalid")
+            StatusCode::PRECONDITION_REQUIRED,
+            json!("passkey_step_up_required")
         )
     );
     let mut with_reason = widen.clone();

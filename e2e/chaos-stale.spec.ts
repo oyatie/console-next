@@ -3,7 +3,6 @@ import { expectAccessible } from "./a11y";
 import { apiAs, faultNext, soloTenant } from "./chaos";
 import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
-import { reviseFact } from "./helpers/entity";
 import { setupCompany } from "./setup-flows";
 import { clearShifts } from "./stability";
 
@@ -12,13 +11,15 @@ import { clearShifts } from "./stability";
 // the other person saved.
 
 /**
- * Opens the fix of one fact and types it: the 법인's own on its record (the 고치기 sheet), or a
- * workplace's in its panel (the fact's own 수정). Returns the sheet and the names of its save and close buttons.
+ * Opens the edit of one fact and types it: the 법인's own on its record (the 고치기 sheet), or a workplace's in its
+ * panel (the fact's own 수정). In setup both are fixed as entered. Returns the sheet and its save and close buttons.
  */
 async function change(page: Page, scope: "entity" | "workplace", field: string, value: string) {
   if (scope === "entity") {
-    // Every tenant here stays in setup, where a fix is a correction with no date.
-    const edit = await reviseFact(page, field, "setup");
+    // In setup a 법인 fact is fixed as entered: the sheet opens on the correction, with no change-or-correct choice.
+    await page.getByRole("button", { name: `${field} 수정`, exact: true }).click();
+    const edit = page.getByRole("dialog", { name: `${field} 수정` });
+    await expect(edit.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
     await edit.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
     return { edit, save: "정정 기록", back: "내 값 버리고 닫기", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
   }
@@ -37,8 +38,9 @@ test("two administrators change one 법인 and one 사업장: the later save is 
   const b = await firstSignIn(browser, await inviteAccount(a, "박관리", "full"));
   await setupCompany(a, "동시변경", "본사");
   const entityPage = new URL(a.url()).pathname;
-  // B's checks judge the 법인 page from its arrival on: Home reflowing while A set the company up is not their subject.
-  // B gets there as a person does, through the menu and the entity list: the menu drawn anew with what A set up is the click's.
+  // B's checks judge the 법인 page from its arrival on. While A set the company up, B's Home opened each next step as A
+  // finished the one before, which moves the rows below it; that is not this test's subject. B gets to the 법인 page as
+  // a person does, through the menu and the entity list.
   await b.evaluate(clearShifts);
   await b.getByRole("navigation", { name: "주 메뉴", exact: true }).getByRole("link", { name: "조직", exact: true }).click();
   await b.getByRole("navigation", { name: "조직 구조 보기", exact: true }).getByRole("link", { name: "법인·사업장", exact: true }).click();

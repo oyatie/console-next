@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { QueryState } from "../../../lib/react/query-state";
+import { reasonText } from "../../../lib/reason-codes";
 import { Button } from "../../../ui/button/button";
 import { RecordRows } from "../../../ui/record/rows";
 import { Sheet } from "../../../ui/sheet/sheet";
@@ -35,7 +36,7 @@ export function RecordHistory({ c, entry, name, onClose }: { c: Card; entry: Rec
               { header: t("empRec.history.when"), cell: (r) => fmtDateTime(r.created_at) },
               { header: t("empRec.history.kind"), cell: (r) => t(`empRec.history.kind.${r.kind}`) + (r.source === "IMPORT" ? ` · ${t("empRec.history.imported")}` : "") },
               { header: t("empRec.history.value"), cell: (r) => value(r.fields) || "—" },
-              { header: t("empRec.history.why"), cell: (r) => r.reason || "—" },
+              { header: t("empRec.history.why"), cell: (r) => (r.reason ? reasonText(r.reason) : "—") },
             ]}
           />
         )}

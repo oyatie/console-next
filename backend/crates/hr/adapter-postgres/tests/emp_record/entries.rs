@@ -260,3 +260,66 @@ async fn military_is_single_and_a_switched_off_section_still_reads_and_voids(poo
             .voided
     );
 }
+
+/// Setup asks no reason for a row's correction: one sent without a reason records the setup
+/// reason, so its history reads as a setup entry. After go-live the reason stays optional and
+/// none is recorded when none is sent.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_setup_row_correction_without_a_reason_records_the_setup_reason(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let p = || f.principal.clone();
+    let emp = f.employee("E-1").await;
+    let s = Section::Education;
+    let reason_of = |entry: Uuid, version: i64| {
+        let owner = f.owner.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<String>>(
+                "SELECT reason FROM person_record_revisions WHERE entry_id = $1 AND version = $2",
+            )
+            .bind(entry)
+            .bind(version)
+            .fetch_one(&owner)
+            .await
+            .unwrap()
+        }
+    };
+    let fix = |v: i64, school: &str| UpdateRecordRequest {
+        expected_version: v,
+        fields: education(school),
+        reason: None,
+    };
+    let (row, _) =
+        f.hr.create_record(
+            p(),
+            emp,
+            s,
+            Uuid::new_v4(),
+            create(education("Sample University")),
+        )
+        .await
+        .unwrap();
+    f.hr.update_record(
+        p(),
+        emp,
+        s,
+        row.id,
+        Uuid::new_v4(),
+        fix(1, "Sample College"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reason_of(row.id, 2).await.as_deref(), Some("SETUP_ENTRY"));
+
+    crate::go_live::go_live(&pool, f.org).await;
+    f.hr.update_record(
+        p(),
+        emp,
+        s,
+        row.id,
+        Uuid::new_v4(),
+        fix(2, "Sample Institute"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reason_of(row.id, 3).await, None);
+}

@@ -106,14 +106,22 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
   });
   if (send.error instanceof ApiError && send.error.status === 403) return <Denied error={send.error} />;
   const blocked = plan.blockers.length > 0;
+  const voided = plan.rows.filter((r) => r.inserted);
+  const restored = plan.rows.filter((r) => !r.inserted);
   const reasonMissing = plan.mode !== "SETUP" && Boolean(reasonProblem(reason, OTHER));
   const disabled = blocked || !plan.allowed.includes("rollback") || !acknowledged.includes("acknowledged") || reasonMissing || send.isPending;
   return <>
-    <h3>{t("importRollback.counts", { inserted: plan.rows.filter((r) => r.inserted).length, updated: plan.rows.filter((r) => !r.inserted).length })}</h3>
-    {plan.rows.map((row) => <section key={row.employee_id} aria-label={row.employee_number ?? row.employee_id}>
+    <h3>{t("importRollback.counts", { inserted: voided.length, updated: restored.length })}</h3>
+    {/* A person the run registered is voided whole: one line for all, each one listed behind it. */}
+    {voided.length > 0 && <details>
+      <summary>{t("importRollback.voidList", { count: voided.length })}</summary>
+      <ul className={s.lines}>
+        {voided.map((row) => <li key={row.employee_id}><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></li>)}
+      </ul>
+    </details>}
+    {restored.map((row) => <section key={row.employee_id} aria-label={row.employee_number ?? row.employee_id}>
       <h4><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></h4>
       <ul className={s.lines}>
-        {row.inserted && <li>{t("importRollback.void")}</li>}
         {row.fields.map((field) => <li key={field.field}>{t("import.rows.change", { field: fieldLabel(field.field), before: value(field.current), after: field.field === "home_branch_id" ? t("importRollback.branchUnset") : value(field.before) })}</li>)}
         {row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
       </ul>

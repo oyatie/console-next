@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Setup mode: a rename as entered.
+//! Setup mode: a rename as entered, and a legal entity or workplace added by its name alone.
 use super::*;
 
 /// What the setup form sends for a rename (no date, no reason asked): the record's own date and
@@ -94,4 +94,47 @@ async fn in_setup_a_workplace_is_created_from_its_name_alone(owner: PgPool) {
     .unwrap();
     assert!(draft && branch.is_some());
     assert_eq!(saved.record.current.unwrap().name, "Plant");
+}
+
+/// In setup a legal entity is registered from its name alone: a draft whose other details (kind,
+/// representative, registration number, head office) are completed on its record.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_legal_entity_is_created_from_its_name_alone(owner: PgPool) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    let named = console_entity_domain::legal_entity::LegalEntityInput {
+        name: Some("Synthetic Named Co.".into()),
+        ..Default::default()
+    };
+    let saved = store.create_entity(&cmd(&actor), named).await.unwrap();
+    let draft: bool =
+        sqlx::query_scalar("SELECT needs_confirmation FROM legal_entities WHERE id = $1")
+            .bind(saved.record.id)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    assert!(draft);
+    assert_eq!(saved.record.current.unwrap().name, "Synthetic Named Co.");
+}
+
+/// After go-live a legal entity is registered with its details: the name alone is refused, and
+/// nothing is written.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn after_go_live_a_legal_entity_is_not_created_from_its_name_alone(owner: PgPool) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    set_operating(&owner, ORG_A).await;
+    let named = console_entity_domain::legal_entity::LegalEntityInput {
+        name: Some("Synthetic Named Co.".into()),
+        ..Default::default()
+    };
+    let refused = store.create_entity(&cmd(&actor), named).await.unwrap_err();
+    assert!(
+        matches!(&refused, console_entity_adapter_postgres::PgEntityError::Refused(r) if r.fields.iter().any(|f| f.code == "required")),
+        "{refused:?}"
+    );
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM legal_entities WHERE org_id = $1")
+        .bind(ORG_A)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
 }

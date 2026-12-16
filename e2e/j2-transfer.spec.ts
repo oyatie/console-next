@@ -39,8 +39,8 @@ test("J2 appointment: transfer and promotion from the server's allowed events; a
   await reasonBox(transfer).fill("채용 업무 전담");
   await expect(transfer.getByRole("checkbox")).toHaveCount(0); // BW-11 A13: no statement to tick
   await expectAccessible(admin, "J2: transfer sheet");
-  // Applies now: red.
-  await expect(transfer.getByRole("button", { name: "전보 1명 적용", exact: true })).toHaveClass(/btn--danger/);
+  // Applies now, in the primary tone: a routine transfer is undone by a rescission, not destructive.
+  await expect(transfer.getByRole("button", { name: "전보 1명 적용", exact: true })).toHaveClass(/btn--primary/);
   await c.click(transfer.getByRole("button", { name: "전보 1명 적용", exact: true }));
   await expect(admin.getByRole("region", { name: "인사 이력" }).getByRole("listitem").filter({ hasText: /오발령을 인사부에서 채용팀으로 전보했습니다/ })).toBeVisible();
   await expect(admin.getByRole("status").filter({ hasText: "오발령님을 채용팀으로 전보했습니다" })).toBeVisible();

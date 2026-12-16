@@ -143,7 +143,8 @@ export function LifecycleWhy({ kind, v, set, demotion, replaces, correcting, voi
   correcting: boolean;
   voidNote: boolean;
   show: (k: Missing) => boolean;
-  /** During setup no reason is asked (a demotion keeps its code and note): the server records its own. */
+  /** During setup no reason is asked, nor why a replaced reservation goes (a demotion keeps its code and note): the
+   *  server records its own. */
   setup?: boolean;
 }) {
   const asks = !setup || demotion;
@@ -166,7 +167,7 @@ export function LifecycleWhy({ kind, v, set, demotion, replaces, correcting, voi
         {asks && <Field label={t(coded ? "lifecycle.reason.note" : "lifecycle.reason")} required hint={t("lifecycle.reason.count", { count: v.comment.length, max: REASON_MAX })} error={show("comment") ? t("lifecycle.reason.missing") : undefined}>
           {(p) => <TextArea {...p} maxLength={REASON_MAX} value={v.comment} onChange={(ev) => set({ comment: ev.target.value })} />}
         </Field>}
-        {(replaces || correcting) && (
+        {((replaces && !setup) || correcting) && (
           <ReasonCodeField
             domain="lifecycle_cancel"
             label={t(correcting ? "lifecycle.correct.reason" : "lifecycle.replace.reason")}
