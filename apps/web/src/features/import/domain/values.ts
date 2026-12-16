@@ -1,5 +1,6 @@
 // Value links (spec E7-values): the dry run's value questions grouped by what they map (unit, workplace, type, status,
 // leave type), one row per text in the file, the tenant's remembered answers among them. Pure.
+import { FORMATS } from "../../../lib/pure/formats";
 import { IMPORT_STATUSES, LEAVE_TYPES, type ImportDryRun, type ImportRow, type ReviewItem } from "./contract";
 
 export const VALUE_DECISIONS = ["company_map", "unit_map", "workplace_map", "employment_type_map", "status_map", "leave_type_map"] as const;
@@ -8,6 +9,14 @@ export type ValueDecision = (typeof VALUE_DECISIONS)[number];
 /** An item the value-link table answers (a text mapped to a place or a code), not the queue. */
 export const isValueItem = (i: ReviewItem) => (VALUE_DECISIONS as readonly string[]).includes(i.resolution?.decision ?? "");
 
+/** A legal entity answer's key ("<length>:<company>:<registration digits>") as the file named it. */
+const companyText = (key: string) => {
+  const rest = key.slice(key.indexOf(":") + 1);
+  const cut = rest.lastIndexOf(":");
+  const number = rest.slice(cut + 1);
+  return [rest.slice(0, cut), number && FORMATS.bizRegNo.display(number)].filter(Boolean).join(" · ");
+};
+
 /** A remembered answer as an item of its own, so it opens and is answered like any other (never blocking). */
 const fromMemory = (decision: ValueDecision, key: string): ReviewItem => ({
   id: `remembered:${decision}:${key}`,
@@ -15,7 +24,7 @@ const fromMemory = (decision: ValueDecision, key: string): ReviewItem => ({
   blocking: false,
   sheet: "",
   rows: 0,
-  value: key,
+  value: decision === "company_map" ? companyText(key) : key,
   resolution: { decision, key, choices: decision === "status_map" ? [...IMPORT_STATUSES] : decision === "leave_type_map" ? [...LEAVE_TYPES] : [] },
 });
 
