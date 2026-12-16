@@ -10,6 +10,12 @@ async fn data_health_counts_a_foreign_workers_missing_nationality_and_residence_
 ) {
     let org = OrgId::from_uuid(Uuid::new_v4());
     let admin = seed_org_and_super_admin(&pool, *org.as_uuid(), "dh-foreign").await;
+    // A manager of the records: the foreign-worker facts are theirs to see.
+    sqlx::query("UPDATE users SET is_tenant_ops = true WHERE id = $1")
+        .bind(admin.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
     let at = |n: &'static str, id: Option<&'static str>| {
         let pool = pool.clone();
         async move {

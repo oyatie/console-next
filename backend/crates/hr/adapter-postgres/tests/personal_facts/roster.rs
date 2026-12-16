@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The roster facts through the correction path: each refusal names its code and
+//! The roster facts through the correction path (the first hire date's bound is the
+//! domain's `validate_first_hire`, tested there): each refusal names its code and
 //! writes nothing; the values read back with one ledger row each; a destroyed void
 //! record keeps none of them.
 use super::*;
@@ -19,10 +20,6 @@ async fn roster_fact_refusals_name_their_code_and_write_nothing(pool: PgPool) {
         (
             json!({"nationality": "VN", "residence_status": "Z-9"}),
             "residence_status_unknown",
-        ),
-        (
-            json!({"first_hire_date": "2999-01-01"}),
-            "first_hire_date_after_hire",
         ),
     ] {
         let err = correct_on(&pool, &w, w.in_a, changes.clone())
