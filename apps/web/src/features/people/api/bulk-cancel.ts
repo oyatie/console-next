@@ -4,6 +4,7 @@ import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { refusalText } from "../../../reference/crud/present";
 import { outcomeUnknown } from "../../../lib/react/command";
+import { sendInChunks } from "../../../lib/pure/send-in-chunks";
 
 type Result = components["schemas"]["BulkSetupDeleteResult"];
 
@@ -19,17 +20,15 @@ export type CancelRun = { results: Result[]; rest?: { ids: string[]; error: unkn
  * with the people it and the ones after it carried, so the receipt counts what was done and names the rest.
  */
 export async function cancelInChunks(ids: readonly string[], send: (ids: string[]) => Promise<{ results: Result[] }>, onProgress: (answered: number) => void, size = SETUP_DELETES_PER_REQUEST): Promise<CancelRun> {
-  const results: Result[] = [];
-  for (let at = 0; at < ids.length; at += size) {
-    try {
-      results.push(...(await send(ids.slice(at, at + size))).results);
-    } catch (error) {
-      if (at === 0) throw error;
-      return { results, rest: { ids: ids.slice(at), error } };
-    }
-    onProgress(Math.min(at + size, ids.length));
-  }
-  return { results };
+  let answered = 0;
+  const run = await sendInChunks(ids, size, async (chunk) => {
+    const out = await send(chunk);
+    onProgress((answered += chunk.length));
+    return out;
+  });
+  if (run.failed && run.answers.length === 0) throw run.failed.error;
+  const results = run.answers.flatMap((a) => a.results);
+  return run.failed ? { results, rest: { ids: [...run.failed.items, ...run.unsent], error: run.failed.error } } : { results };
 }
 
 /** A person a bulk registration cancel left in place, with the server's refusal code (its copy names the way out). */
