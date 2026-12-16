@@ -7,7 +7,10 @@ import { Card } from "../../../ui/card/card";
 export function FirstRun({ patterns, people, onSchedule }: { patterns: number; people: number; onSchedule: () => void }) {
   return (
     <Card title={t("attendance.firstRun.title")} meta={t("attendance.firstRun.reason", { people })}>
-      <Button variant="primary" onClick={onSchedule}><Plus size={16} aria-hidden /> {t(patterns ? "attendance.firstRun.schedule.action" : "attendance.firstRun.pattern.action")}</Button>
+      {/* Held in a row, so the card's column does not stretch the one action across the page. */}
+      <div className="row">
+        <Button variant="primary" onClick={onSchedule}><Plus size={16} aria-hidden /> {t(patterns ? "attendance.firstRun.schedule.action" : "attendance.firstRun.pattern.action")}</Button>
+      </div>
     </Card>
   );
 }
