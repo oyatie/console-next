@@ -266,12 +266,13 @@ pub async fn record_import_facts(
     let mut recorded = Recorded::default();
     let mut placing = Vec::new();
     let mut sexes = Vec::new();
+    let mut with_facts = Vec::new();
     for (source_key, employee, outcome, row) in &rows {
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
         let key = format!("import:{run}:{source_key}");
         if let Some(facts) = row["facts"].as_array().filter(|f| !f.is_empty()) {
-            recorded.ledgered += record_facts(tx, (org, actor, run), *employee, facts).await?;
+            with_facts.push((*employee, facts));
         }
         if outcome == "INSERTED" {
             let person = &row["new_person"];
@@ -310,6 +311,10 @@ pub async fn record_import_facts(
         }
     }
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
+    // After the first register records: a fact write creates the register row the sex insert keys on.
+    for (employee, facts) in with_facts {
+        recorded.ledgered += record_facts(tx, (org, actor, run), employee, facts).await?;
+    }
     recorded.placed = place(tx, (org, actor, run), &placing).await?;
     Ok(recorded)
 }

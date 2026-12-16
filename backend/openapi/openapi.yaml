@@ -64598,7 +64598,6 @@ components:
       - bank_account
       - identity_review
       - failed_actions
-      - foreign_worker
       - drilldown_items
       properties:
         cohort:
