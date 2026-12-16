@@ -114,6 +114,6 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.bulkCancel.rest.notApplied": "나머지 {count, number}명은 취소되지 않았습니다 · 다시 시도하십시오",
   "crud.bulkCancel.rest.refused": "나머지 {count, number}명은 취소되지 않았습니다 · {reason}",
   "crud.bulkCancel.rest.unknown": "나머지 {count, number}명은 취소됐는지 확인이 필요합니다 · 명단을 다시 읽어 확인하십시오",
-  "crud.bulkCancel.stop": "이번 요청 뒤에 멈추기",
+  "crud.bulkCancel.stop": "이번 요청 뒤에 중지",
   "crud.bulkCancel.rest.stopped": "나머지 {count, number}명은 멈춰서 취소되지 않았습니다",
 };
