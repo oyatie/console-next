@@ -1,7 +1,6 @@
 // Korean copy for `unplaced.` ids (apps/web/src/features/people/ui/unplaced-*): 미배치 처리 (spec E8).
 import type { enUnplaced } from "../en/unplaced";
 export const koUnplaced: Record<keyof typeof enUnplaced, string> = {
-  "unplaced.crumbTodo": "할 일",
   "unplaced.title": "미배치 처리",
   "unplaced.phaseSetup": "설정 단계 · 선택하면 바로 적용됩니다",
   "unplaced.phaseOp": "운영 중 · 배치는 선택한 날짜의 전보로 기록됩니다",
@@ -9,7 +8,6 @@ export const koUnplaced: Record<keyof typeof enUnplaced, string> = {
   "unplaced.reasons": "사업장 없음 · 배치 {workplaces, number}명 · 부서 없음 · 지정 {departments, number}명",
   "unplaced.col.reason": "할 일",
   "unplaced.sumPart": "{name} {n, number}",
-  "unplaced.back": "목록으로",
   "unplaced.noEntity": "법인 미정",
   "unplaced.tabs": "법인",
   "unplaced.groups": "원본 값별 · {n, number}명",
