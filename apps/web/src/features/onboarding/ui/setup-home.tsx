@@ -21,6 +21,7 @@ import { fixFor, grouped, recordFix } from "../domain/rail";
 import { FixLink } from "./fix-link";
 import { AddPasskey } from "./add-passkey";
 import { SetupBulk } from "./setup-bulk";
+import { StartOver } from "./start-over";
 import { onboardingError } from "../present";
 import { SecurityContact } from "./security-contact";
 import { StepOwnerControl } from "./step-owner-control";
@@ -216,6 +217,7 @@ export function SetupHome({ c, formDownload }: { c: Checklist; formDownload?: Re
         groups={grouped(c).map(g => ({ key: g.key, title: t(`setup.group.${g.key}`), steps: g.steps.map(view) }))}
       />
       <SetupBulk allowed={orgAllowed} />
+      {orgAllowed && <StartOver />}
       <CommandError error={skip.error} own={onboardingError} />
       {contact && <SecurityContact onClose={() => setContact(false)} />}
     </div>
