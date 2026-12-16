@@ -19,9 +19,10 @@ use crate::authz::authorize_hr_org_wide;
 use crate::rrn::govern::refused;
 use crate::{HrError, HrService};
 
-/// The most ids one request may name: the ceiling of `import.apply.max_rows`, the roster import's
-/// row limit. The tenant's own value is applied inside the transaction.
-pub const MAX_SETUP_DELETES: usize = 3_000;
+/// The most ids one request may name, as sent: the roster's selection cap, which one request
+/// finishes well inside the request timeout. The tenant's `import.apply.max_rows` is applied
+/// inside the transaction as well.
+pub const MAX_SETUP_DELETES: usize = 500;
 
 /// `POST /api/v1/employees/setup-deletes`.
 #[derive(Debug, Deserialize)]
@@ -126,7 +127,16 @@ async fn cancel_one(
         .execute(tx.as_mut())
         .await?;
     match setup_delete_in_tx(tx, principal, id, (true, SETUP_DELETE), None).await {
-        Ok((_, event)) => {
+        Ok((_, mut event)) => {
+            // Nobody was asked about the register: before go-live the company's own register is
+            // the register of record, and the event says so rather than reading as a confirmation.
+            if let Some(after) = event
+                .after
+                .as_mut()
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                after.insert("register_kept_basis".into(), json!("setup_phase"));
+            }
             sqlx::query("RELEASE SAVEPOINT setup_delete_one")
                 .execute(tx.as_mut())
                 .await?;
