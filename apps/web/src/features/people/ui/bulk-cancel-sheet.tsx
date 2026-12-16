@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useState } from "react";
 import { UserX } from "lucide-react";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Composer } from "../../../ui/composer/composer";
 import { bulkSetupDelete } from "../api";
-import { cancelFailure, cancelReceipt, cancelRefusalText, type BulkCancelRefusal } from "../api/bulk-cancel";
+import { cancelFailure, cancelInChunks, cancelReceipt, cancelRefusalText, SETUP_DELETES_PER_REQUEST, type BulkCancelRefusal } from "../api/bulk-cancel";
 
 /**
  * Registration cancel for the people picked on the roster, setup only: one dialog with the count and one destructive button,
- * since it destroys personal data and cannot be undone. Each person is cancelled as one by one; the roster's receipt
- * then says how many went and lists everyone refused with the reason.
+ * since it destroys personal data and cannot be undone. Each person is cancelled as one by one, in as many sequential
+ * requests as the count needs; the roster's receipt then says how many went and lists everyone refused with the reason.
  */
 export function BulkCancelSheet({ picked, onClose, onDone }: {
   picked: ReadonlyMap<string, string>;
@@ -18,14 +19,19 @@ export function BulkCancelSheet({ picked, onClose, onDone }: {
   onDone: (message: string, refused: BulkCancelRefusal[]) => void;
 }) {
   const count = picked.size;
+  // Over one request's size the people go in sequential requests; the dialog says how many have been answered.
+  const [answered, setAnswered] = useState(0);
+  const send = (ids: string[]) => bulkSetupDelete(ids).catch((error: unknown) => { throw cancelFailure(error); });
   const run = useCommand({
-    run: () => bulkSetupDelete([...picked.keys()]).catch((error: unknown) => { throw cancelFailure(error); }),
+    run: () => (setAnswered(0), cancelInChunks([...picked.keys()], send, setAnswered)),
     invalidates: ["/api/v1/employees", "/api/v1/org-structure", "/api/v1/hr/exit-cases"],
-    onSuccess: ({ results }) => {
-      const receipt = cancelReceipt(results, picked);
+    onSuccess: ({ results, rest }) => {
+      const receipt = cancelReceipt(results, picked, rest);
       onDone(receipt.message, receipt.refused);
     },
   });
+  const progress = run.isSending && count > SETUP_DELETES_PER_REQUEST
+    ? <p role="status">{t("crud.bulkCancel.progress", { done: answered, total: count })}</p> : null;
   return (
     <Composer
       commitId="crud-bulk-cancel"
@@ -33,7 +39,7 @@ export function BulkCancelSheet({ picked, onClose, onDone }: {
       title={t("crud.bulkCancel.title", { count })}
       onClose={onClose}
       pending={run.isPending}
-      notice={<CommandError error={run.error} own={cancelRefusalText} />}
+      notice={progress ?? <CommandError error={run.error} own={cancelRefusalText} />}
       consequence={t("crud.bulkCancel.consequence", { count })}
       action={{ kind: "registration", mode: "cancel", count }}
       tone="danger"
