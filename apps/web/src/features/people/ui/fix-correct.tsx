@@ -79,7 +79,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       onSubmit={press}
     >
       {lead}
-      <div className="row"><Chip tone="warn">{t("uiRecord.mark.cor")}</Chip>{REGISTER_NO[field] && <Chip>{t("empFix.registerItem", { no: REGISTER_NO[field] })}</Chip>}{two && <Chip tone="info">{t("empFix.second")}</Chip>}</div>
+      <div className="row"><Chip tone="warn">{t("uiRecord.mark.cor")}</Chip>{REGISTER_NO[field] && <Chip>{t("empFix.registerItem", { no: REGISTER_NO[field] })}</Chip>}{two && <Chip tone="info">{t("empFix.review")}</Chip>}</div>
       {FIELD_CLASS[field] !== "rev" && <Surface look="dashed"><span className={s.stackHead}><PencilLine size={13} aria-hidden /> {t(`empFix.explain.${field === "hire_date" ? "hire" : "other"}`, { field: label })}</span></Surface>}
       <Surface look="outline"><div className={s.nowNew}>
         <span className={s.s12}>{t("empFix.now")}</span>

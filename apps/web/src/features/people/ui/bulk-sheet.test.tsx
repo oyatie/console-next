@@ -7,16 +7,17 @@ import { bulkBlock, type Row } from "../domain/bulk";
 import type { Button, Form } from "../../../ui/button/button";
 import type { Sheet } from "../../../ui/sheet/sheet";
 import { BulkSheet } from "./bulk-sheet";
+import { todayKst } from "../../../lib/pure/today";
 
 const view = vi.hoisted(() => ({
   cursor: 0, draft: {}, ready: true, rows: [] as Row[],
-  buttons: [] as Parameters<typeof Button>[0][], forms: [] as Parameters<typeof Form>[0][], send: vi.fn(),
+  buttons: [] as Parameters<typeof Button>[0][], forms: [] as Parameters<typeof Form>[0][], send: vi.fn(), phase: "OPERATING",
 }));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
   return { ...actual, useState: (initial: unknown) => view.cursor++ === 1 ? [view.draft, vi.fn()] : actual.useState(initial) };
 });
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [], entities: [] }, isSuccess: true }) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [], entities: [], phase: view.phase }, isSuccess: true }) }));
 vi.mock("./use-bulk-rows", () => ({ useBulkRows: () => ({ rows: view.rows, lines: [], ready: view.ready, progress: { done: 0, total: 1 } }) }));
 vi.mock("../../../lib/reason-codes", () => ({ reasonCodesQuery: vi.fn(), useReasonCodesReady: () => true }));
 vi.mock("./use-bulk-command", () => ({ useBulkCommand: () => ({ recorded: [], recordedIds: new Set(), refused: new Map(), stale: new Set(), send: view.send }) }));
@@ -31,7 +32,7 @@ vi.mock("../../../ui/button/button", async (original) => {
 });
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
-  view.cursor = 0; view.ready = true; view.rows = []; view.buttons = []; view.forms = []; view.send.mockClear();
+  view.cursor = 0; view.phase = "OPERATING"; view.ready = true; view.rows = []; view.buttons = []; view.forms = []; view.send.mockClear();
   view.draft = { text: "", kind: "TRANSFER", unitId: "unit", position: "", date: "2099-12-31", code: "OTHER", comment: "Assignment" };
 });
 const input = () => ({ missingCount: 0, errorLines: 0, count: 1, checking: false, failed: false, progress: { done: 1, total: 1 } });
@@ -98,4 +99,25 @@ test("a header-only paste names the absence of people without inventing an empty
   expect(html).toContain(t("bulk.noTargets"));
   expect(html).not.toContain(t("bulk.missing", { count: 1 }));
   expect(html).not.toContain(t("bulk.paste.checking", { done: 0, total: 1 }));
+});
+
+// A routine transfer or promotion applied today is not destructive: it commits in the primary tone.
+test("a bulk appointment applied today commits in the primary tone", () => {
+  view.draft = { ...view.draft, date: todayKst() };
+  renderToStaticMarkup(<BulkSheet source={{ paste: "" }} onClose={vi.fn()} onDone={vi.fn()} />);
+  expect(view.forms.length + view.buttons.length).toBeGreaterThan(0);
+  expect(view.buttons.filter((b) => b.variant === "danger")).toEqual([]);
+});
+
+// During setup a bulk appointment applies today unless another day is picked, and asks no reason or note.
+test("a bulk appointment in setup misses nothing for its date, reason or note", () => {
+  const render = (phase: string) => {
+    view.cursor = 0;
+    view.phase = phase;
+    view.draft = { ...view.draft, date: "", code: null, comment: "" };
+    return renderToStaticMarkup(<BulkSheet source={{ paste: "" }} onClose={vi.fn()} onDone={vi.fn()} />);
+  };
+  // The empty paste is missing either way; after go-live the date, reason and note are missing too.
+  expect(render("OPERATING")).toContain(t("bulk.missing", { count: 4 }));
+  expect(render("SETUP")).toContain(t("bulk.missing", { count: 1 }));
 });

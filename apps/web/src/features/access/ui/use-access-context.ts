@@ -21,10 +21,12 @@ export function useAccessContext() {
     rolesLoaded: roles.isSuccess && (roles.isFetchedAfterMount || (roles.isFetching === false && roles.isStale === false)),
     accounts: account ? [account, ...(accounts.data?.items ?? []).filter(a => a.id !== account.id)] : accounts.data?.items ?? [],
     accountsQ: accounts,
+    meQ: me,
     me: me.data?.account_id,
     ops: ops.data?.account_id,
     opsHolders: ops.data?.holders,
     opsIds: new Set(ops.data?.holders?.map((h) => h.account_id) ?? (ops.data?.account_id ? [ops.data.account_id] : [])),
-    setup: me.data?.phase !== "OPERATING",
+    // Setup drops the reason a grant records; until the phase is read the screens ask it, as the server would.
+    setup: me.data?.phase === "SETUP",
   };
 }

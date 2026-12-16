@@ -28,16 +28,26 @@ pub(crate) async fn create_entity_in_tx(
     input: &LegalEntityInput,
 ) -> Result<(Uuid, Vec<Warning>, AuditEvent), PgEntityError> {
     let today = today_kst(tx).await?;
-    let (draft, warnings) = validate_legal_entity(input, today)?;
+    // In setup a legal entity is registered from what is known, its name at least: an incomplete one is a draft
+    // awaiting confirmation: go-live asks for its business registration, and the rest is completed on its record.
+    let (draft, warnings, complete) = match validate_legal_entity(input, today) {
+        Ok((draft, warnings)) => (draft, warnings, true),
+        Err(_) if admitted.phase == TenantPhase::Setup => {
+            let (draft, warnings) = validate_legal_entity_draft(input, today)?;
+            (draft, warnings, false)
+        }
+        Err(refusal) => return Err(refusal.into()),
+    };
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO legal_entities (org_id, biz_kind, crn, created_change_mode, created_by, founding) \
-         VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO legal_entities (org_id, biz_kind, crn, created_change_mode, created_by, founding, needs_confirmation) \
+         VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5, $6) RETURNING id",
     )
     .bind(draft.biz_kind.map(BizKind::as_str))
     .bind(draft.crn.as_ref().map(|c| c.as_str().to_owned()))
     .bind(admitted.mode.as_str())
     .bind(*actor.user.as_uuid())
     .bind(draft.founding)
+    .bind(!complete)
     .fetch_one(tx.as_mut())
     .await?;
     let vat = draft.declared_vat_unit_mode.map(|m| (m, "DECLARED"));
@@ -49,7 +59,8 @@ pub(crate) async fn create_entity_in_tx(
         version: 1,
         effective_from,
         reason_code: console_entity_domain::SystemReason::Create.into(),
-        admitted,
+        // An incomplete draft's record keeps the migration shape the schema relaxes for drafts.
+        admitted: admitted.drafted(complete),
         actor,
         payload: serde_json::to_value(&draft)?,
     };

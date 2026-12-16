@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [employee_id, ok]
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  ok:
+    type: boolean
+    description: The registration was deleted.
+  code:
+    type: string
+    description: Why it was not (ok false), as the single delete answers.
+  message:
+    type: string

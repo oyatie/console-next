@@ -233,3 +233,16 @@ for (const locale of ["ko", "en"] as const) {
     expect(render()).toContain(locale === "ko" ? "저장된 운영 시작 기록이 없습니다" : "No stored start record is available");
   });
 }
+
+test("records of one line that share a name are told apart by their legal entity", () => {
+  const data = state.data as typeof state.data & { items?: unknown[] };
+  data.items = [{ id: "e1", current: { name: "Alpha Co." } }, { id: "e2", current: { name: "Beta Co." } }];
+  state.data.blockers = [{ code: "workplace_incomplete", count: 2, remedy: "complete_workplace", records: [
+    { kind: "workplace", id: "w1", legal_entity_id: "e1", name: "Head Office" },
+    { kind: "workplace", id: "w2", legal_entity_id: "e2", name: "Head Office" },
+  ] }];
+  const html = render();
+  expect(html).toContain("Head Office · Alpha Co.");
+  expect(html).toContain("Head Office · Beta Co.");
+  delete data.items;
+});

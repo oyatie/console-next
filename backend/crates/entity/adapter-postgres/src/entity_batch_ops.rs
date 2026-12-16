@@ -19,7 +19,7 @@ use crate::entity_batch_lookup::{
 use crate::legal_entity_tx::{create_entity_in_tx, revise_entity_in_tx};
 use crate::org_units::OrgUnitSetupWritePort;
 use crate::workplace::set_roles_on_create;
-use crate::workplace_tx::{create_workplace_in_tx, revise_workplace_in_tx};
+use crate::workplace_tx::revise_workplace_in_tx;
 use crate::{Admitted, PgEntityError, Tx};
 
 pub(crate) const CREATE_ENTITY: &str = "CREATE_ENTITY";
@@ -177,9 +177,17 @@ pub(crate) async fn exec(
                 // the bulk sheet has no kind column; a kind is set per workplace afterwards.
                 kind_code: None,
             };
-            let (id, events) =
-                create_workplace_in_tx(tx, actor, admitted, entity, &cmd, ctx.port, ctx.references)
-                    .await?;
+            // In setup a pasted workplace named only is drafted, as the one-by-one create drafts it.
+            let (id, events) = crate::workplace_named::create_in_tx(
+                tx,
+                actor,
+                admitted,
+                entity,
+                &cmd,
+                ctx.port,
+                ctx.references,
+            )
+            .await?;
             Ok(created("workplace", id, entity, Vec::new(), events))
         }
         REVISE_WORKPLACE => {

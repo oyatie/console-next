@@ -12,7 +12,9 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::AccessService;
-use crate::actor::{Actor, audit, read_actor, validate_reason, verify_step_up};
+use crate::actor::{
+    Actor, audit, phase_for_write, read_actor, reason_in_phase, validate_reason, verify_step_up,
+};
 use crate::dto::{LineOut, RoleOut, parse_lines};
 use crate::error::{AccessError, AccessResult};
 pub use crate::role_requests::{CreateRole, ExpectedVersion, SetStatus, StatusFilter, UpdateRole};
@@ -170,19 +172,21 @@ pub async fn update(
             } else {
                 store::live_holders(tx, org, id).await?
             };
-            if !holders.is_empty() {
+            // A held role's change needs a reason after go-live; in SETUP none is asked (owner).
+            let reason = if !holders.is_empty() {
                 refuse_delayed_elevation(tx, org, &added).await?;
-                let code = body.reason_code.as_deref().ok_or_else(|| {
-                    AccessError::invalid(
-                        "reason_code_invalid",
-                        "a reason is required to change a held role",
-                    )
-                })?;
-                validate_reason(tx, org, code, body.reason_note.as_deref()).await?;
+                let code = body.reason_code.as_deref().unwrap_or_default();
+                let phase = phase_for_write(tx, org).await?;
+                let reason =
+                    reason_in_phase(tx, org, phase, code, body.reason_note.as_deref()).await?;
                 verify_step_up(&state, &p, body.step_up).await?;
+                Some(reason)
             } else if let Some(code) = body.reason_code.as_deref() {
                 validate_reason(tx, org, code, body.reason_note.as_deref()).await?;
-            }
+                Some(code.to_owned())
+            } else {
+                None
+            };
             let name_en = body.name_en.unwrap_or(role.name_en.clone());
             let description = body.description.unwrap_or(role.description.clone());
             let f = VersionFields {
@@ -191,7 +195,7 @@ pub async fn update(
                 description: description.as_deref(),
                 status: &role.status,
                 change_mode: change_mode(tx, org).await?,
-                reason_code: body.reason_code.as_deref(),
+                reason_code: reason.as_deref(),
                 reason_note: body.reason_note.as_deref(),
                 lines: &lines,
             };
@@ -223,6 +227,7 @@ pub async fn set_status(
             if role.version != body.expected_version {
                 return Err(AccessError::stale(role.version));
             }
+            let mut reason = body.reason_code.clone();
             match (role.status.as_str(), body.status.as_str()) {
                 ("DRAFT", "ACTIVE") => {
                     actor.require_holds(&role.lines, &actor.tenant())?;
@@ -231,13 +236,11 @@ pub async fn set_status(
                     }
                 }
                 ("ACTIVE", "RETIRED") => {
-                    let code = body.reason_code.as_deref().ok_or_else(|| {
-                        AccessError::invalid(
-                            "reason_code_invalid",
-                            "a reason is required to retire a role",
-                        )
-                    })?;
-                    validate_reason(tx, org, code, body.reason_note.as_deref()).await?;
+                    // A reason after go-live; in SETUP none is asked (owner).
+                    let code = body.reason_code.as_deref().unwrap_or_default();
+                    let phase = phase_for_write(tx, org).await?;
+                    let note = body.reason_note.as_deref();
+                    reason = Some(reason_in_phase(tx, org, phase, code, note).await?);
                     if !store::live_holders(tx, org, id).await?.is_empty() {
                         return Err(AccessError::conflict(
                             "role_has_active_grants",
@@ -258,7 +261,7 @@ pub async fn set_status(
                 description: role.description.as_deref(),
                 status: &body.status,
                 change_mode: change_mode(tx, org).await?,
-                reason_code: body.reason_code.as_deref(),
+                reason_code: reason.as_deref(),
                 reason_note: body.reason_note.as_deref(),
                 lines: &role.lines,
             };

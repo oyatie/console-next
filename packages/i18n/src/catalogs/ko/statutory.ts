@@ -86,7 +86,7 @@ export const koStatutory: Record<keyof typeof enStatutory, string> = {
   "statutory.pickReason": "미해당 사유 선택",
   "statutory.reasonEvidence": "사유의 근거·확인 내용",
   "statutory.requiredReason": "미해당 사유와 근거를 입력하십시오.",
-  "statutory.notApplicableConsequence": "{name}님의 {insurer} {kind}을 미해당으로 처리합니다. 신고일은 기록하지 않으며, 사유와 근거는 감사 기록에 보관됩니다.",
+  "statutory.notApplicableConsequence": "{name}님의 {insurer} {kind|을를} 미해당으로 처리합니다. 신고일은 기록하지 않으며, 사유와 근거는 감사 기록에 보관됩니다.",
   "statutory.notApplicableSaved": "{name}님의 {insurer} {kind} 미해당을 기록했습니다.",
   "statutory.assessed": "적용 사실을 확인했습니다.",
   "statutory.basis": "근거",

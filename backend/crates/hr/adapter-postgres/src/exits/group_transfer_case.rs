@@ -150,7 +150,8 @@ pub async fn withdraw_settlement_case(
     .bind(org_uuid)
     .bind(case)
     .bind(*actor.as_uuid())
-    .bind(reason)
+    // A replacement made in setup carries no note: the case closes without a reason.
+    .bind((!reason.trim().is_empty()).then_some(reason))
     .execute(tx.as_mut())
     .await?;
     sqlx::query(

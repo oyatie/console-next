@@ -158,6 +158,37 @@ test("word readings, fullwidth characters and percent preserve the value", () =>
   expect(josa("Ｇｏｏｇｌｅ", "을를")).toBe("Ｇｏｏｇｌｅ을");
 });
 
+/** The word a message writes right after `value` when `key` is `value`: the particle the value took. */
+const after = (id: Parameters<typeof t>[0], key: string, rest: Record<string, string>, value: string) => {
+  const text = t(id, { ...rest, [key]: value });
+  return text.slice(text.indexOf(value) + value.length).split(" ")[0];
+};
+
+// A noun value takes its particle from the josa token, never a fixed one: a not-applicable acquisition filing read as
+// if its kind ended in a consonant. Read aloud, PDF ends in a vowel and RRN in a consonant.
+test.each([
+  ["statutory.notApplicableConsequence", "kind", { name: "Kim", insurer: "NPS" }],
+  ["me.attendance.records.recorded", "kind", {}],
+  ["empRec.lacks", "fields", {}],
+  ["empFix.change.alsoTitle.both", "to", {}],
+  ["empFix.change.done.now", "to", { field: "Title" }],
+  ["empCard.conflict.headOther", "field", {}],
+  ["people.employment.missing.body", "number", {}],
+  ["payroll.run.backToMonth", "month", {}],
+  ["workplace.create.existingHeld", "brn", { holder: "HQ" }],
+  ["tenants.domain.until", "from", { until: "2027-01-31" }],
+  ["account.domain.aliasNotice", "id", { from: "old", to: "new" }],
+] as const)("%s takes the particle its {%s} needs", async (id, key, rest) => {
+  await loadCatalog("ko");
+  expect(after(id, key, rest, "PDF")).not.toBe(after(id, key, rest, "RRN"));
+});
+
+test("an acquisition filing's kind takes the particle of a vowel ending", async () => {
+  await loadCatalog("ko");
+  const id = "statutory.notApplicableConsequence", rest = { name: "Kim", insurer: "NPS" };
+  expect(after(id, "kind", rest, t("statutory.ACQUIRE"))).toBe(after(id, "kind", rest, "PDF"));
+});
+
 test("catalog tokens resolve against values", () => {
   expect(applyJosa("{name|을를} {unit|으로로} 전보합니다.", { name: "정하늘", unit: "채용팀" })).toBe("{name}을 {unit}으로 전보합니다.");
   expect(applyJosa("{code|을를} 발급했습니다.", { code: "HK-0001" })).toBe("{code}을 발급했습니다.");

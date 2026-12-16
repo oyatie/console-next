@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [employee_ids]
+properties:
+  employee_ids:
+    type: array
+    minItems: 1
+    maxItems: 550
+    description: The people whose registrations are deleted; a repeated id counts once.
+    items:
+      $ref: '#/components/schemas/Uuid'

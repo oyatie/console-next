@@ -65,7 +65,7 @@ export const koTenants: Record<keyof typeof enTenants, string> = {
   "tenants.onboard.done": "{org|을를} 개설하고 첫 관리자 코드를 발급했습니다",
   "tenants.onboard.meta": "회사 도메인 {slug}",
   "tenants.domain.change": "회사 도메인 변경",
-  "tenants.domain.until": "이전 회사 도메인 {from}으로 {until}까지 로그인할 수 있습니다. 이전 도메인은 계속 검색되며 다른 고객 계정에 다시 발급되지 않습니다. 모든 계정에 변경을 알리고 감사 기록에 남습니다.",
+  "tenants.domain.until": "이전 회사 도메인 {from|으로로} {until}까지 로그인할 수 있습니다. 이전 도메인은 계속 검색되며 다른 고객 계정에 다시 발급되지 않습니다. 모든 계정에 변경을 알리고 감사 기록에 남습니다.",
   "tenants.domain.done": "회사 도메인을 {slug|으로로} 변경했습니다",
   "tenants.reissue.done": "{org} 첫 관리자 코드를 다시 발급했습니다",
   // Reissue

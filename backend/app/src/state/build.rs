@@ -62,6 +62,10 @@ impl AppState {
                 None => Arc::new(DisabledEmailSender),
             },
         };
+        let rrn_vault_ready = crate::rrn_vault_tenant::required_vault_ready(
+            config.require_rrn_vault,
+            crate::hr::rrn_vault::EnvRrnVault::from_env,
+        );
         let otp_hmac_key = super::otp_key::resolve_otp_hmac_key(&config, &database)?;
         let auth_rest =
             super::otp_key::build_auth_rest_state(&config, &database, otp_hmac_key.as_ref())?
@@ -111,6 +115,7 @@ impl AppState {
             juso,
             nts,
             draining: Arc::default(),
+            rrn_vault_ready,
         })
     }
 

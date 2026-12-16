@@ -75,3 +75,21 @@ fn from_pairs_applies_dev_auth_guard_for_active_build_profile() {
         );
     }
 }
+
+#[test]
+fn require_rrn_vault_reads_one_or_zero_and_refuses_anything_else() {
+    let read = |raw: Option<&str>| {
+        let mut pairs = vec![("CONSOLE_HTTP_ADDR", "127.0.0.1:0")];
+        pairs.extend(raw.map(|raw| ("CONSOLE_REQUIRE_RRN_VAULT", raw)));
+        AppConfig::from_pairs(pairs).map(|config| config.require_rrn_vault)
+    };
+    assert!(!read(None).unwrap(), "unset keeps the vault optional");
+    assert!(!read(Some("0")).unwrap());
+    assert!(read(Some("1")).unwrap());
+    assert!(read(Some("true")).unwrap());
+    let error = read(Some("yes")).expect_err("an unreadable flag must not pass as off");
+    assert!(
+        error.to_string().contains("CONSOLE_REQUIRE_RRN_VAULT"),
+        "{error}"
+    );
+}

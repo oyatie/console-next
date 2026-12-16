@@ -33,7 +33,7 @@ export const koMe: Record<keyof typeof enMe, string> = {
   "me.attendance.records.empty": "기록된 출퇴근 내역이 없습니다.",
   "me.attendance.records.clockIn": "출근 기록",
   "me.attendance.records.clockOut": "퇴근 기록",
-  "me.attendance.records.recorded": "{kind}을 기록했습니다.",
+  "me.attendance.records.recorded": "{kind|을를} 기록했습니다.",
   "me.attendance.records.col.date": "근무일",
   "me.attendance.records.col.kind": "구분",
   "me.attendance.records.col.time": "시각",

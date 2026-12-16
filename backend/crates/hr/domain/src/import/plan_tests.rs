@@ -107,6 +107,9 @@ fn a_contradiction_is_identity_mismatch_not_a_rename() {
     assert_eq!(plan[0].refusal_field, Some("birth_date"));
     let plan = world.plan(&[rehired], &Decisions::default());
     assert_eq!(plan[0].refusal_field, Some("hire_date"));
+    // The person the employee number found is named, so the operator can open their correction.
+    let ids: Vec<_> = plan[0].candidates.iter().map(|c| c.employee_id).collect();
+    assert_eq!(ids, [world.people[0].id]);
 }
 
 #[test]
@@ -302,3 +305,20 @@ mod sole_entity;
 
 #[path = "plan_setup_tests.rs"]
 mod setup;
+
+#[test]
+fn an_unreadable_number_refuses_a_new_person_and_leaves_a_known_one_matched() {
+    let known = person("E-1", "Kim Il", "ACTIVE");
+    let world = World::new(vec![known]);
+    let mut on_file = row("a", Some("E-1"), "Kim Il");
+    on_file.rrn_validation_error = Some("rrn_invalid".into());
+    let mut new_one = row("b", Some("E-9"), "Park Sae");
+    new_one.rrn_validation_error = Some("rrn_invalid".into());
+    let plan = world.plan(&[on_file, new_one], &Decisions::default());
+    // A masked or placeholder number on a known person's row names nobody: the row still updates them.
+    assert_eq!(plan[0].refusal_code, None, "{:?}", plan[0]);
+    assert_eq!(
+        (plan[1].refusal_code, plan[1].refusal_field),
+        (Some("rrn_invalid"), Some("rrn"))
+    );
+}

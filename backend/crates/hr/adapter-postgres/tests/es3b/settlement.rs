@@ -290,3 +290,31 @@ async fn a_group_transfer_that_failed_to_apply_leaves_a_case_that_closes_alone(p
     assert_eq!(closed.status, "REJECTED");
     assert_eq!(f.packages().await, 0);
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_group_transfer_replaced_without_a_note_closes_its_case_with_no_reason(
+    pool: PgPool,
+) {
+    let f = fixture(pool, false).await;
+    let (a, wa) = f.entity(1).await;
+    let (_, wb) = f.entity(1).await;
+    f.place(a, wa[0]).await;
+    let on = day(5);
+    let first = f.record(group(&on, wb[0], settled())).await.unwrap();
+    // Replaced on its date by one that opens no case, with no note and no reason, as setup asks.
+    let carried = json!({ "continuity": "CARRIED", "annual_leave_continuity": "CARRIED",
+        "seniority_continuity": "CARRIED", "succession_evidence_ref": "Succession agreement" });
+    let mut again = group(&on, wb[0], carried);
+    again["replaces_event_id"] = first["id"].clone();
+    again["comment"] = json!("");
+    f.record(again).await.unwrap();
+    let cases = f.cases().await;
+    assert_eq!((cases.len(), cases[0].1.as_str()), (1, "CANCELLED"));
+    let reason: Option<String> =
+        sqlx::query_scalar("SELECT closed_reason FROM employee_exit_cases WHERE id = $1")
+            .bind(cases[0].0)
+            .fetch_one(&f.owner)
+            .await
+            .unwrap();
+    assert_eq!(reason, None);
+}

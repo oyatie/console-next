@@ -68,7 +68,9 @@ test("import an org sheet: columns, exact-only values, preview with an error row
   await expect(plan.getByRole("listitem").filter({ hasText: "서울 본사" })).toContainText("이미 있음 — 연결");
   await expect(plan.getByRole("listitem").filter({ hasText: "평택공장" })).toContainText("+ 신설 · 사업장");
   const apply = page.getByRole("button", { name: "오류 행 제외 후 적용 (4행)" });
-  await expect(apply).toHaveAttribute("aria-disabled", "true");
+  // In setup a new workplace's answers are optional: the apply is not held for them. Answered in full, it is created in
+  // full.
+  await expect(apply).not.toHaveAttribute("aria-disabled", "true");
   const card = page.getByRole("region", { name: `새 사업장 · 평택공장 · 주식회사 ${ENTITY}` });
   await c.click(radio(card, "원천징수 신고", "본점에서 함께 신고"));
   await c.click(radio(card, "4대보험", "본사(주된 사업장) 번호로 함께"));

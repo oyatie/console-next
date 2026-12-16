@@ -161,7 +161,7 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
     date: when === "none" || !inBounds(v0.date, b.min, b.max),
     reasonCode: coded && codes && (!setup || demotion) && (!v0.reasonCode || (demotion && v0.reasonCode !== DEMOTION_REASON)),
     comment: (!setup || demotion) && !v0.comment.trim(),
-    voidCode: (Boolean(replaces) || askVoid) && !v0.voidCode,
+    voidCode: ((Boolean(replaces) && !setup) || askVoid) && !v0.voidCode,
     voidNote: askVoid && voidNote && !v0.voidNote.trim(),
     acks: offer.required_signoffs.some((k) => !v0.acks[k]),
   };
@@ -277,7 +277,8 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
         missing: show("acks"),
       }}
       action={{ kind: kind === "PROMOTE" && demotion ? "demotion" : actionKind ?? "appointment", mode: correcting ? "correct" : locked ? "change" : when === "future" || when === "none" ? "schedule" : "apply", count: 1 }}
-      tone={locked || when === "future" || when === "none" ? "primary" : "danger"}
+      // A routine change is not destructive, whenever it applies; only a disciplinary demotion reads as one.
+      tone={kind === "PROMOTE" && demotion ? "danger" : "primary"}
       missing={tried ? count : 0}
       recovery={
         checking ? (

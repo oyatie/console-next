@@ -132,18 +132,36 @@ pub(crate) async fn cancel(
     event: Uuid,
     reason: &str,
 ) -> Result<(), HrError> {
-    sqlx::query("SELECT c.id FROM lifecycle_cases c LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      WHERE c.org_id=$1 AND (c.trigger_id=$2 OR x.exit_lifecycle_event_id=$2) ORDER BY c.id FOR UPDATE OF c")
-        .bind(org).bind(event).execute(tx.as_mut()).await?;
+    // The cases `event` opened, found by index rather than by reading the tenant's cases: a lifecycle event's own
+    // (lifecycle_cases_event_once), an exit case's own (its trigger is its id), and the exit case recording the event
+    // (an exit case's lifecycle case shares its id). Code opens cases only from those two trigger kinds.
+    let found: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT t.id FROM lifecycle_cases t WHERE t.org_id=$1 AND t.trigger_kind='LIFECYCLE_EVENT' AND t.trigger_id=$2 \
+         UNION SELECT t.id FROM lifecycle_cases t WHERE t.org_id=$1 AND t.trigger_kind='EXIT_CASE' AND t.id=$2 \
+         UNION SELECT e.id FROM employee_exit_cases x JOIN lifecycle_cases e ON e.org_id=x.org_id AND e.id=x.id AND e.exit_case_id=x.id \
+           WHERE x.org_id=$1 AND x.exit_lifecycle_event_id=$2",
+    )
+    .bind(org)
+    .bind(event)
+    .fetch_all(tx.as_mut())
+    .await?;
+    if found.is_empty() {
+        return Ok(());
+    }
+    // Locked by primary key in id order, as before.
+    let cases: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM lifecycle_cases WHERE org_id=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
+    )
+    .bind(org)
+    .bind(&found)
+    .fetch_all(tx.as_mut())
+    .await?;
     sqlx::query("UPDATE lifecycle_case_items i SET status='CANCELLED',status_code='EVENT_WITHDRAWN',done_at=now(),version=i.version+1 \
-      FROM lifecycle_cases c LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      WHERE i.org_id=$1 AND c.org_id=i.org_id AND c.id=i.case_id AND (c.trigger_id=$2 OR x.exit_lifecycle_event_id=$2) \
-      AND i.status IN ('PENDING_TRIGGER','OPEN','BLOCKED')")
-        .bind(org).bind(event).execute(tx.as_mut()).await?;
+      WHERE i.org_id=$1 AND i.case_id=ANY($2) AND i.status IN ('PENDING_TRIGGER','OPEN','BLOCKED')")
+        .bind(org).bind(&cases).execute(tx.as_mut()).await?;
     sqlx::query("UPDATE lifecycle_cases c SET state='CANCELLED',closed_at=now(),close_basis=NULL,cancellation_reason=COALESCE((SELECT l.cancel_reason FROM employee_lifecycle_events l WHERE l.org_id=c.org_id AND l.id=$2),$3),version=c.version+1 \
-      WHERE c.org_id=$1 AND c.state IN ('OPEN','CANCELLED') AND (c.trigger_id=$2 OR EXISTS(SELECT 1 FROM employee_exit_cases x \
-      WHERE x.org_id=c.org_id AND x.id=c.exit_case_id AND x.exit_lifecycle_event_id=$2))")
-        .bind(org).bind(event).bind(reason).execute(tx.as_mut()).await?;
+      WHERE c.org_id=$1 AND c.id=ANY($4) AND c.state IN ('OPEN','CANCELLED')")
+        .bind(org).bind(event).bind(reason).bind(&cases).execute(tx.as_mut()).await?;
     Ok(())
 }
 

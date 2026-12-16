@@ -13,7 +13,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { announce } from "../../../lib/react/announce";
 import { todayKst } from "../../../lib/pure/today";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
-import { orgStructureRef } from "../../../reference/entity/api";
+import { checklistRef, orgStructureRef } from "../../../reference/entity/api";
 import { withinEntity } from "../../../reference/entity/domain/placement";
 import { unitsQuery } from "../../../reference/org/api";
 import { UnitPicker } from "../../../reference/org/ui/unit-picker";
@@ -64,6 +64,10 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   const [restored, setRestored] = useState(drafts.has(key));
   const [d, setD] = useState<Draft>(drafts.get(key) ?? EMPTY);
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
+  // During setup a bulk appointment applies today unless another day is picked, and asks no reason or note: the
+  // server records its own.
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
+  const date = d.date || (setup ? today : "");
   useEffect(() => {
     if (JSON.stringify(d) === JSON.stringify(EMPTY)) drafts.delete(key);
     else drafts.set(key, d);
@@ -87,7 +91,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   const targets = open.filter((u) => [...employers].every((id) => withinEntity(roots, u.id, id)));
   const cmd = useBulkCommand((rs) => {
     drafts.delete(key);
-    onDone(recordedText(d.kind!, d.date, rs), { id: rs[0]!.batchId, count: rs[0]!.count });
+    onDone(recordedText(d.kind!, date, rs), { id: rs[0]!.batchId, count: rs[0]!.count });
   });
 
   const rows = resolved.rows.filter((r) => !dropped.has(r.key) && !(r.employee && cmd.recordedIds.has(r.employee.id)));
@@ -97,7 +101,9 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   const invalidTitle = d.kind === "PROMOTE" && groups.some((g) => !bulkPromotion(g.target, titles));
   const count = rows.filter((r) => !r.problem).length;
   const errorLines = rows.filter((r) => r.problem).length;
-  const when = whenOf(d.date, today);
+  // A demotion keeps its reason and note in setup: the server still asks them.
+  const asks = !setup || demotion;
+  const when = whenOf(date, today);
   const codes = useReasonCodesReady(d.kind === "TRANSFER" ? "lifecycle_transfer" : d.kind === "PROMOTE" ? "lifecycle_promote" : null);
   const unitName = all.find((u) => u.id === d.unitId)?.name;
 
@@ -108,8 +114,8 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
     position: d.kind === "PROMOTE" && !perLine && !d.position.trim() ? t("bulk.position.missing") : undefined,
     date: when === "none" ? t("bulk.date.missing") : undefined,
     catalog: invalidTitle ? t("bulk.position.catalogMissing") : undefined,
-    code: codes && (!d.code || (demotion && d.code !== DEMOTION_REASON)) ? t(demotion ? "lifecycle.promote.demotionMissing" : "reason.field.missing") : undefined,
-    comment: !d.comment.trim() ? t("bulk.reason.missing") : undefined,
+    code: codes && asks && (!d.code || (demotion && d.code !== DEMOTION_REASON)) ? t(demotion ? "lifecycle.promote.demotionMissing" : "reason.field.missing") : undefined,
+    comment: asks && !d.comment.trim() ? t("bulk.reason.missing") : undefined,
   };
   const missingCount = Object.values(missing).filter(Boolean).length;
   const hasTargets = paste ? resolved.lines.length > 0 : source.picked.size > 0;
@@ -123,7 +129,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
       employee_ids: g.rows.map((r) => r.employee!.id),
       to_org_unit_id: d.kind === "TRANSFER" ? g.target : undefined,
       ...(d.kind === "PROMOTE" ? bulkPromotion(g.target, titles) : {}),
-      effective_date: d.date,
+      effective_date: date,
       reason_code: d.code ?? undefined,
       comment: d.comment.trim(),
     }));
@@ -163,8 +169,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
     if (!only) return t(`bulk.target.pasted.${d.kind}`);
     return d.kind === "TRANSFER" ? (all.find((u) => u.id === only)?.name ?? only) : only;
   })();
-  const date = fmtDate(d.date);
-  const danger = when === "today" || when === "past";
+  const dateText = fmtDate(date);
   const presets = [
     { label: t("bulk.preset.nextMonthFirst"), date: nextMonthFirst(today) },
     ...(monthEnd(today) === today ? [] : [{ label: t("bulk.preset.monthEnd"), date: monthEnd(today) }]),
@@ -193,7 +198,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
       locked={cmd.lost}
       notice={
         <>
-          {cmd.recorded.length > 0 && <Receipt state="recorded" message={recordedText(d.kind!, d.date, cmd.recorded)} />}
+          {cmd.recorded.length > 0 && <Receipt state="recorded" message={recordedText(d.kind!, date, cmd.recorded)} />}
           {cmd.lost && <Receipt state="checking" message={t("bulk.lost.title")} />}
           {cmd.lost && <Muted>{t("bulk.lost.hint")}</Muted>}
           {refusedKeys.length > 0 && (
@@ -208,13 +213,13 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
       }
       consequence={
         <>
-          <span>{d.kind ? t(`bulk.consequence.${d.kind}.${when}`, { count, date, target }) : t("bulk.consequence.none", { count })}</span>
+          <span>{d.kind ? t(`bulk.consequence.${d.kind}.${when}`, { count, date: dateText, target }) : t("bulk.consequence.none", { count })}</span>
           {when === "future" && <Muted>{t("bulk.consequence.interim")}</Muted>}
           <Muted>{groups.length > 1 && d.kind ? t(`bulk.groups.${d.kind}`, { count: groups.length }) : t("bulk.consequence.atomic")}</Muted>
         </>
       }
       action={{ kind: d.kind === "PROMOTE" && demotion ? "demotion" : d.kind ?? "appointment", mode: when === "future" ? "schedule" : "apply", count }}
-      tone={danger ? "danger" : "primary"}
+      tone="primary"
       onSubmit={submit}
       blocked={blockedWhy ? { reason: blockedWhy, press: submit } : undefined}
       recovery={cmd.lost ? <><Button onClick={onClose}>{t("composer.dismiss")}</Button><Button variant="primary" onClick={() => void cmd.send(batches(rows))}>{t("bulk.lost.check")}</Button></> : undefined}
@@ -256,16 +261,16 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
           )}
         </Section>
         <Section title={t("bulk.section.when")}>
-          <DateField label={t("bulk.date")} required value={d.date} onChange={(v) => set({ date: v })} today={today} presets={presets} suggestWeekday error={shown(missing.date)} />
+          <DateField label={t("bulk.date")} required value={date} onChange={(v) => set({ date: v })} today={today} presets={presets} suggestWeekday error={shown(missing.date)} />
         </Section>
-        <Section title={t("bulk.section.why")}>
+        {asks && <Section title={t("bulk.section.why")}>
           {d.kind && (
             <ReasonCodeField key={d.kind} domain={d.kind === "TRANSFER" ? "lifecycle_transfer" : "lifecycle_promote"} only={demotion ? [DEMOTION_REASON] : undefined} label={t("lifecycle.reasonCode")} value={d.code} onChange={(code) => set({ code })} error={shown(missing.code)} />
           )}
           <Field label={t("bulk.reason")} required error={shown(missing.comment)}>
             {(p) => <TextArea {...p} rows={3} maxLength={REASON_MAX} value={d.comment} onChange={(e) => set({ comment: e.target.value })} />}
           </Field>
-        </Section>
+        </Section>}
         {/* The lines last, above the commit: they resolve after the sheet opens (and again after each paste) and
             change as the choices above are made, so above those choices they would push them down. */}
         <Section title={paste ? t("bulk.lines") : t("bulk.section.targets")}>

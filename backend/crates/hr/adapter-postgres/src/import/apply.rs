@@ -263,6 +263,22 @@ pub(crate) async fn check_and_build(
     }
     let decisions: Decisions = serde_json::from_value(decisions)
         .map_err(|_| HrError::internal("stored import decisions are unreadable"))?;
+    // A row left out during setup records the setup code; once the tenant operates that code is no
+    // reason, so a dry run made in setup is run again, with a reason for each row left out.
+    let setup_code = |e: &console_hr_domain::import::plan::Exclusion| {
+        e.reason_code.trim() == crate::import::dry_run::SETUP_ENTRY
+    };
+    if (decisions.exclusions.values())
+        .chain(decisions.group_exclusions.values())
+        .any(setup_code)
+        && !crate::corrections::in_setup(tx, org_uuid).await?
+    {
+        return Err(conflict(
+            "dry_run_from_setup",
+            "the dry run left rows out during setup and operations have started since; run it again",
+            json!([]),
+        ));
+    }
     let RunPlan {
         stored,
         plan,

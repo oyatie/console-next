@@ -182,3 +182,14 @@ describe("a department cell holding a path, as the org sheet's download writes i
     expect(names).toEqual(["Head Office", "Sales HQ", "Sales 1"]);
   });
 });
+
+test("a path cell, as the org sheet's own download writes it, reads back as one department per level", () => {
+  const demo = [node("LEGAL_ENTITY", "E9", "Demo Co.", [node("WORKPLACE", "W9", "Head Office", [node("DEPARTMENT", "D9", "Sales HQ")])])];
+  const cols = [{ header: "entity", role: "entity" }, { header: "workplace", role: "workplace" }, { header: "dept", role: "path" }] as const;
+  const rows = readRows([["entity", "workplace", "dept"], ["Demo Co.", "Head Office", "Sales HQ > Sales 3"], ["Demo Co.", "Head Office", "Sales HQ \u203a Sales 4"]], 0, [...cols]);
+  expect(rows.map((r) => r.path)).toEqual([["Sales HQ", "Sales 3"], ["Sales HQ", "Sales 4"]]);
+  const eItems = entityValues(rows, demo);
+  const p = importPlan(rows, demo, [...eItems, ...workplaceValues(rows, demo, (r) => rowEntity(r, demo, {}, eItems))], {});
+  expect(p.errors).toEqual([]);
+  expect(p.byEntity.flatMap((b) => b.rows.map((r) => r.name))).toEqual(["Head Office", "Sales HQ", "Sales 3", "Sales 4"]);
+});

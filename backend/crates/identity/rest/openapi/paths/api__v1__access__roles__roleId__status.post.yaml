@@ -2,7 +2,7 @@ tags:
 - access
 operationId: setAccessRoleStatus
 summary: Activate a draft, or retire an active role
-description: 'DRAFT → ACTIVE, ACTIVE → RETIRED. Retiring needs `reason_code`; it is refused with 409
+description: 'DRAFT → ACTIVE, ACTIVE → RETIRED. Retiring needs `reason_code` after go-live (during setup it may be left out and is recorded as SETUP_ENTRY); it is refused with 409
 
   `role_has_active_grants` while any grant of the role is not revoked and not expired — revoke
 

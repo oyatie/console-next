@@ -35,6 +35,14 @@ test("company-53: a counted record's fix opens on that record, a 사업장 selec
   expect(recordFix({ kind: "legal_entity", id: "e2", name: "새온리테일", legal_entity_id: "e2" })?.params).toEqual({ id: "e2" });
 });
 
+test("a legal entity's or certificate's fix opens on the tab that holds it, not the record's top", () => {
+  const e = { kind: "legal_entity", id: "e2", name: "Sample Co.", legal_entity_id: "e2" };
+  expect(recordFix(e, "add_registration")?.search).toEqual({});
+  expect(recordFix(e, "set_primary_workplace")?.search).toEqual({ tab: "workplaces" });
+  expect(recordFix({ kind: "registration", id: "r1", name: "Sample Co.", legal_entity_id: "e1" }, "confirm_registration")?.search).toEqual({ tab: "certificates" });
+  expect(recordFix(e, "confirm_legal_entity")?.search).toEqual({});
+});
+
 test("company-49: the contact store that does not exist has no fix and no link", () => {
   expect(fixFor("security_contact_store_pending")).toBeUndefined();
   // The second passkey is added in place, never a link away.

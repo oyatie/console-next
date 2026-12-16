@@ -112,9 +112,12 @@ export function answerOf(c: Picks, decision: Decision, key: string): string | nu
 export const UNSETTLED: readonly ImportOutcome[] = ["refused", "unresolved_identity"];
 export const needsAnswer = (r: ImportRow) => UNSETTLED.includes(r.outcome);
 
-/** Rows left out without a reason yet, or with Other and no note: the next dry run waits for them (BW-07). */
-export const reasonsMissing = (c: Picks, other: string) =>
-  [...Object.values(c.exclusions), ...Object.values(c.group_exclusions)].filter((x) => !x.reason_code || (x.reason_code === other && !x.note?.trim())).length;
+/**
+ * Rows left out without a reason yet, or with Other and no note: the next dry run waits for them (BW-07). `lapsed` is a
+ * code that no longer answers, the setup reason once operations have started, so a row left out in setup asks again.
+ */
+export const reasonsMissing = (c: Picks, other: string, lapsed?: string) =>
+  [...Object.values(c.exclusions), ...Object.values(c.group_exclusions)].filter((x) => !x.reason_code || x.reason_code === lapsed || (x.reason_code === other && !x.note?.trim())).length;
 
 /** What still blocks apply: the served needs-review items that block, and answers not yet in a dry run. */
 export function applyBlockers(d: ImportDryRun, c: Picks) {

@@ -56,7 +56,7 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.domain.request": "변경 요청",
   "account.domain.requested": "요청할 회사 도메인",
   "account.domain.requestHint": "회사 도메인 변경 요청은 플랫폼 운영자의 고객 계정 화면에 표시됩니다. 실제 변경은 운영자가 패스키로 확인한 뒤 처리합니다.",
-  "account.domain.aliasNotice": "회사 도메인이 {from}에서 {to|으로로} 변경되었습니다. 다음 로그인부터 {id}를 사용하십시오.",
+  "account.domain.aliasNotice": "회사 도메인이 {from}에서 {to|으로로} 변경되었습니다. 다음 로그인부터 {id|을를} 사용하십시오.",
   "account.domain.submitted": "회사 도메인 변경을 요청했습니다.",
   "account.domain.pending": "{slug|으로로} 변경을 요청했습니다. 플랫폼 운영자의 처리를 기다립니다.",
   "account.domain.opsOnly": "운영 계정만 변경을 요청할 수 있습니다.",

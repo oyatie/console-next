@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enImportRollback } from "../en/import-rollback";
 export const koImportRollback: Record<keyof typeof enImportRollback, string> = {
-  "importRollback.homeBranch": "지점",
+  "importRollback.homeBranch": "소속 사업장",
   "importRollback.branchUnset": "미지정",
   "importRollback.runs.title": "최근 가져오기",
   "importRollback.runs.col.file": "파일",
@@ -20,7 +20,7 @@ export const koImportRollback: Record<keyof typeof enImportRollback, string> = {
   "importRollback.openPeople": "구성원 열기",
   "importRollback.kept": "그대로 남는 것: 가져오기 기록, 변경 이력과 감사 기록. 사번은 다른 사람에게 다시 주지 않습니다.",
   "importRollback.counts": "등록 취소 {inserted, number}명 · 이전 값으로 복원 {updated, number}명",
-  "importRollback.void": "이 가져오기로 등록한 직원을 등록 취소합니다",
+  "importRollback.voidList": "이 가져오기로 등록한 직원 {count, number}명을 등록 취소합니다",
   "importRollback.removes": "함께 삭제하는 조직",
   "importRollback.removes.legalEntities": "함께 삭제하는 법인: {names}",
   "importRollback.removes.workplaces": "함께 삭제하는 사업장: {names}",

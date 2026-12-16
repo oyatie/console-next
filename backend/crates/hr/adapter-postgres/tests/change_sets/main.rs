@@ -4,6 +4,7 @@
 //! line rolls every line back, and nobody but the owner reaches a set.
 
 mod access;
+mod setup;
 
 use std::collections::BTreeSet;
 

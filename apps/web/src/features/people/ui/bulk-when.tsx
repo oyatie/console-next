@@ -14,12 +14,14 @@ const ARROW = "→";
 export type HeadRow = { id: string; name: string; before?: number; after?: number; note?: ReactNode };
 
 /**
- * The right pane (spec E6-move): when (chips, no default), why (reason chips) and a memo every record keeps; then
+ * The right pane (spec E6-move): when (chips; today during setup), why (reason chips) and a memo every record keeps; then
  * the headcount of each unit the batch touches before and after, and the workplace line.
  */
-export function BulkWhen({ kind, demotion = false, today, date, onDate, code, onCode, memo, onMemo, shown, tried, heads, echo }: {
+export function BulkWhen({ kind, demotion = false, setup = false, today, date, onDate, code, onCode, memo, onMemo, shown, tried, heads, echo }: {
   kind: Kind | null;
   demotion?: boolean;
+  /** During setup no reason or memo is asked (a demotion keeps both): the server records its own. */
+  setup?: boolean;
   today: string;
   date: string;
   onDate: (d: string) => void;
@@ -36,12 +38,12 @@ export function BulkWhen({ kind, demotion = false, today, date, onDate, code, on
     <div className={s.side}>
       <Card titleId="bulk-when" title={t("bulk.page.when")}>
         <DateField label={t("bulk.page.date")} required today={today} presets={datePresets(today, ["today", "nextMonday", "nextMonthFirst"])} value={date} onChange={onDate} echo={echo} error={shown.date} showErrors={tried} />
-        {kind && (
+        {kind && (!setup || demotion) && (
           <ReasonCodeField key={kind} look="chips" domain={kind === "TRANSFER" ? "lifecycle_transfer" : "lifecycle_promote"} label={t("bulk.page.reason")} value={code} onChange={onCode} only={demotion ? [DEMOTION_REASON] : undefined} hint={demotion ? t("lifecycle.promote.demotion") : undefined} error={shown.code} />
         )}
-        <Field label={t("bulk.page.memo")} required error={shown.memo}>
+        {(!setup || demotion) && <Field label={t("bulk.page.memo")} required error={shown.memo}>
           {(p) => <TextInput {...p} value={memo} maxLength={1000} onChange={(e) => onMemo(e.target.value)} />}
-        </Field>
+        </Field>}
       </Card>
       {heads.length > 0 && (
         <Card titleId="bulk-after" title={t("bulk.page.after")}>

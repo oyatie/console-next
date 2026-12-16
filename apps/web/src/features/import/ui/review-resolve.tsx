@@ -44,6 +44,7 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
   const kind = resolveKind(item);
   const res = item.resolution;
   const row = rowOf(dry, item);
+  const found = row?.employee_id ?? row?.candidates?.[0]?.employee_id;
   const held = heldAnswer(picks, item);
   const where = t("importReview.place", placeOf(item));
   const repairField = repairableCellField(item);
@@ -98,10 +99,11 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
           <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>
         </>
       )}
-      {/* After go-live a different name or date is the person's correction: open it beside this run. */}
-      {item.reason === "identity_mismatch" && row?.employee_id && CORRECTABLE.has(item.field ?? "") && (
+      {/* After go-live a different name or date is the person's correction: open it beside this run. A refused row names
+          nobody itself; the person its number found is its candidate. */}
+      {item.reason === "identity_mismatch" && found && CORRECTABLE.has(item.field ?? "") && (
         <Toolbar>
-          <Link to="/people/$id" params={{ id: row.employee_id }} search={{ act: `fix:${item.field ?? ""}` }} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
+          <Link to="/people/$id" params={{ id: found }} search={{ act: `fix:${item.field ?? ""}` }} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
             {t("importReview.correctPerson")}
           </Link>
         </Toolbar>

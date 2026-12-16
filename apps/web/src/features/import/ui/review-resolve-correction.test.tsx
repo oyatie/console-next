@@ -36,3 +36,11 @@ test("the footer names the correction record only for an update, and the held di
   expect(say(0, 3).length - say(0, 0).length).toBeGreaterThan(5);
   expect(say(0, 0)).not.toContain("{");
 });
+
+// A refused row carries no employee of its own: the person its number found, listed as its candidate, is the one corrected.
+test("the correction opens the person the row's number found when the row itself names nobody", async () => {
+  const row = { source_key: "k5", sheet: "Roster", row: 5, name: "Synthetic Person", outcome: "refused", refusal_code: "identity_mismatch", refusal_field: "hire_date",
+    candidates: [{ employee_id: "e-2", employee_number: "E-2", status: "ACTIVE", basis: "employee_number" }] } as unknown as ImportRow;
+  const item = { id: "k5#identity_mismatch:hire_date", reason: "identity_mismatch", blocking: true, sheet: "Roster", row: 5, field: "hire_date", rows: 1, candidates: [] } as unknown as ReviewItem;
+  expect(await render(item, row)).toContain('data-to="/people/$id" data-id="e-2" data-act="fix:hire_date"');
+});

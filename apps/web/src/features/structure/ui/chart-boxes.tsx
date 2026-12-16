@@ -96,7 +96,7 @@ export function ChartBoxes({ s, c, g, canEdit, menu, onMenu, drag, moved, onActi
               g.rename(n);
             }}
           >
-            <NodeContent box={b} counts={s.counts} badge={inside != null && <NodeBadge>{inside}</NodeBadge>} />
+            <NodeContent box={b} counts={s.counts} badge={inside != null && <NodeBadge>{inside}</NodeBadge>} quiet={s.phase === "SETUP"} />
             {canEdit && n.kind !== "tenant" && (c.sel.has(n.id) || menu === n.id) && (
               <NodeActions>
                 <ActionMenu label={t("structure.menu.label", { name: n.name })} trigger={<MoreHorizontal size={16} aria-hidden />} actions={menuActions(n, g)} open={menu === n.id} onOpenChange={(o) => onMenu(o ? n.id : undefined)} />

@@ -43,3 +43,9 @@ test("a department without a head shows one warning, while a filled department s
   expect(filled).toContain("김부서장");
   expect(filled).not.toContain("부서장 없음");
 });
+
+test("during setup a department without a head says so quietly, not as a warning on every box", () => {
+  const out = renderToStaticMarkup(<NodeContent box={{ node: node("dept", "Quality"), lod: "full", x: 0, y: 0, w: 1, h: 1 }} counts={{ entities: 1, sites: 2, depts: 0 }} quiet />);
+  expect(out).not.toContain("chip--warn");
+  expect(out).toMatch(/<span class="muted">[^<]+<\/span>/);
+});

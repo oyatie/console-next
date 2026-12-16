@@ -8,7 +8,7 @@ import { announce } from "./announce";
  * 5xx refusals a handler answers before it writes anything (their routes' tests assert nothing written): a shed import
  * apply, an expired import run, an atomic import timeout, and an unavailable RRN vault. Their outcome is known, so they never hold the intent for a check.
  */
-export const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set(["import_apply_busy", "import_run_expired", "import_apply_timed_out", "rrn_vault_unavailable"]);
+export const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set(["import_apply_busy", "import_run_expired", "import_apply_timed_out", "rrn_vault_unavailable", "setup_deletes_not_applied"]);
 
 /** Uncertain commands retain their identity until their original outcome has been checked. */
 export const outcomeUnknown = (error: unknown) => error instanceof TypeError || (error instanceof ApiError && (

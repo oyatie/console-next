@@ -21,7 +21,8 @@ export function RrnField({ employeeId, employeeStatus, idType, who, q, readable 
   const live = readable && editable && !q.error && employeeStatus !== "EXITED";
   const value = q.data;
   return <div className={s.field}><KeyValue items={[{
-    key: "rrn", label: t("empCard.f.rrn"),
+    // The number is named by its kind: a foreign registration number is not a resident registration number.
+    key: "rrn", label: idType && idType !== "NOT_ISSUED" ? label(ID_TYPE, idType as (typeof ID_TYPE.values)[number]) : t("empCard.f.rrn"),
     value: <>
       {readable ? (
         <QueryState q={q}>

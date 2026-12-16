@@ -5,7 +5,8 @@ import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
 import { go, kstDate, option, routeReady, shownDate } from "./flows";
 import { openTenant } from "./helpers/tenant";
-import { REGISTRATION_FIXTURES, registerEntity, SECOND, staffedTenant, brnDisplay } from "./setup-flows";
+import { REGISTRATION_FIXTURES, registerEntity, registerWorkplace, SECOND, SETUP_DEPARTMENT, staffedTenant, startOperations, brnDisplay } from "./setup-flows";
+import { addDepartments } from "./structure-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -36,6 +37,33 @@ test("the record: 변경 from a date, 정정 of the period in force, 정정만, 
   for (const tab of ["개요", "사업자등록증", "사업장", "임원", "문서", "이력"])
     await expect(admin.getByRole("tablist", { name: "법인 정보 보기" }).getByRole("tab", { name: new RegExp(`^${tab}(?:\\s|$)`) })).toBeVisible();
   await expectAccessible(admin, "S3 entity record");
+
+  // An identifier fix in setup: the change choice is shown disabled with why; the number alone, then its correction (no
+  // reason or evidence in setup).
+  const c = clickCounter();
+  await c.click(admin.getByRole("button", { name: t("uiRecordActions.of", { field: t("entityRecord.field.brn"), verb: t("uiRecordVerbs.verb.correct") }), exact: true }));
+  const brn = sheet(admin, "사업자등록번호 정정");
+  await expect(brn.getByText(/사업자등록번호는 바뀌지 않는 번호라 선택할 수 없습니다/)).toBeVisible();
+  await expect(brn.getByText(/변경하지 않음 · 공단 통지서와 대조하십시오/)).toBeVisible();
+  await brn.getByLabel("올바른 번호").fill(REGISTRATION_FIXTURES.second.brn);
+  await expect(brn.getByRole("radiogroup", { name: /정정 사유/ })).toHaveCount(0);
+  await expect(brn.locator('input[type="file"]')).toHaveCount(0);
+  await expectAccessible(admin, "S3 BRN correction");
+  await c.click(brn.getByRole("button", { name: "번호 정정" }));
+  // A sheet closes once the record has been read again, which takes what it takes on a loaded server.
+  await expect(brn).toBeHidden({ timeout: 15_000 });
+  expect(c.done("BRN typo in setup (the number, then its correction)")).toBeLessThanOrEqual(2);
+  await expect(admin.getByText(brnDisplay(REGISTRATION_FIXTURES.second.brn)).first()).toBeVisible();
+
+  // Only an operating tenant dates a legal entity change (setup fixes a fact as entered), so the steps below go live first:
+  // a workplace with one department under it, then going live.
+  const record = new URL(admin.url()).pathname;
+  await admin.getByRole("link", { name: "사업장 추가" }).first().click();
+  await registerWorkplace(admin, "새온정밀", "본사");
+  await go(admin, "/org");
+  await addDepartments(admin, "본사", [SETUP_DEPARTMENT]);
+  await startOperations(admin);
+  await go(admin, record);
 
   // 변경: nothing is preselected and nothing saves until a verb and a date are chosen.
   await admin.getByRole("button", { name: "대표자 수정" }).click();
@@ -75,22 +103,7 @@ test("the record: 변경 from a date, 정정 of the period in force, 정정만, 
   await expect(opened.getByText(/이 칸은 정정만 합니다/)).toBeVisible();
   await fillDate(opened, "2020-03-03", "개업연월일");
   await opened.getByRole("button", { name: "정정 기록" }).click();
-  await expect(opened).toBeHidden();
-
-  // 식별번호 정정 in setup: 변경 is shown disabled with why; the number alone, then 번호 정정 (no reason or evidence in setup).
-  const c = clickCounter();
-  await c.click(admin.getByRole("button", { name: t("uiRecordActions.of", { field: t("entityRecord.field.brn"), verb: t("uiRecordVerbs.verb.correct") }), exact: true }));
-  const brn = sheet(admin, "사업자등록번호 정정");
-  await expect(brn.getByText(/사업자등록번호는 바뀌지 않는 번호라 선택할 수 없습니다/)).toBeVisible();
-  await expect(brn.getByText(/변경하지 않음 · 공단 통지서와 대조하십시오/)).toBeVisible();
-  await brn.getByLabel("올바른 번호").fill(REGISTRATION_FIXTURES.second.brn);
-  await expect(brn.getByRole("radiogroup", { name: /정정 사유/ })).toHaveCount(0);
-  await expect(brn.locator('input[type="file"]')).toHaveCount(0);
-  await expectAccessible(admin, "S3 BRN correction");
-  await c.click(brn.getByRole("button", { name: "번호 정정" }));
-  await expect(brn).toBeHidden();
-  expect(c.done("BRN typo in setup (the number, then 번호 정정)")).toBeLessThanOrEqual(2);
-  await expect(admin.getByText(brnDisplay(REGISTRATION_FIXTURES.second.brn)).first()).toBeVisible();
+  await expect(opened).toBeHidden({ timeout: 15_000 });
 });
 
 test("법인 종료 after 운영 시작: blockers first and the date locked; a never-used 법인 is deleted instead", { tag: "@org" }, async ({ browser }) => {

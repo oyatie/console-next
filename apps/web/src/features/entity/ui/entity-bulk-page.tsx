@@ -26,6 +26,9 @@ import { DateField } from "../../../ui/date/date-field";
 import { TextInput } from "../../../ui/field/field";
 import { BulkEntityRow } from "./bulk-entity-row";
 
+// A pasted list creates legal entities: the revision and workplace columns belong to the sheet import alone.
+const SHEET_ONLY = new Set<typeof BULK_FIELDS[number]>(["op", "id", "version", "legalEntityId", "workplaceName"]);
+
 const FILES = [{ mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ext: ".xlsx" }, { mime: "text/csv", ext: ".csv" }, { mime: "text/tab-separated-values", ext: ".tsv" }] as const;
 
 /** Routes compose the entity editor with onboarding permissions and the shared batch receipt.
@@ -49,9 +52,14 @@ function EntityBulkEditor({ paste, canAct }: { paste: boolean; canAct: boolean }
   const entities = useQuery({ ...entitiesQuery, enabled: false });
   const words = Object.fromEntries(BULK_FIELDS.map((k) => [k, t(`setup.entityBulk.field.${k}`)])) as Record<typeof BULK_FIELDS[number], string>;
   const grid = sheets[sheet]?.rows ?? [];
+  const fields = paste ? BULK_FIELDS.filter((k) => !SHEET_ONLY.has(k)) : BULK_FIELDS;
+  const guess = (row: string[]) => {
+    const found = guessEntityColumns(row, words);
+    return paste ? { ...found, ...Object.fromEntries([...SHEET_ONLY].map((k) => [k, -1])) } as BulkColumns : found;
+  };
   const load = (data: Sheet[]) => {
     setSheets(data); setSheet(0); setHeader(0); setRows(null); setDry(null); setDone(null);
-    setColumns(guessEntityColumns(data[0]?.rows[0] ?? [], words));
+    setColumns(guess(data[0]?.rows[0] ?? []));
   };
   const read = useCommand({ run: async (file: File) => /\.xlsx$/i.test(file.name) ? readXlsx(await file.arrayBuffer()) : [{ name: file.name, rows: readDelimited(decodeSheetText(await file.arrayBuffer()).text) }], onSuccess: load, forget: true });
   const missing = rows?.reduce((n, r) => n + bulkGaps(r, heads).length, 0) ?? 0;
@@ -82,13 +90,13 @@ function EntityBulkEditor({ paste, canAct }: { paste: boolean; canAct: boolean }
       </Field> : <FileDrop label={t("setup.entityBulk.file")} accept={FILES} maxBytes={10 * 1048576} onFiles={([f]) => f && !busy && read.mutate(f)} busy={read.isPending ? t("common.loading") : undefined} error={read.isError ? t("orgBulk.import.unreadable") : undefined} />}
       {paste && <Button disabled={!text.trim()} onClick={() => load([{ name: t("setup.entityBulk.input"), rows: readDelimited(text) }])}>{t("setup.entityBulk.columns")}</Button>}
       {columns && <fieldset className="form__group form"><legend>{t("setup.entityBulk.columns")}</legend>
-        {sheets.length > 1 && <Field label={t("orgBulk.import.sheet")} required>{(f) => <SelectInput {...f} value={sheet} onChange={(e) => { const i = Number(e.target.value); setSheet(i); setHeader(0); setColumns(guessEntityColumns(sheets[i]?.rows[0] ?? [], words)); }}>
+        {sheets.length > 1 && <Field label={t("orgBulk.import.sheet")} required>{(f) => <SelectInput {...f} value={sheet} onChange={(e) => { const i = Number(e.target.value); setSheet(i); setHeader(0); setColumns(guess(sheets[i]?.rows[0] ?? [])); }}>
           {sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}
         </SelectInput>}</Field>}
-        <Field label={t("orgBulk.import.headerRow")} required>{(f) => <SelectInput {...f} value={header} onChange={(e) => { const i = Number(e.target.value); setHeader(i); setColumns(guessEntityColumns(grid[i] ?? [], words)); }}>
+        <Field label={t("orgBulk.import.headerRow")} required>{(f) => <SelectInput {...f} value={header} onChange={(e) => { const i = Number(e.target.value); setHeader(i); setColumns(guess(grid[i] ?? [])); }}>
           {grid.slice(0, 5).map((_, i) => <option key={i} value={i}>{t("orgBulk.import.headerRowN", { n: i + 1 })}</option>)}
         </SelectInput>}</Field>
-        {BULK_FIELDS.map((k) => <Field key={k} label={words[k]} required={false}>{(f) => <SelectInput {...f} value={columns[k]} onChange={(e) => setColumns({ ...columns, [k]: Number(e.target.value) })}>
+        {fields.map((k) => <Field key={k} label={words[k]} required={false}>{(f) => <SelectInput {...f} value={columns[k]} onChange={(e) => setColumns({ ...columns, [k]: Number(e.target.value) })}>
           <option value={-1}>{t("setup.entityBulk.unmapped")}</option>
           {(grid[header] ?? []).map((h, i) => <option key={i} value={i}>{h || t("setup.entityBulk.column", { n: i + 1 })}</option>)}
         </SelectInput>}</Field>)}

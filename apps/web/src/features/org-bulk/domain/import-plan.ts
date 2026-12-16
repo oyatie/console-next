@@ -37,6 +37,8 @@ export function importPlan(rows: SheetRow[], ents: Node[], items: ValueItem[], p
       continue;
     }
     if (!r.workplace) {
+      // A known legal entity's own line, as the org sheet's download writes one, names nothing to create.
+      if (ent && r.path.length === 0 && !r.parent) continue;
       errors.push({ line: r.line, kind: "noWorkplace" });
       continue;
     }

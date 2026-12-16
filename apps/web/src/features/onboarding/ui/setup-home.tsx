@@ -109,7 +109,10 @@ export function SetupHome({ c, formDownload }: { c: Checklist; formDownload?: Re
     const assignedOwner = (s as ChecklistStep & { owner?: SetupStepOwner | null }).owner;
     return {
       key: s.key,
-      title: collapsed && s.can_act && !waiting && target ? <Link {...target}>{title}</Link> : title,
+      // A closed workplace step opens where its action would: the form of the legal entity that has no workplace.
+      title: !collapsed || !s.can_act || waiting ? title
+        : s.key === "workplace" && !s.remedy && needsWorkplace ? <Link to="/org/entities/$id/workplaces/new" params={{ id: needsWorkplace.id }}>{title}</Link>
+        : target ? <Link {...target}>{title}</Link> : title,
       collapsed,
       locked: !s.can_act,
       state: s.state,
