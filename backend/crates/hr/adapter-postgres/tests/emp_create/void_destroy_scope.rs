@@ -60,6 +60,17 @@ INSERT INTO employee_exit_cases (org_id, employee_id, effective_exit_date, site_
 VALUES ('{O}', '{E}', '2026-12-31', 'ZZSENTINEL site note', '{U}', 'ZZSENTINEL closed');
 INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, created_by, reason)
 VALUES ('{O}', gen_random_uuid(), '{E}', '2026-09-02', 'ABSENT', '{U}', 'ZZSENTINEL attendance');
+INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, created_by, reason, supersedes_id)
+VALUES ('{O}', gen_random_uuid(), '{E}', '2026-09-03', 'VOID', '{U}', 'ZZSENTINEL void', gen_random_uuid());
+INSERT INTO attendance_schedule_layers (org_id, scope_kind, employee_id, pattern_id, effective_from, reason, evidence_ref,
+  version, status, cancel_reason, cancelled_by, cancelled_at, created_by, idempotency_key, request_fingerprint)
+VALUES ('{O}', 'PERSON', '{E}', gen_random_uuid(), '2026-10-01', 'TEMPORARY', 'ZZSENTINEL layer evidence',
+  1, 'CANCELLED', 'ZZSENTINEL layer cancel', '{U}', now(), '{U}', 'idempotency-key-0002', repeat('b', 64));
+INSERT INTO attendance_overtime_approvals (org_id, employee_id, work_date, from_minutes, to_minutes, approver_employee_id,
+  method_code, evidence, recorded_by, decision_kind, decision_reason, idempotency_key, request_fingerprint, non_work)
+VALUES ('{O}', '{E}', '2026-09-02', 1080, 1140, '{E}', 'WRITTEN', '[]', '{U}', 'NOT_WORK', 'ZZSENTINEL decision',
+  'idempotency-key-0003', repeat('c', 64), jsonb_build_object('entry_id', gen_random_uuid(), 'reason_code', 'OTHER',
+  'evidence_ref', 'ZZSENTINEL non-work evidence', 'written_notice_on', '2026-09-02'));
 INSERT INTO attendance_declared_overtime_approvals (org_id, employee_id, work_date, entry_id, minutes, approver_employee_id, reason, recorded_by, idempotency_key, request_fingerprint)
 VALUES ('{O}', '{E}', '2026-09-02', gen_random_uuid(), 30, '{E}', 'ZZSENTINEL declared', '{U}', 'idempotency-key-0001', repeat('a', 64));
 INSERT INTO payroll_run_exceptions (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, status, resolved_reason, resolved_by, resolved_at)
@@ -209,6 +220,8 @@ async fn the_retention_purge_destroys_the_side_records_and_leaves_work_record_te
     let work_records: BTreeSet<String> = [
         "attendance_declared_overtime_approvals",
         "attendance_entries",
+        "attendance_overtime_approvals",
+        "attendance_schedule_layers",
         "change_set_lines",
         "employee_corrections",
         "employee_exit_cases",

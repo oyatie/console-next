@@ -71,6 +71,16 @@ async fn starting_over_empties_setup_and_the_same_roster_plans_as_the_first_time
         "{:?}",
         job.error
     );
+    // Its end reaches every open page through the tenant-wide change hint.
+    assert_eq!(
+        count(
+            &i,
+            "SELECT count(*) FROM resource_changes c JOIN audit_events a ON a.id = c.audit_event_id \
+            WHERE c.org_id = $1 AND c.resource_type = 'tenant' AND a.action = 'org.setup_reset'"
+        )
+        .await,
+        1
+    );
     assert_eq!(
         (
             count(&i, ENTITIES).await,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A start-over job that cannot finish ends failed, with nothing changed. Synthetic data.
+//! A start-over job that cannot finish ends failed, with nothing changed; a caller without every
+//! door it passes through is refused. Synthetic data.
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -53,5 +54,32 @@ async fn a_job_that_cannot_finish_ends_failed_with_nothing_changed(pool: PgPool)
         (count(&i, ENTITIES).await, count(&i, PLACED).await),
         (2, 4),
         "nothing removed"
+    );
+}
+
+/// Starting over needs every door it passes through: a holder of the people and department doors
+/// without the legal-entity door is refused before anything is queued, on the read and the start.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_caller_without_the_legal_entity_door_cannot_start_over(pool: PgPool) {
+    use console_kernel_core::BranchScope;
+    use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel, Role};
+    let i = importer(pool).await;
+    let mut member = i.f.principal.clone();
+    member.roles = [Role::Member].into();
+    let grant = |f| EffectiveFeatureGrant::new(f, PermissionLevel::Allow, BranchScope::All);
+    let partial = member.with_effective_feature_grants(vec![
+        grant(Feature::EmployeeDirectoryManage),
+        grant(Feature::OrgUnitManage),
+    ]);
+    let read = i.f.hr.setup_reset_view(&partial).await.unwrap_err();
+    let start = i.f.hr.start_setup_reset(partial).await.unwrap_err();
+    assert_eq!(
+        (read.status, start.status),
+        (http::StatusCode::FORBIDDEN, http::StatusCode::FORBIDDEN),
+        "{read:?} {start:?}"
+    );
+    assert_eq!(
+        count(&i, "SELECT count(*) FROM setup_resets WHERE org_id = $1").await,
+        0
     );
 }
