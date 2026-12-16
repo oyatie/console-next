@@ -109,4 +109,5 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.bulkCancel.refused": "취소하지 않은 사람 {count, number}명",
   "crud.bulkCancel.refusal.not_found": "이미 취소되었거나 더 이상 등록되어 있지 않습니다",
   "crud.bulkCancel.refusal.phase_not_setup": "운영이 시작되었습니다 · 등록 취소는 직원 기록에서 하십시오",
+  "crud.bulkCancel.refusal.setup_deletes_not_applied": "요청이 끝나지 않아 아무도 취소되지 않았습니다 · 다시 시도하십시오",
 };

@@ -5,7 +5,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Composer } from "../../../ui/composer/composer";
 import { bulkSetupDelete } from "../api";
-import { cancelReceipt, cancelRefusalText, type BulkCancelRefusal } from "../api/bulk-cancel";
+import { cancelFailure, cancelReceipt, cancelRefusalText, type BulkCancelRefusal } from "../api/bulk-cancel";
 
 /**
  * Registration cancel for the people picked on the roster, setup only: one dialog with the count and one destructive button,
@@ -19,7 +19,7 @@ export function BulkCancelSheet({ picked, onClose, onDone }: {
 }) {
   const count = picked.size;
   const run = useCommand({
-    run: () => bulkSetupDelete([...picked.keys()]),
+    run: () => bulkSetupDelete([...picked.keys()]).catch((error: unknown) => { throw cancelFailure(error); }),
     invalidates: ["/api/v1/employees", "/api/v1/org-structure", "/api/v1/hr/exit-cases"],
     onSuccess: ({ results }) => {
       const receipt = cancelReceipt(results, picked);

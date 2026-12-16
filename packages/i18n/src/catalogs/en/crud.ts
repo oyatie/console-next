@@ -109,4 +109,5 @@ export const enCrud = {
   "crud.bulkCancel.refused": "Not cancelled · {count, number}",
   "crud.bulkCancel.refusal.not_found": "Already cancelled, or no longer on file",
   "crud.bulkCancel.refusal.phase_not_setup": "Operations have started · cancel a registration from the person's record instead",
+  "crud.bulkCancel.refusal.setup_deletes_not_applied": "The request did not finish, so nobody was cancelled · Try again",
 } as const;
