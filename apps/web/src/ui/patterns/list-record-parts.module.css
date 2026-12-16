@@ -75,19 +75,22 @@
   display: none;
 }
 
+/* The boards draw a record section's head as a band across the pane (d-people, d-approval). */
 .paneSectionHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4) var(--space-1);
+  padding: var(--space-1) var(--space-4);
+  border-block-end: 1px solid var(--border);
+  background: var(--surface-2);
 }
 
 .paneSectionTitle {
   margin: 0;
   font-size: var(--text-xs);
   font-weight: var(--fw-semibold);
-  color: var(--steel);
+  color: var(--ink);
 }
 
 .paneSectionTrail {
