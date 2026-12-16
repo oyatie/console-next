@@ -103,12 +103,20 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   await registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["register.rrn"]}`) }).fill(foreigner);
   await expect(registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["enum.idType.ARC"]}`) })).toHaveValue(foreigner);
   await expect(registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["register.birth"]}`) })).toHaveValue(koDate("1985-03-15"));
-  const created = admin.waitForRequest((r) => new URL(r.url()).pathname === "/api/v1/employees" && r.method() === "POST");
+  // The transport re-wraps each request, so its body is not observable to the page's request event; a route sees it.
+  const sent: (string | null)[] = [];
+  const employees = (url: URL) => url.pathname === "/api/v1/employees";
+  await admin.route(employees, async (route) => {
+    if (route.request().method() === "POST") sent.push(route.request().postData());
+    await route.fallback();
+  });
   const recorded = admin.waitForResponse((r) => /^\/api\/v1\/employees\/[^/]+\/rrn$/.test(new URL(r.url()).pathname) && r.request().method() === "PUT");
   await pressRegister(admin, false, c);
-  expect((await created).postDataJSON()).toMatchObject({ id_type: "ARC", birth_date: "1985-03-15" });
-  expect((await created).postData()).not.toContain(foreigner.slice(7));
   expect((await recorded).status()).toBe(201);
+  await admin.unroute(employees);
+  expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0] ?? "null")).toMatchObject({ id_type: "ARC", birth_date: "1985-03-15" });
+  expect(sent[0]).not.toContain(foreigner.slice(7));
   // Recorded: the receipt names no number (only a number not recorded is named).
   await expect(receiptOf(admin, foreign)).not.toContainText(ko["enum.idType.ARC"]);
   c.done("J1 register with a registration number");
