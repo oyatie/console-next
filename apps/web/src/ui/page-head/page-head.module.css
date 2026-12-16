@@ -71,6 +71,8 @@
   .lead .sep:has(+ .crumb > .current) { display: inline-flex; }
   .lead .crumb:has(> .current) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 }
+/* A page that states its own phase beside its title does not repeat the shell's setup line under it. */
+.head:has(> .row .phase) [data-phase-band="setup"] { display: none; }
 .crumbs { min-width: 0; font-size: var(--text-sm); color: var(--steel); }
 .trail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .crumb { display: inline-flex; align-items: center; min-width: 0; }
