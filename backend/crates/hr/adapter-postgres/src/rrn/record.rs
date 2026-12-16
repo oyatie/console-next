@@ -245,9 +245,10 @@ impl HrService {
                 }
                 // The tenant's recording lock before the person's row, as an import's settle chunk
                 // takes them: the row is later upgraded to FOR UPDATE, so the other order deadlocks.
-                // An apply holds it for its whole transaction, longer than a request may wait: the
-                // form is then told to retry (503 `recording_busy`), nothing written.
-                if !crate::import::identities::lock_recording_within(tx, *org.as_uuid(), "2s")
+                // An apply holds it for its whole transaction, longer than a request may wait: past
+                // ten seconds (inside the serving statement cap) the form is told to retry (503
+                // `recording_busy`), nothing written; a form or row ahead of it is waited out.
+                if !crate::import::identities::lock_recording_within(tx, *org.as_uuid(), "10s")
                     .await?
                 {
                     return Err(govern::refused(
