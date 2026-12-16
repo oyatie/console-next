@@ -111,10 +111,14 @@ async fn platform_command_preserves_correlated_events_after_release_and_removal(
 async fn active_hold_blocks_both_removal_paths_and_preserves_attribution(pool: PgPool) {
     let (target, actor) = fixture(&pool).await;
     place(&pool, target, actor).await;
+    // Both removals share one connection. PostgreSQL reports the refused force removal before
+    // its abort releases the organization row lock, so on another pooled backend the next
+    // removal's NOWAIT lock could meet that lock and refuse with 55P03.
+    let mut conn = pool.acquire().await.unwrap();
     for command in ["SELECT platform_force_remove_organization($1)"] {
         let error = sqlx::query(command)
             .bind(target)
-            .execute(&pool)
+            .execute(&mut *conn)
             .await
             .unwrap_err();
         refused(&error, "55000");
@@ -125,7 +129,7 @@ async fn active_hold_blocks_both_removal_paths_and_preserves_attribution(pool: P
     }
     let outcome: String = sqlx::query_scalar("SELECT platform_remove_organization($1)")
         .bind(target)
-        .fetch_one(&pool)
+        .fetch_one(&mut *conn)
         .await
         .unwrap();
     assert_eq!(outcome, "blocked_legal_hold");
