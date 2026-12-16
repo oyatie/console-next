@@ -385,7 +385,10 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await expect(admin.getByRole("button", { name: "가져오기" })).toBeVisible();
 
   // 회수 is a row verb that says what is lost, in numbers, before the passkey (ROL-M7-grant-revoke).
-  await go(admin, "/access/grants");
+  // A fresh load: the holder registered a person from their own session, which this page's tree read earlier does not
+  // count yet (a live push of the tree is the realtime lane's).
+  await admin.goto("/access/grants");
+  await routeReady(admin);
   await admin.getByRole("button", { name: /^김인사.*님의 인사 실무 회수$/ }).click();
   const revoke = admin.getByRole("dialog", { name: /김인사님의 「인사 실무」/ });
   // Three people are inside it now: 김인사, 박담당 and the one the holder registered there above.
