@@ -52,8 +52,8 @@ export function useChartState(
     const fresh = prev ? [...s.byId.keys()].filter((id) => !prev.has(id)) : [];
     if (fresh.length) setExpanded((e) => new Set([...e, ...fresh.flatMap((id) => pathTo(s, id).slice(0, -1).map((n) => n.id))]));
   }, [s]);
-  // After the tree is taken in above, so the units it knows are the ones drawn.
-  useEffect(() => void kept.set(focus.id, { depth, expanded: [...expanded], known: [...(known.current ?? [])] }), [focus.id, depth, expanded, s]);
+  // The units it knows are the ones this tree draws.
+  useEffect(() => void kept.set(focus.id, { depth, expanded: [...expanded], known: [...s.byId.keys()] }), [focus.id, depth, expanded, s]);
   const [cursor, setCursor] = useState<string>(arrived?.id ?? focus.id);
   const [adding, setAdding] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
