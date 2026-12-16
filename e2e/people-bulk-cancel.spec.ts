@@ -51,8 +51,10 @@ test("in setup, select-all cancels 1,029 registrations in sequential requests wi
   const entity = (await (await api("/legal-entities")).json()).items[0];
   const workplace = entity.workplaces[0];
   const total = 1029;
-  for (let at = 0; at < total; at += 20) {
-    await Promise.all(Array.from({ length: Math.min(20, total - at) }, async (_, i) => {
+  // A few creates at a time: a wider burst outruns the server's small connection pool and is shed with 503.
+  const burst = 4;
+  for (let at = 0; at < total; at += burst) {
+    await Promise.all(Array.from({ length: Math.min(burst, total - at) }, async (_, i) => {
       const created = await api("/employees", "POST", {
         name: `Synthetic Person ${at + i + 1}`, hire_date: "2024-03-04", org_unit_id: unit.id, idempotency_key: crypto.randomUUID(),
         legal_entity_id: entity.id, workplace_id: workplace.id, home_branch_id: workplace.default_branch_id,
