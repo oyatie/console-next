@@ -20,7 +20,7 @@ vi.mock("react", async (original) => {
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [], entities: [], phase: view.phase }, isSuccess: true }) }));
 vi.mock("./use-bulk-rows", () => ({ useBulkRows: () => ({ rows: view.rows, lines: [], ready: view.ready, progress: { done: 0, total: 1 } }) }));
 vi.mock("../../../lib/reason-codes", () => ({ reasonCodesQuery: vi.fn(), useReasonCodesReady: () => true }));
-vi.mock("./use-bulk-command", () => ({ useBulkCommand: () => ({ recorded: [], recordedIds: new Set(), refused: new Map(), stale: new Set(), send: view.send }) }));
+vi.mock("./use-bulk-command", () => ({ useBulkCommand: () => ({ recorded: [], recordedIds: new Set(), refused: new Map(), stale: new Set(), left: { done: 0, failed: null, unsent: 0 }, send: view.send }) }));
 // React Aria portals are covered by E2E; keep this unit proof on the composer's actual footer.
 vi.mock("../../../ui/sheet/sheet", () => ({ Sheet: (p: Parameters<typeof Sheet>[0]) => <>{cloneElement(p.children as ReactElement, undefined, null)}{p.consequence}{p.actions}</> }));
 vi.mock("../../../ui/button/button", async (original) => {

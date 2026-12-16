@@ -1,8 +1,8 @@
 {
   "baseline": {
-    "apps/web/src/features/attendance/ui/attendance-page.tsx#IssuesPage": 11,
-    "apps/web/src/features/attendance/ui/attendance-page.tsx#ClosePage": 11,
-    "apps/web/src/features/attendance/ui/attendance-page.tsx#OvertimePage": 11
+    "apps/web/src/features/attendance/ui/attendance-page.tsx#IssuesPage": 8,
+    "apps/web/src/features/attendance/ui/attendance-page.tsx#ClosePage": 8,
+    "apps/web/src/features/attendance/ui/attendance-page.tsx#OvertimePage": 8
   },
   "newScreens": {
     "apps/web/src/features/attendance/ui/attendance-page.tsx#IssuesPage": {

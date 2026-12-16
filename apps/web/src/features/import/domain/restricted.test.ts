@@ -53,9 +53,8 @@ test("restricts target options for restricted headers while allowing governed rr
 
   expect(allowedTargetsForHeader("salary", AVAILABLE)).toEqual([]);
   expect(allowedTargetsForHeader("account_no", AVAILABLE)).toEqual([]);
-  // The bare address word is the home address field's own label: that field only, never another.
+  // A bare address word is a home address: no field takes it, and it never passes as a work site.
   expect(allowedTargetsForHeader(rules.pii2AddrFragmentKo, AVAILABLE)).toEqual([]);
-  expect(allowedTargetsForHeader(rules.pii2AddrFragmentKo, [...AVAILABLE, "address"])).toEqual(["address"]);
   expect(isAllowedTargetForHeader(`[${rules.pii2AddrFragmentKo}]`, "worksite_name")).toBe(false);
   expect(allowedTargetsForHeader("rrn", AVAILABLE)).toEqual(["rrn"]);
   expect(allowedTargetsForHeader("mobile", AVAILABLE)).toEqual(["phone"]);

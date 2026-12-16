@@ -21,9 +21,8 @@ use super::rrn::is_rrn_value;
 /// Rows searched for a header (non-empty rows from the top).
 pub const HEADER_SCAN_ROWS: usize = 25;
 
-/// Targets several columns may map to: a roster's numbered qualification columns,
-/// and the note, which keeps a column no field takes (a career summary) as text.
-pub const LIST_TARGETS: [&str; 2] = ["qualifications", "register_note"];
+/// Targets several columns may map to: a roster's numbered qualification columns.
+pub const LIST_TARGETS: [&str; 1] = ["qualifications"];
 
 /// A list target's own label with a running number after it (the second qualification column).
 fn numbered_list_target(label: &str) -> Option<&'static str> {

@@ -3,10 +3,11 @@ import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
 import { go, koDate, kstDate, registerEmployee, registerSheet, routeReady, shownDate, submitRegistration } from "./flows";
 import { todayPreset } from "./sheet";
-import { pressRegister, registerCommit } from "./helpers/register";
+import { fillRegister, openRegistered, pressRegister, receiptOf, registerCommit } from "./helpers/register";
 import { rosterFind } from "./helpers/roster";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { staffedTenant } from "./setup-flows";
+import { alienRrn } from "./helpers/import-layouts";
 
 // J1 인원 등록 (spec employee-ux E3): the sheet over the roster, nothing preselected, errors only after a commit
 // attempt, the foot naming what registering does, a namesake asked about, and the receipt.
@@ -15,7 +16,7 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   const c = clickCounter();
 
   await go(admin, "/people");
-  await c.click(admin.getByRole("link", { name: "직원 등록", exact: true }).first());
+  await c.click(admin.getByRole("link", { name: ko["people.register"], exact: true }).first());
   await routeReady(admin);
   const s = registerSheet(admin);
   // Nothing is chosen: no type, no date, no place; the foot lists what is still to fill and nothing is red.
@@ -91,4 +92,27 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   await rosterFind(admin).fill("");
   await expect(admin.getByRole("row", { name: /J1-0001/ })).toContainText(shownDate("2025-03-03"));
   await expect(admin.getByRole("row", { name: /E-000002/ })).toContainText("정입사");
+
+  // A person is a name, a registration number and a start date: the number is typed with them, its 7th digit names it a
+  // foreigner's, the birth date follows from it, and it is recorded for the new id once the person exists (a passkey step).
+  const foreigner = alienRrn("1985-03-15", 5, 23456);
+  const foreign = "Nguyen Van An", hiringUnit = "인사부";
+  await c.click(admin.getByRole("link", { name: ko["people.register"], exact: true }).first());
+  await routeReady(admin);
+  await fillRegister(admin, { name: foreign, unit: hiringUnit, hired: kstDate() }, c);
+  await registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["register.rrn"]}`) }).fill(foreigner);
+  await expect(registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["enum.idType.ARC"]}`) })).toHaveValue(foreigner);
+  await expect(registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["register.birth"]}`) })).toHaveValue(koDate("1985-03-15"));
+  const created = admin.waitForRequest((r) => new URL(r.url()).pathname === "/api/v1/employees" && r.method() === "POST");
+  const recorded = admin.waitForResponse((r) => /^\/api\/v1\/employees\/[^/]+\/rrn$/.test(new URL(r.url()).pathname) && r.request().method() === "PUT");
+  await pressRegister(admin, false, c);
+  expect((await created).postDataJSON()).toMatchObject({ id_type: "ARC", birth_date: "1985-03-15" });
+  expect((await created).postData()).not.toContain(foreigner.slice(7));
+  expect((await recorded).status()).toBe(201);
+  // Recorded: the receipt names no number (only a number not recorded is named).
+  await expect(receiptOf(admin, foreign)).not.toContainText(ko["enum.idType.ARC"]);
+  c.done("J1 register with a registration number");
+  await openRegistered(admin, foreign);
+  const personal = admin.getByRole("region", { name: ko["empCard.sec.personal"] });
+  await expect(personal.locator("dl").filter({ has: admin.locator("dt", { hasText: new RegExp(`^${ko["enum.idType.ARC"]}$`) }) })).toContainText("••••••-•••••••");
 });

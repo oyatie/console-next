@@ -202,6 +202,7 @@ export const koSetup: Record<keyof typeof enSetup, string> = {
   "setup.golive.assign.run": "{count, number}명 배치",
   "setup.golive.assign.done": "{count, number}명을 배치했습니다.",
   "setup.golive.details.person": "직원",
+  "setup.golive.people.show": "직원 {count, number}명 보기",
   "setup.skip.roles": "담당자는 나중에",
   "setup.skip.rolesConsequence": "운영 시작 후에도 운영 계정 혼자 처리합니다",
   "setup.remedy.roles_skipped": "운영 시작 후에도 운영 계정 혼자 처리합니다",

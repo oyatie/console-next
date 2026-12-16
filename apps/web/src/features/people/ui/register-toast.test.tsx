@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, expect, test, vi } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import { RegisterToast } from "./register-toast";
+import { receipts } from "./use-register-receipts";
+
+vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: ReactNode }) => <span data-to={to}>{children}</span> }));
+vi.mock("./use-register", () => ({ useUndoRegister: () => ({ mutate: vi.fn(), isPending: false, error: undefined }) }));
+const account = vi.hoisted(() => ({ changed: () => {} }));
+vi.mock("../api", () => ({ onAccountChange: (f: () => void) => { account.changed = f; return () => {}; } }));
+beforeAll(() => loadCatalog("ko"));
+
+const missed = "The registration number was not recorded";
+const person = (id: string, name: string, missedNumber?: string) => ({ id, name, number: `E-${id}`, updatedAt: "", undoable: true, missedNumber });
+const saved = (id: string, name: string) => t("register.saved", { name, number: `E-${id}` });
+
+test("numbers not recorded stay in view as one line under the newest receipt, with the way to them, until dismissed", () => {
+  receipts.clear();
+  receipts.push(person("1", "Garam", missed));
+  receipts.push(person("2", "Narae", missed));
+  receipts.push(person("3", "Dasom"));
+  let html = renderToStaticMarkup(<RegisterToast inline />);
+  expect(html).toContain(saved("3", "Dasom"));
+  // The earlier ones collapse into one count with a link to the people missing a number, not a receipt each.
+  expect(html).toContain(t("register.rrn.missedEarlier", { n: 2 }));
+  expect(html).toContain('data-to="/people/data-health"');
+  expect(html).not.toContain(saved("1", "Garam"));
+  expect(html).not.toContain(missed);
+  for (const n of ["4", "5", "6", "7", "8"]) receipts.push(person(n, `Person ${n}`));
+  expect(renderToStaticMarkup(<RegisterToast inline />)).toContain(t("register.rrn.missedEarlier", { n: 2 }));
+  // The newest keeps its own note.
+  receipts.push(person("9", "Ara", missed));
+  html = renderToStaticMarkup(<RegisterToast inline />);
+  expect(html).toContain(missed);
+  expect(html).toContain(t("register.rrn.missedEarlier", { n: 2 }));
+  receipts.dropMissed();
+  html = renderToStaticMarkup(<RegisterToast inline />);
+  expect(html).not.toContain(t("register.rrn.missedEarlier", { n: 2 }));
+  expect(html).toContain(saved("9", "Ara"));
+  receipts.clear();
+});
+
+test("another account in this tab never sees who this one registered", () => {
+  receipts.push(person("1", "Garam", missed));
+  account.changed();
+  expect(renderToStaticMarkup(<RegisterToast inline />)).toBe("");
+});

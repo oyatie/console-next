@@ -124,7 +124,7 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     };
     let foreign = serde_json::to_value(by("F-1")).unwrap();
     assert_eq!(foreign["outcome"], "insert", "{foreign}");
-    assert_eq!(foreign["facts"].as_array().unwrap().len(), 11, "{foreign}");
+    assert_eq!(foreign["facts"].as_array().unwrap().len(), 8, "{foreign}");
     let korean = serde_json::to_value(by("F-2")).unwrap();
     assert_eq!(
         korean["outcome"], "insert",
@@ -142,11 +142,8 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             "nationality": "VN", "residence_status": "E-9", "first_hire_date": "2019-03-02",
             "leave_base_date": "2024-03-04", "leave_settlement_basis": "FISCAL_YEAR",
             "work_arrangement": "ROTATION", "qualifications": ["Forklift operator", "Welder"],
-            "severance_interim_date": "2023-12-31",
-            "register_note": "register_note: Prefers nights\nregister_note2: Welding 2015-2018",
-            "personal_email": "Van@example.com",
-            "address": {"source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
-                        "si_nm": "Seoul", "sgg_nm": "Gangnam-gu"},
+            "severance_interim_date": "2023-12-31", "register_note": null,
+            "personal_email": null, "address": null,
         })
     );
     assert_eq!(facts(&i, "F-2").await["nationality"], "KR");
@@ -154,10 +151,23 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     let ledgered = i
         .count(&format!(
             "SELECT count(*) FROM employee_corrections WHERE org_id = $1 AND import_run_id = '{run1}' \
-             AND field IN ('nationality','residence_status','qualifications','register_note')"
+             AND field IN ('nationality','residence_status','qualifications')"
         ))
         .await;
-    assert_eq!(ledgered, 5, "one ledger row per recorded fact");
+    assert_eq!(ledgered, 4, "one ledger row per recorded fact");
+    // A home address, a personal email and a note have no import field: their text is
+    // nowhere in the run's staging or its plan.
+    for text in ["Teheran", "Van@Example", "Welding 2015", "Prefers nights"] {
+        let left = i
+            .count(&format!(
+                "SELECT (SELECT count(*) FROM data_import_rows WHERE org_id = $1 \
+                   AND (raw_row::text LIKE '%{text}%' OR canonical_row::text LIKE '%{text}%')) \
+                 + (SELECT count(*) FROM data_import_runs WHERE org_id = $1 \
+                   AND dry_run_summary::text LIKE '%{text}%')"
+            ))
+            .await;
+        assert_eq!(left, 0, "{text}");
+    }
 
     // The same file again changes nothing; a new residence status is one update.
     let (_, again) = run(&i, first).await;
@@ -220,4 +230,42 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         .await
         .unwrap();
     assert_eq!(facts(&i, "F-1").await["residence_status"], "E-9");
+
+    // The importer's own record: its facts are held, as a correction of one's own record is refused.
+    sqlx::query(
+        "UPDATE users SET employee_id = (SELECT id FROM employees WHERE org_id = $1 AND employee_number = 'F-1') \
+         WHERE org_id = $1 AND id = $2",
+    )
+    .bind(i.org())
+    .bind(i.f.principal.user_id.as_uuid())
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let own: &[&[&str]] = &[
+        &HEADER,
+        &[
+            "F-1",
+            "Van Nguyen",
+            "2024-03-04",
+            "Vietnam",
+            "E-9",
+            "2019-03-02",
+            "2025-01-01",
+            "FISCAL_YEAR",
+            "ROTATION",
+            "Forklift operator",
+            "Welder",
+            "",
+            "2023-12-31",
+            "",
+            "",
+            "",
+        ],
+    ];
+    let (run3, plan) = run(&i, own).await;
+    let row = serde_json::to_value(&plan.rows[0]).unwrap();
+    assert!(row["facts"].as_array().is_none_or(Vec::is_empty), "{row}");
+    assert_eq!(row["facts_unread"], json!(["leave_base_date"]), "{row}");
+    i.apply(run3, &plan.dry_run_digest).await.unwrap();
+    assert_eq!(facts(&i, "F-1").await["leave_base_date"], "2024-03-04");
 }

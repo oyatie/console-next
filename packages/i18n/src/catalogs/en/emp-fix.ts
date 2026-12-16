@@ -141,5 +141,6 @@ export const enEmpFix = {
   "empFix.hire.afterContractEnd": "The hire date cannot be after the contract end date. Change the contract end date first.",
   "empFix.hire.afterFirstPlacementEnd": "The person moved to another legal entity or workplace on or before this date. Correct the hire date to a day before that move.",
   "empFix.hire.overlapsEarlierPlacement": "An earlier employment of this person still runs on this date. Correct the hire date to a day after that employment ended.",
+  "empFix.hire.payrollClosed": "Payroll is closed for a month this earlier hire date reaches. Pay the added days with a correction payroll, or correct the hire date to a day after the closed month.",
   "empFix.catalog.unavailable": "Nothing was saved because the selected catalog entry cannot be used. Choose an active entry from the same list.",
 } as const;

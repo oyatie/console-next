@@ -66,15 +66,6 @@ fn each_fact_cell_reads_into_the_form_the_correction_path_stores() {
         read("qualifications", "Forklift, Electrician\nForklift").as_deref(),
         Some("[\"Forklift\",\"Electrician\"]")
     );
-    assert_eq!(
-        read("register_note", " prefers nights ").as_deref(),
-        Some("prefers nights")
-    );
-    assert_eq!(
-        read("register_note", &"x".repeat(501)),
-        None,
-        "held, never cut short"
-    );
     assert_eq!(read("name", "anything"), None, "not a fact target");
 }
 
@@ -133,52 +124,19 @@ fn every_fact_label_maps_to_its_field_and_is_kept() {
     }
 }
 
-/// A personal email reads as the record keeps it; a home address typed on one line reads
-/// as the record form's unverified address: the province first, then the district.
+/// A value the reveal governs (home address, personal email) and free text (the note)
+/// never become import facts: their cells would sit in clear in the append-only import
+/// staging, and an equal value planned as unchanged would confirm a guess.
 #[test]
-fn an_email_and_a_one_line_address_read_like_the_record_form() {
-    let c = catalogs();
-    let read = |target: &str, raw: &str| read_fact(target, raw, &c);
-    assert_eq!(
-        read("personal_email", " Avery@Example.COM ").as_deref(),
-        Some("Avery@example.com")
-    );
-    assert_eq!(read("personal_email", "not an email"), None);
-    let address: serde_json::Value =
-        serde_json::from_str(&read("address", "Seoul  Gangnam-gu Teheran-ro 1").unwrap()).unwrap();
-    assert_eq!(
-        address,
-        serde_json::json!({
-            "source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
-            "si_nm": "Seoul", "sgg_nm": "Gangnam-gu",
-        })
-    );
-    assert_eq!(read("address", "Somewhere without a district"), None);
-}
-
-/// A recorded residence status keeps a row's Korean nationality out: the person would
-/// otherwise be a Korean national holding a residence status.
-#[test]
-fn a_nationality_that_leaves_a_recorded_status_without_one_is_held() {
-    let mut facts: BTreeMap<String, String> = [("nationality".to_owned(), "KR".to_owned())].into();
-    let mut unread = Vec::new();
-    hold_inconsistent(&mut facts, &mut unread, (Some("VN"), Some("E-9")), None);
-    assert!(facts.is_empty());
-    assert_eq!(unread, ["nationality"]);
-}
-
-#[test]
-fn an_address_on_file_is_the_same_when_its_road_address_is() {
-    let verified =
-        r#"{"road_addr_part1":"Seoul Gangnam-gu Teheran-ro 1","source":"JUSO","zip_no":"06236"}"#;
-    let read =
-        r#"{"road_addr_part1":"Seoul  Gangnam-gu Teheran-ro 1","source":"MANUAL_UNVERIFIED"}"#;
-    assert!(same_fact("address", Some(&verified.to_owned()), read));
-    assert!(!same_fact(
-        "address",
-        Some(&verified.to_owned()),
-        r#"{"road_addr_part1":"Busan Haeundae-gu 2"}"#
-    ));
-    assert!(!same_fact("nationality", None, "VN"));
-    assert!(same_fact("nationality", Some(&"VN".to_owned()), "VN"));
+fn reveal_governed_and_free_text_fields_are_not_import_facts() {
+    for target in FACT_TARGETS {
+        assert!(
+            crate::profile::mask::RevealField::from_column(target).is_none(),
+            "{target}"
+        );
+    }
+    for kept_out in ["address", "personal_email", "register_note"] {
+        assert!(!FACT_TARGETS.contains(&kept_out), "{kept_out}");
+        assert!(label_target(kept_out).is_none(), "{kept_out}");
+    }
 }

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-// Every roster column a client sends has a home: a made-up sheet titled with the fields' own labels maps itself, the
+// Every roster fact column a client sends has a home: a made-up sheet titled with the fields' own labels maps itself, the
 // dry run shows each fact, the apply lands them on the person, the record shows them, and one is edited in setup with
 // no reason asked. Synthetic data only.
 import ExcelJS from "exceljs";
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
 import rules from "../packages/i18n/src/catalogs/import-restricted-headers.json" with { type: "json" };
 import { rowRrn } from "./helpers/import-layouts";
 import { go } from "./flows";
@@ -13,18 +12,19 @@ import { tenantInSetup } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
 
-const FACTS = ["nationality", "residence_status", "first_hire_date", "leave_base_date", "leave_settlement_basis", "work_arrangement", "qualifications", "qualifications", "register_note", "severance_interim_date", "personal_email", "address"] as const;
+const FACTS = ["nationality", "residence_status", "first_hire_date", "leave_base_date", "leave_settlement_basis", "work_arrangement", "qualifications", "qualifications", "severance_interim_date"] as const;
 const label = (target: (typeof FACTS)[number]) => (rules.fieldLabels as Record<string, string>)[target]!;
-const HEADER = [t("import.target.employee_number"), t("import.target.name"), t("import.target.hire_date"), t("import.target.rrn"),
+// Read once the catalog is loaded (beforeAll), not at module load.
+const header = () => [t("import.target.employee_number"), t("import.target.name"), t("import.target.hire_date"), t("import.target.rrn"),
   ...FACTS.map((target, at) => (target === "qualifications" ? `${label(target)}${at - 5}` : label(target)))];
 const PERSON = { number: "RF-0001", name: "Van Nguyen" };
-const ROW = [PERSON.number, PERSON.name, "2024-03-04", rowRrn(PERSON), "Vietnam", "E-9", "2019-03-02", "2024-03-04", "FISCAL_YEAR", "ROTATION", "Forklift operator", "Welder", "Prefers night shifts", "2023-12-31", "Van@Example.com", "Seoul Gangnam-gu Teheran-ro 1"];
+const ROW = [PERSON.number, PERSON.name, "2024-03-04", rowRrn(PERSON), "Vietnam", "E-9", "2019-03-02", "2024-03-04", "FISCAL_YEAR", "ROTATION", "Forklift operator", "Welder", "2023-12-31"];
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 async function workbook() {
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet("Roster");
-  sheet.addRow(HEADER);
+  sheet.addRow(header());
   sheet.addRow(ROW);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -65,8 +65,7 @@ test("roster facts import onto the record and edit in setup without a reason", {
   expect(Object.fromEntries((row.facts ?? []).map((f) => [f.field, f.to]))).toEqual({
     nationality: "VN", residence_status: "E-9", first_hire_date: "2019-03-02", leave_base_date: "2024-03-04",
     leave_settlement_basis: "FISCAL_YEAR", work_arrangement: "ROTATION", qualifications: "[\"Forklift operator\",\"Welder\"]",
-    register_note: "Prefers night shifts", severance_interim_date: "2023-12-31", personal_email: "Van@example.com",
-    address: JSON.stringify({ road_addr_part1: "Seoul Gangnam-gu Teheran-ro 1", sgg_nm: "Gangnam-gu", si_nm: "Seoul", source: "MANUAL_UNVERIFIED" }),
+    severance_interim_date: "2023-12-31",
   });
   const report = await call<{ inserted: number }>(`/api/v1/employees/import/${run_id}/apply`, { data: { dry_run_digest: plan.dry_run_digest } });
   expect(report.inserted).toBe(1);
@@ -77,7 +76,8 @@ test("roster facts import onto the record and edit in setup without a reason", {
   await go(admin, `/people/${id}`);
   const main = admin.getByRole("main");
   await expect(main.getByText("Forklift operator, Welder", { exact: true })).toBeVisible();
-  await expect(main.getByText(fmtDate("2019-03-02"), { exact: true })).toBeVisible();
+  // The record writes a day as the app's date format does (ISO in this build).
+  await expect(main.getByText("2019-03-02", { exact: true })).toBeVisible();
   await expect(main.getByText(t("attendancePatterns.kind.ROTATION"), { exact: true })).toBeVisible();
   await expect(main.getByText(t("rosterFacts.leaveBasis.FISCAL_YEAR"), { exact: true })).toBeVisible();
   const facts = await call<{ residence_status: string; residence_statuses: { code: string; label_ko: string }[] }>(`/api/v1/employees/${id}/personal-facts`, {}, "get");

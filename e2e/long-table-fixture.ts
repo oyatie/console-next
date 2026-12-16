@@ -27,7 +27,15 @@ export async function tableTest() {
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         // The mode is the page's search, or the stand-in location renderFixture passes.
+        // People chosen under an earlier search: selected, none of them shown.
+        function HiddenSelection(){
+          const [selection,setSelection]=useState({kind:'ids',ids:new Set(['gone'])});
+          return React.createElement(LongTable,{label:'Rows',rows:[{id:'a',name:'Alpha'},{id:'b',name:'Beta'}],rowId:r=>r.id,empty:null,hasMore:false,onLoadMore:()=>{},
+            selection,onSelectionChange:s=>{setSelection(s);document.body.dataset.selection=[...s.ids].join(',');},onRowAction:id=>document.body.dataset.action=id,
+            columns:[{id:'name',header:'Name',rowHeader:true,card:'title',cell:r=>r.name}]});
+        }
         function Fixture({location=window.location}){
+          if(location.search==='?hidden-selection') return React.createElement(HiddenSelection);
           if(location.search==='?find') return React.createElement(LongTable,{
             label:'Rows',rows:[{id:'a',name:'Alpha'}],rowId:r=>r.id,empty:null,hasMore:false,onLoadMore:()=>{},
             columns:[{id:'name',header:'Name',rowHeader:true,card:'title',cell:r=>r.name}],

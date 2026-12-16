@@ -25,11 +25,12 @@ import s from "./go-live.module.css";
 const itemText = (x: GoLiveItem) => codeText(`setup.golive.item.${x.code}`, x.code, { count: x.count ?? 0 });
 const hasEmployeeRecords = (x: GoLiveItem) => x.records.length > 0 && x.records.every((r) => r.kind === "employee");
 
+/** The people a line counts, closed by default: the line's count says how many, and a large import is hundreds of names. */
 function EmployeeRecords({ x }: { x: GoLiveItem }) {
-  return <LongTable label={itemText(x)} rows={x.records as GoLiveRecord[]} rowId={(r) => r.id} total={x.records.length}
+  return <details><summary>{t("setup.golive.people.show", { count: x.records.length })}</summary><LongTable label={itemText(x)} rows={x.records as GoLiveRecord[]} rowId={(r) => r.id} total={x.records.length}
     hasMore={false} onLoadMore={() => undefined} empty={t("setup.golive.details.none")}
     columns={[{ id: "person", header: t("setup.golive.details.person"), rowHeader: true, cell: (r) =>
-      r.kind === "employee" ? <Link to="/people/$id" params={{ id: r.id }} className={buttonClass("ghost")}>{r.name}</Link> : r.name }]} />;
+      r.kind === "employee" ? <Link to="/people/$id" params={{ id: r.id }} className={buttonClass("ghost")}>{r.name}</Link> : r.name }]} /></details>;
 }
 
 /** The fix of each record a line counts, opened on that record (company-53), e.g. attach a registration for one named workplace. */

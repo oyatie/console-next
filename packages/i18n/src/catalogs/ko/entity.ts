@@ -252,7 +252,6 @@ export const koEntity: Record<keyof typeof enEntity, string> = {
   "entity.name.classificationHint": "대표 등록번호는 본점 등록번호입니다. 지점 등록번호이거나 사업자 구분이 다른 경우 등록증 근거와 사유를 입력하십시오.",
   "entity.name.importSource": "{cell} · 원본 열 「{column}」 · 「{value}」",
   "entity.name.importBrn": "원본 등록번호 {number}",
-  "entity.name.proposedMatch": "연결 후보: {name} · 등록증 확인 완료",
   "entity.name.legal_name_is_person": "법인명에 대표자 이름이 들어 있습니다",
   "entity.name.display_name_is_person": "약칭에 대표자 이름이 들어 있습니다",
   "entity.name.english_name_is_person": "영문명에 대표자 이름이 들어 있습니다",

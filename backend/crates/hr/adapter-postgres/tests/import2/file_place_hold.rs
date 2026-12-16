@@ -132,11 +132,16 @@ async fn an_unknown_entity_label_is_answered_with_the_entity_it_means(pool: PgPo
             .await,
         3
     );
-    // The pick holds for this run only: no value answer is remembered for the label.
+    // The pick is remembered for the label, and nothing else is.
     assert_eq!(
         i.count("SELECT count(*) FROM import_value_memory WHERE org_id = $1")
             .await,
-        0
+        1
+    );
+    assert_eq!(
+        i.count("SELECT count(*) FROM import_value_memory WHERE org_id = $1 AND field = 'company'")
+            .await,
+        1
     );
 }
 

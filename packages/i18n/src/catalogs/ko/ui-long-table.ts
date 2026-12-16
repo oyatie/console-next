@@ -13,5 +13,4 @@ export const koUiLongTable: Record<keyof typeof enUiLongTable, string> = {
   "uiLongTable.selection.toggleAll": "{unit, select, person {{count, plural, other {#명}}} other {{count, plural, other {#건}}}} 모두 선택",
   "uiLongTable.selection.selectAll": "필터와 일치하는 {unit, select, person {{total, plural, other {#명}}} other {{total, plural, other {#건}}}} 모두 선택",
   "uiLongTable.selection.clear": "선택 해제",
-  "uiLongTable.selection.tooMany": "필터와 일치하는 {total, plural, other {#건}}은 한 번에 처리할 수 없어 모두 선택할 수 없습니다 (최대 {max, number}건)",
 };

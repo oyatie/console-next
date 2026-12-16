@@ -71,3 +71,34 @@ fn only_mapped_cells_enter_a_raw_row_and_previews_mask() {
     assert_eq!(preview.get("계좌번호"), None);
     assert_eq!(preview.get("메모"), None);
 }
+
+/// A home address, a personal email and a note have no import field: their cells are
+/// dropped at the boundary and never reach the stored row or its canonical facts.
+#[test]
+fn address_email_and_note_cells_never_reach_the_stored_row() {
+    let sheet = grid(
+        "Roster",
+        &[
+            (0, 0, t("name")),
+            (0, 1, t("address")),
+            (0, 2, t("personal_email")),
+            (0, 3, t("register_note")),
+            (1, 0, t("Avery Stone")),
+            (1, 1, t("Seoul Gangnam-gu Teheran-ro 1")),
+            (1, 2, t("avery@example.com")),
+            (1, 3, t("Prefers night shifts")),
+        ],
+    );
+    let parsed = parse(&[sheet], None, &WorkbookMappingRequest::default());
+    let row = &parsed.rows[0];
+    let stored = format!(
+        "{} {}",
+        row.raw_row,
+        serde_json::to_value(&row.canonical).unwrap()
+    );
+    for cell in ["Teheran", "avery@example.com", "night shifts"] {
+        assert!(!stored.contains(cell), "{cell} in {stored}");
+    }
+    let preview = masked_preview_values(&row.raw_row, &parsed.columns);
+    assert!(!serde_json::to_string(&preview).unwrap().contains("Teheran"));
+}
