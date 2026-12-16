@@ -32128,6 +32128,8 @@ export interface components {
             qualifications?: string[] | null;
             /** Format: date */
             severance_interim_date?: string | null;
+            /** @description The reveal mask when recorded; only POST /api/v1/employees/{id}/reveal returns the email. */
+            personal_email?: string | null;
         };
         RegisterFactsQueryRequest: {
             ids?: components["schemas"]["Uuid"][] | null;

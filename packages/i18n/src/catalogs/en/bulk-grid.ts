@@ -45,6 +45,7 @@ export const enBulkGrid = {
   "bulkGrid.field.work_arrangement": "Work pattern",
   "bulkGrid.field.qualifications": "Qualifications",
   "bulkGrid.field.severance_interim_date": "Severance interim settlement",
+  "bulkGrid.field.personal_email": "Personal email",
   "bulkGrid.sex.MALE": "M",
   "bulkGrid.sex.FEMALE": "F",
   "bulkGrid.cell": "Row {row, number} {field}",

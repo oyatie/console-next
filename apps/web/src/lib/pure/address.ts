@@ -1,8 +1,8 @@
 // A hand-typed Korean address read into the structured fields the server requires for an unverified (manual) row:
 // the province is the first word, the district the next one or two words ending in si, gun or gu. Pure.
 
-// Ends in si (city), gun (county) or gu (district).
-const DISTRICT_END = /[\uC2DC\uAD70\uAD6C]$/;
+// Ends in si (city), gun (county) or gu (district), in Hangul or romanized (Gangnam-gu).
+const DISTRICT_END = /(?:[\uC2DC\uAD70\uAD6C]|-(?:si|gun|gu))$/i;
 
 /** The manual address for a typed line, or null when it names no district (the server refuses one without). */
 export function manualAddress(text: string) {

@@ -19,6 +19,7 @@ export const GRID_FIELDS = [
   { key: "job", kind: "text", cls: "now" },
   { key: "name", kind: "text", cls: "now" },
   { key: "work_email", kind: "text", cls: "now" },
+  { key: "personal_email", kind: "text", cls: "now" },
   { key: "register_note", kind: "text", cls: "now" },
   { key: "nationality", kind: "code", cls: "now" },
   { key: "residence_status", kind: "code", cls: "now" },

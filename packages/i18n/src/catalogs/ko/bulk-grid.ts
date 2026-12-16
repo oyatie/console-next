@@ -47,6 +47,7 @@ export const koBulkGrid: Record<keyof typeof enBulkGrid, string> = {
   "bulkGrid.field.work_arrangement": "근무형태",
   "bulkGrid.field.qualifications": "자격증",
   "bulkGrid.field.severance_interim_date": "퇴직금 중도정산일",
+  "bulkGrid.field.personal_email": "개인 이메일",
   "bulkGrid.sex.MALE": "남",
   "bulkGrid.sex.FEMALE": "여",
   "bulkGrid.cell": "{row, number}행 {field}",
