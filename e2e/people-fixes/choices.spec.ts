@@ -45,8 +45,9 @@ test("solo: bulk catalog promotions preserve IDs and demotion rules; inactive en
   await admin.getByRole("group", { name: "무엇을" }).getByRole("button", { name: "승진" }).click();
   await admin.getByRole("combobox", { name: "승진인의 새 직위" }).selectOption({ label: "선임" });
   await todayPreset(admin).click();
-  await admin.getByRole("radiogroup", { name: /^사유/ }).getByText("정기 승진", { exact: true }).click();
-  await admin.getByRole("textbox", { name: /^메모/ }).fill("정기 평가");
+  // The tenant is still in setup: a bulk promotion asks no reason or memo, and the server records its own.
+  await expect(admin.getByRole("radiogroup", { name: /^사유/ })).toHaveCount(0);
+  await expect(admin.getByRole("textbox", { name: /^메모/ })).toHaveCount(0);
   await admin.getByRole("button", { name: commitLabel({ kind: "PROMOTE", mode: "apply", count: 1 }) }).click();
   await expect(admin.getByRole("status").filter({ hasText: /1명 승진/ }).first()).toBeVisible();
   expect((await read()).classification.job_title_id).toBe(titles.find((x) => x.label === "선임")!.id);
