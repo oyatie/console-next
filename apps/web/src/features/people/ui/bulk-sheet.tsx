@@ -25,6 +25,7 @@ import { bulkDemotion, bulkPromotion } from "../domain/bulk-promotion";
 import { DEMOTION_REASON } from "../domain/titles";
 import { BulkIssues, BulkLines, Section } from "./bulk-lines";
 import { useBulkCommand, type Recorded } from "./use-bulk-command";
+import { ChunksLeft } from "./chunks-left";
 import { useBulkRows, type Source } from "./use-bulk-rows";
 import s from "./bulk.module.css";
 import { Muted } from "../../../ui/muted/muted";
@@ -199,6 +200,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
       notice={
         <>
           {cmd.recorded.length > 0 && <Receipt state="recorded" message={recordedText(d.kind!, date, cmd.recorded)} />}
+          <ChunksLeft done={cmd.left.done} failed={cmd.left.failed} unsent={cmd.left.unsent} busy={cmd.busy} />
           {cmd.lost && <Receipt state="checking" message={t("bulk.lost.title")} />}
           {cmd.lost && <Muted>{t("bulk.lost.hint")}</Muted>}
           {refusedKeys.length > 0 && (
