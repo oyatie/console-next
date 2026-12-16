@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Start over and the sole operator: an operations account that bound itself to its own employee
-//! record keeps its name, phone and person when start over unlinks it and destroys that record.
-//! Synthetic data.
+//! record keeps a person of its own when start over unlinks it and destroys that record. It goes
+//! back to the name it had before it bound itself, as a withdrawn self-binding does, with its phone,
+//! and nothing of it is destroyed. Synthetic data.
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -10,7 +11,7 @@ use crate::harness::importer;
 use crate::setup_org::{dry, roster};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_self_bound_operator_keeps_its_own_name_phone_and_person(pool: PgPool) {
+async fn a_self_bound_operator_keeps_a_person_of_its_own(pool: PgPool) {
     let i = importer(pool).await;
     let (run, first) = dry(&i, "two-entities.xlsx", &roster(1)).await;
     i.apply(run, &first.dry_run_digest).await.unwrap();
@@ -19,6 +20,13 @@ async fn a_self_bound_operator_keeps_its_own_name_phone_and_person(pool: PgPool)
     sqlx::query("UPDATE users SET is_tenant_ops = true, phone = '+821055501234' WHERE id = $1")
         .bind(operator)
         .execute(&i.owner)
+        .await
+        .unwrap();
+    let read = "SELECT u.display_name, u.phone, console_person_facts(u.org_id, u.person_id) \
+                 FROM users u WHERE u.id = $1";
+    let own: (String, Option<String>, Option<serde_json::Value>) = sqlx::query_as(read)
+        .bind(operator)
+        .fetch_one(&i.owner)
         .await
         .unwrap();
     // As the sole operator's self-binding writes it: the account takes the record's person.
@@ -31,16 +39,14 @@ async fn a_self_bound_operator_keeps_its_own_name_phone_and_person(pool: PgPool)
     .execute(&i.owner)
     .await
     .unwrap();
-    let read = "SELECT u.display_name, u.phone, console_person_facts(u.org_id, u.person_id) \
-                 FROM users u WHERE u.id = $1";
-    let before: (String, Option<String>, Option<serde_json::Value>) = sqlx::query_as(read)
+    let bound: (String, Option<String>, Option<serde_json::Value>) = sqlx::query_as(read)
         .bind(operator)
         .fetch_one(&i.owner)
         .await
         .unwrap();
-    assert!(
-        before.2.is_some(),
-        "the bound account reads its person's facts"
+    assert_ne!(
+        bound.0, own.0,
+        "while bound, the account shows the record's name"
     );
 
     let job =
@@ -72,12 +78,16 @@ async fn a_self_bound_operator_keeps_its_own_name_phone_and_person(pool: PgPool)
         .fetch_one(&i.owner)
         .await
         .unwrap();
-    assert_eq!((&after.0, &after.1), (&before.0, &before.1));
+    assert_eq!((&after.0, &after.1), (&own.0, &own.1));
     let fact = |facts: &Option<serde_json::Value>, key: &str| {
         facts.as_ref().and_then(|f| f.get(key)).cloned()
     };
     let name = |facts: &Option<serde_json::Value>| {
         fact(facts, "display_name").or_else(|| fact(facts, "legal_name"))
     };
-    assert_eq!(name(&after.2), name(&before.2), "its person's name");
+    assert_eq!(
+        name(&after.2).and_then(|n| n.as_str().map(str::to_owned)),
+        Some(own.0),
+        "its own person's name"
+    );
 }
