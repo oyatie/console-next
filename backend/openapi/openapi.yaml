@@ -45141,6 +45141,7 @@ components:
         properties:
           lines:
             type: array
+            maxItems: 600
             items:
               $ref: '#/components/schemas/ChangeSetLine'
     ChangeSetLine:

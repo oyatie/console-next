@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { configure, session } from "@console/api";
 import type { BulkRequest } from "./api";
 import { appointInChunks, BULK_EXIT_LIMIT, CHANGE_SET_MAX, commitInChunks, LIFECYCLE_BULK_MAX, previewInChunks, remainingOf, reportExits, rescindBatches } from "./api/bulk-chunks";
+import { BULK_EXIT_LIMIT as CLOSE_EXIT_LIMIT } from "../../reference/close/api";
 
 type Sent = { path: string; key: string | null; body: Record<string, unknown> };
 let sent: Sent[] = [];
@@ -32,6 +35,29 @@ test("a request holds a third of what fits in the request deadline at the measur
   const third = (ms: number) => Math.floor(30_000 / 3 / ms / 50) * 50;
   expect([CHANGE_SET_MAX, LIFECYCLE_BULK_MAX, BULK_EXIT_LIMIT]).toEqual([third(16.65), third(17.6), third(42.5)]);
   expect([CHANGE_SET_MAX, LIFECYCLE_BULK_MAX, BULK_EXIT_LIMIT]).toEqual([600, 550, 200]);
+});
+
+// A request the server refuses for its size would stop every bulk command at its first request: each chunk is at most
+// the most the contract lets the endpoint it feeds take (equal is fine, the server's caps are inclusive).
+test("no chunk is larger than the contract lets the endpoint it feeds take", () => {
+  type Node = { $ref?: string; allOf?: Node[]; properties?: Record<string, Node>; maxItems?: number };
+  type Op = { requestBody?: { content: Record<string, { schema: Node }> }; responses: Record<string, { content?: Record<string, { schema: Node }> }> };
+  type Spec = { components: { schemas: Record<string, Node> }; paths: Record<string, Record<string, Op>> };
+  const spec = (createRequire(import.meta.url)("js-yaml") as { load: (source: string) => Spec }).load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
+  const deref = (node: Node): Node => (node.$ref ? deref(spec.components.schemas[node.$ref.split("/").at(-1)!]!) : node);
+  const field = (node: Node, name: string): Node | undefined => {
+    const at = deref(node);
+    return at.properties?.[name] ?? at.allOf?.map((part) => field(part, name)).find(Boolean);
+  };
+  const cap = (node: Node, name: string) => deref(field(node, name) ?? {}).maxItems;
+  const body = (path: string) => spec.paths[path]!.post!.requestBody!.content["application/json"]!.schema;
+  // A change set's lines are drafted one at a time and committed together: the set itself holds at most its cap.
+  expect(CHANGE_SET_MAX).toBeLessThanOrEqual(cap(spec.paths["/api/v1/change-sets/{id}"]!.get!.responses["200"]!.content!["application/json"]!.schema, "lines")!);
+  for (const path of ["/api/v1/employees/lifecycle-events/bulk", "/api/v1/employees/lifecycle-events/bulk/preview"]) {
+    expect(LIFECYCLE_BULK_MAX).toBeLessThanOrEqual(cap(body(path), "employee_ids")!);
+  }
+  expect(BULK_EXIT_LIMIT).toBeLessThanOrEqual(cap(body("/api/v1/hr/exit-cases/bulk"), "items")!);
+  expect(CLOSE_EXIT_LIMIT).toBeLessThanOrEqual(cap(body("/api/v1/hr/exit-cases/bulk"), "items")!);
 });
 
 describe("bulk exit over the server's per-request cap", () => {
