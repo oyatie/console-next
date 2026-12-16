@@ -110,7 +110,7 @@ export function SetupPasskey() {
         {documents.data && <>
           <div className="muted auth__terms" id={policyLine}>{t("auth.setup.consent.policy")}: {documents.data.privacy.policy_url}</div>
           <details className="muted" id={privacyDescription}>
-            <summary>{t("auth.setup.consent.privacy")} · {t("auth.setup.consent.disclosure")}{documents.data.privacy.review_pending && <> ({t("auth.setup.consent.reviewPending")})</>}</summary>
+            <summary>{t("auth.setup.consent.privacy")} · {t("auth.setup.consent.disclosure")}</summary>
             <p className="auth__terms">{documents.data.privacy.body}</p>
           </details>
           <details className="muted" id={termsDescription}>

@@ -7,7 +7,6 @@ export const bootConsentEn = {
   "auth.setup.consent.loadFailed": "Could not load consent documents. Reload to continue.",
   "auth.setup.consent.required": "Confirm both required items to continue.",
   "auth.setup.consent.policy": "Privacy policy",
-  "auth.setup.consent.reviewPending": "Under review",
   "uiField.required": "Required",
   "uiField.optional": "Optional",
 } as const;
@@ -18,7 +17,6 @@ export const bootConsentKo: Record<keyof typeof bootConsentEn, string> = {
   "auth.setup.consent.loadFailed": "동의 문서를 불러오지 못했습니다. 다시 불러온 후 계속하십시오.",
   "auth.setup.consent.required": "두 필수 항목을 확인하면 계속할 수 있습니다.",
   "auth.setup.consent.policy": "개인정보 처리방침",
-  "auth.setup.consent.reviewPending": "검토 전",
   "uiField.required": "필수",
   "uiField.optional": "선택 사항",
 };
