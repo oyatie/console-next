@@ -64,6 +64,10 @@
 .lead:has(> [inert]) > .leadSep { visibility: hidden; }
 .lead .sep:has(+ .crumb > .current) { display: none; }
 .lead .crumb:has(> .current) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A trail that carries late parts (a record's place in its unit) keeps a line of its own above the title, so what lands
+   in it never widens the title's row and wraps its actions. */
+.lead:has(> [data-crumb-line]) { flex-basis: 100%; }
+.lead:has(> [data-crumb-line]) > .leadSep { display: none; }
 /* A phone keeps the whole trail on its own line above the title, as before. */
 @media (--phone) {
   .lead { flex-basis: 100%; }

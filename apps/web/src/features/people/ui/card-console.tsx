@@ -15,7 +15,7 @@ import { useDocumentsServed } from "../../../reference/authz/ui/use-documents-se
 import { RecordPattern } from "../../../ui/patterns/record";
 import { certificatesQuery } from "../api/certificates";
 import { CardSkeleton } from "./card-states";
-import { LoadedConsoleCard } from "./card-console-loaded";
+import { CardTrail, LoadedConsoleCard } from "./card-console-loaded";
 import type { CardTab } from "./card-head";
 import type { ContractEdit } from "./contracts-card";
 import type { Done } from "./person-act";
@@ -137,7 +137,7 @@ function ConsoleCardShell({
     return (
       <RecordPattern
         q={q}
-        head={{ title: t("empCard.denied.crumb"), titleId: "person" }}
+        head={{ crumbs: <CardTrail />, title: t("empCard.denied.crumb"), titleId: "person" }}
         back={{ to: "/people", label: t("peopleJump.keys.group.roster") }}
         sections={null}
       />
