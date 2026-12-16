@@ -100,13 +100,12 @@ pub(super) fn validate_row_id_precheck(
     row: &ImportRow,
     explicit_status: Option<&str>,
 ) -> Result<Option<IdType>, (&'static str, &'static str)> {
-    if let Some(err_code) = row.rrn_validation_error.as_deref() {
-        let code = if err_code == "rrn_mod11_invalid" {
-            "rrn_mod11_invalid"
-        } else {
-            "rrn_invalid"
-        };
-        return Err((code, "rrn"));
+    match row.rrn_validation_error.as_deref() {
+        // An unreadable number names nobody: a known person is still matched by employee number
+        // and name, and a new one is refused as rrn_invalid where identity is decided.
+        None | Some("rrn_invalid") => {}
+        Some("rrn_mod11_invalid") => return Err(("rrn_mod11_invalid", "rrn")),
+        Some(_) => return Err(("rrn_invalid", "rrn")),
     }
     let explicit = match row.id_type.as_deref() {
         Some(raw) if !raw.trim().is_empty() => match parse_id_type_import(raw) {

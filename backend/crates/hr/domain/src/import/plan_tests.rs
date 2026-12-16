@@ -305,3 +305,20 @@ mod sole_entity;
 
 #[path = "plan_setup_tests.rs"]
 mod setup;
+
+#[test]
+fn an_unreadable_number_refuses_a_new_person_and_leaves_a_known_one_matched() {
+    let known = person("E-1", "Kim Il", "ACTIVE");
+    let world = World::new(vec![known]);
+    let mut on_file = row("a", Some("E-1"), "Kim Il");
+    on_file.rrn_validation_error = Some("rrn_invalid".into());
+    let mut new_one = row("b", Some("E-9"), "Park Sae");
+    new_one.rrn_validation_error = Some("rrn_invalid".into());
+    let plan = world.plan(&[on_file, new_one], &Decisions::default());
+    // A masked or placeholder number on a known person's row names nobody: the row still updates them.
+    assert_eq!(plan[0].refusal_code, None, "{:?}", plan[0]);
+    assert_eq!(
+        (plan[1].refusal_code, plan[1].refusal_field),
+        (Some("rrn_invalid"), Some("rrn"))
+    );
+}

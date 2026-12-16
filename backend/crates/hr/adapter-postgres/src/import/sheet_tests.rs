@@ -238,9 +238,11 @@ fn an_rrn_column_is_sealed_apart_or_dropped_and_never_in_the_raw_row() {
             .as_deref(),
         Some("1001")
     );
-    // The unreadable number is no note of its own: its row is refused as rrn_invalid, and that
-    // refusal is the one review item, with the cell.
-    assert!(sealed.notes.is_empty(), "{:?}", sealed.notes);
+    // The unreadable number is noted with its cell and marks the row, so a new person is refused.
+    let reasons: Vec<_> = (sealed.notes.iter())
+        .map(|n| (n.reason, n.cell.clone()))
+        .collect();
+    assert_eq!(reasons, [("rrn_invalid", Some("B3".into()))]);
     let canonical = sealed.rows[1].canonical.as_ref().unwrap();
     assert_eq!(
         canonical.rrn_validation_error.as_deref(),

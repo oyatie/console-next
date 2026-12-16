@@ -213,6 +213,10 @@ fn plan_row(
                 ..planned
             }
         }
+        // A number that is there but unreadable is named as such, never as missing.
+        Identity::New if row.rrn_validation_error.as_deref() == Some("rrn_invalid") => {
+            refused(base, "rrn_invalid", "rrn")
+        }
         // A new person is a name and a registration number; a declared pending hire
         // without one (`NOT_ISSUED`) is the one exception and is checked on its own.
         Identity::New if !row_has_rrn(row) && !declares_not_issued(row) => {

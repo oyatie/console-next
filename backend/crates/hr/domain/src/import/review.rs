@@ -182,7 +182,14 @@ pub fn review_queue(
         grouped: BTreeMap::new(),
         cell,
     };
-    for note in notes {
+    // A note that repeats its row's own refusal (an unreadable number on a new person's row) is
+    // left to the refusal: one item per fault.
+    let refused = |note: &Note| {
+        plans.iter().any(|p| {
+            p.sheet == note.sheet && Some(p.row) == note.row && p.refusal_code == Some(note.reason)
+        })
+    };
+    for note in notes.iter().filter(|note| !refused(note)) {
         let id = format!("sheet:{}#{}", note.sheet, note.reason);
         let res = (note.reason == "sheet_needs_mapping").then(|| Resolution {
             decision: "mapping",
