@@ -236,6 +236,21 @@ test("with the scope switcher released, its place keeps one box while the reader
   }
 });
 
+test("with the scope switcher released, a grant narrower than the tenant still names its places, not every legal entity", async () => {
+  const { page } = late;
+  await page.route("**/api/v1/release-toggles", route => route.fulfill({ json: { enabled: ["entity-scope-switcher"] } }));
+  try {
+    await page.reload();
+    await page.waitForFunction(() => "setBar" in window);
+    await page.evaluate(() => (window as unknown as { setBar: (p: unknown) => void }).setBar({ profilePending: false, navigationState: "ready", menu: true, scopeLabel: "Example Works" }));
+    const bar = page.locator('header[data-surface="chrome"]');
+    await element(bar.getByText("Example Works", { exact: true })).toBeVisible();
+    await element(bar.getByText(t("shell.scope.allEntities"), { exact: true })).toHaveCount(0);
+  } finally {
+    await page.unroute("**/api/v1/release-toggles");
+  }
+});
+
 test("the brand is an 18px mark drawn on the bar itself, its strokes in the bar's ink and its square in amber", async () => {
   const { page } = mounted;
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
