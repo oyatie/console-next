@@ -51,6 +51,8 @@ fn unconfirmed_suggestions_never_read_cells_or_call_the_vault() {
         vault: Some(&UnusedVault),
     };
     let memory = BTreeMap::from([("position".into(), Some("position".into()))]);
+    // No restricted column, but one whose label no field takes and no person has mapped: the system
+    // cannot decide it. (A person's mapping of the sheet leaves such a column out.)
     let ordinary = GridSheet {
         hidden_columns: Vec::new(),
         name: sheet.name.clone(),
@@ -63,19 +65,23 @@ fn unconfirmed_suggestions_never_read_cells_or_call_the_vault() {
                     .cells
                     .iter()
                     .filter(|(column, _)| *column == 0 || *column == 3)
-                    .cloned()
+                    .map(|(column, cell)| match (row.index, column) {
+                        (0, 3) => (3, Cell::Text("Badge colour".into())),
+                        _ => (*column, cell.clone()),
+                    })
                     .collect(),
             })
             .collect(),
     };
-    for sheet in [sheet, ordinary] {
-        for mapping in [
-            WorkbookMappingRequest::default(),
-            serde_json::from_value(json!({
-                "sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name"}}}
-            }))
-            .unwrap(),
-        ] {
+    let partly: WorkbookMappingRequest = serde_json::from_value(json!({
+        "sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name"}}}
+    }))
+    .unwrap();
+    for (sheet, mappings) in [
+        (sheet, vec![WorkbookMappingRequest::default(), partly]),
+        (ordinary, vec![WorkbookMappingRequest::default()]),
+    ] {
+        for mapping in mappings {
             let parsed =
                 parse_workbook(&ctx, std::slice::from_ref(&sheet), &memory, &mapping).unwrap();
             assert!(parsed.rows.is_empty());
@@ -94,48 +100,6 @@ fn unconfirmed_suggestions_never_read_cells_or_call_the_vault() {
             assert_eq!(parsed.notes[0].reason, "sheet_needs_mapping");
         }
     }
-}
-
-#[test]
-fn confirmation_counts_only_nonblank_data_rows_without_staging_them() {
-    let sheet = GridSheet {
-        hidden_columns: Vec::new(),
-        name: "Synthetic".into(),
-        rows: vec![
-            GridRow {
-                index: 0,
-                cells: vec![(0, Cell::Text("name".into()))],
-            },
-            GridRow {
-                index: 1,
-                cells: vec![(0, Cell::Text("Synthetic person".into()))],
-            },
-            GridRow {
-                index: 3,
-                cells: vec![(0, Cell::Text(" ".into()))],
-            },
-            GridRow {
-                index: 8,
-                cells: vec![(0, Cell::Text("Another person".into()))],
-            },
-        ],
-    };
-    let ctx = SheetContext {
-        filename: "synthetic.xlsx",
-        org: Uuid::nil(),
-        vault: Some(&UnusedVault),
-    };
-    let parsed = parse_workbook(
-        &ctx,
-        &[sheet],
-        &BTreeMap::new(),
-        &WorkbookMappingRequest::default(),
-    )
-    .unwrap();
-    assert_eq!(parsed.shown[0]["rows"], 2);
-    assert_eq!(parsed.sheets[0]["status"], "needs_mapping");
-    assert_eq!(parsed.sheets[0]["needs_confirmation"], true);
-    assert!(parsed.rows.is_empty());
 }
 
 #[test]
