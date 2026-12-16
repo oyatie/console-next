@@ -11,7 +11,9 @@ on:
 permissions: {}
 concurrency:
   group: platform-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
+  # A new push to a pull request supersedes its running checks, which publish nothing and write no cache; queue, merge
+  # group, dev, scheduled and dispatched runs always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
