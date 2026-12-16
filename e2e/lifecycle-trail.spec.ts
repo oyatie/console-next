@@ -343,7 +343,7 @@ test("a solo admin attests a named document and closes a hire case from the card
 });
 
 for (const released of [false, true]) {
-test(`a workplace appointment ${released ? "records released filings and closes @clock" : "records draft filings and closes"}`, { tag: ["@hr", "@regression"] }, async ({ browser }) => {
+test(`a workplace appointment ${released ? "records released filings and closes @clock" : "lists no draft filings and closes"}`, { tag: ["@hr", "@regression"] }, async ({ browser }) => {
   test.setTimeout(240_000);
   const admin = await soloTenant(browser, released ? "trail-released" : "trail-workplace", "사업장사건회사");
   await admin.setViewportSize({ width: 1440, height: 1000 });
@@ -375,7 +375,8 @@ test(`a workplace appointment ${released ? "records released filings and closes 
   await reasonChip(transfer, "업무 필요").click();
   await reasonBox(transfer).fill("지점 사업장으로 발령");
   const previewFilings = transfer.locator('[data-composer-section="deadlines"] [data-trail-preview-item]');
-  await expect(previewFilings).toHaveCount(4);
+  // A draft rule the vendor has not released is not a filing the client must make: none is previewed.
+  await expect(previewFilings).toHaveCount(released ? 4 : 0);
   for (const row of await previewFilings.all()) {
     await expect(row).not.toContainText("법무 검토 전");
     await expect(row).toContainText("시작");
@@ -391,7 +392,7 @@ test(`a workplace appointment ${released ? "records released filings and closes 
   const appointment = cases.find((value) => value.kind === "APPOINT")!;
   expect(preview.sort()).toEqual(appointment.items.map((item) => item.item_key).sort());
   const filings = appointment.items.filter((item) => item.kind === "FIL");
-  expect(filings.length).toBeGreaterThan(0);
+  expect(filings.length > 0).toBe(released);
   const history = admin.getByRole("region", { name: "인사 이력", exact: true });
   await history.locator(`[id="ev-${appointment.trigger_id}"]`).getByRole("button", { name: title, exact: true }).click();
   const trail = admin.getByRole("dialog", { name: title, exact: true });
@@ -402,7 +403,6 @@ test(`a workplace appointment ${released ? "records released filings and closes 
     const row = trail.getByRole("listitem").filter({ has: admin.getByText(`${filingLabel(item.insurer!)} ${filingLabel(item.filing_kind!)}`, { exact: true }) });
     expect(item.blocks_close).toBe(released);
     await expect(row).toContainText("기한 미확인");
-    // A draft rule awaiting the vendor's review links to its filing record like a released one.
     await expect(row.getByRole("link", { name: "신고 처리 기록", exact: true })).toBeVisible();
   }
   await audit(admin, "workplace appointment statutory trail");
@@ -419,12 +419,16 @@ test(`a workplace appointment ${released ? "records released filings and closes 
     await expect(dialog).toBeHidden();
   }
   await audit(admin, "workplace appointment filing processing");
-  const lastFiling = filings.at(-1)!;
-  const caseRow = await filingRow(admin, filingLabel(lastFiling.insurer!), filingLabel(lastFiling.filing_kind!), "한발령");
-  const caseLink = (await openFiling(caseRow)).getByRole("link", { name: "사건 보기", exact: true });
-  await expect(caseLink).toHaveAttribute("href", new RegExp(`case%3A${appointment.id}`));
-  await caseLink.click();
-  await routeReady(admin);
+  if (released) {
+    const lastFiling = filings.at(-1)!;
+    const caseRow = await filingRow(admin, filingLabel(lastFiling.insurer!), filingLabel(lastFiling.filing_kind!), "한발령");
+    const caseLink = (await openFiling(caseRow)).getByRole("link", { name: "사건 보기", exact: true });
+    await expect(caseLink).toHaveAttribute("href", new RegExp(`case%3A${appointment.id}`));
+    await caseLink.click();
+    await routeReady(admin);
+  } else {
+    await history.locator(`[id="ev-${appointment.trigger_id}"]`).getByRole("button", { name: title, exact: true }).click();
+  }
   const closing = admin.getByRole("dialog", { name: title, exact: true });
   if (released) {
     const updated = await read<Case>(`/api/v1/lifecycle-cases/${appointment.id}`);
