@@ -343,7 +343,7 @@ test("a solo admin attests a named document and closes a hire case from the card
 });
 
 for (const released of [false, true]) {
-test(`a workplace appointment ${released ? "records released filings and closes @clock" : "shows pending legal review and closes"}`, { tag: ["@hr", "@regression"] }, async ({ browser }) => {
+test(`a workplace appointment ${released ? "records released filings and closes @clock" : "records draft filings and closes"}`, { tag: ["@hr", "@regression"] }, async ({ browser }) => {
   test.setTimeout(240_000);
   const admin = await soloTenant(browser, released ? "trail-released" : "trail-workplace", "사업장사건회사");
   await admin.setViewportSize({ width: 1440, height: 1000 });
@@ -377,7 +377,7 @@ test(`a workplace appointment ${released ? "records released filings and closes 
   const previewFilings = transfer.locator('[data-composer-section="deadlines"] [data-trail-preview-item]');
   await expect(previewFilings).toHaveCount(4);
   for (const row of await previewFilings.all()) {
-    if (!released) await expect(row).toContainText("법무 검토 전");
+    await expect(row).not.toContainText("법무 검토 전");
     await expect(row).toContainText("시작");
     await expect(row).toContainText("기한 미확인");
     await expect(row.locator(`time[datetime="${kstDate()}"]`)).toHaveCount(1);
@@ -402,36 +402,21 @@ test(`a workplace appointment ${released ? "records released filings and closes 
     const row = trail.getByRole("listitem").filter({ has: admin.getByText(`${filingLabel(item.insurer!)} ${filingLabel(item.filing_kind!)}`, { exact: true }) });
     expect(item.blocks_close).toBe(released);
     await expect(row).toContainText("기한 미확인");
-    if (released) {
-      await expect(row.getByRole("link", { name: "신고 처리 기록", exact: true })).toBeVisible();
-    } else {
-      await expect(row).toContainText("법무 검토 전");
-      await expect(row.getByRole("link", { name: "신고 처리 기록", exact: true })).toHaveCount(0);
-    }
+    // A draft rule awaiting the vendor's review links to its filing record like a released one.
+    await expect(row.getByRole("link", { name: "신고 처리 기록", exact: true })).toBeVisible();
   }
   await audit(admin, "workplace appointment statutory trail");
   await trail.getByRole("button", { name: "닫기", exact: true }).last().click();
   for (const item of filings) {
     await go(admin, `/statutory?filing=${item.filing_obligation_id}`);
-    if (released) {
-      await filingPane(admin).getByRole("button", { name: "처리 기록", exact: true }).click();
-      const dialog = admin.getByRole("dialog");
-      await prepareFilingCompletion(admin, dialog);
-      await fillDate(dialog, kstDate(), "신고일");
-      await dialog.getByLabel(/^접수번호/).fill(`TRAIL-CHANGE-${item.insurer}`);
-      await dialog.getByRole("button", { name: "미리보기", exact: true }).click();
-      await dialog.getByRole("button", { name: "신고 완료", exact: true }).click();
-      await expect(dialog).toBeHidden();
-    } else {
-      const row = await filingRow(admin, filingLabel(item.insurer!), filingLabel(item.filing_kind!), "한발령");
-      await expect(row).toContainText("법무 검토 전");
-      // A filing in legal review opens on its own neither the pane nor a record; opened, it offers no 처리 기록.
-      await expect(filingPane(admin)).toHaveCount(0);
-      await expect(admin.getByRole("dialog")).toHaveCount(0);
-      const pane = await openFiling(row);
-      await expect(pane).toContainText("법무 검토 전");
-      await expect(pane.getByRole("button", { name: "처리 기록", exact: true })).toHaveCount(0);
-    }
+    await filingPane(admin).getByRole("button", { name: "처리 기록", exact: true }).click();
+    const dialog = admin.getByRole("dialog");
+    await prepareFilingCompletion(admin, dialog);
+    await fillDate(dialog, kstDate(), "신고일");
+    await dialog.getByLabel(/^접수번호/).fill(`TRAIL-CHANGE-${item.insurer}`);
+    await dialog.getByRole("button", { name: "미리보기", exact: true }).click();
+    await dialog.getByRole("button", { name: "신고 완료", exact: true }).click();
+    await expect(dialog).toBeHidden();
   }
   await audit(admin, "workplace appointment filing processing");
   const lastFiling = filings.at(-1)!;

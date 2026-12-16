@@ -53,7 +53,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
   // The open state is the user's after a fold, so each held press opens the section again where it folds a field it cannot read.
   const submit = () => { setTried(true); if (valid) setPreview(true); else if (moreFacts.current?.querySelector('[aria-invalid="true"]')) moreFacts.current.open = true; };
   return <Dialog open read title={t("statutory.completeTitle", variables)} onClose={onClose} dismissable={!run.isPending}>
-    <QueryState q={latest}>{() => task.state === "LEGAL_REVIEW" || current?.state === "LEGAL_REVIEW" ? <Chip>{t("lifecycle.trail.unverified")}</Chip> : <Form className="form" noValidate onSubmit={submit}>
+    <QueryState q={latest}>{() => <Form className="form" noValidate onSubmit={submit}>
       {preview ? <>
         <p>{t(action === "NOT_APPLICABLE" ? "statutory.notApplicableConsequence" : action === "ASSESS" ? "statutory.assessed" : "statutory.consequence", variables)}</p>
         <dl className="facts">{action === "COMPLETE" && <><dt>{t("statutory.completedOn")}</dt><dd>{fmtDate(date)}</dd></>}

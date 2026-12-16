@@ -136,13 +136,6 @@ async fn write(
             "This filing record changed; reload it and compare the completion evidence before retrying.",
         ));
     }
-    if task.state == "LEGAL_REVIEW" {
-        return Err(refusal(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "filing_rule_unverified",
-            "The filing rule awaits legal review; no processing record can be made yet.",
-        ));
-    }
     if body
         .applicability_facts
         .as_ref()

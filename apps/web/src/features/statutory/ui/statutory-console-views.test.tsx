@@ -33,24 +33,14 @@ test("the pending view holds its count slot until the filings answer", () => {
 });
 
 // A linked filing (from a person's trail, `?filing=`) opens its pane in the same render its row first appears in: a
-// pane opened a frame later narrows a list already drawn wide, and every column slides under the reader.
-test("a linked filing's pane is open in the first render its read answers", async () => {
-  const task = filingTask as FilingTask & { filing_obligation_id: string };
+// pane opened a frame later narrows a list already drawn wide, and every column slides under the reader. A filing whose
+// rule awaits the vendor's review is acted on like any other.
+test.each(["PENDING", "LEGAL_REVIEW"] as const)("a linked %s filing's pane is open in the first render its read answers", async (state) => {
+  const task = { ...filingTask, state } as FilingTask & { filing_obligation_id: string };
   search.filing = task.filing_obligation_id;
   const client = new QueryClient();
   await client.fetchQuery({ ...filingsQuery({ filing_id: task.filing_obligation_id, search: "" }), queryFn: async () => ({ items: [task], pending: 1 }) });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><StatutoryConsole /></QueryClientProvider>);
   delete search.filing;
   expect(html).toContain("data-record");
-});
-
-// A filing under legal review is not one to act on from a link: arriving at it opens no pane.
-test("a linked filing under legal review opens no pane", async () => {
-  const task = { ...filingTask, state: "LEGAL_REVIEW" } as FilingTask & { filing_obligation_id: string };
-  search.filing = task.filing_obligation_id;
-  const client = new QueryClient();
-  await client.fetchQuery({ ...filingsQuery({ filing_id: task.filing_obligation_id, search: "" }), queryFn: async () => ({ items: [task], pending: 1 }) });
-  const html = renderToStaticMarkup(<QueryClientProvider client={client}><StatutoryConsole /></QueryClientProvider>);
-  delete search.filing;
-  expect(html).not.toContain("data-record");
 });

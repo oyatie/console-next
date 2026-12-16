@@ -125,7 +125,7 @@ export function StatutoryConsole() {
   // list already drawn wide. It is set after the check above, so a link whose read answers at once (from the cache)
   // opens over the inspection it replaces.
   const linked = search.filing && openedFiling !== search.filing ? tasks.data?.items.find((task) => task.filing_obligation_id === search.filing) : undefined;
-  if (linked && linked.state !== "LEGAL_REVIEW") {
+  if (linked) {
     setOpenedFiling(search.filing);
     setInspectedId(taskKey(linked));
   }

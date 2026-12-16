@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! Draft filing writes are refused through REST and cannot strand a workplace transfer.
+//! Draft filing writes are recorded through REST and cannot strand a workplace transfer.
 #[path = "../../crates/hr/adapter-postgres/tests/support/lifecycle_attest.rs"]
 mod attest;
 #[path = "../../crates/hr/adapter-postgres/tests/emp_create/fixture.rs"]
@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn draft_change_records_are_refused_and_the_appointment_closes(pool: PgPool) {
+async fn draft_change_records_are_recorded_and_the_appointment_closes(pool: PgPool) {
     let f = fixture::fixture(pool.clone()).await;
     let mut hire = f.body("http-change-filing", "REGULAR");
     let hired = console_hr_adapter_postgres::clock::today_kst() - time::Duration::days(1);
@@ -58,26 +58,21 @@ async fn draft_change_records_are_refused_and_the_appointment_closes(pool: PgPoo
     assert_eq!(status, StatusCode::OK, "{page}");
     let filings = page["items"].as_array().unwrap();
     assert!(!filings.is_empty());
+    // A rule awaiting the vendor's review takes the operator's filing record like any other.
     for filing in filings {
-        assert_eq!(filing["state"], "LEGAL_REVIEW");
-        for body in [
-            json!({"expected_version":0,"action":"COMPLETE","completed_on":http::today_kst().to_string()}),
-            json!({"expected_version":0,"action":"NOT_APPLICABLE","not_applicable_reason":"OTHER_LEGAL_GROUND","detail":"검토 전"}),
-            json!({"expected_version":0,"action":"ASSESS","applicability_facts":{}}),
-        ] {
-            let (status, problem) = ctx
-                .call(
-                    "POST",
-                    &format!(
-                        "/api/v1/statutory/insurance-filings/{event}/CHANGE/{}",
-                        filing["insurer"].as_str().unwrap()
-                    ),
-                    Some(body),
-                )
-                .await;
-            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{problem}");
-            assert_eq!(problem["error"]["code"], "filing_rule_unverified");
-        }
+        assert_eq!(filing["state"], "PENDING");
+        let (status, recorded) = ctx
+            .call(
+                "POST",
+                &format!(
+                    "/api/v1/statutory/insurance-filings/{event}/CHANGE/{}",
+                    filing["insurer"].as_str().unwrap()
+                ),
+                Some(json!({"expected_version":0,"action":"COMPLETE","completed_on":http::today_kst().to_string()})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{recorded}");
+        assert_eq!(recorded["state"], "DONE", "{recorded}");
     }
     let count: i64 =
         sqlx::query_scalar("SELECT count(*) FROM insurance_filing_records WHERE event_id=$1::uuid")
@@ -85,7 +80,7 @@ async fn draft_change_records_are_refused_and_the_appointment_closes(pool: PgPoo
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(count, 0);
+    assert_eq!(count, i64::try_from(filings.len()).unwrap());
     let case = filings[0]["lifecycle_case_id"].as_str().unwrap();
     let dossier =
         f.hr.lifecycle_case(f.principal.clone(), Uuid::parse_str(case).unwrap())

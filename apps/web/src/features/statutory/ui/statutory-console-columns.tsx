@@ -52,7 +52,6 @@ export function printRegisterConsole(page: RegisterPage) {
 }
 
 function taskStatusChip(r: FilingTask) {
-  if (r.state === "LEGAL_REVIEW") return <Chip tone="warn">{t("lifecycle.trail.unverified")}</Chip>;
   if (r.state === "NOT_APPLICABLE") return <Chip>{t("statutory.notApplicable")}</Chip>;
   if (r.state === "COVERED") return <Chip>{t("statutory.covered")}</Chip>;
   if (r.completed_on) return <Chip tone="ok">{fmtDate(r.completed_on)}</Chip>;

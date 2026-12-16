@@ -23,7 +23,6 @@ test.each([
   expect(html).toContain(`data-composer-section="${section}"`);
   expect(html).toContain(label);
   expect(html).toContain("서류 확인");
-  expect(html).not.toContain(t("lifecycle.trail.unverified"));
   expect(html).toContain("시작");
   expect(html).toContain("입사일");
   expect(html).toContain("기한");

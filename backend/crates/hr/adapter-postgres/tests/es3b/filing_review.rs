@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Drafts remain visible without trapping a case; released rules use the normal receipt path.
+//! Drafts take the normal receipt path without trapping a case.
 use super::*;
 use console_hr_adapter_postgres::statutory::FilingQuery;
 #[path = "../support/lifecycle_attest.rs"]
@@ -36,7 +36,7 @@ async fn appointment(
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn draft_change_filings_refuse_every_record_action_and_do_not_block_close(pool: PgPool) {
+async fn draft_change_filings_take_records_and_do_not_block_close(pool: PgPool) {
     let f = fixture(pool, true).await;
     let event = moved(&f).await;
     let case = appointment(&f, event).await;
@@ -78,34 +78,31 @@ async fn draft_change_filings_refuse_every_record_action_and_do_not_block_close(
         .unwrap()
         .items;
     assert!(!filings.is_empty());
+    let recorded = filings.len();
     for filing in filings {
         assert_eq!(filing.kind, "CHANGE");
-        assert_eq!(filing.state, "LEGAL_REVIEW");
+        assert_eq!(filing.state, "PENDING");
         let item = case
             .items
             .iter()
             .find(|item| item.filing_obligation_id == filing.filing_obligation_id)
             .unwrap();
         assert!(!item.blocks_close);
-        assert_eq!(item.status_code.as_deref(), Some("LEGAL_REVIEW"));
-        for body in [
-            json!({"expected_version":0,"action":"COMPLETE","completed_on":day(0)}),
-            json!({"expected_version":0,"action":"NOT_APPLICABLE","not_applicable_reason":"OTHER_LEGAL_GROUND","detail":"검토 전"}),
-            json!({"expected_version":0,"action":"ASSESS","applicability_facts":{}}),
-        ] {
-            let error =
-                f.hr.record_insurance_filing(
-                    f.principal.clone(),
-                    (event, filing.kind.clone(), filing.insurer.clone()),
-                    Uuid::new_v4().to_string(),
-                    serde_json::from_value(body).unwrap(),
-                    register.clone(),
+        assert_eq!(item.status_code, None);
+        let task =
+            f.hr.record_insurance_filing(
+                f.principal.clone(),
+                (event, filing.kind.clone(), filing.insurer.clone()),
+                Uuid::new_v4().to_string(),
+                serde_json::from_value(
+                    json!({"expected_version":0,"action":"COMPLETE","completed_on":day(0)}),
                 )
-                .await
-                .unwrap_err();
-            assert_eq!(error.status.as_u16(), 422);
-            assert_eq!(error.code, "filing_rule_unverified");
-        }
+                .unwrap(),
+                register.clone(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(task.state, "DONE");
     }
     let count: i64 =
         sqlx::query_scalar("SELECT count(*) FROM insurance_filing_records WHERE event_id=$1")
@@ -113,7 +110,7 @@ async fn draft_change_filings_refuse_every_record_action_and_do_not_block_close(
             .fetch_one(&f.owner)
             .await
             .unwrap();
-    assert_eq!(count, 0);
+    assert_eq!(count, i64::try_from(recorded).unwrap());
     attest::document(&f.owner, &f.hr, &f.principal, &case).await;
     assert_eq!(
         f.hr.close_lifecycle_case(f.principal.clone(), case.id)
@@ -122,6 +119,34 @@ async fn draft_change_filings_refuse_every_record_action_and_do_not_block_close(
             .state,
         "CLOSED"
     );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_item_an_earlier_release_parked_for_legal_review_opens_when_its_case_is_read(
+    pool: PgPool,
+) {
+    let f = fixture(pool, true).await;
+    let event = moved(&f).await;
+    let case = appointment(&f, event).await;
+    // rls-arming: ok owner parks the items the way an earlier release stored them.
+    sqlx::query("UPDATE lifecycle_case_items SET status='BLOCKED',status_code='LEGAL_REVIEW' WHERE case_id=$1 AND kind='FIL'")
+        .bind(case.id)
+        .execute(&f.owner)
+        .await
+        .unwrap();
+    let read =
+        f.hr.lifecycle_case(f.principal.clone(), case.id)
+            .await
+            .unwrap();
+    let filings: Vec<_> = read.items.iter().filter(|i| i.kind == "FIL").collect();
+    assert!(!filings.is_empty());
+    for item in filings {
+        assert_eq!(
+            (item.status.as_str(), item.status_code.as_deref()),
+            ("OPEN", None)
+        );
+        assert!(!item.blocks_close);
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -241,7 +266,7 @@ async fn appointment_with_the_same_workplace_has_no_change_filings(pool: PgPool)
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn recording_waits_for_both_rule_release_and_applicability_verification(pool: PgPool) {
+async fn recording_waits_for_neither_rule_release_nor_applicability_verification(pool: PgPool) {
     let f = fixture(pool, true).await;
     let event = moved(&f).await;
     for (disposition, receipt, unverified) in [
@@ -252,7 +277,7 @@ async fn recording_waits_for_both_rule_release_and_applicability_verification(po
             .bind(disposition).bind(receipt).bind(unverified).execute(&f.owner).await.unwrap();
         let case = appointment(&f, event).await;
         for item in case.items.iter().filter(|item| item.kind == "FIL") {
-            assert_eq!(item.status_code.as_deref(), Some("LEGAL_REVIEW"));
+            assert_eq!(item.status_code, None);
             assert!(!item.blocks_close);
         }
         let filings =
@@ -266,11 +291,6 @@ async fn recording_waits_for_both_rule_release_and_applicability_verification(po
             )
             .await
             .unwrap();
-        assert!(
-            filings
-                .items
-                .iter()
-                .all(|filing| filing.state == "LEGAL_REVIEW")
-        );
+        assert!(filings.items.iter().all(|filing| filing.state == "PENDING"));
     }
 }
