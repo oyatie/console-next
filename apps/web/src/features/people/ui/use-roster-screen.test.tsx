@@ -40,6 +40,16 @@ test("the screen starts with the current roster and no selection or search", () 
   expect(state.read).toHaveBeenCalledWith({ status: "current", review: [], unit: undefined, q: "", sort: "name" }, undefined, true);
 });
 
+test("the people picked in the list are still picked after a record is opened and Back is pressed", () => {
+  const picked = { kind: "ids" as const, ids: new Set(["p-1", "p-2"]) };
+  render().setSel(picked);
+  // The roster mounts again for the same filters: the picked people come back with it.
+  expect(render().sel).toEqual(picked);
+  // Other filters are other people: nothing is picked there.
+  state.search = { status: "EXITED" };
+  expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
+});
+
 test("URL filters and both selected panes reach the screen without changing the search", () => {
   state.search = { status: "EXITED", review: "identity", unit: "department", sort: "hire_date", sel: "person", sel2: "department", full: "1" };
   const screen = render();

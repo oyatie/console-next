@@ -10,6 +10,11 @@ export type Kind = "TRANSFER" | "PROMOTE";
 /** The bulk endpoint's limit on employees per batch (BulkEmployeeLifecycleEventRequest.employee_ids maxItems). */
 export const MAX_LINES = 500;
 
+/** What the roster's selection bar opens besides the bulk appointment, in its order. Setup records the company as it is:
+ * an exit or a contract renewal is a dated event of an operating company, so setup offers neither. */
+type SelectionAct = "exit" | "/people/renew" | "/people/grid";
+export const selectionActs = (setup: boolean): SelectionAct[] => (setup ? ["/people/grid"] : ["exit", "/people/renew", "/people/grid"]);
+
 /** One pasted line, after duplicates of its employee number were merged into it (`merged` holds their line numbers). */
 export type PasteLine = { line: number; number: string; target: string; name: string; merged: number[]; issue?: "conflict" | "overLimit" };
 

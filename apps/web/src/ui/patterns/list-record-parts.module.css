@@ -26,8 +26,16 @@
 }
 
 .footEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
   color: var(--warn-tx);
   font-weight: var(--fw-semibold);
+}
+
+/* A gap counted in the foot links to where it is filled, in the foot's own warning ink. */
+.footEnd a {
+  color: inherit;
 }
 
 .highlightBand {

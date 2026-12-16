@@ -14,6 +14,38 @@ type FacetQuery = NonNullable<paths["/api/v1/employees/facets"]["get"]["paramete
 export const PAGE = 100;
 /** `bulk.max_lines`: the bulk lifecycle command takes up to this many employees. */
 export const BULK_MAX = MAX_LINES;
+/** Rows read ahead in the background while the page is idle, so scrolling meets loaded rows; past this, rows load on approach. */
+export const PREFETCH_ROWS = 2000;
+
+/** Whether an idle moment reads the next page: more to read, no read in flight or settling, and under PREFETCH_ROWS. */
+export const idlePrefetch = (s: { loaded: number; hasNext: boolean; fetching: boolean; settling: boolean }) =>
+  s.hasNext && !s.fetching && !s.settling && s.loaded < PREFETCH_ROWS;
+
+/** Runs `run` in the browser's next idle moment (a short timer where there is no idle callback); returns its cancel. */
+export function scheduleIdle(run: () => void): () => void {
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(run);
+    return () => cancelIdleCallback(id);
+  }
+  const id = setTimeout(run, 200);
+  return () => clearTimeout(id);
+}
+
+/**
+ * Reads the roster ahead one page per idle moment (idlePrefetch). Every loaded page is re-read when a command
+ * invalidates the list, so the cap also bounds that cost: at most PREFETCH_ROWS / PAGE reads. Returns whether its own
+ * read is in flight: the list's "loading more" pill is for a reader who reached the end, not for a read ahead.
+ */
+export function useIdlePrefetch(list: { hasNextPage: boolean; isFetching: boolean; fetchNextPage: () => Promise<unknown> }, loaded: number, settling: boolean) {
+  const [ahead, setAhead] = useState(false);
+  const go = idlePrefetch({ loaded, hasNext: list.hasNextPage, fetching: list.isFetching, settling });
+  const { fetchNextPage } = list;
+  useEffect(() => (go ? scheduleIdle(() => {
+    setAhead(true);
+    void fetchNextPage().finally(() => setAhead(false));
+  }) : undefined), [go, fetchNextPage]);
+  return ahead;
+}
 
 const NONE: Employee[] = [];
 const employees = (query: object) => get("/api/v1/employees", { params: { query } });

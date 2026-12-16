@@ -24,11 +24,11 @@ const route = getRouteApi("/app/people");
 
 /**
  * Where the roster was, kept in memory (never the URL or storage: the search may be a person's name) so Back from
- * a record restores the search, the scroll position and the row the user came from. Keyed by the URL filters.
+ * a record restores the search, the scroll position, the row the user came from and the people picked. Keyed by the URL filters.
  * the scroll is restored while the loaded pages are still cached (gcTime, 5 min); past that only page 1
  * comes back and the position is clamped to it.
  */
-let memory: { key: string; q: string; top: number; row: string | null } | null = null;
+let memory: { key: string; q: string; top: number; row: string | null; sel?: Selection } | null = null;
 const listened = new WeakSet<HTMLElement>();
 const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch });
 
@@ -57,7 +57,12 @@ export function useRosterScreen() {
   const [exitView, setExitView] = useState<ExitView>("kept");
   // The search sits in the filter band, mounted before the table hands it there.
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
-  const [sel, setSel] = useState<Selection>(NO_SELECTION);
+  const [sel, setPicked] = useState<Selection>(() => back?.sel ?? NO_SELECTION);
+  // Every pick is remembered with the filters, so opening a record and coming Back keeps it.
+  const setSel = (next: Selection) => {
+    remember(key, q, { sel: next });
+    setPicked(next);
+  };
   // Taken once the roster has mounted: a render thrown away before then must still find it.
   const [arrived] = useState(bulkReceipt.peek);
   useEffect(() => bulkReceipt.clear(), []);

@@ -17,7 +17,7 @@ beforeAll(async () => {
       import { createRoot } from 'react-dom/client';
       import { loadCatalog, t } from '@console/i18n';
       import { IndexBar } from '/apps/web/src/ui/index-bar/index-bar.tsx';
-      import { RosterIndexRange } from '/apps/web/src/features/people/ui/roster-index-range.tsx';
+      import { RosterIndexTotal } from '/apps/web/src/features/people/ui/roster-index-range.tsx';
       import { CHOSUNG } from '/apps/web/src/features/people/ui/roster-console-data.tsx';
       await loadCatalog('ko');
       document.documentElement.dataset.experience = 'console';
@@ -28,8 +28,7 @@ beforeAll(async () => {
         const [page, setPage] = useState({ end: 0, total: 0 });
         setters.add(setPage);
         return h(IndexBar, { label: t('people.index.label'), items: CHOSUNG.map(ch => ({ id: ch, label: ch })), onSelect: () => {},
-          range: h(RosterIndexRange, { start: page.end > 0 ? 1 : 0, end: page.end, total: page.total, shown: page.end > 0 }),
-          prev: { label: t('people.index.prev'), onPress: () => {} }, next: { label: t('people.index.next'), onPress: () => {} } });
+          range: h(RosterIndexTotal, { total: page.total, shown: page.end > 0 }) });
       }
       // The list column beside the filter rail at 1280 px, with the record pane open at 1440 px, and with it open at 1280 px.
       createRoot(document.getElementById('root')).render(h('main', { 'data-ready': '' },
@@ -42,23 +41,26 @@ afterAll(async () => {
 });
 
 type Page = { end: number; total: number };
+// The index letters are the bar's only buttons.
+const CHOSUNG_COUNT = 14;
 const setPage = (page: Page) => mounted.page.evaluate(p => (window as unknown as { setPage: (p: Page) => void }).setPage(p), page);
-// Each bar's height, and where its end group and pager buttons sit.
+// Each bar's height, and where its end group sits.
 const boxes = () => mounted.page.locator("[data-width] [role=region]").evaluateAll(bars => bars.map(bar => {
   const end = bar.lastElementChild!;
-  return [bar, end, ...end.querySelectorAll("button")].map(el => { const r = el.getBoundingClientRect(); return el === bar ? Math.round(r.height) : `${Math.round(r.x)},${Math.round(r.y)}`; });
+  return [bar, end].map(el => { const r = el.getBoundingClientRect(); return el === bar ? Math.round(r.height) : `${Math.round(r.x)},${Math.round(r.y)}`; });
 }));
-// The readout's text sits flush to the end of its held place, against the pager, as the people board draws it.
-const shown = async ({ end, total }: Page) => {
-  const text = mounted.page.getByText(t("people.index.range", { start: 1, end, total }), { exact: true });
+// The count sits flush to the end of its held place. The list reads on as it scrolls, so there is no range and no pager.
+const shown = async ({ total }: Page) => {
+  const text = mounted.page.getByText(t("people.index.total", { total }), { exact: true });
   await expect.poll(() => text.count()).toBe(3);
   const gaps = await text.evaluateAll(els => els.map(el => Math.round(el.parentElement!.getBoundingClientRect().right - el.getBoundingClientRect().right) || 0));
-  expect(gaps, `1–${end} of ${total} flush`).toEqual([0, 0, 0]);
+  expect(gaps, `${total} flush`).toEqual([0, 0, 0]);
+  expect(await mounted.page.locator("[data-width] [role=region] button").count(), "no pager").toBe(CHOSUNG_COUNT * 3);
 };
 
 // The readout used to arrive with the list's first page. Where the column had no room for it beside the letters, the
 // end group wrapped onto a second line as it arrived: the pager dropped 28 px under the pointer and the list below it.
-test("the bar keeps its lines and its pager where they were drawn when the list's first page arrives", async () => {
+test("the bar keeps its lines and its count's place when the list's first page arrives", async () => {
   const { page } = mounted;
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const before = await boxes();
@@ -66,7 +68,7 @@ test("the bar keeps its lines and its pager where they were drawn when the list'
     for (const end of [100, Math.min(1000, total), total]) {
       await setPage({ end, total });
       await shown({ end, total });
-      expect(await boxes(), `1–${end} of ${total}`).toEqual(before);
+      expect(await boxes(), `${end} read of ${total}`).toEqual(before);
     }
     // A filter that matches no one empties the readout; the bar stays as it is.
     await setPage({ end: 0, total: 0 });
@@ -75,7 +77,7 @@ test("the bar keeps its lines and its pager where they were drawn when the list'
   }
 });
 
-test("at phone width the pager keeps its place when the list's first page arrives", async () => {
+test("at phone width the count keeps its place when the list's first page arrives", async () => {
   const { page } = mounted;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("[data-width]").evaluateAll(bars => bars.forEach(bar => ((bar as HTMLElement).style.width = "390px")));

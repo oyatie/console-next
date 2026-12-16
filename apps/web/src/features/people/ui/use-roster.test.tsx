@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { RosterOrder } from "../domain/roster-order";
-import { PAGE, useRoster } from "./use-roster";
+import { idlePrefetch, PAGE, PREFETCH_ROWS, scheduleIdle, useRoster } from "./use-roster";
 
 const http = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@tanstack/react-query", async importOriginal => ({
@@ -116,4 +116,34 @@ test("a failed window read preserves the other server filters and enables the ro
   expect(query).toMatchObject({ status: ["ON_LEAVE"], identity_review_required: true, org_unit_id: "department", sort: "-hire_date" });
   expect(query.contract_ending_before).toBeUndefined();
   expect(vi.mocked(useQuery).mock.calls.every(([read]) => read!.enabled === true)).toBe(true);
+});
+
+test("the roster reads ahead while idle until about 2,000 rows, then only as the reader nears the end", () => {
+  const ready = { loaded: PAGE, hasNext: true, fetching: false, settling: false };
+  expect(PREFETCH_ROWS).toBe(2000);
+  expect(idlePrefetch(ready)).toBe(true);
+  expect(idlePrefetch({ ...ready, loaded: PREFETCH_ROWS - PAGE })).toBe(true);
+  expect(idlePrefetch({ ...ready, loaded: PREFETCH_ROWS })).toBe(false);
+  // Never on top of a read in flight, a first read, a filter change or a re-read after a command, nor past the end.
+  expect(idlePrefetch({ ...ready, fetching: true })).toBe(false);
+  expect(idlePrefetch({ ...ready, settling: true })).toBe(false);
+  expect(idlePrefetch({ ...ready, hasNext: false })).toBe(false);
+});
+
+test("an idle read-ahead waits for an idle moment and is dropped when the roster moves on", () => {
+  vi.useFakeTimers();
+  try {
+    const run = vi.fn();
+    scheduleIdle(run);
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(run).toHaveBeenCalledTimes(1);
+    const dropped = vi.fn();
+    const cancel = scheduleIdle(dropped);
+    cancel();
+    vi.advanceTimersByTime(1000);
+    expect(dropped).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

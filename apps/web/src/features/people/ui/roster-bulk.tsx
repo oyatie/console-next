@@ -9,6 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { bulkSelection } from "./use-bulk-selection";
 import { chunk } from "../../../lib/chunk-guard";
 import { BULK_MAX, useMatching } from "./use-roster";
+import { selectionActs } from "../domain/bulk";
 import s from "./roster.module.css";
 
 const BulkExitSheet = lazy(() => chunk(import("./bulk-exit-sheet")).then(m => ({ default: m.BulkExitSheet })));
@@ -22,12 +23,14 @@ type Act = "/people/bulk" | "/people/grid" | "/people/renew" | "exit";
  * one) for the selected people (never more than one command takes), and drop picked people the current list no longer shows. A select-all-matching selection becomes ids
  * (one read of the filter, exclusions dropped) when the dialog opens, so its count and names are seen before commit.
  */
-export function RosterBulk({ sel, rows, total, query, onClear }: {
+export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: {
   sel: Selection;
   rows: Employee[];
   total?: number;
   query: object;
   onClear: (s: Selection) => void;
+  /** In setup there is no exit or renewal to offer (domain/bulk selectionActs). */
+  setup?: boolean;
   /** The roster's receipt hook; the workspace now records the batch and shows its own receipt. */
   onDone?: (message: string, batch: { id: string; count: number }) => void;
 }) {
@@ -76,8 +79,8 @@ export function RosterBulk({ sel, rows, total, query, onClear }: {
         <DisabledReason layout="inline" reason={t("roster.bulk.tooMany", { max: BULK_MAX })} control={(d) => <Button variant="primary" {...d}>{t("people.bulk.open", { count })}</Button>} />
       ) : (
         <>
-          <Button id="crud-roster-bulk-exit" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("exit")}>{t("crud.bulkExit.open", { count })}</Button>
-          <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>
+          {selectionActs(setup).includes("exit") && <Button id="crud-roster-bulk-exit" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("exit")}>{t("crud.bulkExit.open", { count })}</Button>}
+          {selectionActs(setup).includes("/people/renew") && <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>}
           <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/grid")}>{t("bulkGrid.open", { count })}</Button>
         </>
       )}

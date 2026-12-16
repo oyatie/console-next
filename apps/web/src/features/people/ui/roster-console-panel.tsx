@@ -2,7 +2,6 @@
 import { useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Building2, FileText, MoveRight, Pencil } from "lucide-react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { EMPLOYMENT_TYPE, LIFECYCLE_EVENT, label } from "../../../lib/labels";
@@ -178,7 +177,6 @@ function ConsolePeek({
         path={
           e.org_unit_id && onOpenUnit ? (
             <Button ref={unitTriggerRef} size="sm" variant="ghost" onClick={() => onOpenUnit(e.org_unit_id!)}>
-              <Building2 size={12} aria-hidden="true" />
               {place}
             </Button>
           ) : (
@@ -190,16 +188,13 @@ function ConsolePeek({
             <>
               {firstAct ? (
                 <Button size="sm" variant="secondary" onClick={() => openCard(firstAct)}>
-                  <MoveRight size={12} aria-hidden="true" />
                   {t("people.panel.act.appoint")}
                 </Button>
               ) : null}
               <Button size="sm" variant="secondary" onClick={() => openCard("multi")}>
-                <Pencil size={12} aria-hidden="true" />
                 {t("people.panel.act.edit")}
               </Button>
               <Button size="sm" variant="secondary" onClick={() => openCard("cert")}>
-                <FileText size={12} aria-hidden="true" />
                 {t("people.panel.act.cert")}
               </Button>
             </>
@@ -239,7 +234,7 @@ function ConsolePeek({
         {/* Only the read's failure is drawn here, with the end actions: a pending line would lift them when it answered. */}
         {c.manage && settled ? <QueryState q={c.register} loading={null}>{() => null}</QueryState> : null}
         {c.manage && settled ? (
-          <nav className="row" aria-label={t("crud.person.ends")}>
+          <nav className={`row ${s.peekEnds}`} aria-label={t("crud.person.ends")}>
             <EndActions id={e.id} />
           </nav>
         ) : null}

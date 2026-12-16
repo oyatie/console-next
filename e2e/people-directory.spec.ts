@@ -61,7 +61,8 @@ test("directory headers sort server pages, survive reload, and fit the roster an
   await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
   const nextUrl = new URL((await next).url());
   expect(nextUrl.searchParams.has("offset")).toBeFalsy();
-  await expect(admin.getByText(t("people.index.range", { start: 1, end: 200, total: 2000 }), { exact: true })).toBeVisible();
+  // The list reads on with no range readout: the index bar shows only the filter's total.
+  await expect(admin.getByRole("region", { name: t("people.index.label"), exact: true }).getByText(t("people.index.total", { total: 2000 }), { exact: true })).toBeVisible();
 
   for (const width of [1440, 390]) {
     await admin.setViewportSize({ width, height: 900 });
