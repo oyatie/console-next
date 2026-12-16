@@ -197,7 +197,7 @@ pub(super) fn existing(
     );
     let fact_changes: Vec<FactChange> = row_facts
         .iter()
-        .filter(|(field, to)| !super::facts::same_fact(field, person.facts.get(*field), to))
+        .filter(|(field, to)| person.facts.get(*field) != Some(*to))
         .map(|(field, to)| FactChange {
             field: field.clone(),
             from: person.facts.get(field).cloned(),

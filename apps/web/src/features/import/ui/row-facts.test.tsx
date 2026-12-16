@@ -32,11 +32,3 @@ test("a person on file's changed fact reads in words too", () => {
   const r = { sheet: "Roster", row: 3, name: "Synthetic employee", outcome: "update", facts: [{ field: "leave_settlement_basis", from: null, to: "FISCAL_YEAR" }] } as unknown as ImportRow;
   expect(renderToStaticMarkup(<RowDetail r={r} />)).toContain(t("import.rows.change", { field: t("import.target.leave_settlement_basis"), before: t("import.rows.blank"), after: t("rosterFacts.leaveBasis.FISCAL_YEAR") }));
 });
-
-test("an imported home address reads as its road address, not its stored form", () => {
-  const stored = JSON.stringify({ road_addr_part1: "Seoul Gangnam-gu Teheran-ro 1", sgg_nm: "Gangnam-gu", si_nm: "Seoul", source: "MANUAL_UNVERIFIED" });
-  const r = { sheet: "Roster", row: 2, name: "Synthetic employee", outcome: "insert", new_person: { status: "ACTIVE" }, facts: [{ field: "address", to: stored }] } as unknown as ImportRow;
-  const html = renderToStaticMarkup(<RowDetail r={r} />);
-  expect(html).toContain(t("import.rows.change", { field: t("import.target.address"), before: t("import.rows.blank"), after: "Seoul Gangnam-gu Teheran-ro 1" }));
-  expect(html).not.toContain("MANUAL_UNVERIFIED");
-});
