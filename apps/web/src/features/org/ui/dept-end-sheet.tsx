@@ -6,6 +6,7 @@ import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
+import { readGroup } from "../../../lib/react/query-view";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
@@ -76,6 +77,9 @@ export function DeptEndSheet({ place: initialPlace, setup, onClose, onDone, onPr
   const ask = setup && subs.length > 0 && direct(d) === 0;
   const whole: Plan | null = !o ? null : o.delete.allowed ? "erase" : o.dissolve.allowed ? "dissolve" : unplacing ? "unplace" : null;
   const plan: Plan | null = ask ? (children === "raise" ? "raise" : children === "cascade" ? whole : null) : whole;
+  // Ending the sub-departments with it does what ending it alone does; when nothing does, it says why, as the way below.
+  const togetherText = whole === "erase" ? t("crud.unit.cascadeHint") : whole === "dissolve" ? t("crud.unit.dissolveText") : whole === "unplace" ? t("crud.unit.unplaceText", { count: staying?.people ?? 0 }) : undefined;
+  const refusal = crowded && staying?.scheduled_in ? "org_unit_scheduled_moves" : o?.dissolve.refusal;
   const run = { erase, dissolve, raise, unplace };
   const deleting = plan === "erase" || plan === "raise" || (ask && !children);
   const consequence = !o
@@ -106,8 +110,10 @@ export function DeptEndSheet({ place: initialPlace, setup, onClose, onDone, onPr
       blocked={!o?.can_manage || !plan ? { reason: consequence ?? t("crud.noPermission") } : undefined}
 
     >
-      <QueryState q={q}>
-        {(read) => (
+      {/* A crowded department's ways depend on whom its removal moves: none is drawn while that read is out. A failed one
+          leaves them refused, its error above. */}
+      <QueryState q={readGroup(crowded && stayingQ.isPending ? [q, stayingQ] : [q])}>
+        {() => o && (
           <>
             {ask && (
               <ChoiceField
@@ -116,41 +122,41 @@ export function DeptEndSheet({ place: initialPlace, setup, onClose, onDone, onPr
                 columns={2}
                 options={[
                   { value: "raise", label: t("orgUnit.delete.raise"), description: t("orgUnit.delete.raiseHint", { parent: place.parent!.name, n: subs.reduce((n, c) => n + c.headcount, 0) }) },
-                  { value: "cascade", label: t("orgUnit.delete.cascade"), description: whole ? t("crud.unit.cascadeHint") : undefined, disabled: whole ? undefined : refusalText(read.dissolve.refusal, { count: read.members }) },
+                  { value: "cascade", label: t("orgUnit.delete.cascade"), description: togetherText, disabled: whole ? undefined : refusalText(refusal, { count: o.members }) },
                 ]}
                 value={children}
                 onChange={(v) => setChildren(v as ChildrenChoice)}
               />
             )}
-            {read.held_by && (
+            {o.held_by && (
               // org-16: the change that holds the unit is its one blocker, linked.
-              <Banner tone="warn" actions={<Link to="/org/changes/$id" params={{ id: read.held_by.id }}>{t("crud.unit.openHeld", { code: read.held_by.code })}</Link>}>
-                {t("crud.unit.heldBy", { code: read.held_by.code })}
+              <Banner tone="warn" actions={<Link to="/org/changes/$id" params={{ id: o.held_by.id }}>{t("crud.unit.openHeld", { code: o.held_by.code })}</Link>}>
+                {t("crud.unit.heldBy", { code: o.held_by.code })}
               </Banner>
             )}
-            {!read.held_by && <ul className={css.list} aria-label={t("crud.unit.ways")}>
+            {!o.held_by && <ul className={css.list} aria-label={t("crud.unit.ways")}>
               <Way
                 label={t("crud.way.erase")}
-                offered={read.delete.allowed}
-                text={read.delete.allowed ? (sub.length ? t("crud.unit.eraseWith", { list: sub.join(" · ") }) : t("crud.unit.eraseAlone")) : refusalText(read.delete.refusal, { count: read.people_ever })}
-                remedy={!read.delete.allowed && <Muted>{t("crud.unit.eraseNo")}</Muted>}
+                offered={o.delete.allowed}
+                text={o.delete.allowed ? (sub.length ? t("crud.unit.eraseWith", { list: sub.join(" · ") }) : t("crud.unit.eraseAlone")) : refusalText(o.delete.refusal, { count: o.people_ever })}
+                remedy={!o.delete.allowed && <Muted>{t("crud.unit.eraseNo")}</Muted>}
               />
               <Way
                 label={t("crud.way.dissolve")}
-                offered={read.dissolve.allowed || unplacing}
-                text={read.dissolve.allowed ? t("crud.unit.dissolveText") : unplacing ? t("crud.unit.unplaceText", { count: staying?.people ?? 0 }) : refusalText(crowded && staying?.scheduled_in ? "org_unit_scheduled_moves" : read.dissolve.refusal, { count: read.members })}
+                offered={o.dissolve.allowed || unplacing}
+                text={o.dissolve.allowed ? t("crud.unit.dissolveText") : unplacing ? t("crud.unit.unplaceText", { count: staying?.people ?? 0 }) : refusalText(refusal, { count: o.members })}
                 remedy={
-                  read.dissolve.refusal === "org_unit_has_members" ? (
+                  o.dissolve.refusal === "org_unit_has_members" ? (
                     <span className="row">
-                      <Link to="/people" search={{ unit: d.id }}>{t("crud.unit.seeMembers", { count: read.members })}</Link>
-                      {read.phase === "OPERATING" && <Button variant="ghost" className="btn--sm" id="crud-unit-propose" onClick={onPropose}>{t("crud.unit.moveAndDissolve")}</Button>}
+                      <Link to="/people" search={{ unit: d.id }}>{t("crud.unit.seeMembers", { count: o.members })}</Link>
+                      {o.phase === "OPERATING" && <Button variant="ghost" className="btn--sm" id="crud-unit-propose" onClick={onPropose}>{t("crud.unit.moveAndDissolve")}</Button>}
                     </span>
-                  ) : read.dissolve.refusal === "org_change_routed" ? (
+                  ) : o.dissolve.refusal === "org_change_routed" ? (
                     <Button variant="ghost" className="btn--sm" id="crud-unit-propose" onClick={onPropose}>{t("crud.unit.propose")}</Button>
                   ) : null
                 }
               />
-              {!read.can_manage && <li className="muted">{t("crud.noPermission")}</li>}
+              {!o.can_manage && <li className="muted">{t("crud.noPermission")}</li>}
             </ul>}
           </>
         )}
