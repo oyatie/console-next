@@ -124,12 +124,6 @@ export function RegisterRunConsole({
             {chosenUnitName ? <> · {t("register.run.unitNow", { unit: chosenUnitName, count: chosenHeadcount ?? 0 })}</> : null}
           </bdi>
         ),
-        actions: liveCount > 0 ? (
-          <Button size="sm" onClick={() => onSave(true)}>
-            {t("register.run.finish")}
-            <Kbd keys={modHint("⇧↵")} />
-          </Button>
-        ) : undefined,
       }}
       notes={<RunCarry d={d} carry={carry} onCarry={onCarry} placeName={chosenUnitName ?? ""} consoleMode />}
       body={
@@ -150,7 +144,6 @@ export function RegisterRunConsole({
               invalid={shownGaps}
               undoable={setup}
               onUndo={onUndoRow}
-              onSave={() => onSave(false)}
             />
           </div>
           {cands.length > 0 && (
