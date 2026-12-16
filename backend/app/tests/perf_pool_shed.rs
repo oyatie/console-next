@@ -9,6 +9,7 @@ use axum::body::{Body, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
+use console_platform_test_support::starvable_pool::{starvable_pool, until_idle};
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
@@ -94,6 +95,7 @@ async fn regression_pool_exhaustion_sheds_503_with_retry_after_and_writes_nothin
     assert_eq!(reads().await, 0, "a shed read writes no access-log row");
 
     drop(held);
+    until_idle(&runtime, 1).await;
     let (status, retry, body) = get(&service, &token, "/api/v1/employees?limit=10").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(retry, None);
@@ -170,7 +172,7 @@ async fn token(pool: &PgPool, keys: &(String, String), org: Uuid, user: UserId) 
 }
 
 async fn role_pool(owner: &PgPool, role: &'static str, size: u32) -> PgPool {
-    PgPoolOptions::new()
+    let options = PgPoolOptions::new()
         .max_connections(size)
         .acquire_timeout(std::time::Duration::from_millis(300))
         .after_connect(move |conn, _| {
@@ -182,10 +184,8 @@ async fn role_pool(owner: &PgPool, role: &'static str, size: u32) -> PgPool {
                 sqlx::query(statement).execute(conn).await?;
                 Ok(())
             })
-        })
-        .connect_with(owner.connect_options().as_ref().clone())
-        .await
-        .unwrap()
+        });
+    starvable_pool(options, owner.connect_options().as_ref().clone()).await
 }
 
 fn app_state(runtime: PgPool, leave_command: PgPool, public_pem: String) -> AppState {

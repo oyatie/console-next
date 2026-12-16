@@ -8,6 +8,7 @@
 
 pub mod governed_erase;
 pub mod json_response;
+pub mod starvable_pool;
 pub mod strict_json;
 use console_kernel_core::{BranchId, OrgId, UserId};
 use sqlx::{PgPool, postgres::PgPoolOptions};

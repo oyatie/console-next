@@ -4,6 +4,7 @@ use super::*;
 use console_kernel_core::{BranchId, TenantPhase};
 use console_platform_authz::access::AccessSubject;
 use console_platform_db::watch_pool_timeouts;
+use console_platform_test_support::starvable_pool::starvable_pool;
 use console_platform_test_support::{
     runtime_role_pool, seed_active_user, seed_org_and_super_admin,
 };
@@ -38,33 +39,18 @@ async fn member_with_a_branch(owner: &PgPool) -> (OrgId, UserId, BranchId) {
     (org, member, BranchId::from_uuid(branch))
 }
 
-/// A runtime-role pool with one connection that waits 200 ms for it. The connection opens in the
-/// background, outside that bound, since a busy machine can take longer to connect; once it is
-/// idle a caller takes it without a round trip, so only the starved reads meet the 200 ms.
+/// A runtime-role pool with one connection that waits 200 ms for it.
 async fn one_connection_pool(owner: &PgPool) -> PgPool {
-    let pool = PgPoolOptions::new()
+    let options = PgPoolOptions::new()
         .max_connections(1)
-        // Without an idle reaper the pool opens its minimum at once, outside the acquire timeout.
-        .min_connections(1)
-        .idle_timeout(None)
-        .max_lifetime(None)
-        .test_before_acquire(false)
         .acquire_timeout(std::time::Duration::from_millis(200))
         .after_connect(|conn, _meta| {
             Box::pin(async move {
                 sqlx::query("SET ROLE console_rt").execute(conn).await?;
                 Ok(())
             })
-        })
-        .connect_lazy_with(owner.connect_options().as_ref().clone());
-    tokio::time::timeout(std::time::Duration::from_secs(60), async {
-        while pool.num_idle() == 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the pool opened its connection");
-    pool
+        });
+    starvable_pool(options, owner.connect_options().as_ref().clone()).await
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
