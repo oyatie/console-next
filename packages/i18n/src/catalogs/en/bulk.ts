@@ -27,7 +27,6 @@ export const enBulk = {
   "bulk.col.target.PROMOTE": "New title",
   "bulk.col.result": "Result",
   "bulk.line.ref": "Line {line, number} · {number}",
-  "bulk.line.overLimit": "Up to 500 lines per assignment",
   "bulk.line.conflict": "This employee number appears more than once with different values",
   "bulk.line.notFound": "No employee with this number",
   "bulk.line.gone": "No longer on the roster",

@@ -30,7 +30,6 @@ export const koBulk: Record<keyof typeof enBulk, string> = {
   "bulk.col.target.PROMOTE": "새 직위",
   "bulk.col.result": "결과",
   "bulk.line.ref": "{line, number}줄 · {number}",
-  "bulk.line.overLimit": "한 번에 500줄까지 발령할 수 있습니다",
   "bulk.line.conflict": "같은 사번이 다른 내용으로 여러 번 있습니다",
   "bulk.line.notFound": "사번을 찾을 수 없습니다",
   "bulk.line.gone": "직원 명단에서 찾을 수 없습니다",

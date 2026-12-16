@@ -65,7 +65,8 @@ export function useRosterScreen() {
   // The last bulk appointment's record, until the filters change.
   const [recorded, setRecorded] = useState(arrived?.message);
   // The last bulk appointment, rescindable as one.
-  const [batch, setBatch] = useState<BulkBatch | null>(arrived?.batch ?? null);
+  // The batches a bulk act was recorded as (one per request of the server's cap), rescinded together.
+  const [batches, setBatches] = useState<BulkBatch[]>(arrived?.batches ?? []);
   // Who a bulk registration cancel left in place, shown with the receipt and gone with it.
   const [refused, setRefused] = useState<BulkCancelRefusal[]>([]);
   const [rescinding, setRescinding] = useState(false);
@@ -73,7 +74,7 @@ export function useRosterScreen() {
   const [activeChosung, setActiveChosungState] = useState<string | null>(null);
   const [asOf, setAsOfState] = useState<string | undefined>(undefined);
   // The rescission sheet's reasons, read before its button shows, so nothing lands under the pointer when it opens.
-  const rescindReady = useReasonCodesReady(batch ? "lifecycle_cancel" : null);
+  const rescindReady = useReasonCodesReady(batches.length ? "lifecycle_cancel" : null);
   const employmentTypes = empTypes.size > 0 ? [...empTypes].sort() : undefined;
   const r = useRoster(
     {
@@ -178,10 +179,10 @@ export function useRosterScreen() {
     focusSoon("people-title");
   };
   const closePaste = () => void navigate({ search: (prev) => ({ ...prev, bulk: undefined }), replace: true });
-  const bulkDone = (message: string, recordedBatch?: BulkBatch, left: BulkCancelRefusal[] = []) => {
+  const bulkDone = (message: string, recordedBatches: BulkBatch[] = [], left: BulkCancelRefusal[] = []) => {
     setSel(NO_SELECTION);
     setRecorded(message);
-    setBatch(recordedBatch ?? null);
+    setBatches(recordedBatches);
     setRefused(left);
     if (search.bulk) closePaste();
     // The selection bar (and the control that had focus) goes with the selection: focus the page heading.
@@ -236,7 +237,7 @@ export function useRosterScreen() {
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,
-    recorded, batch, setBatch, rescinding, setRescinding, setRecorded, rescindReady, refused,
+    recorded, batches, setBatches, rescinding, setRescinding, setRecorded, rescindReady, refused,
     r, view, setFilter, find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord,
     scroller, rowCount, scrollRef, onRowFocus, filtered, customFilters, sameName,
     onRowAction: (id: string) => (id === open ? openRecord(id) : (remember(key, q, { row: id }), select(id))),

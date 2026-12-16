@@ -33,7 +33,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   query: object;
   onClear: (s: Selection) => void;
   /** The roster's receipt: the workspace records its batch itself; a registration cancel hands over who was refused. */
-  onDone?: (message: string, batch?: { id: string; count: number }, refused?: BulkCancelRefusal[]) => void;
+  onDone?: (message: string, batches?: { id: string; count: number }[], refused?: BulkCancelRefusal[]) => void;
 }) {
   // Names of everyone picked, from every page seen: a picked row may leave the list when the filter changes.
   const names = useRef(new Map<string, string>());

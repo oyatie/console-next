@@ -55,7 +55,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   matching?: { count: number; excluded: number };
   onClose: () => void;
   /** The receipt text of what was recorded, and the batch (rescindable as one). */
-  onDone: (message: string, batch: { id: string; count: number }) => void;
+  onDone: (message: string, batches: { id: string; count: number }[]) => void;
 }) {
   const today = todayKst();
   const paste = "paste" in source;
@@ -91,7 +91,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   const targets = open.filter((u) => [...employers].every((id) => withinEntity(roots, u.id, id)));
   const cmd = useBulkCommand((rs) => {
     drafts.delete(key);
-    onDone(recordedText(d.kind!, date, rs), { id: rs[0]!.batchId, count: rs[0]!.count });
+    onDone(recordedText(d.kind!, date, rs), rs.map((r) => ({ id: r.batchId, count: r.count })));
   });
 
   const rows = resolved.rows.filter((r) => !dropped.has(r.key) && !(r.employee && cmd.recordedIds.has(r.employee.id)));

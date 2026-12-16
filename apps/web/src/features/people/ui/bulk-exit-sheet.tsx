@@ -85,7 +85,6 @@ export function BulkExitSheet({ picked, onClose }: { picked: Map<string, string>
           <Field label={t("exit.field.note")} required hint={t("exit.field.count", { count: note.length, max: NOTE_MAX })} error={tried && !note.trim() ? t("exit.error.text") : undefined}>
             {(p) => <TextArea {...p} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />}
           </Field>
-          <p className="muted">{people.map((p) => p.name).join(" · ")}</p>
         </div>
       )}
     </Composer>
