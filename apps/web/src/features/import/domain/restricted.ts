@@ -19,6 +19,8 @@ const phoneKeys = new Set(rules.phoneAliases.map(importHeaderMatchKey));
 // Our own form's labels, with or without its required mark (backend `form_target_for_header`); a test keeps them equal to the form.
 const formKeys = new Map(Object.entries(rules.formLabels).flatMap(([target, labels]) => labels.map((l) => [importHeaderMatchKey(l), target as "rrn" | "phone"] as const)));
 const dobKeys = new Set(rules.canonicalDobAliases.map(importHeaderMatchKey));
+// A field's own label that holds a restricted word (the severance interim-settlement date) is that field's header, not a restricted one.
+const ownLabelKeys = new Set(Object.values(rules.fieldLabels).map(importHeaderMatchKey));
 const worksiteAddressKeys = new Set(rules.locationWorksiteAddressAliases.map(importHeaderMatchKey));
 
 export function isPii2RestrictedHeader(header: string): boolean {
@@ -56,7 +58,7 @@ export function allowedRestrictedTarget(header: string): "rrn" | "phone" | null 
 export function isDroppedEmployeeImportHeader(header: string): boolean {
   const key = importHeaderMatchKey(header);
   if (allowedRestrictedTarget(header) !== null) return true;
-  if (dobKeys.has(key) || worksiteAddressKeys.has(key)) return false;
+  if (dobKeys.has(key) || worksiteAddressKeys.has(key) || ownLabelKeys.has(key)) return false;
   return isRestrictedEmployeeImportHeader(header);
 }
 

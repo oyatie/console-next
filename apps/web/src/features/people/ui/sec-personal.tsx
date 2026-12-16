@@ -17,13 +17,16 @@ import { EmergencyContacts } from "./emergency-contacts";
 import { PhotoRow } from "./photo-row";
 import { Muted } from "../../../ui/muted/muted";
 import { NationalityField } from "./nationality-field";
+import { RosterFacts } from "./roster-facts";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { RosterFieldSection } from "./roster-field-section";
 
 const SEX = { MALE: "empCard.sex.MALE", FEMALE: "empCard.sex.FEMALE" } as const;
 
 /**
- * 1 personal (E2): name, Hanja and English, sex, birth date, resident registration number, address, contacts, nationality, the items never collected, photo.
+ * 1 personal (E2): name, Hanja and English, sex, birth date, resident registration number, address, contacts, nationality, the roster
+ * facts a client's file carries (visa status, first hire, leave base and settlement, work pattern, qualifications, severance interim
+ * settlement), the items never collected, photo.
  * Each field carries its class's mark: edit (change or correction), correction only, correction only, two people, quick edit.
  */
 export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix: (field: string) => void }) {
@@ -89,6 +92,7 @@ export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix:
         onSave={(v) => quick.save(t("empCard.f.nationality"), { nationality: v || null }, { nationality: p?.nationality ?? null })}>
         {f?.id_type && ` · ${label(ID_TYPE, f.id_type)}`}
       </NationalityField>
+      <RosterFacts facts={p} manage={c.editable && !!p} quick={quick} />
       <FieldRow label={t("empCard.f.notCollected")} >
         <Muted>{t("empCard.notCollected")}</Muted>
       </FieldRow>

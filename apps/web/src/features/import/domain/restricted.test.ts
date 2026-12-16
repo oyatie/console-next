@@ -109,3 +109,17 @@ test("our own form's restricted columns keep their target in both languages, wit
   // The mark is read only on the form's labels, as the server reads it: another registration-number header stays unmapped.
   expect(restrictedKind(`${rules.rrnAliases[1]} *`)).toBe("unmapped");
 });
+
+test("a field's own label is read as that field even when it holds a restricted word", async () => {
+  const { koImport } = await import("../../../../../../packages/i18n/src/catalogs/ko/import");
+  // Each listed label is a field's own Korean label, so the list cannot grow into a header dictionary.
+  for (const [target, label] of Object.entries(rules.fieldLabels)) expect(koImport[`import.target.${target}` as keyof typeof koImport], target).toBe(label);
+  const own = rules.fieldLabels.severance_interim_date;
+  for (const header of [own, own.replace(/\s+/g, "")]) {
+    expect(isDroppedEmployeeImportHeader(header), header).toBe(false);
+    expect(isAllowedTargetForHeader(header, "severance_interim_date"), header).toBe(true);
+  }
+  // The restricted word alone, or under another field's words, stays restricted.
+  const word = rules.restrictedFragmentsKo.find((w) => own.includes(w))!;
+  for (const header of [word, `${word} ${koImport["import.target.hire_date"]}`]) expect(isDroppedEmployeeImportHeader(header), header).toBe(true);
+});

@@ -6,7 +6,8 @@ import type { GridKey } from "../domain/grid";
 import { useBulkRows } from "./use-bulk-rows";
 
 type Employee = components["schemas"]["Employee"];
-const FACT_KEYS: readonly GridKey[] = ["sex", "address", "register_note", "birth_date"];
+// The roster facts are read from the same batch once it carries them; until then their cells start blank.
+const FACT_KEYS: readonly GridKey[] = ["sex", "address", "register_note", "birth_date", "nationality", "residence_status", "first_hire_date", "leave_base_date", "leave_settlement_basis", "work_arrangement", "qualifications", "severance_interim_date"];
 
 /**
  * The picked people and, for the columns that need them, the facts the roster row does not carry (sex, address,
