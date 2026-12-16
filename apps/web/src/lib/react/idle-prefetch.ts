@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useState } from "react";
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { cancelRead } from "../query";
 
 /** Whether an idle moment reads a list's next page: more to read, no read in flight or settling, and under `cap` rows. */
 export const idlePrefetch = (s: { loaded: number; hasNext: boolean; fetching: boolean; settling: boolean }, cap: number) =>
@@ -24,7 +25,7 @@ export function scheduleIdle(run: () => void): () => void {
  */
 export function useIdlePrefetch(
   list: { hasNextPage: boolean; isFetching: boolean; fetchNextPage: () => Promise<unknown> },
-  listKey: QueryKey,
+  listRead: Parameters<typeof cancelRead>[1],
   { loaded, cap, settling, holding }: { loaded: number; cap: number; settling: boolean; holding: boolean },
 ) {
   const client = useQueryClient();
@@ -38,7 +39,7 @@ export function useIdlePrefetch(
   // Only a hold cancels: a filter change has a new key, whose first read must never be cancelled here.
   const cancelAhead = holding && ahead;
   useEffect(() => {
-    if (cancelAhead) void client.cancelQueries({ queryKey: listKey });
-  }, [cancelAhead, client, listKey]);
+    if (cancelAhead) void cancelRead(client, listRead);
+  }, [cancelAhead, client, listRead]);
   return ahead;
 }

@@ -86,14 +86,17 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   // Scroll to the end: every page loads, while the DOM keeps only the rows in view.
   const grid = table.elementHandle();
   const toEnd = async () => {
-    for (let i = 0; i < 80 && !(await last().isVisible()); i++) {
+    // The last row drawn is the list's last (aria-rowindex counts the header row): every page has loaded.
+    const atEnd = () => table.getByRole("row").last().getAttribute("aria-rowindex").then(index => index === String(total + 1));
+    for (let i = 0; i < 80 && !(await atEnd()); i++) {
       await (await grid)!.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await admin.waitForTimeout(150);
     }
     await (await grid)!.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    await expect(last()).toBeVisible();
+    await expect(table.getByRole("row").last()).toHaveAttribute("aria-rowindex", String(total + 1));
   };
   await toEnd();
+  await expect(last()).toBeVisible();
   expect(await table.getByRole("row").count()).toBeLessThan(60);
 
   // Every row loaded and ticked by the header box: more than one bulk command takes, so the command says why.

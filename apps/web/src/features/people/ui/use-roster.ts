@@ -77,8 +77,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   }, [changed, total, refetch]);
   return {
     list,
-    /** The rows' query key, so a read ahead can be cancelled (useIdlePrefetch). */
-    listKey: read.queryKey,
+    /** The rows' read, so a read ahead of it can be cancelled (lib/react/idle-prefetch). */
+    listRead: read,
     /** Pause pagination during the first read, a filter or sort change, and the re-read after a command. */
     loading: list.isPending || waiting,
     rows: replacing ? NONE : rows,

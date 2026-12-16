@@ -96,7 +96,7 @@ export function RosterConsole({
   // not while the register export stands in for the list, nor while people are picked: rows landing under a selection
   // would change what its bar offers and move its buttons under the pointer.
   const picking = sel.kind === "all" || sel.ids.size > 0;
-  const readingAhead = useIdlePrefetch(r.list, r.listKey, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking });
+  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking });
 
   if (search.export === "register") {
     return (

@@ -10,15 +10,16 @@ test.beforeAll(() => loadCatalog("ko"));
 
 const PEOPLE = 320;
 
-// The list's box reaches the foot of the window: its own foot sits on the status bar, never mid-screen.
-async function fillsHeight(page: Page, context: string) {
-  const gap = await page.evaluate(() => {
-    const grid = document.querySelector('[role="grid"]')!.getBoundingClientRect();
+// The list's box reaches the foot of the window: its own foot sits on the status bar, never mid-screen. With `to` the
+// box's bottom is the list's foot (which rises above a docked receipt), else the grid's.
+async function fillsHeight(page: Page, context: string, to: "grid" | "foot" = "grid") {
+  const gap = await page.evaluate((to) => {
+    const box = document.querySelector(to === "grid" ? '[role="grid"]' : '[data-pattern="list-record"] footer')!.getBoundingClientRect();
     const bar = document.querySelector('footer[data-surface="chrome"]')?.getBoundingClientRect();
-    return (bar ? bar.top : innerHeight) - grid.bottom;
-  });
+    return (bar ? bar.top : innerHeight) - box.bottom;
+  }, to);
   // Room for the list's own foot (one summary line) and nothing more.
-  expect(gap, `${context}: space under the list`).toBeLessThanOrEqual(48);
+  expect(gap, `${context}: space under the list`).toBeLessThanOrEqual(to === "grid" ? 48 : 8);
 }
 
 // Every employee number drawn whole: a clipped one reads as another number.
@@ -85,8 +86,8 @@ test("the people list reads on by itself past the first page, fills the window a
   await admin.setViewportSize({ width: 1440, height: 900 });
   await go(admin, "/people");
   await expect(admin.locator("[data-status-dock]")).toContainText("Receipt Kept");
-  await fillsHeight(admin, "1440 with a receipt docked");
-  // The frame's feet rise above the floating dock: the rail's reset and the list's summary line stay uncovered.
+  await fillsHeight(admin, "1440 with a receipt docked", "foot");
+  // The list's foot rises above the floating dock: its summary line and the rail's reset stay uncovered.
   const covered = await admin.evaluate(() => {
     const dock = document.querySelector("[data-status-dock] > *")!.getBoundingClientRect();
     const overlaps = (r: DOMRect) => r.width > 0 && r.left < dock.right && r.right > dock.left && r.top < dock.bottom && r.bottom > dock.top;
