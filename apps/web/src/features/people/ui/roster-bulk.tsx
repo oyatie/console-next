@@ -2,14 +2,13 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
-import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { selectionCount, type Selection } from "../../../ui/long-table/selection";
 import { CommandError } from "../../../lib/react/command-error";
 import { useNavigate } from "@tanstack/react-router";
 import { bulkSelection } from "./use-bulk-selection";
 import { chunk } from "../../../lib/chunk-guard";
 import type { BulkCancelRefusal } from "../api/bulk-cancel";
-import { BULK_MAX, useMatching } from "./use-roster";
+import { useMatching } from "./use-roster";
 import { useSetupCancel } from "./use-setup-cancel";
 import { freshMatching } from "../api/matching";
 import s from "./roster.module.css";
@@ -24,8 +23,9 @@ const inSheet = (act: Act): act is "exit" | "cancel" => act === "exit" || act ==
 
 /**
  * The selection bar's actions: open the bulk assignment workspace or the bulk exit (CRUD: one report each, as one by
- * one) for the selected people (never more than one command takes), and drop picked people the current list no longer shows. A select-all-matching selection becomes ids
- * (one read of the filter, exclusions dropped) when the dialog opens, so its count and names are seen before commit.
+ * one) for the selected people, any number (each sends in requests of the server's cap), and drop picked people the
+ * current list no longer shows. A select-all-matching selection becomes ids (the whole filter, read page by page,
+ * exclusions dropped) when the dialog opens, so its count and names are seen before commit.
  */
 export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   sel: Selection;
@@ -34,7 +34,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   query: object;
   onClear: (s: Selection) => void;
   /** The roster's receipt: the workspace records its batch itself; a registration cancel hands over who was refused. */
-  onDone?: (message: string, batch?: { id: string; count: number }, refused?: BulkCancelRefusal[]) => void;
+  onDone?: (message: string, batches?: { id: string; count: number }[], refused?: BulkCancelRefusal[]) => void;
 }) {
   // Names of everyone picked, from every page seen: a picked row may leave the list when the filter changes.
   const names = useRef(new Map<string, string>());
@@ -50,7 +50,6 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   const resolved = resolving && excluded && fresh ? new Map(fresh.items.filter((e) => !excluded.has(e.id)).map((e) => [e.id, e.name])) : null;
   // The resolved set counts too: people may have joined the filter since its total was read.
   const count = Math.max(selectionCount(sel, total ?? 0), resolved?.size ?? 0);
-  const tooMany = count > BULK_MAX;
   const navigate = useNavigate();
   // The picked people go to the bulk workspace (spec E6-move); a select-all is resolved to ids first.
   const toWorkspace = (m: ReadonlyMap<string, string>, where: Exclude<Act, "exit" | "cancel">) => {
@@ -64,11 +63,12 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
     open(new Map([...sel.ids].map((id) => [id, names.current.get(id) ?? ""])), act);
   };
   useEffect(() => {
-    if (resolved && !tooMany && !inSheet(mode)) toWorkspace(resolved, mode);
+    if (resolved && !inSheet(mode)) toWorkspace(resolved, mode);
   });
-  // A resolved select-all opens its sheet on render, not from an effect.
-  // The registration cancel takes any count (it goes in as many requests as it needs); the others stop at BULK_MAX.
-  const sheetFor = sheet ?? (inSheet(mode) && (!tooMany || mode === "cancel") ? resolved : null);
+  // A resolved select-all opens its sheet on render, not from an effect, and keeps the people it opened with: a later
+  // re-read of the filter (a focus, another tab's change) must not close the open sheet and drop what was typed in it.
+  if (resolved && inSheet(mode) && !sheet) setSheet(resolved);
+  const sheetFor = sheet;
   const closeSheet = () => (setSheet(null), setResolving(false), setMode("/people/bulk"));
   const shown = sel.kind === "ids" ? rows.filter((e) => sel.ids.has(e.id)).map((e) => e.id) : [];
   const hidden = sel.kind === "ids" ? sel.ids.size - shown.length : 0;
@@ -81,20 +81,12 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
         </span>
       )}
       {cancel && <Button id="crud-roster-bulk-cancel" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("cancel")}>{t("crud.bulkCancel.open", { count })}</Button>}
-      {tooMany ? (
-        <DisabledReason layout="inline" reason={t("roster.bulk.tooMany", { max: BULK_MAX })} control={(d) => <Button variant="primary" {...d}>{t("people.bulk.open", { count })}</Button>} />
-      ) : (
-        <>
-          <Button id="crud-roster-bulk-exit" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("exit")}>{t("crud.bulkExit.open", { count })}</Button>
-          <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>
-          <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/grid")}>{t("bulkGrid.open", { count })}</Button>
-        </>
-      )}
-      {!tooMany && (
-        <Button variant="primary" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog()}>
-          {resolving && !resolved && !matching.isError ? t("roster.bulk.resolving") : t("people.bulk.open", { count })}
-        </Button>
-      )}
+      <Button id="crud-roster-bulk-exit" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("exit")}>{t("crud.bulkExit.open", { count })}</Button>
+      <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>
+      <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/grid")}>{t("bulkGrid.open", { count })}</Button>
+      <Button variant="primary" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog()}>
+        {resolving && !resolved && !matching.isError ? t("roster.bulk.resolving") : t("people.bulk.open", { count })}
+      </Button>
       {resolving && matching.isError && <CommandError error={matching.error} />}
       {sheetFor && mode === "exit" && <Suspense fallback={null}><BulkExitSheet picked={sheetFor} onClose={closeSheet} /></Suspense>}
       {sheetFor && mode === "cancel" && <Suspense fallback={null}><BulkCancelSheet picked={sheetFor} onClose={closeSheet} onDone={(message, refused) => (closeSheet(), onDone?.(message, undefined, refused))} /></Suspense>}

@@ -134,9 +134,9 @@ test("a search comes back only on a return to the same history entry, never on a
   expect(render().q).toBe("");
 });
 
-test("a bulk appointment recorded on another tab opens the roster on its receipt and rescindable batch", () => {
-  expect(render()).toMatchObject({ recorded: undefined, batch: null });
-  bulkReceipt.hand("Transferred 3 people on 2026-12-11", { id: "batch", count: 3 });
-  expect(render()).toMatchObject({ recorded: "Transferred 3 people on 2026-12-11", batch: { id: "batch", count: 3 } });
+test("a bulk appointment recorded on another tab opens the roster on its receipt and every rescindable batch", () => {
+  expect(render()).toMatchObject({ recorded: undefined, batches: [] });
+  bulkReceipt.hand("Transferred 503 people on 2026-12-11", [{ id: "batch-1", count: 500 }, { id: "batch-2", count: 3 }]);
+  expect(render()).toMatchObject({ recorded: "Transferred 503 people on 2026-12-11", batches: [{ id: "batch-1", count: 500 }, { id: "batch-2", count: 3 }] });
   bulkReceipt.clear();
 });

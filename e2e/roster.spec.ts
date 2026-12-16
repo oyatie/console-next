@@ -48,9 +48,9 @@ async function importRoster(admin: Page) {
 }
 
 // G1 proofs (design §11): a 3,000-row roster stays virtualized, chips are server totals, the number jump,
-// select-all only up to what one bulk command takes, J/K only inside the table, / only while the device has single
+// select-all of the whole filter whatever its size, J/K only inside the table, / only while the device has single
 // keys on, Back restores the search.
-test("the roster at 3,000 people: virtualized paging, server counts, jump, bounded select-all, region-only keys", { tag: "@hr" }, async ({ browser }) => {
+test("the roster at 3,000 people: virtualized paging, server counts, jump, whole-filter select-all, region-only keys", { tag: "@hr" }, async ({ browser }) => {
   test.setTimeout(600_000);
   const { admin } = await tenantWithExecutive(browser, "rosterco", COMPANY);
   await importRoster(admin);
@@ -69,15 +69,21 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await expectStat(admin, ko["people.stat.activeViewing"], fmt(total));
   await expectAccessible(admin, "roster: 3,000 people");
 
-  // Select-all: more than one bulk command takes (500) is offered disabled, with why and the fix beside it.
+  // Select-all takes the whole filter, more than one request of any bulk command takes (500): each command sends it
+  // in requests of the server's cap, so nothing is refused for its size.
   // The header box selects the loaded page; its label takes the click (the checkbox input is visually hidden).
   const pageBox = table.getByRole("row").first().locator("label", { has: admin.getByRole("checkbox") });
   await pageBox.click();
-  const selectAll = admin.getByRole("button", { name: `필터와 일치하는 ${fmt(total)}명 모두 선택` });
-  await expect(selectAll).toHaveAttribute("aria-disabled", "true");
-  await expect(selectAll).toHaveAccessibleDescription(`필터와 일치하는 ${fmt(total)}명은 한 번에 발령할 수 없습니다`);
-  await expect(admin.getByText("조건을 좁혀 500명 이하로 만드십시오")).toBeVisible();
-  await expectAccessible(admin, "roster: select-all over the bulk limit");
+  await admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }) }).click();
+  await expect(admin.getByRole("status").filter({ hasText: t("uiLongTable.selection.all", { count: total, excluded: 0, unit: "person" }) })).toBeVisible();
+  await expect(admin.getByRole("button", { name: t("people.bulk.open", { count: total }) })).not.toHaveAttribute("aria-disabled");
+  // A command reads every matching person, more than one list read returns (1,000): the exit dialog counts all of them.
+  await admin.getByRole("button", { name: t("crud.bulkExit.open", { count: total }) }).click();
+  const exitAll = admin.getByRole("dialog", { name: t("crud.bulkExit.title", { count: total }) });
+  await expect(exitAll).toBeVisible();
+  await expectAccessible(admin, "roster: select-all of the whole filter");
+  await admin.keyboard.press("Escape");
+  await expect(exitAll).toBeHidden();
   await admin.getByRole("button", { name: "선택 해제" }).click();
 
   // Scroll to the end: every page loads, while the DOM keeps only the rows in view.
@@ -94,15 +100,13 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await expect(table.getByRole("rowheader", { name: "E-3000", exact: true })).toBeVisible();
   expect(await table.getByRole("row").count()).toBeLessThan(60);
 
-  // Every row loaded and ticked by the header box: more than one bulk command takes, so the command says why.
+  // Every row loaded and ticked by the header box: more than one request takes, and the command is offered all the same.
   await pageBox.click();
-  const bulk = admin.getByRole("button", { name: `선택한 ${fmt(total)}명 일괄 발령` });
-  await expect(bulk).toHaveAttribute("aria-disabled", "true");
-  await expect(bulk).toHaveAccessibleDescription("한 번에 500명까지 발령할 수 있습니다. 선택을 줄이십시오");
+  await expect(admin.getByRole("button", { name: t("people.bulk.open", { count: total }) })).not.toHaveAttribute("aria-disabled");
   await admin.getByRole("button", { name: "선택 해제" }).click();
   await (await grid)!.evaluate((el) => (el.scrollTop = 0));
 
-  // A search narrows it to ≤ 500: select-all is offered, and a filter change drops that saved query.
+  // A search narrows it: select-all is offered for the narrower filter, and a filter change drops that saved query.
   const find = rosterFind(admin);
   await find.fill("김");
   const kims = Math.ceil(N / FAMILIES.length);

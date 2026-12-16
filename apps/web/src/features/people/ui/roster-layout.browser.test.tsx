@@ -36,7 +36,7 @@ beforeAll(async () => {
         await loadCatalog('ko');
         // ?receipt: a bulk appointment recorded on the appointments tab, handed to the roster before it mounts.
         window.bulkReceipt = bulkReceipt;
-        if (new URLSearchParams(location.search).has('receipt')) bulkReceipt.hand(${JSON.stringify(RECEIPT)}, { id: 'batch', count: 3 });
+        if (new URLSearchParams(location.search).has('receipt')) bulkReceipt.hand(${JSON.stringify(RECEIPT)}, [{ id: 'batch', count: 3 }]);
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
         function Fixture() {

@@ -398,6 +398,7 @@ export const noticeQuery = (id: string) => get("/api/v1/appointment-notices/{id}
 export const noticesQuery = get("/api/v1/appointment-notices", { params: { query: { limit: 50 } } });
 /** BE-EMP-UI §3: what a bulk act would meet now (counts and per-person refusals); writes and audits nothing. */
 export const previewBulk = (body: BulkRequest) => unwrap(api.POST("/api/v1/employees/lifecycle-events/bulk/preview", { body }));
+
 // --- lane: CRUD ---
 /**
  * How a person's record ends (CRUD): registration cancel for a registration that should never have existed (the setup delete, or the
@@ -422,35 +423,6 @@ export async function cancelRegistration(id: string, o: { updated_at: string; ca
       return send(await assertBoundPasskey("EXCEPTION_DECIDE", id, JSON.stringify({ attest_never_worked: attest })));
     }
   });
-}
-
-/** One outcome of a bulk exit report: the case, or the server's refusal code for that person. */
-export type BulkExitRow = { id: string; name: string; ok: boolean; code?: string };
-
-const BULK_EXIT_LIMIT = 500;
-
-/**
- * Exit reported for several people with one date and note: chunked to <=500 per request with a deterministic
- * idempotency key per chunk, returning each person's outcome (refusals stop nobody else).
- */
-export async function reportExits(people: { id: string; name: string }[], date: string, note: string, keys: Map<string, string>) {
-  if (people.length === 0) return [];
-  const names = new Map(people.map((p) => [p.id, p.name]));
-  const out: BulkExitRow[] = [];
-  for (let i = 0; i < people.length; i += BULK_EXIT_LIMIT) {
-    const chunk = people.slice(i, i + BULK_EXIT_LIMIT);
-    const sig = JSON.stringify([date, note, chunk.map((p) => p.id)]);
-    const key = keys.get(sig) ?? crypto.randomUUID();
-    keys.set(sig, key);
-    const res = await hrWaterfallApi(api).bulkReportExitCases(
-      { effective_exit_date: date, site_manager_note: note, items: chunk.map((p) => ({ employee_id: p.id })) },
-      key,
-    );
-    for (const item of res.results) {
-      out.push({ id: item.employee_id, name: names.get(item.employee_id) ?? "", ok: item.ok, code: item.ok ? undefined : (item.code || "failed") });
-    }
-  }
-  return out;
 }
 
 /** System binding evidence for the existing HR identity review. */

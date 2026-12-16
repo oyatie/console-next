@@ -112,8 +112,7 @@ export function BulkBatchHistory({ onRescinded }: { onRescinded?: (message: stri
       {voiding && rescindReady ? (
         <Suspense fallback={null}>
           <BulkRescind
-            batchId={voiding.batch_id}
-            count={voiding.applied_count + voiding.scheduled_count}
+            batches={[{ id: voiding.batch_id, count: voiding.applied_count + voiding.scheduled_count }]}
             onClose={() => setVoiding(null)}
             onDone={(count) => {
               setVoiding(null);

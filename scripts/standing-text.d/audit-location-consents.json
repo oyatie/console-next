@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/audit/ui/location-consents.tsx#LocationConsents": 23
+    "apps/web/src/features/audit/ui/location-consents.tsx#LocationConsents": 20
   },
   "newScreens": {
     "apps/web/src/features/audit/ui/location-consents.tsx#LocationConsents": {

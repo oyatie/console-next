@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { errorsFirst, groupRows, hintFor, MAX_LINES, matchUnit, monthEnd, nextMonthFirst, parsePaste, resolvePaste, selectionRows, whenOf, type UnitRef } from "./bulk";
+import { errorsFirst, groupRows, hintFor, matchUnit, monthEnd, nextMonthFirst, parsePaste, resolvePaste, selectionRows, whenOf, type UnitRef } from "./bulk";
 
 type Employee = components["schemas"]["Employee"];
 const emp = (x: Partial<Employee>) => ({ status: "ACTIVE", ...x }) as Employee;
@@ -30,10 +30,10 @@ test("a spreadsheet copy: header skipped, blanks ignored, tabs or commas, duplic
   expect(parsePaste("1234\n5678").map((l) => l.number)).toEqual(["1234", "5678"]);
 });
 
-test("employee numbers past the batch limit are refused, not dropped", () => {
-  const lines = parsePaste(Array.from({ length: MAX_LINES + 2 }, (_, i) => `N-${i + 1}`).join("\n"));
-  expect(lines).toHaveLength(MAX_LINES + 2);
-  expect(lines.filter((l) => l.issue === "overLimit").map((l) => l.number)).toEqual([`N-${MAX_LINES + 1}`, `N-${MAX_LINES + 2}`]);
+test("a paste of any length keeps every line, none refused for the count (the send goes in requests of the server's cap)", () => {
+  const lines = parsePaste(Array.from({ length: 1029 }, (_, i) => `N-${i + 1}`).join("\n"));
+  expect(lines).toHaveLength(1029);
+  expect(lines.filter((l) => l.issue)).toEqual([]);
 });
 
 test("quoted appointment cells keep tabs and newlines without shifting names or duplicate rows", () => {
@@ -158,8 +158,8 @@ test("rows carry the paste's own facts; numberless records never match; a refuse
   const staff = [...employees, emp({ id: "x", employee_number: null, name: "무번호" })];
   const [row] = resolvePaste(parsePaste("HK-0001"), { employees: staff, units, kind: null, sheet: {}, picks: {} });
   expect(row).toEqual({ key: "1", line: 1, number: "HK-0001", pastedName: undefined, merged: [], target: "", employee: employees[0] });
-  const over = parsePaste("HK-0001").map((l) => ({ ...l, issue: "overLimit" as const }));
-  expect(resolvePaste(over, { employees, units, kind: "TRANSFER", sheet: {}, picks: {} })[0]?.problem).toBe("overLimit");
+  const conflict = parsePaste("HK-0001").map((l) => ({ ...l, issue: "conflict" as const }));
+  expect(resolvePaste(conflict, { employees, units, kind: "TRANSFER", sheet: {}, picks: {} })[0]?.problem).toBe("conflict");
   expect(selectionRows(new Map([["e1", ""]]), employees, null, {})[0]).toMatchObject({ merged: [], pastedName: undefined });
 });
 
