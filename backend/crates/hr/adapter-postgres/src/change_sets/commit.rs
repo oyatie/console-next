@@ -25,6 +25,7 @@ use crate::authz::authorize_hr_org_wide;
 use crate::clock::today_kst;
 use crate::idempotency::idempotency_key_reused;
 use crate::lifecycle::guards::{RecordGuards, check_record_guards};
+use crate::lifecycle::normalize::setup_note;
 use crate::lifecycle::prepare::prepare_lifecycle_event;
 use crate::lifecycle::record::record_lifecycle_event_tx;
 use crate::lifecycle::title_reason::validate_lifecycle_reason;
@@ -142,8 +143,10 @@ impl HrService {
                         ..RecordGuards::default()
                     };
                     let outcome = async {
-                        let transition = line_transition(&intent, &line, body.signoffs.clone())?;
+                        let mut transition =
+                            line_transition(&intent, &line, body.signoffs.clone())?;
                         validate_lifecycle_reason(tx, org, &transition).await?;
+                        setup_note(tx, org_uuid, &mut transition).await?;
                         let mut prepared =
                             prepare_lifecycle_event(tx, org_uuid, employee_id, transition, today).await?;
                         check_record_guards(tx, org, employee_id, &mut prepared, &guards).await?;

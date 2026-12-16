@@ -20,7 +20,7 @@ use super::bulk_selection::{
 };
 use super::fixed_term::check_fixed_term_renewal;
 use super::guards::{RecordGuards, check_record_guards_with_facts};
-use super::normalize::{comment_required, normalize_unexplained_lifecycle_transition};
+use super::normalize::{normalize_unexplained_lifecycle_transition, setup_note};
 use super::prepare::{PreparedLifecycleEvent, prepare_lifecycle_event_with_context};
 use super::requests::{BulkEmployeeLifecycleEventRequest, CreateEmployeeLifecycleEventRequest};
 use super::schedule_sql::load_schedules_many;
@@ -210,24 +210,6 @@ pub(super) async fn plan_bulk(
         loaded,
         refusals,
     })
-}
-
-/// Setup asks no note, as for one event: a batch sent without one records the setup reason. After
-/// go-live a blank note is refused, as the strict normalization refuses it.
-pub(super) async fn setup_note(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    org: Uuid,
-    transition: &mut NormalizedEmployeeLifecycleTransition,
-) -> Result<(), HrError> {
-    if transition.comment.is_empty() {
-        if !crate::corrections::in_setup(tx, org).await? {
-            return Err(comment_required());
-        }
-        transition
-            .reason_code
-            .get_or_insert_with(|| crate::corrections::SETUP_REASON.to_owned());
-    }
-    Ok(())
 }
 
 async fn prepare_one(
