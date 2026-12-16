@@ -106,12 +106,12 @@ test("an empty tenant builds its structure on the chart", { tag: "@org" }, async
   await box(admin, "생산2팀").dragTo(box(admin, "설비보전팀"));
   await expect(receipt(admin)).toContainText("생산2팀을 설비보전팀으로 옮겼습니다");
 
-  // Delete (Del) asks first; a 부서 nobody was placed in is deleted (CRUD: decided by use).
+  // Delete (Del) in setup: a department nobody is in goes at once, no sheet; its receipt offers the undo.
   await revealUnit(admin, "생산2팀");
   await admin.keyboard.press("Delete");
-  const del = admin.getByRole("dialog", { name: "생산2팀 삭제 · 폐지" });
-  await del.getByRole("button", { name: "부서 1개 삭제" }).click();
+  await expect(admin.getByRole("dialog")).toHaveCount(0);
   await expect(box(admin, "생산2팀")).toHaveCount(0);
+  await expect(receipt(admin)).toContainText(t("structure.receipt.deleted", { name: "생산2팀" }));
 
   // Search to focus: type and Enter, no clicks; the current hit says so.
   const find = admin.getByRole("searchbox", { name: t("structure.find.label") });
