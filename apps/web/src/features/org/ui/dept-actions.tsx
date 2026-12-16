@@ -38,9 +38,9 @@ export function DeptActions({ place, setup }: { place: Place; setup: boolean }) 
   const blocking = end?.held_by ?? open.data?.items.find((c) => c.target.kind === "ORG_UNIT" && c.target.ref === n.id);
   const locked = Boolean(blocking) || end?.dissolve.refusal === "org_unit_change_open" || end?.delete.refusal === "org_unit_change_open";
   const governedEnd = !setup && !!end && !end.delete.allowed && !locked;
-  // In setup a department nobody is in is deleted at once and undone from the chart's receipt; no sheet, no wait.
+  // In setup the structure page decides from fresh end options: at once with an undo, or this department's end sheet.
   const erase = useContext(SetupDelete);
-  const direct = setup && erase && n.headcount === 0 ? () => erase(n.id) : undefined;
+  const onEnd = setup && erase ? () => erase(n.id) : () => go(governedEnd ? "dept-dissolve" : "dept-delete");
   return (
     <Actions>
       {canEdit && (adding ? (
@@ -53,9 +53,9 @@ export function DeptActions({ place, setup }: { place: Place; setup: boolean }) 
       )}
       <div><Button variant="ghost" id="act-dept-move-row" className={css.actBtn} onClick={() => navigate({ to: "/org/move", search: { ids: n.id } })}><CornerDownRight size={16} aria-hidden />{t("orgUnit.act.move")}</Button></div>
       <div><Button variant="ghost" id="act-dept-merge" className={css.actBtn} onClick={() => go("dept-merge")}><GitMerge size={16} aria-hidden />{t("orgUnit.act.merge")}</Button></div>
-      {!locked && <div>{direct || end || ending.isError ? (
-        <Button variant="ghost" id="act-dept-delete" className={`${css.actBtn} ${css.danger}`} onClick={direct ?? (() => go(governedEnd ? "dept-dissolve" : "dept-delete"))}>
-          <Trash2 size={16} aria-hidden />{t(direct ? "orgUnit.act.delete" : endLabel)}
+      {!locked && <div>{end || ending.isError ? (
+        <Button variant="ghost" id="act-dept-delete" className={`${css.actBtn} ${css.danger}`} onClick={onEnd}>
+          <Trash2 size={16} aria-hidden />{t(endLabel)}
         </Button>
       ) : (
         <DisabledReason layout="disclosure" reason={t("crud.loading")} control={(p) => <Button variant="ghost" id="act-dept-delete" {...p}><Trash2 size={16} aria-hidden />{t(endLabel)}</Button>} />
