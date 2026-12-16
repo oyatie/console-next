@@ -49,7 +49,7 @@ function standing(job: StartOverJob): string {
   });
 }
 
-/** The started job's standing, re-read when the tenant's change hint lands. */
+/** The started job's standing, read again when the request answers. */
 export function StartOverStanding({ id }: { id: string }) {
   const job = useQuery(startOverQuery).data?.job;
   return <div role="status" data-start-over-standing>{job?.id === id ? standing(job) : null}</div>;
@@ -57,7 +57,8 @@ export function StartOverStanding({ id }: { id: string }) {
 
 export function StartOverDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (id: string) => void }) {
   const read = useQuery({ ...startOverQuery, refetchOnMount: "always" });
-  const run = useCommand({ run: () => startOver(), invalidates: ["/api/v1/employees/setup-start-over"], onSuccess: (job) => onStarted(job.id) });
+  // Every read changes, and this tab's own write hides the job's tenant-wide change hint from it: it re-reads them all.
+  const run = useCommand({ run: () => startOver(), invalidates: ["/api/v1"], onSuccess: (job) => onStarted(job.id) });
   return (
     <Dialog open read title={t("setupStartOver.title")} onClose={onClose}>
       <QueryState q={read} own={onboardingError}>

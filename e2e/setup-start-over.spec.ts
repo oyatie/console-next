@@ -28,7 +28,7 @@ test("시작부터 다시: one dialog, one destructive button, an empty setup, a
   await expect(dialog.locator(".btn--danger")).toHaveCount(1);
   await expectAccessible(admin, "start over dialog");
   await c.click(dialog.getByRole("button", { name: t("setupStartOver.confirm"), exact: true }));
-  // The dialog closes; the job's standing shows beside the button and its end arrives with the tenant's change hint.
+  // The dialog closes; the job's standing shows beside the button, and every read is read again.
   await expect(dialog).toBeHidden();
   await expect(admin.locator("[data-start-over-standing]")).toHaveText(t("setupStartOver.done"), { timeout: 30_000 });
   expect(c.done("start over")).toBeLessThanOrEqual(2);
@@ -38,7 +38,6 @@ test("시작부터 다시: one dialog, one destructive button, an empty setup, a
   expect(entities.items).toHaveLength(0);
   const people = await read<{ items: unknown[] }>("/api/v1/employees");
   expect(people.items).toHaveLength(0);
-  // The same 법인, with the same 사업자등록번호, is entered again, on a page read afresh after the job.
-  await admin.reload();
+  // The same 법인, with the same 사업자등록번호, is entered again.
   await setupCompany(admin, NAME);
 });
