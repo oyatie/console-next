@@ -54,6 +54,7 @@ mod rollback_burst;
 mod roster_facts;
 mod roster_identity;
 mod roster_label_block;
+mod roster_staged_ttl;
 mod rrn_audit;
 mod rrn_governed;
 mod rrn_plaintext;
@@ -71,7 +72,10 @@ mod setup_removal_merge;
 mod setup_removal_races;
 mod setup_removal_rollback;
 mod setup_start_over;
+mod setup_start_over_counts;
 mod setup_start_over_failed;
+mod setup_start_over_forget;
+mod setup_start_over_history;
 mod setup_start_over_operator;
 #[allow(dead_code)]
 #[path = "../import_home_branch/shared.rs"]

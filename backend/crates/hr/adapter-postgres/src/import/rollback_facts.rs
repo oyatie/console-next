@@ -33,7 +33,8 @@ pub(crate) async fn inverse(
     .await?;
     let (mut fields, mut blockers) = (Vec::new(), Vec::new());
     for change in recorded {
-        let Some(field) = change["field"].as_str() else {
+        // A planned fact (`{field, from, to}`) or a staged fact the plan named.
+        let Some(field) = change["field"].as_str().or_else(|| change.as_str()) else {
             continue;
         };
         let Some((_, old, new)) = wrote.iter().find(|(f, _, _)| f == field) else {

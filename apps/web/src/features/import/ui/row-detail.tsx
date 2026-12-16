@@ -18,6 +18,8 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
   // the import could not read, which stay empty for a later fill.
   const facts = r.facts ?? [];
   const unread = r.facts_unread ?? [];
+  // The home address, personal email and note: named, their values never sent.
+  const staged = r.staged_facts ?? [];
   return (
     <section className={s.detail} aria-label={t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })}>
       <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(r.outcome)}</h3>
@@ -30,9 +32,10 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
           {r.diff!.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: value(c.field, c.from), after: value(c.field, c.to) })}</li>)}
         </ul>
       )}
-      {facts.length + unread.length > 0 && (
+      {facts.length + unread.length + staged.length > 0 && (
         <ul className={s.lines}>
           {facts.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: factText(c.field, c.from), after: factText(c.field, c.to) })}</li>)}
+          {staged.map((field) => <li key={field}>{t("import.rows.staged", { field: fieldLabel(field) })}</li>)}
           {unread.map((field) => <li key={field} className={s.held}>{t("import.rows.factUnread", { field: fieldLabel(field) })}</li>)}
         </ul>
       )}

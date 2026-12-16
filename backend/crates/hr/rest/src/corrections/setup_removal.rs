@@ -10,7 +10,7 @@ use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::setup_removal::{
     SetupRemovalPeople, SetupRemovalPlace, SetupRemovalReceipt, SetupRemovalRequest,
 };
-use console_hr_adapter_postgres::setup_reset::{SetupResetJob, SetupResetView};
+use console_hr_adapter_postgres::setup_reset::{SetupResetJob, SetupResetRequest, SetupResetView};
 use console_platform_authz::Principal;
 
 use crate::HrApiError;
@@ -39,11 +39,13 @@ pub(super) async fn setup_reset_view(
     Ok(Json(hr.setup_reset_view(&principal).await?))
 }
 
-/// `POST /employees/setup-start-over`: queues the start over; 202 with the job to follow.
+/// `POST /employees/setup-start-over`: queues the start over of the counts the dialog showed; 202
+/// with the job to follow.
 pub(super) async fn start_setup_reset(
     State(hr): State<HrService>,
     Extension(principal): Extension<Principal>,
+    Json(shown): Json<SetupResetRequest>,
 ) -> Result<(axum::http::StatusCode, Json<SetupResetJob>), HrApiError> {
-    let job = hr.start_setup_reset(principal).await?;
+    let job = hr.start_setup_reset(principal, shown.into()).await?;
     Ok((axum::http::StatusCode::ACCEPTED, Json(job)))
 }

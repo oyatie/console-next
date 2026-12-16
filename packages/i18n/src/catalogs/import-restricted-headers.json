@@ -31,6 +31,18 @@
     "phone": [
       "휴대전화",
       "Mobile phone"
+    ],
+    "address": [
+      "주소",
+      "Home address"
+    ],
+    "personal_email": [
+      "개인 이메일",
+      "Personal email"
+    ],
+    "register_note": [
+      "비고",
+      "Note"
     ]
   },
   "fieldLabels": {

@@ -102,6 +102,7 @@ impl<'a> SampleColumn<'a> {
             Self::Birth
         } else if is("phone")
             || is("worksite_address")
+            || super::facts::STAGED_FACTS.iter().any(|field| is(field))
             || personal(label)
             || personal(&key)
             || says(&HEADERS.sample_hidden_fragments)

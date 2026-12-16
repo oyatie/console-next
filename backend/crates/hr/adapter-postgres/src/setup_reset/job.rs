@@ -11,7 +11,7 @@ use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{SetupResetCounts, counts_in_tx, not_setup};
+use super::{SetupResetCounts, counts_changed, counts_in_tx, not_setup};
 use crate::import::apply_job::DriverSlot;
 use crate::lifecycle::close_plan::types::entity_error;
 use crate::registration_void::{SETUP_DELETE, setup_delete_in_tx};
@@ -80,8 +80,13 @@ impl HrService {
                 let port = org_units
                     .ok_or_else(|| HrError::internal("start over has no org-tree writer"))?;
                 let mut events = Vec::new();
-                // What stands now; a rollback takes its own people and places with it.
+                // What stands now; a rollback takes its own people and places with it. It is what the
+                // request counted, or the job removes nothing: a write that got past the queued job's
+                // refusal, or a job resumed long after its request, fails it.
                 let before = counts_in_tx(tx, org_uuid).await?;
+                if serde_json::from_value::<SetupResetCounts>(counts.clone()).ok() != Some(before) {
+                    return Err(counts_changed());
+                }
                 let mut done = SetupResetCounts::default();
                 // Unlinked first: a linked account holds both a rollback and a setup delete.
                 let unlinked = unlink_accounts(tx, org_uuid).await?;
@@ -160,6 +165,12 @@ impl HrService {
                     .await?;
                 sqlx::query("DELETE FROM import_value_memory WHERE org_id = $1")
                     .bind(org_uuid)
+                    .execute(tx.as_mut())
+                    .await?;
+                // What the imports staged and recorded that a file or a person typed: the history
+                // keeps its run ids, statuses, timestamps and counts. Last: the rollbacks above read
+                // the runs' plans.
+                sqlx::query("SELECT setup_reset_forget_imports()")
                     .execute(tx.as_mut())
                     .await?;
                 // Still queued: a failure recorded meanwhile ends the job, and this one rolls back.

@@ -178,7 +178,10 @@ pub(super) async fn load(
         } else {
             let key = source.as_deref();
             (key.and_then(|key| planned.get(key).copied()).into_iter())
-                .flat_map(|r| r["facts"].as_array().into_iter().flatten())
+                .flat_map(|r| {
+                    let facts = r["facts"].as_array().into_iter().flatten();
+                    facts.chain(r["staged_facts"].as_array().into_iter().flatten())
+                })
                 .collect()
         };
         let facts_now = if recorded_facts.is_empty() {

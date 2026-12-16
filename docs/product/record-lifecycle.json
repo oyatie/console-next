@@ -2312,6 +2312,7 @@
     "data_import_rows",
     "data_import_row_identities",
     "data_import_row_phones",
+    "data_import_row_facts",
     "import_run_row_snapshots"
    ],
    "effective_dated": false,

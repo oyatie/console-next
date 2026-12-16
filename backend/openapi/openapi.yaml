@@ -11693,19 +11693,30 @@ paths:
       summary: Start over during SETUP
       description: >-
         Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over
-        names. Takes no body: the one dialog that shows the counts is the confirmation. Queues one job
-        and answers 202 with it once it has ended, or after ten seconds with it still queued; follow
+        names. The one dialog that shows the counts is the confirmation, and the body carries the counts
+        it showed: they must equal the counts that GET gives now, read after any setup write in flight
+        has finished (409 setup_start_over_counts_changed, nothing queued; read them again), and the job
+        ends failed with that code, nothing changed, if they change before it runs. Queues one
+        job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow
         that with the GET. The job runs in one transaction: every applied
         import is rolled back newest first, every sign-in account linked to a person is unlinked (it
         keeps its account, grants and a person of its own), every person left has their registration
         cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its
         workplaces and registrations, every department left is dissolved, and the import's remembered
-        columns and values are forgotten. The tenant, accounts, grants and terms stay. A refused step
+        columns and values are forgotten, as is the roster the imports staged: every import row keeps
+        its place and loses its cells, staged registration numbers and phones go, every run's dry run is
+        cleared, and every run not applied is failed. The tenant, accounts, grants and terms stay. A refused step
         ends the job as failed with nothing changed. While the job is queued, setup writes and go-live
         are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the
         rollbacks, deletes and voids it runs.
       security:
       - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupStartOverCounts'
       responses:
         '202':
           description: The job, done or failed, or still queued after ten seconds.
@@ -11720,11 +11731,14 @@ paths:
         '409':
           description: >-
             phase_not_setup, import_applying (an import applies or holds the recording lock),
-            import_rollback_queued, or setup_resetting (another start over runs).
+            import_rollback_queued, setup_resetting (another start over runs), or
+            setup_start_over_counts_changed (the counts sent are not the counts now).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
         '503':
           description: import_apply_busy, every job driver is taken; retry shortly.
           content:
@@ -50797,6 +50811,14 @@ components:
               to:
                 type: string
                 description: The stored form; qualifications is a JSON list of names.
+        staged_facts:
+          type: array
+          description: insert or update — the home address, personal email and note this row records, by name alone. They
+            are planned whatever the record holds and never shown; the apply keeps an equal value as it is and writes the
+            others with a correction ledger row, undone by the import's rollback.
+          items:
+            type: string
+            x-extensible-enum: [address, personal_email, register_note]
         facts_unread:
           type: array
           description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
@@ -51258,6 +51280,8 @@ components:
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
             phone_unstored (non-blocking) names a person on file whose phone the import does not change.
+            fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
+            left out.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
             certified legal entity of that name is set up; resolution company_map picks the one the label means),

@@ -4,7 +4,10 @@
 //! unlinked (it keeps its own person and its grants); every person left has their registration
 //! cancelled as a setup delete does, merged records first; every legal entity is voided with its
 //! workplaces, registrations and units, and every department left is dissolved; the numbers the
-//! voided records still hold are freed and the import's remembered columns and values forgotten. The tenant, its accounts, grants and terms stay.
+//! voided records still hold are freed and the import's remembered columns and values forgotten,
+//! as is everything the imports staged and recorded that a file or a person typed (the history
+//! keeps its run ids, statuses, timestamps and counts; every run not applied is failed). The
+//! tenant, its accounts, grants and terms stay.
 //!
 //! The request only queues the job (one at a time per tenant); while it is queued every setup
 //! write is refused (`setup_resetting`), and go-live too. The job runs in one transaction under
@@ -85,6 +88,29 @@ pub struct SetupResetCounts {
     pub legal_entities: i64,
     pub workplaces: i64,
     pub departments: i64,
+}
+
+/// `POST /employees/setup-start-over`: the counts the dialog showed, every one required.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupResetRequest {
+    pub runs: i64,
+    pub people: i64,
+    pub legal_entities: i64,
+    pub workplaces: i64,
+    pub departments: i64,
+}
+
+impl From<SetupResetRequest> for SetupResetCounts {
+    fn from(shown: SetupResetRequest) -> Self {
+        Self {
+            runs: shown.runs,
+            people: shown.people,
+            legal_entities: shown.legal_entities,
+            workplaces: shown.workplaces,
+            departments: shown.departments,
+        }
+    }
 }
 
 /// One start-over job.
@@ -199,6 +225,15 @@ async fn latest(
     row.map(job).transpose()
 }
 
+/// What starting over removes is no longer what was shown (the request) or counted (the job).
+pub(super) fn counts_changed() -> HrError {
+    refused(
+        StatusCode::CONFLICT,
+        "setup_start_over_counts_changed",
+        "what starting over removes changed since the dialog read it; read again",
+    )
+}
+
 pub(super) fn not_setup() -> HrError {
     refused(
         StatusCode::CONFLICT,
@@ -235,14 +270,20 @@ impl HrService {
     }
 
     /// Queues a start over and drives it, answering once it ends or after ten seconds, whichever is
-    /// first. No confirmation travels: the one dialog asks.
+    /// first. The one dialog asks; its request carries the counts it showed (`shown`), and the
+    /// start over removes those or nothing.
     ///
     /// # Errors
     /// 403 without the four doors; 409 `phase_not_setup` after go-live, `import_applying`
     /// while an import applies (or holds the recording lock), `import_rollback_queued` while a
-    /// rollback job waits, `setup_resetting` while another start over runs; 503
+    /// rollback job waits, `setup_resetting` while another start over runs,
+    /// `setup_start_over_counts_changed` when the counts are no longer `shown`; 503
     /// `import_apply_busy` when every driver slot is taken.
-    pub async fn start_setup_reset(&self, principal: Principal) -> Result<SetupResetJob, HrError> {
+    pub async fn start_setup_reset(
+        &self,
+        principal: Principal,
+        shown: SetupResetCounts,
+    ) -> Result<SetupResetJob, HrError> {
         may_start_over(&principal)?;
         let slot = DriverSlot::take()?;
         let org = principal.org_id;
@@ -282,6 +323,11 @@ impl HrService {
                     ));
                 }
                 let counts = counts_in_tx(tx, org_uuid).await?;
+                // Read after the phase lock, as the job will find it: another admin's import that
+                // landed since the dialog read the counts is not removed unseen.
+                if counts != shown {
+                    return Err(counts_changed());
+                }
                 let row: JobRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO setup_resets (org_id, state, counts, requested_by, principal) \
                      VALUES ($1, 'queued', $2, $3, $4) RETURNING {JOB_COLUMNS}"

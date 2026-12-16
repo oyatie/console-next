@@ -5444,7 +5444,7 @@ export interface paths {
         put?: never;
         /**
          * Start over during SETUP
-         * @description Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over names. Takes no body: the one dialog that shows the counts is the confirmation. Queues one job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow that with the GET. The job runs in one transaction: every applied import is rolled back newest first, every sign-in account linked to a person is unlinked (it keeps its account, grants and a person of its own), every person left has their registration cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its workplaces and registrations, every department left is dissolved, and the import's remembered columns and values are forgotten. The tenant, accounts, grants and terms stay. A refused step ends the job as failed with nothing changed. While the job is queued, setup writes and go-live are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the rollbacks, deletes and voids it runs.
+         * @description Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over names. The one dialog that shows the counts is the confirmation, and the body carries the counts it showed: they must equal the counts that GET gives now, read after any setup write in flight has finished (409 setup_start_over_counts_changed, nothing queued; read them again), and the job ends failed with that code, nothing changed, if they change before it runs. Queues one job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow that with the GET. The job runs in one transaction: every applied import is rolled back newest first, every sign-in account linked to a person is unlinked (it keeps its account, grants and a person of its own), every person left has their registration cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its workplaces and registrations, every department left is dissolved, and the import's remembered columns and values are forgotten, as is the roster the imports staged: every import row keeps its place and loses its cells, staged registration numbers and phones go, every run's dry run is cleared, and every run not applied is failed. The tenant, accounts, grants and terms stay. A refused step ends the job as failed with nothing changed. While the job is queued, setup writes and go-live are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the rollbacks, deletes and voids it runs.
          */
         post: operations["setupStartOver"];
         delete?: never;
@@ -23317,6 +23317,8 @@ export interface components {
                 /** @description The stored form; qualifications is a JSON list of names. */
                 to: string;
             }[];
+            /** @description insert or update — the home address, personal email and note this row records, by name alone. They are planned whatever the record holds and never shown; the apply keeps an equal value as it is and writes the others with a correction ledger row, undone by the import's rollback. */
+            staged_facts?: string[];
             /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
             /** @description Differences import never writes for an existing person, with the flow that does them. */
@@ -23531,7 +23533,7 @@ export interface components {
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -46650,7 +46652,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupStartOverCounts"];
+            };
+        };
         responses: {
             /** @description The job, done or failed, or still queued after ten seconds. */
             202: {
@@ -46663,7 +46669,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description phase_not_setup, import_applying (an import applies or holds the recording lock), import_rollback_queued, or setup_resetting (another start over runs). */
+            /** @description phase_not_setup, import_applying (an import applies or holds the recording lock), import_rollback_queued, setup_resetting (another start over runs), or setup_start_over_counts_changed (the counts sent are not the counts now). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46672,6 +46678,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            422: components["responses"]["ValidationError"];
             /** @description import_apply_busy, every job driver is taken; retry shortly. */
             503: {
                 headers: {

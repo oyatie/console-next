@@ -182,6 +182,7 @@ pub fn parse_workbook(
                     parsed.rows.extend(out.rows);
                     parsed.identities.extend(out.identities);
                     parsed.phones.extend(out.phones);
+                    parsed.staged_facts.extend(out.staged_facts);
                     parsed.notes.extend(out.notes);
                     parsed.remembered.extend(
                         plans
