@@ -74,18 +74,21 @@ test("a setup command that turns a module ready draws its rail entry with its an
     const rail = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
     const attendance = rail.getByRole("link", { name: t("shell.link.attendance"), exact: true });
     await expect(rail.getByRole("link", { name: t("shell.link.settings"), exact: true })).toBeVisible();
-    await expect(attendance).toHaveCount(0);
+    // Not ready: it stands locked in its place, with the server's reason, and is no destination.
+    await expect(attendance).toHaveAttribute("aria-disabled", "true");
+    await expect(attendance).toHaveAccessibleDescription(t("setup.remedy.register_employee"));
+    await expect(attendance).not.toHaveAttribute("href");
     await page.evaluate(clearShifts);
     await page.getByRole("button", { name: t("setup.skip.overtime") }).click();
     await expect(page.locator("[data-step-state]")).toHaveText(t("uiSetupRail.state.done"));
-    // The entry the command made ready is drawn with the command's answer, not at a later screen.
-    await expect.soft(attendance).toBeVisible();
+    // The entry the command made ready opens in its place with the command's answer, not at a later screen.
+    await expect.soft(attendance).toHaveAttribute("href", "/attendance");
     // Past the command's own second (e2e/stability.ts), a navigation no input started (go, a redirect, the browser's
     // back button) would count any menu move as unattended.
     await page.waitForTimeout(1200);
     await expectStable(page, "readiness command");
     await go(page, "/inbox");
-    await expect(attendance).toBeVisible();
+    await expect(attendance).toHaveAttribute("href", "/attendance");
     await expectStable(page, "navigation after a readiness command");
     expect(fixture.unexpected).toEqual([]);
   } finally { fixture.release(); }

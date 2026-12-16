@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
-import { AT, id } from "../../../../e2e/mock/fixtures";
+import { AT, id, user } from "../../../../e2e/mock/fixtures";
 import { clearShifts } from "../../../../e2e/stability";
 import { browserEngine, type Page } from "../lib/browser-test";
 import { navFixture, navModules } from "./nav.browser-fixture";
@@ -69,6 +71,49 @@ test("late module readiness stays cached until navigation, including return to a
     await rail.getByRole("link", { name: t("shell.link.people"), exact: true }).click();
     await element(rail.getByRole("link", { name: "근태", exact: true })).toBeVisible();
     expect(reads).toBe(2);
+    expect(errors).toEqual([]);
+  } finally { await browser.close(); await server.close(); }
+}, 60_000);
+
+test("in setup attendance stands locked in its place, with the server's reason, until it is ready: then it opens there and nothing moves", async () => {
+  await loadCatalog("ko");
+  const { server, browser, page, errors } = await navFixture();
+  let ready = false;
+  await page.route("**/api/v1/users/me", route => route.fulfill({ json: { ...user, tenant: { ...user.tenant, phase: "SETUP", go_live_at: null } } }));
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { account_id: user.id, is_ops: true, phase: "SETUP", as_of: AT, entries: [] } }));
+  await page.route("**/api/v1/onboarding/checklist", route => route.fulfill({ status: 403, json: { error: { code: "forbidden" } } }));
+  await page.route("**/api/v1/onboarding/modules", route => route.fulfill({ json: (["home", "org", "access", "people", "attendance"] as const)
+    .map(key => ({ key, ready: key !== "attendance" || ready, unblock: key === "attendance" && !ready ? "register_employee" as const : null })) }));
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(server.resolvedUrls!.local[0]!);
+    const rail = page.getByRole("navigation", { name: "주 메뉴" });
+    await element(rail.getByRole("link", { name: t("shell.link.access"), exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    // Locked: no destination, muted, named and described by why, and reachable by keyboard to hear it.
+    const locked = rail.getByRole("link", { name: "근태", exact: true });
+    await element(locked).toHaveAttribute("aria-disabled", "true");
+    await element(locked).not.toHaveAttribute("href");
+    await element(locked).toHaveAccessibleDescription(t("setup.remedy.register_employee"));
+    await locked.focus();
+    await element(rail.getByText(t("setup.remedy.register_employee"), { exact: true })).toBeVisible();
+    await page.addScriptTag({ content: readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8") });
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      const violations = await page.evaluate(async () => (await (window as unknown as { axe: { run: (c: unknown) => Promise<{ violations: { id: string; nodes: { html: string }[] }[] }> } })
+        .axe.run({ include: [['header nav[aria-label="주 메뉴"]']] })).violations.map(v => `${v.id}: ${v.nodes.map(n => n.html).join(" | ")}`));
+      expect(violations, theme).toEqual([]);
+    }
+    await page.locator("main").click({ position: { x: 5, y: 5 } });
+    const places = () => rail.getByRole("link").evaluateAll(links => Object.fromEntries(links.map(a => [a.textContent!.trim(), Math.round(a.getBoundingClientRect().x)])));
+    const drawn = await places();
+    // People are registered: attendance is ready, and the next screen (one the bar does not mark current) opens it in place.
+    ready = true;
+    await page.evaluate(() => window.refetchNavModules());
+    await page.evaluate(() => window.navigateNav("/people/requests"));
+    await element(locked).toHaveAttribute("href", "/attendance");
+    await element(locked).not.toHaveAttribute("aria-disabled");
+    expect(await places()).toEqual(drawn);
     expect(errors).toEqual([]);
   } finally { await browser.close(); await server.close(); }
 }, 60_000);
@@ -178,6 +223,35 @@ for (const engine of [browserEngine()]) test.each(["503", "network"])(`a cold mo
     await page.reload();
     await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
     await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally { await browser.close(); await server.close(); }
+}, 60_000);
+
+test("a modules read that fails again after it answered leaves the bar as drawn: its height, its links, no notice", async () => {
+  await loadCatalog("ko");
+  const { server, browser, page, errors } = await navFixture(browserEngine());
+  let unavailable = false, failures = 0;
+  await page.route("**/api/v1/onboarding/modules", route => unavailable
+    ? (failures++, route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }))
+    : route.fulfill({ json: [{ key: "people", ready: true, unblock: null }] satisfies components["schemas"]["OnboardingModules"] }));
+  try {
+    const rail = await openSetupRail(page, server.resolvedUrls!.local[0]!);
+    const banner = page.getByRole("banner");
+    const bar = async () => ({
+      height: await banner.evaluate(b => Math.round(b.getBoundingClientRect().height)),
+      links: await rail.getByRole("link").allTextContents(),
+      notice: await banner.getByText(t("common.read.stale"), { exact: false }).count(),
+    });
+    const drawn = await bar();
+    // An outage: the menu's modules read is asked again and fails, retries included, then the server is back.
+    unavailable = true;
+    await page.evaluate(() => window.refetchNavModules()).catch(() => undefined);
+    await expect.poll(() => failures).toBeGreaterThan(0);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await bar()).toEqual(drawn);
+    unavailable = false;
+    await page.evaluate(() => window.refetchNavModules());
+    expect(await bar()).toEqual(drawn);
     expect(errors).toEqual([]);
   } finally { await browser.close(); await server.close(); }
 }, 60_000);

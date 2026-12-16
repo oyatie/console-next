@@ -38,8 +38,8 @@ test("부서: panel, delete with the sub-units raised, merge into another workpl
   await expect(qa.getByRole("button", { name: "폐지" })).not.toHaveAttribute("aria-describedby");
   await expectAccessible(admin, "department panel");
 
-  // 2. Its end sheet asks where its sub-부서 go, nothing chosen; 「함께」 is refused with the reason (its people), raising them
-  //    one level up removes it.
+  // 2. Its end sheet asks where its sub-부서 go, nothing chosen. In setup people do not hold it: 「함께」 ends them too, their
+  //    person kept at the workplace without a 부서. Raising them one level up removes it alone.
   c.done("open");
   await c.click(qa.getByRole("button", { name: "폐지" }));
   const del = sheet(admin, "품질관리부 삭제 · 폐지");
@@ -47,7 +47,7 @@ test("부서: panel, delete with the sub-units raised, merge into another workpl
   const confirm = del.getByRole("button", { name: "부서 1개 삭제" });
   await expect(confirm).toHaveAttribute("aria-disabled", "true");
   await expect(confirm).toHaveAccessibleDescription("하위 부서를 어떻게 할지 선택하면 삭제합니다");
-  await expect(del.getByRole("radio", { name: /^함께 삭제/ })).toBeDisabled();
+  await expect(del.getByRole("radio", { name: `${t("orgUnit.delete.cascade")} ${t("crud.unit.unplaceText", { count: 1 })}` })).toBeEnabled();
   await expectAccessible(admin, "delete department (initial)");
   await c.click(del.getByRole("radio", { name: /^한 단계 위로 이동/ }).locator("xpath=ancestor::label[1]"));
   await expect(del).toContainText("품질관리부가 삭제되고, 공정품질팀·수입검사팀은 본점 바로 아래로 올라갑니다.");
