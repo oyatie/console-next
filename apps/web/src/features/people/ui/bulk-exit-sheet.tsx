@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { useCommand } from "../../../lib/react/command";
+import { outcomeUnknown, useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { todayKst } from "../../../lib/pure/today";
 import { refusalText } from "../../../reference/crud/present";
@@ -14,6 +14,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { Composer } from "../../../ui/composer/composer";
 import { reportExits, type BulkExitRow } from "../api";
+import { ChunksLeft } from "./chunks-left";
 
 const NOTE_MAX = 1000;
 
@@ -27,19 +28,26 @@ export function BulkExitSheet({ picked, onClose }: { picked: Map<string, string>
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
   const [rows, setRows] = useState<BulkExitRow[] | null>(null);
-  // One intent key per person, kept across a retry of the same submission (a lost answer replays, never reports twice).
+  const [left, setLeft] = useState<Pick<Awaited<ReturnType<typeof reportExits>>, "failed" | "unsent">>({ failed: null, unsent: [] });
+  // One intent key per request, kept across sending the same people again (a lost answer replays, never reports twice).
   const keys = useRef(new Map<string, string>());
   const people = [...picked].map(([id, name]) => ({ id, name }));
   const missing = !date || !note.trim();
   const run = useCommand({
-    run: () => reportExits(people, date, note.trim(), keys.current),
+    run: async (who: typeof people) => {
+      const out = await reportExits(who, date, note.trim(), keys.current);
+      // Stopped at the first request: refused, the form stays to fix; unknown with no one after it, the command's own check.
+      if (out.rows.length === 0 && out.failed && (!outcomeUnknown(out.failed.error) || out.unsent.length === 0)) throw out.failed.error;
+      return out;
+    },
     invalidates: ["/api/v1/employees", "/api/v1/hr/exit-cases"],
-    onSuccess: setRows,
+    onSuccess: (out) => (setRows((r) => [...(r ?? []), ...out.rows]), setLeft(out)),
   });
   const submit = () => {
     setTried(true);
-    if (!missing) run.mutate(undefined);
+    if (!missing) run.mutate(people);
   };
+  const rest = left.failed ? [...left.failed.items, ...left.unsent] : [];
   const busy = run.isPending;
   const ok = rows?.filter((r) => r.ok).length ?? 0;
   return (
@@ -50,7 +58,10 @@ export function BulkExitSheet({ picked, onClose }: { picked: Map<string, string>
       subtitle={t("crud.bulkExit.subtitle")}
       onClose={onClose}
       pending={busy}
-      notice={<CommandError error={run.error} />}
+      notice={<>
+        {rows && <ChunksLeft done={rows.length} failed={left.failed} unsent={left.unsent.length} busy={busy} onResume={() => run.mutate(rest)} />}
+        {left.failed && !outcomeUnknown(left.failed.error) ? <CommandError error={left.failed.error} /> : <CommandError error={run.error} />}
+      </>}
       consequence={rows ? <span role="status">{t("crud.bulkExit.done", { ok, refused: rows.length - ok })}</span> : <span>{date ? t("crud.bulkExit.consequence", { count: people.length, date: fmtDate(date) }) : t("crud.bulkExit.needDate")}</span>}
       action={{ kind: "exitReport", mode: "apply", count: people.length }}
       tone="danger"

@@ -64,13 +64,14 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const [memo, setMemo] = useState("");
   const [tried, setTried] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const [batch, setBatch] = useState<{ id: string; count: number } | null>(null);
+  // Every batch the act was recorded as (one per set of up to the server's cap), each rescinded whole.
+  const [recorded, setRecorded] = useState<{ id: string; count: number }[]>([]);
   // Every reason list this page can show is read up front, so a field opens complete on the click that shows it
   // (a list landing later would push the memo under the pointer): both kinds' reasons, and the rescind sheet's.
   const titlesQ = useQuery(jobTitlesQuery);
   const lists = [useQuery(reasonCodesQuery("lifecycle_transfer")), useQuery(reasonCodesQuery("lifecycle_promote")), titlesQ];
   const listsReady = lists.every((q) => !q.isPending);
-  useQuery({ ...reasonCodesQuery("lifecycle_cancel"), enabled: batch != null });
+  useQuery({ ...reasonCodesQuery("lifecycle_cancel"), enabled: recorded.length > 0 });
   const [rescinding, setRescinding] = useState(false);
   // A promotion's per-person title (spec E6-promote): picked or a suggestion accepted; else the one for everyone.
   const [perRow, setPerRow] = useState<Record<string, string>>({});
@@ -82,7 +83,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   // The picked records and lists arrive before a kind opens, so their context cannot move its controls.
   const kindsReady = listsReady && resolvedRows.ready && structure.isSuccess;
   const resolved = { ...resolvedRows, rows: resolvedRows.rows.map((r) => (kind === "PROMOTE" && perRow[r.key] ? { ...r, target: perRow[r.key]! } : r)) };
-  const cmd = useBulkCommand((rs) => (setBatch({ id: rs[0]!.batchId, count: rs[0]!.count }), setDone(t("bulk.page.done", { n: rs[0]!.count, kind: label(LIFECYCLE_EVENT, kind!), state: t(rs[0]!.scheduled ? "bulk.page.doneFuture" : "bulk.page.doneNow"), date: fmtDate(date) }))));
+  const cmd = useBulkCommand((rs) => (setRecorded(rs.map((r) => ({ id: r.batchId, count: r.count }))), setDone(t("bulk.page.done", { n: rs.reduce((n, r) => n + r.count, 0), kind: label(LIFECYCLE_EVENT, kind!), state: t(rs.some((r) => r.scheduled) ? "bulk.page.doneFuture" : "bulk.page.doneNow"), date: fmtDate(date) }))));
   const rows = resolved.rows.filter((r) => !(r.employee && cmd.recordedIds.has(r.employee.id)));
   const ok = rows.filter((r) => !r.problem);
   const employers = new Set(ok.map((r) => r.employee?.legal_entity_id).filter(Boolean));
@@ -163,7 +164,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const peopleNode = <BulkPeople kind={kind} rows={rows} pending={resolved.ready ? 0 : picked.size} units={units} unitId={unitId} position={position} titles={titles} perRow={perRow} onPerRow={(k, v) => setPerRow((x) => ({ ...x, [k]: v }))} sub={site ? t(toSite && toSite !== site ? "bulk.page.peopleSub.move" : "bulk.page.peopleSub.same", { site, from: site, to: toSite ?? "" }) : ""} onDrop={(k) => bulkSelection.drop(k)} foot={t("bulk.page.recheck", { total: ok.length })} refused={cmd.refused} error={perPerson ? shown(missing.catalog ?? missing.position) : undefined} />;
   const whenNode = <BulkWhen demotion={demotion} setup={setup} kind={kind} today={today} date={date} onDate={setDate} code={code} onCode={setCode} memo={memo} onMemo={setMemo} shown={{ date: shown(missing.date), code: shown(missing.code), memo: shown(missing.memo) }} tried={tried} heads={heads} echo={t(when === "future" ? "lifecycle.when.future" : "lifecycle.when.today")} />;
   const consequenceNode = whereDone ? <b>{t("bulk.page.foot", { n: ok.length, from: kind === "PROMOTE" ? "" : fromName, to: toName, date, state: t(when === "future" ? "bulk.page.footState.future" : "bulk.page.footState.now") })}</b> : t("bulk.page.footNone", { n: ok.length });
-  const rescindModal = rescinding && batch ? <Suspense fallback={null}><BulkRescind batchId={batch.id} count={batch.count} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setBatch(null), setDone(t("bulk.rescind.done", { count: n })))} /></Suspense> : null;
+  const rescindModal = rescinding && recorded.length ? <Suspense fallback={null}><BulkRescind batches={recorded} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setRecorded([]), setDone(t("bulk.rescind.done", { count: n })))} /></Suspense> : null;
 
   return (
     <Suspense fallback={<ReadSkeleton layout="form" />}>
@@ -177,7 +178,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
         aside={whenNode}
         consequence={consequenceNode}
         done={done}
-        batch={batch}
+        batches={recorded}
         lost={cmd.lost}
         busy={cmd.busy}
         cmdError={cmd.error}
@@ -185,7 +186,8 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
         action={action}
         retryCount={ok.length - refusedIds.length}
         onRetryWithout={retryWithout}
-        onLostCheck={() => void cmd.send(batches(ok))}
+        left={cmd.left}
+        onLostCheck={cmd.resume}
         onRescind={() => setRescinding(true)}
         onClose={close}
         onSubmit={submit}

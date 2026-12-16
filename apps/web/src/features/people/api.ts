@@ -6,6 +6,7 @@ import type { components, paths } from "@console/api/schema";
 import { unknownOutcome } from "./domain/accounts";
 import { canonical } from "./domain/canonical";
 import { employeeRecord, pinned, versionToSend } from "../../lib/record-versions";
+import { sendInChunks } from "../../lib/pure/send-in-chunks";
 import type { PatchOp } from "./domain/facts";
 
 export type LifecycleEvent = components["schemas"]["EmployeeLifecycleEvent"];
@@ -152,6 +153,20 @@ export const recordLifecycleEvent = (id: string, body: LifecycleRequest, key: st
 export const rescindEvent = (x: Pick<LifecycleEvent, "id" | "employee_id">, body: { reason_code: string; note?: string; confirm: boolean }) =>
   unwrap(api.POST("/api/v1/employees/{id}/lifecycle-events/{event_id}/rescind", { params: { path: { id: x.employee_id, event_id: x.id } }, body: rescindBody(body) }));
 const rescindBody = (b: { reason_code: string; note?: string; confirm: boolean }) => ({ reason_code: b.reason_code, note: b.note || null, confirm_cascades: b.confirm });
+/**
+ * Rescinds every batch one act was recorded as, one after another, each all or nothing; `confirm` false asks each which
+ * reservations it would re-check and writes nothing. `undone` keeps each batch rescinded with how many it put back, so
+ * asking again after a refusal part way goes on from the refused one.
+ */
+export async function rescindBatches(batchIds: readonly string[], body: { reason_code: string; note?: string; confirm: boolean }, undone: Map<string, number>) {
+  const run = await sendInChunks(batchIds.filter((id) => !undone.has(id)), 1, async ([id]) => {
+    const out = await rescindBatch(id!, body);
+    if (body.confirm) undone.set(id!, out.filter((o) => o.rescinded).length);
+    return out;
+  });
+  if (run.failed) throw run.failed.error;
+  return run.answers.flat();
+}
 /** A reservation a rescission re-checks against the restored record (the preview's `cascades`). */
 export type Cascade = { lifecycle_event_id: string; event_type: LifecycleEvent["event_type"]; effective_date: string };
 /** BW-11: replaces the latest applied change with a corrected one of the same kind and date, in one step. */
@@ -311,6 +326,38 @@ export async function syncLines(set: ChangeSet, lines: readonly LineDraft[], rep
   ];
   for (let i = 0; i < work.length; i += 8) await Promise.all(work.slice(i, i + 8).map((w) => w()));
 }
+/** `MAX_CHANGE_SET_LINES`: the most lines one change set holds, so the most people one commit records. */
+const CHANGE_SET_MAX = 500;
+/** Per exact chunk and signoffs: its key, and the set its commit went to while that commit has no answer. */
+export type CommitKeys = Map<string, { key: string; unanswered?: string }>;
+
+/**
+ * A bulk transfer or promotion of any size through the caller's change set, up to the server's cap per set: each chunk
+ * is drafted into the open set and committed as one batch (all or nothing), one after another. A commit with no answer
+ * is checked by committing that same set again under the same key (an exact replay returns the record if it was
+ * applied) before anything is drafted, so the open set is never redrafted over a commit that may have landed.
+ */
+export const commitInChunks = (lines: readonly LineDraft[], intent: Intent, signoffs: Signoffs, keys: CommitKeys, repin: ReadonlySet<string> = new Set()) =>
+  sendInChunks(lines, CHANGE_SET_MAX, async (chunk) => {
+    const sig = JSON.stringify([chunk, signoffs]);
+    const k = keys.get(sig) ?? { key: crypto.randomUUID() };
+    keys.set(sig, k);
+    let setId = k.unanswered;
+    if (!setId) {
+      const set = await openChangeSet(intent);
+      await syncLines(set, chunk, repin);
+      setId = set.id;
+    }
+    try {
+      const batch = await commitChangeSet(setId, signoffs, k.key);
+      delete k.unanswered;
+      return { batch, ids: chunk.map((l) => l.employee_id) };
+    } catch (e) {
+      k.unanswered = unanswered(e) ? setId : undefined;
+      throw e;
+    }
+  });
+
 /** The download purposes the server takes (export_purpose, 422 export_purpose_required without one). */
 export { EXPORT_PURPOSES, type ExportPurpose } from "../../reference/directory/domain/export";
 import type { ExportPurpose } from "../../reference/directory/domain/export";
@@ -398,6 +445,31 @@ export const noticeQuery = (id: string) => get("/api/v1/appointment-notices/{id}
 export const noticesQuery = get("/api/v1/appointment-notices", { params: { query: { limit: 50 } } });
 /** BE-EMP-UI §3: what a bulk act would meet now (counts and per-person refusals); writes and audits nothing. */
 export const previewBulk = (body: BulkRequest) => unwrap(api.POST("/api/v1/employees/lifecycle-events/bulk/preview", { body }));
+
+/** `MAX_BULK_EMPLOYEES`: the most people one bulk lifecycle request, or its preview, names. */
+const LIFECYCLE_BULK_MAX = 500;
+/** Each batch's people, in order, with the batch they belong to (a request holds one batch's act). */
+const lifecyclePeople = (batches: readonly BulkRequest[]) => batches.flatMap((b, batch) => (b.employee_ids ?? []).map((id) => ({ batch, id })));
+const lifecycleBody = (batches: readonly BulkRequest[], chunk: { batch: number; id: string }[]): BulkRequest => ({ ...batches[chunk[0]!.batch]!, employee_ids: chunk.map((p) => p.id) });
+
+/** Every refusal the server would give `batches`, from previews of up to its cap; writes nothing, so a failure fails it all. */
+export async function previewInChunks(batches: readonly BulkRequest[]) {
+  const run = await sendInChunks(lifecyclePeople(batches), LIFECYCLE_BULK_MAX, (chunk) => previewBulk(lifecycleBody(batches, chunk)), (p) => p.batch);
+  if (run.failed) throw run.failed.error;
+  return run.answers.flatMap((c) => c.refusals);
+}
+
+/**
+ * `batches` (each one act and date) in requests of up to the server's cap, one after another, each all or nothing under
+ * a key per exact body: sending the same people again replays a request whose answer was lost, never records it twice.
+ */
+export const appointInChunks = (batches: readonly BulkRequest[], keys: Map<string, string>) =>
+  sendInChunks(lifecyclePeople(batches), LIFECYCLE_BULK_MAX, (chunk) => {
+    const body = lifecycleBody(batches, chunk);
+    const sig = JSON.stringify(body);
+    if (!keys.has(sig)) keys.set(sig, crypto.randomUUID());
+    return bulkAppoint(body, keys.get(sig)!);
+  }, (p) => p.batch);
 // --- lane: CRUD ---
 /**
  * How a person's record ends (CRUD): registration cancel for a registration that should never have existed (the setup delete, or the
@@ -427,30 +499,26 @@ export async function cancelRegistration(id: string, o: { updated_at: string; ca
 /** One outcome of a bulk exit report: the case, or the server's refusal code for that person. */
 export type BulkExitRow = { id: string; name: string; ok: boolean; code?: string };
 
+/** `MAX_BULK_EXIT_ITEMS`: the most people one bulk exit request takes. */
 const BULK_EXIT_LIMIT = 500;
 
 /**
- * Exit reported for several people with one date and note: chunked to <=500 per request with a deterministic
- * idempotency key per chunk, returning each person's outcome (refusals stop nobody else).
+ * Exit reported for several people with one date and note, in requests of up to the server's cap with a deterministic
+ * idempotency key per request, so sending the same people again replays a request whose answer was lost. Returns each
+ * person's outcome (refusals stop nobody else), the request that failed and who was not sent.
  */
 export async function reportExits(people: { id: string; name: string }[], date: string, note: string, keys: Map<string, string>) {
-  if (people.length === 0) return [];
   const names = new Map(people.map((p) => [p.id, p.name]));
-  const out: BulkExitRow[] = [];
-  for (let i = 0; i < people.length; i += BULK_EXIT_LIMIT) {
-    const chunk = people.slice(i, i + BULK_EXIT_LIMIT);
+  const run = await sendInChunks(people, BULK_EXIT_LIMIT, (chunk) => {
     const sig = JSON.stringify([date, note, chunk.map((p) => p.id)]);
     const key = keys.get(sig) ?? crypto.randomUUID();
     keys.set(sig, key);
-    const res = await hrWaterfallApi(api).bulkReportExitCases(
-      { effective_exit_date: date, site_manager_note: note, items: chunk.map((p) => ({ employee_id: p.id })) },
-      key,
-    );
-    for (const item of res.results) {
-      out.push({ id: item.employee_id, name: names.get(item.employee_id) ?? "", ok: item.ok, code: item.ok ? undefined : (item.code || "failed") });
-    }
-  }
-  return out;
+    return hrWaterfallApi(api).bulkReportExitCases({ effective_exit_date: date, site_manager_note: note, items: chunk.map((p) => ({ employee_id: p.id })) }, key);
+  });
+  const rows: BulkExitRow[] = run.answers.flatMap((res) =>
+    res.results.map((item) => ({ id: item.employee_id, name: names.get(item.employee_id) ?? "", ok: item.ok, code: item.ok ? undefined : (item.code || "failed") })),
+  );
+  return { rows, failed: run.failed, unsent: run.unsent };
 }
 
 /** System binding evidence for the existing HR identity review. */

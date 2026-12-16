@@ -222,7 +222,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
       tone="primary"
       onSubmit={submit}
       blocked={blockedWhy ? { reason: blockedWhy, press: submit } : undefined}
-      recovery={cmd.lost ? <><Button onClick={onClose}>{t("composer.dismiss")}</Button><Button variant="primary" onClick={() => void cmd.send(batches(rows))}>{t("bulk.lost.check")}</Button></> : undefined}
+      recovery={cmd.lost ? <><Button onClick={onClose}>{t("composer.dismiss")}</Button><Button variant="primary" onClick={cmd.resume}>{t("bulk.lost.check")}</Button></> : undefined}
     >
       <div id={bodyId} className={s.lines}>
         {restored && (

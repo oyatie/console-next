@@ -15,6 +15,7 @@ import { PhaseLine } from "../../../ui/page-head/phase-line";
 import { WizardPattern } from "../../../ui/patterns/wizard";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { StepLine } from "../../../ui/step-line/step-line";
+import { ChunksLeft } from "./chunks-left";
 
 type Step = { key: string; label: string; state: "done" | "current" | "waiting" };
 
@@ -28,7 +29,8 @@ export function BulkConsole({
   aside,
   consequence,
   done,
-  batch,
+  batches,
+  left,
   lost,
   busy,
   cmdError,
@@ -51,7 +53,9 @@ export function BulkConsole({
   aside: ReactNode;
   consequence: ReactNode;
   done: string | null;
-  batch: { id: string; count: number } | null;
+  batches: readonly { id: string; count: number }[];
+  /** Where a send in several sets stopped (ChunksLeft); the check and the retry are this console's own buttons. */
+  left: { done: number; failed: { items: readonly unknown[]; error: unknown } | null; unsent: number };
   lost: boolean;
   busy: boolean;
   cmdError: unknown;
@@ -84,6 +88,7 @@ export function BulkConsole({
       notes={
         <>
           {kindsBar}
+          <ChunksLeft done={left.done} failed={left.failed} unsent={left.unsent} busy={busy} />
           {refusedCount > 0 && (
             <Banner
               tone="danger"
@@ -100,15 +105,16 @@ export function BulkConsole({
             <Receipt
               state="recorded"
               message={done}
-              meta={batch && <ReceiptReference value={batch.id} />}
+              meta={batches.length === 1 && <ReceiptReference value={batches[0]!.id} />}
               actions={
-                batch && (
+                batches.length > 0 && (
                   <>
-                    <Link className={buttonClass()} to="/people/notices/new" search={{ batch: batch.id, count: batch.count }}>
+                    {/* A notice takes one batch; acts recorded in several are picked from the unannounced ones. */}
+                    <Link className={buttonClass()} to="/people/notices/new" search={batches.length === 1 ? { batch: batches[0]!.id, count: batches[0]!.count } : {}}>
                       {t("bulk.notice.open")}
                     </Link>
                     <Button variant="ghost" onClick={onRescind}>
-                      {t("bulk.rescind.open", { count: batch.count })}
+                      {t("bulk.rescind.open", { count: batches.reduce((n, b) => n + b.count, 0) })}
                     </Button>
                   </>
                 )

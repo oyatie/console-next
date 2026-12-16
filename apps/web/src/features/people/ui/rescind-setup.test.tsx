@@ -26,7 +26,7 @@ const render = (phase: string) => {
   const d = { employee: { id: "e", name: "Sample Person", employee_number: "E-1" } } as never;
   return renderToStaticMarkup(<>
     <RescindSheet d={d} x={x} act="rescind" onClose={() => {}} onRecorded={() => {}} onOpen={() => {}} />
-    <BulkRescind batchId="b" count={2} onClose={() => {}} onDone={() => {}} />
+    <BulkRescind batches={[{ id: "b", count: 2 }]} onClose={() => {}} onDone={() => {}} />
   </>);
 };
 
