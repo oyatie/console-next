@@ -14,6 +14,7 @@ export const enCommon = {
   "common.failed.code.residence_status_unknown": "This visa status is not in force in the official list. Select one from the list.",
   "common.failed.code.residence_status_nationality_required": "Record the nationality first, then the visa status.",
   "common.failed.code.residence_status_not_applicable": "A Korean national has no visa status.",
+  "common.failed.code.first_hire_date_after_hire": "The first hire date must be on or before the hire date.",
   "common.failed.code.bulk_register_facts_refused": "Nothing was saved because some register entries cannot be recorded. Review the indicated employees and fields, then apply again.",
   "common.failed.code.bulk_selection_changed": "Nothing was processed because the selected employee count changed. Refresh the list and review the selection.",
   "common.failed.code.correction_required": "An existing value must be changed through a correction. Correct this field on the personnel card.",

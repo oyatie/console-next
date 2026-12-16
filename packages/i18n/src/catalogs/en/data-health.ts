@@ -45,6 +45,8 @@ export const enDataHealth = {
   "dataHealth.field.identity_review": "Identity verification",
   "dataHealth.field.failed_action": "Failed lifecycle action",
   "dataHealth.field.register_incomplete": "Incomplete statutory register",
+  "dataHealth.field.nationality_missing": "Nationality (foreign ID)",
+  "dataHealth.field.residence_missing": "Visa status (foreign national)",
   "dataHealth.worklist.title": "Actionable drilldown (de-identified)",
   "dataHealth.worklist.col.employee": "Employee ID",
   "dataHealth.worklist.col.status": "Status",
