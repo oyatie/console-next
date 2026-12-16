@@ -49134,6 +49134,18 @@ components:
         position:
           type: string
           nullable: true
+        grade_label:
+          type: string
+          nullable: true
+          description: The grade in effect, from the classification catalog; absent when none is recorded.
+        job_title_label:
+          type: string
+          nullable: true
+          description: The job title in effect, from the catalog; the free-text `position` only on a record with no structured classification at all. Absent when none.
+        position_kind_label:
+          type: string
+          nullable: true
+          description: The position kind in effect, from the catalog; absent when none is recorded.
         hire_date:
           type: string
           nullable: true

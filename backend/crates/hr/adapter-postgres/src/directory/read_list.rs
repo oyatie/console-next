@@ -39,6 +39,9 @@ pub fn employee_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeResponse,
         worksite: row.try_get("worksite_address")?,
         job: row.try_get("job")?,
         position: row.try_get("position")?,
+        grade_label: row.try_get("grade_label")?,
+        job_title_label: row.try_get("job_title_label")?,
+        position_kind_label: row.try_get("position_kind_label")?,
         hire_date: row.try_get("hire_date")?,
         exit_date: row.try_get("exit_date")?,
         status: row.try_get("employment_status")?,
@@ -87,8 +90,23 @@ pub const EMPLOYEE_ROW_SELECT: &str = concat!(
     " AS identity_review_required, e.identity_name_only_merge, e.work_email, e.created_at, e.updated_at, ea.legal_entity_id, ea.workplace_id, p.contract_end_date::TEXT AS contract_end_date, p.employment_type, lr.expected_return_date, ss.status_since, ne.id AS next_event_id, ne.event_type AS next_event_type, ne.effective_date AS next_event_date, fe.id AS failed_event_id, fe.event_type AS failed_event_type, fe.effective_date AS failed_event_date, fe.failure_code AS failed_event_code",
     ", ",
     crate::register_review_sql!(),
-    " AS register_review_required, cp.employee_id IS NULL AS home_branch_review_required"
+    " AS register_review_required, cp.employee_id IS NULL AS home_branch_review_required, ",
+    crate::classification_labels_sql!()
 );
+
+/// The grade, job title and position kind in effect, each from its own catalog entry. The free-text `position`
+/// stands in for the job title only on a record with no structured classification at all (a legacy or imported row),
+/// so a position kind alone never shows as a job title.
+#[macro_export]
+macro_rules! classification_labels_sql {
+    () => {
+        "(SELECT t.label FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.grade_id) AS grade_label, \
+         CASE WHEN e.job_title_id IS NULL AND e.grade_id IS NULL AND e.position_kind_id IS NULL \
+              THEN NULLIF(btrim(e.position), '') \
+              ELSE (SELECT t.label FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.job_title_id) END AS job_title_label, \
+         (SELECT t.label FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.position_kind_id) AS position_kind_label"
+    };
+}
 
 impl HrService {
     pub async fn list_employees(
