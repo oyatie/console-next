@@ -250,6 +250,11 @@ pub struct PlannedRow {
     /// Fact targets whose cell could not be read; nothing is recorded for them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub facts_unread: Vec<String>,
+    /// `insert` / `update`: the staged facts this row records (home address, personal
+    /// email, note), by name alone: whatever the record holds, so an equal value is never
+    /// shown as unchanged. The settle takes the values from the stage.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub staged_facts: Vec<String>,
 }
 
 impl PlannedRow {

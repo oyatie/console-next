@@ -54,6 +54,7 @@ mod rollback_burst;
 mod roster_facts;
 mod roster_identity;
 mod roster_label_block;
+mod roster_staged_ttl;
 mod rrn_audit;
 mod rrn_governed;
 mod rrn_plaintext;

@@ -156,6 +156,7 @@ pub async fn purge_expired(
         .ok_or_else(|| HrError::internal("staged identity TTL did not resolve"))?;
     let days = i32::try_from(days).unwrap_or(i32::MAX);
     crate::import::phones::drop_staged(tx, org, None, days).await?;
+    crate::import::staged_facts::drop_staged(tx, org, None, days).await?;
     Ok(sqlx::query(
         "DELETE FROM data_import_row_identities WHERE org_id = $1 \
            AND created_at < now() - make_interval(days => $2::INT)",

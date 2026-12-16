@@ -205,13 +205,16 @@ pub(super) fn existing(
         })
         .collect();
     PlannedRow {
-        outcome: if diff.is_empty() && fact_changes.is_empty() {
+        // A staged fact is planned whatever the record holds: an equal value planned as
+        // unchanged would confirm a guess. The settle keeps an equal one as it is.
+        outcome: if diff.is_empty() && fact_changes.is_empty() && row.staged_facts.is_empty() {
             "unchanged"
         } else {
             "update"
         },
         facts: fact_changes,
         facts_unread: unread,
+        staged_facts: row.staged_facts.clone(),
         employee_id: Some(person.id),
         employee_number: person.employee_number.clone(),
         observed: Some(person.observed.clone()),

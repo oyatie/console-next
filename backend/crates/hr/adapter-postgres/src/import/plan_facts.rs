@@ -92,6 +92,7 @@ pub fn import_row(
         // Read against the reference catalogs by the run's plan.
         facts: BTreeMap::new(),
         facts_unread: Vec::new(),
+        staged_facts: Vec::new(),
     }
 }
 
@@ -183,14 +184,7 @@ pub async fn people_for_rows(
                     'first_hire_date', pf.first_hire_date, 'leave_base_date', pf.leave_base_date, \
                     'leave_settlement_basis', pf.leave_settlement_basis, \
                     'work_arrangement', pf.work_arrangement, 'qualifications', pf.qualifications, \
-                    'severance_interim_date', pf.severance_interim_date, \
-                    'personal_email', pf.personal_email, \
-                    'address', (SELECT to_jsonb(a) - '{org_id,id,employee_id,created_by,created_at}'::text[] \
-                                FROM employee_register_facts rf JOIN employee_addresses a \
-                                  ON a.org_id = rf.org_id AND a.id = rf.address_id \
-                                WHERE rf.org_id = e.org_id AND rf.employee_id = e.id), \
-                    'register_note', (SELECT rf.register_note FROM employee_register_facts rf \
-                                      WHERE rf.org_id = e.org_id AND rf.employee_id = e.id))) \
+                    'severance_interim_date', pf.severance_interim_date)) \
                  FROM (SELECT 1) one LEFT JOIN employee_personal_facts pf \
                    ON pf.org_id = e.org_id AND pf.employee_id = e.id) AS facts \
          FROM person_employees_current e \

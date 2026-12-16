@@ -13,7 +13,7 @@ fn empty_cells_are_none_and_long_text_is_cut() {
         Some("Night")
     );
     assert_eq!(
-        sample_text("Note", None, &"y".repeat(41)),
+        sample_text("Memo", None, &"y".repeat(41)),
         Some(format!("{}…", "y".repeat(40)))
     );
     // 256 characters are read; one more is hidden unread.
@@ -21,7 +21,7 @@ fn empty_cells_are_none_and_long_text_is_cut() {
         for letter in ["y", "\u{2167}"] {
             let expected = shown.then(|| format!("{}…", letter.repeat(40)));
             assert_eq!(
-                sample_text("Note", None, &letter.repeat(count)),
+                sample_text("Memo", None, &letter.repeat(count)),
                 Some(expected.unwrap_or_else(|| "••••".to_owned())),
                 "{count}"
             );
@@ -131,25 +131,25 @@ fn personal_numbers_are_hidden_however_written() {
     ];
     for text in masked {
         assert_eq!(
-            sample_text("Note", None, text).as_deref(),
+            sample_text("Memo", None, text).as_deref(),
             HIDDEN,
             "{text:?}"
         );
         for target in ["employee_number", "hire_date", "org_unit", "company_brn"] {
             assert_eq!(
-                sample_text("Note", Some(target), text).as_deref(),
+                sample_text("Memo", Some(target), text).as_deref(),
                 HIDDEN,
                 "{target} {text:?}"
             );
         }
     }
     assert_eq!(
-        sample_text("Note", None, &"a".repeat(257)).as_deref(),
+        sample_text("Memo", None, &"a".repeat(257)).as_deref(),
         HIDDEN
     );
     // The 256 characters are counted before the cell is trimmed.
     assert_eq!(
-        sample_text("Note", None, &format!(" {} ", "a".repeat(256))).as_deref(),
+        sample_text("Memo", None, &format!(" {} ", "a".repeat(256))).as_deref(),
         HIDDEN
     );
     // A date is YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD or YYYYMMDD on the calendar, and a time
@@ -201,11 +201,11 @@ fn personal_numbers_are_hidden_however_written() {
         "2024-02-29...",
         "18991231",
     ] {
-        assert_eq!(sample_text("Note", None, text).as_deref(), HIDDEN, "{text}");
+        assert_eq!(sample_text("Memo", None, text).as_deref(), HIDDEN, "{text}");
     }
     // Eight bare digits are a date only when they read as one.
     for text in ["12345678", "15880000", "01012345", "99999999"] {
-        assert_eq!(sample_text("Note", None, text).as_deref(), HIDDEN, "{text}");
+        assert_eq!(sample_text("Memo", None, text).as_deref(), HIDDEN, "{text}");
     }
     // A mapped target's format is matched whole and strictly.
     for (target, text) in [
@@ -248,7 +248,7 @@ fn a_long_cell_is_answered_in_milliseconds() {
         "\u{fdfa}".repeat(256),
     ] {
         let started = Instant::now();
-        let sample = sample_text("Note", None, &text);
+        let sample = sample_text("Memo", None, &text);
         assert!(
             started.elapsed() < Duration::from_secs(1),
             "{} chars took {:?}",

@@ -5,7 +5,7 @@ import { session } from "../api";
 import { draftText, fromDraft, type Form, type Sheet } from "../domain/sheet-entry";
 
 // The web sheet's draft in this tab, under the shared draft key of the tenant and account, so signing in as someone
-// else clears it. It never holds a registration number (domain/sheet-entry draftText).
+// else clears it. It never holds a registration number, home address, personal email or note (domain/sheet-entry draftText).
 const key = () => session.principal && draftKey(session.principal, "/people/import", "roster", "sheet");
 
 function read(): string | null {
