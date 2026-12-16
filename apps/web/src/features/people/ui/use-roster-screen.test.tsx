@@ -5,10 +5,10 @@ import { enterTarget } from "../domain/roster";
 import { bulkReceipt } from "../api/bulk-receipt";
 import { useRosterScreen } from "./use-roster-screen";
 
-const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false, entry: "entry-1", roster: { rows: [] as unknown[], total: 0 as number | undefined, loading: false } }));
+const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false, path: "/people", entry: "entry-1", roster: { rows: [] as unknown[], total: 0 as number | undefined, loading: false } }));
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate }),
-  useLocation: ({ select }: { select: (l: { state: { __TSR_key: string } }) => unknown }) => select({ state: { __TSR_key: state.entry } }),
+  getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate, useMatch: ({ select }: { select: (m: { pathname: string }) => unknown }) => select({ pathname: "/people" }) }),
+  useLocation: ({ select }: { select: (l: { pathname: string; state: { __TSR_key: string } }) => unknown }) => select({ pathname: state.path, state: { __TSR_key: state.entry } }),
 }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isError: state.windowFailed, isPending: false }) }));
 vi.mock("../../../lib/react/announce", () => ({ focusSoon: vi.fn() }));
@@ -35,7 +35,7 @@ const render = () => {
   renderToStaticMarkup(<Fixture onRead={value => { screen = value; }} />);
   return screen;
 };
-beforeEach(() => { state.search = {}; state.windowFailed = false; state.entry = "entry-1"; state.roster = { rows: [], total: 0, loading: false }; vi.clearAllMocks(); });
+beforeEach(() => { state.search = {}; state.windowFailed = false; state.path = "/people"; state.entry = "entry-1"; state.roster = { rows: [], total: 0, loading: false }; vi.clearAllMocks(); });
 
 test("the screen starts with the current roster and no selection or search", () => {
   const screen = render();
@@ -147,6 +147,20 @@ test("a search comes back only on a return to the same history entry, never on a
   expect(render().q).toBe("Kim");
   state.entry = "entry-2";
   expect(render().q).toBe("");
+});
+
+test("Back restores the search when the roster wrote its memory while the record it opened was loading", () => {
+  let acted = false;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => { if (!acted) { acted = true; screen.find("Kim", false); } }} />);
+  // The router moves its location to the record before the roster leaves the screen; a write made then (the memory
+  // effect, or here a pick) must not hand the roster's memory to the record's history entry.
+  state.path = "/people/p-1";
+  state.entry = "entry-2";
+  const picked = { kind: "ids" as const, ids: new Set(["p-1"]) };
+  render().setSel(picked);
+  state.path = "/people";
+  state.entry = "entry-1";
+  expect(render()).toMatchObject({ q: "Kim", sel: picked });
 });
 
 test("a bulk appointment recorded on another tab opens the roster on its receipt and every rescindable batch", () => {

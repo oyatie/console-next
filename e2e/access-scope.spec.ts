@@ -51,6 +51,9 @@ async function registerInto(page: Page, name: string, unit: string) {
   const created = page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/employees");
   await pressRegister(page);
   const response = await created;
+  // A registration lands by closing the sheet onto the roster once its reads are back; leaving before that lets the
+  // close pull the page back to the roster from wherever it went.
+  if (response.status() === 201) await routeReady(page, "/people");
   return { status: response.status(), employee: ((await response.json()) as { employee?: { legal_entity_id?: string } }).employee };
 }
 
@@ -229,6 +232,8 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   const outside = await registerAt(admin, "최물류", "늘봄물류", "영업부");
   await startOperations(admin);
   const hr = await firstSignIn(browser, code);
+  // Watched from the first screen: the bearer is taken from the page's own requests, so it exists only after one.
+  const hrToken = bearerOf(hr);
 
   // Nothing granted yet: one refused state — the screen, what the account holds today, who can grant, a request
   // record and a way back; nothing of the refused screen beside it (people-self-38, -13).
@@ -295,7 +300,9 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await expect(hr.getByRole("rowheader", { name: "박담당", exact: true })).toBeVisible();
   await expect(hr.getByRole("rowheader", { name: "최물류", exact: true })).toHaveCount(0);
   // The top bar names the legal entity the grant reaches, not every legal entity.
-  const held = ((await (await apiOf(hr, bearerOf(hr))("/access/me")).json()) as { entries: { enforcement: string; scope: { node_name?: string } }[] }).entries;
+  const grants = await apiOf(hr, hrToken)("/access/me");
+  expect(grants.status()).toBe(200);
+  const held = ((await grants.json()) as { entries: { enforcement: string; scope: { node_name?: string } }[] }).entries;
   const bar = hr.locator('header[data-surface="chrome"]');
   await expect(bar.getByText(held.find(e => e.enforcement === "ENFORCED")!.scope.node_name!, { exact: true })).toBeVisible();
   await expect(bar.getByText(bootKo["shell.scope.allEntities"], { exact: true })).toHaveCount(0);
@@ -309,7 +316,7 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
 
   // Registration offers only the legal entity's own places and lands inside it; another legal entity's place is
   // refused, typed, and nothing is written. Nothing the sheet reads is refused to the scoped holder.
-  const [asAdmin, asHr] = [apiOf(admin, token), apiOf(hr, bearerOf(hr))];
+  const [asAdmin, asHr] = [apiOf(admin, token), apiOf(hr, hrToken)];
   type Placed = { org_unit: string; org_unit_id: string; legal_entity_id: string; workplace_id: string };
   const placeOf = async (id: string) => ((await (await asAdmin(`/employees/${id}`)).json()) as { employee: Placed }).employee;
   const [own, other] = [await placeOf(inside), await placeOf(outside)];
@@ -378,10 +385,14 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await expect(admin.getByRole("button", { name: "가져오기" })).toBeVisible();
 
   // 회수 is a row verb that says what is lost, in numbers, before the passkey (ROL-M7-grant-revoke).
-  await go(admin, "/access/grants");
+  // A fresh load: the holder registered a person from their own session, which this page's tree read earlier does not
+  // count yet (a live push of the tree is the realtime lane's).
+  await admin.goto("/access/grants");
+  await routeReady(admin);
   await admin.getByRole("button", { name: /^김인사.*님의 인사 실무 회수$/ }).click();
   const revoke = admin.getByRole("dialog", { name: /김인사님의 「인사 실무」/ });
-  await expect(revoke).toContainText(/저장하는 즉시 김인사님은 주식회사 늘봄정밀 및 하위 · 2명의 .*인사기본 등록·수정.* 할 수 없게 됩니다/);
+  // Three people are inside it now: 김인사, 박담당 and the one the holder registered there above.
+  await expect(revoke).toContainText(/저장하는 즉시 김인사님은 주식회사 늘봄정밀 및 하위 · 3명의 .*인사기본 등록·수정.* 할 수 없게 됩니다/);
   await expect(revoke.getByRole("button", { name: "패스키로 확인하고 회수" })).toHaveClass(/btn--danger/);
   await snap(admin, "after-grant-revoke");
   await revoke.getByRole("button", { name: "취소" }).click();
