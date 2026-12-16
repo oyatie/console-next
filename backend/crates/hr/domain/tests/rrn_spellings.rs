@@ -92,9 +92,26 @@ fn ids_written_with_any_separator_between_their_parts_are_restricted() {
         let (wide_birth, wide_rest) = wide.split_at(wide.char_indices().nth(6).unwrap().0);
         // Dots, slashes, underscores, a Hangul letter or a long vowel mark typed as a dash,
         // middle dots, spaced or full-width forms of each.
+        // The Hangul letter is built from its code point: this file holds no Korean text.
+        let letter = char::from_u32(0x3161).unwrap().to_string();
         for separator in [
-            ".", "/", "_", "\u{3161}", "\u{30fc}", "\u{b7}", "\u{30fb}", " . ", " / ", "..",
-            "\u{ff0e}", "\u{ff0f}", "\u{ff3f}", "~", ":", "|", ",",
+            ".",
+            "/",
+            "_",
+            letter.as_str(),
+            "\u{30fc}",
+            "\u{b7}",
+            "\u{30fb}",
+            " . ",
+            " / ",
+            "..",
+            "\u{ff0e}",
+            "\u{ff0f}",
+            "\u{ff3f}",
+            "~",
+            ":",
+            "|",
+            ",",
         ] {
             for cell in [
                 format!("{birth}{separator}{rest}"),

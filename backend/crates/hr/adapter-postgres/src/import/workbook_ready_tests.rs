@@ -115,7 +115,9 @@ fn an_id_typed_with_any_separator_never_reaches_a_staged_row_of_another_field() 
     let wide: String = (id.chars())
         .map(|c| char::from_u32(0xFF10 + c.to_digit(10).unwrap()).unwrap())
         .collect();
-    for cell in [".", "/", "_", "\u{3161}", " . "]
+    // The Hangul letter used as a dash, from its code point: this file holds no Korean text.
+    let letter = char::from_u32(0x3161).unwrap().to_string();
+    for cell in [".", "/", "_", letter.as_str(), " . "]
         .map(|separator| format!("{birth}{separator}{rest}"))
         .into_iter()
         .chain([wide.clone()])

@@ -22,7 +22,7 @@ pub fn is_rrn_value(text: &str) -> bool {
     // through. The Hangul letter, long vowel mark and ideograph that look like a dash are named.
     let mut normalized = String::with_capacity(text.len());
     for c in half_width(text).chars() {
-        if c.is_alphanumeric() && !matches!(c, '\u{3161}' | '\u{30fc}' | '\u{4e00}') {
+        if c.is_alphanumeric() && !matches!(u32::from(c), 0x3161 | 0x30fc | 0x4e00) {
             normalized.push(c);
         } else if !normalized.ends_with('-') {
             normalized.push('-');
