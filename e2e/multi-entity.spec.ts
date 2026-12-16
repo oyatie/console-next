@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
-import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, kstDate, option, shownDate, takeCode, unique, vendorPage } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, kstDate, takeCode, unique, vendorPage } from "./flows";
 import { addDepartments, leaveScreen } from "./structure-flows";
 import { firstWorkplace, registerAt } from "./helpers/entity";
 import { answer, registerBranch, registerEntity, SECOND, setupCompany, setupRail, startOperations, REGISTRATION_FIXTURES, brnDisplay } from "./setup-flows";
@@ -44,16 +44,17 @@ test("a group of two legal entities: each with its workplace and people, placed 
   }
   await expectAccessible(admin, "entity list (two entities)");
 
-  // A dated change, twice: each save carries the revision it read, so the second one is not refused as stale.
+  // A fix, twice: each save carries the revision it read, so the second one is not refused as stale. The tenant is
+  // still in setup (운영 시작 comes below), so a fix is a correction: no change-or-correct choice and no date.
   await list.getByRole("row", { name: /주식회사 가나랩/ }).click();
   await expect(admin.getByRole("heading", { name: /가나랩/, level: 1 })).toBeVisible();
   for (const phone of ["02-1234-5678", "02-8765-4321"]) {
     await admin.getByRole("button", { name: "대표전화 수정" }).click();
     const edit = admin.getByRole("dialog", { name: "대표전화 수정" });
-    await option(admin, "무엇을 기록합니까", "대표전화가 바뀌었습니다 · 변경").click();
-    await option(admin, "언제부터 바뀝니까", `오늘 (${shownDate(kstDate())})`).click();
     await edit.getByRole("textbox", { name: /^대표전화/ }).fill(phone);
-    await edit.getByRole("button", { name: "변경 기록" }).click();
+    await expect(edit.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
+    await expect(edit.getByRole("radiogroup", { name: /언제부터 바뀝니까/ })).toHaveCount(0);
+    await edit.getByRole("button", { name: "정정 기록" }).click();
     await expect(edit).toBeHidden();
     await expect(admin.getByText(phone, { exact: true }).first()).toBeVisible();
   }
