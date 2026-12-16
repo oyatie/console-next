@@ -54,8 +54,8 @@ test("the record: 변경 from a date, 정정 of the period in force, 정정만, 
   expect(c.done("BRN typo in setup (the number, then 번호 정정)")).toBeLessThanOrEqual(2);
   await expect(admin.getByText(brnDisplay(REGISTRATION_FIXTURES.second.brn)).first()).toBeVisible();
 
-  // Only an operating tenant dates a 법인 change (setup fixes a fact as entered), so the steps below go live first:
-  // a workplace with one 부서 under it, then 운영 시작.
+  // Only an operating tenant dates a legal entity change (setup fixes a fact as entered), so the steps below go live first:
+  // a workplace with one department under it, then going live.
   const record = new URL(admin.url()).pathname;
   await admin.getByRole("link", { name: "사업장 추가" }).first().click();
   await registerWorkplace(admin, "새온정밀", "본사");

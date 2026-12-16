@@ -31,7 +31,7 @@ async function entityWithWorkplace(page: Page) {
   await expect(page.getByRole("heading", { name: /새온정밀/, level: 1 })).toBeVisible();
 }
 
-/** Opens the 대표전화 correction and types `digits`; in setup a fix is a correction, so no choice is pressed or shown. */
+/** Opens the main phone number correction and types `digits`; in setup a fix is a correction, so no choice is pressed or shown. */
 async function correctPhone(page: Page, digits: string, setup: boolean) {
   await page.getByRole("button", { name: "대표전화 수정" }).click();
   const phone = sheet(page, "대표전화 수정");
@@ -44,7 +44,7 @@ async function correctPhone(page: Page, digits: string, setup: boolean) {
 test("sequential edits on a 법인 with a 등록증 and a 사업장 save one after another", { tag: ["@org", "@regression"] }, async ({ browser }) => {
   const a = await openTenant(browser, "efix-seq", "새온그룹");
   await entityWithWorkplace(a);
-  // Only an operating tenant dates a 법인 change (setup fixes a fact as entered), so it goes live first.
+  // Only an operating tenant dates a legal entity change (setup fixes a fact as entered), so it goes live first.
   const record = new URL(a.url()).pathname;
   await go(a, "/org");
   await addDepartments(a, "서울 본사", [SETUP_DEPARTMENT]);

@@ -16,7 +16,7 @@ test("solo ops reads past and projected records, preserves known-at corrections 
   const admin = await openTenant(browser, "ideal-asof", "시점상사");
   await setupCompany(admin, "시점상사", "본사");
   const record = new URL(admin.url()).pathname;
-  // Only an operating tenant dates a 법인 change (setup fixes a fact as entered), so the tenant is staffed and goes live
+  // Only an operating tenant dates a legal entity change (setup fixes a fact as entered), so the tenant is staffed and goes live
   // before the record is corrected and its name changed ahead.
   await addDepts(admin, "본사", ["영업팀", "종료팀"]);
   await registerEmployee(admin, { name: "김영업", unit: "영업팀", hired: kstDate(-30) });

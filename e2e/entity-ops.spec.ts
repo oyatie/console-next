@@ -89,8 +89,8 @@ test("a 사업장 records 휴업 with its expected end, then 재개, and moves o
   }
   await a.unroute(ENTITY);
 
-  // Only an operating tenant dates a 사업장 move (setup fixes the address as entered), so the move comes after go-live:
-  // one 부서 under the 사업장, 운영 시작, then back to its panel.
+  // Only an operating tenant dates a workplace move (setup fixes the address as entered), so the move comes after go-live:
+  // one department under the workplace, going live, then back to its panel.
   const record = new URL(a.url()).pathname;
   await go(a, "/org");
   await addDepartments(a, "서울 본사", [SETUP_DEPARTMENT]);
