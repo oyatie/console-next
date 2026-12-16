@@ -46,6 +46,7 @@ import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterTable } from "./roster-table";
 import { PREFETCH_ROWS } from "./use-roster";
 import { useIdlePrefetch } from "../../../lib/react/idle-prefetch";
+import { useHeldList } from "../../../lib/react/held-list";
 import type { useRosterScreen } from "./use-roster-screen";
 import s from "./roster.module.css";
 
@@ -92,11 +93,14 @@ export function RosterConsole({
   const entities = entitiesQ.data?.items ?? [];
   const total = r.total;
   const firstOffset = (r.list.data?.pages[0] as { offset?: number } | undefined)?.offset ?? 0;
-  const displayedRows = r.rows;
   // Continuous: the next pages are read in idle moments, so scrolling meets loaded rows (use-roster PREFETCH_ROWS);
   // not while the register export stands in for the list, nor while people are picked: rows landing under a selection
   // would change what its bar offers and move its buttons under the pointer.
   const picking = sel.kind === "all" || sel.ids.size > 0;
+  // A page already on its way at the pick is held back too (it would end the bar's offer of the whole filter); the
+  // pages the reader asks for by scrolling to the end still join.
+  const held = useHeldList(r.list, r.rows, picking);
+  const displayedRows = held.rows;
   const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking });
 
   if (search.export === "register") {
@@ -193,9 +197,9 @@ export function RosterConsole({
               rows={displayedRows}
               rowIndex={(row: Employee) => rowIndexMap.get(row.id) ?? 1}
               total={total}
-              hasMore={!r.loading && r.list.hasNextPage}
+              hasMore={!r.loading && held.hasMore}
               loadingMore={r.list.isFetchingNextPage && !readingAhead}
-              onLoadMore={() => void (r.list.hasNextPage && !r.list.isFetchingNextPage && r.list.fetchNextPage())}
+              onLoadMore={held.loadMore}
               loading={r.loading}
               empty={(r.list.error && !r.list.data) ? null : filtered ? <RosterEmpty q={q} narrowed={Boolean(unit || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung)} exited={status === "EXITED"} manage={manage} onReset={customFilters ? reset : undefined} onExited={() => setFilter({ status: "EXITED", review: [], inProbation: false, addressMissing: false, unit: null })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
               onRowAction={onRowAction}
