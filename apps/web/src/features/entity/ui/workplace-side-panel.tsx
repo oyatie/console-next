@@ -5,9 +5,11 @@ import type { LegalEntity, Workplace } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { labeled, RECORD_STATUS } from "../../../lib/labels";
+import { freshOnOpen } from "../../../lib/query";
 import { QueryState } from "../../../lib/react/query-state";
+import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { Chip } from "../../../ui/chip";
-import { entityQuery, kindsQuery, workplaceHistoryQuery } from "../api";
+import { entityQuery, kindsQuery, workplaceEndQuery, workplaceHistoryQuery } from "../api";
 import { workplaceName } from "../domain/view";
 import { History } from "./history-tab";
 import { descendants, direct } from "../../../reference/org/domain/structure";
@@ -37,6 +39,11 @@ export function WorkplaceSidePanel({ place, tenant, setup, onClose, onAct, as_of
 function Body({ e, w, place, setup, onClose, onAct, as_of, known_at, readOnly = false }: WorkplacePanelProps & { e: LegalEntity; w: Workplace }) {
   const kinds = useQuery(kindsQuery).data?.items;
   const history = useQuery({ ...workplaceHistoryQuery(w.id), retry: false, select: (data) => ({ ...data, items: data.items.filter((r) => (!as_of || r.effective_from <= as_of) && (!known_at || Date.parse(r.recorded_at) <= Date.parse(known_at))) }) });
+  // The end options decide which end actions it draws, and its delete sheet reads them again: drawn from an earlier
+  // answer, the panel grew an action behind the sheet when the new one landed. It opens once a fresh answer is in.
+  const acts = !readOnly && w.can_manage;
+  const end = freshOnOpen(useQuery({ ...workplaceEndQuery(w.id), refetchOnMount: "always", retry: false, enabled: acts }));
+  if (acts && end.isPending) return <Skeleton bones={["line"]} label={t("common.loading")} />;
   const n = place.node;
   const name = readOnly ? n.name : workplaceName(w);
   const st = labeled(RECORD_STATUS, w.current?.status ?? "CONTINUING");

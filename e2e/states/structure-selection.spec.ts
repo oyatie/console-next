@@ -171,6 +171,55 @@ for (const [width, unit] of [[1440, "workplace"], [390, "workplace"], [1440, "de
   });
 }
 
+// A workplace's end options decide its end actions, and its delete sheet reads them again: a panel drawn from an earlier
+// answer grew an end action behind the sheet when the new one landed, moving the panel under it.
+test("org: a setup workplace's panel draws its end actions from a fresh answer and stays put behind its delete sheet @ui-state", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const { fixture, workplace, dept } = await operating(page);
+  const tree = structure(1);
+  tree.phase = "SETUP";
+  await mockRoute(page, "get", "/api/v1/org-structure", { status: 200, json: tree });
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/org", "SETUP"), is_ops: true } });
+  // First nothing ever used it; by the next read someone was placed there, so it is closed as well as deleted.
+  const options = (used: boolean) => ({ id: workplace.id, phase: "SETUP", delete: used ? { allowed: false, refusal: "record_in_use" } : { allowed: true }, close: { allowed: used }, can_manage: true, open_exit_cases: [] });
+  let reads = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await mockRoute(page, "get", "/api/v1/workplaces/{workplaceId}/end-options", async () => {
+    reads++;
+    if (reads > 1) await held;
+    return { status: 200, json: options(reads > 1) };
+  });
+  try {
+    await go(page, `/org?sel=${workplace.id}`);
+    const panel = page.getByRole("complementary", { name: workplace.name, exact: true });
+    await expect(panel.locator("#act-wp-delete")).toBeVisible();
+    await go(page, `/org?sel=${dept.id}`);
+    // Not go(): the screen is not ready while the end options it holds are read.
+    await page.evaluate((href) => history.pushState({ __TSR_index: 99, key: "again", __TSR_key: "again" }, "", href), `/org?sel=${workplace.id}`);
+    await expect(panel).toBeVisible();
+    // Opened again, it draws no end action from the earlier answer while the fresh one is read.
+    await expect.poll(() => reads).toBe(2);
+    await expect(panel.locator("#act-wp-delete")).toHaveCount(0);
+    release();
+    await expect(panel.locator("#act-wp-close")).toBeVisible();
+    const people = panel.locator("#wp-people");
+    const remove = panel.locator("#act-wp-delete");
+    // As the click does: the measure is taken where it leaves the panel.
+    await remove.scrollIntoViewIfNeeded();
+    const before = await people.boundingBox();
+    await remove.click();
+    const sheet = page.getByRole("dialog", { name: t("orgStructure.wp.deleteTitle", { name: workplace.name }) });
+    await expect(sheet).toBeVisible();
+    // The sheet reads the end options again, and draws from that answer.
+    await expect.poll(() => reads).toBeGreaterThan(2);
+    await expect(sheet.locator('[aria-busy="true"]')).toHaveCount(0);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await people.boundingBox()).toEqual(before);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { release(); await page.close(); fixture.release(); }
+});
+
 async function edit(page: Page, view: string, workplace: string, dept: string, rename = false) {
   await page.goto(`/org?view=${view === "panel" ? "chart" : view}`);
   // A click while the structure's reads still land can hit a row that is about to be replaced and open nothing.
