@@ -64,7 +64,7 @@ test("the steps are one table in the server's order, each with its area, state a
   expect(html.match(/<button[^>]*aria-label="\d+ [^"]+ · [^"]+"/g)).toHaveLength(8);
 });
 
-test.each([0, 1, 2, 3, 4, 5, 6, 7])("only the open step %i has a primary action, in its row and its pane", (current) => {
+test.each([0, 1, 2, 3, 4, 5, 6, 7])("only the open step %i has a primary action, in its row alone", (current) => {
   const steps = ordered().map((s, i) => ({ ...s, state: i < current ? "done" as const : s.state }));
   const html = render(checklist(steps));
   const rows = rowsOf(html);
@@ -74,6 +74,8 @@ test.each([0, 1, 2, 3, 4, 5, 6, 7])("only the open step %i has a primary action,
   // Done steps are quiet: nothing left to press on them.
   for (const row of rows.slice(0, current)) expect(row).not.toMatch(/class="btn/);
   expect(paneOf(html)).toContain(t(`setup.step.${steps[current]!.key}` as Parameters<typeof t>[0]));
+  // On the desk the pane sits beside its row, so it never draws the row's action a second time.
+  expect(paneOf(html)).not.toContain("btn--primary");
 });
 
 test("the open step's pane gives its basis, its owner, its other ways and its skip", () => {
@@ -81,7 +83,10 @@ test("the open step's pane gives its basis, its owner, its other ways and its sk
   const pane = paneOf(html);
   expect(pane).toContain("근로기준법 제41조 · 시행령 제20조");
   expect(pane).toContain("인사 정보 등록·수정 권한");
-  for (const href of ["/people/new", "/people/import", "/people/import?mode=sheet"]) expect(pane).toContain(`href="${href}"`);
+  for (const href of ["/people/import", "/people/import?mode=sheet"]) expect(pane).toContain(`href="${href}"`);
+  // The step's own action stays in its row beside the pane.
+  expect(pane).not.toContain('href="/people/new"');
+  expect(rowsOf(html)[0]).toContain('href="/people/new"');
   expect(pane).toContain(t("setup.skip.employees"));
   expect(rowsOf(html)[0]).not.toContain(t("setup.skip.employees"));
   expect(commands.mutate).not.toHaveBeenCalled();

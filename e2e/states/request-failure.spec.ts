@@ -46,7 +46,7 @@ for (const row of [
   { path: "/org", read: "/api/v1/org-structure" },
   { path: "/org/entities", read: "/api/v1/legal-entities" },
   { path: "/statutory?tab=register", read: "/api/v1/statutory/workplaces" },
-  { path: "/", read: "/api/v1/org-structure" },
+  { path: "/", read: "/api/v1/me/action-inbox" },
 ] as const) test(`${row.path}: a read outage offers retry and reference without command uncertainty`, async ({ page }) => {
   await installFaultClock(page);
   const fixture = await mockScreen(page, screens[2], "populated");
@@ -82,6 +82,8 @@ for (const row of [
     failing = false;
     await main.getByRole("button", { name: t("common.retry"), exact: true }).click();
     await expect(main.getByText(t("common.loadFailed.title"), { exact: true })).toHaveCount(0);
+    // Home's retry lands on the setup board its read now carries.
+    if (row.path === "/") await expect(main.locator('[data-step][data-id="org"]')).toBeVisible();
     expect(attempts).toBeGreaterThan(before);
     expect(fixture.unexpected).toEqual([]);
   } finally { await page.close(); fixture.release(); }
