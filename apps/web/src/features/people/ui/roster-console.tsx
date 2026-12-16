@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
@@ -97,6 +97,11 @@ export function RosterConsole({
   // not while the register export stands in for the list, nor while people are picked: rows landing under a selection
   // would change what its bar offers and move its buttons under the pointer.
   const picking = sel.kind === "all" || sel.ids.size > 0;
+  // The bulk appointment composer the picked people open: its code is fetched while they are picked, so it opens with
+  // the press (its frame and commit bar first) rather than after a fetch that would move a docked receipt under the reader.
+  useEffect(() => {
+    if (picking) void import("./appointments-content");
+  }, [picking]);
   const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking });
 
   if (search.export === "register") {

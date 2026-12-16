@@ -96,7 +96,9 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const state = readGroup([unitsQ, entitiesQ, structure, ...lists, resolvedRows.q]);
   const emptyAction = embedded ? undefined : <Link className={buttonClass("primary")} to="/people" search={{}}>{t("bulk.page.empty.action")}</Link>;
   const emptyNode = <EmptyState title={t("bulk.page.empty.title")} reason={t("bulk.page.empty.reason")} actions={emptyAction} />;
-  if (state.data === undefined) return embedded ? <QueryState q={state} layout="form">{() => null}</QueryState> : <div className="page"><QueryState q={state} layout="form">{() => null}</QueryState></div>;
+  // With people picked, the composer draws its frame and commit bar while they are read (BulkConsole, frameFirst).
+  const reading = state.data === undefined;
+  if (reading && picked.size === 0) return embedded ? <QueryState q={state} layout="form">{() => null}</QueryState> : <div className="page"><QueryState q={state} layout="form">{() => null}</QueryState></div>;
   if (picked.size === 0 && !done)
     return <QueryState q={state} layout="form">{() => embedded ? emptyNode : <div className="page">{emptyNode}</div>}</QueryState>;
 
@@ -182,7 +184,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
         done={done}
         batches={recorded}
         lost={cmd.lost}
-        busy={cmd.busy}
+        busy={cmd.busy || reading}
         cmdError={cmd.error}
         refusedCount={refusedIds.length}
         action={action}
