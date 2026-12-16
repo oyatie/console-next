@@ -11,6 +11,7 @@ pub mod apply_rows;
 pub mod canonical;
 pub mod dry_run;
 pub mod effects;
+pub mod fact_catalogs;
 pub mod header;
 pub mod identity;
 pub mod mask;

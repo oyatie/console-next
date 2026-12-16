@@ -332,5 +332,8 @@ pub fn detect(
 }
 
 #[cfg(test)]
+#[path = "detect_list_tests.rs"]
+mod list_tests;
+#[cfg(test)]
 #[path = "detect_tests.rs"]
 pub(crate) mod tests;

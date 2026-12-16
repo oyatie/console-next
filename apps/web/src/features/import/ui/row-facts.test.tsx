@@ -30,5 +30,5 @@ test("the dry run lists the roster facts a new person comes in with, worded", ()
 
 test("a person on file's changed fact reads in words too", () => {
   const r = { sheet: "Roster", row: 3, name: "Synthetic employee", outcome: "update", facts: [{ field: "leave_settlement_basis", from: null, to: "FISCAL_YEAR" }] } as unknown as ImportRow;
-  expect(renderToStaticMarkup(<RowDetail r={r} />)).toContain(t("import.rows.change", { field: t("import.target.leave_settlement_basis"), before: t("import.rows.blank"), after: t("empCard.leaveBasis.FISCAL_YEAR") }));
+  expect(renderToStaticMarkup(<RowDetail r={r} />)).toContain(t("import.rows.change", { field: t("import.target.leave_settlement_basis"), before: t("import.rows.blank"), after: t("rosterFacts.leaveBasis.FISCAL_YEAR") }));
 });

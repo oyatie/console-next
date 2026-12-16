@@ -74,7 +74,7 @@ function GridWorkspace() {
   const data = useGridData(picked, cols);
   const words = (k: GridKey): Record<string, string> =>
     k === "sex" ? { MALE: t("bulkGrid.sex.MALE"), FEMALE: t("bulkGrid.sex.FEMALE") } : k === "employment_type" ? Object.fromEntries(TYPES.map((v) => [v, label(TYPE, v)]))
-    : k === "leave_settlement_basis" ? Object.fromEntries(LEAVE_BASES.map((v) => [v, t(`empCard.leaveBasis.${v}`)]))
+    : k === "leave_settlement_basis" ? Object.fromEntries(LEAVE_BASES.map((v) => [v, t(`rosterFacts.leaveBasis.${v}`)]))
     : k === "work_arrangement" ? Object.fromEntries(WORK_ARRANGEMENTS.map((v) => [v, t(`attendancePatterns.kind.${v}`)])) : {};
   const fieldLabel = (key: string) => t(`bulkGrid.field.${key as GridKey}`);
 

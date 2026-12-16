@@ -106,15 +106,25 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
     let facts = w.hr.personal_facts(w.hr(w.hr_one), w.in_a).await.unwrap();
     assert_eq!(facts.qualifications, None);
 
-    // The void tombstone's destruction takes the personal facts with the rest.
+    // The void tombstone's destruction takes the personal facts with the rest: the record
+    // marked void (its shape only), then the production tombstone function.
     let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SELECT set_config('app.current_org', $1::text, true), set_config('app.include_voided', 'on', true), set_config('app.pii_destruction', 'on', true)")
+    sqlx::query("SELECT set_config('app.current_org', $1::text, true), set_config('app.include_voided', 'on', true)")
         .bind(w.org.to_string())
         .execute(tx.as_mut())
         .await
         .unwrap();
-    sqlx::query("UPDATE employees SET pii_destroyed_at = now() WHERE org_id = $1 AND id = $2")
-        .bind(w.org)
+    sqlx::query(
+        "UPDATE employees SET employment_status = 'VOIDED', voided_at = now(), void_mode = 'SETUP', \
+         void_reason_code = 'DUPLICATE_ENTRY', voided_by = (SELECT id FROM users WHERE org_id = $1 LIMIT 1) \
+         WHERE org_id = $1 AND id = $2",
+    )
+    .bind(w.org)
+    .bind(w.in_a)
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    sqlx::query("SELECT employee_void_destroy_pii($1, false)")
         .bind(w.in_a)
         .execute(tx.as_mut())
         .await

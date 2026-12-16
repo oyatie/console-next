@@ -68,7 +68,7 @@ export function factText(field: string, v: unknown): string {
   const raw = v == null ? null : String(v);
   if (!raw) return shown(raw);
   if (field === "first_hire_date" || field === "leave_base_date" || field === "severance_interim_date") return fmtDate(raw);
-  if (field === "leave_settlement_basis") return known(`empCard.leaveBasis.${raw}`, raw);
+  if (field === "leave_settlement_basis") return known(`rosterFacts.leaveBasis.${raw}`, raw);
   if (field === "work_arrangement") return known(`attendancePatterns.kind.${raw}`, raw);
   return raw;
 }

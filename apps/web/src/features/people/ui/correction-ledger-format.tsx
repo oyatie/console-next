@@ -32,13 +32,13 @@ const CORRECTION_FIELD_KEYS: Record<string, string> = {
   probation_end_date: "empCard.f.probation",
   contract_end_date: "empCard.f.contractEnd",
   group_service_start_date: "empCard.f.group",
-  residence_status: "empCard.f.residenceStatus",
-  first_hire_date: "empCard.f.firstHire",
-  leave_base_date: "empCard.f.leaveBase",
-  leave_settlement_basis: "empCard.f.leaveBasis",
+  residence_status: "rosterFacts.residenceStatus",
+  first_hire_date: "rosterFacts.firstHire",
+  leave_base_date: "rosterFacts.leaveBase",
+  leave_settlement_basis: "rosterFacts.leaveBasis",
   work_arrangement: "empCard.f.workForm",
-  qualifications: "empCard.f.qualifications",
-  severance_interim_date: "empCard.f.severanceInterim",
+  qualifications: "rosterFacts.qualifications",
+  severance_interim_date: "rosterFacts.severanceInterim",
 };
 
 /** Human-readable label for a field recorded in the employee corrections ledger. */
@@ -79,7 +79,7 @@ export function correctionValueText(
     return fmtDate(raw);
   }
   if (field === "sex" && (raw === "MALE" || raw === "FEMALE")) return t(`empCard.sex.${raw}`);
-  if (field === "leave_settlement_basis" && (raw === "HIRE_DATE" || raw === "FISCAL_YEAR")) return t(`empCard.leaveBasis.${raw}`);
+  if (field === "leave_settlement_basis" && (raw === "HIRE_DATE" || raw === "FISCAL_YEAR")) return t(`rosterFacts.leaveBasis.${raw}`);
   if (field === "work_arrangement" && (WORK_ARRANGEMENTS as readonly string[]).includes(raw)) return t(`attendancePatterns.kind.${raw as (typeof WORK_ARRANGEMENTS)[number]}`);
   if ((FIELDS as readonly string[]).includes(field)) return valueText(field as Field, v);
   return raw;

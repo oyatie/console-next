@@ -23,7 +23,11 @@
 
 pub mod photo;
 pub mod read;
+mod roster;
+mod row;
 pub(crate) mod store;
+
+pub(crate) use roster::check as check_roster;
 
 use console_hr_domain::personal::{
     EmergencyContactInput, PERSONAL_DATE_FIELDS, PERSONAL_FIELDS, normalize_coded,

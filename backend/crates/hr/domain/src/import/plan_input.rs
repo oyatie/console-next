@@ -104,6 +104,13 @@ impl std::fmt::Debug for ImportRow {
 }
 
 impl ImportRow {
+    /// The key two rows of one file share when they carry one registration number
+    /// (one run seals every row with the same key version).
+    #[must_use]
+    pub fn identity_hash(&self) -> Option<&[u8]> {
+        self.rrn_hmac_v2.as_deref().or(self.rrn_hmac.as_deref())
+    }
+
     /// All tenant-bound v2+ blind-index hashes carried by this row.
     pub fn v2_hashes(&self) -> impl Iterator<Item = &[u8]> {
         self.rrn_hmac_v2

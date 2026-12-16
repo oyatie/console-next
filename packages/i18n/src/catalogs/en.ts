@@ -54,6 +54,7 @@ import { enEvaluation } from "./en/evaluation";
 import { enMe } from "./en/me";
 import { enTeam } from "./en/team";
 import { enImport } from "./en/import";
+import { enImportReference } from "./en/import-reference";
 import { enImportSheet } from "./en/import-sheet";
 import { enImportReview } from "./en/import-review";
 import { enBulletin } from "./en/bulletin";
@@ -140,6 +141,7 @@ import { enBulkGrid } from "./en/bulk-grid";
 import { enDataHealth } from "./en/data-health";
 import { enUiRecord } from "./en/ui-record";
 import { enEmpCard } from "./en/emp-card";
+import { enRosterFacts } from "./en/roster-facts";
 import { enEmpFix } from "./en/emp-fix";
 import { enEmpRec } from "./en/emp-rec";
 import { enEmpDoc } from "./en/emp-doc";
@@ -188,7 +190,7 @@ export const en = {
   ...enAttendanceRecords,
   ...enAttendanceOverview,
   ...enAttendanceClose,
-  ...enImport,
+  ...enImport, ...enImportReference,
   ...enImportRollback,
   ...enImportSheet,
   ...enImportReview,
@@ -278,7 +280,7 @@ export const en = {
   ...enTimeline,
   ...enRequestOutcome,
   ...enUiRecord,
-  ...enEmpCard,
+  ...enEmpCard, ...enRosterFacts,
   ...enEmpFix,
   ...enEmpRec,
   ...enEmpDoc,

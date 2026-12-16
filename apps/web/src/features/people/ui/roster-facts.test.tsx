@@ -28,13 +28,13 @@ function render(facts: NonNullable<Card["personal"]["data"]> | undefined, manage
 
 test("each roster fact shows its label and its recorded value in words", () => {
   const html = render(recorded, false);
-  for (const label of ["residenceStatus", "firstHire", "leaveBase", "leaveBasis", "workForm", "qualifications", "severanceInterim"] as const) {
-    expect(html).toContain(t(`empCard.f.${label}`));
+  for (const label of ["rosterFacts.residenceStatus", "rosterFacts.firstHire", "rosterFacts.leaveBase", "rosterFacts.leaveBasis", "empCard.f.workForm", "rosterFacts.qualifications", "rosterFacts.severanceInterim"] as const) {
+    expect(html).toContain(t(label));
   }
   expect(html).toContain("Synthetic status label · E-9");
   expect(html).toContain(fmtDate("2015-03-02"));
   expect(html).toContain(fmtDate("2020-12-31"));
-  expect(html).toContain(t("empCard.leaveBasis.FISCAL_YEAR"));
+  expect(html).toContain(t("rosterFacts.leaveBasis.FISCAL_YEAR"));
   expect(html).toContain(t("attendancePatterns.kind.ROTATION"));
   expect(html).toContain("Forklift operator, Electrician");
 });

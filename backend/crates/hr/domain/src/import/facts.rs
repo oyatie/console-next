@@ -182,6 +182,24 @@ pub fn hold_inconsistent(
     unread.dedup();
 }
 
+/// A new person's facts as first records, with the ones held back named.
+#[must_use]
+pub fn first_records(
+    row: &super::plan::ImportRow,
+    hire: Option<time::Date>,
+) -> (Vec<super::plan::FactChange>, Vec<String>) {
+    let (mut facts, mut unread) = (row.facts.clone(), row.facts_unread.clone());
+    hold_inconsistent(&mut facts, &mut unread, None, hire);
+    let first = (facts.into_iter())
+        .map(|(field, to)| super::plan::FactChange {
+            field,
+            from: None,
+            to,
+        })
+        .collect();
+    (first, unread)
+}
+
 #[cfg(test)]
 #[path = "facts_tests.rs"]
 mod tests;

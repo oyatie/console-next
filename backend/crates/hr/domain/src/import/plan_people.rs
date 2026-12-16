@@ -8,7 +8,6 @@ use super::plan::{
     PlannedRow,
 };
 use super::plan_identity::candidate;
-use super::plan_rows::refused;
 use super::plan_status::status_of;
 
 /// People of the same name (spaces ignored) a row without an employee number
@@ -281,4 +280,12 @@ pub(super) fn employment_type(
             }),
         ),
     }
+}
+
+pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static str) -> PlannedRow {
+    row.outcome = "refused";
+    row.facts.clear();
+    row.refusal_code = Some(code);
+    row.refusal_field = Some(field);
+    row
 }

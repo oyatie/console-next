@@ -32,7 +32,7 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
         editor={(query, setQuery, commit, close) => <>
           <ServerPicker label={label} group={label} query={query} onQueryChange={setQuery} value={raw || null} onChange={(code) => { if (code) commit(code); }} empty={t("uiServerPicker.none")}
             options={options.filter((o) => `${o.id} ${o.name}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))} />
-          {raw && <Button variant="ghost" onClick={() => commit("")}>{t("empCard.fact.clear", { field: label })}</Button>}
+          {raw && <Button variant="ghost" onClick={() => commit("")}>{t("rosterFacts.clear", { field: label })}</Button>}
           <Button variant="ghost" onClick={close}>{t("common.cancel")}</Button>
         </>}>
         {raw ? name(raw) : none}
@@ -47,7 +47,7 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
         editor={(draft, _set, commit, close) => <>
           {/* An unreadable date commits as empty: it is shown as refused and never clears the recorded one. */}
           <DateInput label={label} value={draft} onChange={(v) => { if (v) commit(v); }} />
-          {raw && <Button variant="ghost" onClick={() => commit("")}>{t("empCard.fact.clear", { field: label })}</Button>}
+          {raw && <Button variant="ghost" onClick={() => commit("")}>{t("rosterFacts.clear", { field: label })}</Button>}
           <Button variant="ghost" onClick={close}>{t("common.cancel")}</Button>
         </>}>
         {raw ? fmtDate(raw) : none}
@@ -56,20 +56,20 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
   };
   const statuses: Option[] = (facts?.residence_statuses ?? []).map((s) => ({ id: s.code, name: `${i18n.locale === "ko" ? s.label_ko : s.label_en} · ${s.code}` }));
   const names = facts?.qualifications ?? [];
-  const qualifications = t("empCard.f.qualifications");
+  const qualifications = t("rosterFacts.qualifications");
   return (
     <>
-      {pick("residence_status", t("empCard.f.residenceStatus"), statuses)}
-      {day("first_hire_date", t("empCard.f.firstHire"))}
-      {day("leave_base_date", t("empCard.f.leaveBase"))}
-      {pick("leave_settlement_basis", t("empCard.f.leaveBasis"), LEAVE_BASES.map((code) => ({ id: code, name: t(`empCard.leaveBasis.${code}`) })))}
+      {pick("residence_status", t("rosterFacts.residenceStatus"), statuses)}
+      {day("first_hire_date", t("rosterFacts.firstHire"))}
+      {day("leave_base_date", t("rosterFacts.leaveBase"))}
+      {pick("leave_settlement_basis", t("rosterFacts.leaveBasis"), LEAVE_BASES.map((code) => ({ id: code, name: t(`rosterFacts.leaveBasis.${code}`) })))}
       {pick("work_arrangement", t("empCard.f.workForm"), WORK_ARRANGEMENTS.map((code) => ({ id: code, name: t(`attendancePatterns.kind.${code}`) })))}
       <InlineField label={qualifications} raw={names.join(", ")} manage={manage} sending={sending("qualifications")} conflict={quick.conflictFor(qualifications)}
-        placeholder={t("empCard.f.qualifications.hint")}
+        placeholder={t("rosterFacts.qualifications.hint")}
         onSave={(v) => { const list = qualificationNames(v); save("qualifications", qualifications, list.length ? list : null); }}>
         {names.length ? names.join(", ") : none}
       </InlineField>
-      {day("severance_interim_date", t("empCard.f.severanceInterim"))}
+      {day("severance_interim_date", t("rosterFacts.severanceInterim"))}
     </>
   );
 }

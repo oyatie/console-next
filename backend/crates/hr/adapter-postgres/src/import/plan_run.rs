@@ -14,10 +14,10 @@ use crate::HrError;
 use crate::clock::today_kst;
 use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
+use crate::import::fact_catalogs::fact_catalogs;
 use crate::import::identities;
 use crate::import::plan_facts::{
-    fact_catalogs, former_load_open, import_row, in_setup, people_for_rows, placement_facts,
-    units_named,
+    former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
 };
 use crate::import::store::load_candidate_import_rows;
 use crate::import::types::StoredEmployeeImportRow;
