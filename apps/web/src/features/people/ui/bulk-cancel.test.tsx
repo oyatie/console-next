@@ -11,7 +11,7 @@ import { refusalText } from "../../../reference/crud/present";
 import { outcomeUnknown } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { cancelFailure, cancelInChunks, cancelReceipt, cancelRefusalText, SETUP_DELETES_PER_REQUEST } from "../api/bulk-cancel";
-import { allMatchingEmployees } from "../api/matching";
+import { allMatchingEmployees, freshMatching } from "../api/matching";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterBulk } from "./roster-bulk";
 
@@ -179,4 +179,27 @@ test("a select-all reads every page of the filter", async () => {
 test("the browser sends at most the server's per-request count", () => {
   const spec = createRequire(import.meta.url)("js-yaml").load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
   expect(SETUP_DELETES_PER_REQUEST).toBe(spec.components.schemas.BulkSetupDeleteRequest.properties.employee_ids.maxItems);
+});
+
+// A run can be stopped (the sheet's stop control, or leaving the screen): the request on the wire finishes, nothing more
+// is sent, and the receipt names the rest as not cancelled.
+test("a stopped run sends nothing more and names the rest as not cancelled", async () => {
+  const stop = new AbortController();
+  const sent: number[] = [];
+  const run = await cancelInChunks(ids(1200), async (chunk) => {
+    sent.push(chunk.length);
+    stop.abort();
+    return ok(chunk);
+  }, () => {}, 500, stop.signal);
+  expect(sent).toEqual([500]);
+  expect(run.rest?.ids).toEqual(ids(1200).slice(500));
+  expect(cancelReceipt(run.results, new Map(), run.rest).message)
+    .toBe(`${t("crud.bulkCancel.done", { ok: 500, refused: 0 })} · ${t("crud.bulkCancel.rest.stopped", { count: 700 })}`);
+});
+
+// A select-all resolves from a read made for this open: an earlier open's list is not used while it is read again.
+test("a select-all resolves only from a read that is not being refreshed", () => {
+  const items = [{ id: "a" }] as never[];
+  expect(freshMatching({ data: { items }, isFetching: true })).toBeUndefined();
+  expect(freshMatching({ data: { items }, isFetching: false })?.items).toBe(items);
 });
