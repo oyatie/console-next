@@ -23,3 +23,6 @@ export async function allMatchingEmployees(query: object, signal?: AbortSignal, 
   } while (cursor);
   return { items };
 }
+
+/** A select-all's people from a read made for this open: an earlier open's cached list is not used while it is read again. */
+export const freshMatching = <T>(q: { data?: T; isFetching: boolean }) => (q.isFetching ? undefined : q.data);

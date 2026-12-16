@@ -12,9 +12,12 @@ mod hire_follow_transfer;
 mod minimum;
 mod register;
 mod register_inbox;
+#[path = "../support/registration_hires.rs"]
+mod registration_hires;
 mod rules;
 mod void;
 mod void_bulk;
+mod void_bulk_reads;
 mod void_governed;
 mod void_race;
 mod void_setup_reason;

@@ -7,8 +7,8 @@ summary: Delete many mistaken registrations at once during SETUP
 description: >-
   Before go-live only (409 phase_not_setup), and not while an import is applying or a rollback is
   queued (409 import_applying, import_rollback_queued). Org-wide employee_directory_manage.
-  employee_ids holds at most 500 ids as sent, and no more than the tenant's import.apply.max_rows
-  (422). Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version
+  employee_ids holds at most 550 ids as sent (422); a bigger selection is sent as several
+  requests. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version
   check: voided and tombstoned, personal data destroyed and the employee number freed. A former
   person inside the worker register period is deleted too: before go-live the company's own
   register is the register of record. Everyone who can be deleted is; everyone else keeps their

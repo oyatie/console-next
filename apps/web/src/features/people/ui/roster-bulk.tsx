@@ -11,6 +11,7 @@ import { chunk } from "../../../lib/chunk-guard";
 import type { BulkCancelRefusal } from "../api/bulk-cancel";
 import { BULK_MAX, useMatching } from "./use-roster";
 import { useSetupCancel } from "./use-setup-cancel";
+import { freshMatching } from "../api/matching";
 import s from "./roster.module.css";
 
 const BulkExitSheet = lazy(() => chunk(import("./bulk-exit-sheet")).then(m => ({ default: m.BulkExitSheet })));
@@ -45,7 +46,8 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   const cancel = useSetupCancel();
   const matching = useMatching(query, total, resolving && sel.kind === "all");
   const excluded = sel.kind === "all" ? sel.excluded : null;
-  const resolved = resolving && excluded && matching.data ? new Map(matching.data.items.filter((e) => !excluded.has(e.id)).map((e) => [e.id, e.name])) : null;
+  const fresh = freshMatching(matching);
+  const resolved = resolving && excluded && fresh ? new Map(fresh.items.filter((e) => !excluded.has(e.id)).map((e) => [e.id, e.name])) : null;
   // The resolved set counts too: people may have joined the filter since its total was read.
   const count = Math.max(selectionCount(sel, total ?? 0), resolved?.size ?? 0);
   const tooMany = count > BULK_MAX;
