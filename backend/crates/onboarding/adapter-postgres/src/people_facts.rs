@@ -1,7 +1,7 @@
 //! Placement counts and the unplaced queue use the same as-of assignment view.
 use crate::PgOnboardingError;
 use console_onboarding_domain::{Breakdown, Record, Records};
-use console_platform_authz::access::{AccessSubject, NodeKind};
+use console_platform_authz::access::{AccessSlice, AccessSubject, NodeKind, NodePath};
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
@@ -122,29 +122,86 @@ pub(crate) async fn counts(
     Ok([row.0, row.1, row.2, row.3])
 }
 
-/// The legal entities, workplaces and department subtrees a viewer's reading grants reach.
-#[derive(Debug, Default)]
-pub(crate) struct Reach {
+/// The legal entities, workplaces and department subtrees one domain's grants reach.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Scope {
     entities: Vec<Uuid>,
     workplaces: Vec<Uuid>,
     units: Vec<Uuid>,
 }
 
-/// The viewer's reach, or `None` when it is the whole tenant (the ops account, or a reading grant over the tenant).
-pub(crate) fn reach(subject: &AccessSubject) -> Option<Reach> {
+impl Scope {
+    fn is_empty(&self) -> bool {
+        self.entities.is_empty() && self.workplaces.is_empty() && self.units.is_empty()
+    }
+}
+
+/// Where a viewer whose grants stop short of the tenant reads: the org structure by its org grants, people by its
+/// HR basics grants (as the roster does). `None` in a field is the whole tenant.
+#[derive(Debug, Default)]
+pub(crate) struct Reach {
+    pub(crate) org: Option<Scope>,
+    pub(crate) people: Option<Scope>,
+}
+
+/// The nodes Cedar lets the viewer use `group` on, or `None` for the whole tenant (the ops account or a tenant grant).
+fn scope_of(subject: &AccessSubject, slice: &AccessSlice, group: &str) -> Option<Scope> {
+    if subject.is_ops || slice.allows(group, &NodePath::tenant(subject.org)) == Ok(true) {
+        return None;
+    }
+    let mut scope = Scope::default();
+    for grant in &subject.grants {
+        let Some(node) = grant.scope.node() else {
+            continue;
+        };
+        if slice.allows(group, &grant.scope) != Ok(true) {
+            continue;
+        }
+        match node.kind {
+            NodeKind::Tenant => return None,
+            NodeKind::LegalEntity => scope.entities.push(node.id),
+            NodeKind::Workplace => scope.workplaces.push(node.id),
+            NodeKind::Department => scope.units.push(node.id),
+        }
+    }
+    Some(scope)
+}
+
+/// The nodes of the viewer's reading grants in any domain, or `None` when one of them is the tenant.
+fn reading_scope(subject: &AccessSubject) -> Option<Scope> {
     if subject.is_ops {
         return None;
     }
-    let mut reach = Reach::default();
+    let mut scope = Scope::default();
     for (kind, id) in subject.reading_nodes() {
         match kind {
             NodeKind::Tenant => return None,
-            NodeKind::LegalEntity => reach.entities.push(id),
-            NodeKind::Workplace => reach.workplaces.push(id),
-            NodeKind::Department => reach.units.push(id),
+            NodeKind::LegalEntity => scope.entities.push(id),
+            NodeKind::Workplace => scope.workplaces.push(id),
+            NodeKind::Department => scope.units.push(id),
         }
     }
-    Some(reach)
+    Some(scope)
+}
+
+/// The viewer's reach, or `None` when both the org structure and the people are the whole tenant.
+pub(crate) fn reach(subject: &AccessSubject, slice: &AccessSlice) -> Option<Reach> {
+    let mut org = scope_of(subject, slice, "org::view");
+    let mut people = scope_of(subject, slice, "hr_basic::view");
+    // A domain the viewer holds nowhere follows the other one, and with neither held everything follows the nodes of
+    // the viewer's reading grants, rather than counting nothing.
+    let held = |scope: &Option<Scope>| scope.as_ref().is_none_or(|scope| !scope.is_empty());
+    match (held(&org), held(&people)) {
+        (false, false) => {
+            org = reading_scope(subject);
+            people.clone_from(&org);
+        }
+        (false, true) => org.clone_from(&people),
+        (true, false) => people.clone_from(&org),
+        (true, true) => {}
+    }
+    let reach = Reach { org, people };
+    (reach.org.is_some() || reach.people.is_some()).then_some(reach)
 }
 
 /// The setup counts over one reach, and the legal entities and workplaces it holds (to keep only their records).
@@ -157,6 +214,8 @@ pub(crate) struct Scoped {
     pub(crate) starting_later: i64,
     /// unplaced, unresolved departments, without a department, legal entity unknown (as [`counts`]).
     pub(crate) people: [i64; 4],
+    /// Assignments a migration could not map, of the people in reach.
+    pub(crate) unmapped: i64,
     entity_ids: Vec<Uuid>,
     workplace_ids: Vec<Uuid>,
 }
@@ -184,7 +243,7 @@ impl Scoped {
 /// ancestor's), which the setup steps stand on.
 pub(crate) async fn scoped(
     tx: &mut Transaction<'_, Postgres>,
-    reach: &Reach,
+    reach: &Scope,
 ) -> Result<Scoped, PgOnboardingError> {
     let sql = concat!(
         current!(),
@@ -224,6 +283,8 @@ pub(crate) async fn scoped(
           (SELECT count(*) FROM mine WHERE employed AND (org_unit_id IS NULL OR org_unit_id NOT IN (SELECT department_unit_ids())) \
              AND id NOT IN (SELECT supervised_without_department_employee_ids())) AS without_department, \
           (SELECT count(*) FROM mine WHERE employed AND legal_entity_id IS NULL) AS entity_unknown, \
+          (SELECT count(*) FROM employment_assignments a WHERE a.superseded_at IS NULL AND a.cause = 'MIGRATION_UNMAPPED' \
+             AND a.employee_id IN (SELECT id FROM mine)) AS unmapped, \
           ARRAY(SELECT id FROM ent) AS entity_ids, ARRAY(SELECT id FROM wp) AS workplace_ids"
     );
     let r = sqlx::query(sql)
@@ -245,6 +306,7 @@ pub(crate) async fn scoped(
             r.try_get("without_department")?,
             r.try_get("entity_unknown")?,
         ],
+        unmapped: r.try_get("unmapped")?,
         entity_ids: r.try_get("entity_ids")?,
         workplace_ids: r.try_get("workplace_ids")?,
     })

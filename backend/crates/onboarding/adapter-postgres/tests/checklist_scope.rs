@@ -10,8 +10,9 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Two legal entities, each with a workplace and a department placed there. A has one person in its department and one
-/// without a department; B the same. Returns A and A's department.
+/// Two legal entities, each with a workplace and a department placed there, and no business registration yet. Each has
+/// a person in its department, one without a department, and one in its department with no legal entity or workplace
+/// assignment (reached through the department only). Returns A and A's department.
 async fn two_entities(owner: &PgPool) -> (PgOnboardingStore, OnboardingActor, Uuid, Uuid) {
     let (store, a) = tenant(owner).await;
     let org = *a.org.as_uuid();
@@ -42,11 +43,17 @@ async fn two_entities(owner: &PgPool) -> (PgOnboardingStore, OnboardingActor, Uu
             .bind(org).bind(dept).bind(a.user.as_uuid()).bind(json!({"name": name, "kind": "department", "status": "active"})).execute(tx.as_mut()).await.unwrap();
         sqlx::query("INSERT INTO org_unit_placements (org_id,org_unit_id,legal_entity_id,workplace_id,valid_from,change_mode,command_id) VALUES ($1,$2,$3,$4,'2020-01-01','MIGRATION',gen_random_uuid())")
             .bind(org).bind(dept).bind(entity).bind(workplace).execute(tx.as_mut()).await.unwrap();
-        for (row, unit) in [(n * 2 + 1, Some(dept)), (n * 2 + 2, None)] {
+        for (row, unit, assigned) in [
+            (n * 3 + 1, Some(dept), true),
+            (n * 3 + 2, None, true),
+            (n * 3 + 3, Some(dept), false),
+        ] {
             let id: Uuid = sqlx::query_scalar("INSERT INTO employees (org_id,name,company,position,org_unit_id,employment_status,source_filename,source_sheet,source_row,source_key) VALUES ($1,$2,'Test','Staff',$3,'ACTIVE','fixture.xlsx','Roster',$4,$2) RETURNING id")
                 .bind(org).bind(format!("{name}{row}")).bind(unit).bind(row).fetch_one(tx.as_mut()).await.unwrap();
-            sqlx::query("INSERT INTO employment_assignments (org_id,employee_id,legal_entity_id,workplace_id,valid_from,cause,command_id) VALUES ($1,$2,$3,$4,'2020-01-01','MIGRATION',gen_random_uuid())")
-                .bind(org).bind(id).bind(entity).bind(workplace).execute(tx.as_mut()).await.unwrap();
+            if assigned {
+                sqlx::query("INSERT INTO employment_assignments (org_id,employee_id,legal_entity_id,workplace_id,valid_from,cause,command_id) VALUES ($1,$2,$3,$4,'2020-01-01','MIGRATION',gen_random_uuid())")
+                    .bind(org).bind(id).bind(entity).bind(workplace).execute(tx.as_mut()).await.unwrap();
+            }
         }
         held.push((entity, dept));
     }
@@ -54,52 +61,130 @@ async fn two_entities(owner: &PgPool) -> (PgOnboardingStore, OnboardingActor, Uu
     (store, a, held[0].0, held[0].1)
 }
 
-/// An HR holder granted HR basics and org reading over one legal entity (`kind` LEGAL_ENTITY) or one department
-/// (`kind` DEPARTMENT) only, from setup.
-async fn scoped(owner: &PgPool, a: &OnboardingActor, kind: &str, node: Uuid) -> OnboardingActor {
-    let holder = hr(owner, a).await;
+/// A role reading `lines`, granted to `holder` over `kind` (TENANT, LEGAL_ENTITY or DEPARTMENT) from setup.
+async fn grant(
+    owner: &PgPool,
+    a: &OnboardingActor,
+    holder: &OnboardingActor,
+    lines: &[(&str, &[&str])],
+    kind: &str,
+    node: Option<Uuid>,
+) {
     let role = Uuid::new_v4();
-    // rls-arming: ok synthetic scoped grant, evaluated through the live grant loader.
-    sqlx::query("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'Test scoped HR','ACTIVE',1,$3)").bind(a.org.as_uuid()).bind(role).bind(a.user.as_uuid()).execute(owner).await.unwrap();
-    sqlx::query("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,'Test scoped HR','ACTIVE','SETUP',$3)").bind(a.org.as_uuid()).bind(role).bind(a.user.as_uuid()).execute(owner).await.unwrap();
-    for (domain, levels) in [("hr_basic", vec!["view", "edit"]), ("org", vec!["view"])] {
+    // rls-arming: ok synthetic grant, evaluated through the live grant loader.
+    sqlx::query("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'Test role','ACTIVE',1,$3)").bind(a.org.as_uuid()).bind(role).bind(a.user.as_uuid()).execute(owner).await.unwrap();
+    sqlx::query("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,'Test role','ACTIVE','SETUP',$3)").bind(a.org.as_uuid()).bind(role).bind(a.user.as_uuid()).execute(owner).await.unwrap();
+    for (domain, levels) in lines {
         sqlx::query("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,$3,$4)").bind(a.org.as_uuid()).bind(role).bind(domain).bind(levels).execute(owner).await.unwrap();
     }
-    let department = kind == "DEPARTMENT";
+    let (entity, unit) = if kind == "DEPARTMENT" {
+        (None, node)
+    } else {
+        (node, None)
+    };
     sqlx::query("INSERT INTO access_grants (org_id,account_id,role_id,scope_kind,legal_entity_id,org_unit_id,valid_from,effective_in_setup,change_mode,reason_code,granted_by) VALUES ($1,$2,$3,$4,$5,$6,now() - interval '1 day',true,'SETUP','TEST',$7)")
-        .bind(a.org.as_uuid()).bind(holder.user.as_uuid()).bind(role).bind(kind)
-        .bind((!department).then_some(node)).bind(department.then_some(node))
+        .bind(a.org.as_uuid()).bind(holder.user.as_uuid()).bind(role).bind(kind).bind(entity).bind(unit)
         .bind(a.user.as_uuid()).execute(owner).await.unwrap();
-    holder
 }
 
-/// people, entities, workplaces, departments, and the org step's people without a department.
-fn shown(c: &Checklist) -> (i64, i64, i64, i64, Option<i64>) {
+const HR: &[(&str, &[&str])] = &[("hr_basic", &["view", "edit"]), ("org", &["view"])];
+
+/// What Home shows: people, unplaced, legal entities, workplaces, departments, the legal entity step's count (legal
+/// entities without a business registration, from the records) and the org step's remedy and count.
+#[derive(Debug, PartialEq)]
+struct Shown {
+    people: i64,
+    unplaced: i64,
+    entities: i64,
+    workplaces: i64,
+    units: i64,
+    unregistered: Option<i64>,
+    org: (Option<&'static str>, Option<i64>),
+}
+
+fn shown(c: &Checklist) -> Shown {
+    let step = |key: &str| c.steps.iter().find(|s| s.key == key).unwrap();
     let counts = c.steps[0].counts;
-    let org = c.steps.iter().find(|s| s.key == "org").unwrap();
-    (
-        c.summary.people,
-        counts.entities,
-        counts.workplaces,
-        counts.units,
-        org.count,
+    Shown {
+        people: c.summary.people,
+        unplaced: c.summary.unplaced,
+        entities: counts.entities,
+        workplaces: counts.workplaces,
+        units: counts.units,
+        unregistered: step("entity").count,
+        org: (step("org").remedy, step("org").count),
+    }
+}
+
+fn go_live(c: &Checklist) -> String {
+    format!(
+        "{:?}",
+        c.steps
+            .iter()
+            .find(|s| s.key == "golive")
+            .map(|s| (&s.state, s.remedy, s.count))
     )
 }
+
+const ONE: Shown = Shown {
+    people: 3,
+    unplaced: 1,
+    entities: 1,
+    workplaces: 1,
+    units: 1,
+    unregistered: Some(1),
+    org: (Some("assign_department"), Some(1)),
+};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_legal_entity_holder_counts_its_own_legal_entity_and_people_only(owner: PgPool) {
     let (store, ops, a, _) = two_entities(&owner).await;
+    let whole = store.checklist(&ops).await.unwrap();
     assert_eq!(
-        shown(&store.checklist(&ops).await.unwrap()),
-        (4, 2, 2, 2, Some(2)),
+        shown(&whole),
+        Shown {
+            people: 6,
+            unplaced: 2,
+            entities: 2,
+            workplaces: 2,
+            units: 2,
+            unregistered: Some(2),
+            org: (Some("assign_department"), Some(2))
+        },
         "the ops account reads the whole tenant"
     );
-    let holder = scoped(&owner, &ops, "LEGAL_ENTITY", a).await;
+    let holder = hr(&owner, &ops).await;
+    grant(&owner, &ops, &holder, HR, "LEGAL_ENTITY", Some(a)).await;
+    let mine = store.checklist(&holder).await.unwrap();
     assert_eq!(
-        shown(&store.checklist(&holder).await.unwrap()),
-        (2, 1, 1, 1, Some(1)),
+        shown(&mine),
+        ONE,
         "B's legal entity, workplace, department and people are neither counted nor a to-do"
     );
+    assert_eq!(
+        go_live(&mine),
+        go_live(&whole),
+        "go-live is the whole tenant's step"
+    );
+}
+
+/// A grant over the tenant in another domain (here settings) does not widen what HR basics over one legal entity
+/// counts: the people follow the HR grant, as the roster does.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_tenant_grant_in_another_domain_does_not_widen_the_counts(owner: PgPool) {
+    let (store, ops, a, _) = two_entities(&owner).await;
+    let holder = hr(&owner, &ops).await;
+    grant(&owner, &ops, &holder, HR, "LEGAL_ENTITY", Some(a)).await;
+    grant(
+        &owner,
+        &ops,
+        &holder,
+        &[("settings", &["view"])],
+        "TENANT",
+        None,
+    )
+    .await;
+    assert_eq!(shown(&store.checklist(&holder).await.unwrap()), ONE);
 }
 
 /// A department holder's checklist stands on the legal entity and workplace its department is placed at: it counts
@@ -107,13 +192,67 @@ async fn a_legal_entity_holder_counts_its_own_legal_entity_and_people_only(owner
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_department_holder_counts_the_place_its_department_sits_at(owner: PgPool) {
     let (store, ops, _, department) = two_entities(&owner).await;
-    let holder = scoped(&owner, &ops, "DEPARTMENT", department).await;
+    let holder = hr(&owner, &ops).await;
+    grant(&owner, &ops, &holder, HR, "DEPARTMENT", Some(department)).await;
     let checklist = store.checklist(&holder).await.unwrap();
-    assert_eq!(shown(&checklist), (1, 1, 1, 1, Some(1)));
+    assert_eq!(
+        shown(&checklist),
+        Shown {
+            people: 2,
+            unplaced: 1,
+            entities: 1,
+            workplaces: 1,
+            units: 1,
+            unregistered: Some(1),
+            org: (None, Some(1))
+        }
+    );
     let employees = checklist
         .steps
         .iter()
         .find(|s| s.key == "employees")
         .unwrap();
     assert_eq!(employees.action, "register_employee");
+}
+
+/// A tenant-wide HR reader holding no org grant still counts the whole tenant's structure: a domain held nowhere
+/// follows the other one rather than counting nothing.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_tenant_wide_hr_reader_without_org_grants_reads_the_whole_tenant(owner: PgPool) {
+    let (store, ops, _, _) = two_entities(&owner).await;
+    let holder = hr(&owner, &ops).await;
+    grant(
+        &owner,
+        &ops,
+        &holder,
+        &[("hr_basic", &["view"])],
+        "TENANT",
+        None,
+    )
+    .await;
+    assert_eq!(
+        shown(&store.checklist(&holder).await.unwrap()),
+        shown(&store.checklist(&ops).await.unwrap())
+    );
+}
+
+/// A viewer holding neither org nor HR grants (here settings over the tenant) reads the checklist over what its
+/// grants reach, not an empty tenant.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_viewer_without_org_or_hr_grants_reads_what_its_grants_reach(owner: PgPool) {
+    let (store, ops, _, _) = two_entities(&owner).await;
+    let holder = hr(&owner, &ops).await;
+    grant(
+        &owner,
+        &ops,
+        &holder,
+        &[("settings", &["view"])],
+        "TENANT",
+        None,
+    )
+    .await;
+    assert_eq!(
+        shown(&store.checklist(&holder).await.unwrap()),
+        shown(&store.checklist(&ops).await.unwrap())
+    );
 }

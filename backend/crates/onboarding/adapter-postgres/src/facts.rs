@@ -221,17 +221,22 @@ async fn load(
         .fetch_one(tx.as_mut())
         .await?;
     let mut listed = records(tx).await?;
-    let scoped = match reach {
-        Some(reach) => Some(crate::people_facts::scoped(tx, reach).await?),
+    // The structure's counts and records follow the viewer's org grants; the people's follow its HR grants.
+    let structure = match reach.and_then(|reach| reach.org.as_ref()) {
+        Some(scope) => Some(crate::people_facts::scoped(tx, scope).await?),
         None => None,
     };
-    if let Some(scoped) = &scoped {
+    let staff = match reach.and_then(|reach| reach.people.as_ref()) {
+        Some(scope) => Some(crate::people_facts::scoped(tx, scope).await?),
+        None => None,
+    };
+    if let Some(structure) = &structure {
         for records in listed.values_mut() {
-            records.retain(|record| scoped.holds(record));
+            records.retain(|record| structure.holds(record));
         }
     }
-    let people = if let Some(scoped) = &scoped {
-        scoped.people
+    let people = if let Some(staff) = &staff {
+        staff.people
     } else if detailed {
         listed.extend(crate::people_facts::records(tx).await?);
         [
@@ -260,18 +265,18 @@ async fn load(
     let facts = SetupFacts {
         phase_is_setup,
         terms_accepted,
-        entities: scoped
+        entities: structure
             .as_ref()
             .map_or_else(|| r.try_get("entities"), |s| Ok(s.entities))?,
         entities_needing_confirmation: count(&listed, "entity_needs_confirmation"),
         entities_without_registration: count(&listed, "entity_without_registration"),
-        registrations: scoped
+        registrations: structure
             .as_ref()
             .map_or_else(|| r.try_get("registrations"), |s| Ok(s.registrations))?,
         registrations_needing_confirmation: count(&listed, "registration_needs_confirmation"),
         registrations_unverified: count(&listed, "registration_unverified"),
         entities_without_primary_workplace: count(&listed, "no_primary_workplace"),
-        workplaces: scoped
+        workplaces: structure
             .as_ref()
             .map_or_else(|| r.try_get("workplaces"), |s| Ok(s.workplaces))?,
         workplaces_incomplete: count(&listed, "workplace_incomplete"),
@@ -280,7 +285,7 @@ async fn load(
             "staffed_workplace_without_registration",
         ),
         empty_workplaces_without_registration: count(&listed, "workplace_without_registration"),
-        org_units: scoped
+        org_units: structure
             .as_ref()
             .map_or_else(|| r.try_get("org_units"), |s| Ok(s.org_units))?,
         org_step_skipped: r.try_get("org_step_skipped")?,
@@ -288,10 +293,10 @@ async fn load(
         other_eligible_holders: others,
         security_contact_recorded: false,
         security_contact_store_available: permissions.security_contact_store_available,
-        employees: scoped
+        employees: staff
             .as_ref()
             .map_or_else(|| r.try_get("employees"), |s| Ok(s.employees))?,
-        employees_starting_later: scoped
+        employees_starting_later: staff
             .as_ref()
             .map_or_else(|| r.try_get("starting_later"), |s| Ok(s.starting_later))?,
         employees_step_deferred: r.try_get("employees_deferred")?,
@@ -304,7 +309,9 @@ async fn load(
         overtime_rule_store_available: permissions.overtime_rule_store_available,
         overtime_rule_attested: r.try_get("overtime_attested")?,
         overtime_step_skipped: r.try_get("overtime_skipped")?,
-        unmapped_assignments: r.try_get("unmapped")?,
+        unmapped_assignments: staff
+            .as_ref()
+            .map_or_else(|| r.try_get("unmapped"), |s| Ok(s.unmapped))?,
         insurance_not_established_with_people: count(
             &listed,
             "insurance_not_established_with_people",
