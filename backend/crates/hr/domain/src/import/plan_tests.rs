@@ -107,6 +107,9 @@ fn a_contradiction_is_identity_mismatch_not_a_rename() {
     assert_eq!(plan[0].refusal_field, Some("birth_date"));
     let plan = world.plan(&[rehired], &Decisions::default());
     assert_eq!(plan[0].refusal_field, Some("hire_date"));
+    // The person the employee number found is named, so the operator can open their correction.
+    let ids: Vec<_> = plan[0].candidates.iter().map(|c| c.employee_id).collect();
+    assert_eq!(ids, [world.people[0].id]);
 }
 
 #[test]

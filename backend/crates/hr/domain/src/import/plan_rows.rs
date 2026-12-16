@@ -204,9 +204,9 @@ fn plan_row(
             let planned = existing(base, row, person, hire, birth, decisions, facts);
             PlannedRow {
                 matched_by: Some(how),
-                // The person the registration number found, for the operator to compare.
-                candidates: if how == "rrn" && planned.outcome == "refused" {
-                    vec![candidate(person, "rrn")]
+                // The person the row's number found, for the operator to compare and correct.
+                candidates: if planned.outcome == "refused" && planned.candidates.is_empty() {
+                    vec![candidate(person, how)]
                 } else {
                     planned.candidates
                 },
