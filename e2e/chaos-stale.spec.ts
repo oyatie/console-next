@@ -3,23 +3,24 @@ import { expectAccessible } from "./a11y";
 import { apiAs, faultNext, soloTenant } from "./chaos";
 import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
-import { reviseFact } from "./helpers/entity";
 import { setupCompany } from "./setup-flows";
-import { clearShifts } from "./stability";
 
 // Two administrators on one record, and a session that ends while a change is being typed: a save made against
 // what is no longer the newest revision is refused, says so, loses nothing typed, and the next try starts from what
 // the other person saved.
 
 /**
- * Opens the change of one fact for today and types it: the 법인's own on its record (the 고치기 sheet), or a
- * workplace's in its panel (the fact's own 수정). Returns the sheet and the names of its save and close buttons.
+ * Opens the edit of one fact and types it: the 법인's own on its record (the 고치기 sheet), or a workplace's in its
+ * panel (the fact's own 수정). In setup both are fixed as entered. Returns the sheet and its save and close buttons.
  */
 async function change(page: Page, scope: "entity" | "workplace", field: string, value: string) {
   if (scope === "entity") {
-    const edit = await reviseFact(page, field, "rev");
+    // In setup a 법인 fact is fixed as entered: the sheet opens on the correction, with no change-or-correct choice.
+    await page.getByRole("button", { name: `${field} 수정`, exact: true }).click();
+    const edit = page.getByRole("dialog", { name: `${field} 수정` });
+    await expect(edit.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
     await edit.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
-    return { edit, save: "변경 기록", back: "내 값 버리고 닫기", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
+    return { edit, save: "정정 기록", back: "내 값 버리고 닫기", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
   }
   await page.getByRole("complementary", { name: "본사" }).getByRole("button", { name: `${field} 수정` }).click();
   const edit = page.getByRole("dialog", { name: `${field} 수정` });
@@ -36,9 +37,8 @@ test("two administrators change one 법인 and one 사업장: the later save is 
   const b = await firstSignIn(browser, await inviteAccount(a, "박관리", "full"));
   await setupCompany(a, "동시변경", "본사");
   const entityPage = new URL(a.url()).pathname;
-  // B's checks judge the 법인 page from its arrival on: Home reflowing while A set the company up is not their subject.
-  // B gets there as a person does, through the menu and the entity list: the menu drawn anew with what A set up is the click's.
-  await b.evaluate(clearShifts);
+  // B sat on Home while A set the company up: Home's setup rail took those changes without moving its rows, so B's
+  // checks count from B's own arrival on Home. B gets to the 법인 page as a person does, through the menu and the list.
   await b.getByRole("navigation", { name: "주 메뉴", exact: true }).getByRole("link", { name: "조직", exact: true }).click();
   await b.getByRole("navigation", { name: "조직 구조 보기", exact: true }).getByRole("link", { name: "법인·사업장", exact: true }).click();
   await b.getByRole("grid", { name: "법인 목록" }).getByRole("row", { name: /동시변경/ }).click();
