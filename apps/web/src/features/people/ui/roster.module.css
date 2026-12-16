@@ -76,7 +76,6 @@
 .consoleFind { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 @media (max-width: 767px) { .consoleDesktopTools { display: none; } }
 .peekConsole, .peekTabsWrap, .tabHost { min-width: 0; }
-/* The end actions sit on the pane's own inset, as its sections do, not on its edge. */
 .peekInlineRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); }
 .tabHost { flex: 1 1 0%; min-height: 0; }
 .pageWrap { display: contents; }
