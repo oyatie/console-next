@@ -93,6 +93,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
  * opens, so its count and names are seen before commit. Reads the whole filter, page after page (not just BULK_MAX),
  * because the caller drops the exclusions afterwards and the filter may have grown since select-all was offered.
  */
-export function useMatching(query: object, total: number | undefined, on: boolean) {
-  return useQuery({ ...read("/api/v1/employees", (context) => allMatchingEmployees(query, context?.signal), { query, all: true }), enabled: on && total !== undefined });
+export function useMatching(query: object, total: number | undefined, on: boolean, open: number) {
+  // Keyed by the dialog's open: each open reads afresh, with no earlier answer (cached, or kept after a failed or paused
+  // read) to fall back on.
+  return useQuery({ ...read("/api/v1/employees", (context) => allMatchingEmployees(query, context?.signal), { query, all: true, open }), enabled: on && total !== undefined });
 }

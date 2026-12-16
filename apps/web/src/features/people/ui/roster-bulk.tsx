@@ -43,8 +43,9 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   // The same picked set opens the bulk appointment workspace or the bulk exit sheet.
   const [mode, setMode] = useState<Act>("/people/bulk");
   const [sheet, setSheet] = useState<Map<string, string> | null>(null);
+  const [opened, setOpened] = useState(0);
   const cancel = useSetupCancel();
-  const matching = useMatching(query, total, resolving && sel.kind === "all");
+  const matching = useMatching(query, total, resolving && sel.kind === "all", opened);
   const excluded = sel.kind === "all" ? sel.excluded : null;
   const fresh = freshMatching(matching);
   const resolved = resolving && excluded && fresh ? new Map(fresh.items.filter((e) => !excluded.has(e.id)).map((e) => [e.id, e.name])) : null;
@@ -60,7 +61,10 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   const open = (m: Map<string, string>, act: Act) => (inSheet(act) ? setSheet(m) : toWorkspace(m, act));
   const openDialog = (act: Act = "/people/bulk") => {
     setMode(act);
-    if (sel.kind === "all") return setResolving(true);
+    if (sel.kind === "all") {
+      setOpened((n) => n + 1);
+      return setResolving(true);
+    }
     open(new Map([...sel.ids].map((id) => [id, names.current.get(id) ?? ""])), act);
   };
   useEffect(() => {
