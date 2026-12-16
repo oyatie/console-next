@@ -59,8 +59,10 @@ export function useStructureGestures(s: Structure, c: ChartState, cmd: Commands,
       return cmd.propose({ kind: "create", parentUnitId: p.unitId ?? p.id, name, ...values, onDone: (ids) => { done?.(); if (ids[0]) { c.setCursor(ids[0]); void nav({ search: (q) => ({ ...q, sel: ids[0], act: undefined }) }); } } });
     }
     const op: SetupOp = { op: "CREATE", name, ...(p.kind === "site" ? { workplace_id: p.id } : { parent_org_unit_id: p.id }) };
-    // The new box comes into view (the add box stays open under it for the next name).
-    cmd.apply({ ops: [op], ...setupDated(t("structure.receipt.created", { name }), values.effectiveDate), onDone: (ids) => { done?.(); if (ids[0]) c.setCursor(ids[0]); } });
+    // The new box comes into view (the add box stays open under it for the next name), unless the cursor has moved
+    // while the save settled (a find, a box chosen): it stays where the person put it, and so does the keyboard focus.
+    const moves = c.moves.current;
+    cmd.apply({ ops: [op], ...setupDated(t("structure.receipt.created", { name }), values.effectiveDate), onDone: (ids) => { done?.(); if (ids[0] && c.moves.current === moves) c.setCursor(ids[0]); } });
   };
   const rename = (n: ChartNode) => (!canEdit || n.kind !== "dept" ? undefined : c.setRenaming(n.id));
   const saveName = (id: string, name: string, values: InlineUnitValues) => {
