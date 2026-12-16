@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use console_hr_domain::import::detect::memory_key;
 use console_hr_domain::import::plan::Decisions;
-use console_hr_domain::import::roster_cells::sheet_memory_key;
+use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key};
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_conn;
 use sqlx::Postgres;
@@ -167,6 +167,10 @@ pub async fn forget_run(
                 "import"
             };
             labels.push((sheet_memory_key(name), Some(answer.into())));
+            // A sheet the run read may have been confirmed by its preview; that is forgotten too.
+            if answer == "import" {
+                labels.push((sheet_memory_key(name), Some(SHEET_CONFIRMED.into())));
+            }
         }
         let used = (sheet["columns"].as_array().into_iter().flatten())
             .filter(|c| matches!(c["source"].as_str(), Some("operator" | "remembered")));

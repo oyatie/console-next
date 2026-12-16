@@ -5,13 +5,18 @@
 
 use std::collections::BTreeMap;
 
-use console_hr_domain::import::detect::{
-    MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
+use console_hr_domain::import::classification::{
+    employee_import_field_for_target, is_dropped_employee_import_header,
 };
+use console_hr_domain::import::detect::{
+    ColumnPlan, MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
+};
+use console_hr_domain::import::detect_values::is_registration_number;
+use console_hr_domain::import::fields::Classification;
 use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
-use console_hr_domain::import::roster_cells::sheet_memory_key;
+use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key};
 use console_hr_domain::import::samples::{SAMPLE_ROWS, SampleColumn};
 
 use serde_json::{Value, json};
@@ -112,15 +117,8 @@ pub fn parse_workbook(
         let was_skipped = memory.get(&memo).and_then(Option::as_deref) == Some("skip");
         let mapped = operator.is_some_and(|m| m.header_row.is_some() || !m.columns.is_empty());
         let chosen = operator.and_then(|m| m.skip).or(mapped.then_some(false));
-        match chosen {
-            Some(true) => parsed.remembered.push((memo.clone(), Some("skip".into()))),
-            Some(false) if was_skipped || operator.and_then(|m| m.skip).is_some() => {
-                parsed
-                    .remembered
-                    .push((memo.clone(), Some("import".into())));
-            }
-            _ => {}
-        }
+        // The sheet's own answer goes before its labels, once its reading is known.
+        let answer_at = parsed.remembered.len();
         let remembered_skip = chosen.is_none() && was_skipped;
         let by_form = form
             .as_ref()
@@ -142,12 +140,11 @@ pub fn parse_workbook(
                 header_row,
                 columns: plans,
             } => {
-                // Require a person's mapping before staging any cells or calling the vault; our own
-                // form, its header exactly as the marker wrote it, is mapped by its keys already.
-                unconfirmed = plans.iter().any(|c| {
-                    c.target.is_some()
-                        && !matches!(c.source, MappingSource::Operator | MappingSource::Form)
-                });
+                // A sheet stages no cell and calls no vault while any column waits for a person.
+                let confirmed =
+                    mapped || memory.get(&memo).and_then(Option::as_deref) == Some(SHEET_CONFIRMED);
+                unconfirmed = (plans.iter())
+                    .any(|c| waits_for_a_person(sheet, *header_row, c, memory, mapped, confirmed));
                 if unconfirmed {
                     rows = sheet
                         .rows
@@ -206,6 +203,15 @@ pub fn parse_workbook(
             }),
             SheetDetection::Empty | SheetDetection::Skipped => {}
         }
+        let answer = match chosen {
+            Some(true) => Some("skip"),
+            Some(false) if mapped && !unconfirmed => Some(SHEET_CONFIRMED),
+            Some(false) if was_skipped || operator.and_then(|m| m.skip).is_some() => Some("import"),
+            _ => None,
+        };
+        if let Some(answer) = answer {
+            (parsed.remembered).insert(answer_at, (memo.clone(), Some(answer.into())));
+        }
         let mut stored = sheet_report(sheet, &detection, rows, false, two_digit_year_base);
         let mut shown = sheet_report(sheet, &detection, rows, true, two_digit_year_base);
         if unconfirmed {
@@ -226,6 +232,48 @@ pub fn parse_workbook(
         .remembered
         .retain(|(key, _)| (1..=100).contains(&key.chars().count()));
     Ok(parsed)
+}
+
+/// Whether `c` holds its sheet until a person maps it; a person is asked only where the system
+/// cannot decide. Our own form, its header exactly as the marker wrote it, and a person's mapping
+/// decide. Anything else decides only on a sheet a person confirmed (`confirmed`: mapped in this
+/// upload, `mapped`, or the same sheet of an earlier file), so a mapping remembered from one sheet
+/// never reads another sheet nobody opened. There the catalogue and the tenant's memory decide an
+/// ordinary field; a restricted target (the registration number sealed in the vault, the phone)
+/// only when remembered for its label, since a national ID is sealed only under a mapping a person
+/// at this tenant confirmed, and the registration number only when every value is one the import
+/// would seal. A target guessed from the values, or a labelled column nothing gave a home on a
+/// sheet no person mapped now, always waits.
+fn waits_for_a_person(
+    sheet: &GridSheet,
+    header_row: u32,
+    c: &ColumnPlan,
+    memory: &BTreeMap<String, Option<String>>,
+    mapped: bool,
+    confirmed: bool,
+) -> bool {
+    match (c.target, c.source) {
+        (_, MappingSource::Operator | MappingSource::Form) => false,
+        (Some(_), MappingSource::Values) => true,
+        // An exclusion stages nothing.
+        (None, MappingSource::Remembered) => false,
+        (Some(_), _) if !confirmed => true,
+        (Some(target), _) => {
+            let restricted = employee_import_field_for_target(target)
+                .is_some_and(|f| f.classification == Classification::Restricted);
+            let remembered =
+                memory.get(&memory_key(&c.label)).and_then(Option::as_deref) == Some(target);
+            restricted
+                && (!remembered
+                    || (target == "rrn"
+                        && !(sheet.rows.iter())
+                            .filter(|row| row.index > header_row)
+                            .map(|row| row.text(c.column))
+                            .filter(|text| !text.is_empty())
+                            .all(|text| is_registration_number(&text))))
+        }
+        (None, _) => !mapped && !c.label.is_empty() && !is_dropped_employee_import_header(&c.label),
+    }
 }
 
 /// The report of one sheet. `shown`: the response only — the header
@@ -329,3 +377,7 @@ mod candidate_tests;
 #[cfg(test)]
 #[path = "workbook_year_tests.rs"]
 mod year_tests;
+
+#[cfg(test)]
+#[path = "workbook_ready_tests.rs"]
+mod ready_tests;

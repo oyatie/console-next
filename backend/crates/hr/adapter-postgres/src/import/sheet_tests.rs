@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use console_hr_domain::import::detect::{SheetMappingRequest, WorkbookMappingRequest};
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
+use console_hr_domain::import::roster_cells::SHEET_CONFIRMED;
 use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};
 use serde_json::json;
 use uuid::Uuid;
@@ -39,7 +40,7 @@ fn t(text: &str) -> Cell {
 }
 
 /// Test-only: "seals" by reversing the digits. Not cryptography.
-struct Mirror;
+pub(crate) struct Mirror;
 impl RrnVault for Mirror {
     fn seal(&self, org: Uuid, rrn: &Rrn) -> Result<SealedRrn, VaultError> {
         Ok(SealedRrn {
@@ -295,8 +296,9 @@ fn an_unrecognised_sheet_is_reported_and_keeps_no_cell_until_mapped() {
     let mapped = parse(&[log], None, &mapping);
     assert_eq!(mapped.rows.len(), 1);
     assert_eq!(mapped.rows[0].name.as_deref(), Some("가"));
+    assert_eq!(mapped.remembered[0].1.as_deref(), Some(SHEET_CONFIRMED));
     assert_eq!(
-        mapped.remembered,
+        mapped.remembered[1..],
         [
             ("담당".to_owned(), Some("name".to_owned())),
             ("작업".to_owned(), None)

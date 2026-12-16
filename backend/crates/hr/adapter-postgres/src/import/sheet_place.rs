@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use console_hr_domain::import::file_place::{Labelled, file_place};
 use console_hr_domain::import::grid::GridSheet;
 use console_hr_domain::import::review::Note;
+use console_hr_domain::import::rrn::is_rrn_value;
 
 /// `(text, cell)` of each value the rows take from the label block.
 #[derive(Default)]
@@ -29,7 +30,9 @@ impl SheetPlace {
         let found = file_place(sheet, header_row);
         let mut take = |labelled: Option<Labelled>, mapped: bool, reason: &'static str| {
             let labelled = labelled.filter(|_| !mapped)?;
-            if labelled.value.is_none() {
+            // A national ID beside the label is never read as the place: it would be staged with every row.
+            let value = labelled.value.filter(|(text, _)| !is_rrn_value(text));
+            if value.is_none() {
                 notes.push(Note {
                     reason,
                     blocking: true,
@@ -38,7 +41,7 @@ impl SheetPlace {
                     cell: Some(labelled.label_cell),
                 });
             }
-            labelled.value
+            value
         };
         Self {
             company: take(found.company, company_mapped, "file_company_missing"),
