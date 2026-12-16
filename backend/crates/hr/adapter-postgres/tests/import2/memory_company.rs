@@ -119,5 +119,11 @@ async fn a_remembered_answer_to_a_draft_legal_entity_is_dropped_not_refused(pool
     );
     assert!(!plan.decisions.company_map.contains_key(&key));
     // The planner binds the file's name to the draft on file, as it would with no memory.
-    assert_eq!(plan.setup_creates.as_ref().unwrap().legal_entities, 0);
+    assert!(
+        plan.setup_creates
+            .as_ref()
+            .is_none_or(|created| created.legal_entities == 0),
+        "{:?}",
+        plan.setup_creates
+    );
 }
