@@ -216,7 +216,7 @@ export const enPeople = {
   "people.panel.sec.recentHistory": "Recent HR history",
   "people.panel.sec.allHistory": "All HR history",
   "people.panel.sec.summary": "Attendance · pay summary",
-  "people.panel.worksite": "Worksite",
+  "people.panel.worksite": "Work location",
   "people.panel.plannedTag": "Scheduled",
   "people.panel.certsCount": "{count, number} certificates",
   "people.panel.summary.monthAtt": "{month} attendance",
