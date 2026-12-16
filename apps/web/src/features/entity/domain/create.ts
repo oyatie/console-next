@@ -105,7 +105,7 @@ export const registrationReady = (d: Draft) => registrationGaps(d).length === 0;
 
 /**
  * The quick sheet shares this refusal between its save controls and command guard. In setup the name alone is enough:
- * the server keeps a draft, and the go-live checklist asks for the rest.
+ * the server keeps a draft, and its registration is asked before go-live.
  */
 export function quickBlock(d: Draft, setup = false) {
   if (personName(d.name, d.representatives)) return "entity.refusal.legal_name_is_person";

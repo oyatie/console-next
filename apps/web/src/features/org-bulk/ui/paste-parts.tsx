@@ -40,8 +40,8 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
   const { rows: outline, shape } = useMemo(() => parseOutline(text), [text]);
   const plan = useMemo(() => planOutline(root, outline, names), [root, outline, names]);
   const counts = planCounts(plan);
-  // In setup a new workplace's answers are optional: one not fully answered goes by its name alone, and the go-live
-  // checklist asks its answers, address and opening date.
+  // In setup a new workplace's answers are optional: one not fully answered goes by its name alone, and its answers,
+  // address and opening date are completed on its record.
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const newSites = plan.filter((r) => r.level === "workplace" && r.status === "create");
   const open = setup ? 0 : newSites.reduce((n, r) => n + openQuestions(answers[wpRef(r.at)] ?? emptyAnswers()), 0);

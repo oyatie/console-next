@@ -19,7 +19,7 @@ export const enImportRollback = {
   "importRollback.openPeople": "Open People",
   "importRollback.kept": "Kept: import records, change history and audit records. Employee numbers are never reassigned.",
   "importRollback.counts": "Void {inserted, number} registrations · restore {updated, number} people",
-  "importRollback.voidList": "Void the {count, number} registration(s) this import created",
+  "importRollback.voidList": "Void the {count, plural, one {# registration} other {# registrations}} this import created",
   "importRollback.removes": "Records this rollback also removes",
   "importRollback.removes.legalEntities": "Also removes legal entities: {names}",
   "importRollback.removes.workplaces": "Also removes workplaces: {names}",

@@ -38,7 +38,7 @@ const unitRef = (at: number, prefix: string) => `${prefix}u${at}`;
 /**
  * The new workplace as CREATE_WORKPLACE ops (empty when the root is a workplace or nothing new). `corp`: a corporation files
  * at its head office by statute, so only the exception is sent. `setup`: a new workplace not fully answered goes by its name
- * alone, which the server keeps as a draft whose answers, address and opening date the go-live checklist asks for.
+ * alone, which the server keeps as a draft whose answers, address and opening date are completed on its record.
  */
 export function entityOps(root: PlanRoot, rows: PlanRow[], answers: Record<string, SiteAnswers>, corp: boolean, prefix = "", setup = false): EntitySetupOp[] {
   if (root.kind !== "entity") return [];

@@ -75,8 +75,7 @@ describe("ops", () => {
     expect(ready(plan, { wp3: { ...a, insurance: "MAIN", mainWorkplaceId: null } })).toBe(false);
     expect(ready(plan, { wp3: a })).toBe(true);
   });
-  // In setup a new workplace is added by its name alone: the server keeps a draft, and the go-live checklist asks for
-  // its statutory answers, address and opening date.
+  // In setup a new workplace is added by its name alone: the server keeps a draft, completed on its record later.
   it("in setup needs no answer of a new workplace and sends its name alone until it is fully answered", () => {
     expect(ready(plan, {}, "", true)).toBe(true);
     const named = { op: "CREATE_WORKPLACE", ref: "wp3", legal_entity_id: "E", workplace: { name: plan.find((r) => r.at === 3)!.name } };

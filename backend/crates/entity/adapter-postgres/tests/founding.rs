@@ -26,7 +26,7 @@ fn founding(name: &str) -> LegalEntityInput {
 async fn a_founding_entity_takes_its_number_once(owner: PgPool) {
     let (store, actor) = tenant(&owner, ORG, "F").await;
     // In setup a corporation without its number, not being founded, is kept as a draft awaiting
-    // confirmation; the go-live checklist asks for the number (after go-live it is refused).
+    // confirmation, its number entered on its record later (after go-live it is refused).
     let drafted = store
         .create_entity(
             &cmd(&actor),

@@ -29,7 +29,7 @@ pub(crate) async fn create_entity_in_tx(
 ) -> Result<(Uuid, Vec<Warning>, AuditEvent), PgEntityError> {
     let today = today_kst(tx).await?;
     // In setup a legal entity is registered from what is known, its name at least: an incomplete one is a draft
-    // awaiting confirmation, and the go-live checklist, not the create, asks for the rest.
+    // awaiting confirmation: go-live asks for its business registration, and the rest is completed on its record.
     let (draft, warnings, complete) = match validate_legal_entity(input, today) {
         Ok((draft, warnings)) => (draft, warnings, true),
         Err(_) if admitted.phase == TenantPhase::Setup => {

@@ -97,7 +97,7 @@ async fn in_setup_a_workplace_is_created_from_its_name_alone(owner: PgPool) {
 }
 
 /// In setup a legal entity is registered from its name alone: a draft whose other details (kind,
-/// representative, registration number, head office) the go-live checklist asks for.
+/// representative, registration number, head office) are completed on its record.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn in_setup_a_legal_entity_is_created_from_its_name_alone(owner: PgPool) {
     let (store, actor) = tenant(&owner, ORG_A, "A").await;

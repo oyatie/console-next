@@ -38,7 +38,7 @@ export function EntityQuickSheet({ open, onClose, onSaved }: { open: boolean; on
   const clash = legalNameTaken(name, entities);
   const draft = { ...emptyDraft(), bizKind: kind, name, representatives: [rep], displayName: alias, englishName: english };
   // After go-live the server asks a corporation for its CRN and head office before it records one (CS-BE); say so and offer
-  // the certificate. In setup the name alone is kept as a draft, and the go-live checklist asks for the rest.
+  // the certificate. In setup the name alone is kept as a draft; its registration is asked before go-live.
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const block = quickBlock(draft, setup);
   const hold = block ? t(block) : null;
