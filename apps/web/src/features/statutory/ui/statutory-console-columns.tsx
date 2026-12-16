@@ -56,7 +56,6 @@ function taskStatusChip(r: FilingTask) {
   if (r.state === "NOT_APPLICABLE") return <Chip>{t("statutory.notApplicable")}</Chip>;
   if (r.state === "COVERED") return <Chip>{t("statutory.covered")}</Chip>;
   if (r.completed_on) return <Chip tone="ok">{fmtDate(r.completed_on)}</Chip>;
-  if (r.deadline_status === "HOLD") return <Chip tone="warn">{t("statutory.codeHold")}</Chip>;
   return <Chip>{t("statutory.pending")}</Chip>;
 }
 

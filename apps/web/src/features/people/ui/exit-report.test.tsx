@@ -48,10 +48,10 @@ beforeEach(() => {
   scenario.fields = false; scenario.error = null; scenario.queries = []; scenario.submit.mockClear();
 });
 
-test("reporting an exit previews its case paperwork through the composer sections", () => {
+test("reporting an exit previews its case paperwork through the composer sections without a legal-review mark", () => {
   const html = render();
   expect(html).toContain("이직확인서 발급");
-  expect(html).toContain(t("lifecycle.trail.unverified"));
+  expect(html).not.toContain(t("lifecycle.trail.unverified"));
 });
 
 test("an untouched form adds no draft feedback to the existing note and actions", () => {

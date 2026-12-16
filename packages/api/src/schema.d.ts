@@ -32293,14 +32293,14 @@ export interface components {
             row: number;
             message: string;
         };
-        /** @description Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD until a labor attorney releases the method (BW-35), so no value is shown, only the live roster count. */
+        /** @description Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD while the derivation lacks its inputs, so no value is shown, only the live roster count. */
         RegularWorkers: {
             /** @enum {string} */
             status: "HOLD";
             value?: number | null;
             /** @enum {string} */
             basis: "LSA_DECREE_7_2";
-            missing: ("labor_attorney_review" | "statutory_rule_rows" | "operating_day_calendar")[];
+            missing: ("statutory_rule_rows" | "operating_day_calendar")[];
             /** Format: int64 */
             live_headcount: number;
         };

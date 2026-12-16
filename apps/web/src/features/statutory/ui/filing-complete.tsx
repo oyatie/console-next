@@ -81,7 +81,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
         {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <MoneyField {...p} min={0} value={remuneration} onChange={setRemuneration} />}</Field>}
         <Field label={t("statutory.receiptNumber")} required={false}>{(p) => <TextInput {...p} value={number} onChange={(e) => setNumber(e.target.value)} maxLength={100} />}</Field>
         {needsCode && <SelectField label={t("statutory.lossCode")} placeholder={t("statutory.pickCode")} value={code} onChange={setCode}
-          options={task.loss_options.map((o) => ({ id: o.code, label: [o.code, o.label, o.held ? t("statutory.codeHold") : null].filter(Boolean).join(" · ") }))}
+          options={task.loss_options.map((o) => ({ id: o.code, label: [o.code, o.label].filter(Boolean).join(" · ") }))}
           error={tried && !loss ? t("statutory.requiredCode") : undefined} />}
         {task.kind === "LOSE" && !needsCode && <Chip tone="warn">{t("statutory.codeUnknown")}</Chip>}
         {loss?.requires_detail && <Field label={t("statutory.detail")} required error={tried && !detail.trim() ? t("statutory.requiredDetail") : undefined}>

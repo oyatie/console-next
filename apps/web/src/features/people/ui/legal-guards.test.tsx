@@ -165,7 +165,7 @@ test("confirmation leaves notice pay to its live preflight while the saved case 
 
 test("an unprotected leave adds no empty placeholder", () => {
   expect(renderToStaticMarkup(<LeaveProtection unavailable={false} />)).toBe("");
-  expect(renderToStaticMarkup(<LeaveProtection unavailable />)).toContain(t("exit.legal.review"));
+  expect(renderToStaticMarkup(<LeaveProtection unavailable />)).toContain(t("format.notComputable"));
 });
 
 test("short-notice fields require a disposition and show the cited HOLD rule before confirmation", () => {
@@ -175,7 +175,6 @@ test("short-notice fields require a disposition and show the cited HOLD rule bef
   }
   expect(html).toContain('aria-required="true"');
   expect(html).toContain("근로기준법 제26조");
-  expect(html).toContain(t("exit.legal.review"));
   expect(html).toContain(t("exit.legal.reason"));
   expect(html).toContain(t("exit.noticePay.reason.ordinary_wage_missing"));
 });

@@ -69259,8 +69259,8 @@ components:
           type: string
     RegularWorkers:
       type: object
-      description: Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD until a labor attorney releases the method
-        (BW-35), so no value is shown, only the live roster count.
+      description: Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD while the derivation lacks its inputs,
+        so no value is shown, only the live roster count.
       required:
       - status
       - basis
@@ -69284,7 +69284,6 @@ components:
           items:
             type: string
             enum:
-            - labor_attorney_review
             - statutory_rule_rows
             - operating_day_calendar
         live_headcount:

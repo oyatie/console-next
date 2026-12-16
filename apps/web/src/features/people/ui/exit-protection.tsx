@@ -17,7 +17,6 @@ export function ProtectedPeriods({ periods, disclose = true }: { periods: readon
         {periods.map((p) => (
           <li key={p.lifecycle_event_id}>
             <EnumValue e={LEAVE_TYPE} value={p.leave_type} /> · {fmtDate(p.leave_from)}–{p.leave_until ? fmtDate(p.leave_until) : t("exit.protection.open")} · {p.protected_until ? t("exit.protection.until", { date: fmtDate(p.protected_until) }) : t("exit.protection.open")} · {[p.instrument, p.article].filter(Boolean).join(" ")}
-            {p.rule?.release_disposition !== "RELEASED" && <> · {t("exit.legal.review")}</>}
             {p.rule && (disclose ? <details><summary>{t("exit.legal.reason")}</summary>
               {p.rule.source_url ? <ExternalLink href={p.rule.source_url}>{[p.rule.instrument, p.rule.article].filter(Boolean).join(" ")}</ExternalLink> : [p.rule.instrument, p.rule.article].filter(Boolean).join(" ")}
                · {p.rule.provenance}

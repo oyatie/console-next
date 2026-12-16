@@ -94,7 +94,7 @@ export const enEmpCard = {
   "empCard.none": "None",
   "empCard.missing": "Missing",
   "empCard.multi": "Correct several fields",
-  "empCard.personal.basis": "Basis: employment contract · personal email and photo with consent · emergency contacts for emergency response (pending counsel · not consent-based)",
+  "empCard.personal.basis": "Basis: employment contract · personal email and photo with consent · emergency contacts for emergency response (not consent-based)",
   "empCard.f.name": "Name",
   "empCard.f.nameAlt": "Name in Hanja · English",
   "empCard.f.nameEn": "English name",

@@ -149,7 +149,6 @@ export function useRunConsole(id: string) {
     : detailData
       ? Math.max(detailData.exceptions_open, attentionOnPage)
       : 0;
-  const unreviewed = detailData?.calculation ? !detailData.calculation.payable : false;
   const attendanceOpenWarning = Boolean(run && (run.status === "STAGED" || run.status === "BLOCKED_LEGAL_GATE"));
   const scopeMismatch = Boolean(
     run &&
@@ -233,7 +232,6 @@ export function useRunConsole(id: string) {
     hasBankIssues,
     runHeadcount,
     attentionCount,
-    unreviewed,
     attendanceOpenWarning,
     scopeMismatch,
     visibleLines,

@@ -39,8 +39,7 @@ export function TrailItem({ item, value, onRecord, deadline }: { item: CaseItem;
 
 function Basis({ item }: { item: CaseItem }) {
   const basis = item.basis;
-  return <p>{item.due_rule_ref && <>{item.due_rule_ref} · </>}{typeof basis.instrument === "string" && basis.instrument} {typeof basis.article === "string" && basis.article}
-    {(item.due_disposition === "HOLD" || basis.legal_review_required === true) && <> · {t("lifecycle.trail.unverified")}</>}</p>;
+  return <p>{item.due_rule_ref && <>{item.due_rule_ref} · </>}{typeof basis.instrument === "string" && basis.instrument} {typeof basis.article === "string" && basis.article}</p>;
 }
 
 

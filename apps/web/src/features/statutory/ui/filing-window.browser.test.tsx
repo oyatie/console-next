@@ -24,7 +24,7 @@ beforeAll(async () => {
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         const root=createRoot(document.getElementById('root')),task=${JSON.stringify(filingTask)};
-        window.showRule=(basis)=>flushSync(()=>root.render(createElement(FilingWindow,{task:{...task,basis:basis?task.basis:null}})));
+        window.showRule=(basis)=>flushSync(()=>root.render(createElement(FilingWindow,{task:{...task,dates:{opens_on:task.opens_on,target_on:task.target_on,due_on:task.due_on,legal_latest_candidate:null,conservative:true,without_delay:false},basis:basis?task.basis:null}})));
         window.showRule(true);
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -37,12 +37,12 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-test.each([1440, 390])("a filing rule owns its review and keeps reachable targets at %i px", async width => {
+test.each([1440, 390])("a filing rule owns its conservative-deadline note and keeps reachable targets at %i px", async width => {
   await page.setViewportSize({ width, height: 1000 });
   await page.goto(`${server.resolvedUrls!.local[0]}filing-window-test`);
   const summary = page.locator("summary");
   await summary.waitFor();
-  expect(await page.getByText(t("statutory.hold"), { exact: true }).isVisible()).toBe(false);
+  expect(await page.getByText(t("statutory.conservative"), { exact: true }).isVisible()).toBe(false);
   await summary.click();
   const citation = page.locator("cite");
   expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(24);
@@ -50,6 +50,6 @@ test.each([1440, 390])("a filing rule owns its review and keeps reachable target
   expect(await page.getByRole("link").count()).toBe(0);
   await page.evaluate(() => (window as unknown as { showRule: (basis: boolean) => void }).showRule(false));
   expect(await page.locator("summary").count()).toBe(0);
-  expect(await page.getByText(t("statutory.hold"), { exact: true }).isVisible()).toBe(true);
+  expect(await page.getByText(t("statutory.conservative"), { exact: true }).isVisible()).toBe(true);
   expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth)).toBe(true);
 });

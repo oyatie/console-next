@@ -43,7 +43,7 @@ test.each([
 ])("%s displays the server threshold and dated citation without wage inputs", (reason, num, den, label) => {
   const html = form(pkg(reason, num, den));
   expect(html).toContain(`퇴직금 미해당 (${label})`);
-  expect(html).toContain("노무사 검토 전");
+  expect(html).not.toMatch(/노무사|검증 전 초안/);
   expect(html).toContain("검증 법령");
   expect(html).toContain("검증 조항");
   expect(html).toContain(fmtDate("2026-07-01"));
@@ -62,7 +62,7 @@ test.each(["OPEN", "FUTURE_OUTCOME"])("%s cannot bypass wage evidence using a st
 test.each([
   ["UNDER_SERVICE_YEARS", 1, "근속 1년 미만"],
   ["UNDER_WEEKLY_HOURS", 15, "주 15시간 미만"],
-])("certified %s does not display a pending legal review", (reason, threshold, label) => {
+])("certified %s displays the same figures as a draft", (reason, threshold, label) => {
   const p = pkg(reason, threshold);
   p.certification_status = "CERTIFIED";
   const html = renderToStaticMarkup(<SettlementFigures pkg={p} />);
@@ -71,11 +71,11 @@ test.each([
   expect(html).not.toContain("검증 전 초안");
 });
 
-test("English renders the recorded reason and counsel review hold", async () => {
+test("English renders the recorded reason without a counsel review hold", async () => {
   await loadCatalog("en"); i18n.set("en");
   const html = form(pkg("UNDER_WEEKLY_HOURS", 15));
   expect(html).toContain("Severance not applicable (below 15 hours per week)");
-  expect(html).toContain("Pending labor counsel review");
+  expect(html).not.toMatch(/counsel|Unverified draft/);
 });
 
 test.each(["SCHEDULED", "APPLY_FAILED"] as const)("a not applicable decision does not bypass %s", (state) => {

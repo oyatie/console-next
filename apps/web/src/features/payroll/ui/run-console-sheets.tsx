@@ -23,7 +23,6 @@ export function RunPrecheckBlockers({
   hasBankIssues,
   readyCount,
   exceptionsOpen,
-  unreviewed,
   filter,
   onToggleFilter,
   onInspectExceptions,
@@ -34,7 +33,6 @@ export function RunPrecheckBlockers({
   hasBankIssues: boolean;
   readyCount: number;
   exceptionsOpen: number;
-  unreviewed: boolean;
   filter: RegisterFilterMode;
   onToggleFilter: () => void;
   onInspectExceptions?: () => void;
@@ -57,13 +55,6 @@ export function RunPrecheckBlockers({
         <RunOpenExceptionsBlocker
           exceptionsOpen={exceptionsOpen}
           onInspectExceptions={onInspectExceptions}
-        />
-      )}
-      {unreviewed && (
-        <RegisterBlockerItem
-          badge={<Chip tone="warn">{t("payroll.run.unreviewedBadge")}</Chip>}
-          subject={t("payroll.run.unreviewedSubject")}
-          note={t("payroll.run.unreviewedNote")}
         />
       )}
     </RegisterBlockerRow>
