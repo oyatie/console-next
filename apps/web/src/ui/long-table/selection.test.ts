@@ -35,4 +35,5 @@ test("rows selected but not shown stay selected, and are not handed to the grid,
   expect(shownKeys({ kind: "ids", ids: new Set(["x", "b"]) }, loaded)).toEqual(new Set(["b"]));
   expect(applyKeys(hidden, new Set(["a"]), loaded)).toEqual({ kind: "ids", ids: new Set(["x", "a"]) });
   expect(applyKeys({ kind: "ids", ids: new Set(["x", "a"]) }, new Set(), loaded)).toEqual({ kind: "ids", ids: new Set(["x"]) });
+  expect(applyKeys(hidden, "all", loaded)).toEqual({ kind: "ids", ids: new Set(["x", ...loaded]) });
 });

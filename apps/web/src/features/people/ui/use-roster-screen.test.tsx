@@ -5,7 +5,7 @@ import { enterTarget } from "../domain/roster";
 import { bulkReceipt } from "../api/bulk-receipt";
 import { useRosterScreen } from "./use-roster-screen";
 
-const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false, entry: "entry-1" }));
+const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false, entry: "entry-1", roster: { rows: [] as unknown[], total: 0 as number | undefined, loading: false } }));
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate }),
   useLocation: ({ select }: { select: (l: { state: { __TSR_key: string } }) => unknown }) => select({ state: { __TSR_key: state.entry } }),
@@ -21,7 +21,7 @@ vi.mock("../domain/roster", async original => {
 vi.mock("./use-roster-columns", () => ({ useRosterColumns: () => ({ shown: [], density: "compact" }) }));
 vi.mock("./use-roster", () => ({ useRoster: (...args: unknown[]) => {
   state.read(...args);
-  return { rows: [], total: 0, loading: false };
+  return state.roster;
 } }));
 
 function Fixture({ onRead, act }: { onRead: (screen: ReturnType<typeof useRosterScreen>) => void; act?: (screen: ReturnType<typeof useRosterScreen>) => void }) {
@@ -35,7 +35,7 @@ const render = () => {
   renderToStaticMarkup(<Fixture onRead={value => { screen = value; }} />);
   return screen;
 };
-beforeEach(() => { state.search = {}; state.windowFailed = false; state.entry = "entry-1"; vi.clearAllMocks(); });
+beforeEach(() => { state.search = {}; state.windowFailed = false; state.entry = "entry-1"; state.roster = { rows: [], total: 0, loading: false }; vi.clearAllMocks(); });
 
 test("the screen starts with the current roster and no selection or search", () => {
   const screen = render();
@@ -106,6 +106,14 @@ test("typing a search filters the roster and Enter alone looks for the one match
   expect(enterTarget).not.toHaveBeenCalled();
   expect(after(screen => screen.find("E-12")).q).toBe("E-12");
   expect(enterTarget).toHaveBeenCalledWith([], "E-12", 0);
+});
+
+test("Enter never opens a row the previous search left on screen while the new one is read", () => {
+  // A new search keeps the previous rows as a placeholder until its own land: the roster says it is loading.
+  state.roster = { rows: [{ id: "previous", name: "Lee Demo" }], total: 1, loading: true };
+  let acted = false;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => { if (!acted) { acted = true; screen.find("Kim"); } }} />);
+  expect(enterTarget).not.toHaveBeenCalled();
 });
 
 test("a search comes back only on a return to the same history entry, never on a new visit", () => {
