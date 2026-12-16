@@ -23247,11 +23247,13 @@ export interface components {
             /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
             facts?: {
                 field: string;
-                /** @description The recorded value. For address, personal_email and register_note a constant mask on a person on file, whatever is recorded. */
+                /** @description The recorded value. */
                 from?: string | null;
-                /** @description The stored form; qualifications is a JSON list of names. address, personal_email and register_note show only a constant mask and are planned whatever the record holds; the apply keeps an equal value as it is. */
+                /** @description The stored form; qualifications is a JSON list of names. */
                 to: string;
             }[];
+            /** @description insert or update — the home address, personal email and note this row records, by name alone. They are planned whatever the record holds and never shown; the apply keeps an equal value as it is and writes the others with a correction ledger row, undone by the import's rollback. */
+            staged_facts?: string[];
             /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
             /** @description Differences import never writes for an existing person, with the flow that does them. */
