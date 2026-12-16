@@ -8,10 +8,13 @@
 //! Dates are not suggested: a date column could be a hire, exit, birth or
 //! contract date, and the values cannot tell which.
 
-use super::classification::{is_dropped_employee_import_header, normalize_header_label};
+use super::classification::{
+    allowed_restricted_target, is_dropped_employee_import_header, normalize_header_label,
+};
 use super::detect::{ColumnPlan, MappingSource};
 use super::grid::GridSheet;
 use super::roster_cells::import_phone;
+use super::rrn::is_rrn_value;
 use super::rrn_value::Rrn;
 
 /// Data rows read below the header to judge a column.
@@ -31,6 +34,58 @@ pub fn shape_target(values: &[String]) -> Option<&'static str> {
         Some("phone")
     } else {
         None
+    }
+}
+
+/// A cell the import would seal: a registration number's shape and birth date, and the check digit
+/// of an alien or domestic residence number (seventh digit 5-8). Citizen numbers carry none since 2020.
+#[must_use]
+pub fn is_registration_number(text: &str) -> bool {
+    Rrn::parse(text).is_ok_and(|rrn| !matches!(rrn.seventh_digit(), 5..=8) || rrn.passes_mod11())
+}
+
+/// A column the catalogue or memory gave an ordinary field never silently takes national IDs (a
+/// registration number header, read as the business one, often holds foreigners' numbers). When
+/// every value is one the import would seal, the registration number is offered in its place for a
+/// person to confirm; otherwise the column is left for a person to map. Every data row is read: a
+/// sample would miss the number further down.
+pub fn withhold_id_columns(sheet: &GridSheet, header_row: u32, columns: &mut [ColumnPlan]) {
+    for at in 0..columns.len() {
+        let (column, label) = (
+            columns[at].column,
+            normalize_header_label(&columns[at].label),
+        );
+        let by_detection = matches!(
+            columns[at].source,
+            MappingSource::Catalog | MappingSource::Remembered
+        );
+        // The name anchors the header; a number in it is never read as a name, the staging guard drops it.
+        if !by_detection
+            || columns[at]
+                .target
+                .is_none_or(|target| matches!(target, "rrn" | "name"))
+        {
+            continue;
+        }
+        let values = || {
+            (sheet.rows.iter())
+                .filter(|row| row.index > header_row)
+                .map(move |row| row.text(column))
+                .filter(|text| !text.is_empty())
+        };
+        if !values().any(|text| is_rrn_value(&text)) {
+            continue;
+        }
+        let offer = values().all(|text| is_registration_number(&text))
+            && (!is_dropped_employee_import_header(&label)
+                || allowed_restricted_target(&label) == Some("rrn"))
+            && columns.iter().all(|other| other.target != Some("rrn"));
+        columns[at].target = offer.then_some("rrn");
+        columns[at].source = if offer {
+            MappingSource::Values
+        } else {
+            MappingSource::Catalog
+        };
     }
 }
 

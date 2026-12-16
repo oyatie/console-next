@@ -174,3 +174,74 @@ fn a_column_with_values_and_no_header_is_listed_under_its_letter_and_stays_once_
         ]
     );
 }
+
+#[test]
+fn a_registration_number_header_never_takes_a_column_of_personal_numbers() {
+    let citizen = registration("900101", 1, 2345, true);
+    let alien = registration("850315", 6, 1234, true);
+    let wrong = registration("850315", 6, 1234, false);
+    let dotted = citizen.replace('-', ".");
+    for alias in crate::import::classification::target_header_aliases("company_brn") {
+        // Every value a number the import would seal: the registration number is offered, for a person.
+        let columns = plans(&[&["Name", alias], &["One", &citizen], &["Two", &alien]]);
+        assert_eq!(
+            columns[1],
+            (alias.to_string(), Some("rrn"), MappingSource::Values),
+            "{alias}"
+        );
+        // Personal-number-shaped but not one the import would seal: left for a person to map.
+        for odd in [&wrong, &dotted] {
+            let columns = plans(&[&["Name", alias], &["One", &citizen], &["Two", odd]]);
+            assert_eq!(
+                columns[1],
+                (alias.to_string(), None, MappingSource::Catalog),
+                "{alias} {odd}"
+            );
+        }
+        // A business registration number stays the business registration number.
+        let columns = plans(&[&["Name", alias], &["One", "000-00-00001"]]);
+        assert_eq!(
+            columns[1],
+            (
+                alias.to_string(),
+                Some("company_brn"),
+                MappingSource::Catalog
+            )
+        );
+    }
+}
+
+#[test]
+fn a_remembered_or_partly_mapped_ordinary_column_holding_ids_waits_for_a_person() {
+    let alien = registration("850315", 6, 1234, true);
+    let memory = BTreeMap::from([(
+        crate::import::detect::memory_key("Ref"),
+        Some("position".to_owned()),
+    )]);
+    // The number is in the 30th row, past any sample.
+    let mut rows: Vec<[&str; 2]> = vec![["Name", "Ref"]];
+    rows.extend(std::iter::repeat_n(["Test", "Synthetic title"], 29));
+    rows.push(["Test", &alien]);
+    let rows: Vec<&[&str]> = rows.iter().map(|r| r.as_slice()).collect();
+    assert_eq!(
+        plans_with(&rows, &memory)[1],
+        ("Ref".into(), None, MappingSource::Catalog)
+    );
+    // A person's mapping of the header and the name only leaves the other column to detection.
+    let operator = crate::import::detect::SheetMappingRequest {
+        header_row: Some(1),
+        columns: BTreeMap::from([("A".to_owned(), Some("name".to_owned()))]),
+        ..Default::default()
+    };
+    let only = [["Name", "Ref"], ["Test", alien.as_str()]];
+    let only: Vec<&[&str]> = only.iter().map(|r| r.as_slice()).collect();
+    let SheetDetection::Mapped { columns, .. } =
+        detect(&sheet("s", &only), &memory, Some(&operator)).unwrap()
+    else {
+        panic!("not mapped");
+    };
+    assert_eq!(
+        (columns[1].target, columns[1].source),
+        (Some("rrn"), MappingSource::Values)
+    );
+}

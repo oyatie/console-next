@@ -151,3 +151,56 @@ fn a_sheet_a_person_mapped_is_remembered_as_confirmed_and_a_waiting_one_is_not()
             .all(|(key, _)| *key != sheet_memory_key("Synthetic"))
     );
 }
+
+/// What this tenant remembers: label → target, and the sheets a person confirmed.
+fn memory(labels: &[(&str, &str)], confirmed: &[&str]) -> BTreeMap<String, Option<String>> {
+    (labels.iter())
+        .map(|(label, target)| (memory_key(label), Some((*target).to_owned())))
+        .chain(
+            (confirmed.iter())
+                .map(|name| (sheet_memory_key(name), Some(SHEET_CONFIRMED.to_owned()))),
+        )
+        .collect()
+}
+
+#[test]
+fn a_registration_number_header_holding_personal_numbers_is_not_read_as_the_business_one() {
+    let (citizen, alien) = (
+        synthetic("900101", 1, 2345, true),
+        synthetic("850315", 6, 1234, true),
+    );
+    for alias in console_hr_domain::import::classification::target_header_aliases("company_brn") {
+        let roster = sheet(
+            "Synthetic",
+            &[&["name", alias], &["One", &citizen], &["Two", &alien]],
+        );
+        // This tenant read the label as the business number before, on this very sheet.
+        let remembered = memory(&[(alias, "company_brn")], &["Synthetic"]);
+        let parsed = read(
+            std::slice::from_ref(&roster),
+            &remembered,
+            json!({}),
+            Some(&NoVault),
+        );
+        let column = &parsed.shown[0]["columns"][1];
+        assert_eq!(
+            (&column["target"], &column["source"]),
+            (&json!("rrn"), &json!("values")),
+            "{alias}"
+        );
+        assert!(waits(&parsed, 0), "{alias}");
+        assert!(
+            parsed.rows.is_empty() && parsed.identities.is_empty(),
+            "{alias}"
+        );
+        // A person who maps it to the business number anyway keeps none of the numbers.
+        let mapping = json!({"sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name", "B": "company_brn"}}}});
+        let parsed = read(&[roster], &BTreeMap::new(), mapping, Some(&NoVault));
+        assert_eq!(parsed.rows.len(), 2);
+        let kept = staged(&parsed);
+        assert!(
+            !kept.contains(&citizen[7..]) && !kept.contains(&alien[7..]),
+            "{alias}: {kept}"
+        );
+    }
+}
