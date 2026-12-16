@@ -11,7 +11,7 @@ type Result = components["schemas"]["BulkSetupDeleteResult"];
 export const SETUP_DELETES_PER_REQUEST = 550;
 
 /** A cancel sent in several requests: everyone answered, and the people a failed or stopped run left (no error: stopped). */
-export type CancelRun = { results: Result[]; rest?: { ids: string[]; error: unknown } };
+type CancelRun = { results: Result[]; rest?: { ids: string[]; error: unknown } };
 
 /**
  * Sends the picked people in requests of at most `size`, one after another, reporting how many have been answered, until

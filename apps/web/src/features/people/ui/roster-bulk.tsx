@@ -71,9 +71,11 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone, setup = f
   useEffect(() => {
     if (resolved && !tooMany && !inSheet(mode)) toWorkspace(resolved, mode);
   });
-  // A resolved select-all opens its sheet on render, not from an effect.
-  // The registration cancel takes any count (it goes in as many requests as it needs); the others stop at BULK_MAX.
-  const sheetFor = sheet ?? (inSheet(mode) && (!tooMany || mode === "cancel") ? resolved : null);
+  // A resolved select-all opens its sheet on render, not from an effect, and keeps the people it opened with: a later
+  // re-read of the filter (a focus, another tab's change) must not close the open sheet and drop what was in it. The
+  // registration cancel takes any count (as many requests as it needs); the others stop at BULK_MAX.
+  if (resolved && inSheet(mode) && (!tooMany || mode === "cancel") && !sheet) setSheet(resolved);
+  const sheetFor = sheet;
   const closeSheet = () => (setSheet(null), setResolving(false), setMode("/people/bulk"));
   const shown = sel.kind === "ids" ? rows.filter((e) => sel.ids.has(e.id)).map((e) => e.id) : [];
   const hidden = sel.kind === "ids" ? sel.ids.size - shown.length : 0;
