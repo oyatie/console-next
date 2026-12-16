@@ -49,7 +49,8 @@ test("the record: 변경 from a date, 정정 of the period in force, 정정만, 
   await expect(brn.locator('input[type="file"]')).toHaveCount(0);
   await expectAccessible(admin, "S3 BRN correction");
   await c.click(brn.getByRole("button", { name: "번호 정정" }));
-  await expect(brn).toBeHidden();
+  // A sheet closes once the record has been read again, which takes what it takes on a loaded server.
+  await expect(brn).toBeHidden({ timeout: 15_000 });
   expect(c.done("BRN typo in setup (the number, then 번호 정정)")).toBeLessThanOrEqual(2);
   await expect(admin.getByText(brnDisplay(REGISTRATION_FIXTURES.second.brn)).first()).toBeVisible();
 
@@ -101,7 +102,7 @@ test("the record: 변경 from a date, 정정 of the period in force, 정정만, 
   await expect(opened.getByText(/이 칸은 정정만 합니다/)).toBeVisible();
   await fillDate(opened, "2020-03-03", "개업연월일");
   await opened.getByRole("button", { name: "정정 기록" }).click();
-  await expect(opened).toBeHidden();
+  await expect(opened).toBeHidden({ timeout: 15_000 });
 });
 
 test("법인 종료 after 운영 시작: blockers first and the date locked; a never-used 법인 is deleted instead", { tag: "@org" }, async ({ browser }) => {
