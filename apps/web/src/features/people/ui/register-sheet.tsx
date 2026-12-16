@@ -74,7 +74,7 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheet
 
   const reg = useRegister(d, place, (out, { next }) => {
     const e = out.employee;
-    receipts.push({ id: e.id, name: e.name, number: e.employee_number ?? "", updatedAt: e.updated_at, undoable: setup, warnings: out.warnings });
+    receipts.push({ id: e.id, name: e.name, number: e.employee_number ?? "", updatedAt: e.updated_at, undoable: setup && tenantWide, warnings: out.warnings });
     setPick(NO_PICK);
     setTried(false);
     if (!next) return onClose();
@@ -158,7 +158,7 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheet
             tried={tried}
           />}
         </Suspense>
-        <RegisterPlace consoleMode d={d} set={set} units={units} options={options} workplaces={placesRead && place && !place.own ? workplaceChoices(entities) : []} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(hireRefusal)} />
+        <RegisterPlace consoleMode unplaced={tenantWide} d={d} set={set} units={units} options={options} workplaces={placesRead && place && !place.own ? workplaceChoices(entities) : []} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(hireRefusal)} />
         <RegisterTerms consoleMode d={d} set={set} shown={shown} today={today} tried={tried} hireRefusal={hireRefusal} />
       </div>
     </Composer>

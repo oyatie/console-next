@@ -18,7 +18,7 @@ type Set = <K extends keyof Draft>(k: K, v: Draft[K]) => void;
  * "where does this person go": three chips of equal weight, nothing chosen (spec E3); unplaced can be completed later. Then the
  * place itself, and what placing does to that unit's headcount from the start date and to which workplace's employee register.
  */
-export function RegisterPlace({ d, set, units, options, workplaces, shown, hireLabel, hidePreview, consoleMode }: {
+export function RegisterPlace({ d, set, units, options, workplaces, shown, hireLabel, hidePreview, consoleMode, unplaced = true }: {
   d: Draft;
   set: Set;
   units: Unit[];
@@ -30,6 +30,8 @@ export function RegisterPlace({ d, set, units, options, workplaces, shown, hireL
   hireLabel: string | null;
   hidePreview?: boolean;
   consoleMode?: boolean;
+  /** Whether "leave unplaced" is offered: an unplaced person is outside every grant narrower than the tenant. */
+  unplaced?: boolean;
 }) {
   const chosen = options.find((o) => o.unit.id === d.unitId);
   const leaf = chosen?.unit.name ?? "";
@@ -46,7 +48,7 @@ export function RegisterPlace({ d, set, units, options, workplaces, shown, hireL
         options={[
           { value: "unit", label: t("register.where.unit") },
           { value: "site", label: t("register.where.site") },
-          { value: "none", label: t("register.where.none") },
+          ...(unplaced ? [{ value: "none", label: t("register.where.none") }] : []),
         ]}
         value={d.where ?? (chosen ? (chosen.unit.kind === "SITE" ? "site" : "unit") : null)}
         onChange={(v) => {

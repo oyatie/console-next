@@ -44,13 +44,14 @@ async function role(admin: Page, name: string, cells: string[]) {
   await expect(admin.getByRole("row", { name: new RegExp(name) })).toBeVisible();
 }
 
-/** Registers `name` into `unit` through the sheet as `page`'s account; the server's answer status. */
+/** Registers `name` into `unit` through the sheet as `page`'s account; the server's answer. */
 async function registerInto(page: Page, name: string, unit: string) {
   await go(page, "/people/new");
   await fillRegister(page, { name, unit, hired: kstDate() });
   const created = page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/employees");
   await pressRegister(page);
-  return (await created).status();
+  const response = await created;
+  return { status: response.status(), employee: ((await response.json()) as { employee?: { legal_entity_id?: string } }).employee };
 }
 
 const denied = (page: Page) => page.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" });
@@ -150,7 +151,7 @@ for (const { key, scope } of [
     // In setup a holder narrower than the tenant registers people into its own scope.
     if (key === "legal-entity") {
       const units = ((await (await apiOf(admin, token)("/org-units")).json()) as { items: { kind: string; name: string }[] }).items;
-      expect(await registerInto(hr, "Scope Hire", units.find(u => u.kind === "DEPARTMENT")!.name)).toBe(201);
+      expect((await registerInto(hr, "Scope Hire", units.find(u => u.kind === "DEPARTMENT")!.name)).status).toBe(201);
     }
     await go(hr, "/people/numbering");
     await expect(denied(hr)).toBeVisible();
@@ -321,7 +322,9 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await expect(hr.getByRole("option", { name: new RegExp(own.org_unit) }).first()).toBeVisible();
   await placeField.fill(other.org_unit);
   await expect(hr.getByRole("option", { name: new RegExp(other.org_unit) })).toHaveCount(0);
-  expect(await registerInto(hr, "Scope Second", own.org_unit)).toBe(201);
+  const second = await registerInto(hr, "Scope Second", own.org_unit);
+  expect(second.status).toBe(201);
+  expect(second.employee?.legal_entity_id).toBe(own.legal_entity_id);
   hr.off("response", onRefused);
   expect(refusedReads).toEqual([]);
   const headcount = async () => ((await (await asAdmin("/employees?limit=1")).json()) as { total: number }).total;
@@ -330,13 +333,16 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   const outsideRegistration = await asHr("/employees", "POST", { ...person, org_unit_id: other.org_unit_id, idempotency_key: crypto.randomUUID() });
   expect(outsideRegistration.status()).toBe(403);
   expect(((await outsideRegistration.json()) as { error: { code: string } }).error.code).toBe("out_of_scope");
-  // Naming the own legal entity beside another legal entity's department or workplace places nobody either.
-  for (const place of [
-    { legal_entity_id: own.legal_entity_id, workplace_id: own.workplace_id, org_unit_id: other.org_unit_id },
-    { legal_entity_id: own.legal_entity_id, workplace_id: other.workplace_id },
-  ]) {
+  // Naming the own legal entity beside another legal entity's department or workplace places nobody either; each
+  // sends that workplace's own branch, so the place itself is what is refused.
+  const workplaces = ((await (await asAdmin("/legal-entities")).json()) as { items: { workplaces: { id: string; default_branch_id?: string | null }[] }[] }).items.flatMap(e => e.workplaces);
+  const branchOf = (id: string) => workplaces.find(w => w.id === id)!.default_branch_id;
+  for (const [place, code] of [
+    [{ legal_entity_id: own.legal_entity_id, workplace_id: own.workplace_id, home_branch_id: branchOf(own.workplace_id), org_unit_id: other.org_unit_id }, "org_unit_at_other_workplace"],
+    [{ legal_entity_id: own.legal_entity_id, workplace_id: other.workplace_id, home_branch_id: branchOf(other.workplace_id) }, "workplace_of_other_entity"],
+  ] as const) {
     const mixed = await asHr("/employees", "POST", { ...person, ...place, idempotency_key: crypto.randomUUID() });
-    expect(mixed.status(), JSON.stringify(place)).toBe(422);
+    expect([mixed.status(), ((await mixed.json()) as { error: { code: string } }).error.code]).toEqual([422, code]);
   }
   expect(await headcount()).toBe(before);
 
