@@ -27,7 +27,7 @@ beforeAll(async () => {
   await page.route("**/grid-test*", route => {
     const query = new URL(route.request().url()).searchParams, row = query.get("row"), width = query.get("w"), style = query.get("style");
     return route.fulfill({ contentType: "text/html", body: `<html lang="ko"${style ? ` data-experience="${style}"` : ""}><title>Person-day grid</title>
-      <style>main { display: flex; flex-direction: column; height: ${Number(query.get("box") ?? 320)}px; ${width ? `width: ${Number(width)}px;` : ""} ${row ? `--row-h-compact: ${Number(row)}px;` : ""} }</style>
+      <style>main { display: flex; flex-direction: column; height: ${Number(query.get("box") ?? 320)}px; ${width ? `width: ${Number(width)}px;` : ""} ${row ? `--row-h-compact: ${Number(row)}px;` : ""} } main > p { margin: 0; height: 40px; }</style>
       <div id="root"></div><script type="module" src="${fixture}"></script></html>` });
   });
   // The month view in a box `?w=` px wide (31 days are wider than most boxes) and 320 px high, in the visual style `?style=` names.
@@ -230,3 +230,25 @@ describe.each([["classic", {}], ["console", { style: "console" }], ["console on 
     await element(page.getByRole("dialog")).toHaveCount(1);
   });
 });
+
+// A press collapses a selection over two people; the line over the grid that counted them goes and the grid moves up,
+// so the next person's cell slides under the still pointer. That move is not the person's: the press keeps its cell.
+test("a press keeps the cell it landed on when the grid moves under the held pointer", async () => {
+  const grid = page.getByRole("grid", { name: "October" });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}grid-test?status`, grid.getByText("Person 1", { exact: true }));
+  const first = grid.getByRole("gridcell", { name: "Person 1 day 1" });
+  const second = grid.getByRole("gridcell", { name: "Person 2 day 1" });
+  await first.click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await element(page.getByRole("status")).toHaveText("Several selected");
+  const box = (await first.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 4);
+  await page.mouse.down();
+  await element(page.getByRole("status")).toHaveCount(0);
+  // The browser re-reads what is under the pointer after a layout change on its own timer.
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await element(first).toHaveAttribute("data-focus", "true");
+  await element(second).not.toHaveAttribute("aria-selected", "true");
+});
+

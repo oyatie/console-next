@@ -12,6 +12,9 @@ const total = new URLSearchParams(location.search).has("total");
 const groups = new URLSearchParams(location.search).has("groups");
 // `?shrink` adds a button that keeps the first 29 people and the last, as a filter or a live re-read can.
 const shrink = new URLSearchParams(location.search).has("shrink");
+// `?status` draws a line over the grid while the selection covers more than one person, as the attendance month's
+// selection count does: a press that collapses the selection takes the line away and moves the grid up under the pointer.
+const status = new URLSearchParams(location.search).has("status");
 
 /** 400 people. The page that loads this gives `main` its size and, for a case, its own compact row height. */
 export function Fixture() {
@@ -20,6 +23,7 @@ export function Fixture() {
   return (
     <main>
       {shrink && <button type="button" onClick={() => setRows(ROWS.filter((_, i) => i < 29 || i === ROWS.length - 1))}>Shrink</button>}
+      {status && range && range.anchor.row !== range.focus.row && <p role="status">Several selected</p>}
       <PersonDayGrid
         label="October"
         total={rows.length}
