@@ -53,7 +53,7 @@ const PHONES: &str = "SELECT count(*) FROM data_import_row_phones WHERE org_id =
 
 /// Rows of the tenant in any import staging table (`data_import*`, `import*`) whose text holds
 /// `text`.
-async fn traces(i: &Importer, text: &str) -> i64 {
+pub(crate) async fn traces(i: &Importer, text: &str) -> i64 {
     let tables: Vec<String> = sqlx::query_scalar(
         "SELECT c.relname::TEXT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
@@ -77,8 +77,20 @@ async fn traces(i: &Importer, text: &str) -> i64 {
     found
 }
 
+/// What a report keeps after a start over: its counts, and no company.
+pub(crate) fn counts_of(report: &Value) -> Value {
+    let mut kept: serde_json::Map<String, Value> = (report.as_object().into_iter().flatten())
+        .filter(|(_, v)| v.is_number())
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if report.get("companies").is_some() {
+        kept.insert("companies".into(), serde_json::json!([]));
+    }
+    Value::Object(kept)
+}
+
 /// A run's status, plan and report.
-async fn history(i: &Importer, run: Uuid) -> (String, Value, Value) {
+pub(crate) async fn history(i: &Importer, run: Uuid) -> (String, Value, Value) {
     sqlx::query_as(
         "SELECT status, dry_run_summary, apply_summary FROM data_import_runs WHERE id = $1",
     )
@@ -146,7 +158,7 @@ async fn starting_over_forgets_the_staged_roster_and_no_run_left_can_be_applied(
         );
     }
     // The runs not applied are failed with their plans cleared; the applied one is rolled back and
-    // keeps its report, its plan cleared too.
+    // keeps its report's counts, its plan cleared too.
     for run in [previewed, planned] {
         let (status, summary, _) = history(&i, run).await;
         assert_eq!(
@@ -156,7 +168,11 @@ async fn starting_over_forgets_the_staged_roster_and_no_run_left_can_be_applied(
     }
     assert_eq!(
         history(&i, applied).await,
-        ("ROLLED_BACK".into(), serde_json::json!({}), report_kept)
+        (
+            "ROLLED_BACK".into(),
+            serde_json::json!({}),
+            counts_of(&report_kept)
+        )
     );
     // Neither can be planned or applied again: each is refused, not faulted.
     let refused = |what: &str, error: Option<HrError>| {

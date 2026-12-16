@@ -167,8 +167,9 @@ impl HrService {
                     .bind(org_uuid)
                     .execute(tx.as_mut())
                     .await?;
-                // The roster the imports staged: rows emptied in place, staged numbers and phones
-                // gone, runs not applied failed. Last: the rollbacks above read the runs' plans.
+                // What the imports staged and recorded that a file or a person typed: the history
+                // keeps its run ids, statuses, timestamps and counts. Last: the rollbacks above read
+                // the runs' plans.
                 sqlx::query("SELECT setup_reset_forget_imports()")
                     .execute(tx.as_mut())
                     .await?;

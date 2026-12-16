@@ -75,6 +75,7 @@ mod setup_start_over;
 mod setup_start_over_counts;
 mod setup_start_over_failed;
 mod setup_start_over_forget;
+mod setup_start_over_history;
 mod setup_start_over_operator;
 #[allow(dead_code)]
 #[path = "../import_home_branch/shared.rs"]

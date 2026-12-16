@@ -5,8 +5,9 @@
 //! cancelled as a setup delete does, merged records first; every legal entity is voided with its
 //! workplaces, registrations and units, and every department left is dissolved; the numbers the
 //! voided records still hold are freed and the import's remembered columns and values forgotten,
-//! as is the roster the imports staged (every run not applied is failed). The tenant, its
-//! accounts, grants and terms stay.
+//! as is everything the imports staged and recorded that a file or a person typed (the history
+//! keeps its run ids, statuses, timestamps and counts; every run not applied is failed). The
+//! tenant, its accounts, grants and terms stay.
 //!
 //! The request only queues the job (one at a time per tenant); while it is queued every setup
 //! write is refused (`setup_resetting`), and go-live too. The job runs in one transaction under
