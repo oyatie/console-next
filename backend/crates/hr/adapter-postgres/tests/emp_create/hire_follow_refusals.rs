@@ -102,3 +102,192 @@ async fn a_pending_hire_whose_date_has_come_is_started_not_corrected(pool: PgPoo
         .unwrap();
     assert_eq!(hire, Some(start.to_string()));
 }
+
+/// After go-live a hire date moved back into a payroll month already closed is refused, pointing at a
+/// correction payroll for the earlier days; nothing is written. Moved back within open months it lands.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_hire_date_backdated_into_a_closed_payroll_month_is_refused(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    operate(&f, &pool).await;
+    let site = site(&f, &pool).await;
+    let today = today_kst();
+    let entered = (today - Duration::days(20)).to_string();
+    let employee = hire(&f, &pool, "hire-follow-closed", site, &entered).await;
+    sqlx::query(
+        "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
+         VALUES ($1, 'payroll', $2, $3, 'closed payroll month')",
+    )
+    .bind(f.principal.org_id.as_uuid())
+    .bind(today - Duration::days(90))
+    .bind(today - Duration::days(60))
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Into the closed month, and past it altogether.
+    for to in [70, 200] {
+        let error = correct_hire(
+            &f,
+            &pool,
+            employee,
+            &(today - Duration::days(to)).to_string(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            (error.status.as_u16(), error.code),
+            (422, "hire_date_payroll_closed"),
+            "{error:?}"
+        );
+    }
+    let hire: Option<String> = sqlx::query_scalar("SELECT hire_date FROM employees WHERE id = $1")
+        .bind(employee)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(hire, Some(entered));
+    let requests: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM change_requests WHERE subject_type = 'EMPLOYEE' AND subject_id = $1",
+    )
+    .bind(employee)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(requests, 0);
+    // Moved back within open months, the correction lands.
+    let open = (today - Duration::days(40)).to_string();
+    correct_hire(&f, &pool, employee, &open).await.unwrap();
+    let hire: Option<String> = sqlx::query_scalar("SELECT hire_date FROM employees WHERE id = $1")
+        .bind(employee)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(hire, Some(open));
+}
+
+/// One legal entity with two pay groups: a lock on the group the person is not in leaves their
+/// earlier hire date to land; a lock on their own group refuses it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn only_a_lock_on_the_persons_own_pay_group_refuses_an_earlier_hire_date(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    operate(&f, &pool).await;
+    let site = site(&f, &pool).await;
+    let today = today_kst();
+    let employee = hire(
+        &f,
+        &pool,
+        "hire-follow-groups",
+        site,
+        &(today - Duration::days(20)).to_string(),
+    )
+    .await;
+    let org = *f.principal.org_id.as_uuid();
+    let group = |name: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO pay_groups (org_id,id,legal_entity_id,name,pay_date_rule,base_period,variable_period,proration,channel,sensitive,pay_basis_allowed) \
+                 VALUES ($1,gen_random_uuid(),$2,$3,'{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
+                         '{\"start_day\":\"FIRST\",\"month_offset\":0}','{\"start_day\":16,\"month_offset\":-1}','CALENDAR_DAYS','ATTESTATION_ONLY',false,ARRAY['MONTHLY']) RETURNING id",
+            )
+            .bind(org)
+            .bind(site)
+            .bind(name)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let (theirs, other) = (group("Monthly").await, group("Hourly").await);
+    sqlx::query(
+        "INSERT INTO employee_pay_group_assignments (org_id, employee_id, pay_group_id, effective_from) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(org)
+    .bind(employee)
+    .bind(theirs)
+    .bind(today - Duration::days(20))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let lock = |group: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason, pay_group_id) \
+                 VALUES ($1, 'payroll', $2, $3, 'closed payroll month', $4)",
+            )
+            .bind(org)
+            .bind(today - Duration::days(90))
+            .bind(today - Duration::days(60))
+            .bind(group)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    lock(other).await;
+    correct_hire(
+        &f,
+        &pool,
+        employee,
+        &(today - Duration::days(70)).to_string(),
+    )
+    .await
+    .unwrap();
+    lock(theirs).await;
+    let error = correct_hire(
+        &f,
+        &pool,
+        employee,
+        &(today - Duration::days(80)).to_string(),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code, "hire_date_payroll_closed", "{error:?}");
+}
+
+/// With no hire date on record the employment starts with its first placement, not today: a lock
+/// after that start but before today does not stand in the way of an earlier date.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_missing_hire_date_is_filled_in_from_the_first_placement(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    operate(&f, &pool).await;
+    let site = site(&f, &pool).await;
+    let today = today_kst();
+    let employee = hire(
+        &f,
+        &pool,
+        "hire-follow-missing",
+        site,
+        &(today - Duration::days(20)).to_string(),
+    )
+    .await;
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE employees SET hire_date = NULL, hire_on = NULL WHERE id = $1")
+        .bind(employee)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
+         VALUES ($1, 'payroll', $2, $3, 'closed payroll month')",
+    )
+    .bind(f.principal.org_id.as_uuid())
+    .bind(today - Duration::days(10))
+    .bind(today - Duration::days(5))
+    .execute(&pool)
+    .await
+    .unwrap();
+    correct_hire(
+        &f,
+        &pool,
+        employee,
+        &(today - Duration::days(40)).to_string(),
+    )
+    .await
+    .unwrap();
+}
