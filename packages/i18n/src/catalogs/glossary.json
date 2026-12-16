@@ -126,10 +126,7 @@
         "termination date",
         "separation date",
         "leaving date"
-      ],
-      "except": {
-        "reason.exit_reason.WORKING_CONDITIONS": "고용보험 상실사유 code wording 「근로조건 변동 등으로 자진퇴사」"
-      }
+      ]
     },
     {
       "ko": "생년월일",
@@ -332,11 +329,8 @@
       "en": "sign in",
       "enShort": "sign-in",
       "basis": "Catalog convention",
-      "variants": [
-        "로그 인"
-      ],
+      "variants": [],
       "enVariants": [
-        "log in",
         "log-in",
         "logon"
       ]

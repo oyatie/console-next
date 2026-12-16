@@ -235,6 +235,33 @@ fn the_forms_own_labels_name_their_fields() {
 }
 
 #[test]
+fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
+    for (key, old) in [
+        ("workplace", "Statutory workplace"),
+        ("position", "Position"),
+    ] {
+        assert_eq!(form_target_for_header(old), Some(key));
+        let mut header = headers(false);
+        let at = form_columns(false)
+            .iter()
+            .position(|c| c.key == key)
+            .unwrap();
+        header[at] = old.to_owned();
+        let mut rows = marker_rows(false);
+        let written = rows
+            .iter_mut()
+            .find(|r| r[0] == "column" && r[1] == key)
+            .unwrap();
+        written[2] = old.to_owned();
+        let sheets = vec![sheet("Employees", &[header]), sheet(MARKER_SHEET, &rows)];
+        assert!(
+            read_marker(&sheets).unwrap().detect(&sheets[0]).is_some(),
+            "{key}"
+        );
+    }
+}
+
+#[test]
 fn an_edited_marker_hides_no_sheet_but_the_forms_own() {
     let mut rows = marker_rows(false);
     rows[2].push("Payroll".into());

@@ -64,6 +64,9 @@ pub struct SpecColumn {
     pub key: String,
     /// Equal to the web catalog's `import.target.<key>` (a web test keeps them equal).
     pub label: Text,
+    /// Labels an earlier form wrote for this column, so a form downloaded before a rename still maps.
+    #[serde(default)]
+    pub formerly: Vec<String>,
     /// Input help shown when the cell is selected.
     #[serde(default)]
     pub prompt: Option<Text>,
@@ -245,7 +248,8 @@ pub fn form_target_for_header(header: &str) -> Option<&'static str> {
         .iter()
         .find(|c| {
             [&c.label.en, &c.label.ko]
-                .iter()
+                .into_iter()
+                .chain(&c.formerly)
                 .any(|l| import_header_match_key(l) == key)
         })
         .and_then(|c| known_target(&c.key))

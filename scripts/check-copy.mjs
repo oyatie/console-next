@@ -276,8 +276,8 @@ export function copyDebt(entries, allow = []) {
 }
 
 // 5. Glossary: a Korean variant, an English variant, or a label that is exactly the Korean term without the English
-//    term fails. Variants are literal; English ones match as whole words, all-caps acronyms by case. An except id
-//    keeps quoted legal wording and fails once it no longer matches, like the allow list.
+//    term fails. Variants are literal; a Korean one must start a word (not the tail of a longer one), English ones match as whole
+//    words, all-caps acronyms by case. An except id keeps quoted legal wording and fails once it no longer matches.
 export const GLOSSARY = JSON.parse(readFileSync(new URL("../packages/i18n/src/catalogs/glossary.json", import.meta.url), "utf8")).terms;
 const enWord = (v) => new RegExp(`(?<![A-Za-z])${escape(v)}(?![A-Za-z])`, /^[A-Z]+s?$/.test(v) ? "" : "i");
 
@@ -286,9 +286,10 @@ export function checkGlossary(ko, en, glossary = GLOSSARY) {
   const labels = new Map(en.map(({ id, text }) => [id, text.trim().toLowerCase()]));
   for (const g of glossary) {
     const english = [g.en, g.enShort].filter(Boolean).flatMap((t) => [t, `${t}s`]);
+    const koVariants = (g.variants ?? []).map((v) => [v, new RegExp(`(?<!\\p{Script=Hangul})${escape(v)}`, "u")]);
     const enVariants = (g.enVariants ?? []).map((v) => [v, enWord(v)]);
     for (const { id, where, text } of ko) {
-      const variant = (g.variants ?? []).find((v) => text.includes(v));
+      const variant = koVariants.find(([, re]) => re.test(text))?.[0];
       if (variant && Object.hasOwn(g.except ?? {}, id)) kept.add(`${g.ko} ${id}`);
       else if (variant) problems.push(`${where} ${id}: glossary.${g.ko}: 「${variant}」 → ${g.ko}: ${text.slice(0, 80)}`);
       const label = labels.get(id);
@@ -315,7 +316,7 @@ export function glossaryEntries(files, read) {
       const leaf = (value, id) => typeof value === "string" ? entries.push({ id, where: file, text: value })
         : value && typeof value === "object" && Object.entries(value).forEach(([k, v]) => leaf(v, id ? `${id}.${k}` : k));
       leaf(JSON.parse(text), "");
-    } else entries = copyEntries(file, text, file.startsWith(`${CATALOGS}/`) && !/(?:\/ko\/|\/ko\.ts$|ops-ko)/.test(file));
+    } else entries = copyEntries(file, text, /^packages\/i18n\/src\/(?:catalogs\/|gallery)/.test(file) && !/(?:\/ko\/|[/-]ko(?:-[\w-]+)?\.ts$)/.test(file));
     // A display JSON keeps its English under an `en` key; its other plain values are codes.
     for (const entry of entries) if (HANGUL.test(entry.text)) ko.push(entry);
     else if (!file.endsWith(".json") || /(?:^|\.)en(?:\.|$)/.test(entry.id)) en.push(entry);

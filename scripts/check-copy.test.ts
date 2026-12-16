@@ -744,7 +744,11 @@ test("every glossary entry names its basis, its variants are not its own term, a
   for (const g of copyGate.GLOSSARY) {
     expect(g.basis, g.ko).toBeTruthy();
     expect(copyGate.checkGlossary([{ id: "x", where: "ko/x.ts", text: g.ko }], [], [{ ...g, except: {} }]), g.ko).toEqual([]);
-    for (const v of g.variants ?? []) expect(copyGate.checkGlossary([{ id: "x", where: "ko/x.ts", text: v }], [], [{ ...g, except: {} }]), v).toHaveLength(1);
+    for (const v of g.variants ?? []) {
+      expect(copyGate.checkGlossary([{ id: "x", where: "ko/x.ts", text: `x ${v}` }], [], [{ ...g, except: {} }]), v).toHaveLength(1);
+      // The tail of a longer Korean word is another word: a syllable taken from the glossary itself stands before it.
+      expect(copyGate.checkGlossary([{ id: "x", where: "ko/x.ts", text: `${[...g.ko].find((c) => /\p{Script=Hangul}/u.test(c))}${v}` }], [], [{ ...g, except: {} }]), v).toEqual([]);
+    }
     for (const v of g.enVariants ?? []) {
       expect(copyGate.checkGlossary([], [{ id: "x", where: "en/x.ts", text: v }], [{ ...g, except: {} }]), v).toHaveLength(1);
       if (g.en) expect(copyGate.checkGlossary([], [{ id: "x", where: "en/x.ts", text: g.en }], [{ ...g, except: {} }]), g.en).toEqual([]);

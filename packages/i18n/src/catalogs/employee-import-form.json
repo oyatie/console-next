@@ -98,7 +98,8 @@
       "label": {
         "en": "Workplace",
         "ko": "사업장"
-      }
+      },
+      "formerly": ["Statutory workplace"]
     },
     {
       "key": "org_unit",
@@ -249,7 +250,8 @@
       "label": {
         "en": "Title",
         "ko": "직위"
-      }
+      },
+      "formerly": ["Position"]
     },
     {
       "key": "phone",
