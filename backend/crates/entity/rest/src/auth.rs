@@ -141,6 +141,15 @@ pub(crate) async fn read_gate(
     };
     authorize_capability(&principal, Action::new(feature))?;
     let actor = scoped(s, &principal).await?;
+    // A record outside the reader's reach reads as one that does not exist.
+    if !s.store.reaches(&actor, target).await? {
+        return Err(Refusal::not_found(match target {
+            Target::Entity(_) | Target::Tenant => "legal_entity_not_found",
+            Target::Registration(_) => "registration_not_found",
+            Target::Workplace(_) => "workplace_not_found",
+        })
+        .into());
+    }
     let resource = s.store.target_ids(&actor, target).await?;
     let personal = may_manage(&principal, &actor.scope, &resource);
     let gate = Gate {

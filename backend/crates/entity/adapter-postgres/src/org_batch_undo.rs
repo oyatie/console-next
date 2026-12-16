@@ -131,7 +131,8 @@ impl PgEntityStore {
         &self,
         actor: &Actor,
     ) -> Result<Vec<OrgSetupBatchView>, PgEntityError> {
-        with_org_conn(&self.pool, actor.org, |tx| {
+        let (org, granted) = (actor.org, actor.scope.granted().map(<[Uuid]>::to_vec));
+        with_org_conn(&self.pool, org, |tx| {
             Box::pin(async move {
                 let setup = read_phase(tx, false).await? == TenantPhase::Setup;
                 let rows = sqlx::query(
@@ -170,7 +171,24 @@ impl PgEntityStore {
                         created_at: r.try_get("created_at")?,
                     });
                 }
-                Ok(out)
+                // A scoped reader sees a batch only when every unit it touched is in reach.
+                let Some(granted) = granted else {
+                    return Ok(out);
+                };
+                let mut seen = Vec::with_capacity(out.len());
+                for batch in out {
+                    let mut reached = true;
+                    for unit in &batch.units {
+                        if !crate::head_appointments_store::unit_reached(tx, org, unit.org_unit_id, &granted).await? {
+                            reached = false;
+                            break;
+                        }
+                    }
+                    if reached {
+                        seen.push(batch);
+                    }
+                }
+                Ok(seen)
             })
         })
         .await

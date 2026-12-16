@@ -24,6 +24,8 @@ use uuid::Uuid;
 
 #[path = "scope_ax5/attendance.rs"]
 mod attendance;
+#[path = "scope_ax5/entity_reads.rs"]
+mod entity_reads;
 #[path = "scope_ax5/entity_writes.rs"]
 mod entity_writes;
 #[path = "scope_ax5/export.rs"]
