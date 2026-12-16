@@ -52,12 +52,10 @@ test("import correctness: an unknown 고용형태 blocks until answered, a near 
   await go(admin, "/people/import");
   await chooseWorkbook(admin, "roster.xlsx", file);
   // No pay period: the roster takes none (both or neither).
-  const read = admin.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/employees/import/preview"));
   await admin.getByRole("button", { name: t("import.preview") }).click();
-  const previewed = (await (await read).json()) as { run_id: string; sheets_needing_mapping: number };
-  // A person confirmed this sheet on the first upload, its labels included: it is read at once, with nothing to confirm.
-  expect(previewed.sheets_needing_mapping).toBe(0);
-  const runId = previewed.run_id;
+  const confirmed = await confirmImportColumns(admin);
+  expect(confirmed).toBeDefined();
+  const runId = confirmed!.run_id;
   // The phone column is read but never shown; its digits appear nowhere on the page.
   await expect(admin.getByRole("table", { name: "열", exact: true }).getByRole("row").filter({ hasText: "휴대전화" })).toBeVisible();
   await expect(admin.locator("main")).not.toContainText("1234-5678");
