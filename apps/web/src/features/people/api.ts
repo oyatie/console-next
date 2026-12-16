@@ -80,6 +80,15 @@ export const closeExit = (id: string, reject: boolean, reason: string) =>
 
 /** The signed-in user's id (to tell my recorded step from someone else's). */
 export const mySub = () => session.claims?.sub;
+/** Calls `f` when the signed-in account changes: sign-out, or another account in this tab. */
+export const onAccountChange = (f: () => void) => {
+  let principal = session.principal;
+  return session.subscribe(() => {
+    if (session.principal === principal) return;
+    principal = session.principal;
+    f();
+  });
+};
 /** A refusal the screens act on: its status, code and, for lifecycle_schedule_conflict, the scheduled records named. */
 export const problemOf = (e: unknown) =>
   e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
