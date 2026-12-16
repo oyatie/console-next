@@ -8,7 +8,8 @@ import { ApiError, myAccessQuery, type AccessEffective } from "../../../referenc
 import { refusalText } from "../../../reference/crud/present";
 import { outcomeUnknown } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { cancelFailure, cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
+import { cancelFailure, cancelInChunks, cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
+import { allMatchingEmployees } from "../api/matching";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterBulk } from "./roster-bulk";
 
@@ -19,16 +20,17 @@ vi.mock("@tanstack/react-router", async (original) => ({
 beforeAll(() => loadCatalog("ko"));
 
 const picked = { kind: "ids", ids: new Set(["a", "b"]) } as const;
+const everyone = { kind: "all", excluded: new Set<string>() } as const;
 
 /**
  * The selection bar for two picked people, with the tenant's phase as read and the scope of the reader's employee edit
  * grant (`undefined` phase or a `null` scope: that read is still pending).
  */
-async function bar(phase?: "SETUP" | "OPERATING", scope: AccessEffective["entries"][number]["scope"]["kind"] | null = "TENANT") {
+async function bar(phase?: "SETUP" | "OPERATING", scope: AccessEffective["entries"][number]["scope"]["kind"] | null = "TENANT", sel: Parameters<typeof RosterBulk>[0]["sel"] = picked, total = 2) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   if (phase) await client.fetchQuery({ ...checklistRef, queryFn: async () => ({ phase, steps: [], done: 0, total: 0 }) as never });
   if (scope) await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, entries: [{ grant_id: "grant", role_name_ko: "held", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: scope } }] }) as AccessEffective });
-  return renderToStaticMarkup(<QueryClientProvider client={client}><RosterBulk sel={picked} rows={[]} total={2} query={{}} onClear={() => {}} /></QueryClientProvider>);
+  return renderToStaticMarkup(<QueryClientProvider client={client}><RosterBulk sel={sel} rows={[]} total={total} query={{}} onClear={() => {}} /></QueryClientProvider>);
 }
 
 // The bulk registration cancel destroys personal data and exists only before go-live: after it, and before the phase is known,
@@ -101,4 +103,72 @@ test("the dialog says nobody was cancelled, and a gateway's bare 5xx stays to be
   expect(html).toContain(t("crud.bulkCancel.refusal.setup_deletes_not_applied"));
   expect(html).not.toContain(t("requestOutcome.checking"));
   expect(outcomeUnknown(cancelFailure(new ApiError(504, "http_504", "Gateway Timeout", [], undefined, false)))).toBe(true);
+});
+
+const ok = (ids: string[]) => ({ results: ids.map((employee_id) => ({ employee_id, ok: true })) });
+const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+
+// The server takes a bounded number of people per request; a bigger selection goes as one request after another, each
+// answered before the next is sent, and the receipt counts them all.
+test("a selection over one request's size goes in sequential requests, and the receipt counts them all", async () => {
+  const sent: number[] = [];
+  const progress: number[] = [];
+  let open = 0;
+  const run = await cancelInChunks(ids(1029), async (chunk) => {
+    expect(open).toBe(0);
+    open += 1;
+    sent.push(chunk.length);
+    await Promise.resolve();
+    open -= 1;
+    return ok(chunk);
+  }, (done) => progress.push(done), 500);
+  expect(sent).toEqual([500, 500, 29]);
+  expect(progress).toEqual([500, 1000, 1029]);
+  expect(run.results.map((r) => r.employee_id)).toEqual(ids(1029));
+  expect(run.rest).toBeUndefined();
+  expect(cancelReceipt(run.results, new Map(), run.rest).message).toBe(t("crud.bulkCancel.done", { ok: 1029, refused: 0 }));
+});
+
+// A later request that fails stops the run: what was cancelled stays counted, and the rest is named by what is known
+// of it. The server's own failure undid that request whole (try again); a gateway's bare 5xx or a dropped connection
+// says nothing of it (check the roster); a refusal of the whole request says why.
+test("a failed later request stops the run and the receipt names the rest by what is known", async () => {
+  const failOnSecond = (error: unknown) => {
+    let calls = 0;
+    return (chunk: string[]) => (calls++ === 1 ? Promise.reject(cancelFailure(error)) : Promise.resolve(ok(chunk)));
+  };
+  const server = await cancelInChunks(ids(1200), failOnSecond(new ApiError(503, "unavailable", "")), () => {}, 500);
+  expect(server.results).toHaveLength(500);
+  expect(server.rest?.ids).toEqual(ids(1200).slice(500));
+  const done = t("crud.bulkCancel.done", { ok: 500, refused: 0 });
+  expect(cancelReceipt(server.results, new Map(), server.rest).message).toBe(`${done} · ${t("crud.bulkCancel.rest.notApplied", { count: 700 })}`);
+  const gateway = await cancelInChunks(ids(1200), failOnSecond(new ApiError(504, "http_504", "", [], undefined, false)), () => {}, 500);
+  expect(cancelReceipt(gateway.results, new Map(), gateway.rest).message).toBe(`${done} · ${t("crud.bulkCancel.rest.unknown", { count: 700 })}`);
+  const refused = await cancelInChunks(ids(1200), failOnSecond(new ApiError(409, "phase_not_setup", "")), () => {}, 500);
+  expect(cancelReceipt(refused.results, new Map(), refused.rest).message)
+    .toBe(`${done} · ${t("crud.bulkCancel.rest.refused", { count: 700, reason: t("crud.bulkCancel.refusal.phase_not_setup") })}`);
+  // The first request's failure is the dialog's: nobody was cancelled.
+  await expect(cancelInChunks(ids(1200), () => Promise.reject(cancelFailure(new ApiError(503, "unavailable", ""))), () => {}, 500)).rejects.toBeInstanceOf(ApiError);
+});
+
+// Select-all takes the whole filter: over the other bulk commands' limit the registration cancel is still offered, and
+// those commands say why they are not.
+test("a select-all over the other commands' limit still offers the registration cancel", async () => {
+  const html = await bar("SETUP", "TENANT", everyone, 1029);
+  expect(html).toContain(`>${t("crud.bulkCancel.open", { count: 1029 })}</button>`);
+  expect(html).not.toContain(`>${t("crud.bulkExit.open", { count: 1029 })}</button>`);
+});
+
+// A select-all becomes ids by reading the whole filter, a page after another (the list returns at most 1,000), and a
+// repeated cursor ends the read instead of looping.
+test("a select-all reads every page of the filter", async () => {
+  const people = ids(2345).map((id) => ({ id }));
+  const pages = new Map([[undefined, 0], ["c1", 1000], ["c2", 2000]] as [string | undefined, number][]);
+  const read = async (cursor?: string) => {
+    const at = pages.get(cursor)!;
+    return { items: people.slice(at, at + 1000), next_cursor: at + 1000 < people.length ? `c${at / 1000 + 1}` : null } as never;
+  };
+  expect((await allMatchingEmployees({}, undefined, read)).items).toHaveLength(2345);
+  const stuck = async () => ({ items: people.slice(0, 1000), next_cursor: "same" }) as never;
+  expect((await allMatchingEmployees({}, undefined, stuck)).items).toHaveLength(2000);
 });
