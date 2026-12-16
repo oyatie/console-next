@@ -11,7 +11,7 @@ import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onbo
 
 type Modules = AllPaths["/api/v1/onboarding/modules"]["get"]["responses"][200]["content"]["application/json"];
 type NavCountKey = "inbox" | "approvals";
-export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; setupOnly?: boolean; beforeGoLive?: boolean; release?: string; views?: readonly { to: string }[]; held?: boolean };
+export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; setupOnly?: boolean; beforeGoLive?: boolean; release?: string; views?: readonly { to: string }[] };
 export type NavHub = { hub: MessageId; links: readonly NavLink[] };
 type Routes = Readonly<Record<string, { options: { staticData?: StaticDataRouteOption } }>>;
 // null preserves an unanswered modules read across reloads without treating it as ready.
@@ -50,20 +50,17 @@ export function tenantNav(access: AccessEffective | undefined, routes: Routes, s
     if (link.to === "/") return [link];
     if (!access) return [];
     if (link.requireReadiness && !modules) return [];
-    // In setup, an entry its module opens before go-live holds its place while the server lists that module as not ready
-    // yet (`held`: room only, never a destination), so it lands there without moving the links after it.
-    const held = phase === "SETUP" && !!link.beforeGoLive && !!modules?.some(m => m.key === link.module && !m.ready);
-    if (!held && modules !== undefined && link.module && !moduleReady(modules, link.module)) return [];
+    if (modules !== undefined && link.module && !moduleReady(modules, link.module)) return [];
     if (phase === "SETUP") {
       // Keep setup's safe destinations if the checklist is unavailable; readiness can narrow them further.
       const targets = setupTargets ?? ["/org", "/people", "/access"];
       // A module configured before go-live joins them only on the server's explicit readiness, never an unanswered read.
       const configurable = link.beforeGoLive && link.module && moduleReady(modules, link.module);
-      if (!configurable && !held && !targets.some(to => to === link.to || to.startsWith(link.to + "/"))) return [];
+      if (!configurable && !targets.some(to => to === link.to || to.startsWith(link.to + "/"))) return [];
     }
     const need = routes[link.to]?.options.staticData?.access;
     const allowedPrimary = hasPrimary && (need === "signed-in" || !!need && accessRefusal(access, need, served) === null);
-    if (allowedPrimary) return [held ? { ...link, held } : link];
+    if (allowedPrimary) return [link];
     if (auditFallback) return [{ ...link, to: "/audit/support-access", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
     if (vaultFallback) return [{ ...link, to: "/audit/evidence", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
     if (findingsFallback) return [{ ...link, to: "/audit/findings", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
