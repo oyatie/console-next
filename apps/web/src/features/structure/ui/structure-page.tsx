@@ -11,7 +11,7 @@ import { freshOnOpen, get } from "../../../lib/query";
 import type { ViewCommands } from "./page-head";
 import { ChartSkeleton } from "./chart-skeleton";
 import { useStructure } from "./use-structure";
-import { useStructureCommands } from "./use-structure-commands";
+import { drawsReceipt, useStructureCommands } from "./use-structure-commands";
 import { unitEnd } from "../api";
 import { deletesAtOnce } from "../../../reference/org/domain/setup-delete";
 
@@ -51,14 +51,13 @@ export function StructurePage({ proposal, panel, sheets }: {
   const { s, tree, ready, diff } = useStructure(search);
   const dates = freshOnOpen(useQuery({ ...get("/api/v1/org-structure/change-dates", { params: { query: { from: "0001-01-01", to: "9999-12-31", known_at: search.known_at } } }), refetchOnMount: "always" }));
   const pageRead = { ...ready, refetch: () => Promise.all([ready.refetch(), dates.refetch()]) };
-  // The chart and the outline keep the latest receipt; the list shows none.
-  const cmd = useStructureCommands(!s || s.readOnly, view !== "list");
-  const canEdit = useStructureEdit(s?.phase === "SETUP", cmd.readOnly);
   // A place picked elsewhere (⌘K, a link) arrives as `sel` and becomes the selection; a pick from outside the chart
   // re-centres it. The values this page writes itself (one box chosen on the chart) arrive the same way, a frame or two
   // later and possibly between two clicks, so each is recognised and passed over: a Shift-click is never undone by the
   // URL catching up with the click before it.
   const [sel, setSel] = useState<ReadonlySet<string>>(() => new Set(picked ? [picked] : []));
+  const cmd = useStructureCommands(!s || s.readOnly, drawsReceipt(view, find, sel.size));
+  const canEdit = useStructureEdit(s?.phase === "SETUP", cmd.readOnly);
   // A pick from outside (⌘K, a link, a sheet that lands on a unit) is brought into view on the chart in place.
   const [jump, setJump] = useState<{ id: string; n: number }>();
   // `arrived`: the URL value last seen; `own`: values written here and not yet seen; `last`: the latest one written or seen.

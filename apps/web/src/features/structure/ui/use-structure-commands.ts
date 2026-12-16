@@ -16,6 +16,13 @@ export type Applied = { batchId?: string; back?: ReorderRequest; message: string
 type Change = { ops: SetupOp[]; message: string; effectiveDate?: string; onDone?: (unitIds: string[]) => void; moved?: ReadonlyMap<string, string> };
 
 /**
+ * Whether the view shows the latest receipt: the outline always does; the chart's gutter gives its place to a find's
+ * status or a selection of several; the list has none.
+ */
+export const drawsReceipt = (view: string | undefined, find: string, picked: number) =>
+  view === "outline" || (view !== "list" && !find.trim() && picked <= 1);
+
+/**
  * The setup writes behind every gesture (add, rename, move, delete; one or many): one batch each, applied at once,
  * with the latest receipt kept for undo until it is dismissed or replaced (D18). The failed change stays in
  * `error` for the screen to show beside where it happened. `receipt`: the view shows the latest receipt, whose

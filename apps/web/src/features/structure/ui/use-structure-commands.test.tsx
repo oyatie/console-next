@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { read } from "../../../lib/query";
-import { useStructureCommands, type Commands } from "./use-structure-commands";
+import { drawsReceipt, useStructureCommands, type Commands } from "./use-structure-commands";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("../../../reference/org/api", async (original) => ({ ...await original<typeof import("../../../reference/org/api")>(), governed: vi.fn(async () => ({ id: "change", code: "change-code", sent: "sent", status: "APPROVED" })), inlineUnitBody: vi.fn(), changeReceipt: vi.fn(() => "scheduled") }));
@@ -51,4 +51,14 @@ test.each([
   } finally {
     client.clear();
   }
+});
+
+test.each([
+  { view: undefined, find: "", picked: 1, drawn: true },
+  { view: "outline", find: "영업", picked: 3, drawn: true },
+  { view: "list", find: "", picked: 0, drawn: false },
+  { view: "chart", find: "영업", picked: 0, drawn: false },
+  { view: "chart", find: "", picked: 2, drawn: false },
+])("the $view view with find \"$find\" and $picked picked draws the receipt: $drawn", ({ view, find, picked, drawn }) => {
+  expect(drawsReceipt(view, find, picked)).toBe(drawn);
 });
