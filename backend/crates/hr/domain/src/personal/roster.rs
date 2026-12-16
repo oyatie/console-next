@@ -139,14 +139,15 @@ pub fn normalize_qualifications(rows: Vec<String>) -> Result<Vec<String>, Kernel
             ));
         }
         if !names.contains(&name) {
+            // Refused as soon as the list is over: a long input never costs more than the cap.
+            if names.len() == MAX_QUALIFICATIONS {
+                return Err(invalid(
+                    "qualifications",
+                    format!("qualifications holds at most {MAX_QUALIFICATIONS} names"),
+                ));
+            }
             names.push(name);
         }
-    }
-    if names.len() > MAX_QUALIFICATIONS {
-        return Err(invalid(
-            "qualifications",
-            format!("qualifications holds at most {MAX_QUALIFICATIONS} names"),
-        ));
     }
     Ok(names)
 }

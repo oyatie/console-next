@@ -155,7 +155,10 @@ impl HrService {
                 // Batch Query 2: bounded zero-PII drilldown items.
                 let mut drill = QueryBuilder::<Postgres>::new("");
                 push_scoped_cte(&mut drill, &filters);
-                drill.push(
+                // Nationality and residence status are personal facts: only a manager of the record
+                // sees who lacks them.
+                let manages_sql = if manages { "TRUE" } else { "FALSE" };
+                drill.push(format!(
                     ", flagged AS ( \
                        SELECT id, employee_number, live_status, register_gap, \
                               reg_missing || array_remove(ARRAY[ \
@@ -165,14 +168,14 @@ impl HrService {
                                 CASE WHEN NOT bank_ok THEN 'bank_account_missing' END, \
                                 CASE WHEN identity_gap THEN 'identity_review' END, \
                                 CASE WHEN has_failed THEN 'failed_action' END, \
-                                CASE WHEN nationality_gap THEN 'nationality_missing' END, \
-                                CASE WHEN residence_gap THEN 'residence_missing' END \
+                                CASE WHEN nationality_gap AND {manages_sql} THEN 'nationality_missing' END, \
+                                CASE WHEN residence_gap AND {manages_sql} THEN 'residence_missing' END \
                               ], NULL) AS missing_categories \
                        FROM gaps WHERE live_status IN ('ACTIVE', 'ON_LEAVE', 'PRE_HIRE') \
                      ) \
                      SELECT id, employee_number, live_status, missing_categories \
                      FROM flagged WHERE cardinality(missing_categories) > 0",
-                );
+                ));
                 if let Some(cat) = category.as_deref() {
                     if cat == "register_incomplete" {
                         drill.push(" AND register_gap");
@@ -278,10 +281,14 @@ impl HrService {
                     failed_actions: FailedActionsHealth {
                         count: row.try_get("failed_actions")?,
                     },
-                    foreign_worker: ForeignWorkerHealth {
-                        nationality_missing: row.try_get("nationality_missing")?,
-                        residence_missing: row.try_get("residence_missing")?,
-                    },
+                    foreign_worker: manages
+                        .then(|| -> Result<ForeignWorkerHealth, sqlx::Error> {
+                            Ok(ForeignWorkerHealth {
+                                nationality_missing: row.try_get("nationality_missing")?,
+                                residence_missing: row.try_get("residence_missing")?,
+                            })
+                        })
+                        .transpose()?,
                     drilldown_items,
                     latest_import,
                 };

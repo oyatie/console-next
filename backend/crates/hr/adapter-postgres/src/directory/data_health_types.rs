@@ -117,7 +117,9 @@ pub struct PeopleDataHealthResponse {
     pub bank_account: BankAccountHealth,
     pub identity_review: IdentityReviewHealth,
     pub failed_actions: FailedActionsHealth,
-    pub foreign_worker: ForeignWorkerHealth,
+    /// Only for a manager of the records (personal facts).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foreign_worker: Option<ForeignWorkerHealth>,
     pub drilldown_items: Vec<DataHealthDrilldownItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_import: Option<LatestImportRunHealth>,

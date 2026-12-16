@@ -14,16 +14,17 @@ pub const COMPANY: &str = "Synthetic Holdings Co.";
 pub const WORKPLACE: &str = "Plant 2 Synthetic";
 /// Pay cells written in the people rows; none may be stored.
 pub const PAY: [&str; 4] = ["10030", "120000", "50000", "000-000000-00000"];
-/// Cells under headers no field takes (address, bank, account holder); none may be stored.
-pub const UNHOMED: [&str; 3] = ["Synthetic street 1", "Synthetic Bank", "M. Holder"];
+/// Cells under headers no field takes (bank, account holder); none may be stored.
+pub const UNHOMED: [&str; 2] = ["Synthetic Bank", "M. Holder"];
 /// Roster facts with a field (nationality, residence status, first hire date, leave
 /// base date, work arrangement): stored as the row gives them.
-pub const HOMED: [(&str, &str); 5] = [
+pub const HOMED: [(&str, &str); 6] = [
     ("nationality", "VN"),
     ("residence_status", "E-9"),
     ("first_hire_date", "2019-03-02"),
     ("leave_base_date", "2020-04-01"),
     ("work_arrangement", "Rotation"),
+    ("address", "Synthetic street 1"),
 ];
 /// The account holder column.
 pub const HOLDER: u32 = 19;
@@ -76,8 +77,8 @@ pub fn header() -> Vec<(u32, String, Option<&'static str>)> {
         (13, alias("leave_base_date", 0), Some("leave_base_date")),
         (14, alias("exit_date", 0), Some("exit_date")),
         (15, alias("phone", 7), Some("phone")),
-        // A bare address header is a home address: restricted, no field.
-        (16, rules_word("pii2AddrFragmentKo"), None),
+        // A bare address header is the home address field's own label.
+        (16, rules_word("pii2AddrFragmentKo"), Some("address")),
         (17, word(10), None),
         (18, word(11), None),
         (19, "Account holder".into(), None),
@@ -158,10 +159,10 @@ pub fn sheet(rrns: [&str; 2]) -> GridSheet {
                 text(12, "2020-03-02"),
                 text(13, HOMED[3].1),
                 text(15, phone),
-                text(16, UNHOMED[0]),
-                text(17, UNHOMED[1]),
+                text(16, HOMED[5].1),
+                text(17, UNHOMED[0]),
                 text(18, PAY[3]),
-                text(HOLDER, UNHOMED[2]),
+                text(HOLDER, UNHOMED[1]),
                 (20, Cell::Int(8)),
                 (21, Cell::Int(209)),
                 (22, Cell::Int(10030)),

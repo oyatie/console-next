@@ -317,7 +317,7 @@ async fn data_health_enforces_tenant_cedar_branch_zero_pii_and_category_parity(p
     );
     let (s_ro, b_ro) = get_health(app(hr, p_ro), "/api/v1/hr/people/data-health").await;
     assert_eq!(s_ro, StatusCode::OK, "{b_ro}");
-    assert!(b_ro["latest_import"].is_null());
+    assert!(b_ro["latest_import"].is_null() && b_ro["foreign_worker"].is_null());
 
     let audit_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'employee.list_read' AND after_snap->>'surface' = 'data_health'",

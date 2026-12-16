@@ -189,12 +189,15 @@ pub(super) fn existing(
     super::facts::hold_inconsistent(
         &mut row_facts,
         &mut unread,
-        person.facts.get("nationality").map(String::as_str),
+        (
+            person.facts.get("nationality").map(String::as_str),
+            person.facts.get("residence_status").map(String::as_str),
+        ),
         hire.or_else(|| person.period_starts.last().copied()),
     );
     let fact_changes: Vec<FactChange> = row_facts
         .iter()
-        .filter(|(field, to)| person.facts.get(*field) != Some(*to))
+        .filter(|(field, to)| !super::facts::same_fact(field, person.facts.get(*field), to))
         .map(|(field, to)| FactChange {
             field: field.clone(),
             from: person.facts.get(field).cloned(),

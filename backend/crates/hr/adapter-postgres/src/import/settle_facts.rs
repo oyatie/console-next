@@ -169,43 +169,40 @@ async fn ledger(
     Ok(inserted.is_some())
 }
 
-/// The roster facts a planned row records (`facts`: `{field, from, to}`), written
-/// to the person's personal facts and register note with one ledger row each,
-/// once per run: a replayed settle writes the same values and no second row.
+/// The roster facts a planned row records (`facts`: `{field, from, to}`), each written to
+/// the person's personal facts or register with its ledger row, once per run: a value is
+/// written only when its ledger row is new, so a replayed settle changes nothing a later
+/// correction made.
 async fn record_facts(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     (org, actor, run): (Uuid, Uuid, Uuid),
     employee: Uuid,
     facts: &[Value],
 ) -> Result<usize, HrError> {
-    let items: Vec<(&str, Option<&str>)> = facts
-        .iter()
-        .filter_map(|f| Some((f["field"].as_str()?, f["to"].as_str())))
-        .collect();
-    let (register, personal): (Vec<_>, Vec<_>) = items
-        .iter()
-        .copied()
-        .partition(|(field, _)| crate::register_facts::is_register_field(field));
-    if !personal.is_empty() {
-        crate::personal_facts::store::write_in_tx(tx, org, employee, &personal, actor).await?;
-    }
-    if !register.is_empty() {
-        crate::register_facts::store::write_in_tx(tx, org, employee, &register, actor, None)
-            .await?;
-    }
+    // The plan shows a governed value as its mask: the ledger's old value is the record's own.
+    let personal = crate::personal_facts::store::load_in_tx(tx, org, employee).await?;
+    let register = crate::register_facts::store::load_in_tx(tx, org, employee).await?;
     let mut ledgered = 0;
-    for (field, to) in items {
-        let from = facts
-            .iter()
-            .find(|f| f["field"] == field)
-            .and_then(|f| f["from"].as_str());
+    for fact in facts {
+        let (Some(field), to) = (fact["field"].as_str(), fact["to"].as_str()) else {
+            continue;
+        };
+        let old = register.stored(field).or_else(|| personal.stored(field));
         let change = json!({
             "field": field,
-            "from": crate::corrections::ledger_value(field, from),
+            "from": crate::corrections::ledger_value(field, old),
             "to": crate::corrections::ledger_value(field, to),
         });
-        if ledger(tx, org, actor, run, employee, &change).await? {
-            ledgered += 1;
+        if !ledger(tx, org, actor, run, employee, &change).await? {
+            continue;
+        }
+        ledgered += 1;
+        let item = [(field, to)];
+        if crate::register_facts::is_register_field(field) {
+            crate::register_facts::store::write_in_tx(tx, org, employee, &item, actor, None)
+                .await?;
+        } else {
+            crate::personal_facts::store::write_in_tx(tx, org, employee, &item, actor).await?;
         }
     }
     Ok(ledgered)

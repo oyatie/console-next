@@ -10,8 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::classification::{
-    allowed_restricted_target, employee_import_target_for_header, import_header_match_key,
-    is_dropped_employee_import_header, normalize_header_label,
+    employee_import_target_for_header, import_header_match_key, normalize_header_label,
 };
 use super::detect_candidates::candidates;
 pub use super::detect_candidates::{CandidateCell, HeaderCandidate};
@@ -158,7 +157,8 @@ fn target_of(
     }
     if let Some(remembered) = memory.get(&memory_key(label)) {
         let target = remembered.as_deref().and_then(known_target);
-        if !is_dropped_employee_import_header(label) || target == allowed_restricted_target(label) {
+        let (guarded, own) = super::classification::restricted_header_target(label);
+        if !guarded || target == own {
             return (target, MappingSource::Remembered);
         }
     }
@@ -241,12 +241,7 @@ fn reject_restricted_remapping(columns: &[ColumnPlan]) -> Result<(), MappingErro
     for column in columns {
         let normalized = normalize_header_label(&column.label);
         // A field label that holds a restricted word (a home address) keeps it out of every other field.
-        let allowed = allowed_restricted_target(&normalized).or_else(|| {
-            super::classification::is_restricted_employee_import_header(&normalized)
-                .then(|| super::facts::label_target(&normalized))
-                .flatten()
-        });
-        let guarded = is_dropped_employee_import_header(&normalized) || allowed.is_some();
+        let (guarded, allowed) = super::classification::restricted_header_target(&normalized);
         if guarded && column.target.is_some_and(|target| Some(target) != allowed) {
             return Err(MappingError::RestrictedColumn(format!(
                 "{} ({})",

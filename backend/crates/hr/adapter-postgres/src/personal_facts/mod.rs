@@ -102,9 +102,14 @@ pub fn normalize(field: &str, value: &Value) -> Result<Option<String>, HrError> 
         date if date == "group_service_start_date" || PERSONAL_DATE_FIELDS.contains(&date) => {
             match text.trim() {
                 "" => Ok(None),
+                // The store keeps days from 1900 on; an earlier one is refused here, not by the table.
                 raw => parse_yyyy_mm_dd(raw)
+                    .ok()
+                    .filter(|day| date == "group_service_start_date" || day.year() >= 1900)
                     .map(|day| Some(day.to_string()))
-                    .map_err(|_| HrError::validation(format!("{date} must be a YYYY-MM-DD date"))),
+                    .ok_or_else(|| {
+                        HrError::validation(format!("{date} must be a YYYY-MM-DD date"))
+                    }),
             }
         }
         other => Err(HrError::validation(format!(

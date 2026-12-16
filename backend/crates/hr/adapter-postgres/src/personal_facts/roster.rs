@@ -13,7 +13,8 @@ use crate::lifecycle::title_reason::coded;
 /// A first hire date in force on or before the hire date in force (checked when
 /// either changes, so a record that already disagrees never blocks an unrelated
 /// correction), and a residence status only beside a foreign nationality in
-/// force (recorded together is fine).
+/// force (recorded together is fine; a nationality changed to KR or cleared
+/// under a recorded status is refused).
 pub(crate) fn check(
     fields: &[FieldValue],
     stored: &PersonalRow,
@@ -33,9 +34,14 @@ pub(crate) fn check(
     if let Some(first) = first.and_then(|raw| parse_yyyy_mm_dd(raw.trim()).ok()) {
         validate_first_hire(first, hire).map_err(coded)?;
     }
-    if let Some(Some(_)) = value("residence_status") {
+    // Either side may change: the status and the nationality in force must agree afterwards.
+    if value("residence_status").is_some() || value("nationality").is_some() {
+        let residence =
+            value("residence_status").unwrap_or_else(|| stored.stored("residence_status"));
         let nationality = value("nationality").unwrap_or_else(|| stored.stored("nationality"));
-        validate_residence_nationality(nationality).map_err(coded)?;
+        if residence.is_some() {
+            validate_residence_nationality(nationality).map_err(coded)?;
+        }
     }
     Ok(())
 }

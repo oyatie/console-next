@@ -108,7 +108,7 @@ fn facts_that_disagree_with_the_person_are_held() {
     .collect();
     let mut unread = Vec::new();
     let hire = time::macros::date!(2021 - 01 - 04);
-    hold_inconsistent(&mut facts, &mut unread, Some("KR"), Some(hire));
+    hold_inconsistent(&mut facts, &mut unread, (Some("KR"), None), Some(hire));
     assert!(facts.is_empty(), "{facts:?}");
     assert_eq!(unread, ["first_hire_date", "residence_status"]);
 }
@@ -154,4 +154,31 @@ fn an_email_and_a_one_line_address_read_like_the_record_form() {
         })
     );
     assert_eq!(read("address", "Somewhere without a district"), None);
+}
+
+/// A recorded residence status keeps a row's Korean nationality out: the person would
+/// otherwise be a Korean national holding a residence status.
+#[test]
+fn a_nationality_that_leaves_a_recorded_status_without_one_is_held() {
+    let mut facts: BTreeMap<String, String> = [("nationality".to_owned(), "KR".to_owned())].into();
+    let mut unread = Vec::new();
+    hold_inconsistent(&mut facts, &mut unread, (Some("VN"), Some("E-9")), None);
+    assert!(facts.is_empty());
+    assert_eq!(unread, ["nationality"]);
+}
+
+#[test]
+fn an_address_on_file_is_the_same_when_its_road_address_is() {
+    let verified =
+        r#"{"road_addr_part1":"Seoul Gangnam-gu Teheran-ro 1","source":"JUSO","zip_no":"06236"}"#;
+    let read =
+        r#"{"road_addr_part1":"Seoul  Gangnam-gu Teheran-ro 1","source":"MANUAL_UNVERIFIED"}"#;
+    assert!(same_fact("address", Some(&verified.to_owned()), read));
+    assert!(!same_fact(
+        "address",
+        Some(&verified.to_owned()),
+        r#"{"road_addr_part1":"Busan Haeundae-gu 2"}"#
+    ));
+    assert!(!same_fact("nationality", None, "VN"));
+    assert!(same_fact("nationality", Some(&"VN".to_owned()), "VN"));
 }

@@ -7,6 +7,7 @@ use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRo
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::setup_org::SetupOrg;
+use console_hr_domain::profile::mask::RevealField;
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -92,6 +93,14 @@ pub async fn plan_run(
             SetupOrg::default(),
         )
     };
+    let mut plan = plan;
+    // A recorded value the reveal governs (personal email, home address) leaves the plan only as
+    // its mask; the rollback takes the value back from the ledger.
+    for fact in plan.iter_mut().flat_map(|row| row.facts.iter_mut()) {
+        if let (Some(reveal), Some(from)) = (RevealField::from_column(&fact.field), &fact.from) {
+            fact.from = Some(reveal.masked(from));
+        }
+    }
     Ok(RunPlan {
         stored,
         rows,

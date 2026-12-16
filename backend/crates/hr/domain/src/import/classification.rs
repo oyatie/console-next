@@ -32,6 +32,23 @@ pub fn employee_import_column_classification(header: &str, target: Option<&str>)
     "canonical"
 }
 
+/// The one target a header may map to when its wording restricts it: `rrn` or
+/// `phone` for those fields' headers, a roster fact's own label holding a
+/// restricted word (a home address) for that fact; `None` with no restriction
+/// or no governed home. `restricted` says whether the header is restricted.
+#[must_use]
+pub fn restricted_header_target(header: &str) -> (bool, Option<&'static str>) {
+    let own = allowed_restricted_target(header).or_else(|| {
+        is_restricted_employee_import_header(header)
+            .then(|| super::facts::label_target(header))
+            .flatten()
+    });
+    (
+        is_dropped_employee_import_header(header) || own.is_some(),
+        own,
+    )
+}
+
 /// The only target a restricted header may map to (`rrn` or `phone`), or
 /// `None` for any restricted header that has no governed storage target.
 #[must_use]

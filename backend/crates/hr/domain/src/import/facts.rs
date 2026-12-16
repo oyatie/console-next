@@ -147,7 +147,10 @@ fn manual_address(text: &str) -> Option<String> {
     let mut words = road.split(' ');
     let si = words.next()?;
     let district = |word: &str| {
-        word.ends_with(['\u{C2DC}', '\u{AD70}', '\u{AD6C}'])
+        // si, gun, gu: the last syllable's code point (the source stays free of Hangul).
+        word.chars()
+            .last()
+            .is_some_and(|c| [0xC2DC, 0xAD70, 0xAD6C].contains(&u32::from(c)))
             || ["-si", "-gun", "-gu"]
                 .iter()
                 .any(|end| word.to_ascii_lowercase().ends_with(end))
@@ -182,31 +185,56 @@ pub fn read_facts(
     (facts, unread)
 }
 
-/// Holds facts the person's record contradicts: a residence status without a
-/// foreign nationality in force, a first hire date after the hire date.
+/// Holds facts the person's record contradicts: a first hire date after the hire
+/// date, and a residence status beside no foreign nationality (the status the row
+/// gives is held; with the status recorded already, a nationality that leaves it
+/// without one is held instead).
 pub fn hold_inconsistent(
     facts: &mut BTreeMap<String, String>,
     unread: &mut Vec<String>,
-    nationality: Option<&str>,
+    (nationality, residence): (Option<&str>, Option<&str>),
     hire: Option<time::Date>,
 ) {
     let late_first = facts
         .get("first_hire_date")
         .and_then(|day| parse_import_date(day))
         .is_some_and(|first| validate_first_hire(first, hire).is_err());
-    let nationality = facts.get("nationality").map(String::as_str).or(nationality);
-    let stateless = facts.contains_key("residence_status")
-        && validate_residence_nationality(nationality).is_err();
-    for (held, field) in [
-        (late_first, "first_hire_date"),
-        (stateless, "residence_status"),
-    ] {
+    let in_force = facts.get("nationality").map(String::as_str).or(nationality);
+    let stateless = (facts.contains_key("residence_status") || residence.is_some())
+        && validate_residence_nationality(in_force).is_err();
+    let contradicted = if facts.contains_key("residence_status") {
+        "residence_status"
+    } else {
+        "nationality"
+    };
+    for (held, field) in [(late_first, "first_hire_date"), (stateless, contradicted)] {
         if held && facts.remove(field).is_some() {
             unread.push(field.to_owned());
         }
     }
     unread.sort();
     unread.dedup();
+}
+
+/// Whether a row's fact says what the record holds already. An address is the same when
+/// its road address is: a verified one on file is never replaced by the row's unverified
+/// reading of the same text.
+#[must_use]
+pub fn same_fact(field: &str, recorded: Option<&String>, row: &str) -> bool {
+    let road = |json: &str| {
+        serde_json::from_str::<serde_json::Value>(json)
+            .ok()
+            .and_then(|v| {
+                v["road_addr_part1"]
+                    .as_str()
+                    .map(|r| r.split_whitespace().collect::<Vec<_>>().join(" "))
+            })
+    };
+    match (field, recorded) {
+        (_, None) => false,
+        ("address", Some(on_file)) => road(on_file).is_some_and(|r| Some(r) == road(row)),
+        (_, Some(on_file)) => on_file == row,
+    }
 }
 
 /// A new person's facts as first records, with the ones held back named.
@@ -216,7 +244,7 @@ pub fn first_records(
     hire: Option<time::Date>,
 ) -> (Vec<super::plan::FactChange>, Vec<String>) {
     let (mut facts, mut unread) = (row.facts.clone(), row.facts_unread.clone());
-    hold_inconsistent(&mut facts, &mut unread, None, hire);
+    hold_inconsistent(&mut facts, &mut unread, (None, None), hire);
     let first = (facts.into_iter())
         .map(|(field, to)| super::plan::FactChange {
             field,

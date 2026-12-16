@@ -55,6 +55,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
             "severance_interim_date": "2023-12-31", "personal_email": "Avery@Example.com",
             "address": {"source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
                         "si_nm": "Seoul", "sgg_nm": "Gangnam-gu"},
+            "emergency_contacts": [{"name": "Kim Contact", "relation": "SIBLING", "phone": "010-2000-3000", "contact_notified": true}],
         }),
     )
     .await
@@ -70,7 +71,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         Some(vec!["Electrician".to_owned(), "Welder".to_owned()])
     );
     let rows = ledger(&pool, w.in_a).await;
-    assert_eq!(rows.len(), 10);
+    assert_eq!(rows.len(), 11);
     let listed = rows
         .iter()
         .find(|(field, _, _)| field == "qualifications")
@@ -100,6 +101,12 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
     );
     assert_eq!(item["qualifications"], json!(["Electrician", "Welder"]));
     assert_eq!(item["severance_interim_date"], "2023-12-31");
+
+    // A nationality that would leave the recorded status without a foreign one is refused.
+    let err = correct_on(&pool, &w, w.in_a, json!({"nationality": "KR"}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "residence_status_not_applicable");
 
     // Clearing the list is one more ledger row; the record says not entered.
     correct_on(&pool, &w, w.in_a, json!({"qualifications": []}))
@@ -153,4 +160,12 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
             .await
             .unwrap();
     assert_eq!(addresses, 0, "the home address goes with the rest");
+    let contacts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM employee_emergency_contacts WHERE employee_id = $1",
+    )
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(contacts, 0, "a third person's contact goes with the record");
 }

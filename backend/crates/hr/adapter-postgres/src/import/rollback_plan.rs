@@ -189,34 +189,19 @@ pub(super) async fn load(
                 crate::personal_facts::store::load_in_tx(tx, org, id).await?,
             ))
         };
-        if let Some((register, personal)) = &facts_now {
-            for change in &recorded_facts {
-                let Some(field) = change["field"].as_str() else {
-                    continue;
-                };
-                let stored = register.stored(field).or_else(|| personal.stored(field));
-                let current = match (field, stored) {
-                    ("address", Some(json)) => {
-                        crate::import::fact_catalogs::canonical_address(json)
-                    }
-                    (_, stored) => stored.map(str::to_owned),
-                };
-                if !setup && current.as_deref() != change["to"].as_str() {
-                    blockers.push(Blocker {
-                        employee_id: id,
-                        employee_number: number.clone(),
-                        kind: BlockerKind::ChangedSince,
-                        field: Some(field.into()),
-                        record: format!("/people/{id}"),
-                        since: live["updated_at"].as_str().unwrap_or_default().into(),
-                    });
-                }
-                fields.push(InverseField {
-                    field: field.into(),
-                    current,
-                    before: change["from"].as_str().map(str::to_owned),
-                });
-            }
+        if let Some(rows) = &facts_now {
+            let who = (org, run, id, number.as_deref());
+            let since = live["updated_at"].as_str().unwrap_or_default();
+            let (inverse_facts, held) = crate::import::rollback_facts::inverse(
+                tx,
+                who,
+                rows,
+                &recorded_facts,
+                (setup, since),
+            )
+            .await?;
+            fields.extend(inverse_facts);
+            blockers.extend(held);
         }
         if lock && !inserted && !fields.is_empty() {
             let (register, personal) = facts_now.unwrap_or_default();

@@ -130,7 +130,8 @@
     "foreignerregistration",
     "외국인등록",
     "accountholder",
-    "예금주"
+    "예금주",
+    "주소"
   ],
   "sampleBirthFragments": [
     "birth",

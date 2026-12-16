@@ -58,6 +58,19 @@ pub(crate) async fn check_against_record(
     head: &LockedEmployee,
     fields: &[FieldValue],
 ) -> Result<(), HrError> {
+    check_record(tx, org, employee_id, head, fields, true).await
+}
+
+/// `roster`: whether the roster facts must agree with each other afterwards. An import's
+/// rollback puts back what was there before the run, which agreed then, so it skips them.
+async fn check_record(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee_id: Uuid,
+    head: &LockedEmployee,
+    fields: &[FieldValue],
+    roster: bool,
+) -> Result<(), HrError> {
     super::catalog::check_in_tx(tx, org, fields).await?;
     register_facts::store::check_in_tx(
         tx,
@@ -82,12 +95,10 @@ pub(crate) async fn check_against_record(
     };
     let photo = value_of(fields, "photo").flatten();
     personal_facts::store::check_in_tx(tx, org, employee_id, hire, group, photo).await?;
-    personal_facts::check_roster(
-        fields,
-        &head.personal,
-        value_of(fields, "hire_date").is_some(),
-        hire,
-    )?;
+    if roster {
+        let hire_changes = value_of(fields, "hire_date").is_some();
+        personal_facts::check_roster(fields, &head.personal, hire_changes, hire)?;
+    }
     if let Some(Some(exit)) = value_of(fields, "exit_date") {
         if head.employment_status != "EXITED" {
             return Err(refusal(
@@ -201,7 +212,15 @@ pub(crate) async fn apply_fields_in_tx(
     fields: &[FieldValue],
     meta: &LedgerMeta<'_>,
 ) -> Result<OffsetDateTime, HrError> {
-    check_against_record(tx, org, employee_id, head, fields).await?;
+    check_record(
+        tx,
+        org,
+        employee_id,
+        head,
+        fields,
+        meta.import_run_id.is_none(),
+    )
+    .await?;
     let (personal, rest): (Vec<&FieldValue>, Vec<&FieldValue>) = fields
         .iter()
         .partition(|(field, _)| personal_facts::is_personal_field(field));
@@ -251,7 +270,7 @@ pub(crate) async fn apply_fields_in_tx(
         value_of(fields, "employee_number"),
         head.current("employee_number"),
     ) {
-        resolve_number_conflict(tx, org, old, meta.corrected_by).await?;
+        super::number_conflict::resolve(tx, org, old, meta.corrected_by).await?;
     }
     let stored_contacts = if value_of(fields, "emergency_contacts").is_some() {
         personal_facts::store::load_in_tx(tx, org, employee_id)
@@ -309,28 +328,4 @@ pub(crate) async fn apply_fields_in_tx(
         .await?;
     }
     Ok(updated_at)
-}
-
-/// MR-28: once no legacy-flagged holder of `number` is left, the BW-10
-/// listing (0274 `employee_number_conflicts`) records the group resolved by
-/// the person whose correction settled it. A voided holder stays hidden: a
-/// void needs no cleanup.
-async fn resolve_number_conflict(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    number: &str,
-    by: Uuid,
-) -> Result<(), HrError> {
-    sqlx::query(
-        "UPDATE employee_number_conflicts SET resolved_at = now(), resolved_by = $3 \
-         WHERE org_id = $1 AND employee_number = $2 AND resolved_at IS NULL \
-           AND NOT EXISTS (SELECT 1 FROM employees WHERE org_id = $1 AND employee_number = $2 \
-                           AND employee_number_legacy_duplicate)",
-    )
-    .bind(org)
-    .bind(number)
-    .bind(by)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
 }
