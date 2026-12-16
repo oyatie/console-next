@@ -98,11 +98,18 @@ fn value_rows(decisions: &Decisions) -> Vec<(&'static str, &String, Option<Strin
         .leave_type_map
         .iter()
         .map(|(k, v)| ("leave_type", k, Some(v.clone())));
+    // Only a picked legal entity: an unanswered company is asked again, not remembered as "none".
+    let companies = decisions
+        .company_map
+        .iter()
+        .filter(|(_, v)| v.is_some())
+        .map(|(k, v)| ("company", k, id(v)));
     units
         .chain(places)
         .chain(kinds)
         .chain(statuses)
         .chain(leaves)
+        .chain(companies)
         .filter(|(_, k, _)| k.chars().count() <= 200)
         .collect()
 }
@@ -247,6 +254,11 @@ pub async fn remembered_values(
             "leave_type" => {
                 out.leave_type_map.extend(mapped.map(|m| (value, m)));
             }
+            "company" => {
+                if let Some(Some(id)) = id(&mapped) {
+                    out.company_map.insert(value, Some(id));
+                }
+            }
             _ => {}
         }
     }
@@ -295,6 +307,12 @@ pub fn merge(operator: &Decisions, memory: Decisions) -> (Decisions, Vec<(&'stat
         "leave_type_map",
         &mut out.leave_type_map,
         memory.leave_type_map,
+        &mut used,
+    );
+    fill(
+        "company_map",
+        &mut out.company_map,
+        memory.company_map,
         &mut used,
     );
     (out, used)

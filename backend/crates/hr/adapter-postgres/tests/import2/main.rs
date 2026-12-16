@@ -27,6 +27,7 @@ mod form_lists;
 mod harness;
 mod identity;
 mod memory;
+mod memory_company;
 mod mig_job;
 mod mig_reconcile;
 mod mig_roster;

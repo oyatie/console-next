@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_entity_adapter_postgres::employment_hire::open_workplaces;
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
+use console_hr_domain::import::company_review::company_key;
 use console_hr_domain::import::names::{answer_key, with_candidates};
 use console_hr_domain::import::normalize::known_code;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlannedRow};
@@ -109,6 +110,13 @@ pub async fn remembered_for_run(
     memory.employment_type_map.retain(|k, _| kinds.contains(k));
     memory.status_map.retain(|k, _| statuses.contains(k));
     memory.leave_type_map.retain(|k, _| leaves.contains(k));
+    // A company answer is keyed by the company as the plan reads it, formal name included.
+    let mut named = rows;
+    if crate::import::plan_facts::in_setup(tx, org).await? {
+        crate::import::setup_create::formal_names(stored, &mut named);
+    }
+    let companies: BTreeSet<String> = named.iter().map(company_key).collect();
+    memory.company_map.retain(|k, _| companies.contains(k));
     let mut usable = BTreeMap::new();
     for (text, id) in std::mem::take(&mut memory.unit_map) {
         let ok = match id {
@@ -133,6 +141,16 @@ pub async fn remembered_for_run(
         }
     }
     memory.workplace_map = usable;
+    // Only a legal entity the certificate check still takes: a remembered draft or one since closed
+    // is asked again, never sent to the check that would refuse the whole dry run.
+    if !memory.company_map.is_empty() {
+        let confirmed = console_entity_adapter_postgres::name_evidence::company_candidates(tx, org)
+            .await
+            .map_err(|e| HrError::internal(e.to_string()))?;
+        memory
+            .company_map
+            .retain(|_, id| id.is_some_and(|id| confirmed.iter().any(|c| c.workplace_id == id)));
+    }
     let (merged, used) = merge(operator, memory);
     let used = used
         .into_iter()
