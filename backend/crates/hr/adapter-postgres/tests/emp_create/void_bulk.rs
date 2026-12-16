@@ -127,6 +127,16 @@ async fn a_bulk_setup_delete_cancels_everyone_it_can_and_names_each_refusal(pool
         );
         assert_eq!(audits(&pool, "employee.setup_delete", id).await, 1);
     }
+    // Nobody was asked about the former person's register: their row says the setup phase kept it.
+    let basis: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT after_snap->'register_kept_basis' FROM audit_events \
+         WHERE action = 'employee.setup_delete' AND target_id = $1",
+    )
+    .bind(former.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(basis, vec![json!("setup_phase")]);
     for id in [linked, kept] {
         assert!(visible(&f, id).await, "a refused person keeps their record");
         assert_eq!(audits(&pool, "employee.setup_delete", id).await, 0);
@@ -157,6 +167,13 @@ async fn a_bulk_setup_delete_is_refused_whole_after_go_live_without_the_door_or_
     let f = fixture(pool.clone()).await;
     let org = *f.principal.org_id.as_uuid();
     let id = register(&f, "bg-1", "2026-09-01", "G-001").await;
+
+    // Over the 500 the request may name (the roster's selection cap), under the tenant's default
+    // row limit: refused as sent, before anyone is touched.
+    let over: Vec<Uuid> = std::iter::once(id)
+        .chain((0..500).map(|_| Uuid::new_v4()))
+        .collect();
+    assert_eq!(code(bulk(&f, &over).await), (422, "validation"));
 
     // Over the tenant's import row limit: refused before anyone is touched.
     sqlx::query(
