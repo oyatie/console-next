@@ -48253,7 +48253,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description rrn_vault_unavailable. */
+            /** @description rrn_vault_unavailable, or recording_busy (an import holds the tenant's recording lock; nothing written, retry after the Retry-After seconds). */
             503: {
                 headers: {
                     [name: string]: unknown;
