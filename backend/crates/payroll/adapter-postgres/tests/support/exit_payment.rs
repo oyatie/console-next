@@ -59,7 +59,7 @@ async fn verified_exit_component_submits_once_and_preserves_its_actual_disbursem
                         employee,
                         last_day: date!(2026 - 11 - 01),
                         pay_date: date!(2026 - 11 - 04),
-                        certified_digest: None,
+                        package_digest: None,
                     },
                     &ExitPaymentStatement {
                         kind: console_payroll_adapter_postgres::pay_groups::exit_statement::ExitPaymentComponent::FinalPay,
@@ -138,4 +138,111 @@ async fn verified_exit_component_submits_once_and_preserves_its_actual_disbursem
         observed,
         ("DONE_OBSERVED".into(), "payroll_disbursements".into())
     );
+
+    // A paid settlement run is settled on its own statement and issues no wage statement.
+    let issued = with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
+        &runtime,
+        org,
+        move |tx| {
+            Box::pin(async move { Ok(lifecycle::load_payslip_issuance_in_tx(tx, run).await.err()) })
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(issued, Some(LifecycleError::InvalidState(_))));
+
+    // Severance goes to the bank on the package as computed (never certified here) while its figure is unchanged.
+    sqlx::query("INSERT INTO employee_exit_settlement_packages(org_id,exit_case_id,employee_id,severance_pay_won) VALUES($1,$2,$3,7000)")
+        .bind(org.as_uuid()).bind(case).bind(employee).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE employee_exit_cases SET severance_planned_on='2026-11-04' WHERE id=$1")
+        .bind(case)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO lifecycle_case_items(org_id,case_id,item_key,source,template_item_version,kind,venue,mode,due_disposition,status,legal,blocks_close)
+        VALUES ($1,$2,'X7','TEMPLATE',1,'PAY','OUTSIDE','ATTESTED','RELEASED','OPEN',true,true) ON CONFLICT DO NOTHING")
+        .bind(org.as_uuid()).bind(case).execute(&pool).await.unwrap();
+    let (severance, _) = with_org_conn(&runtime, org, move |tx| {
+        Box::pin(async move {
+            submit_in_tx(
+                tx,
+                org,
+                verifier,
+                ExitRunSubject {
+                    case,
+                    employee,
+                    last_day: date!(2026 - 11 - 01),
+                    pay_date: date!(2026 - 11 - 04),
+                    package_digest: Some("b".repeat(64)),
+                },
+                &ExitPaymentStatement {
+                    kind: console_payroll_adapter_postgres::pay_groups::exit_statement::ExitPaymentComponent::SeverancePay,
+                    planned_pay_date: "2026-11-04".into(),
+                    gross_entitlement_won: 7000,
+                    prior_gross_won: 0,
+                    prior_net_won: 0,
+                    deductions_won: 0,
+                    net_won: 7000,
+                    statutory_ref: "Reviewed severance statement".into(),
+                    statement_evidence_id: evidence,
+                    destination_evidence_id: evidence,
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    let bank = |figure: i64| {
+        let pool = pool.clone();
+        let runtime = runtime.clone();
+        async move {
+            sqlx::query("UPDATE employee_exit_settlement_packages SET severance_pay_won=$2 WHERE exit_case_id=$1")
+                .bind(case).bind(figure).execute(&pool).await.unwrap();
+            with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
+                &runtime,
+                org,
+                move |tx| {
+                    Box::pin(async move {
+                        Ok(lifecycle::attest_disbursement_in_tx(
+                            tx,
+                            severance,
+                            *reviewer.as_uuid(),
+                            "SUBMITTED_TO_BANK",
+                            None,
+                        )
+                        .await)
+                    })
+                },
+            )
+            .await
+            .unwrap()
+        }
+    };
+    with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
+        &runtime,
+        org,
+        move |tx| {
+            Box::pin(async move {
+                lifecycle::decide_run_in_tx(tx, severance, *reviewer.as_uuid(), "APPROVE", None)
+                    .await
+                    .unwrap();
+                lifecycle::schedule_disbursement_in_tx(
+                    tx,
+                    severance,
+                    datetime!(2026-11-04 01:00 UTC),
+                )
+                .await
+                .unwrap();
+                Ok(())
+            })
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        bank(7001).await,
+        Err(LifecycleError::InvalidState(_))
+    ));
+    assert!(bank(7000).await.is_ok());
 }

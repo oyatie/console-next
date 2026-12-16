@@ -432,6 +432,16 @@ pub(crate) async fn attest_disbursement(
     let disbursement = with_audits::<_, Disbursement, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
+            // A severance run goes to the bank only on figures computed from the inputs on record now.
+            if body.status == "SUBMITTED_TO_BANK" {
+                console_hr_adapter_postgres::exits::payment_run::require_current_severance_inputs(
+                    tx,
+                    *org.as_uuid(),
+                    run_id,
+                )
+                .await
+                .map_err(|error| RestError::new(error.status, error.code, error.message))?;
+            }
             let disbursement = lifecycle::attest_disbursement_in_tx(
                 tx,
                 run_id,

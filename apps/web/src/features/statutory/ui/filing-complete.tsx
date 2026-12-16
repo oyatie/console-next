@@ -53,7 +53,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
   // The open state is the user's after a fold, so each held press opens the section again where it folds a field it cannot read.
   const submit = () => { setTried(true); if (valid) setPreview(true); else if (moreFacts.current?.querySelector('[aria-invalid="true"]')) moreFacts.current.open = true; };
   return <Dialog open read title={t("statutory.completeTitle", variables)} onClose={onClose} dismissable={!run.isPending}>
-    <QueryState q={latest}>{() => task.state === "LEGAL_REVIEW" || current?.state === "LEGAL_REVIEW" ? <Chip>{t("lifecycle.trail.unverified")}</Chip> : <Form className="form" noValidate onSubmit={submit}>
+    <QueryState q={latest}>{() => <Form className="form" noValidate onSubmit={submit}>
       {preview ? <>
         <p>{t(action === "NOT_APPLICABLE" ? "statutory.notApplicableConsequence" : action === "ASSESS" ? "statutory.assessed" : "statutory.consequence", variables)}</p>
         <dl className="facts">{action === "COMPLETE" && <><dt>{t("statutory.completedOn")}</dt><dd>{fmtDate(date)}</dd></>}
@@ -81,7 +81,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
         {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <MoneyField {...p} min={0} value={remuneration} onChange={setRemuneration} />}</Field>}
         <Field label={t("statutory.receiptNumber")} required={false}>{(p) => <TextInput {...p} value={number} onChange={(e) => setNumber(e.target.value)} maxLength={100} />}</Field>
         {needsCode && <SelectField label={t("statutory.lossCode")} placeholder={t("statutory.pickCode")} value={code} onChange={setCode}
-          options={task.loss_options.map((o) => ({ id: o.code, label: [o.code, o.label, o.held ? t("statutory.codeHold") : null].filter(Boolean).join(" · ") }))}
+          options={task.loss_options.map((o) => ({ id: o.code, label: [o.code, o.label].filter(Boolean).join(" · ") }))}
           error={tried && !loss ? t("statutory.requiredCode") : undefined} />}
         {task.kind === "LOSE" && !needsCode && <Chip tone="warn">{t("statutory.codeUnknown")}</Chip>}
         {loss?.requires_detail && <Field label={t("statutory.detail")} required error={tried && !detail.trim() ? t("statutory.requiredDetail") : undefined}>

@@ -104,7 +104,7 @@ for (const width of [1440, 1280, 390]) {
         await expect(root).toContainText("2,514,380,000");
         await expect(root).toContainText("412,906,300");
         await expect(root).toContainText("2,101,473,700");
-        await expect(root).toContainText(t("payroll.run.unreviewedBadge"));
+        await expect(root).toContainText(t("payrollRun.blocked.exceptionsOpen", { count: saeonUniverse.payrollRun.missingBankAccountCount }));
         await expect(root).toContainText(t("payroll.run.openCard"));
         await expect(root.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true })).toBeVisible();
         await expect(root).toContainText(saeonUniverse.hero.employeeNumber);

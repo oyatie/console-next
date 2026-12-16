@@ -72,6 +72,7 @@ pub fn validate_not_applicable(
     Ok(())
 }
 /// A claimed exemption must be an allowed cited ground; actual filing waits for its opening.
+/// A rule whose applicability the register has not verified still takes the operator's record.
 pub fn validate_completion(
     rule: &FilingRule,
     anchors: &FilingAnchors,
@@ -92,10 +93,12 @@ pub fn validate_completion(
         )
         .with_code("filing_remuneration_required"));
     }
-    if !matches!(
-        super::applicability::applies(rule, anchors, facts)?,
-        Applicability::Applies
-    ) {
+    if !rule.applicability_unverified
+        && !matches!(
+            super::applicability::applies(rule, anchors, facts)?,
+            Applicability::Applies
+        )
+    {
         return Err(KernelError::validation(
             "Confirm the applicability facts, or record a cited not-applicable ground.",
         )

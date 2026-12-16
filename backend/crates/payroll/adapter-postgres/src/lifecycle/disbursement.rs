@@ -97,16 +97,12 @@ pub async fn attest_disbursement_in_tx(
     };
     let current = disbursement_from_row(&row)?;
     if new_status == "SUBMITTED_TO_BANK" {
-        let independent_exit_statement =
-            crate::pay_groups::exit_payment_receipts::validate_release(
-                tx,
-                run_id,
-                Some(current.scheduled_at),
-            )
-            .await?;
-        if !independent_exit_statement {
-            super::professional_release::verify_release(tx, &run, false).await?;
-        }
+        crate::pay_groups::exit_payment_receipts::validate_release(
+            tx,
+            run_id,
+            Some(current.scheduled_at),
+        )
+        .await?;
     }
     let allowed = matches!(
         (current.status.as_str(), new_status),

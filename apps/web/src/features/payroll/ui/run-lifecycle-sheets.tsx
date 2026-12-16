@@ -6,7 +6,6 @@ import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { Banner } from "../../../ui/banner/banner";
 import { Chip } from "../../../ui/chip";
 import { Checks } from "../../../ui/choice/checks";
 import { ChoiceField } from "../../../ui/choice/choice-field";
@@ -293,10 +292,6 @@ export function RunLifecycleSheet({
             </Field>
           )}
         </>
-      )}
-
-      {kind === "issuePayslips" && !detail.calculation?.payable && (
-        <Banner tone="warn">{t("payrollRun.error.legal_gate")}</Banner>
       )}
     </Composer>
   );

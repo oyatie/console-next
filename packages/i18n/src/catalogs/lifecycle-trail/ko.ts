@@ -17,7 +17,6 @@ export const koLifecycleTrail = {
   "lifecycle.trail.waive": "사유로 면제",
   "lifecycle.trail.close": "처리 종료",
   "lifecycle.trail.linked": "연결된 전적 사건",
-  "lifecycle.trail.unverified": "법무 검토 전",
   "lifecycle.trail.status.PENDING_TRIGGER": "시작 전",
   "lifecycle.trail.status.OPEN": "처리 전",
   "lifecycle.trail.status.BLOCKED": "확인 필요",

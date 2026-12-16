@@ -6,7 +6,6 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { ExternalLink } from "lucide-react";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Chip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Ledger, type LedgerRow, type LedgerTotalRow } from "../../../ui/ledger/ledger";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
@@ -44,7 +43,6 @@ export function RunPayslipPreview({
   line: PayrollLineSummary;
   rates?: PayrollRates;
 }) {
-  const unreviewed = detail.calculation ? !detail.calculation.payable : false;
   const monthNum = Number(detail.run.attribution_month?.slice(5, 7) ?? 0);
   const monthText = monthNum > 0 ? t("attendanceHolidays.monthN", { n: monthNum }) : detail.run.attribution_month;
   const effectiveOn = detail.run.pay_date || detail.run.period_end;
@@ -201,7 +199,6 @@ export function RunPayslipPreview({
         middle={
           <Ledger
             title={t("payroll.run.colGroup.deductions")}
-            headerTag={unreviewed ? <Chip tone="warn">{t("payroll.run.unreviewedPreviewTag")}</Chip> : undefined}
             detailLayout="column"
             rows={deductionRows}
             totals={deductionTotals}

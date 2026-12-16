@@ -21,7 +21,6 @@ describe("resolveRunStageAction", () => {
 describe("payrollErrorMessageKey", () => {
   test("maps authoritative payroll refusal codes and ignores unknown codes", () => {
     expect(payrollErrorMessageKey("sod_violation")).toBe("payrollRun.error.sod_violation");
-    expect(payrollErrorMessageKey("legal_gate")).toBe("payrollRun.error.legal_gate");
     expect(payrollErrorMessageKey("exceptions_open")).toBe("payrollRun.error.exceptions_open");
     expect(payrollErrorMessageKey("nothing_calculated")).toBe("payrollRun.error.nothing_calculated");
     expect(payrollErrorMessageKey("preflight_blocked")).toBe("payrollRun.error.preflight_blocked");

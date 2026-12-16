@@ -141,7 +141,6 @@ async fn a_2027_run_calculates_marks_provisional_lines_and_issues_them(pool: PgP
         .execute(&pool)
         .await
         .unwrap();
-    register_release_gate(&pool, paid.run).await;
     let rt = runtime_role_pool(&pool).await;
     let issue = format!("/api/v1/payroll/runs/{}/issue-payslips", paid.run);
     let (status, issued) = send(&rt, &keys, "POST", &issue, &token, None).await;

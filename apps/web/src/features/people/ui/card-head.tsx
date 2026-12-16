@@ -169,9 +169,8 @@ export function CardHead({ c, onTab, onAct, onGo, onKeys }: { c: Card; onTab: (t
         )}
       </div>
       {e.status === "EXITED" && <div className={s.retention} role="note">
-        <span>{t("empCard.leave.exited", { date: fmtDate(e.exit_date ? retirementDate(e.exit_date) : e.exit_date), until: d.retention?.kept_until ? fmtDate(d.retention.kept_until) : t("exit.legal.review") })}</span>
+        <span>{t("empCard.leave.exited", { date: fmtDate(e.exit_date ? retirementDate(e.exit_date) : e.exit_date), until: d.retention?.kept_until ? fmtDate(d.retention.kept_until) : t("format.notComputable") })}</span>
         {d.retention && <details><summary>{t("exit.legal.reason")}</summary><p>{[d.retention.rule.instrument, d.retention.rule.article].filter(Boolean).join(" ")}</p></details>}
-        {d.retention?.rule.release_disposition !== "RELEASED" && <Chip tone="warn">{t("exit.legal.review")}</Chip>}
         <Button variant="ghost" onClick={() => (onTab("card"), focusSoon("exit"))}>{t("person.exit.open")}</Button>
       </div>}
       <EmployeeWarnings warnings={d.warnings} />

@@ -262,6 +262,10 @@ pub struct EmployeeExitSettlementPackageResponse {
     /// two documents keep only `certification_status`. Omitted when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub figures_withheld: bool,
+    /// Digest of this revision's figures, stored on a settlement payment statement when it
+    /// is verified; bank submission later checks the severance figure, not this digest.
+    #[serde(skip)]
+    pub package_digest: String,
 }
 
 impl EmployeeExitSettlementPackageResponse {

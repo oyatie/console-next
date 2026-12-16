@@ -71,7 +71,6 @@ export const enPayrollRun = {
   "payrollRun.delivery.issuedCount": "{issued, number} issued · {acknowledged, number} acknowledged",
   "payrollRun.delivery.empty": "Payslips have not been issued for this run yet.",
   "payrollRun.error.sod_violation": "The submitter cannot approve or reject the same payroll run.",
-  "payrollRun.error.legal_gate": "Legal release verification is required before issuing payslips.",
   "payrollRun.error.exceptions_open": "Resolve all open payroll exceptions before submitting.",
   "payrollRun.error.nothing_calculated": "This run has no calculated pay, so there is nothing to submit.",
   "payrollRun.error.preflight_blocked": "Resolve all hard preflight blockers before closing attendance.",

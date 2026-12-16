@@ -91,26 +91,20 @@ export function buildFilingSidePane({
         </RecordSection>
         <RecordSection id="statutory-detail-actions" title={t("statutory.action")}>
           <div className={s.actionRow}>
-            {task.state !== "LEGAL_REVIEW" ? (
-              <>
-                {task.record_action === "COMPLETE" || task.record_action === "NOT_APPLICABLE" ? (
-                  <Button size="sm" onClick={() => onUndo(task)} disabled={undoing}>
-                    {t("statutory.undo")}
-                  </Button>
-                ) : (
-                  <Button variant="primary" size="sm" onClick={() => onRecord(task)}>
-                    {t("statutory.record")}
-                  </Button>
-                )}
-                {!task.is_request && ["ACQUIRE", "LOSE"].includes(task.kind) && task.insurer === "EI" ? (
-                  <Button size="sm" onClick={() => onRequest(task)}>
-                    {t("statutory.futureRequest")}
-                  </Button>
-                ) : null}
-              </>
+            {task.record_action === "COMPLETE" || task.record_action === "NOT_APPLICABLE" ? (
+              <Button size="sm" onClick={() => onUndo(task)} disabled={undoing}>
+                {t("statutory.undo")}
+              </Button>
             ) : (
-              <Chip tone="warn">{t("lifecycle.trail.unverified")}</Chip>
+              <Button variant="primary" size="sm" onClick={() => onRecord(task)}>
+                {t("statutory.record")}
+              </Button>
             )}
+            {!task.is_request && ["ACQUIRE", "LOSE"].includes(task.kind) && task.insurer === "EI" ? (
+              <Button size="sm" onClick={() => onRequest(task)}>
+                {t("statutory.futureRequest")}
+              </Button>
+            ) : null}
             {task.lifecycle_case_id ? (
               <Link
                 className={buttonClass("ghost", { size: "sm" })}

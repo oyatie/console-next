@@ -23,14 +23,14 @@ export function TrailCaseEnd({ value }: { value: LifecycleCase }) {
 
 export function TrailItem({ item, value, onRecord, deadline }: { item: CaseItem; value: LifecycleCase; onRecord?: (target: string) => void; deadline?: ReactNode }) {
   return <>
-    <div className="row"><b>{item.filing_kind && item.insurer ? `${filingLabel(item.insurer)} ${filingLabel(item.filing_kind)}` : trailItemLabel(item.label_key, item.label)}</b><Chip>{item.status_code === "LEGAL_REVIEW" ? t("lifecycle.trail.unverified") : item.status_code === "PRE_CONSOLE" ? t("lifecycle.trail.preConsole") : trailText(`lifecycle.trail.status.${item.status}`)}</Chip></div>
+    <div className="row"><b>{item.filing_kind && item.insurer ? `${filingLabel(item.insurer)} ${filingLabel(item.filing_kind)}` : trailItemLabel(item.label_key, item.label)}</b><Chip>{item.status_code === "PRE_CONSOLE" ? t("lifecycle.trail.preConsole") : trailText(`lifecycle.trail.status.${item.status}`)}</Chip></div>
     {item.status_code !== "PRE_CONSOLE" && (item.due_rule_ref || item.opens_rule_ref || deadline) && <ItemWindow item={item} deadline={deadline} />}
     {item.owner_line && <p>{t("lifecycle.trail.owner", { line: ownerLabel(item.owner_line) })}</p>}
     <details><summary>{t("statutory.basis")}</summary><Basis item={item} /></details>
     <ItemEvidence item={item} employeeId={value.employee_id} />
 
     {item.completion_reason && <p>{t("lifecycle.trail.reason")} · {item.completion_reason}</p>}
-    {item.filing_obligation_id && item.status_code !== "LEGAL_REVIEW" && <Link to="/statutory" search={{ event: value.trigger_id ?? undefined, filing: item.filing_obligation_id }}>{t("lifecycle.trail.openFiling")}</Link>}
+    {item.filing_obligation_id && <Link to="/statutory" search={{ event: value.trigger_id ?? undefined, filing: item.filing_obligation_id }}>{t("lifecycle.trail.openFiling")}</Link>}
     {value.state === "OPEN" && item.record_target && item.status === "OPEN" && (onRecord ? <Button onClick={() => onRecord(item.record_target!)}>{item.record_target === "contract" ? trailItemLabel(item.label_key, item.label) : t("lifecycle.trail.recordFact", { item: trailItemLabel(item.label_key, item.label) })}</Button> : <Link to="/people/$id" params={{ id: value.employee_id }} hash={item.record_target === "contract" ? "contracts" : "facts"}>{t("lifecycle.trail.openFacts")}</Link>)}
     {value.state === "OPEN" && !item.filing_obligation_id && <CaseItemAction caseId={value.id} item={item} />}
   </>;
@@ -39,8 +39,7 @@ export function TrailItem({ item, value, onRecord, deadline }: { item: CaseItem;
 
 function Basis({ item }: { item: CaseItem }) {
   const basis = item.basis;
-  return <p>{item.due_rule_ref && <>{item.due_rule_ref} · </>}{typeof basis.instrument === "string" && basis.instrument} {typeof basis.article === "string" && basis.article}
-    {(item.due_disposition === "HOLD" || basis.legal_review_required === true) && <> · {t("lifecycle.trail.unverified")}</>}</p>;
+  return <p>{item.due_rule_ref && <>{item.due_rule_ref} · </>}{typeof basis.instrument === "string" && basis.instrument} {typeof basis.article === "string" && basis.article}</p>;
 }
 
 

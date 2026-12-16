@@ -46,7 +46,7 @@ impl HrService {
               LEFT JOIN LATERAL (SELECT * FROM lifecycle_filing_rules r WHERE r.code=t.due_register_code \
                 AND ($4::date IS NULL OR (r.effective_from<=$4 AND (r.effective_to_exclusive IS NULL OR $4<r.effective_to_exclusive))) \
                 ORDER BY r.effective_from DESC LIMIT 1) r ON true \
-              WHERE (t.variants IS NULL OR COALESCE($2,lifecycle_exit_variant($3))=ANY(t.variants)) ORDER BY t.ord")
+              WHERE (t.variants IS NULL OR COALESCE($2,lifecycle_exit_variant($3))=ANY(t.variants)) AND r.recording_held IS NOT TRUE ORDER BY t.ord")
                 .bind(key).bind(q.variant).bind(q.exit_reason).bind(q.effective_date).bind(p.org_id.as_uuid()).fetch_all(tx.as_mut()).await?;
             let register=console_platform_db::statutory_read::load_statutory_register(tx.as_mut()).await
                 .map_err(|e|HrError::internal(e.to_string()))?;

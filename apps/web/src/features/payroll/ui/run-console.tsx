@@ -63,7 +63,6 @@ export function RunConsole({ id }: { id: string }) {
     hasBankIssues,
     runHeadcount,
     attentionCount,
-    unreviewed,
     attendanceOpenWarning,
     scopeMismatch,
     visibleLines,
@@ -154,7 +153,7 @@ export function RunConsole({ id }: { id: string }) {
         ) : null
       }
       blockers={
-        !scopeMismatch && detailData && (attendanceOpenWarning || attentionCount > 0 || detailData.exceptions_open > 0 || unreviewed) ? (
+        !scopeMismatch && detailData && (attendanceOpenWarning || attentionCount > 0 || detailData.exceptions_open > 0) ? (
           <RunPrecheckBlockers
             attendanceOpenWarning={attendanceOpenWarning}
             runStatus={run?.status}
@@ -162,7 +161,6 @@ export function RunConsole({ id }: { id: string }) {
             hasBankIssues={hasBankIssues}
             readyCount={readyCount}
             exceptionsOpen={detailData.exceptions_open}
-            unreviewed={unreviewed}
             filter={filter}
             onToggleFilter={() => handleFilterChange(filter === "attention" ? "all" : "attention")}
             onInspectExceptions={() => setSideTab("exceptions")}

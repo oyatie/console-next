@@ -90,13 +90,13 @@ pub struct RevisionEntry {
 }
 
 /// Regular employee count (Enforcement Decree of the Labor Standards Act
-/// §7-2) of a legal entity or workplace. Derived, never typed, and HOLD until
-/// a labor attorney signs the method off (BW-35): the threshold and
-/// look-back rows are not in the statutory register and no operating-day
-/// calendar exists, so no number is shown (never a guessed one).
+/// §7-2) of a legal entity or workplace. Derived, never typed, and HOLD while
+/// the derivation lacks its inputs: the threshold and look-back rows are not in
+/// the statutory register and no operating-day calendar exists, so no number is
+/// shown (never a guessed one).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RegularWorkers {
-    /// `HOLD` until the method is released.
+    /// `HOLD` until the derivation has its inputs.
     pub status: &'static str,
     pub value: Option<u32>,
     /// The instrument the derivation follows, as a code for the catalogs.
@@ -114,11 +114,7 @@ impl RegularWorkers {
             status: "HOLD",
             value: None,
             basis: "LSA_DECREE_7_2",
-            missing: &[
-                "labor_attorney_review",
-                "statutory_rule_rows",
-                "operating_day_calendar",
-            ],
+            missing: &["statutory_rule_rows", "operating_day_calendar"],
             live_headcount,
         }
     }

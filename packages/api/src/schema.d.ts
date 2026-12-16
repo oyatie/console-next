@@ -8673,7 +8673,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a single employee settlement component for independent payroll approval
-         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
+         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date.
          */
         post: operations["submitExitSettlementRun"];
         delete?: never;
@@ -12809,7 +12809,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue payslips for a PAID run into each recipient's inbox vault; hard-gated by the registered labor attorney / tax accountant release-gate record (409 legal_gate otherwise) */
+        /** Issue payslips for a PAID run into each recipient's inbox vault */
         post: operations["issuePayrollPayslips"];
         delete?: never;
         options?: never;
@@ -30087,7 +30087,7 @@ export interface components {
             calculated_lines: number;
             /** Format: int64 */
             blocked_lines: number;
-            /** @description Always false until the labor attorney / tax accountant release gate flips the stored rows. */
+            /** @description Whether an approved professional validation record covers this calculation. Informational; no payroll action waits on it. */
             payable: boolean;
             kernel_rate_table: string;
             /**
@@ -32445,14 +32445,14 @@ export interface components {
             row: number;
             message: string;
         };
-        /** @description Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD until a labor attorney releases the method (BW-35), so no value is shown, only the live roster count. */
+        /** @description Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD while the derivation lacks its inputs, so no value is shown, only the live roster count. */
         RegularWorkers: {
             /** @enum {string} */
             status: "HOLD";
             value?: number | null;
             /** @enum {string} */
             basis: "LSA_DECREE_7_2";
-            missing: ("labor_attorney_review" | "statutory_rule_rows" | "operating_day_calendar")[];
+            missing: ("statutory_rule_rows" | "operating_day_calendar")[];
             /** Format: int64 */
             live_headcount: number;
         };

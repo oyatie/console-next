@@ -91,9 +91,7 @@ pub(super) async fn load(
             .as_ref()
             .and_then(|dates| dates.due_on.as_deref()))?;
         let state = assessment.state;
-        if row.try_get::<Option<bool>, _>("recording_held")? != Some(true)
-            && matches!(state, "DONE" | "NOT_APPLICABLE" | "COVERED")
-        {
+        if matches!(state, "DONE" | "NOT_APPLICABLE" | "COVERED") {
             continue;
         }
         let ids: Vec<String> = row.try_get("inbox_ids")?;

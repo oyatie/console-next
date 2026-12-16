@@ -1,6 +1,6 @@
 //! Run-lifecycle writes for the payroll console (migration 0186):
 //! close → calculate → exception review → SoD approval → operator-attested
-//! disbursement → release-gated payslip issuance.
+//! disbursement → payslip issuance.
 //!
 //! Every function here takes an already-armed transaction (the REST layer
 //! wraps each mutation in `console_platform_db::with_audits`, which binds
@@ -15,18 +15,14 @@
 //!   AND the linked immutable source ledger rows
 //!   (`data_import_rows.canonical_row.payroll`) actually carry the figures.
 //!   Anything else records a truthful blocker; income tax is never estimated.
-//! - Stored calculations are always drafts (`payable = FALSE`); nothing here
-//!   flips that flag — only the labor attorney/tax accountant release gate
-//!   charter may.
+//! - Stored calculations keep `payable = FALSE`; a run reads as payable only
+//!   when an approved professional validation record covers it, and no
+//!   payroll action waits on that record.
 //! - Disbursement statuses are operator attestations (no bank API exists).
-//! - Payslip issuance is hard-gated by
-//!   [`console_payroll_domain::validate_release_gate`] over the release-gate
-//!   record registered in `payroll_draft_runs.legal_basis.release_gate`;
-//!   an unregistered gate is a 409, never a fake payslip.
 
 use console_payroll_domain::{
     DeductionCode, GoldenPayrollCase, LineCalculationInput, PayrollReleaseGateInput,
-    ProfessionalReviewerKind, ProfessionalValidation, VerifiedNtsTaxRow, validate_release_gate,
+    ProfessionalReviewerKind, ProfessionalValidation, VerifiedNtsTaxRow,
 };
 #[path = "lifecycle_amounts.rs"]
 mod amounts;
@@ -366,20 +362,6 @@ pub use disbursement::{
 // Payslip issuance (release-gated) + delivery readback
 // ---------------------------------------------------------------------------
 
-/// Parse the release-gate record registered at
-/// `payroll_draft_runs.legal_basis.release_gate` and validate it with the
-/// domain kernel. An absent or invalid record is a [`LifecycleError::LegalGate`].
-pub fn validate_run_release_gate(legal_basis: &Value) -> Result<(), LifecycleError> {
-    let Some(gate) = legal_basis.get("release_gate") else {
-        return Err(LifecycleError::LegalGate(
-            "no release-gate record is registered for this run (노무사/세무사 검증 필요)"
-                .to_owned(),
-        ));
-    };
-    let input = parse_release_gate(gate)?;
-    validate_release_gate(&input).map_err(|err| LifecycleError::LegalGate(err.message))
-}
-
 fn gate_str(gate: &Value, key: &str) -> Result<String, LifecycleError> {
     gate.get(key)
         .and_then(Value::as_str)
@@ -623,7 +605,20 @@ pub async fn payslip_delivery_in_tx(
 mod tests {
     use super::*;
     use console_kernel_core::ErrorKind;
+    use console_payroll_domain::validate_release_gate;
     use console_platform_db::DbError;
+
+    /// The record a run carries at `legal_basis.release_gate`, parsed and
+    /// checked with the domain kernel as the recording path does.
+    fn validate_run_release_gate(legal_basis: &Value) -> Result<(), LifecycleError> {
+        let Some(gate) = legal_basis.get("release_gate") else {
+            return Err(LifecycleError::LegalGate(
+                "no release-gate record is registered for this run".to_owned(),
+            ));
+        };
+        let input = parse_release_gate(gate)?;
+        validate_release_gate(&input).map_err(|err| LifecycleError::LegalGate(err.message))
+    }
 
     /// Hostile pin: store-path `From<LifecycleError> for PgPayrollError` must
     /// preserve kinds (0a7z residual). Flattening non-NotFound arms to
@@ -792,7 +787,7 @@ mod tests {
             assert_eq!(
                 gate_refusal(&without_golden_case_key(key)),
                 format!(
-                    "payslip release gate is not satisfied: \
+                    "professional validation record refused: \
                      release-gate record is missing {key}"
                 ),
                 "a stored golden case with no {key} must be REFUSED, not defaulted"
@@ -811,7 +806,7 @@ mod tests {
 
         assert_eq!(
             gate_refusal(&off_by_one),
-            "payslip release gate is not satisfied: golden case GC-2026-06-A \
+            "professional validation record refused: golden case GC-2026-06-A \
              expects total employee deductions 373303 \
              but the payroll kernel computed 373300"
         );
@@ -837,7 +832,7 @@ mod tests {
             assert_eq!(
                 gate_refusal(&with_golden_case_key(key, wrong_type.clone())),
                 format!(
-                    "payslip release gate is not satisfied: \
+                    "professional validation record refused: \
                      release-gate record is missing {key}"
                 ),
                 "{wrong_type} is not an acceptable {key} and must be REFUSED, not coerced"
@@ -866,7 +861,7 @@ mod tests {
             assert_eq!(
                 gate_refusal(&record),
                 format!(
-                    "payslip release gate is not satisfied: \
+                    "professional validation record refused: \
                      release-gate record is missing {key}"
                 ),
                 "an NTS tax row with no {key} must be REFUSED, not defaulted"
@@ -884,7 +879,7 @@ mod tests {
             let message = gate_refusal(&with_golden_case_key("pay_date", json!(bad)));
             assert!(
                 message.starts_with(
-                    "payslip release gate is not satisfied: invalid golden case pay_date: "
+                    "professional validation record refused: invalid golden case pay_date: "
                 ),
                 "expected a pay_date parse refusal for {bad:?}, got: {message}"
             );
@@ -919,7 +914,7 @@ mod tests {
                 "pension_standard_monthly_income_won",
                 json!("2000000")
             )),
-            "payslip release gate is not satisfied: \
+            "professional validation record refused: \
              release-gate record is missing pension_standard_monthly_income_won"
         );
     }
@@ -938,7 +933,7 @@ mod tests {
 
             assert_eq!(
                 gate_refusal(&record),
-                "payslip release gate is not satisfied: \
+                "professional validation record refused: \
                  at least one payroll golden case is required",
                 "a {cases} golden-case list must be REFUSED"
             );
@@ -948,7 +943,7 @@ mod tests {
         remove_key(&mut absent["release_gate"], "golden_cases");
         assert_eq!(
             gate_refusal(&absent),
-            "payslip release gate is not satisfied: \
+            "professional validation record refused: \
              at least one payroll golden case is required"
         );
     }
@@ -968,7 +963,7 @@ mod tests {
 
         assert_eq!(
             gate_refusal(&two_sources),
-            "payslip release gate is not satisfied: \
+            "professional validation record refused: \
              release-gate record has a non-string official_source_urls entry"
         );
 
@@ -990,7 +985,7 @@ mod tests {
                 "monthly_gross_pay_won",
                 json!(-3_000_000)
             )),
-            "payslip release gate is not satisfied: golden case GC-2026-06-A \
+            "professional validation record refused: golden case GC-2026-06-A \
              could not be recomputed: monthly remuneration must be non-negative"
         );
     }
@@ -1027,7 +1022,7 @@ mod tests {
             json!("certified_public_accountant");
         assert_eq!(
             gate_refusal(&third_kind),
-            "payslip release gate is not satisfied: \
+            "professional validation record refused: \
              unknown professional reviewer kind: certified_public_accountant"
         );
 
@@ -1036,20 +1031,8 @@ mod tests {
         let message = gate_refusal(&bad_date);
         assert!(
             message
-                .starts_with("payslip release gate is not satisfied: invalid reviewed_on date: "),
+                .starts_with("professional validation record refused: invalid reviewed_on date: "),
             "expected a reviewed_on parse refusal, got: {message}"
-        );
-    }
-
-    #[test]
-    fn a_run_with_no_release_gate_record_at_all_is_refused() {
-        // The outermost fail-closed, and it had no test: everything above
-        // assumes a `release_gate` key exists. An unregistered gate must be a
-        // refusal, never an empty-but-satisfied one.
-        assert_eq!(
-            gate_refusal(&json!({"other_basis": {"note": "무관한 근거"}})),
-            "payslip release gate is not satisfied: no release-gate record is \
-             registered for this run (노무사/세무사 검증 필요)"
         );
     }
 }

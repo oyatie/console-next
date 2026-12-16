@@ -99,9 +99,3 @@ export const payGroupCandidates = (query: operations["searchPayGroupMembers"]["p
 export const assignMembership = (body: Membership, key: string) =>
   unwrap(api.POST("/api/v1/payroll/pay-group-memberships", { body, headers: { "idempotency-key": key } }));
 
-export type ProfessionalGate = components["schemas"]["PayrollProfessionalGate"];
-export type ProfessionalCommand = components["schemas"]["PayrollProfessionalReviewCommand"];
-export const professionalReview = (id: string) =>
-  get("/api/v1/payroll/runs/{id}/professional-validation", {params:{path:{id}}});
-export const recordProfessionalReview = (id: string, body: ProfessionalCommand, key: string) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/professional-validation", {params:{path:{id},header:{"Idempotency-Key":key}},body}));

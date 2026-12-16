@@ -19102,7 +19102,7 @@ paths:
       - hr
       operationId: submitExitSettlementRun
       summary: Submit a single employee settlement component for independent payroll approval
-      description: Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
+      description: Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date.
       security:
       - bearerAuth: []
       parameters:
@@ -29118,7 +29118,7 @@ paths:
       tags:
       - payroll
       operationId: issuePayrollPayslips
-      summary: Issue payslips for a PAID run into each recipient's inbox vault; hard-gated by the registered labor attorney / tax accountant release-gate record (409 legal_gate otherwise)
+      summary: Issue payslips for a PAID run into each recipient's inbox vault
       security:
       - bearerAuth: []
       parameters:
@@ -64391,7 +64391,7 @@ components:
           format: int64
         payable:
           type: boolean
-          description: Always false until the labor attorney / tax accountant release gate flips the stored rows.
+          description: Whether an approved professional validation record covers this calculation. Informational; no payroll action waits on it.
         kernel_rate_table:
           type: string
         total_gross_won:
@@ -69575,8 +69575,8 @@ components:
           type: string
     RegularWorkers:
       type: object
-      description: Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD until a labor attorney releases the method
-        (BW-35), so no value is shown, only the live roster count.
+      description: Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD while the derivation lacks its inputs,
+        so no value is shown, only the live roster count.
       required:
       - status
       - basis
@@ -69600,7 +69600,6 @@ components:
           items:
             type: string
             enum:
-            - labor_attorney_review
             - statutory_rule_rows
             - operating_day_calendar
         live_headcount:
