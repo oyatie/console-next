@@ -23246,6 +23246,7 @@ export interface components {
             }[];
             /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
             facts?: {
+                /** @description register_note - the note a row changes, its current and new text, in the dry-run answer alone and only to a caller who reads the note on the record; never stored with the run. */
                 field: string;
                 /** @description The recorded value. */
                 from?: string | null;
