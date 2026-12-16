@@ -17,6 +17,7 @@ import { ApiError, checkRegistration, ENTITY_READS, registrationChecksQuery, typ
 import { EntityError } from "./entity-error";
 import { held } from "./use-record-lock";
 import { Card } from "../../../ui/card/card";
+import rs from "./record.module.css";
 
 const UNAVAILABLE = {
   NOT_CONFIGURED: "nts.unavailable.NOT_CONFIGURED", KEY_EXPIRED: "nts.unavailable.KEY_EXPIRED",
@@ -100,9 +101,10 @@ export function NtsCheck({ registration: r, entity, canManage = entity.can_manag
         </QueryState>
   );
   return flat ? (
+    // Flat in a record column, it takes the column's card head and inset, as the state and history beside it do.
     <section id={`nts-${r.id}`} aria-labelledby={`nts-title-${r.id}`}>
-      <h2 id={`nts-title-${r.id}`}>{t("nts.title")}</h2>
-      {content}
+      <div className={rs.cardHead}><h2 id={`nts-title-${r.id}`} className={rs.cardTitle}>{t("nts.title")}</h2></div>
+      <div className={rs.cardBody}>{content}</div>
     </section>
   ) : (
     <Card title={t("nts.title")} id={`nts-${r.id}`}>
