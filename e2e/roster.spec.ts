@@ -153,4 +153,9 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await admin.goBack();
   await expect(find).toHaveValue("e-1234");
   await expect(table.getByRole("rowheader", { name: "E-1234", exact: true })).toBeVisible();
+
+  // Enter on a name that only one person has opens that person too.
+  await find.fill("Kang Ari");
+  await find.press("Enter");
+  await expect(admin.getByRole("heading", { level: 1 })).toContainText("Kang Ari");
 });
