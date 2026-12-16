@@ -103,6 +103,33 @@ async fn go_live_proceeds_with_people_still_without_a_department(owner: PgPool) 
     assert_eq!(stored.1["people_without_department"], 3);
 }
 
+/// A start over still running holds go-live: the tenant would go live with half its setup gone.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn go_live_waits_for_a_start_over_to_end(owner: PgPool) {
+    let (store, a, _, _) = staffed(&owner).await;
+    let p = store.preview(&a).await.unwrap();
+    sqlx::query(
+        "INSERT INTO setup_resets (org_id, state, counts, requested_by, principal) \
+         VALUES ($1, 'queued', '{}', $2, '{}')",
+    )
+    .bind(a.org.as_uuid())
+    .bind(a.user.as_uuid())
+    .execute(&owner)
+    .await
+    .unwrap();
+    let error = store.go_live(&a, p.digest, false, true).await.unwrap_err();
+    assert!(
+        matches!(&error, console_onboarding_adapter_postgres::PgOnboardingError::Refused { code, .. } if *code == "setup_resetting"),
+        "{error:?}"
+    );
+    let phase: String = sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id=$1")
+        .bind(a.org.as_uuid())
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert_eq!(phase, "SETUP");
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn department_complete(owner: PgPool) {
     let (store, a, dept, ids) = staffed(&owner).await;

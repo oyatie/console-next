@@ -1,4 +1,4 @@
-import { UnitEdit } from "../../../reference/org/ui/use-unit-edit";
+import { SetupDelete, UnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { useStructureEdit } from "./use-structure-gestures";
 import type { OrgStructure } from "@console/api/pending";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
@@ -11,7 +11,18 @@ import { freshOnOpen, get } from "../../../lib/query";
 import type { ViewCommands } from "./page-head";
 import { ChartSkeleton } from "./chart-skeleton";
 import { useStructure } from "./use-structure";
-import { useStructureCommands } from "./use-structure-commands";
+import { drawsReceipt, useStructureCommands } from "./use-structure-commands";
+import { unitEnd } from "../api";
+import { deletesAtOnce } from "../../../reference/org/domain/setup-delete";
+
+/** The served node of `id` in the tree, with its head roles. */
+const rawNode = (nodes: readonly OrgStructure["entities"][number][], id: string): OrgStructure["entities"][number] | undefined => {
+  for (const n of nodes) {
+    const hit = n.id === id ? n : rawNode(n.children, id);
+    if (hit) return hit;
+  }
+  return undefined;
+};
 
 const route = getRouteApi("/app/org");
 const StructureConsole = lazy(() => chunk(import("./structure-console")).then(m => ({ default: m.StructureConsole })));
@@ -40,13 +51,13 @@ export function StructurePage({ proposal, panel, sheets }: {
   const { s, tree, ready, diff } = useStructure(search);
   const dates = freshOnOpen(useQuery({ ...get("/api/v1/org-structure/change-dates", { params: { query: { from: "0001-01-01", to: "9999-12-31", known_at: search.known_at } } }), refetchOnMount: "always" }));
   const pageRead = { ...ready, refetch: () => Promise.all([ready.refetch(), dates.refetch()]) };
-  const cmd = useStructureCommands(!s || s.readOnly);
-  const canEdit = useStructureEdit(s?.phase === "SETUP", cmd.readOnly);
   // A place picked elsewhere (⌘K, a link) arrives as `sel` and becomes the selection; a pick from outside the chart
   // re-centres it. The values this page writes itself (one box chosen on the chart) arrive the same way, a frame or two
   // later and possibly between two clicks, so each is recognised and passed over: a Shift-click is never undone by the
   // URL catching up with the click before it.
   const [sel, setSel] = useState<ReadonlySet<string>>(() => new Set(picked ? [picked] : []));
+  const cmd = useStructureCommands(!s || s.readOnly, drawsReceipt(view, find, sel.size));
+  const canEdit = useStructureEdit(s?.phase === "SETUP", cmd.readOnly);
   // A pick from outside (⌘K, a link, a sheet that lands on a unit) is brought into view on the chart in place.
   const [jump, setJump] = useState<{ id: string; n: number }>();
   // `arrived`: the URL value last seen; `own`: values written here and not yet seen; `last`: the latest one written or seen.
@@ -95,8 +106,20 @@ export function StructurePage({ proposal, panel, sheets }: {
         children: panel(paneled.id, tree.data!, cmd.readOnly),
       };
   const onFocus = (id: string | undefined) => void navigate({ search: (q) => ({ ...q, focus: id }) });
+  const erase = s?.phase === "SETUP" && canEdit ? (id: string) => {
+    const n = s.byId.get(id);
+    if (!n || n.kind !== "dept") return;
+    // Read fresh: a transfer scheduled into it since the chart was read keeps the sheet.
+    void unitEnd(id).then((end) => (deletesAtOnce(end, rawNode(tree.data?.entities ?? [], id) ?? {}) ? end : null), () => null).then((end) => {
+      if (!end) return void navigate({ search: (q) => ({ ...q, sel: id, act: "dept-delete", kind: undefined }) });
+      // As the delete sheet did: the department's parent is chosen in its place.
+      select(new Set(n.parentId ? [n.parentId] : []));
+      cmd.apply({ ops: [{ op: "DISSOLVE", org_unit_id: n.id, expected_version: end.version }], message: t("structure.receipt.deleted", { name: n.name }) });
+    });
+  } : undefined;
   return (
     <UnitEdit.Provider value={canEdit}>
+    <SetupDelete.Provider value={erase}>
       <Suspense fallback={<ChartSkeleton />}>
         <StructureConsole
           s={s}
@@ -121,6 +144,7 @@ export function StructurePage({ proposal, panel, sheets }: {
           sheets={sheets}
         />
       </Suspense>
+    </SetupDelete.Provider>
     </UnitEdit.Provider>
   );
 }

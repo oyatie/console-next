@@ -4,12 +4,13 @@ import type { components } from "@console/api/schema";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { manualAddress } from "../../../lib/pure/address";
 import { isMasked } from "./card";
+import { qualificationNames } from "./roster-facts";
 
 type Preview = components["schemas"]["BulkEmployeeCorrectionPreview"];
 
 /** How a column is recorded: at once (a correction), after a second person, or as a first record. */
 export type GridClass = "now" | "second" | "first";
-export type GridKind = "text" | "date" | "sex" | "type" | "address";
+export type GridKind = "text" | "date" | "sex" | "type" | "address" | "code" | "list";
 export type GridField = { key: GridKey; kind: GridKind; cls: GridClass };
 
 export const GRID_FIELDS = [
@@ -18,7 +19,16 @@ export const GRID_FIELDS = [
   { key: "job", kind: "text", cls: "now" },
   { key: "name", kind: "text", cls: "now" },
   { key: "work_email", kind: "text", cls: "now" },
+  { key: "personal_email", kind: "text", cls: "now" },
   { key: "register_note", kind: "text", cls: "now" },
+  { key: "nationality", kind: "code", cls: "now" },
+  { key: "residence_status", kind: "code", cls: "now" },
+  { key: "first_hire_date", kind: "date", cls: "now" },
+  { key: "leave_base_date", kind: "date", cls: "now" },
+  { key: "leave_settlement_basis", kind: "type", cls: "now" },
+  { key: "work_arrangement", kind: "type", cls: "now" },
+  { key: "qualifications", kind: "list", cls: "now" },
+  { key: "severance_interim_date", kind: "date", cls: "now" },
   { key: "hire_date", kind: "date", cls: "second" },
   { key: "birth_date", kind: "date", cls: "second" },
   { key: "employee_number", kind: "text", cls: "second" },
@@ -49,7 +59,10 @@ export const refusedCells = (p: Preview): Record<string, Record<string, string>>
 export function readCell(f: GridField, raw: string, words: Readonly<Record<string, string>>): Cell {
   const v = raw.trim();
   if (!v) return { keep: true };
-  if (v === "∅") return f.kind === "text" || f.kind === "address" ? { send: null } : { bad: "choice" };
+  if (v === "∅") return f.kind === "text" || f.kind === "address" || f.kind === "code" || f.kind === "list" ? { send: null } : { bad: "choice" };
+  // A code (a country, a visa status) is checked by the server against its catalog.
+  if (f.kind === "code") return { send: v.toUpperCase() };
+  if (f.kind === "list") return { send: qualificationNames(v) };
   if (f.kind === "date") {
     const m = /^(\d{4})[-./]?(\d{1,2})[-./]?(\d{1,2})\.?$/.exec(v.replace(/\s/g, ""));
     const iso = m ? `${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}` : "";
@@ -71,14 +84,14 @@ export function readCell(f: GridField, raw: string, words: Readonly<Record<strin
 
 /** How a cell's current value reads in the grid (a recorded address is the server's mask; a checked one, its JSON). */
 export const shownValue = (f: GridField, v: unknown, words: Readonly<Record<string, string>>) =>
-  v == null || v === "" ? "" : f.kind === "address" && typeof v === "object" ? String((v as { road_addr_part1?: string }).road_addr_part1 ?? "") : f.kind === "sex" || f.kind === "type" ? (words[String(v)] ?? String(v)) : String(v);
+  v == null || v === "" ? "" : Array.isArray(v) ? v.join(", ") : f.kind === "address" && typeof v === "object" ? String((v as { road_addr_part1?: string }).road_addr_part1 ?? "") : f.kind === "sex" || f.kind === "type" ? (words[String(v)] ?? String(v)) : String(v);
 
 /** A recorded value the server shows only as its mask cannot be compared with a pasted one, so a pasted block keeps it. */
 export const keepsOnPaste = isMasked;
 
 /** How a value the server's check returns (text; an address as its JSON) reads in the grid. */
 export function shownText(f: GridField, raw: string | null | undefined, words: Readonly<Record<string, string>>) {
-  if (f.kind !== "address" || !raw) return shownValue(f, raw, words);
+  if ((f.kind !== "address" && f.kind !== "list") || !raw) return shownValue(f, raw, words);
   try {
     return shownValue(f, JSON.parse(raw), words);
   } catch {

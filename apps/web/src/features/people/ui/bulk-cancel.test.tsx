@@ -153,12 +153,13 @@ test("a failed later request stops the run and the receipt names the rest by wha
   await expect(cancelInChunks(ids(1200), () => Promise.reject(cancelFailure(new ApiError(503, "unavailable", ""))), () => {}, 500)).rejects.toBeInstanceOf(ApiError);
 });
 
-// Select-all takes the whole filter: over the other bulk commands' limit the registration cancel is still offered, and
-// those commands say why they are not.
-test("a select-all over the other commands' limit still offers the registration cancel", async () => {
+// Select-all takes the whole filter, and every bulk command takes it: each goes in as many requests as it needs.
+test("a select-all over one request's size offers every bulk command, with no limit", async () => {
   const html = await bar("SETUP", "TENANT", everyone, 1029);
-  expect(html).toContain(`>${t("crud.bulkCancel.open", { count: 1029 })}</button>`);
-  expect(html).not.toContain(`>${t("crud.bulkExit.open", { count: 1029 })}</button>`);
+  for (const label of [t("crud.bulkCancel.open", { count: 1029 }), t("crud.bulkExit.open", { count: 1029 }), t("renew.open", { count: 1029 }), t("bulkGrid.open", { count: 1029 }), t("people.bulk.open", { count: 1029 })]) {
+    expect(html).toContain(`>${label}</button>`);
+  }
+  expect(html).not.toContain("aria-disabled");
 });
 
 // A select-all becomes ids by reading the whole filter, a page after another (the list returns at most 1,000), and a
@@ -176,12 +177,12 @@ test("a select-all reads every page of the filter", async () => {
 });
 
 // A bigger request than the server takes would be refused (422) on every request; and one request at the worst cost
-// measured (550 people on a debug build and a cold, contended database did not finish in 30 s: at least 54.6 ms a person)
-// must stay within a third of the server's 30 s deadline.
+// measured (180 imported people took 14.0 s on a debug build and a contended database: 78 ms a person) must stay within
+// a third of the server's 30 s deadline.
 test("the browser sends at most the server's per-request count, sized to a third of its deadline at the worst cost", () => {
   const spec = createRequire(import.meta.url)("js-yaml").load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
   expect(SETUP_DELETES_PER_REQUEST).toBeLessThanOrEqual(spec.components.schemas.BulkSetupDeleteRequest.properties.employee_ids.maxItems);
-  expect(SETUP_DELETES_PER_REQUEST * 54.6).toBeLessThanOrEqual(30_000 / 3);
+  expect(SETUP_DELETES_PER_REQUEST * 78).toBeLessThanOrEqual(30_000 / 3);
 });
 
 // A run can be stopped (the sheet's stop control, or leaving the screen): the request on the wire finishes, nothing more

@@ -95,18 +95,22 @@ async fn ctx(pool: &PgPool) -> Ctx {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn founding_and_reader_verbs_over_http(pool: PgPool) {
     let c = ctx(&pool).await;
-    // A legal entity needs its number unless it is being founded; "in formation" is a
-    // legal entity's state only.
-    let (status, body) = c
+    // In setup a legal entity without its number, not being founded, is kept as a draft awaiting
+    // confirmation (go-live asks for the number); "in formation" is a legal entity's state only.
+    let (status, drafted) = c
         .call(
             "POST",
             "/api/v1/legal-entities",
             Some(corporation("주식회사 다라", None, false)),
         )
         .await;
+    assert_eq!(status, StatusCode::CREATED, "{drafted}");
     assert_eq!(
-        (status, body["error"]["errors"][0]["code"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("required"))
+        (
+            drafted["record"]["needs_confirmation"].as_bool(),
+            drafted["record"]["crn"].as_str()
+        ),
+        (Some(true), None)
     );
     let mut individual = corporation("가나상회", None, true);
     individual["biz_kind"] = json!("INDIVIDUAL");
@@ -117,8 +121,8 @@ async fn founding_and_reader_verbs_over_http(pool: PgPool) {
     assert_eq!(body["error"]["errors"][0]["field"], "founding");
     assert_eq!(
         audits(&pool, "legal_entity.create").await,
-        0,
-        "refusals write nothing"
+        1,
+        "the refusal wrote nothing beside the draft"
     );
 
     let (status, saved) = c
@@ -302,3 +306,6 @@ fn app_state(runtime: PgPool, leave_command: PgPool, keys: &(String, String)) ->
         .map(|state| state.with_leave_command_database(leave_command))
         .unwrap()
 }
+
+#[path = "ux_r1_entity_routes/go_live.rs"]
+mod go_live;

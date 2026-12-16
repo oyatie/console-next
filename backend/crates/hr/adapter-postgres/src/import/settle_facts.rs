@@ -169,6 +169,45 @@ async fn ledger(
     Ok(inserted.is_some())
 }
 
+/// The roster facts a planned row records (`facts`: `{field, from, to}`), each written to
+/// the person's personal facts or register with its ledger row, once per run: a value is
+/// written only when its ledger row is new, so a replayed settle changes nothing a later
+/// correction made.
+async fn record_facts(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    (org, actor, run): (Uuid, Uuid, Uuid),
+    employee: Uuid,
+    facts: &[Value],
+) -> Result<usize, HrError> {
+    // The plan shows a governed value as its mask: the ledger's old value is the record's own.
+    let personal = crate::personal_facts::store::load_in_tx(tx, org, employee).await?;
+    let register = crate::register_facts::store::load_in_tx(tx, org, employee).await?;
+    let mut ledgered = 0;
+    for fact in facts {
+        let (Some(field), to) = (fact["field"].as_str(), fact["to"].as_str()) else {
+            continue;
+        };
+        let old = register.stored(field).or_else(|| personal.stored(field));
+        let change = json!({
+            "field": field,
+            "from": crate::corrections::ledger_value(field, old),
+            "to": crate::corrections::ledger_value(field, to),
+        });
+        if !ledger(tx, org, actor, run, employee, &change).await? {
+            continue;
+        }
+        ledgered += 1;
+        let item = [(field, to)];
+        if crate::register_facts::is_register_field(field) {
+            crate::register_facts::store::write_in_tx(tx, org, employee, &item, actor, None)
+                .await?;
+        } else {
+            crate::personal_facts::store::write_in_tx(tx, org, employee, &item, actor).await?;
+        }
+    }
+    Ok(ledgered)
+}
+
 /// The first assignment of each current person the plan placed who has none
 /// yet, in one write, with its `placed` effect; how many were placed. A
 /// workplace closed after the apply re-planned (which re-checks it) leaves its
@@ -224,10 +263,14 @@ pub async fn record_import_facts(
     let mut recorded = Recorded::default();
     let mut placing = Vec::new();
     let mut sexes = Vec::new();
+    let mut with_facts = Vec::new();
     for (source_key, employee, outcome, row) in &rows {
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
         let key = format!("import:{run}:{source_key}");
+        if let Some(facts) = row["facts"].as_array().filter(|f| !f.is_empty()) {
+            with_facts.push((*employee, facts));
+        }
         if outcome == "INSERTED" {
             let person = &row["new_person"];
             if let Some(kind) = person["employment_type"].as_str()
@@ -265,6 +308,10 @@ pub async fn record_import_facts(
         }
     }
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
+    // After the first register records: a fact write creates the register row the sex insert keys on.
+    for (employee, facts) in with_facts {
+        recorded.ledgered += record_facts(tx, (org, actor, run), employee, facts).await?;
+    }
     recorded.placed = place(tx, (org, actor, run), &placing).await?;
     Ok(recorded)
 }

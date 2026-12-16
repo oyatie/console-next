@@ -25,6 +25,7 @@ import { bulkDemotion, bulkPromotion } from "../domain/bulk-promotion";
 import { DEMOTION_REASON } from "../domain/titles";
 import { BulkIssues, BulkLines, Section } from "./bulk-lines";
 import { useBulkCommand, type Recorded } from "./use-bulk-command";
+import { ChunksLeft } from "./chunks-left";
 import { useBulkRows, type Source } from "./use-bulk-rows";
 import s from "./bulk.module.css";
 import { Muted } from "../../../ui/muted/muted";
@@ -55,7 +56,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   matching?: { count: number; excluded: number };
   onClose: () => void;
   /** The receipt text of what was recorded, and the batch (rescindable as one). */
-  onDone: (message: string, batch: { id: string; count: number }) => void;
+  onDone: (message: string, batches: { id: string; count: number }[]) => void;
 }) {
   const today = todayKst();
   const paste = "paste" in source;
@@ -91,7 +92,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   const targets = open.filter((u) => [...employers].every((id) => withinEntity(roots, u.id, id)));
   const cmd = useBulkCommand((rs) => {
     drafts.delete(key);
-    onDone(recordedText(d.kind!, date, rs), { id: rs[0]!.batchId, count: rs[0]!.count });
+    onDone(recordedText(d.kind!, date, rs), rs.map((r) => ({ id: r.batchId, count: r.count })));
   });
 
   const rows = resolved.rows.filter((r) => !dropped.has(r.key) && !(r.employee && cmd.recordedIds.has(r.employee.id)));
@@ -199,11 +200,14 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
       notice={
         <>
           {cmd.recorded.length > 0 && <Receipt state="recorded" message={recordedText(d.kind!, date, cmd.recorded)} />}
+          <ChunksLeft done={cmd.left.done} failed={cmd.left.failed} unsent={cmd.left.unsent} busy={cmd.busy} />
           {cmd.lost && <Receipt state="checking" message={t("bulk.lost.title")} />}
           {cmd.lost && <Muted>{t("bulk.lost.hint")}</Muted>}
           {refusedKeys.length > 0 && (
             <div className={`alert ${s.notice}`} role="alert">
-              <span className="grow">{t(cmd.stale.size ? "bulk.stale.title" : "bulk.refused.title", { count: refusedKeys.length })}</span>
+              <span className="grow">{cmd.left.done > 0
+                ? t(cmd.stale.size ? "bulk.stale.titleAfter" : "bulk.refused.titleAfter", { count: refusedKeys.length, done: cmd.left.done })
+                : t(cmd.stale.size ? "bulk.stale.title" : "bulk.refused.title", { count: refusedKeys.length })}</span>
               {cmd.stale.size > 0 && <Button onClick={() => void cmd.send(batches(rows), cmd.stale)} disabled={cmd.busy}>{t("bulk.stale.repin", { count: cmd.stale.size })}</Button>}
               <Button onClick={retryWithout} disabled={cmd.busy}>{t("bulk.retryWithout", { count: refusedKeys.length })}</Button>
             </div>
@@ -222,7 +226,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
       tone="primary"
       onSubmit={submit}
       blocked={blockedWhy ? { reason: blockedWhy, press: submit } : undefined}
-      recovery={cmd.lost ? <><Button onClick={onClose}>{t("composer.dismiss")}</Button><Button variant="primary" onClick={() => void cmd.send(batches(rows))}>{t("bulk.lost.check")}</Button></> : undefined}
+      recovery={cmd.lost ? <><Button onClick={onClose}>{t("composer.dismiss")}</Button><Button variant="primary" onClick={cmd.resume}>{t("bulk.lost.check")}</Button></> : undefined}
     >
       <div id={bodyId} className={s.lines}>
         {restored && (

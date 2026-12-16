@@ -23,7 +23,7 @@ const REASONS = ["DUPLICATE", "TEST_ENTRY", "WRONG_DOCUMENT"] as const;
  * registrations and placements go with it, the evidence stays under retention, and the audit keeps the
  * reason. The server refuses once operations start or once anything outside setup depends on it. In setup no reason is
  * asked (owner): the server records the setup-delete marker, and the people placed there move to a workplace of another
- * entity or have their registrations cancelled, asked only when someone is there.
+ * entity (their open employments go with them) or have their registrations cancelled, asked only when someone is there.
  */
 export function VoidEntity({ e, operating, onClose }: { e: LegalEntity; operating: boolean; onClose: () => void }) {
   const name = entityName(e);
@@ -48,7 +48,7 @@ export function VoidEntity({ e, operating, onClose }: { e: LegalEntity; operatin
   return (
     <Dialog open title={t("entity.void.title")} onClose={onClose}>
       <p>{t("entity.void.consequence", { name, workplaces: e.workplaces.length, registrations: e.registrations.length })}</p>
-      {crowded && <RemovalChoice people={crowded} target={() => false} value={removal} onChange={setRemoval} />}
+      {crowded && <RemovalChoice people={crowded} target={(_, entity) => entity !== e.id} nowhere={t("crud.removal.nowhereElse")} value={removal} onChange={setRemoval} />}
       {operating && <ChoiceField label={t("entity.void.reason")} required options={REASONS.map((r) => ({ value: r, label: t(`entity.void.reason.${r}`) }))} value={reason} onChange={setReason} />}
       <EntityError error={run.error} own={ownRefusal} />
       <div className="form__actions">

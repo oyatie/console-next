@@ -96,6 +96,10 @@ export function PersonDayGrid<R>(p: Props<R>) {
     return () => window.removeEventListener("resize", read);
   }, []);
   const [drag, setDrag] = useState(false);
+  // Where the pointer last was. A drag extends only when the pointer itself moves: content moving under a still pointer
+  // (a line over the grid going as a press collapses the selection) also enters the next cell, at the same point.
+  const pointer = useRef({ x: NaN, y: NaN });
+  const at0 = (e: { clientX: number; clientY: number }) => (pointer.current = { x: e.clientX, y: e.clientY });
   const own = useRef<HTMLTableElement>(null), table = p.tableRef ?? own;
   // An editor left by a key gives the focus back to the grid, so the next key lands here; a press has already moved it.
   const held = useRef(false), pressed = useRef(false);
@@ -197,6 +201,7 @@ export function PersonDayGrid<R>(p: Props<R>) {
           "aria-activedescendant": f ? cellId(f.r, f.c) : undefined,
           tabIndex: 0,
           onKeyDown: keyDown,
+          onPointerMove: at0,
           // Nothing selected (yet, or its row has left): focus starts on the first cell, by its keys from then on.
           onFocus: () => !f && p.rows.length && p.days.length && p.onRange(at(axes.rows[0]!, axes.cols[0]!)),
         }}
@@ -258,9 +263,9 @@ export function PersonDayGrid<R>(p: Props<R>) {
                       data-tone={d.tone}
                       data-look={p.look(row, c)}
                       data-focus={focused || undefined}
-                      onPointerDown={(e) => open || (p.editing || setDrag(true), pick(key, d.key, e.shiftKey))}
+                      onPointerDown={(e) => (at0(e), open || (p.editing || setDrag(true), pick(key, d.key, e.shiftKey)))}
                       onMouseDown={(e) => open && e.target === e.currentTarget && e.preventDefault()}
-                      onPointerEnter={() => drag && pick(key, d.key, true)}
+                      onPointerEnter={(e) => drag && (e.clientX !== pointer.current.x || e.clientY !== pointer.current.y) && pick(key, d.key, true)}
                       onDoubleClick={() => open || p.onEdit("")}
                     >
                       {open ? <Editor value={p.editing!.value} label={described} onChange={p.onEdit} onCommit={p.onCommit} held={held} /> : p.cell(row, c)}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
@@ -51,6 +51,23 @@ type Detail = components["schemas"]["EmployeeDetail"];
 type UnitPosition = components["schemas"]["EmployeeUnitPosition"];
 const route = getRouteApi("/app/people/$id");
 const PATH_SEP = " › ";
+
+/**
+ * The record head's trail, on its own line above the name: the person's place in the unit (read after the person)
+ * lands in it without widening the name's row and wrapping its actions. The head drawn while the person is read keeps
+ * the same line, with the trail's root alone.
+ */
+export function CardTrail({ place, walker }: { place?: ReactNode; walker?: ReactNode }) {
+  return (
+    <div className={s.top} data-crumb-line>
+      <bdi className={s.crumb} title={typeof place === "string" ? place : undefined}>
+        <Link to="/people" search={{}}>{t("empCard.crumb")}</Link>
+        {place != null ? <><bdi aria-hidden="true">{PATH_SEP}</bdi>{place}</> : null}
+      </bdi>
+      {walker}
+    </div>
+  );
+}
 
 function buildCardMeta({
   d, c, own, today, certsCount, documents, tab, act, jumpTo, onTab, go, open, pos, dismiss,
@@ -114,21 +131,14 @@ function buildCardMeta({
     status, facts, next, items, verbs, acts,
     head: {
       crumbs: (
-        <div className={s.top}>
-          <bdi className={s.crumb}>
-            <Link to="/people" search={{}}>{t("empCard.crumb")}</Link>
-            <bdi aria-hidden="true">{PATH_SEP}</bdi>
-            {e.workplace_id ? [c.place.workplace, ...c.place.path].filter(Boolean).join(" › ") || "—" : t("empCard.unplaced")}
-          </bdi>
-          {pos && (
+        <CardTrail place={e.workplace_id ? [c.place.workplace, ...c.place.path].filter(Boolean).join(" › ") || "—" : t("empCard.unplaced")} walker={pos && (
             <div className="row">
               <bdi className={s.pos}><strong className={s.posAt}>{t("empCard.pos.at", { index: pos.index, total: pos.total })}</strong></bdi>
               <Button size="sm" variant="ghost" aria-label={t("empCard.prev")} disabled={!pos.prev_id} onClick={() => pos.prev_id && go(pos.prev_id)}><ChevronLeft size={14} aria-hidden="true" /></Button>
               <Button size="sm" variant="ghost" aria-label={t("empCard.next")} disabled={!pos.next_id} onClick={() => pos.next_id && go(pos.next_id)}><ChevronRight size={14} aria-hidden="true" /></Button>
               {singleKeys ? <bdi className={s.pos}><Kbd k="J" /><Kbd k="K" /> {t("empCard.walk")}</bdi> : null}
             </div>
-          )}
-        </div>
+          )} />
       ),
       title: t("shellRoutes.peopleCard"), recordTitle: e.name,
       titleId: "person",

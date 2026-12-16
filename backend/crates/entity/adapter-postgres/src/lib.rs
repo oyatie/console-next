@@ -195,6 +195,9 @@ pub(crate) async fn admit(tx: &mut Tx<'_>, class: WriteClass) -> Result<Admitted
     Ok(Admitted { phase, mode })
 }
 
+/// A write (`lock`) is refused while the tenant starts over (409 `setup_resetting`). The job is read
+/// in a statement of its own after the row lock: a statement that waited on the start-over
+/// request's lock keeps the snapshot it took before waiting.
 pub(crate) async fn read_phase(tx: &mut Tx<'_>, lock: bool) -> Result<TenantPhase, PgEntityError> {
     let sql: &'static str = if lock {
         "SELECT phase FROM tenant_phase \
@@ -204,6 +207,18 @@ pub(crate) async fn read_phase(tx: &mut Tx<'_>, lock: bool) -> Result<TenantPhas
          WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::uuid"
     };
     let raw: Option<String> = sqlx::query_scalar(sql).fetch_optional(tx.as_mut()).await?;
+    if lock {
+        let resetting: bool = sqlx::query_scalar("SELECT setup_resetting()")
+            .fetch_one(tx.as_mut())
+            .await?;
+        if resetting {
+            return Err(Refusal::conflict(
+                "setup_resetting",
+                "the organisation is starting over; try again once it has finished",
+            )
+            .into());
+        }
+    }
     Ok(TenantPhase::from_db(raw.as_deref()))
 }
 

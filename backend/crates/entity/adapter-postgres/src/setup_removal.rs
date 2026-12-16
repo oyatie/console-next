@@ -66,8 +66,10 @@ pub async fn removal_units_in_tx(
 
 /// Retires the placements at the removed workplace or legal entity that a voided person still holds
 /// (written before voids withdrew placements): superseded, as the void itself does, and never
-/// copied elsewhere, so they hold neither a move nor a cancel. A record hidden as voided counts as
-/// voided. Returns how many.
+/// copied elsewhere, so they hold neither a move nor a cancel. A record the session cannot see
+/// counts as voided: on employees, RLS is org_isolation plus the restrictive hide_voided, so within
+/// the tenant a hidden row can only be a voided one. Re-check this if another policy is added.
+/// Returns how many.
 ///
 /// # Errors
 /// Database faults.
@@ -98,12 +100,14 @@ pub async fn retire_voided_placements_in_tx(
 
 /// Re-points every placement at the removed workplace (or at any workplace of the removed legal
 /// entity) to workplace `to`, as a correction of where the person works: setup dates nothing, so
-/// the replacement keeps each placement's period, as mapping an imported company does. Returns
-/// the people moved.
+/// the replacement keeps each placement's period, as mapping an imported company does. A legal
+/// entity's placements take `to`'s legal entity with them (the caller re-points the open
+/// employments there too). Returns the people moved and `to`'s legal entity.
 ///
 /// # Errors
 /// 422 on `move_to_workplace_id` (`move_target_invalid`) when `to` is inside the removed place,
-/// 409 `removal_needs_group_transfer` when `to` belongs to another legal entity than a placement,
+/// 409 `removal_needs_group_transfer` when a workplace's placement would move to another legal
+/// entity (only a legal entity's removal moves people across),
 /// 409 `removal_placement_unmapped` when a placement names no legal entity yet,
 /// 409 `removal_people_changed` when a placement there belongs to someone not in `people`,
 /// `workplace_not_open` / `workplace_not_open_on_date` from the open-workplace check, or
@@ -114,9 +118,9 @@ pub async fn repoint_placements_in_tx(
     place: RemovedPlace,
     to: Uuid,
     people: &[Uuid],
-) -> Result<Vec<Uuid>, PgEntityError> {
+) -> Result<(Vec<Uuid>, Uuid), PgEntityError> {
     let Some((column, id)) = place.column() else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), to));
     };
     let whole_entity = column == "legal_entity_id";
     let org = *actor.org.as_uuid();
@@ -156,11 +160,12 @@ pub async fn repoint_placements_in_tx(
         )
         .into());
     }
-    // An employment belongs to its legal entity, and the employment heads keep it: moving people
-    // to another entity is a group transfer, which no correction can stand in for.
-    if rows
-        .iter()
-        .any(|(.., from_entity)| *from_entity != Some(entity))
+    // An employment belongs to its legal entity: out of a workplace, moving people to another
+    // entity is a group transfer. A legal entity's removal re-points its employments instead.
+    if !whole_entity
+        && rows
+            .iter()
+            .any(|(.., from_entity)| *from_entity != Some(entity))
     {
         return Err(Refusal::conflict(
             "removal_needs_group_transfer",
@@ -183,7 +188,7 @@ pub async fn repoint_placements_in_tx(
         sqlx::query(
             "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
                valid_from, valid_to, cause, employment_id, actor_id, command_id) \
-             SELECT org_id, employee_id, legal_entity_id, $2, valid_from, valid_to, 'CORRECTION', \
+             SELECT org_id, employee_id, $5, $2, valid_from, valid_to, 'CORRECTION', \
                employment_id, $3, gen_random_uuid() \
                FROM employment_assignments WHERE org_id = $4 AND id = $1",
         )
@@ -191,11 +196,102 @@ pub async fn repoint_placements_in_tx(
         .bind(to)
         .bind(*actor.user.as_uuid())
         .bind(org)
+        .bind(entity)
         .execute(tx.as_mut())
         .await?;
         if moved.last() != Some(&employee) {
             moved.push(employee);
         }
     }
-    Ok(moved)
+    Ok((moved, entity))
+}
+
+/// What a start over finds standing before it voids it: legal entities, workplaces and
+/// departments (units that are not a workplace's own).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Structure {
+    pub legal_entities: i64,
+    pub workplaces: i64,
+    pub departments: i64,
+}
+
+/// The live departments: every unit not dissolved that is not a workplace's own.
+const DEPARTMENTS: &str = "WITH heads AS (SELECT DISTINCT ON (org_unit_id) org_unit_id, attributes \
+       FROM org_unit_revisions ORDER BY org_unit_id, version DESC) \
+     SELECT org_unit_id FROM heads WHERE attributes->>'status' IS DISTINCT FROM 'dissolved' \
+       AND attributes->>'kind' IS DISTINCT FROM 'site' ORDER BY org_unit_id";
+
+/// Counts what [`void_structure_in_tx`] would void.
+///
+/// # Errors
+/// Database faults.
+pub async fn structure_in_tx(tx: &mut Tx<'_>) -> Result<Structure, PgEntityError> {
+    let (legal_entities, workplaces): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM legal_entities WHERE voided_at IS NULL), \
+                (SELECT count(*) FROM workplaces WHERE voided_at IS NULL)",
+    )
+    .fetch_one(tx.as_mut())
+    .await?;
+    let departments: Vec<Uuid> = sqlx::query_scalar(DEPARTMENTS)
+        .fetch_all(tx.as_mut())
+        .await?;
+    Ok(Structure {
+        legal_entities,
+        workplaces,
+        departments: i64::try_from(departments.len()).unwrap_or(i64::MAX),
+    })
+}
+
+/// Start over's structure step, once nobody is left: every department still standing is dissolved
+/// as a voided workplace's units are (deepest first), then every legal entity is voided as a setup
+/// removal voids one (its registrations, workplaces and their own units with it, voided people's
+/// stale placements retired first). Returns the audit events.
+///
+/// # Errors
+/// The void's refusals, or database faults.
+pub async fn void_structure_in_tx(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    reason: &str,
+    port: &dyn crate::OrgUnitSetupWritePort,
+) -> Result<Vec<console_kernel_core::AuditEvent>, PgEntityError> {
+    let org = *actor.org.as_uuid();
+    let departments: Vec<Uuid> = sqlx::query_scalar(DEPARTMENTS)
+        .fetch_all(tx.as_mut())
+        .await?;
+    let today = crate::today_kst(tx).await?;
+    for unit in crate::org_tree::subtree(tx, &departments).await? {
+        let Some(head) = crate::org_tree::head(tx, unit).await? else {
+            continue;
+        };
+        let mut attributes = head.attributes;
+        attributes["status"] = serde_json::json!("dissolved");
+        attributes["effective_from"] = serde_json::json!(today.to_string());
+        port.write(
+            tx,
+            actor.org,
+            actor.user,
+            Uuid::new_v4(),
+            Some(unit),
+            attributes,
+        )
+        .await
+        .map_err(crate::org_units::port_refusal)?;
+    }
+    sqlx::query(
+        "UPDATE org_unit_placements SET valid_to = GREATEST($2, valid_from + 1) \
+          WHERE org_unit_id = ANY($1) AND valid_to IS NULL",
+    )
+    .bind(&departments)
+    .bind(today)
+    .execute(tx.as_mut())
+    .await?;
+    let entities: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM legal_entities WHERE voided_at IS NULL ORDER BY id")
+            .fetch_all(tx.as_mut())
+            .await?;
+    for id in &entities {
+        retire_voided_placements_in_tx(tx, org, RemovedPlace::Entity(*id)).await?;
+    }
+    crate::void_drafts_in_tx(tx, actor, (&entities, &[]), reason, port).await
 }

@@ -26,7 +26,7 @@ vi.mock("@tanstack/react-query", async original => ({
 }));
 vi.mock("../../../reference/settings/ui/use-policy-routed", () => ({ usePolicyRouted: () => false }));
 vi.mock("../../../ui/popover/popover-button", () => ({ PopoverButton: ({ trigger, children }: ComponentProps<typeof import("../../../ui/popover/popover-button").PopoverButton>) => <>{trigger}{children(() => undefined)}</> }));
-vi.mock("./use-structure-commands", () => ({ useStructureCommands: (readOnly: boolean) => ({ readOnly }) }));
+vi.mock("./use-structure-commands", () => ({ useStructureCommands: (readOnly: boolean) => ({ readOnly }), drawsReceipt: () => false }));
 vi.mock("./use-structure", () => ({ useStructure: () => ({
   s: state.s, tree: { error: state.error },
   ready: { isPending: false, error: state.error, data: state.s ? true : undefined, refetch: state.refetch },

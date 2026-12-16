@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useSyncExternalStore, type ReactNode } from "react";
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
+import { holdsReady } from "./route-reads";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { chunk } from "../chunk-guard";
 import { Announcer } from "../../ui/announcer";
@@ -17,8 +18,7 @@ export function RouteFrame({ children = <Outlet /> }: { children?: ReactNode }) 
   const cache = useQueryClient().getQueryCache();
   const reading = useSyncExternalStore(
     useCallback((changed: () => void) => cache.subscribe(notifyManager.batchCalls(changed)), [cache]),
-    // A paused read still owes an answer; useIsFetching counts only requests currently on the wire.
-    () => cache.findAll({ type: "active", predicate: q => q.state.fetchStatus !== "idle" }).length,
+    () => cache.findAll({ type: "active", predicate: holdsReady }).length,
   );
   const bind = (signal: HTMLSpanElement | null) => {
     if (!signal) return;

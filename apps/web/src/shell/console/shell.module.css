@@ -58,7 +58,8 @@
 
 .brandName,
 .searchText,
-.accountName {
+.accountName,
+.scopeName {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -81,6 +82,11 @@
   font-size: var(--text-xs);
   font-weight: var(--fw-medium);
   white-space: nowrap;
+}
+
+/* A scoped grant names its places here; a long name ends in an ellipsis rather than pushing the module links. */
+.scopeChip {
+  max-inline-size: calc(var(--space-6) * 7);
 }
 
 .phaseBadge {

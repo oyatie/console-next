@@ -111,10 +111,9 @@ impl HrService {
     }
 }
 
-/// One person, as a single setup delete with no version to check. Before go-live the company's
-/// own register is the register of record, so a former person inside the worker register period
-/// is kept on that basis rather than asked about. A refusal (4xx) rolls back only this person's
-/// writes; any other failure aborts the whole request.
+/// One person, as a single setup delete with no version to check (its event records the setup
+/// phase as the register's basis). A refusal (4xx) rolls back only this person's writes; any
+/// other failure aborts the whole request.
 async fn cancel_one(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     principal: &Principal,
@@ -123,17 +122,8 @@ async fn cancel_one(
     sqlx::query("SAVEPOINT setup_delete_one")
         .execute(tx.as_mut())
         .await?;
-    match setup_delete_in_tx(tx, principal, id, (true, SETUP_DELETE), None).await {
-        Ok((_, mut event)) => {
-            // Nobody was asked about the register: before go-live the company's own register is
-            // the register of record, and the event says so rather than reading as a confirmation.
-            if let Some(after) = event
-                .after
-                .as_mut()
-                .and_then(serde_json::Value::as_object_mut)
-            {
-                after.insert("register_kept_basis".into(), json!("setup_phase"));
-            }
+    match setup_delete_in_tx(tx, principal, id, SETUP_DELETE, (None, false)).await {
+        Ok((_, event)) => {
             sqlx::query("RELEASE SAVEPOINT setup_delete_one")
                 .execute(tx.as_mut())
                 .await?;

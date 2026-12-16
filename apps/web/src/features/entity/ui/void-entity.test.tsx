@@ -35,6 +35,9 @@ test("in setup its people move to another entity's workplace or have their regis
   expect(html).toContain(t("crud.removal.cancel"));
   expect(html).toContain(t("crud.removal.needed"));
   expect(html).not.toContain(t("entity.void.reason"));
+  // Another legal entity's workplace takes them: the move is offered, not refused as a group transfer.
+  expect(html).not.toContain(t("crud.removal.nowhere"));
+  expect(html).not.toContain(t("crud.removal.nowhereElse"));
 });
 
 test("after go-live the delete still asks why", () => {

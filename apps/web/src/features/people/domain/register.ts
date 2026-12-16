@@ -1,5 +1,6 @@
 // The registration draft (spec E3) and what it still lacks, in page order. Pure.
 import { parseTyped } from "../../../ui/date/days";
+import { parseRrn, rrnProblem } from "../../../lib/pure/rrn";
 
 /** Every employment type the server takes, in the order the chips show them. */
 export const EMPLOYMENT_TYPES = ["REGULAR", "CONTRACT", "PART_TIME", "DAILY", "INTERN", "EXECUTIVE", "DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"] as const;
@@ -29,7 +30,7 @@ export type Draft = {
 
 export const EMPTY: Draft = { name: "", birth: "", numberMode: "auto", number: "", where: null, unitId: "", workplaceId: "", hire: "", hireTyped: false, type: null, phone: "", position: "", pay: "", contractEnd: "" };
 
-export type Gap = "name" | "birth" | "number" | "where" | "unit" | "workplace" | "hire" | "type" | "contractEnd" | "phone" | "position" | "pay";
+export type Gap = "name" | "rrn" | "birth" | "number" | "where" | "unit" | "workplace" | "hire" | "type" | "contractEnd" | "phone" | "position" | "pay";
 
 /** The ISO birth date, "" when empty, null when the text is not a date. */
 export const birthDate = (d: Draft): string | null => {
@@ -37,14 +38,37 @@ export const birthDate = (d: Draft): string | null => {
   return "date" in p ? p.date : "empty" in p ? "" : null;
 };
 
+/** The kind a registration number's 7th digit names, as the server reads it: 5-8 a foreigner's, any other a citizen's. */
+export const numberKind = (digits: string): "RRN" | "ARC" | null => (digits.length < 7 ? null : "5678".includes(digits[6]!) ? "ARC" : "RRN");
+
+/** The birth date a whole registration number carries (its century from the 7th digit), else null. */
+export function numberBirth(digits: string): string | null {
+  const d = digits.length === 13 ? parseRrn(digits) : null;
+  return d && `${"3478".includes(d[6]!) ? "20" : "19"}${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4, 6)}`;
+}
+
+/**
+ * The birth date a changed number puts in the field, else null: a whole number's date fills an empty field or one it
+ * `filled` itself (the date last put there from a number, so a number corrected digit by digit still moves it), never one
+ * the person typed.
+ */
+export function birthFromNumber(birth: string, filled: string, digits: string): string | null {
+  // The number deleted takes the date it filled with it ("" clears the field).
+  if (!digits) return filled && birth === filled ? "" : null;
+  const born = numberBirth(digits);
+  return born && (!birth || birth === filled) ? born : null;
+}
+
 /**
  * What blocks the registration, in page order: required fields left empty and typed values that are not one.
- * `phoneOk` is the phone formatter's verdict (a complete number).
+ * `phoneOk` is the phone formatter's verdict (a complete number). `placeHasBranch`: the chosen place resolves to a
+ * workplace with its leave-routing branch (else one is picked). `number`: the registration number's digits, held outside
+ * the draft; optional, but one typed must be one the server takes.
  */
-/** `placeHasBranch`: the chosen place resolves to a workplace with its leave-routing branch (else one is picked). */
-export function gaps(d: Draft, phoneOk: boolean, placeHasBranch = true): Gap[] {
+export function gaps(d: Draft, phoneOk: boolean, placeHasBranch = true, number = ""): Gap[] {
   const out: Gap[] = [];
   if (!d.name.trim()) out.push("name");
+  if (number && (number.length !== 13 || rrnProblem(number))) out.push("rrn");
   if (birthDate(d) === null) out.push("birth");
   if (d.numberMode === "manual" && !d.number.trim()) out.push("number");
   // A place picked (or preset) answers the chips too: its kind says which.

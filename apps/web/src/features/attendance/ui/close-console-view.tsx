@@ -105,7 +105,7 @@ export function CloseConsoleView() {
             label={t("attendance.tab.close")}
             items={[
               { key: "total", label: t("attendance.close.stat.total"), value: displayItems.length },
-              { key: "closed", label: t("attendance.close.stat.closed"), value: closedCount, tone: "ok" },
+              { key: "closed", label: t("attendance.close.stat.closed"), value: closedCount },
               { key: "open", label: t("attendance.close.stat.open"), value: openCount, tone: openCount > 0 ? "warn" : undefined },
               { key: "issues", label: t("attendance.tab.issues"), value: totalOpenExceptions, tone: totalOpenExceptions > 0 ? "danger" : undefined },
               { key: "leave", label: t("attendance.close.pendingLeave"), value: totalPendingLeave },

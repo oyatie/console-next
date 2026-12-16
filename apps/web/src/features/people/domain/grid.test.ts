@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { GRID_FIELDS, keepsOnPaste, parseTsv, readCell, refusedCells, rowState, shownText } from "./grid";
+import { GRID_FIELDS, keepsOnPaste, parseTsv, readCell, refusedCells, rowState, shownText, shownValue } from "./grid";
 
 const f = (k: string) => GRID_FIELDS.find((x) => x.key === k)!;
 const SEX = { MALE: "남", FEMALE: "여" };
@@ -68,4 +68,20 @@ test("cells the server refused are kept per person and field; a refusal of the w
     { employee_id: "c", outcome: "CHANGE", fields: [] },
   ] } as never;
   expect(refusedCells(p)).toEqual({ a: { employee_number: "employee_number_in_use", address: "address_invalid" }, b: {} });
+});
+
+test("the roster facts are grid columns: dates, codes and a list of names", () => {
+  const BASIS = { HIRE_DATE: "By hire date", FISCAL_YEAR: "By fiscal year" };
+  for (const k of ["nationality", "residence_status", "first_hire_date", "leave_base_date", "leave_settlement_basis", "work_arrangement", "qualifications", "severance_interim_date"]) {
+    expect(f(k), k).toBeDefined();
+    expect(f(k).cls, k).toBe("now");
+  }
+  expect(readCell(f("first_hire_date"), "2015.3.2", SEX)).toEqual({ send: "2015-03-02" });
+  expect(readCell(f("leave_settlement_basis"), "By fiscal year", BASIS)).toEqual({ send: "FISCAL_YEAR" });
+  expect(readCell(f("nationality"), "vn", SEX)).toEqual({ send: "VN" });
+  expect(readCell(f("residence_status"), "e-9", SEX)).toEqual({ send: "E-9" });
+  expect(readCell(f("qualifications"), "Forklift operator, Electrician\nElectrician", SEX)).toEqual({ send: ["Forklift operator", "Electrician"] });
+  expect(readCell(f("qualifications"), "∅", SEX)).toEqual({ send: null });
+  expect(shownText(f("qualifications"), JSON.stringify(["Forklift operator", "Electrician"]), SEX)).toBe("Forklift operator, Electrician");
+  expect(shownValue(f("qualifications"), ["Forklift operator", "Electrician"], SEX)).toBe("Forklift operator, Electrician");
 });

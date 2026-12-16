@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { RosterOrder } from "../domain/roster-order";
-import { PAGE, useRoster } from "./use-roster";
+import { PAGE, PREFETCH_ROWS, useRoster } from "./use-roster";
 
 const http = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@tanstack/react-query", async importOriginal => ({
@@ -116,4 +116,8 @@ test("a failed window read preserves the other server filters and enables the ro
   expect(query).toMatchObject({ status: ["ON_LEAVE"], identity_review_required: true, org_unit_id: "department", sort: "-hire_date" });
   expect(query.contract_ending_before).toBeUndefined();
   expect(vi.mocked(useQuery).mock.calls.every(([read]) => read!.enabled === true)).toBe(true);
+});
+
+test("the roster reads ahead in idle moments up to about 2,000 rows (lib/react/idle-prefetch), then as the reader nears the end", () => {
+  expect(PREFETCH_ROWS).toBe(2000);
 });

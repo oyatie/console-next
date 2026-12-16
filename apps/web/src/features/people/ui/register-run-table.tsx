@@ -38,7 +38,8 @@ type Props = {
   invalid: ReadonlySet<Gap>;
   undoable: boolean;
   onUndo: (r: RunRow) => void;
-  onSave: () => void;
+  /** A row save beside the entry row; the Console page leaves it out, its action bar already registers the row. */
+  onSave?: () => void;
 };
 
 /**
@@ -126,9 +127,9 @@ export function RunTable(p: Props) {
       cell: (l) =>
         l.kind === "done" ? (
           l.undone ? <span className={s.n}>{t("register.run.undone")}</span> : p.undoable ? <Button variant="ghost" aria-label={t("register.run.undoOf", { name: l.name })} onClick={() => p.onUndo(l)}>{t("register.run.undo")}</Button> : null
-        ) : (
+        ) : p.onSave ? (
           <Button variant="primary" aria-label={t("register.run.save")} onClick={p.onSave}>{t("register.run.submit")} <Kbd keys={modHint("↵")} /></Button>
-        ),
+        ) : null,
     },
   ];
   return (

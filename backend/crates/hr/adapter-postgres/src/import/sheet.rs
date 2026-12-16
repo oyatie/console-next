@@ -274,6 +274,9 @@ pub fn sheet_rows(
 }
 
 #[cfg(test)]
+#[path = "sheet_mapped_tests.rs"]
+mod mapped_tests;
+#[cfg(test)]
 #[path = "sheet_tests.rs"]
 mod tests;
 

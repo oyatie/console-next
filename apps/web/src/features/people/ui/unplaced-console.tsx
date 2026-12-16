@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { QueryState } from "../../../lib/react/query-state";
 import { Band } from "../../../ui/band/band";
-import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { Crumbs } from "../../../ui/page-head/crumbs";
 import { PageHead } from "../../../ui/page-head/page-head";
@@ -24,7 +23,7 @@ export function UnplacedConsole() {
   useScreenStatusBar(
     queue.isSuccess
       ? [
-          { id: "left", content: t("unplaced.sum", { left: queue.data.count, parts, done: placedCount }), tone: queue.data.count > 0 ? "attention" : "default" },
+          { id: "left", content: parts ? t("unplaced.sum", { left: queue.data.count, parts, done: placedCount }) : t("unplaced.sumNone", { left: queue.data.count, done: placedCount }), tone: queue.data.count > 0 ? "attention" : "default" },
           { id: "reasons", content: t("unplaced.reasons", { workplaces: all.filter((p) => p.reason !== "unit_unknown").length, departments: all.filter((p) => p.reason === "unit_unknown").length }) },
         ]
       : undefined,
@@ -37,10 +36,9 @@ export function UnplacedConsole() {
           <PageHeadingLevel value={1}>
             <PageHead
               band
-              crumbs={<Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("unplaced.crumbTodo")} />}
+              crumbs={<Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("unplaced.title")} />}
               title={t("unplaced.title")}
               meta={<PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "unplaced.phaseSetup" : "unplaced.phaseOp")}</PhaseLine>}
-              actions={<Link to="/people" search={{}} className={buttonClass("ghost")}>{t("unplaced.back")}</Link>}
             />
           </PageHeadingLevel>
         </Band>

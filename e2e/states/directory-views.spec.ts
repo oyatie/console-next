@@ -300,16 +300,17 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await expect(page).toHaveURL(/sort=-hire_date/);
     await expect(page).not.toHaveURL(/unit=|sel=|search=/);
     await expect(find).toHaveValue("");
+    // Reads from here on belong to the restored view; earlier visits' idle reads are already in the log.
+    const mark = requests.length;
     const grid = page.getByRole("grid", { name: t("people.table"), exact: true });
     const indexBar = page.getByRole("region", { name: t("people.index.label"), exact: true });
-    await expect(indexBar).toContainText(t("people.index.range", { start: 1, end: 100, total: fixture.count }));
+    await expect(indexBar).toContainText(t("people.index.total", { total: fixture.count }));
     await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
-    await expect(indexBar).toContainText(t("people.index.range", { start: 1, end: 200, total: fixture.count }));
-    const next = requests.findLast(query => query.has("cursor"))!;
-    expect(next.get("sort")).toBe("-hire_date");
-    expect(next.getAll("status")).toEqual(["ON_LEAVE"]);
-    expect(next.get("identity_review_required")).toBe("true");
-    expect(next.has("offset")).toBe(false);
+    // The next page is read as the list nears its end, or before it in an idle moment, with the view's filters.
+    await expect.poll(() => {
+      const next = requests.slice(mark).findLast(query => query.has("cursor"));
+      return next && { sort: next.get("sort"), status: next.getAll("status"), identity: next.get("identity_review_required"), offset: next.has("offset") };
+    }).toEqual({ sort: "-hire_date", status: ["ON_LEAVE"], identity: "true", offset: false });
     expect(await grid.getByRole("row").count()).toBeLessThan(60);
     await fits(page, `restored view ${width} ${theme}`);
     // Check the restored controls here; large-roster row accessibility has its own directory state specs.

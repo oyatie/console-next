@@ -162,13 +162,16 @@ async fn one_person_goes_from_an_empty_tenant_to_operating(pool: PgPool) {
             Some(json!({ "name": "x", "crn": "12" })),
         )
         .await;
+    // In setup a name alone is kept as a draft, but what is sent is still checked: a malformed
+    // corporate registration number is refused.
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
     assert!(
         refused["error"]["errors"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|e| e["field"] == "biz_kind" && e["code"] == "required")
+            .any(|e| e["field"] == "crn"),
+        "{refused}"
     );
 
     let (status, reg) = ctx

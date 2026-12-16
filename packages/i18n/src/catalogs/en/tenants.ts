@@ -161,7 +161,7 @@ export const enTenants = {
   "tenants.groups.accountsEmpty": "No group accounts",
   "tenants.groups.createAccount": "Add group account",
   "tenants.groups.accountName": "Display name",
-  "tenants.groups.accountPhone": "Phone (optional)",
+  "tenants.groups.accountPhone": "Mobile phone (optional)",
   "tenants.groups.accountRole": "Group role",
   "tenants.groups.tenantRoles": "Customer account roles",
   "tenants.groups.accountSubmit": "Add account",

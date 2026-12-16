@@ -5420,9 +5420,33 @@ export interface paths {
         put?: never;
         /**
          * Remove a department, workplace or legal entity with its people during SETUP
-         * @description Before go-live only (409 phase_not_setup), and not while an import is applying (409 import_applying). Org-wide employee_directory_manage. One transaction; nothing is written when any step is refused. people must equal the count GET /api/v1/employees/setup-removals gives now (409 removal_people_changed). Refused while a transfer is scheduled into a department the removal ends (409 org_unit_scheduled_moves). Everyone not exited in a department the removal ends keeps their workplace and loses the department, the old department's name kept for the unplaced queue. A department (with those under it) is then dissolved as a setup batch, which can be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open workplace outside the removed place; their placements are corrected, periods kept) or have their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id} does; with people there, exactly one of the two is required (422 removal_choice_required). The workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
+         * @description Before go-live only (409 phase_not_setup), and not while an import is applying (409 import_applying). Org-wide employee_directory_manage. One transaction; nothing is written when any step is refused. people must equal the count GET /api/v1/employees/setup-removals gives now (409 removal_people_changed). Refused while a transfer is scheduled into a department the removal ends (409 org_unit_scheduled_moves). Everyone not exited in a department the removal ends keeps their workplace and loses the department, the old department's name kept for the unplaced queue. A department (with those under it) is then dissolved as a setup batch, which can be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open workplace outside the removed place; their placements are corrected, periods kept) or have their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id} does; with people there, exactly one of the two is required (422 removal_choice_required). Out of a workplace they move only within its legal entity (409 removal_needs_group_transfer); out of a legal entity they move to another legal entity's workplace, and their open employments and company go there too, closed employments keeping the removed entity. The workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
          */
         post: operations["setupRemovePlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/setup-start-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What starting over during SETUP would remove, and the latest start-over job
+         * @description Before go-live only (409 phase_not_setup). Needs every door the removal touches: org-wide employee_directory_manage and org_unit_manage, tenant-wide legal_entity_manage, and the setup import rollback. counts is what starting over would remove now: applied imports rolled back, people whose registrations are cancelled, and legal entities, workplaces and departments voided. job is the latest start over, with its progress while it is queued.
+         */
+        get: operations["setupStartOverRead"];
+        put?: never;
+        /**
+         * Start over during SETUP
+         * @description Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over names. Takes no body: the one dialog that shows the counts is the confirmation. Queues one job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow that with the GET. The job runs in one transaction: every applied import is rolled back newest first, every sign-in account linked to a person is unlinked (it keeps its account, grants and a person of its own), every person left has their registration cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its workplaces and registrations, every department left is dissolved, and the import's remembered columns and values are forgotten. The tenant, accounts, grants and terms stay. A refused step ends the job as failed with nothing changed. While the job is queued, setup writes and go-live are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the rollbacks, deletes and voids it runs.
+         */
+        post: operations["setupStartOver"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5465,14 +5489,14 @@ export interface paths {
         post?: never;
         /**
          * Delete a mistaken registration during SETUP (MR-26)
-         * @description Before go-live only (409 phase_not_setup after it; use POST /api/v1/employees/{id}/void). Org-wide employee_directory_manage. The record is voided and tombstoned in the same transaction: it leaves every read (lists, facets, export, org chart, detail 404), its employee number is freed, its personal data (name, contact, birth date, pay, the correction ledger's values, the person's name history) is destroyed, and the ids, dates and void facts stay as the tombstone listed by GET /api/v1/employees/voided. Scheduled personnel orders are cancelled and the legal entity · workplace assignment is withdrawn. An EXITED person within the worker register period (exit date + retention.labor.employee_register years, Labor Standards Act §42, Enforcement Decree §22②1) needs register_kept = true (409 exited_register_confirmation_required). Audited as employee.setup_delete with ids, employee number and the reason only.
+         * @description Before go-live only (409 phase_not_setup after it; use POST /api/v1/employees/{id}/void). Org-wide employee_directory_manage. The record is voided and tombstoned in the same transaction: it leaves every read (lists, facets, export, org chart, detail 404), its employee number is freed, its personal data (name, contact, birth date, pay, the correction ledger's values, the person's name history) is destroyed, and the ids, dates and void facts stay as the tombstone listed by GET /api/v1/employees/voided. Scheduled personnel orders are cancelled and the legal entity · workplace assignment is withdrawn. Before go-live the company's own register is the register of record, so an EXITED person within the worker register period goes without a question. Audited as employee.setup_delete with ids, employee number, the reason, and the register basis (setup_phase, inside_register_period).
          */
         delete: operations["setupDeleteEmployee"];
         options?: never;
         head?: never;
         /**
          * Correct employee master data
-         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile is 409 `employee_profile_missing` for profile fields other than `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Read them with GET /employees/{id}/personal-facts.
+         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile is 409 `employee_profile_missing` for profile fields other than `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
          */
         patch: operations["correctEmployee"];
         trace?: never;
@@ -21106,6 +21130,35 @@ export interface components {
                  * @description Group hire date (service start date); on or before the hire date.
                  */
                 group_service_start_date?: string | null;
+                /** @description Residence status code (E-9). A roster form such as e9, E-7-1 or a label with the code in brackets is read as its top-level code; checked against the official catalog on the server date (422 residence_status_unknown). Needs a recorded foreign nationality (422 residence_status_nationality_required, residence_status_not_applicable). Null clears it. */
+                residence_status?: string | null;
+                /**
+                 * Format: date
+                 * @description First hire date, on or before the hire date. Informational; it never starts continuous service.
+                 */
+                first_hire_date?: string | null;
+                /**
+                 * Format: date
+                 * @description The date the company counts annual leave from.
+                 */
+                leave_base_date?: string | null;
+                /**
+                 * @description Annual-leave settlement basis.
+                 * @enum {string|null}
+                 */
+                leave_settlement_basis?: "HIRE_DATE" | "FISCAL_YEAR" | null;
+                /**
+                 * @description Working-time arrangement.
+                 * @enum {string|null}
+                 */
+                work_arrangement?: "WEEKLY" | "STAGGERED" | "ROTATION" | "FLEXIBLE" | "SELECTIVE" | "DEEMED" | "DISCRETIONARY" | null;
+                /** @description Qualification names, the whole list (at most 20, each at most 100 characters); duplicates are kept once. [] or null clears it. */
+                qualifications?: string[] | null;
+                /**
+                 * Format: date
+                 * @description Severance interim-settlement date.
+                 */
+                severance_interim_date?: string | null;
             };
             /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
             reason_code?: string;
@@ -22743,6 +22796,10 @@ export interface components {
              * @description Recorded first day, shown when the operator attests a mistaken historical registration.
              */
             recorded_hire_date?: string;
+            /**
+             * @deprecated
+             * @description Always false. Before go-live the company's own register is the register of record, so the setup delete asks nothing about it.
+             */
             register_confirmation_required: boolean;
             exit: components["schemas"]["EndOffer"];
             /** Format: uuid */
@@ -23252,6 +23309,16 @@ export interface components {
                 from?: string | null;
                 to: string;
             }[];
+            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
+            facts?: {
+                field: string;
+                /** @description The recorded value. */
+                from?: string | null;
+                /** @description The stored form; qualifications is a JSON list of names. */
+                to: string;
+            }[];
+            /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
+            facts_unread?: string[];
             /** @description Differences import never writes for an existing person, with the flow that does them. */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
@@ -23957,6 +24024,34 @@ export interface components {
                 /** @description Alternate country names and codes for search, owned by the catalog. */
                 search_terms?: string;
             }[];
+            /** @description Residence status code of the official catalog; null when not entered. */
+            residence_status?: string | null;
+            /** @description Residence statuses in force in the official catalog, for the editor. */
+            residence_statuses?: {
+                code: string;
+                label_ko: string;
+                label_en: string;
+            }[];
+            /**
+             * Format: date
+             * @description First hire date; informational, never the hire date or the continuous-service start.
+             */
+            first_hire_date?: string | null;
+            /**
+             * Format: date
+             * @description The date the company counts annual leave from.
+             */
+            leave_base_date?: string | null;
+            leave_settlement_basis?: string | null;
+            /** @description Working-time arrangement, the kinds the attendance patterns name. */
+            work_arrangement?: string | null;
+            /** @description Qualification names; null when none is entered. */
+            qualifications?: string[] | null;
+            /**
+             * Format: date
+             * @description Severance interim-settlement date.
+             */
+            severance_interim_date?: string | null;
         };
         EmployeePhotoUpload: {
             upload_id: components["schemas"]["Uuid"];
@@ -30304,6 +30399,13 @@ export interface components {
                 /** Format: int64 */
                 count: number;
             };
+            /** @description Foreign registration types with no nationality, and foreign nationals with no residence status. Only for a caller who manages the records; absent otherwise, and the two drilldown categories list nobody. */
+            foreign_worker?: {
+                /** Format: int64 */
+                nationality_missing: number;
+                /** Format: int64 */
+                residence_missing: number;
+            };
             drilldown_items: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string;
@@ -32081,6 +32183,19 @@ export interface components {
             exit_reason_label: string | null;
             register_note: string | null;
             birth_date: string | null;
+            nationality?: string | null;
+            residence_status?: string | null;
+            /** Format: date */
+            first_hire_date?: string | null;
+            /** Format: date */
+            leave_base_date?: string | null;
+            leave_settlement_basis?: string | null;
+            work_arrangement?: string | null;
+            qualifications?: string[] | null;
+            /** Format: date */
+            severance_interim_date?: string | null;
+            /** @description The reveal mask when recorded; only POST /api/v1/employees/{id}/reveal returns the email. */
+            personal_email?: string | null;
         };
         RegisterFactsQueryRequest: {
             ids?: components["schemas"]["Uuid"][] | null;
@@ -33202,10 +33317,10 @@ export interface components {
             /** @description Optional; a setup delete asks no reason and records SETUP_DELETE. */
             reason_code?: string;
             /**
-             * @description An EXITED person within the worker register period — the tenant keeps its original register.
-             * @default false
+             * @deprecated
+             * @description Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.
              */
-            register_kept: boolean;
+            register_kept?: boolean;
         };
         SetupFacts: {
             phase_is_setup: boolean;
@@ -33372,8 +33487,49 @@ export interface components {
             move_to_workplace_id?: components["schemas"]["Uuid"];
             /** @description Cancel the registrations of the people placed there instead of moving them. */
             cancel_registrations?: boolean;
-            /** @description The tenant keeps the original register of the former people still inside its period. */
+            /**
+             * @deprecated
+             * @description Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.
+             */
             register_kept?: boolean;
+        };
+        SetupStartOverCounts: {
+            /**
+             * Format: int64
+             * @description Applied imports rolled back.
+             */
+            runs: number;
+            /**
+             * Format: int64
+             * @description People whose registrations are cancelled.
+             */
+            people: number;
+            /** Format: int64 */
+            legal_entities: number;
+            /** Format: int64 */
+            workplaces: number;
+            /** Format: int64 */
+            departments: number;
+        };
+        SetupStartOverJob: {
+            id: components["schemas"]["Uuid"];
+            /** @description queued (running or waiting), done or failed. */
+            state: string;
+            counts: components["schemas"]["SetupStartOverCounts"];
+            progress: components["schemas"]["SetupStartOverCounts"];
+            /** @description The refusal a failed job stopped on. */
+            error: {
+                status: number;
+                code: string;
+            } | null;
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+        };
+        SetupStartOverView: {
+            counts: components["schemas"]["SetupStartOverCounts"];
+            job: components["schemas"]["SetupStartOverJob"] | null;
         };
         SetupStep: {
             key: string;
@@ -46444,7 +46600,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves, exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace. */
+            /** @description phase_not_setup, import_applying, import_rollback_queued, removal_people_changed, org_unit_scheduled_moves, removal_person_placed_elsewhere, entity_removal_person_transferred, removal_needs_group_transfer, removal_placement_unmapped, account_linked, employee_merged_into, stale_revision, record_in_use or site_is_a_workplace. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46454,6 +46610,77 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+        };
+    };
+    setupStartOverRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What starting over removes, and the latest job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStartOverView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description phase_not_setup. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setupStartOver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job, done or failed, or still queued after ten seconds. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStartOverJob"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description phase_not_setup, import_applying (an import applies or holds the recording lock), import_rollback_queued, or setup_resetting (another start over runs). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description import_apply_busy, every job driver is taken; retry shortly. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     listVoidedEmployees: {
@@ -46528,7 +46755,7 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description phase_not_setup, exited_register_confirmation_required, or a stale expected_updated_at. */
+            /** @description phase_not_setup, account_linked, employee_merged_into, or a stale expected_updated_at. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -48186,7 +48413,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description rrn_vault_unavailable. */
+            /** @description rrn_vault_unavailable, or recording_busy (an import holds the tenant's recording lock; nothing written, retry after the Retry-After seconds). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -53873,7 +54100,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Filter drilldown items to employees missing the specified category. */
-                category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete";
+                category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
             };

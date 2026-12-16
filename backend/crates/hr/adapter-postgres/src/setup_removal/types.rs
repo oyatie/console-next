@@ -29,7 +29,8 @@ pub struct SetupRemovalRequest {
     /// Cancel their registrations instead.
     #[serde(default)]
     pub cancel_registrations: bool,
-    /// The tenant keeps the original register of former people still inside its period.
+    /// Ignored, and accepted for older clients: before go-live the company's own register is
+    /// the register of record, so nothing is asked about it.
     #[serde(default)]
     pub register_kept: bool,
 }

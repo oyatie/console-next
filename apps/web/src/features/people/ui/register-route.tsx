@@ -7,7 +7,7 @@ const route = getRouteApi("/app/people/new");
 export function RegisterRoute() {
   const { unit } = route.useSearch();
   const navigate = route.useNavigate();
-  // PeopleRoute checks the whole-tenant registration grant before mounting the sheet or the roster.
+  // PeopleRoute checks the registration grant before mounting the sheet or the roster; the server keeps a scoped one inside its scope.
   return (
     <RegisterSheet
       preset={unit}

@@ -3,7 +3,7 @@
 
 use super::numbering::Numbering;
 use super::plan::{Decisions, PlannedRow};
-use super::plan_rows::refused;
+use super::plan_people::refused;
 
 /// The employee number of every new person, previewed: the file's own
 /// (refused if someone holds or held it), the operator's, else the tenant rule's

@@ -1,10 +1,10 @@
 import { shell } from "./shell";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { fmtDateTime } from "@console/i18n/format";
 import { expectAccessible } from "./a11y";
-import { chooseRadio, firstSignIn, go, routeReady, stepUp, takeCode } from "./flows";
+import { chooseRadio, firstSignIn, go, kstDate, routeReady, stepUp, takeCode } from "./flows";
 import { firstWorkplace, registerAt } from "./helpers/entity";
 import { apiOf, bearerOf } from "./helpers/api";
 import { todayKst } from "../apps/web/src/lib/pure/today";
@@ -14,6 +14,7 @@ import { activatePendingGrants } from "./second-person-fixture";
 import { addDepartments } from "./structure-flows";
 import { shot } from "./parity/shot";
 import { hrItem, hrMenu, openHistory } from "./record";
+import { fillRegister, pressRegister, registerSheet } from "./helpers/register";
 
 // PARITY_OUT=<dir> also writes the after-frames of the re-walk (light and dark); the normal run writes nothing.
 const snap = async (page: Page, name: string) => {
@@ -41,6 +42,19 @@ async function role(admin: Page, name: string, cells: string[]) {
   await snap(admin, "after-role-grid");
   await admin.getByRole("button", { name: "역할 추가" }).click();
   await expect(admin.getByRole("row", { name: new RegExp(name) })).toBeVisible();
+}
+
+/** Registers `name` into `unit` through the sheet as `page`'s account; the server's answer. */
+async function registerInto(page: Page, name: string, unit: string) {
+  await go(page, "/people/new");
+  await fillRegister(page, { name, unit, hired: kstDate() });
+  const created = page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/employees");
+  await pressRegister(page);
+  const response = await created;
+  // A registration lands by closing the sheet onto the roster once its reads are back; leaving before that lets the
+  // close pull the page back to the roster from wherever it went.
+  if (response.status() === 201) await routeReady(page, "/people");
+  return { status: response.status(), employee: ((await response.json()) as { employee?: { legal_entity_id?: string } }).employee };
 }
 
 const denied = (page: Page) => page.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" });
@@ -137,6 +151,11 @@ for (const { key, scope } of [
       }
       expect((await readAsHr(read!)).status()).toBe(key === "department" ? 403 : 200);
     }
+    // In setup a holder narrower than the tenant registers people into its own scope.
+    if (key === "legal-entity") {
+      const units = ((await (await apiOf(admin, token)("/org-units")).json()) as { items: { kind: string; name: string }[] }).items;
+      expect((await registerInto(hr, "Scope Hire", units.find(u => u.kind === "DEPARTMENT")!.name)).status).toBe(201);
+    }
     await go(hr, "/people/numbering");
     await expect(denied(hr)).toBeVisible();
     await showWhy(hr);
@@ -213,6 +232,8 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   const outside = await registerAt(admin, "최물류", "늘봄물류", "영업부");
   await startOperations(admin);
   const hr = await firstSignIn(browser, code);
+  // Watched from the first screen: the bearer is taken from the page's own requests, so it exists only after one.
+  const hrToken = bearerOf(hr);
 
   // Nothing granted yet: one refused state — the screen, what the account holds today, who can grant, a request
   // record and a way back; nothing of the refused screen beside it (people-self-38, -13).
@@ -278,6 +299,13 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await hr.goto("/people");
   await expect(hr.getByRole("rowheader", { name: "박담당", exact: true })).toBeVisible();
   await expect(hr.getByRole("rowheader", { name: "최물류", exact: true })).toHaveCount(0);
+  // The top bar names the legal entity the grant reaches, not every legal entity.
+  const grants = await apiOf(hr, hrToken)("/access/me");
+  expect(grants.status()).toBe(200);
+  const held = ((await grants.json()) as { entries: { enforcement: string; scope: { node_name?: string } }[] }).entries;
+  const bar = hr.locator('header[data-surface="chrome"]');
+  await expect(bar.getByText(held.find(e => e.enforcement === "ENFORCED")!.scope.node_name!, { exact: true })).toBeVisible();
+  await expect(bar.getByText(bootKo["shell.scope.allEntities"], { exact: true })).toHaveCount(0);
   await go(hr, `/people/${inside}`);
   await expect(hrItem(await hrMenu(hr), "전보")).toBeVisible();
   await hr.keyboard.press("Escape");
@@ -285,6 +313,46 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await expect(hr.getByRole("region", { name: "인사 이력" })).toBeVisible();
   await expect(hr.getByText("인사 이력 접근 권한이 없습니다")).toHaveCount(0);
   await snap(hr, "after-hr-inside-record");
+
+  // Registration offers only the legal entity's own places and lands inside it; another legal entity's place is
+  // refused, typed, and nothing is written. Nothing the sheet reads is refused to the scoped holder.
+  const [asAdmin, asHr] = [apiOf(admin, token), apiOf(hr, hrToken)];
+  type Placed = { org_unit: string; org_unit_id: string; legal_entity_id: string; workplace_id: string };
+  const placeOf = async (id: string) => ((await (await asAdmin(`/employees/${id}`)).json()) as { employee: Placed }).employee;
+  const [own, other] = [await placeOf(inside), await placeOf(outside)];
+  const refusedReads: string[] = [];
+  const onRefused = (r: Response) => { if (r.status() === 403) refusedReads.push(`${r.request().method()} ${new URL(r.url()).pathname}`); };
+  hr.on("response", onRefused);
+  await go(hr, "/people/new");
+  const placeField = registerSheet(hr).getByRole("combobox", { name: ko["register.place.label"] });
+  await placeField.fill(own.org_unit);
+  await expect(hr.getByRole("option", { name: new RegExp(own.org_unit) }).first()).toBeVisible();
+  await placeField.fill(other.org_unit);
+  await expect(hr.getByRole("option", { name: new RegExp(other.org_unit) })).toHaveCount(0);
+  const second = await registerInto(hr, "Scope Second", own.org_unit);
+  expect(second.status).toBe(201);
+  expect(second.employee?.legal_entity_id).toBe(own.legal_entity_id);
+  hr.off("response", onRefused);
+  expect.soft(refusedReads, "nothing the sheet reads is refused").toEqual([]);
+  const headcount = async () => ((await (await asAdmin("/employees?limit=1")).json()) as { total: number }).total;
+  const before = await headcount();
+  const person = { name: "Outside Scope", hire_date: todayKst(), employment_type: "REGULAR", phone: "010-2345-6789" };
+  const outsideRegistration = await asHr("/employees", "POST", { ...person, org_unit_id: other.org_unit_id, idempotency_key: crypto.randomUUID() });
+  expect(outsideRegistration.status()).toBe(403);
+  expect(((await outsideRegistration.json()) as { error: { code: string } }).error.code).toBe("out_of_scope");
+  // Naming the own legal entity beside another legal entity's department or workplace places nobody either; each
+  // sends that workplace's own branch, so the place itself is what is refused.
+  const workplaces = ((await (await asAdmin("/legal-entities")).json()) as { items: { workplaces: { id: string; default_branch_id?: string | null }[] }[] }).items.flatMap(e => e.workplaces);
+  const branchOf = (id: string) => workplaces.find(w => w.id === id)!.default_branch_id;
+  for (const [place, code] of [
+    [{ legal_entity_id: own.legal_entity_id, workplace_id: own.workplace_id, home_branch_id: branchOf(own.workplace_id), org_unit_id: other.org_unit_id }, "org_unit_at_other_workplace"],
+    [{ legal_entity_id: own.legal_entity_id, workplace_id: other.workplace_id, home_branch_id: branchOf(other.workplace_id) }, "workplace_of_other_entity"],
+  ] as const) {
+    const mixed = await asHr("/employees", "POST", { ...person, ...place, idempotency_key: crypto.randomUUID() });
+    expect(mixed.status(), JSON.stringify(place)).toBe(422);
+    expect.soft(((await mixed.json()) as { error: { code: string } }).error.code).toBe(code);
+  }
+  expect(await headcount()).toBe(before);
 
   // Outside it: typed, with what the account holds and 권한 요청 (worst-case-44's scope half).
   await go(hr, `/people/${outside}`);
@@ -317,10 +385,14 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await expect(admin.getByRole("button", { name: "가져오기" })).toBeVisible();
 
   // 회수 is a row verb that says what is lost, in numbers, before the passkey (ROL-M7-grant-revoke).
-  await go(admin, "/access/grants");
+  // A fresh load: the holder registered a person from their own session, which this page's tree read earlier does not
+  // count yet (a live push of the tree is the realtime lane's).
+  await admin.goto("/access/grants");
+  await routeReady(admin);
   await admin.getByRole("button", { name: /^김인사.*님의 인사 실무 회수$/ }).click();
   const revoke = admin.getByRole("dialog", { name: /김인사님의 「인사 실무」/ });
-  await expect(revoke).toContainText(/저장하는 즉시 김인사님은 주식회사 늘봄정밀 및 하위 · 2명의 .*인사기본 등록·수정.* 할 수 없게 됩니다/);
+  // Three people are inside it now: 김인사, 박담당 and the one the holder registered there above.
+  await expect(revoke).toContainText(/저장하는 즉시 김인사님은 주식회사 늘봄정밀 및 하위 · 3명의 .*인사기본 등록·수정.* 할 수 없게 됩니다/);
   await expect(revoke.getByRole("button", { name: "패스키로 확인하고 회수" })).toHaveClass(/btn--danger/);
   await snap(admin, "after-grant-revoke");
   await revoke.getByRole("button", { name: "취소" }).click();

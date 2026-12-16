@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { resolvePlace, workplaceChoices } from "./register-place";
-import { EMPTY, gaps, isCarried, nextPerson, type Draft } from "./register";
+import { birthFromNumber, EMPTY, gaps, isCarried, nextPerson, numberBirth, numberKind, type Draft } from "./register";
 
 const full: Draft = { ...EMPTY, name: "임하람", birth: "1999.11.03", where: "unit", unitId: "u1", hire: "2026-10-12", type: "REGULAR", phone: "010-1234-5678", position: "사원", pay: "3000000" };
 
@@ -51,4 +51,51 @@ test("연속 등록 carries only what is switched on, never the person's own fac
   // Switched off, or the first person of the run: nothing reads as carried.
   expect(isCarried(next, full, "type", on)).toBe(false);
   expect(isCarried(next, null, "place", on)).toBe(false);
+});
+
+// Synthetic numbers: a citizen's (no check digit since 2020) and a foreigner's that carries the Mod-11 check digit.
+const CITIZEN = "9001011234567", FOREIGNER = "8503155234569";
+
+test("the 7th digit names the kind: 5-8 a foreigner's number, any other a citizen's; nothing before it is typed", () => {
+  expect(numberKind("")).toBeNull();
+  expect(numberKind("900101")).toBeNull();
+  expect(numberKind("9001011")).toBe("RRN");
+  expect(numberKind("0501013")).toBe("RRN");
+  expect(numberKind("9001019")).toBe("RRN");
+  expect(numberKind("9001010")).toBe("RRN");
+  for (const seventh of "5678") expect(numberKind(`900101${seventh}`)).toBe("ARC");
+});
+
+test("a whole number gives its birth date, its century from the 7th digit; a part or a non-date gives none", () => {
+  expect(numberBirth(CITIZEN)).toBe("1990-01-01");
+  expect(numberBirth("0503153234567")).toBe("2005-03-15");
+  expect(numberBirth(FOREIGNER)).toBe("1985-03-15");
+  expect(numberBirth(CITIZEN.slice(0, 12))).toBeNull();
+  expect(numberBirth("9013011234567")).toBeNull();
+});
+
+test("the number is optional, but one typed must be whole and one the server would take, named in page order after the name", () => {
+  const minimum = { ...EMPTY, name: "Synthetic person", hire: "2026-10-06" };
+  expect(gaps(minimum, false, true, "")).toEqual([]);
+  expect(gaps(minimum, false, true, CITIZEN)).toEqual([]);
+  expect(gaps(minimum, false, true, FOREIGNER)).toEqual([]);
+  expect(gaps(minimum, false, true, CITIZEN.slice(0, 12))).toEqual(["rrn"]);
+  // A foreigner's number with a wrong check digit, and a citizen's with a date the calendar has not got.
+  expect(gaps(minimum, false, true, `${FOREIGNER.slice(0, 12)}0`)).toEqual(["rrn"]);
+  expect(gaps(minimum, false, true, "9013011234567")).toEqual(["rrn"]);
+  expect(gaps({ ...EMPTY, birth: "1999-13-01" }, false, true, "9")).toEqual(["name", "rrn", "birth", "hire"]);
+});
+
+test("a whole number fills an empty birth date, or one it filled itself even after being corrected digit by digit; never a typed one", () => {
+  expect(birthFromNumber("", "", CITIZEN)).toBe("1990-01-01");
+  expect(birthFromNumber("", "", CITIZEN.slice(0, 12))).toBeNull();
+  // Filled from a number, the date follows a corrected number: the number went through 12 digits on the way.
+  expect(birthFromNumber("1990-01-01", "1990-01-01", FOREIGNER)).toBe("1985-03-15");
+  // A date the person typed stays, whatever the number says.
+  expect(birthFromNumber("1999.11.03", "", CITIZEN)).toBeNull();
+  expect(birthFromNumber("1999-11-03", "1990-01-01", FOREIGNER)).toBeNull();
+  // The number deleted takes the date it filled with it ("" clears the field); a typed date stays.
+  expect(birthFromNumber("1990-01-01", "1990-01-01", "")).toBe("");
+  expect(birthFromNumber("1999-11-03", "1990-01-01", "")).toBeNull();
+  expect(birthFromNumber("", "", "")).toBeNull();
 });

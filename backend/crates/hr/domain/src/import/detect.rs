@@ -10,8 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::classification::{
-    allowed_restricted_target, employee_import_target_for_header, import_header_match_key,
-    is_dropped_employee_import_header, normalize_header_label,
+    employee_import_target_for_header, import_header_match_key, normalize_header_label,
 };
 use super::detect_candidates::candidates;
 pub use super::detect_candidates::{CandidateCell, HeaderCandidate};
@@ -21,6 +20,18 @@ use super::rrn::is_rrn_value;
 
 /// Rows searched for a header (non-empty rows from the top).
 pub const HEADER_SCAN_ROWS: usize = 25;
+
+/// Targets several columns may map to: a roster's numbered qualification columns.
+pub const LIST_TARGETS: [&str; 1] = ["qualifications"];
+
+/// A list target's own label with a running number after it (the second qualification column).
+fn numbered_list_target(label: &str) -> Option<&'static str> {
+    let stem = label.trim_end_matches(|c: char| c.is_ascii_digit() || c.is_whitespace());
+    (stem.len() < label.len())
+        .then(|| employee_import_target_for_header(stem))
+        .flatten()
+        .filter(|target| LIST_TARGETS.contains(target))
+}
 
 /// The operator's mapping of one sheet (`mapping` field of the preview upload).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -145,12 +156,13 @@ fn target_of(
     }
     if let Some(remembered) = memory.get(&memory_key(label)) {
         let target = remembered.as_deref().and_then(known_target);
-        if !is_dropped_employee_import_header(label) || target == allowed_restricted_target(label) {
+        let (guarded, own) = super::classification::restricted_header_target(label);
+        if !guarded || target == own {
             return (target, MappingSource::Remembered);
         }
     }
     (
-        employee_import_target_for_header(label),
+        employee_import_target_for_header(label).or_else(|| numbered_list_target(label)),
         MappingSource::Catalog,
     )
 }
@@ -188,7 +200,7 @@ fn plan_row(
                 return None;
             }
             // A second column of one target keeps its cells, mapped to nothing.
-            let target = target.filter(|t| !taken.contains(t));
+            let target = target.filter(|t| LIST_TARGETS.contains(t) || !taken.contains(t));
             taken.extend(target);
             Some(ColumnPlan {
                 column,
@@ -214,6 +226,7 @@ fn operator_columns(
             None => None,
         };
         if let Some(t) = target
+            && !LIST_TARGETS.contains(&t)
             && out.values().any(|v| *v == Some(t))
         {
             return Err(MappingError::DuplicateTarget(t));
@@ -226,11 +239,9 @@ fn operator_columns(
 fn reject_restricted_remapping(columns: &[ColumnPlan]) -> Result<(), MappingError> {
     for column in columns {
         let normalized = normalize_header_label(&column.label);
-        if is_dropped_employee_import_header(&normalized)
-            && column
-                .target
-                .is_some_and(|target| Some(target) != allowed_restricted_target(&normalized))
-        {
+        // A field label that holds a restricted word (a home address) keeps it out of every other field.
+        let (guarded, allowed) = super::classification::restricted_header_target(&normalized);
+        if guarded && column.target.is_some_and(|target| Some(target) != allowed) {
             return Err(MappingError::RestrictedColumn(format!(
                 "{} ({})",
                 column_letter(column.column),
@@ -317,6 +328,9 @@ pub fn detect(
     })
 }
 
+#[cfg(test)]
+#[path = "detect_list_tests.rs"]
+mod list_tests;
 #[cfg(test)]
 #[path = "detect_tests.rs"]
 pub(crate) mod tests;

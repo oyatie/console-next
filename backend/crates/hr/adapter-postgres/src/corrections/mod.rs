@@ -13,6 +13,7 @@ mod hire_follow;
 mod id_type;
 pub mod identity;
 pub mod merge;
+mod number_conflict;
 pub mod patch;
 mod profile;
 pub mod read;
@@ -40,6 +41,7 @@ pub(crate) use write::{
 /// Whether the tenant is in SETUP, where an admin's correction applies as entered: every
 /// field now, with no second person, step-up or review flag (owner: nothing governs before
 /// go-live). Read `FOR SHARE` so a concurrent go-live waits for this write.
+/// Refused (409 `setup_resetting`) while the tenant starts over.
 pub(crate) async fn in_setup(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: Uuid,
@@ -49,6 +51,7 @@ pub(crate) async fn in_setup(
             .bind(org)
             .fetch_optional(tx.as_mut())
             .await?;
+    crate::setup_reset::resetting_now(tx).await?;
     Ok(console_kernel_core::TenantPhase::from_db(phase.as_deref())
         == console_kernel_core::TenantPhase::Setup)
 }

@@ -147,7 +147,7 @@ test("go-live counts what the panels show and fixes each record in place; the te
   // governance-20 / people-self-31: the rail adds the second passkey in one press, and the step is done.
   await go(admin, "/");
   await shot(admin, "after-home-rail-passkey-step");
-  const step = setupRail(admin).getByRole("listitem").filter({ hasText: "다른 기기에 패스키 하나 더" });
+  const step = setupRail(admin).locator('[data-step][data-id="passkey"]');
   await onSecondDevice(admin);
   await step.getByRole("button", { name: t("account.passkey.add"), exact: true }).click();
   await expect(step.getByRole("button", { name: t("account.passkey.add"), exact: true })).toBeHidden();

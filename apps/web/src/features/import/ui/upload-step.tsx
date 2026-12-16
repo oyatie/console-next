@@ -70,7 +70,7 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
   return (
     <>
       <section className="card panel form" aria-labelledby="import-file-title">
-        <h2 id="import-file-title" className="panel__title">{t("import.step.upload")}</h2>
+        <h2 id="import-file-title" className="panel__title">{t(mode === "paste" ? "setup.path.paste" : "import.step.upload")}</h2>
         <fieldset className="form form__group" disabled={upload.isPending}>
         {mode === "paste" ? <Field label={t("setup.paste.input")} required>
           {(f) => <TextArea {...f} value={text} onChange={(e) => { if (upload.isPending) return; setText(e.target.value); upload.reset(); }} spellCheck={false} />}

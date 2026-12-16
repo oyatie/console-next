@@ -15,7 +15,7 @@ test("staffed people at 사업장 직속 are a go-live reminder, not a blocker, 
   for (const name of names) await registerEmployee(admin, { name, unit: "본점" });
   await go(admin, "/");
   await expect(setupRail(admin)).toContainText("부서 없는 직원 3명");
-  await expect(setupRail(admin).getByRole("link", { name: ko["setup.step.org"], exact: true })).toHaveAttribute("href", "/people?review=department");
+  await expect(setupRail(admin).getByRole("link", { name: ko["setup.fix.assign_department"], exact: true })).toHaveAttribute("href", "/people?review=department");
   for (const width of [1440, 390]) {
     await go(admin, "/");
     await admin.setViewportSize({ width, height: 900 });

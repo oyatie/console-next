@@ -19,7 +19,7 @@ export const enImportEntry = {
   "importEntry.add": "Add row",
   "importEntry.remove": "Delete row",
   "importEntry.undo": "Undo",
-  "importEntry.draft": "Registration numbers are not kept in this tab's draft: after a reload, type them again.",
+  "importEntry.draft": "Resident and alien registration numbers are not kept in this tab's draft: after a reload, type them again.",
   "importEntry.empty": "Enter at least one person",
   "importEntry.fix": "Fix the {count, plural, one {# cell} other {# cells}} marked as problems",
 };

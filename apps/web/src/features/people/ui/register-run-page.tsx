@@ -30,7 +30,7 @@ const RegisterRunConsole = lazy(() => chunk(import("./register-run-console")).th
  * nothing preselected, every gap named and focused, a possible duplicate stops the row until the user says who it is.
  */
 export function RegisterRunPage() {
-  return <AccessGate domain="hr_basic" level="edit" tenant><RegisterRun /></AccessGate>;
+  return <AccessGate domain="hr_basic" level="edit"><RegisterRun /></AccessGate>;
 }
 
 /** "A › B › unit" → "unit · A › B": the place a person goes to, readable when its cell cuts it short. */
@@ -75,7 +75,8 @@ export function RegisterRun() {
   const focusFirst = () => requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] input')?.focus());
   const placeName = (o = chosen) => (o ? placeText(units, o) : "");
 
-  const reg = useRegister(d, place, (out) => {
+  // The run's table has no registration number column; the card records it.
+  const reg = useRegister(d, place, { digits: { current: "" }, halted: { current: undefined } }, ({ out }) => {
     const e = out.employee;
     receipts.push({ id: e.id, name: e.name, number: e.employee_number ?? "", updatedAt: e.updated_at, undoable: setup, warnings: out.warnings });
     setRows((rs) => [...rs, { id: e.id, n: rs.length + 1, name: e.name, birth: birthDate(d) ?? "", number: e.employee_number ?? "", type: d.type ?? "", place: chosen?.unit.name ?? "", hire: d.hire, phone: d.phone, position: d.position, pay: d.pay, updatedAt: e.updated_at, undone: false }]);

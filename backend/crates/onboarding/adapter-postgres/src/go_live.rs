@@ -60,6 +60,11 @@ impl PgOnboardingStore {
                 if p != TenantPhase::Setup {
                     return Err(refused(ErrorKind::Conflict, "phase_not_setup", None));
                 }
+                // A start over still running would leave the tenant live with half its setup gone.
+                let resetting: bool = sqlx::query_scalar("SELECT setup_resetting()").fetch_one(tx.as_mut()).await?;
+                if resetting {
+                    return Err(refused(ErrorKind::Conflict, "setup_resetting", None));
+                }
                 let (f, records, details) = facts::setup_facts(tx, (actor.org, *actor.user.as_uuid()), true).await?;
                 let current = preview(&f, &records).with_details(details);
                 let digest_matches = current.digest == digest;

@@ -190,6 +190,7 @@ impl HrService {
                 );
                 let manage = Feature::EmployeeDirectoryManage;
                 authorize_hr_place(tx, &principal, manage, place).await?;
+                crate::setup_reset::refuse_resetting(tx).await?;
                 let (detail, replayed, hire_warning) =
                     register_in_tx(tx, org, actor, &request, employee_id).await?;
                 let employee = &detail.employee;

@@ -15,6 +15,8 @@ mod nationality;
 mod notice;
 #[path = "personal_facts/photo.rs"]
 mod photo;
+#[path = "personal_facts/roster.rs"]
+mod roster;
 mod support;
 #[path = "personal_facts/timestamps.rs"]
 mod timestamps;

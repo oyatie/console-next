@@ -21,7 +21,7 @@ use uuid::Uuid;
 use super::fixture::{Fixture, fixture};
 use super::hire_follow_reads::{exit_on_record, notice_owed, register_cells};
 
-const SECOND: SecondPersonContext = SecondPersonContext {
+pub(super) const SECOND: SecondPersonContext = SecondPersonContext {
     other_eligible_holders: 1,
     routed: true,
     sole_holder_refuse: false,

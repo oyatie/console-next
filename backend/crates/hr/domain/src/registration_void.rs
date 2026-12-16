@@ -119,7 +119,7 @@ pub fn check_setup_delete(
     match exit_on {
         Some(exit_on) if today <= register_kept_until(exit_on, register_years) && !register_kept => {
             Err(KernelError::conflict(format!(
-                "이 퇴사자는 명부 보존 대상(퇴직일+{register_years}년)입니다. 원본 명부를 보관 중인지 확인하십시오"
+                "이 퇴직자는 명부 보존 대상(퇴직일+{register_years}년)입니다. 원본 명부를 보관 중인지 확인하십시오"
             ))
             .with_code(EXITED_REGISTER_CONFIRMATION_REQUIRED))
         }

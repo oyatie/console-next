@@ -9,9 +9,10 @@ import { findHits } from "../domain/search";
  * the search with its current hit. The layout is derived, never stored. The caller keys it by focus, so a new focus
  * starts from its own default depth — unless this tab has shown that focus before: then the depth and the open boxes
  * it was left with come back (org-22: after a sheet or the move page returns to the chart, it keeps its depth and
- * opens the way to, and under, the unit the change selected).
+ * opens the way to, and under, the unit the change selected), with every unit added meanwhile drawn open, wherever it
+ * was added (a pasted list, an imported sheet).
  */
-const kept = new Map<string, { depth: Depth; expanded: string[] }>();
+const kept = new Map<string, { depth: Depth; expanded: string[]; known: string[] }>();
 
 export function useChartState(
   s: Structure,
@@ -39,19 +40,27 @@ export function useChartState(
       setExpanded(expandedFor(focus, options.depth));
     }
   }
-  useEffect(() => void kept.set(focus.id, { depth, expanded: [...expanded] }), [focus.id, depth, expanded]);
+  // A unit that appears in a re-read (a change just applied), or since this focus was last drawn, is drawn: the way to
+  // it opens (org-22).
+  const known = useRef<ReadonlySet<string> | null>(before ? new Set(before.known) : null);
   useEffect(() => {
     if (options?.onDepth && depth !== options.depth) options.onDepth(depth);
   }, [depth, options]);
-  // A unit that appears in a re-read (a change just applied) is drawn: the way to it opens (org-22).
-  const known = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
     const prev = known.current;
     known.current = new Set(s.byId.keys());
     const fresh = prev ? [...s.byId.keys()].filter((id) => !prev.has(id)) : [];
     if (fresh.length) setExpanded((e) => new Set([...e, ...fresh.flatMap((id) => pathTo(s, id).slice(0, -1).map((n) => n.id))]));
   }, [s]);
-  const [cursor, setCursor] = useState<string>(arrived?.id ?? focus.id);
+  // The units it knows are the ones this tree draws.
+  useEffect(() => void kept.set(focus.id, { depth, expanded: [...expanded], known: [...s.byId.keys()] }), [focus.id, depth, expanded, s]);
+  const [cursor, setCursorTo] = useState<string>(arrived?.id ?? focus.id);
+  /** Every move of the cursor, so a save that lands later can tell whether the person has moved it since. */
+  const moves = useRef(0);
+  const setCursor = (id: string) => {
+    moves.current++;
+    setCursorTo(id);
+  };
   const [adding, setAdding] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [hit, setHit] = useState(0);
@@ -116,6 +125,6 @@ export function useChartState(
     reveal(hits.ids[i]!);
   };
 
-  return { focus, depth, setDepth, expanded, toggle, setExpanded, L, shown, order, sel, select, setSel, clear, byKeys, setByKeys, cursor, setCursor, adding, setAdding, renaming, setRenaming, q, hits, hit, stepHit, reveal, seek };
+  return { focus, depth, setDepth, expanded, toggle, setExpanded, L, shown, order, sel, select, setSel, clear, byKeys, setByKeys, cursor, setCursor, moves, adding, setAdding, renaming, setRenaming, q, hits, hit, stepHit, reveal, seek };
 }
 export type ChartState = ReturnType<typeof useChartState>;

@@ -269,8 +269,10 @@ async fn a_correction_keeps_a_domestic_residence_holders_identity_type(pool: PgP
 }
 
 /// Two corrections of one person at once take the tenant's recording lock before the person's
-/// row: the second waits and finds the number already corrected (no deadlock, no 500). Both are
-/// held at the lock until each is waiting there, so the race is the same every run.
+/// row: they run one after the other, the second finds the number already corrected (no deadlock,
+/// no 500), and the record carries one correction. The test holds the lock for at most about four
+/// seconds, well inside the form's ten-second wait, so neither gives up as busy however slow the
+/// runner; the second starts once the first is seen waiting, or once the first budget has passed.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn two_corrections_at_once_run_one_after_the_other(pool: PgPool) {
     let mut f = fixture(&pool).await;
@@ -287,24 +289,38 @@ async fn two_corrections_at_once_run_one_after_the_other(pool: PgPool) {
         .execute(gate.as_mut())
         .await
         .unwrap();
-    let (one, two) = (app(&f, true), app(&f, true));
-    let race = tokio::spawn(async move { tokio::join!(put(one, id, a), put(two, id, b)) });
     let waiting = "SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database \
         WHERE d.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted";
-    let mut n = 0_i64;
-    for _ in 0..500 {
-        n = sqlx::query_scalar(waiting).fetch_one(&pool).await.unwrap();
-        if n == 2 {
-            break;
+    // Polls until `want` writers wait at the lock or the budget runs out; either way it returns.
+    let until = |want: i64, budget: std::time::Duration| {
+        let pool = pool.clone();
+        async move {
+            let end = std::time::Instant::now() + budget;
+            while std::time::Instant::now() < end {
+                let n: i64 = sqlx::query_scalar(waiting).fetch_one(&pool).await.unwrap();
+                if n >= want {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
         }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    assert_eq!(n, 2, "both corrections wait at the recording lock");
+    };
+    let one = tokio::spawn(put(app(&f, true), id, a));
+    until(1, std::time::Duration::from_millis(2500)).await;
+    let two = tokio::spawn(put(app(&f, true), id, b));
+    until(2, std::time::Duration::from_millis(1500)).await;
     gate.commit().await.unwrap();
-    let (a, b) = race.await.unwrap();
+    let (a, b) = (one.await.unwrap(), two.await.unwrap());
     let mut statuses = [a.0, b.0];
     statuses.sort();
     let both = (&a.1, &b.1);
     let expected = [StatusCode::CREATED, StatusCode::UNPROCESSABLE_ENTITY];
     assert_eq!(statuses, expected, "{both:?}");
+    let corrections: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM employee_rrn_history WHERE employee_id=$1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(corrections, 1, "the record carries one correction");
 }

@@ -8,7 +8,7 @@ import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { apiAs, soloTenant } from "./chaos";
 import { inviteAccount } from "./access-flows";
 import { chooseRadio, go, kstDate, routeReady } from "./flows";
-import { setupCompany, setupRail } from "./setup-flows";
+import { openStep, setupCompany, setupRail } from "./setup-flows";
 import { addDepartments } from "./structure-flows";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
 import { many, plain, rrnFor, workbook } from "./helpers/import-layouts";
@@ -20,21 +20,26 @@ test("setup actions fit inside the inbox rail at 390px", { tag: ["@first-run", "
   await admin.setViewportSize({ width: 390, height: 844 });
   await admin.goto("/");
   const rail = setupRail(admin);
+  // A phone card keeps the step's one action inside it; the step's other ways open with the step, in reach.
   const step = rail.locator("[data-step]").first();
   await expect(step).toBeVisible();
-  await expect(step.getByRole("link")).toHaveCount(3);
+  await expect(step.getByRole("link")).toHaveCount(1);
   const bounds = await step.boundingBox();
-  const title = await step.locator(":scope > span").first().boundingBox();
   expect(bounds).not.toBeNull();
-  expect(title).not.toBeNull();
   for (const link of await step.getByRole("link").all()) {
     const action = await link.boundingBox();
     expect(action).not.toBeNull();
-    expect(action!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
     expect(action!.x).toBeGreaterThanOrEqual(bounds!.x);
     expect(action!.x + action!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
   }
   await expectAccessible(admin, "setup rail inside the narrow inbox");
+  const pane = await openStep(admin, "entity");
+  await expect(pane.getByRole("link")).toHaveCount(3);
+  for (const link of await pane.getByRole("link").all()) {
+    const action = await link.boundingBox();
+    expect(action!.x).toBeGreaterThanOrEqual(0);
+    expect(action!.x + action!.width).toBeLessThanOrEqual(390);
+  }
   await admin.context().close();
 });
 
@@ -49,12 +54,17 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   const checklist = await read<{ steps: { key: string }[] }>("/api/v1/onboarding/checklist");
   expect(checklist.steps.map((s) => s.key)).toEqual(["entity", "workplace", "org", "passkey", "employees", "roles", "overtime", "golive"]);
   const entity = steps.first();
-  expect(await entity.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--primary", "btn", "btn"]);
+  // The open step's row carries its one primary; its pane beside it carries the two equal paths and never repeats it.
+  expect(await entity.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--primary btn--sm"]);
+  const pane = admin.getByRole("complementary", { name: ko["setup.pane.label"], exact: true });
+  expect(await pane.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--sm", "btn btn--sm"]);
   await entity.focus();
   await admin.keyboard.press("j");
   await expect(steps.nth(1)).toBeFocused();
   await admin.keyboard.press("k");
   await expect(entity).toBeFocused();
+  await admin.keyboard.press("Tab");
+  await expect(entity.getByRole("link")).toBeFocused();
   await admin.keyboard.press("Enter");
   await expect(admin).toHaveURL(/\/org\/entities\/new$/);
   await go(admin, "/");
@@ -70,13 +80,14 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
     await route.continue();
   }, { times: 1 });
   await rail.locator('[aria-current="step"]').getByRole("button", { name: "패스키 등록", exact: true }).click();
+  // The viewer's own passkey moves the open step on to employees, whose pane holds its ways in.
   const employees = steps.filter({ hasText: "직원 등록" });
   await expect(employees).toHaveAttribute("aria-current", "step");
-  await expect(employees.getByRole("link", { name: ko["importEntry.open"], exact: true })).toHaveAttribute("href", "/people/import?mode=sheet");
-  await expect(employees.getByRole("button", { name: ko["import.form.download"], exact: true })).toBeVisible();
-  await expect(employees.getByRole("link", { name: "명부 가져오기", exact: true })).toBeVisible();
+  await expect(pane.getByRole("link", { name: ko["importEntry.open"], exact: true })).toHaveAttribute("href", "/people/import?mode=sheet");
+  await expect(pane.getByRole("button", { name: ko["import.form.download"], exact: true })).toBeVisible();
+  await expect(pane.getByRole("link", { name: "명부 가져오기", exact: true })).toBeVisible();
   const rows = many("FR", 2000, ["인사팀"]).map((r, i) => ({ ...r, name: `직원${String(i + 1).padStart(4, "0")}`, hired: kstDate(-30), unit: i < 1982 ? "인사팀" : "" }));
-  await employees.getByRole("link", { name: "명부 가져오기", exact: true }).click();
+  await pane.getByRole("link", { name: "명부 가져오기", exact: true }).click();
   await chooseWorkbook(admin, "2000명.xlsx", await workbook([plain("첫운영정밀", rows)]));
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
   await confirmImportColumns(admin);
@@ -97,7 +108,6 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   await expect(employees).not.toHaveAttribute("aria-current", "step");
   const counts = await read<{ summary: { people: number; placed: number; unplaced: number } }>("/api/v1/onboarding/checklist");
   expect(counts.summary).toMatchObject({ people: 2000, placed: 2000, unplaced: 0 });
-  await expect(admin.getByText("일괄 작업", { exact: true })).toBeVisible();
   for (const name of ["조직 시트 내려받기", "설정 단계 기록"]) await expect(admin.getByRole("main").getByText(name, { exact: true }).last()).toBeVisible();
   await inviteAccount(admin, "테스트 사용자", "none");
   await grantSetupRole(admin, "테스트 사용자", "명부 관리", true);
@@ -117,7 +127,7 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
 
 test("BL-013 bulk paths keep legal facts and lock a pending employee paste read", { tag: ["@first-run", "@regression"] }, async ({ browser }) => {
   const admin = await soloTenant(browser, "ideal-paste", "목록그룹");
-  await setupRail(admin).getByRole("link", { name: "목록 붙여넣기" }).first().click();
+  await (await openStep(admin, "entity")).getByRole("link", { name: "목록 붙여넣기" }).click();
   await admin.getByRole("textbox", { name: "법인 목록" }).fill("법인 이름\t종류\t대표자\t대표 방식\n목록개인\tINDIVIDUAL\t김대표\tJOINT");
   await admin.getByRole("button", { name: "열 연결", exact: true }).click();
   await admin.getByRole("button", { name: "입력값 확인" }).click();

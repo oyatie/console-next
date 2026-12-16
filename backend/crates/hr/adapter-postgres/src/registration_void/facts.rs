@@ -26,6 +26,7 @@ pub(super) async fn admit(
             .bind(org)
             .fetch_optional(tx.as_mut())
             .await?;
+    crate::setup_reset::resetting_now(tx).await?;
     admit_write(TenantPhase::from_db(phase.as_deref()), class)
         .map(|mode| mode.as_str())
         .map_err(coded)

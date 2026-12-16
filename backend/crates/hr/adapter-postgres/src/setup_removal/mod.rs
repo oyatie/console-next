@@ -7,9 +7,11 @@
 //!   department (and those under it) is then dissolved in an undoable setup batch.
 //! - A workplace's people, former people too, either move to another workplace of the same legal
 //!   entity the dialog picks (a setup correction of where they work) or have their registrations
-//!   cancelled, as a setup delete does one by one. A legal entity's people can only be cancelled:
-//!   moving people to another legal entity is a group transfer, not a correction. Their
-//!   departments there go with the place, so the moved people arrive unplaced at the new workplace.
+//!   cancelled, as a setup delete does one by one. A legal entity's people move to a workplace of
+//!   another legal entity, and their open employments go there with them (before go-live that
+//!   corrects where they were employed; closed employments keep the removed entity), or are
+//!   cancelled. Their departments there go with the place, so the moved people arrive unplaced at
+//!   the new workplace.
 //!
 //! The dialog sends the count it showed; a different count now is refused, nothing written.
 //! Nothing runs after go-live, while an import is applying, or while a transfer is scheduled
@@ -25,7 +27,6 @@ use console_entity_adapter_postgres::setup_removal::{
 };
 use console_entity_adapter_postgres::{org_setup_batch_in_tx, void_drafts_in_tx};
 use console_entity_application::{Actor, EntityScope, OrgSetupOp};
-use console_hr_domain::registration_void::check_setup_delete;
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
 use console_ontology_canonical_adapter_postgres::employment::unplace_from_units_in_tx;
 use console_platform_authz::{Feature, Principal};
@@ -67,7 +68,7 @@ fn place(p: SetupRemovalPlace) -> Result<RemovedPlace, HrError> {
 /// The doors the organisation screens use: org-wide `employee_directory_manage` for the people,
 /// `org_unit_manage` for a department, and `legal_entity_manage` tenant-wide for a workplace or
 /// legal entity (the HR door is tenant-wide, as the import's setup create asks it).
-fn may_remove(principal: &Principal, place: RemovedPlace) -> Result<(), HrError> {
+pub(crate) fn may_remove(principal: &Principal, place: RemovedPlace) -> Result<(), HrError> {
     use console_platform_authz::AuthorizationResource;
     use console_platform_authz::cedar_pbac::actions::{legal_entity_manage, org_unit_manage};
     use console_platform_authz::cedar_pbac::enforce::enforce_action;
@@ -85,7 +86,7 @@ fn may_remove(principal: &Principal, place: RemovedPlace) -> Result<(), HrError>
     decided.map_err(HrError::from_kernel)
 }
 
-fn actor(principal: &Principal) -> Actor {
+pub(crate) fn actor(principal: &Principal) -> Actor {
     Actor {
         org: principal.org_id,
         user: principal.user_id,
@@ -141,14 +142,9 @@ impl HrService {
                 let units = removal_units_in_tx(tx, place).await.map_err(entity_error)?;
                 let ids: Vec<Uuid> = units.iter().map(|(id, _)| *id).collect();
                 let touched = people::touched(tx, org, place, &ids, false).await?;
-                let today = crate::registration_void::today_kst_in(tx).await?;
-                let years = crate::registration_void::register_years(tx, org).await?;
-                let held = touched.iter().filter(|p| {
-                    p.placed && check_setup_delete(p.exit_on, today, years, false).is_err()
-                });
                 Ok(SetupRemovalPeople {
                     people: count(touched.len()),
-                    former_in_register: count(held.count()),
+                    former_in_register: people::inside_register(tx, org, &touched).await?,
                     scheduled_in: people::scheduled_in(tx, org, &ids).await?,
                 })
             })
@@ -209,10 +205,11 @@ impl HrService {
                     ));
                 }
                 let who = actor(&principal);
-                retire_voided_placements_in_tx(tx, org, place)
+                let retired = retire_voided_placements_in_tx(tx, org, place)
                     .await
                     .map_err(entity_error)?;
                 let mut done = SetupRemovalReceipt::default();
+                let mut done_inside = 0;
                 let mut events = Vec::new();
                 let unit = matches!(place, RemovedPlace::Unit(_));
                 // Moving or cancelling a registration is a change to that person's record.
@@ -225,20 +222,27 @@ impl HrService {
                     _ if unit || touched.is_empty() => {}
                     (Some(to), false) => {
                         let locked: Vec<Uuid> = touched.iter().map(|p| p.id).collect();
-                        let moved = repoint_placements_in_tx(tx, &who, place, to, &locked)
-                            .await
-                            .map_err(entity_error)?;
+                        let (moved, entity) =
+                            repoint_placements_in_tx(tx, &who, place, to, &locked)
+                                .await
+                                .map_err(entity_error)?;
+                        if let RemovedPlace::Entity(from) = place {
+                            let placed: Vec<Uuid> =
+                                touched.iter().filter(|p| p.placed).map(|p| p.id).collect();
+                            people::repoint_employments(tx, org, (from, entity), (&locked, &placed))
+                                .await?;
+                        }
                         done.moved = count(moved.len());
                     }
                     (None, true) => {
                         if touched.iter().any(|p| p.earlier) {
-                            // Out of a legal entity is a group transfer, and a removal moves no
-                            // one across entities: only rescinding it (or a rollback) frees them.
+                            // Cancelling would void someone who works elsewhere now; moving the
+                            // people takes their history here with them instead.
                             return Err(if matches!(place, RemovedPlace::Entity(_)) {
                                 refused(
                                     StatusCode::CONFLICT,
                                     "entity_removal_person_transferred",
-                                    "someone here was group-transferred out since; rescind the transfer or roll back the import",
+                                    "someone here was group-transferred out since; move the people to another legal entity instead",
                                 )
                             } else {
                                 refused(
@@ -248,10 +252,11 @@ impl HrService {
                                 )
                             });
                         }
+                        done_inside = people::inside_register(tx, org, &touched).await?;
                         for person in touched.iter().filter(|p| p.placed) {
-                            let why = (body.register_kept, SETUP_DELETE);
                             let (_, event) =
-                                setup_delete_in_tx(tx, &principal, person.id, why, None).await?;
+                                setup_delete_in_tx(tx, &principal, person.id, SETUP_DELETE, (None, false))
+                                    .await?;
                             events.push(event);
                             done.cancelled += 1;
                         }
@@ -267,7 +272,7 @@ impl HrService {
                 let unplaced = unplace_from_units_in_tx(tx, org, &ids, &names).await?;
                 done.unplaced = count(unplaced.len());
                 events.extend(end_place(tx, &who, place, body.expected_version, port.as_ref()).await?);
-                events.push(event(&principal, place, &body, &done)?);
+                events.push(event(&principal, place, &body, &done, (done_inside, retired))?);
                 Ok((done, events))
             })
         })
@@ -318,6 +323,7 @@ fn event(
     place: RemovedPlace,
     body: &SetupRemovalRequest,
     done: &SetupRemovalReceipt,
+    (inside_register_period, retired): (i64, u64),
 ) -> Result<AuditEvent, HrError> {
     let (kind, id) = match place {
         RemovedPlace::Unit(id) => ("org_unit", id),
@@ -338,7 +344,10 @@ fn event(
         Some(json!({
             "people": body.people, "unplaced": done.unplaced, "moved": done.moved,
             "cancelled": done.cancelled, "move_to_workplace_id": body.move_to_workplace_id,
-            "register_kept": body.register_kept,
+            "register_kept": done.cancelled > 0, "register_kept_basis": "setup_phase",
+            "inside_register_period": inside_register_period,
+            // Voided people's stale placements retired with the place, counted with no one.
+            "retired_placements": retired,
         })),
     ))
 }

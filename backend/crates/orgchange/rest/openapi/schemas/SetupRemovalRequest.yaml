@@ -26,4 +26,5 @@ properties:
     description: Cancel the registrations of the people placed there instead of moving them.
   register_kept:
     type: boolean
-    description: The tenant keeps the original register of the former people still inside its period.
+    deprecated: true
+    description: Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.

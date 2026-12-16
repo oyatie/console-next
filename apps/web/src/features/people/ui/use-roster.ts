@@ -5,7 +5,6 @@ import { cursorPages, get, read } from "../../../lib/query";
 import { allMatchingEmployees } from "../api/matching";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { todayKst } from "../../../lib/pure/today";
-import { MAX_LINES } from "../domain/bulk";
 import { facetQueries, railReviewCounts, reviewCounts, reviewTotals, statusCounts, statusTotals } from "../domain/roster";
 import { orderedQuery, type OrderedRoster } from "../domain/roster-order";
 
@@ -13,8 +12,8 @@ type Employee = components["schemas"]["Employee"];
 type FacetQuery = NonNullable<paths["/api/v1/employees/facets"]["get"]["parameters"]["query"]>;
 /** `display.page_size` (data-display §9). */
 export const PAGE = 100;
-/** `bulk.max_lines`: the bulk lifecycle command takes up to this many employees. */
-export const BULK_MAX = MAX_LINES;
+/** Rows read ahead in the background while the page is idle (lib/react/idle-prefetch), so scrolling meets loaded rows; past this, rows load on approach. */
+export const PREFETCH_ROWS = 2000;
 
 const NONE: Employee[] = [];
 
@@ -29,8 +28,9 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   // Only the upcoming-contract filter needs the tenant window to select its rows.
   const rowsEnabled = windowSettled || !f.review.includes("contractSoon");
   const query = rowsEnabled ? orderedQuery(f, today, soonDays) : {};
+  const read = cursorPages("/api/v1/employees", { ...query, limit: PAGE });
   const list = useInfiniteQuery({
-    ...cursorPages("/api/v1/employees", { ...query, limit: PAGE }),
+    ...read,
     enabled: rowsEnabled,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
@@ -74,6 +74,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   }, [changed, total, refetch]);
   return {
     list,
+    /** The rows' read, so a read ahead of it can be cancelled (lib/react/idle-prefetch). */
+    listRead: read,
     /** Pause pagination during the first read, a filter or sort change, and the re-read after a command. */
     loading: list.isPending || waiting,
     rows: replacing ? NONE : rows,
@@ -90,8 +92,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
 
 /**
  * Every person matching the filter, once `on`: a select-all-matching selection becomes ids when the bulk dialog
- * opens, so its count and names are seen before commit. Reads the whole filter, page after page (not just BULK_MAX),
- * because the caller drops the exclusions afterwards and the filter may have grown since select-all was offered.
+ * opens, so its count and names are seen before commit. Reads the whole filter, page after page, because the caller
+ * drops the exclusions afterwards and the filter may have grown since select-all was offered.
  */
 export function useMatching(query: object, total: number | undefined, on: boolean, open: number) {
   // Keyed by the dialog's open (unique across mounts): each open reads afresh, with no earlier answer (cached, or kept

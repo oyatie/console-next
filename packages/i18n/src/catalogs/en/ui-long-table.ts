@@ -11,5 +11,4 @@ export const enUiLongTable = {
   "uiLongTable.selection.toggleAll": "Select all {count, number}",
   "uiLongTable.selection.selectAll": "Select all {total, plural, one {# match} other {# matches}}",
   "uiLongTable.selection.clear": "Clear selection",
-  "uiLongTable.selection.tooMany": "{total, plural, one {# match} other {# matches}}: more than one action takes (up to {max, number}), so not all can be selected",
 } as const;

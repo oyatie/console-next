@@ -1,14 +1,17 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { OWN_ECHO_MS } from "../freshness";
 import { api, ApiError, unwrap } from "@console/api";
 import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
 import { announce } from "./announce";
 
 /**
  * 5xx refusals a handler answers before it writes anything (their routes' tests assert nothing written): a shed import
- * apply, an expired import run, an atomic import timeout, and an unavailable RRN vault. Their outcome is known, so they never hold the intent for a check.
+ * apply, an expired import run, an atomic import timeout, an unavailable RRN vault, a number form waiting on an import's
+ * recording lock, and a bulk setup delete the server failed whole (one transaction). Their outcome is known, so they never
+ * hold the intent for a check.
  */
-export const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set(["import_apply_busy", "import_run_expired", "import_apply_timed_out", "rrn_vault_unavailable", "setup_deletes_not_applied"]);
+export const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set(["import_apply_busy", "import_run_expired", "import_apply_timed_out", "rrn_vault_unavailable", "recording_busy", "setup_deletes_not_applied"]);
 
 /** Uncertain commands retain their identity until their original outcome has been checked. */
 export const outcomeUnknown = (error: unknown) => error instanceof TypeError || (error instanceof ApiError && (
@@ -163,4 +166,13 @@ export function useCommand<I, O>(opts: {
       reset();
     },
   };
+}
+
+/**
+ * Whether this tab is sending a command or sent one within the echo window: a read that lands then answers the user's
+ * own act (a screen may move on with it), where one landing at any other time is someone else's change.
+ */
+export function useOwnWrite() {
+  const qc = useQueryClient();
+  return () => qc.getMutationCache().getAll().some((m) => m.state.status === "pending" || Date.now() - m.state.submittedAt < OWN_ECHO_MS);
 }

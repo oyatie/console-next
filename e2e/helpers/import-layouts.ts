@@ -14,6 +14,13 @@ export function rrn(birth: string, gender: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, serial
   return `${body.slice(0, 6)}-${body.slice(6)}${(11 - (sum % 11)) % 10}`;
 }
 
+/** A synthetic foreigner's registration number (gender digit 5..8) with the Ministry of Justice check digit it must carry. */
+export function alienRrn(birth: string, gender: 5 | 6 | 7 | 8, serial: number) {
+  const body = rrn(birth, gender, serial).replace("-", "").slice(0, 12);
+  const sum = [...body].reduce((s, d, i) => s + Number(d) * [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5][i]!, 0);
+  return `${body.slice(0, 6)}-${body.slice(6)}${((11 - (sum % 11)) % 10 + 2) % 10}`;
+}
+
 /**
  * A synthetic resident registration number drawn from `seed` (a made-up birth date, gender digit and serial with a valid check digit):
  * the same seed always gives the same number, so a re-import finds the same person. A new person is a name and a

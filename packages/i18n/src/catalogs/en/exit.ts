@@ -157,7 +157,7 @@ export const enExit = {
   "exit.block.past": "{count, plural, one {# past exit case} other {# past exit cases}}",
   "exit.block.open": "Open the exit case",
   "exit.facts": "Case details",
-  "exit.facts.hired": "Hired on",
+  "exit.facts.hired": "Hire date",
   "exit.facts.tenure": "Service (to the exit date)",
   "exit.facts.tenure.value": "{years, number} yr {months, number} mo",
   "exit.facts.recent": "Recent records",

@@ -3,7 +3,7 @@
 
 pub mod apply;
 pub mod apply_drive;
-mod apply_drive_helpers;
+pub(crate) mod apply_drive_helpers;
 pub mod apply_job;
 mod apply_progress;
 pub mod apply_resume;
@@ -11,6 +11,7 @@ pub mod apply_rows;
 pub mod canonical;
 pub mod dry_run;
 pub mod effects;
+pub mod fact_catalogs;
 pub mod header;
 pub mod identity;
 pub mod mask;
@@ -20,6 +21,7 @@ pub mod persist;
 pub mod plan_facts;
 pub mod preview;
 pub mod rollback;
+mod rollback_facts;
 pub mod run_record;
 pub mod settle;
 pub mod settle_facts;

@@ -24,6 +24,8 @@ export const DATA_HEALTH_CATEGORIES: readonly DataHealthCategory[] = [
   "bank_account_missing",
   "identity_review",
   "failed_action",
+  "nationality_missing",
+  "residence_missing",
 ];
 
 type CategoryDestination = "roster" | "unplaced" | "grid";
@@ -77,12 +79,17 @@ export function kpiCategory(kpi: KpiBucket, data?: PeopleDataHealthResponse): Da
   }
 }
 
+/** A server from before the foreign-worker counts sends none: no gap, not a broken page. */
+const foreignGaps = (data: PeopleDataHealthResponse) =>
+  (data as { foreign_worker?: { nationality_missing: number; residence_missing: number } }).foreign_worker ?? { nationality_missing: 0, residence_missing: 0 };
+
 export function kpiSummary(data: PeopleDataHealthResponse): Record<KpiBucket, number> {
   return {
     all: data.cohort.total,
     register: data.statutory_register.incomplete_count,
     unplaced: data.placement_summary.unplaced + data.placement_summary.department_missing,
-    identity: data.id_summary.missing + data.id_summary.not_issued + data.identity_review.needs_review,
+    identity: data.id_summary.missing + data.id_summary.not_issued + data.identity_review.needs_review
+      + foreignGaps(data).nationality_missing + foreignGaps(data).residence_missing,
     actionsContracts: data.failed_actions.count + data.bank_account.missing,
   };
 }
@@ -110,6 +117,8 @@ export function buildCategorySummaries(data: PeopleDataHealthResponse): Category
     { id: "bank_account_missing", kpi: "actionsContracts", missing: data.bank_account.missing, total, destination: "roster", drilldownIds: idsFor("bank_account_missing") },
     { id: "identity_review", kpi: "identity", missing: data.identity_review.needs_review, total, destination: "roster", rosterReview: "identity" },
     { id: "failed_action", kpi: "actionsContracts", missing: data.failed_actions.count, total, destination: "roster", rosterReview: "failed" },
+    { id: "nationality_missing", kpi: "identity", missing: foreignGaps(data).nationality_missing, total, destination: "grid", drilldownIds: idsFor("nationality_missing") },
+    { id: "residence_missing", kpi: "identity", missing: foreignGaps(data).residence_missing, total, destination: "grid", drilldownIds: idsFor("residence_missing") },
   ];
 
   return specs.map((item) => ({ ...item, rate: completenessRate(item.total, item.missing) }));

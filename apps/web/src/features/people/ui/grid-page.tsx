@@ -20,6 +20,7 @@ import { Kbd } from "../../../ui/kbd/kbd";
 import { SheetGrid, type SheetGridColumn, type SheetGridHandle } from "../../../ui/sheet-grid/sheet-grid";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { commitBulkCorrection, previewBulkCorrection } from "../api";
+import { LEAVE_BASES, WORK_ARRANGEMENTS } from "../domain/roster-facts";
 import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
 import { pasteSkippedText, refusedText } from "../present";
 import { GridColumns } from "./grid-columns";
@@ -72,7 +73,9 @@ function GridWorkspace() {
   const fields = cols.map((k) => GRID_FIELDS.find((f) => f.key === k)!);
   const data = useGridData(picked, cols);
   const words = (k: GridKey): Record<string, string> =>
-    k === "sex" ? { MALE: t("bulkGrid.sex.MALE"), FEMALE: t("bulkGrid.sex.FEMALE") } : k === "employment_type" ? Object.fromEntries(TYPES.map((v) => [v, label(TYPE, v)])) : {};
+    k === "sex" ? { MALE: t("bulkGrid.sex.MALE"), FEMALE: t("bulkGrid.sex.FEMALE") } : k === "employment_type" ? Object.fromEntries(TYPES.map((v) => [v, label(TYPE, v)]))
+    : k === "leave_settlement_basis" ? Object.fromEntries(LEAVE_BASES.map((v) => [v, t(`rosterFacts.leaveBasis.${v}`)]))
+    : k === "work_arrangement" ? Object.fromEntries(WORK_ARRANGEMENTS.map((v) => [v, t(`attendancePatterns.kind.${v}`)])) : {};
   const fieldLabel = (key: string) => t(`bulkGrid.field.${key as GridKey}`);
 
   const rows: GridRow[] = data.people.map((e, i) => {
@@ -90,7 +93,7 @@ function GridWorkspace() {
     header: fieldLabel(field.key),
     meta: t(`bulkGrid.tag.${field.cls}`),
     metaTone: field.cls === "second" ? "info" : "warn",
-    // Sex and employment type take only their codes: Enter takes the first option typing narrows to.
+    // Coded columns take only their codes: Enter takes the first option typing narrows to.
     options: Object.values(words(field.key)), listed: true,
     cell: (row, r) => {
       const cell = row.cells[c]!;
@@ -165,7 +168,7 @@ function GridWorkspace() {
   const scope = units.size === 1 && [...units][0] ? [...units][0]! : t("bulkGrid.scopeAll");
   if (data.q.data === undefined) return <div className="page"><QueryState q={data.q} layout="grid">{() => null}</QueryState></div>;
   if (picked.size === 0)
-    return <QueryState q={data.q} layout="grid">{() => <div className="page"><EmptyState title={t("bulk.page.empty.title")} reason={t("bulk.page.empty.reason")} actions={<Link className={buttonClass("primary")} to="/people" search={{}}>{t("bulk.page.empty.action")}</Link>} /></div>}</QueryState>;
+    return <QueryState q={data.q} layout="grid">{() => <div className="page"><EmptyState title={t("bulk.page.empty.title")} reason={t("bulkGrid.empty.reason")} actions={<Link className={buttonClass("primary")} to="/people" search={{}}>{t("bulk.page.empty.action")}</Link>} /></div>}</QueryState>;
   const c = preview ? previewCounts(preview) : null;
   const steps = [
     { key: "people", label: t("bulkGrid.step.people"), state: "done" as const },

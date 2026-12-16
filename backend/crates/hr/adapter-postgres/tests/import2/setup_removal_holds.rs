@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What a setup removal must never take with the place: a person who has since moved elsewhere, a
-//! person someone signs in as, or an employment to another legal entity (only a group transfer
-//! moves that). The person is untouched each time. People and numbers are synthetic.
+//! person someone signs in as, or, out of a workplace, an employment to another legal entity
+//! (only a legal entity's removal moves people across). The person is untouched each time. People and numbers are synthetic.
 
 use console_entity_adapter_postgres::PgEntityStore;
 use console_hr_adapter_postgres::lifecycle::requests::CreateEmployeeLifecycleEventRequest;
@@ -179,35 +179,23 @@ async fn a_person_with_a_sign_in_account_is_not_cancelled(pool: PgPool) {
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
 }
 
-/// An employment belongs to its legal entity: a removal moves people only within it.
+/// An employment belongs to its legal entity: a workplace's removal moves people only within it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn people_never_move_to_another_legal_entity_with_a_removal(pool: PgPool) {
+async fn a_workplace_removal_never_moves_people_to_another_legal_entity(pool: PgPool) {
     let i = importer(pool).await;
     let (w, team) = staffed(&i).await;
     let person = avery(&i, team).await;
     let name = format!("{ENTITY} 2");
     let (other, _) = entity(&i, (&name, "000211-0006259", "000-81-00071"), "Second Site").await;
-    let entity_of_w: Uuid =
-        sqlx::query_scalar("SELECT legal_entity_id FROM workplaces WHERE id = $1")
-            .bind(w)
-            .fetch_one(&i.owner)
-            .await
-            .unwrap();
-    let whole = SetupRemovalPlace {
-        legal_entity_id: Some(entity_of_w),
-        ..SetupRemovalPlace::default()
+    let moving = SetupRemovalRequest {
+        move_to_workplace_id: Some(other),
+        ..removal(workplace(w), 3)
     };
-    for at in [workplace(w), whole] {
-        let moving = SetupRemovalRequest {
-            move_to_workplace_id: Some(other),
-            ..removal(at, 3)
-        };
-        let refused =
-            i.f.hr
-                .setup_remove_place(i.f.principal.clone(), moving)
-                .await;
-        assert_eq!(refused.unwrap_err().code, "removal_needs_group_transfer");
-    }
+    let refused =
+        i.f.hr
+            .setup_remove_place(i.f.principal.clone(), moving)
+            .await;
+    assert_eq!(refused.unwrap_err().code, "removal_needs_group_transfer");
     assert_eq!(standing(&i, person).await, ("ACTIVE".to_owned(), Some(w)));
 }
 

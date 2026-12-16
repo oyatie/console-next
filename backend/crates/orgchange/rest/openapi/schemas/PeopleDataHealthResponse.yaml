@@ -130,6 +130,18 @@ properties:
       count:
         type: integer
         format: int64
+  foreign_worker:
+    type: object
+    description: Foreign registration types with no nationality, and foreign nationals with no residence status.
+      Only for a caller who manages the records; absent otherwise, and the two drilldown categories list nobody.
+    required: [nationality_missing, residence_missing]
+    properties:
+      nationality_missing:
+        type: integer
+        format: int64
+      residence_missing:
+        type: integer
+        format: int64
   drilldown_items:
     type: array
     items:

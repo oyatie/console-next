@@ -92,6 +92,10 @@ pub struct EmployeeCanonicalFields {
     /// Mod-11 validation (`rrn_mod11_invalid`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rrn_validation_error: Option<String>,
+    /// Roster fact cells as written, by fact target (a list target's columns joined by
+    /// line breaks); read into stored form by the plan.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub facts: std::collections::BTreeMap<String, String>,
 }
 
 impl EmployeeCanonicalFields {

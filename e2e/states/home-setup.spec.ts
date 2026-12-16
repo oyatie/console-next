@@ -56,17 +56,22 @@ for (const { state, registry } of homeSetupCases) for (const width of [1440, 390
         await expect(rail).toHaveCount(0);
       } else {
         await expect(rail).toBeVisible({ timeout: 20_000 });
-        const groups = checklist.steps.filter((s, i) => i === 0 || s.group !== checklist.steps[i - 1]!.group);
-        await expect(rail.locator("ol")).toHaveCount(groups.length);
-        await expect(rail.getByRole("heading", { level: 3 })).toHaveText(groups.map(s => t(`setup.group.${s.group}`)));
+        // One table in the server's order: each row names its area (the board's 구분 column, no repeated group heads),
+        // its state, and who does it; only an unfinished step this viewer cannot do asks for a permission.
+        await expect(rail.getByRole("heading", { level: 3 })).toHaveCount(0);
         const rows = rail.locator("[data-step]");
         await expect(rows).toHaveCount(checklist.steps.length);
         for (const [index, step] of checklist.steps.entries()) {
+          const permission = t(`setup.permission.${step.needs}` as Parameters<typeof t>[0]);
           await expect(rows.nth(index)).toContainText(t(`setup.step.${step.key}` as Parameters<typeof t>[0]));
+          await expect(rows.nth(index).locator("td").nth(1)).toHaveText(t(`setup.group.${step.group}`));
           await expect(rows.nth(index).locator("[data-step-state]")).toBeVisible();
-          if (!step.can_act) await expect(rows.nth(index)).toContainText(t("setup.permissionNeeded", { permission: t(`setup.permission.${step.needs}` as Parameters<typeof t>[0]) }));
-          else if (await rows.nth(index).getAttribute("aria-current") === "step") await expect(rows.nth(index)).toContainText(step.can_act ? "담당 ·" : t("setup.permissionNeeded", { permission: t("setup.permission.tenant_ops") }));
-          else await expect(rows.nth(index).locator("[data-step-owner]")).toHaveCount(0);
+          // A phone card leaves the owner to the step's pane; the desk row shows it.
+          if (width === 1440) await expect(rows.nth(index).locator("[data-step-owner]")).toBeVisible();
+          await expect(rows.nth(index).locator("[data-step-owner]")).toContainText(permission);
+          const finished = step.state === "done" || step.state === "attention";
+          if (!step.can_act && !finished) await expect(rows.nth(index)).toContainText(t("setup.permissionNeeded", { permission }));
+          else await expect(rows.nth(index)).not.toContainText(t("setup.permissionNeeded", { permission }));
         }
         const progress = rail.getByRole("progressbar", { name: t("setup.title"), exact: true });
         await expect(progress).toHaveAttribute("aria-valuenow", String(checklist.done));
@@ -74,15 +79,30 @@ for (const { state, registry } of homeSetupCases) for (const width of [1440, 390
         await expect(main.locator("progress")).toHaveCount(0);
         const golive = checklist.steps.at(-1)!;
         const blockedCurrent = golive.state === "blocked" && checklist.steps.slice(0, -1).every(s => s.state === "done");
-        await expect(rail.locator(".btn--primary")).toHaveCount(checklist.steps.find(s => s.state !== "done" && s.state !== "attention")?.can_act ? 1 : 0);
-        if (blockedCurrent && golive.can_act) await expect(rail.locator('[aria-disabled="true"]')).toBeVisible();
-        if (state === "blocked-3" || state === "blocked-7") {
-          await expect(rail.locator("[data-setup-blocker]")).toHaveCount(state === "blocked-7" ? 5 : 3);
-          if (state === "blocked-7") await expect(rail.getByRole("link", { name: "2건 더 보기" })).toHaveAttribute("href", "/setup/go-live");
+        const current = checklist.steps.find(s => s.state !== "done" && s.state !== "attention");
+        await expect(rail.locator('[data-step][aria-current="step"]')).toHaveCount(current ? 1 : 0);
+        const waits = current?.state === "blocked" && ["create_legal_entity", "create_workplace"].includes(current.remedy ?? "");
+        await expect(rail.locator(".btn--primary")).toHaveCount(current?.can_act && current.key !== "approval" && !waits ? 1 : 0);
+        // The open step's pane carries its basis, its other ways and, for go-live, what still holds it.
+        const pane = page.getByRole("complementary", { name: t("setup.pane.label"), exact: true });
+        // A phone shows the pane in place of the steps, so there the steps come first and the pane waits to be picked.
+        if (width === 390) await expect(pane).toHaveCount(0);
+        // On the desk it opens on the first unfinished step this viewer can do, else the current one.
+        else if (current) {
+          const mine = checklist.steps.find(s => s.state !== "done" && s.state !== "attention" && s.can_act) ?? current;
+          await expect(pane.getByRole("heading", { name: t(`setup.step.${mine.key}` as Parameters<typeof t>[0]), exact: true })).toBeVisible();
+        }
+        // A blocked go-live never draws a disabled start: its row opens the preview, where each blocker is fixed.
+        if (blockedCurrent && golive.can_act) await expect(rows.last().getByRole("link", { name: t("setup.action.golive"), exact: true })).toHaveAttribute("href", "/setup/go-live");
+        await expect(main.locator('[aria-disabled="true"]')).toHaveCount(0);
+        if ((state === "blocked-3" || state === "blocked-7") && width === 1440) {
+          await expect(pane.locator("[data-setup-blocker]")).toHaveCount(state === "blocked-7" ? 5 : 3);
+          if (state === "blocked-7") await expect(pane.getByRole("link", { name: "2건 더 보기" })).toHaveAttribute("href", "/setup/go-live");
         }
         if (state === "preview-unavailable" || state === "ready") expect(previewReads).toBe(0);
         if (state === "preview-refused") {
-          await expect(rail.locator("[data-setup-blocker]")).toHaveCount(0);
+          await expect.poll(() => previewReads).toBeGreaterThan(0);
+          await expect(main.locator("[data-setup-blocker]")).toHaveCount(0);
           await expect(main.getByRole("alert")).toHaveCount(0);
           await expect(rail).toContainText("시작 전에 할 일 3건");
         }
@@ -91,9 +111,14 @@ for (const { state, registry } of homeSetupCases) for (const width of [1440, 390
           await expect(rail.locator(".chip--danger, .btn--danger")).toHaveCount(0);
           await expect(rail.getByRole("link", { name: "법인 등록", exact: true })).toHaveCount(1);
           await expect(rail.getByRole("link", { name: "사업장 등록", exact: true })).toHaveCount(0);
-          await expect(rows.last().locator("[data-setup-blocker]")).toHaveCount(3);
-          await expect(rows.last().locator("[data-setup-blockers]").getByRole("link")).toHaveCount(1);
-          await expect(rows.last().getByRole("link", { name: "이용약관 동의", exact: true })).toHaveAttribute("href", "/setup/go-live");
+          // Go-live's blockers wait in its pane: opened from its row, it lists them with the one fix no step row offers.
+          if (width === 1440) {
+            await rows.last().focus();
+            await page.keyboard.press("Enter");
+            await expect(pane.locator("[data-setup-blocker]")).toHaveCount(3);
+            await expect(pane.locator("[data-setup-blockers]").getByRole("link")).toHaveCount(1);
+            await expect(pane.getByRole("link", { name: "이용약관 동의", exact: true })).toHaveAttribute("href", "/setup/go-live");
+          }
         }
         for (const [index, step] of checklist.steps.entries()) {
           if (step.state === "blocked" && ["create_legal_entity", "create_workplace"].includes(step.remedy ?? "")) {
@@ -101,17 +126,23 @@ for (const { state, registry } of homeSetupCases) for (const width of [1440, 390
             await expect(rows.nth(index).getByRole("link")).toHaveCount(0);
           }
         }
-        const history = rail.getByRole("link", { name: "설정 단계 기록", exact: true });
-        if (checklist.steps.some(s => s.key === "org" && s.can_act)) await expect(history).toHaveAttribute("href", "/org/history");
-        else await expect(history).toHaveCount(0);
-        await expect(main.locator('#setup-bulk').locator("..").getByRole("link")).toHaveCount(0);
+        // The page head carries the setup history and the org sheet, for whoever may change the org.
+        const history = main.getByRole("link", { name: "설정 단계 기록", exact: true });
+        const sheet = main.getByRole("button", { name: t("setup.bulk.download"), exact: true });
+        if (checklist.steps.some(s => s.key === "org" && s.can_act)) {
+          await expect(history).toHaveAttribute("href", "/org/history");
+          await expect(sheet).toBeVisible();
+        } else {
+          await expect(history).toHaveCount(0);
+          await expect(sheet).toHaveCount(0);
+        }
         if (state === "attention") {
           await expect(rows.nth(2)).toContainText("부서 없는 직원 3명");
           await expect(rows.nth(6)).toContainText("미배치 18");
           await expect(rows.nth(6).getByRole("link")).toHaveCount(1);
         }
         if (state === "long") await expect(main.getByText("2,000", { exact: true })).toBeVisible();
-        if (state === "passkey") await expect(rail.locator('[aria-current="step"]')).toContainText("패스키 등록");
+        if (state === "passkey") await expect(rail.locator('[data-step][aria-current="step"]')).toContainText("패스키 등록");
       }
       for (const theme of ["light", "dark"]) {
         await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);

@@ -260,7 +260,10 @@ pub(crate) async fn lock_recording_within(
         .await;
     match taken {
         Ok(_) => {}
-        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("55P03") => return Ok(false),
+        // The lock wait, or the statement timeout cutting the wait short.
+        Err(sqlx::Error::Database(e)) if matches!(e.code().as_deref(), Some("55P03" | "57014")) => {
+            return Ok(false);
+        }
         Err(e) => return Err(e.into()),
     }
     sqlx::query("SELECT set_config('lock_timeout', $1, true)")

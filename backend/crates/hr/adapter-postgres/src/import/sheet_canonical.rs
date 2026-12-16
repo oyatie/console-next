@@ -4,6 +4,7 @@
 
 use console_hr_domain::import::cells::read_two_digit_year;
 use console_hr_domain::import::detect::ColumnPlan;
+use console_hr_domain::import::facts::FACT_TARGETS;
 use console_hr_domain::import::grid::GridRow;
 use console_hr_domain::import::normalize::employee_number;
 use console_hr_domain::import::rrn::is_rrn_value;
@@ -26,6 +27,27 @@ impl Targets<'_> {
     pub(super) fn text(&self, row: &GridRow, target: &str) -> Option<String> {
         let text = row.text(self.column(target)?);
         (!text.is_empty() && !is_rrn_value(&text)).then_some(text)
+    }
+
+    /// Every column of `target` (a list target may have several), joined by line breaks; a
+    /// note gathered from several columns names each column, so its text keeps its meaning.
+    fn texts(&self, row: &GridRow, target: &str) -> Option<String> {
+        let cells: Vec<(&str, String)> = (self.0.iter())
+            .filter(|c| c.target == Some(target))
+            .map(|c| (c.label.as_str(), row.text(c.column)))
+            .filter(|(_, text)| !text.is_empty() && !is_rrn_value(text))
+            .collect();
+        let labelled = target == "register_note" && cells.len() > 1;
+        let lines: Vec<String> = (cells.into_iter())
+            .map(|(label, text)| {
+                if labelled {
+                    format!("{label}: {text}")
+                } else {
+                    text
+                }
+            })
+            .collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
     }
 }
 
@@ -104,5 +126,9 @@ pub(super) fn canonical(
         id_type: id.id_type_stored,
         inferred_id_type: id.inferred_id_type,
         rrn_validation_error: id.rrn_validation_error,
+        facts: FACT_TARGETS
+            .iter()
+            .filter_map(|target| Some(((*target).to_owned(), t.texts(row, target)?)))
+            .collect(),
     }
 }

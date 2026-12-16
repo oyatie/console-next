@@ -88,9 +88,12 @@ for (const screen of peopleImportScreens) for (const state of Object.keys(screen
       } else {
         await expect(choose).toBeEnabled();
         await expect(choose).not.toHaveAttribute("aria-disabled", "true");
-        await expect(main.getByRole("heading", { name: "최근 가져오기", exact: true })).toBeVisible();
-        if (state === "populated") await expect(main.getByRole("link", { name: "synthetic-roster.xlsx" })).toBeVisible();
-        else await expect(main.getByText("이 보기에 해당하는 행이 없습니다.", { exact: true })).toBeVisible();
+        const runs = main.getByRole("heading", { name: "최근 가져오기", exact: true });
+        // With no applied import there is nothing to reopen, so the recent list is not drawn.
+        if (state === "populated") {
+          await expect(runs).toBeVisible();
+          await expect(main.getByRole("link", { name: "synthetic-roster.xlsx" })).toBeVisible();
+        } else await expect(runs).toHaveCount(0);
       }
       await expect(page.getByText("화면을 표시하지 못했습니다", { exact: true })).toHaveCount(0);
       await fits(page, `${screen.key}/${state}/${width}`);

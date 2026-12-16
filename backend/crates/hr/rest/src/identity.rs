@@ -103,7 +103,8 @@ async fn rrn_record(
     Extension(principal): Extension<Principal>,
     Path(id): Path<Uuid>,
     body: Result<Json<RrnRecordRequest>, axum::extract::rejection::JsonRejection>,
-) -> Result<impl axum::response::IntoResponse, HrApiError> {
+) -> Result<axum::response::Response, HrApiError> {
+    use axum::response::IntoResponse;
     // JSON type errors can echo a numeric RRN; never return the framework's raw rejection.
     let Json(body) = body.map_err(|_| {
         HrError::from_kernel(
@@ -111,14 +112,29 @@ async fn rrn_record(
                 .with_code("rrn_invalid"),
         )
     })?;
-    let status =
-        s.hr.record_rrn(principal, id, body, s.vault.as_deref(), s.passkeys.as_ref())
-            .await?;
+    let status = match s
+        .hr
+        .record_rrn(principal, id, body, s.vault.as_deref(), s.passkeys.as_ref())
+        .await
+    {
+        Ok(status) => status,
+        // The recording lock is held by an import: nothing was written, try again shortly.
+        Err(error) if error.code == "recording_busy" => {
+            let mut response = HrApiError(error).into_response();
+            response.headers_mut().insert(
+                axum::http::header::RETRY_AFTER,
+                axum::http::HeaderValue::from_static("5"),
+            );
+            return Ok(response);
+        }
+        Err(error) => return Err(error.into()),
+    };
     Ok((
         StatusCode::CREATED,
         [(axum::http::header::CACHE_CONTROL, "private, no-store")],
         Json(status),
-    ))
+    )
+        .into_response())
 }
 
 async fn rrn_status(

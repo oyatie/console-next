@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - employees
+operationId: setupStartOverRead
+summary: What starting over during SETUP would remove, and the latest start-over job
+description: >-
+  Before go-live only (409 phase_not_setup). Needs every door the removal touches: org-wide
+  employee_directory_manage and org_unit_manage, tenant-wide legal_entity_manage, and the setup
+  import rollback. counts is what starting over would remove now: applied imports rolled back,
+  people whose registrations are cancelled, and legal entities, workplaces and departments voided.
+  job is the latest start over, with its progress while it is queued.
+security:
+- bearerAuth: []
+responses:
+  '200':
+    description: What starting over removes, and the latest job.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SetupStartOverView'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '409':
+    description: phase_not_setup.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

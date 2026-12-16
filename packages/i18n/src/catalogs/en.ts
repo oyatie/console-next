@@ -54,6 +54,7 @@ import { enEvaluation } from "./en/evaluation";
 import { enMe } from "./en/me";
 import { enTeam } from "./en/team";
 import { enImport } from "./en/import";
+import { enImportReference } from "./en/import-reference";
 import { enImportSheet } from "./en/import-sheet";
 import { enImportReview } from "./en/import-review";
 import { enBulletin } from "./en/bulletin";
@@ -120,6 +121,7 @@ import { enOrgUnit } from "./en/org-unit";
 import { enBulkMove } from "./en/bulk-move";
 import { enPlacement } from "./en/placement";
 import { enSetup } from "./en/setup";
+import { enSetupStartOver } from "./en/setup-start-over";
 import { enReason } from "./en/reason";
 import { enProfile } from "./en/profile";
 import { enIdentity } from "./en/identity";
@@ -140,6 +142,7 @@ import { enBulkGrid } from "./en/bulk-grid";
 import { enDataHealth } from "./en/data-health";
 import { enUiRecord } from "./en/ui-record";
 import { enEmpCard } from "./en/emp-card";
+import { enRosterFacts } from "./en/roster-facts";
 import { enEmpFix } from "./en/emp-fix";
 import { enEmpRec } from "./en/emp-rec";
 import { enEmpDoc } from "./en/emp-doc";
@@ -188,7 +191,7 @@ export const en = {
   ...enAttendanceRecords,
   ...enAttendanceOverview,
   ...enAttendanceClose,
-  ...enImport,
+  ...enImport, ...enImportReference,
   ...enImportRollback,
   ...enImportSheet,
   ...enImportReview,
@@ -256,7 +259,7 @@ export const en = {
   ...enOrgUnit,
   ...enBulkMove,
   ...enPlacement,
-  ...enSetup,
+  ...enSetup, ...enSetupStartOver,
   ...enReason,
   ...enProfile,
   ...enIdentity,
@@ -278,7 +281,7 @@ export const en = {
   ...enTimeline,
   ...enRequestOutcome,
   ...enUiRecord,
-  ...enEmpCard,
+  ...enEmpCard, ...enRosterFacts,
   ...enEmpFix,
   ...enEmpRec,
   ...enEmpDoc,

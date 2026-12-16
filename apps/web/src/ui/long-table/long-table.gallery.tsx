@@ -55,7 +55,6 @@ export default function LongTables() {
         onSelectionChange={setSel}
         density="compact"
         rowKeys={{}}
-        selectAllLimit={{ max: 500 }}
       />
       <LongTable label={tg("table.many")} columns={columns} rows={[]} rowId={(r) => r.id} hasMore={false} onLoadMore={() => {}} loading empty={null} />
       <LongTable label={tg("table.empty")} columns={columns} rows={[]} rowId={(r) => r.id} hasMore={false} onLoadMore={() => {}} empty={tg("empty.reason")} />

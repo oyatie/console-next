@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { retentionEnd, exactNumber, facetQueries, headcount, joinReview, listQuery, nextItems, offeredVerbs, parseIds, parseReview, parseStatus, railReviewCounts, reviewCounts, reviewTotals, statusCounts, statusTotals, tenure, toggleReview } from "./roster";
+import { retentionEnd, exactNumber, enterTarget, facetQueries, headcount, joinReview, listQuery, nextItems, offeredVerbs, parseIds, parseReview, parseStatus, railReviewCounts, reviewCounts, reviewTotals, statusCounts, statusTotals, tenure, toggleReview } from "./roster";
 
 type Employee = components["schemas"]["Employee"];
 const person = (p: Partial<Employee>): Employee => ({ id: "1", company: "c", name: "n", org_unit_id: null, legal_entity_id: null, workplace_id: null, home_branch_review_required: false, identity_resolution_strategy: "employee_number", identity_resolution_confidence: "high", identity_review_required: false, identity_name_only_merge: false, next_event: null, failed_event: null, created_at: "", updated_at: "", status: "ACTIVE", ...p });
@@ -129,6 +129,16 @@ test("the number jump needs exactly one equal employee number, in any case and s
   expect(exactNumber(rows, "HK-411")).toBeNull();
   expect(exactNumber([...rows, person({ id: "d", employee_number: "0042" })], "0042")).toBeNull();
   expect(exactNumber(rows, "  ")).toBeNull();
+});
+
+test("Enter on a search opens its one match, or the one equal employee number among several", () => {
+  const one = [person({ id: "a", name: "Kim Demo", employee_number: "HK-1" })];
+  expect(enterTarget(one, "Kim", 1)?.id).toBe("a");
+  // More matches than the page holds, or several, stay a list to choose from.
+  expect(enterTarget(one, "Kim", 2)).toBeNull();
+  expect(enterTarget([...one, person({ id: "b", name: "Kim Two", employee_number: "HK-2" })], "Kim", 2)).toBeNull();
+  expect(enterTarget([...one, person({ id: "b", name: "Kim Two", employee_number: "HK-2" })], "hk-2", 2)?.id).toBe("b");
+  expect(enterTarget(one, "  ", 1)).toBeNull();
 });
 
 // Edges the mutation run found unpinned (npm run mutants).

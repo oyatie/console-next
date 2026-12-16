@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
-import { exactNumber } from "../domain/roster";
+import { enterTarget } from "../domain/roster";
 import { bulkReceipt } from "../api/bulk-receipt";
 import { useRosterScreen } from "./use-roster-screen";
 
-const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false }));
-vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate }) }));
+const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false, path: "/people", entry: "entry-1", roster: { rows: [] as unknown[], total: 0 as number | undefined, loading: false } }));
+vi.mock("@tanstack/react-router", () => ({
+  getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate, useMatch: ({ select }: { select: (m: { pathname: string }) => unknown }) => select({ pathname: "/people" }) }),
+  useLocation: ({ select }: { select: (l: { pathname: string; state: { __TSR_key: string } }) => unknown }) => select({ pathname: state.path, state: { __TSR_key: state.entry } }),
+}));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isError: state.windowFailed, isPending: false }) }));
 vi.mock("../../../lib/react/announce", () => ({ focusSoon: vi.fn() }));
 vi.mock("../../../lib/reason-codes", () => ({ useReasonCodesReady: () => false }));
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => false }));
 vi.mock("../domain/roster", async original => {
   const real = await original<typeof import("../domain/roster")>();
-  return { ...real, exactNumber: vi.fn(real.exactNumber) };
+  return { ...real, enterTarget: vi.fn(real.enterTarget) };
 });
 vi.mock("./use-roster-columns", () => ({ useRosterColumns: () => ({ shown: [], density: "compact" }) }));
 vi.mock("./use-roster", () => ({ useRoster: (...args: unknown[]) => {
   state.read(...args);
-  return { rows: [], total: 0, loading: false };
+  return state.roster;
 } }));
 
 function Fixture({ onRead, act }: { onRead: (screen: ReturnType<typeof useRosterScreen>) => void; act?: (screen: ReturnType<typeof useRosterScreen>) => void }) {
@@ -32,12 +35,27 @@ const render = () => {
   renderToStaticMarkup(<Fixture onRead={value => { screen = value; }} />);
   return screen;
 };
-beforeEach(() => { state.search = {}; state.windowFailed = false; vi.clearAllMocks(); });
+beforeEach(() => { state.search = {}; state.windowFailed = false; state.path = "/people"; state.entry = "entry-1"; state.roster = { rows: [], total: 0, loading: false }; vi.clearAllMocks(); });
 
 test("the screen starts with the current roster and no selection or search", () => {
   const screen = render();
   expect(screen).toMatchObject({ status: "current", review: [], q: "", open: undefined, openUnit: undefined, full: false, filtered: false, customFilters: false });
   expect(state.read).toHaveBeenCalledWith({ status: "current", review: [], unit: undefined, q: "", sort: "name" }, undefined, true);
+});
+
+test("the people picked in the list are still picked after a record is opened and Back is pressed", () => {
+  const picked = { kind: "ids" as const, ids: new Set(["p-1", "p-2"]) };
+  render().setSel(picked);
+  // The roster mounts again for the same filters: the picked people come back with it.
+  expect(render().sel).toEqual(picked);
+  // Other filters are other people: nothing is picked there.
+  state.search = { status: "EXITED" };
+  expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
+});
+
+test("a select-all is not brought back: unkept filters (letter, types, date) could widen what it means", () => {
+  render().setSel({ kind: "all", excluded: new Set() });
+  expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
 });
 
 test("URL filters and both selected panes reach the screen without changing the search", () => {
@@ -92,7 +110,7 @@ test("applying a saved view clears the previous roster's employee ID filter", ()
 
 // The search filters as it is typed; only Enter opens the person whose employee number it is exactly. Opening on the
 // text alone would open E-12 on the way to E-123 (and change the page under a user still typing).
-test("typing a search filters the roster and Enter alone looks for the exact employee number", () => {
+test("typing a search filters the roster and Enter alone looks for the one match", () => {
   // Acts once during the first render; the render it schedules shows the result.
   const after = (act: (screen: ReturnType<typeof useRosterScreen>) => void) => {
     let acted = false, screen!: ReturnType<typeof useRosterScreen>;
@@ -100,14 +118,54 @@ test("typing a search filters the roster and Enter alone looks for the exact emp
     return screen;
   };
   expect(after(screen => screen.find("E-12", false)).q).toBe("E-12");
-  expect(exactNumber).not.toHaveBeenCalled();
+  expect(enterTarget).not.toHaveBeenCalled();
   expect(after(screen => screen.find("E-12")).q).toBe("E-12");
-  expect(exactNumber).toHaveBeenCalledWith([], "E-12");
+  expect(enterTarget).toHaveBeenCalledWith([], "E-12", 0);
 });
 
-test("a bulk appointment recorded on another tab opens the roster on its receipt and rescindable batch", () => {
-  expect(render()).toMatchObject({ recorded: undefined, batch: null });
-  bulkReceipt.hand("Transferred 3 people on 2026-12-11", { id: "batch", count: 3 });
-  expect(render()).toMatchObject({ recorded: "Transferred 3 people on 2026-12-11", batch: { id: "batch", count: 3 } });
+test("Enter never opens a row the previous search left on screen while the new one is read", () => {
+  // A new search keeps the previous rows as a placeholder until its own land: the roster says it is loading.
+  state.roster = { rows: [{ id: "previous", name: "Lee Demo" }], total: 1, loading: true };
+  let acted = false;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => { if (!acted) { acted = true; screen.find("Kim"); } }} />);
+  expect(enterTarget).not.toHaveBeenCalled();
+});
+
+test("Enter is spent once its search lands: a filter that later leaves one match opens no one", () => {
+  state.roster = { rows: [{ id: "a", name: "Kim A" }, { id: "b", name: "Kim B" }], total: 2, loading: false };
+  let step = 0;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => {
+    if (step === 0) { step = 1; screen.find("Kim"); }
+    else if (step === 1) { step = 2; state.roster = { rows: [{ id: "a", name: "Kim A" }], total: 1, loading: false }; screen.setAsOf("2026-01-01"); }
+  }} />);
+  expect(enterTarget).toHaveBeenCalledTimes(1);
+});
+
+test("a search comes back only on a return to the same history entry, never on a new visit", () => {
+  let acted = false;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => { if (!acted) { acted = true; screen.find("Kim", false); } }} />);
+  expect(render().q).toBe("Kim");
+  state.entry = "entry-2";
+  expect(render().q).toBe("");
+});
+
+test("Back restores the search when the roster wrote its memory while the record it opened was loading", () => {
+  let acted = false;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => { if (!acted) { acted = true; screen.find("Kim", false); } }} />);
+  // The router moves its location to the record before the roster leaves the screen; a write made then (the memory
+  // effect, or here a pick) must not hand the roster's memory to the record's history entry.
+  state.path = "/people/p-1";
+  state.entry = "entry-2";
+  const picked = { kind: "ids" as const, ids: new Set(["p-1"]) };
+  render().setSel(picked);
+  state.path = "/people";
+  state.entry = "entry-1";
+  expect(render()).toMatchObject({ q: "Kim", sel: picked });
+});
+
+test("a bulk appointment recorded on another tab opens the roster on its receipt and every rescindable batch", () => {
+  expect(render()).toMatchObject({ recorded: undefined, batches: [] });
+  bulkReceipt.hand("Transferred 503 people on 2026-12-11", [{ id: "batch-1", count: 500 }, { id: "batch-2", count: 3 }]);
+  expect(render()).toMatchObject({ recorded: "Transferred 503 people on 2026-12-11", batches: [{ id: "batch-1", count: 500 }, { id: "batch-2", count: 3 }] });
   bulkReceipt.clear();
 });

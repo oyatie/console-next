@@ -54,6 +54,8 @@ pub struct OnFile {
     pub aliases: Vec<String>,
     /// Current persisted identity type (`RRN`, `ARC`, `DOMESTIC_RESIDENCE`, `NOT_ISSUED`).
     pub id_type: Option<String>,
+    /// The roster facts recorded for the person, by correction field, in stored form.
+    pub facts: BTreeMap<String, String>,
 }
 
 impl std::fmt::Debug for OnFile {
@@ -93,6 +95,15 @@ pub const GROUP_ANSWERS: [(&str, &[&str]); 2] = [
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FieldChange {
     pub field: &'static str,
+    pub from: Option<String>,
+    pub to: String,
+}
+
+/// A roster fact the row records: a new person's first value (`from` none) or
+/// an existing person's changed one. Written through the correction ledger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FactChange {
+    pub field: String,
     pub from: Option<String>,
     pub to: String,
 }
@@ -233,6 +244,12 @@ pub struct PlannedRow {
     /// `alias`, `rrn`, `pick`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matched_by: Option<&'static str>,
+    /// `insert` / `update`: the roster facts this row records.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub facts: Vec<FactChange>,
+    /// Fact targets whose cell could not be read; nothing is recorded for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub facts_unread: Vec<String>,
 }
 
 impl PlannedRow {

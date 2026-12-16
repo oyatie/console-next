@@ -178,6 +178,12 @@ describe.each([3, 2000])("department reminder with %i people", (count) => {
         setup_writes: 0, prepared_grants: 0, grants_effective_in_setup: 0, hr_accounts_invited: 0, hr_accounts_enrolled: 0 },
     } }));
     await screen.goto(`${server.resolvedUrls!.local[0]}setup/go-live?locale=ko`);
+    // The line's people start closed behind their count; the tests below read the list opened.
+    const people = screen.locator("details > summary");
+    await browserExpect(people).toHaveCount(1, { timeout: 30_000 });
+    await browserExpect(people).toContainText(count.toLocaleString("en"));
+    await browserExpect(screen.getByText(records[0]!.name, { exact: true })).toBeHidden();
+    await people.click();
     await browserExpect(screen.getByRole("rowheader", { name: records[0]!.name, exact: true })).toBeVisible({ timeout: 30_000 });
   }, 60_000);
   afterAll(async () => { await screenContext?.close(); });

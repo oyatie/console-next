@@ -62,7 +62,6 @@ export function OvertimeConsoleView() {
         title: t("attendance.title"),
         titleId: "attendance-overtime-title",
         meta: phaseLine,
-        asOf: board.data ? dateText(board.data.week_start) : undefined,
       }}
       filters={
         <div className={s.filterPair}>
@@ -75,7 +74,7 @@ export function OvertimeConsoleView() {
           <StatRow
             label={t("attendance.tab.overtime")}
             items={[
-              { key: "ok", label: t("attendance.overtime.OK"), value: counts.OK, tone: "ok" },
+              { key: "ok", label: t("attendance.overtime.OK"), value: counts.OK },
               { key: "warn", label: t("attendance.overtime.WARN"), value: counts.WARN, tone: counts.WARN > 0 ? "warn" : undefined },
               { key: "danger", label: t("attendance.overtime.DANGER"), value: counts.DANGER, tone: counts.DANGER > 0 ? "danger" : undefined },
               { key: "unknown", label: t("attendance.overtime.UNKNOWN"), value: counts.UNKNOWN, tone: "muted" },

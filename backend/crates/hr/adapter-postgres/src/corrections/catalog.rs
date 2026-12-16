@@ -32,6 +32,23 @@ pub(crate) async fn check_in_tx(
             }
         }
 
+        if let ("residence_status", Some(code)) = (field.as_str(), value.as_ref()) {
+            let known: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM residence_status_versions WHERE code = $1 \
+             AND valid_from <= CURRENT_DATE AND (valid_to IS NULL OR CURRENT_DATE < valid_to))",
+            )
+            .bind(code)
+            .fetch_one(tx.as_mut())
+            .await?;
+            if !known {
+                return Err(super::refusal(
+                    http::StatusCode::UNPROCESSABLE_ENTITY,
+                    "residence_status_unknown",
+                    "residence_status must be a residence status in force in the official catalog",
+                ));
+            }
+        }
+
         if kind_for_field(field).is_none() {
             continue;
         }

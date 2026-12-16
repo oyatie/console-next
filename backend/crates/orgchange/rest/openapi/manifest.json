@@ -180,6 +180,10 @@
       "get",
       "post"
     ],
+    "/api/v1/employees/setup-start-over": [
+      "get",
+      "post"
+    ],
     "/api/v1/employees/{id}": [
       "delete",
       "get",
@@ -677,6 +681,9 @@
     "SetupRemovalPeople",
     "SetupRemovalReceipt",
     "SetupRemovalRequest",
+    "SetupStartOverCounts",
+    "SetupStartOverJob",
+    "SetupStartOverView",
     "SignOffEmployeeImportRequest",
     "UpdateOrgChangeDraftRequest",
     "UpdateOrgUnitRequest",

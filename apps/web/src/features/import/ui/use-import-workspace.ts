@@ -29,7 +29,7 @@ export function useImportWorkspace() {
   const reads = [entities, numbers, reasons];
   const references = readGroup(reads);
   const failed = reads.findIndex((q) => q.error === references.error && q.error != null);
-  const labels = [t("import.reference.entities"), t("import.reference.numbers"), t("import.reference.reasons")];
+  const labels = [t("importReference.entities"), t("importReference.numbers"), t("importReference.reasons")];
   const { mode, run } = route.useSearch();
   const [source, setSource] = useState<Source | null>(null);
   const [mapping, setMapping] = useState<Mapping>({});

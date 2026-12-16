@@ -80,6 +80,15 @@ export const closeExit = (id: string, reject: boolean, reason: string) =>
 
 /** The signed-in user's id (to tell my recorded step from someone else's). */
 export const mySub = () => session.claims?.sub;
+/** Calls `f` when the signed-in account changes: sign-out, or another account in this tab. */
+export const onAccountChange = (f: () => void) => {
+  let principal = session.principal;
+  return session.subscribe(() => {
+    if (session.principal === principal) return;
+    principal = session.principal;
+    f();
+  });
+};
 /** A refusal the screens act on: its status, code and, for lifecycle_schedule_conflict, the scheduled records named. */
 export const problemOf = (e: unknown) =>
   e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
@@ -398,6 +407,7 @@ export const noticeQuery = (id: string) => get("/api/v1/appointment-notices/{id}
 export const noticesQuery = get("/api/v1/appointment-notices", { params: { query: { limit: 50 } } });
 /** BE-EMP-UI §3: what a bulk act would meet now (counts and per-person refusals); writes and audits nothing. */
 export const previewBulk = (body: BulkRequest) => unwrap(api.POST("/api/v1/employees/lifecycle-events/bulk/preview", { body }));
+
 // --- lane: CRUD ---
 /**
  * How a person's record ends (CRUD): registration cancel for a registration that should never have existed (the setup delete, or the
@@ -410,8 +420,9 @@ export const endOptionsQuery = (id: string) => get("/api/v1/employees/{id}/end-o
 export const CANCEL_REASONS = ["DUPLICATE", "NEVER_JOINED", "NOT_OURS", "OTHER"] as const;
 
 /** `reason` is asked for a void after go-live only: a setup delete records its own. */
-export async function cancelRegistration(id: string, o: { updated_at: string; cancel_route: "DELETE" | "VOID" }, reason: string | undefined, attest: boolean, registerKept: boolean) {
-  if (o.cancel_route === "DELETE") return setupDeleteEmployee(id, { expected_updated_at: o.updated_at, reason_code: reason, register_kept: registerKept });
+export async function cancelRegistration(id: string, o: { updated_at: string; cancel_route: "DELETE" | "VOID" }, reason: string | undefined, attest: boolean) {
+  // register_kept: ignored by this server (setup infers it), and satisfies an older one after a rollback.
+  if (o.cancel_route === "DELETE") return setupDeleteEmployee(id, { expected_updated_at: o.updated_at, reason_code: reason, register_kept: true });
   return pinned(employeeRecord(id), o.updated_at, ENDS, async (at) => {
     const send = (step_up?: Awaited<ReturnType<typeof assertBoundPasskey>>) =>
       unwrap(api.POST("/api/v1/employees/{id}/void", { params: { path: { id } }, body: { expected_updated_at: at, reason_code: reason ?? "", attest_never_worked: attest, step_up } }));
@@ -422,35 +433,6 @@ export async function cancelRegistration(id: string, o: { updated_at: string; ca
       return send(await assertBoundPasskey("EXCEPTION_DECIDE", id, JSON.stringify({ attest_never_worked: attest })));
     }
   });
-}
-
-/** One outcome of a bulk exit report: the case, or the server's refusal code for that person. */
-export type BulkExitRow = { id: string; name: string; ok: boolean; code?: string };
-
-const BULK_EXIT_LIMIT = 500;
-
-/**
- * Exit reported for several people with one date and note: chunked to <=500 per request with a deterministic
- * idempotency key per chunk, returning each person's outcome (refusals stop nobody else).
- */
-export async function reportExits(people: { id: string; name: string }[], date: string, note: string, keys: Map<string, string>) {
-  if (people.length === 0) return [];
-  const names = new Map(people.map((p) => [p.id, p.name]));
-  const out: BulkExitRow[] = [];
-  for (let i = 0; i < people.length; i += BULK_EXIT_LIMIT) {
-    const chunk = people.slice(i, i + BULK_EXIT_LIMIT);
-    const sig = JSON.stringify([date, note, chunk.map((p) => p.id)]);
-    const key = keys.get(sig) ?? crypto.randomUUID();
-    keys.set(sig, key);
-    const res = await hrWaterfallApi(api).bulkReportExitCases(
-      { effective_exit_date: date, site_manager_note: note, items: chunk.map((p) => ({ employee_id: p.id })) },
-      key,
-    );
-    for (const item of res.results) {
-      out.push({ id: item.employee_id, name: names.get(item.employee_id) ?? "", ok: item.ok, code: item.ok ? undefined : (item.code || "failed") });
-    }
-  }
-  return out;
 }
 
 /** System binding evidence for the existing HR identity review. */

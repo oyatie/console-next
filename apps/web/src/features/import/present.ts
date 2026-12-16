@@ -1,6 +1,7 @@
 import { ID_TYPE, IMPORT_OUTCOME, LEAVE_TYPE, label } from "../../lib/labels";
 // Words for the import contract's codes. Every enum on screen goes through here, never the raw code.
 import { i18n, isMessageId, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import type { Classification, ImportDeferred, ImportOutcome, ImportRow, ReasonCatalogEntry, ReviewItem } from "./domain/contract";
 
 /** A code's words when the catalog has them; otherwise the code (a value the server added after this build). */
@@ -56,6 +57,21 @@ export const importError = (code: string) => {
 
 /** A value before or after a change; a blank one is said, never left as an empty gap. */
 export const shown = (v?: string | null) => (v == null || v === "" ? t("import.rows.blank") : v);
+
+/** A roster fact's value in words: a date as a date, a code by its name, a list of names joined. */
+export function factText(field: string, v: unknown): string {
+  // The plan carries qualifications in their stored form, a JSON list of names.
+  if (field === "qualifications" && typeof v === "string" && v.startsWith("[")) {
+    try { return factText(field, JSON.parse(v)); } catch { return v; }
+  }
+  if (Array.isArray(v)) return v.length ? v.join(", ") : shown(null);
+  const raw = v == null ? null : String(v);
+  if (!raw) return shown(raw);
+  if (field === "first_hire_date" || field === "leave_base_date" || field === "severance_interim_date") return fmtDate(raw);
+  if (field === "leave_settlement_basis") return known(`rosterFacts.leaveBasis.${raw}`, raw);
+  if (field === "work_arrangement") return known(`attendancePatterns.kind.${raw}`, raw);
+  return raw;
+}
 
 /** A reason code's words: a tenant code carries its own label, a system code its catalog entry. */
 export const reasonLabel = (domain: string, r: ReasonCatalogEntry) =>

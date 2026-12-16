@@ -161,10 +161,10 @@ export function ImportConsole() {
         {references.data === undefined && (
           <DisabledReason
             control={(p) => <Button {...p} variant="primary">{t("uiFileDrop.pick")}</Button>}
-            reason={t(queryView(references) === "denied" ? "common.denied.reason" : "import.reference.required")}
+            reason={t(queryView(references) === "denied" ? "common.denied.reason" : "importReference.required")}
           />
         )}
-        <QueryState q={references} layout="form" own={() => t("import.reference.failed", { name: failedName })}>
+        <QueryState q={references} layout="form" own={() => t("importReference.failed", { name: failedName })}>
           {() => (
             <>
               {/* Three ways in, asked once: a file, a pasted list, or the sheet right here. The form to fill in sits with the file pick. */}
@@ -188,10 +188,6 @@ export function ImportConsole() {
       <Card titleId="import-aside-guide" title={t("import.aside.guide")}>
         <WorklistPadded>
           <div className={s.guide}>
-            <ul className={s.guideList}>
-              <li>{t("import.aside.restrictedRule")}</li>
-              <li>{t("import.aside.dateRule")}</li>
-            </ul>
             <Link to="/people/data-health" className={buttonClass("secondary")}>{t("import.aside.healthLink")}</Link>
             <Link to="/people/records/import" className={buttonClass("ghost")}>{t("empRec.import.link")}</Link>
           </div>
@@ -199,7 +195,8 @@ export function ImportConsole() {
       </Card>
     ),
     asideLabel: t("import.aside.guide"),
-    actions: <Link to="/people" search={{}} className={buttonClass("secondary")}>{t("importJob.toRoster")}</Link>,
+    // The head's close leaves for the people list; nothing is applying yet, so the foot has nothing to add.
+    actions: null,
     stickyActions: false,
   });
 }

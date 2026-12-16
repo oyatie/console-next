@@ -85,9 +85,9 @@ export function AppointmentsContent({
                 <BulkSheet
                   source={{ paste: "" }}
                   onClose={close}
-                  onDone={(message, batch) => {
+                  onDone={(message, batches) => {
                     // The result is the roster it changed: everyone in their new place, under the batch's receipt.
-                    bulkReceipt.hand(message, batch);
+                    bulkReceipt.hand(message, batches);
                     void navigate({
                       to: "/people",
                       search: (previous: Record<string, unknown>) => ({ ...previous, tab: undefined, bulk: undefined, view: undefined, sel: undefined, sel2: undefined }),

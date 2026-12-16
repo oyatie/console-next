@@ -57,11 +57,31 @@
   .tools { flex-basis: 100%; order: 3; }
 }
 .sub { margin: 0; color: var(--steel); font-size: var(--text-sm); }
+/* The crumbs lead the title's row: the ancestors, then a chevron into the title. The current place repeats the title,
+   so it is read, not drawn. Crumbs held unseen through a read keep their room, chevron included. */
+.lead { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.leadSep { flex: none; color: var(--faint); }
+.lead:has(> [inert]) > .leadSep { visibility: hidden; }
+.lead .sep:has(+ .crumb > .current) { display: none; }
+.lead .crumb:has(> .current) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A trail that carries late parts (a record's place in its unit) keeps a line of its own above the title, so what lands
+   in it never widens the title's row and wraps its actions. */
+.lead:has(> [data-crumb-line]) { flex-basis: 100%; }
+.lead:has(> [data-crumb-line]) > .leadSep { display: none; }
+/* The line holds to the head's width, so a long place (a deep department path) is cut there, not widening the page. */
+.lead > [data-crumb-line] { flex: 1 1 auto; min-width: 0; }
+/* A phone keeps the whole trail on its own line above the title, as before. */
+@media (--phone) {
+  .lead { flex-basis: 100%; }
+  .leadSep { display: none; }
+  .lead .sep:has(+ .crumb > .current) { display: inline-flex; }
+  .lead .crumb:has(> .current) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+}
+/* A page that states its own phase beside its title does not repeat the shell's setup line under it. */
+.head:has(> .row .phase) [data-phase-band="setup"] { display: none; }
 .crumbs { min-width: 0; font-size: var(--text-sm); color: var(--steel); }
 .trail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .crumb { display: inline-flex; align-items: center; min-width: 0; }
 .sep { display: inline-flex; color: var(--faint); }
 .current { color: var(--ink); font-weight: var(--fw-medium); }
 .phase { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; color: var(--steel); font-size: var(--text-xs); }
-.dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--space-1); background: var(--ok-solid); }
-.phase[data-phase="operating"] .dot { background: var(--primary); }

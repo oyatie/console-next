@@ -101,7 +101,7 @@ export const enEmpRec = {
   "empRec.family.head": "Family",
   "empRec.family.relation": "Relation",
   "empRec.family.name": "Name",
-  "empRec.family.birth_date": "Birth date",
+  "empRec.family.birth_date": "Date of birth",
   "empRec.family.relation.SPOUSE": "Spouse",
   "empRec.family.relation.CHILD": "Child",
   "empRec.family.relation.PARENT": "Parent",

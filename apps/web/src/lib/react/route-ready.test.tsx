@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { RouteFrame } from "./route-ready";
+import { holdsReady } from "./route-reads";
 import { readyHref } from "./route-href";
 vi.mock("./announce", () => ({ useRoutePresentation: vi.fn(), bindAnnouncer: vi.fn() }));
 vi.mock("../../ui/announcer", () => ({ Announcer: () => null }));
@@ -33,4 +34,12 @@ test.each([
 
 test("server markup cannot claim the screen has rendered in the browser", () => {
   expect(renderToStaticMarkup(<RouteFrame />)).not.toContain("data-route-ready=");
+});
+
+test("a read of a list's next page does not hold the screen's ready marker; any other read in flight does", () => {
+  const read = (fetchStatus: string, fetchMeta?: object) => ({ state: { fetchStatus, fetchMeta } }) as Parameters<typeof holdsReady>[0];
+  expect(holdsReady(read("fetching"))).toBe(true);
+  expect(holdsReady(read("paused"))).toBe(true);
+  expect(holdsReady(read("idle"))).toBe(false);
+  expect(holdsReady(read("fetching", { fetchMore: { direction: "forward" } }))).toBe(false);
 });
