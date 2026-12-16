@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
@@ -13,6 +13,7 @@ import { keepJob, share } from "../domain/job";
 import { importError } from "../present";
 import { isAnswer } from "../../../lib/react/query-defaults";
 import { readFailureText } from "../../../lib/refusal";
+import { useLandRail } from "../../../lib/react/command";
 
 /** Why a job failed, in words (nothing was written by a failed job's refusal; the dry run is run again). */
 const failedWhy = (code?: string) => (code && isMessageId(`importJob.error.${code}`) ? t(`importJob.error.${code}` as "importJob.error.apply_interrupted") : (code && importError(code)) || t("importJob.error.other"));
@@ -26,13 +27,19 @@ const failedWhy = (code?: string) => (code && isMessageId(`importJob.error.${cod
 export function JobStep({ runId, onDone, onFailed }: { runId: string; onDone: (r: ImportReport) => void; onFailed: () => void }) {
   const q = useQuery({ ...applyJobQuery(runId), refetchOnMount: "always" });
   const job = q.data as ApplyJob | undefined;
+  const landRail = useLandRail();
+  const landing = useRef<string | null>(null);
   useEffect(() => {
-    if (job?.state === "done" && job.report) {
+    if (job?.state === "done" && job.report && landing.current !== runId) {
+      landing.current = runId;
       keepJob(null);
-      onDone(job.report);
+      const report = job.report;
+      // The job's end is the apply's result: the menu entries it made ready (근태 once people exist) land with the report,
+      // as a command's do, instead of moving the menu at the next screen.
+      void landRail(["/api/v1/onboarding/modules"]).then(() => onDone(report));
     }
     if (job?.state === "failed") keepJob(null);
-  }, [job, onDone]);
+  }, [job, onDone, landRail, runId]);
   // No job for the kept run (another tenant's, or never started): the server's refusal says so, and only that lets
   // it go. A fault (5xx, network, throttle, deadline) keeps following the job: the screen offers a retry.
   const missing = isAnswer(q.error) && ![408, 429].includes(q.error.status);

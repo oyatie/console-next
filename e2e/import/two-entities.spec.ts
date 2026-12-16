@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
-import { bootKo } from "../../packages/i18n/src/catalogs/boot";
-import { shell } from "../shell";
 import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible, fits } from "../a11y";
-import { firstSignIn, go, kstDate, option, routeReady, unique } from "../flows";
+import { firstSignIn, go, kstDate, option, unique } from "../flows";
 import { registerEntity, registerWorkplace, SECOND, SETUP_DEPARTMENT, setupCompany } from "../setup-flows";
 import { apiOf, bearerOf, codeOf, headcount, stepUpAssertion } from "../helpers/api";
 import { openTenant } from "../helpers/tenant";
@@ -107,11 +105,9 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await expect(admin.getByText("신규 300명 · 갱신 0명 · 건너뜀 0명")).toBeVisible();
   await expectAccessible(admin, "import: applied");
 
-  // The record reads the placement back by id (Enter on an exact 사번 opens that person).
-  // By the rail's link, as a user goes: the rail reveals readiness the apply turned (attendance, once people exist) on the
-  // next navigation, which a user makes by clicking; go() navigates with no input, so that reveal would read as a shift.
-  await shell(admin).navigation.getByRole("link", { name: bootKo["shell.link.people"], exact: true }).click();
-  await routeReady(admin, "/people");
+  // The record reads the placement back by id (Enter on an exact 사번 opens that person). The menu entries the apply made
+  // ready (attendance, once people exist) landed with its report, so a navigation with no input moves nothing.
+  await go(admin, "/people");
   const find = admin.getByRole("searchbox", { name: "이름 또는 사번" });
   await find.fill(n[0]!.number);
   // Enter on the filled field, as typed: the field leaves the page as the record opens, so a locator press would
