@@ -30,8 +30,9 @@
   display: none;
 }
 
-/* The page's tab names the slice under it (entities, changes), so the slice's own heading is read, not drawn. */
-.consoleFrame [data-pattern] header[data-band] h2 {
+/* The page's tab names the list under it (entities, changes), so the list's own heading is read, not drawn. A
+   wizard opened in a tab (bulk entity entry) keeps its title. */
+.consoleFrame [data-pattern="list-record"] header[data-band] h2 {
   position: absolute;
   width: 1px;
   height: 1px;
