@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { resolvePlace, type PlaceOption } from "./register-place";
+import { placeOptions, resolvePlace, type PlaceOption } from "./register-place";
 
 test("registration uses the server's first permitted placement date, including for a picked workplace", () => {
   const entity = { id: "entity", current: { name: "법인", effective_from: "2026-10-24" }, workplaces: [{ id: "workplace", default_branch_id: "branch", placement_opens_on: "2020-03-02", current: { name: "본사", effective_from: "2026-10-24" } }] } as unknown as components["schemas"]["LegalEntity"];
@@ -10,4 +10,14 @@ test("registration uses the server's first permitted placement date, including f
   const picked = resolvePlace({ ...place, workplaceId: null }, [entity], "workplace");
   expect(picked?.opensOn).toBe("2020-03-02");
   expect(picked?.site).toBe("본사");
+});
+
+test("a grant narrower than the tenant offers only the places its structure shows; the whole tenant keeps an unplaced unit", () => {
+  const unit = (id: string, kind: string, parentId: string | null) => ({ id, kind, parentId, status: "ACTIVE" }) as components["schemas"]["OrgUnitHead"];
+  const units = [unit("site-a", "SITE", null), unit("team-a", "TEAM", "site-a"), unit("site-b", "SITE", null), unit("loose", "DEPARTMENT", null)];
+  // The structure read stops at the grant's scope: legal entity A and its workplace only.
+  const roots = [{ id: "le-a", kind: "LEGAL_ENTITY", children: [{ id: "wp-a", kind: "WORKPLACE", org_unit_id: "site-a", children: [{ id: "team-a", kind: "DEPARTMENT", children: [] }] }] }] as never;
+  const ids = (tenantWide: boolean) => placeOptions(units, roots, [], null, tenantWide).map((o) => o.unit.id);
+  expect(ids(false)).toEqual(["site-a", "team-a"]);
+  expect(ids(true)).toEqual(["site-a", "team-a", "site-b", "loose"]);
 });

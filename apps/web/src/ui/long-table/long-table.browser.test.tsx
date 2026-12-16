@@ -13,6 +13,14 @@ let page: Page;
 beforeAll(async () => { ({ server, browser, page } = await tableTest()); }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
+test("a selection whose rows are not shown leaves a click on a shown row to open it", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${server.resolvedUrls!.local[0]}long-table-test?hidden-selection`);
+  await page.getByRole("row", { name: /Alpha/ }).click();
+  await dom(page.locator("body")).toHaveAttribute("data-action", "a");
+  await dom(page.locator("body")).not.toHaveAttribute("data-selection", /a/);
+});
+
 for (const editable of [false, true]) {
   test(`cell typing keeps letters, spaces, Korean and input focus (editable=${editable})`, async () => {
     await page.setViewportSize({ width: 1440, height: 900 });

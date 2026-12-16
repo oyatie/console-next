@@ -16,6 +16,8 @@ const once = (key: string) => ({ "Idempotency-Key": key });
 /** Create, rename, move and dissolve department in one transaction (all or nothing; a stale pin names its op). */
 export const applyBatch = (key: string, ops: SetupOp[], effectiveDate?: string) =>
   unwrap(api.POST("/api/v1/org-structure/batches", { params: { header: once(key) }, body: { ops, effective_date: effectiveDate } }));
+/** A department's end options, read fresh for a setup delete's decision. */
+export const unitEnd = (id: string) => unwrap(api.GET("/api/v1/org-structure/units/{orgUnitId}/end-options", { params: { path: { orgUnitId: id } } }));
 /** Puts back every unit a batch touched (undo). */
 export const undoBatch = (key: string, batchId: string) =>
   unwrap(api.POST("/api/v1/org-structure/batches/{batchId}/undo", { params: { header: once(key), path: { batchId } } }));

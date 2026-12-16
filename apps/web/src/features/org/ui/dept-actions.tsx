@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { CornerDownRight, GitMerge, Plus, Trash2, UserPlus } from "lucide-react";
@@ -7,7 +7,7 @@ import { focusSoon } from "../../../lib/react/announce";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { Button } from "../../../ui/button/button";
 import type { Place } from "../../../reference/org/domain/structure";
-import { useUnitEdit } from "../../../reference/org/ui/use-unit-edit";
+import { SetupDelete, useUnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { DeptNameInline } from "../../../reference/org/ui/dept-name-inline";
 import { Actions } from "../../../reference/org/ui/panel-shell";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
@@ -38,6 +38,9 @@ export function DeptActions({ place, setup }: { place: Place; setup: boolean }) 
   const blocking = end?.held_by ?? open.data?.items.find((c) => c.target.kind === "ORG_UNIT" && c.target.ref === n.id);
   const locked = Boolean(blocking) || end?.dissolve.refusal === "org_unit_change_open" || end?.delete.refusal === "org_unit_change_open";
   const governedEnd = !setup && !!end && !end.delete.allowed && !locked;
+  // In setup the structure page decides from fresh end options: at once with an undo, or this department's end sheet.
+  const erase = useContext(SetupDelete);
+  const onEnd = setup && erase ? () => erase(n.id) : () => go(governedEnd ? "dept-dissolve" : "dept-delete");
   return (
     <Actions>
       {canEdit && (adding ? (
@@ -51,7 +54,7 @@ export function DeptActions({ place, setup }: { place: Place; setup: boolean }) 
       <div><Button variant="ghost" id="act-dept-move-row" className={css.actBtn} onClick={() => navigate({ to: "/org/move", search: { ids: n.id } })}><CornerDownRight size={16} aria-hidden />{t("orgUnit.act.move")}</Button></div>
       <div><Button variant="ghost" id="act-dept-merge" className={css.actBtn} onClick={() => go("dept-merge")}><GitMerge size={16} aria-hidden />{t("orgUnit.act.merge")}</Button></div>
       {!locked && <div>{end || ending.isError ? (
-        <Button variant="ghost" id="act-dept-delete" className={`${css.actBtn} ${css.danger}`} onClick={() => go(governedEnd ? "dept-dissolve" : "dept-delete")}>
+        <Button variant="ghost" id="act-dept-delete" className={`${css.actBtn} ${css.danger}`} onClick={onEnd}>
           <Trash2 size={16} aria-hidden />{t(endLabel)}
         </Button>
       ) : (

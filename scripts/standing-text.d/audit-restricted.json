@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/audit/ui/restricted-stream.tsx#RestrictedStream": 11
+    "apps/web/src/features/audit/ui/restricted-stream.tsx#RestrictedStream": 8
   },
   "newScreens": {
     "apps/web/src/features/audit/ui/restricted-stream.tsx#RestrictedStream": {

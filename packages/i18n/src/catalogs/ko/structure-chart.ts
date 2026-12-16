@@ -18,6 +18,7 @@ export const koStructureChart: Record<keyof typeof enStructureChart, string> = {
   "structureChart.list.none": "조건에 맞는 조직이 없습니다",
   "structureChart.sheet.level": "단계",
   "structureChart.sheet.entity": "법인",
+  "structureChart.sheet.brn": "사업자등록번호",
   "structureChart.sheet.site": "사업장",
   "structureChart.sheet.dept": "부서",
   "structureChart.sheet.code": "코드",

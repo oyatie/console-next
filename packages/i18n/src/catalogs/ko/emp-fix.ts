@@ -142,5 +142,6 @@ export const koEmpFix: Record<keyof typeof enEmpFix, string> = {
   "empFix.hire.afterContractEnd": "입사일은 계약 종료일보다 늦을 수 없습니다. 계약 종료일을 먼저 변경하십시오.",
   "empFix.hire.afterFirstPlacementEnd": "이 날짜나 그 이전에 소속 법인·사업장이 바뀌었습니다. 입사일은 그 이동일 이전 날짜로 정정하십시오.",
   "empFix.hire.overlapsEarlierPlacement": "이 날짜에도 이전 재직 기간이 이어집니다. 입사일은 이전 재직의 퇴직일 이후 날짜로 정정하십시오.",
+  "empFix.hire.payrollClosed": "앞당긴 입사일이 급여가 마감된 달에 걸립니다. 늘어난 근무일은 정정 급여로 지급하거나, 입사일을 마감된 달 이후 날짜로 정정하십시오.",
   "empFix.catalog.unavailable": "선택한 목록 항목을 사용할 수 없어 저장하지 않았습니다. 현재 사용 중인 같은 종류의 항목을 다시 선택하십시오.",
 };

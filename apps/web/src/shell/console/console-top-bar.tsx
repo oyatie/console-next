@@ -76,6 +76,7 @@ export function ConsoleTopBar({
   defaultHref,
   tenantName,
   tenantPhase,
+  scopeLabel,
   profilePending = false,
   navigationState,
   navigationNotice,
@@ -90,6 +91,8 @@ export function ConsoleTopBar({
   defaultHref: string;
   tenantName?: string;
   tenantPhase?: string;
+  /** The places a grant narrower than the tenant reaches, in place of "every legal entity". */
+  scopeLabel?: string;
   /**
    * The reader's own read (tenant name, person) has not answered while the bar is drawn, as on a cold route or for a
    * returning reader. The brand and the account draw and grow from their own edges when it lands; the module links stay
@@ -146,7 +149,7 @@ export function ConsoleTopBar({
                 </Suspense>
               )
             ) : (
-              <div className={s.scopeChip}>{t("shell.scope.allEntities")}</div>
+              <div className={s.scopeChip}><bdi className={s.scopeName}>{scopeLabel ?? t("shell.scope.allEntities")}</bdi></div>
             )
           ) : null}
 

@@ -172,3 +172,16 @@ test("a setup rescission and a setup cancellation read the setup label, never th
   expect(cancelled.detail).toContain(t("requests.reason.SETUP_ENTRY"));
   expect(cancelled.detail).not.toContain("SETUP_ENTRY");
 });
+
+test("a number not recorded with a registration says so by its kind, why, and that the card records it; an unknown outcome asks to check", async () => {
+  const { ApiError } = await import("@console/api");
+  const { missedNumberText } = await import("./present");
+  expect(missedNumberText({ kind: "ARC", error: new Error("passkey_cancelled") }))
+    .toBe(t("register.rrn.missed", { kind: t("enum.idType.ARC"), reason: t("register.rrn.cancelled") }));
+  // Another person holds the number: right after a registration that is most likely this person registered twice.
+  expect(missedNumberText({ kind: "RRN", error: new ApiError(409, "rrn_in_use", "") }))
+    .toBe(t("register.rrn.missed", { kind: t("enum.idType.RRN"), reason: t("register.rrn.inUse") }));
+  expect(missedNumberText({ kind: "RRN", error: new ApiError(429, "rrn_record_rate_limited", "") }))
+    .toBe(t("register.rrn.missed", { kind: t("enum.idType.RRN"), reason: t("empCard.rrn.error.rrn_record_rate_limited") }));
+  expect(missedNumberText({ kind: "RRN", error: new ApiError(502, "http_502", "") })).toBe(t("register.rrn.unknown", { kind: t("enum.idType.RRN") }));
+});

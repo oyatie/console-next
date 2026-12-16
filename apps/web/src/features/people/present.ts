@@ -1,11 +1,14 @@
 // How people's lifecycle events and exit steps read: codes to message ids and words.
+import { ApiError } from "@console/api";
 import type { components } from "@console/api/schema";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtKrw, fmtNumber } from "@console/i18n/format";
 import type { IneligibleSeverance } from "./domain/severance";
 import type { Contract } from "./domain/facts";
-import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
+import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, ID_TYPE, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
 import { phoneDisplay } from "../../lib/pure/formats";
+import { outcomeUnknown } from "../../lib/react/command";
+import { failureText, signInError } from "../../lib/refusal";
 import type { ChangeRequest, LifecycleEvent } from "./api";
 import { FIELDS, type Field } from "./domain/corrections";
 import { isMasked } from "./domain/card";
@@ -269,6 +272,19 @@ export function employeeWarningText(w: components["schemas"]["EmployeeCreateWarn
     : `${t("people.sameName.chip")} · ${t(w.code === "same_name_same_hire_date" ? "people.sameName.sameHireDate" : "people.sameName.reason")}`;
 }
 
+/**
+ * A number typed with a registration that was not recorded: by its kind, why, and that the card records it. A lost
+ * answer may have recorded it, so that only asks to check.
+ */
+export function missedNumberText({ kind, error }: { kind: (typeof ID_TYPE.values)[number]; error: unknown }) {
+  const name = label(ID_TYPE, kind);
+  if (outcomeUnknown(error)) return t("register.rrn.unknown", { kind: name });
+  // Another person holding the number, right after a registration, is most likely this person registered twice.
+  const own = (code: string) => (code === "rrn_in_use" ? t("register.rrn.inUse") : isMessageId(`empCard.rrn.error.${code}`) ? t(`empCard.rrn.error.${code}` as never) : undefined);
+  const reason = error instanceof ApiError ? failureText(error, own) : signInError(error) ?? t("register.rrn.cancelled");
+  return t("register.rrn.missed", { kind: name, reason });
+}
+
 type GroupFacts = NonNullable<LifecycleEvent["group_transfer"]>;
 
 /** A group transfer's history line: one phrase when every dimension went the same way, else each named. */
@@ -300,5 +316,5 @@ export function workingDayText(c: Pick<Contract, "weekly_minutes" | "daily_minut
 }
 
 /** The refusals the correction sheet words itself, each with what to do instead. */
-const HIRE_REFUSAL: Partial<Record<string, MessageId>> = { pre_hire_hire_date_needs_start: "empFix.hire.preHireStart", hire_date_after_contract_end: "empFix.hire.afterContractEnd", hire_date_after_first_placement_end: "empFix.hire.afterFirstPlacementEnd", hire_date_overlaps_earlier_placement: "empFix.hire.overlapsEarlierPlacement", job_title_unknown: "empFix.catalog.unavailable" };
+const HIRE_REFUSAL: Partial<Record<string, MessageId>> = { pre_hire_hire_date_needs_start: "empFix.hire.preHireStart", hire_date_after_contract_end: "empFix.hire.afterContractEnd", hire_date_after_first_placement_end: "empFix.hire.afterFirstPlacementEnd", hire_date_overlaps_earlier_placement: "empFix.hire.overlapsEarlierPlacement", hire_date_payroll_closed: "empFix.hire.payrollClosed", job_title_unknown: "empFix.catalog.unavailable" };
 export const refusalText = (code: string) => { const id = HIRE_REFUSAL[code]; return id && t(id); };

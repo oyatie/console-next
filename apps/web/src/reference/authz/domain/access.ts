@@ -70,3 +70,10 @@ export function accessRefusal(access: AccessEffective, need: AccessRequirement, 
   if (held.some(e => (!tenant || e.scope.kind === "TENANT") && (!scopes || scopes.includes(e.scope.kind)))) return null;
   return held.length ? tenant ? "scope_tenant_wide_only" : "out_of_scope" : "access_denied";
 }
+
+/** The places the account's grants count over now, each once; null when one of them (or the ops account) is the whole tenant. */
+export function grantScopeNames(access: AccessEffective): string[] | null {
+  const live = access.entries.filter(e => e.enforcement === "ENFORCED");
+  if (access.is_ops || live.some(e => e.scope.kind === "TENANT")) return null;
+  return [...new Set(live.flatMap(e => e.scope.node_name ? [e.scope.node_name] : []))];
+}

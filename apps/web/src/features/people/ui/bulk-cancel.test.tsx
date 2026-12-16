@@ -153,12 +153,13 @@ test("a failed later request stops the run and the receipt names the rest by wha
   await expect(cancelInChunks(ids(1200), () => Promise.reject(cancelFailure(new ApiError(503, "unavailable", ""))), () => {}, 500)).rejects.toBeInstanceOf(ApiError);
 });
 
-// Select-all takes the whole filter: over the other bulk commands' limit the registration cancel is still offered, and
-// those commands say why they are not.
-test("a select-all over the other commands' limit still offers the registration cancel", async () => {
+// Select-all takes the whole filter, and every bulk command takes it: each goes in as many requests as it needs.
+test("a select-all over one request's size offers every bulk command, with no limit", async () => {
   const html = await bar("SETUP", "TENANT", everyone, 1029);
-  expect(html).toContain(`>${t("crud.bulkCancel.open", { count: 1029 })}</button>`);
-  expect(html).not.toContain(`>${t("crud.bulkExit.open", { count: 1029 })}</button>`);
+  for (const label of [t("crud.bulkCancel.open", { count: 1029 }), t("crud.bulkExit.open", { count: 1029 }), t("renew.open", { count: 1029 }), t("bulkGrid.open", { count: 1029 }), t("people.bulk.open", { count: 1029 })]) {
+    expect(html).toContain(`>${label}</button>`);
+  }
+  expect(html).not.toContain("aria-disabled");
 });
 
 // A select-all becomes ids by reading the whole filter, a page after another (the list returns at most 1,000), and a

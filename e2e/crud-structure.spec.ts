@@ -28,12 +28,10 @@ test("a solo admin deletes a never-used 팀 and 부서 and dissolves a used one,
   await addDepts(admin, "본사", ["영업부", "총무부", "임시부"]);
   await addDepts(admin, "영업부", ["영업1팀"]);
 
-  // Setup: 영업1팀 was never used — 삭제 is offered, 폐지 is not (and says why).
-  let s = await endSheet(admin, "영업1팀", "삭제");
-  await expect(s).toContainText("쓰인 적 없는 부서는 폐지하지 않고 삭제합니다");
-  await expectAccessible(admin, "CRUD: end sheet of a never-used 팀");
-  await s.getByRole("button", { name: "부서 1개 삭제" }).click();
-  await expect(s).toBeHidden();
+  // Setup: a department nobody is in is deleted at once from its panel, with no sheet; its receipt's undo is the way back.
+  const team = await openUnit(admin, "영업1팀");
+  await team.locator("#act-dept-delete").click();
+  await expect(admin.getByRole("dialog")).toHaveCount(0);
   await expect(admin.getByRole("status").filter({ hasText: "영업1팀을 지웠습니다" })).toBeAttached();
   await expect(box(admin, "영업1팀")).toHaveCount(0);
 
@@ -42,7 +40,7 @@ test("a solo admin deletes a never-used 팀 and 부서 and dissolves a used one,
   await registerEmployee(admin, { name: "한사람", number: "CR-0001", hired: "2024-03-04", unit: "총무부" });
   await go(admin, "/org");
   await leaveScreen(admin); // the person page passed through is audited by its own specs
-  s = await endSheet(admin, "총무부", "폐지");
+  let s = await endSheet(admin, "총무부", "폐지");
   await expect(s).toContainText("배치된 적이 있는 사람이 1명 있어 삭제하지 않습니다");
   await expect(s).toContainText(t("crud.unit.unplaceText", { count: 1 }));
   await expect(s.locator("#crud-unit-dissolve")).not.toHaveAttribute("aria-disabled", "true");
@@ -54,6 +52,8 @@ test("a solo admin deletes a never-used 팀 and 부서 and dissolves a used one,
   await go(admin, "/org");
   await leaveScreen(admin);
   s = await endSheet(admin, "임시부", "삭제");
+  await expect(s).toContainText("쓰인 적 없는 부서는 폐지하지 않고 삭제합니다");
+  await expectAccessible(admin, "CRUD: end sheet of a never-used department");
   await s.getByRole("button", { name: "부서 1개 삭제" }).click();
   await expect(s).toBeHidden();
   await expect(box(admin, "임시부")).toHaveCount(0);

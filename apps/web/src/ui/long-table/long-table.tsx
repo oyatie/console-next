@@ -41,8 +41,7 @@ export type LongColumn<R> = CardColumn & { id: string; header: ReactNode; cell: 
  * rows and O opens the focused one, in the region only; the bar names the keys.
  *
  * Selection: the header checkbox takes the loaded rows; selecting every row matching the filter is an explicit
- * action and becomes a server-side selection (filter + exclusions; see selection.ts). With `selectAllLimit`, a
- * filter matching more rows than one command takes offers that action disabled, with why beside it.
+ * action and becomes a server-side selection (filter + exclusions; see selection.ts).
  */
 export function LongTable<R>(p: {
   label: string;
@@ -87,7 +86,6 @@ export function LongTable<R>(p: {
   rowKeys?: { onOpen?: (id: string) => void };
   selection?: Selection;
   onSelectionChange?: (s: Selection) => void;
-  selectAllLimit?: { max: number; reason?: ReactNode; remedy?: ReactNode };
   /** What to do with the selection (the bulk command), after the count. */
   selectionActions?: ReactNode;
   /** "person": the selection counts people, not items. */
@@ -227,7 +225,7 @@ export function LongTable<R>(p: {
         </div>
       )}
       {sel && p.onSelectionChange && (
-        <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} limit={p.selectAllLimit} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} />
+        <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} />
       )}
       <ResizableTableContainer>
       <Virtualizer layout={tableLayout} layoutOptions={layout}>

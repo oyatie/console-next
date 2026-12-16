@@ -55,7 +55,8 @@ describe("columns and values", () => {
     expect(rows[0]).toEqual(expect.objectContaining({ line: 2, entity: "새온정밀", workplace: "서울 본사", path: ["경영지원본부", "인사팀"], parent: "", code: "HQ-HR", head: "00112" }));
   });
   const eItems = entityValues(rows, ents);
-  it("never confirms a legal entity from an imported name alone", () => {
+  // Without the legal entity records there is no name to match against: every company value is asked.
+  it("matches no legal entity before the legal entity records are read", () => {
     expect(eItems.map((i) => [i.value, i.match ?? i.problem])).toEqual([["새온정밀", "unknown"], ["(주)새온정밀", "unknown"], ["(주)새온물류", "unknown"]]);
   });
   const picks = { "e:(주)새온정밀": { to: "id", id: "E1" } as const, "e:(주)새온물류": { to: "id", id: "E2" } as const, "e:새온정밀": { to: "id", id: "E1" } as const };
@@ -171,9 +172,11 @@ describe("a department cell holding a path, as the org sheet's download writes i
   it("leaves a row the person left out alone, path or not", () => {
     const all = [...rows, skipped];
     const eAll = entityValues(all, demo);
-    const iAll = [...eAll, ...workplaceValues(all, demo, (r) => rowEntity(r, demo, {}, eAll))];
+    // Its new workplace is asked once its legal entity is answered.
+    const ePicks = { [eAll[0]!.key]: { to: "id", id: "E9" } as const };
+    const iAll = [...eAll, ...workplaceValues(all, demo, (r) => rowEntity(r, demo, ePicks, eAll))];
     const annex = iAll.find((i) => i.column === "workplace" && i.value === "Annex")!;
-    const q = importPlan(all, demo, iAll, { [annex.key]: { to: "skip" } });
+    const q = importPlan(all, demo, iAll, { ...ePicks, [annex.key]: { to: "skip" } });
     expect(q.errors.map((e) => e.line)).toEqual([2, 3]);
     expect(q.lines.skipped).toBe(1);
   });

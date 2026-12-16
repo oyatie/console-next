@@ -8,6 +8,8 @@ use http::StatusCode;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use console_platform_db::PeriodLockDomain;
+
 use super::head::LockedEmployee;
 use super::refusal;
 use super::write::{FieldValue, value_of};
@@ -49,6 +51,42 @@ pub(super) async fn check(
             StatusCode::UNPROCESSABLE_ENTITY,
             "hire_date_after_contract_end",
             "hire_date must be on or before the contract end date",
+        ));
+    }
+    // Moved back, the person gains days in months whose payroll may be closed; those runs keep the
+    // roster they paid, so the days are paid by a correction payroll, never by rewriting the start.
+    // With no readable hire date on record the employment started with its first placement (the
+    // import's apply day). The same advisory key a period lock's creation takes orders the two.
+    console_platform_db::lock_period_lock_key(tx, PeriodLockDomain::Payroll, org).await?;
+    let closed: bool = sqlx::query_scalar(
+        "WITH span AS (SELECT entity_try_iso_date($4) AS new_start, COALESCE(entity_try_iso_date($3), \
+              (SELECT min(a.valid_from) FROM employment_assignments a \
+                WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL), $5) AS old_start) \
+         SELECT EXISTS (SELECT 1 FROM span, period_locks l \
+          WHERE span.new_start < span.old_start AND l.domain = 'payroll' AND period_lock_effective(l) \
+            AND l.period_start < span.old_start AND l.period_end >= span.new_start \
+            AND (l.pay_group_id IS NULL OR l.pay_group_id IN ( \
+                 SELECT g.id FROM pay_groups g JOIN employment_assignments a \
+                   ON a.org_id = g.org_id AND a.legal_entity_id = g.legal_entity_id \
+                  WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL \
+                    AND (NOT EXISTS (SELECT 1 FROM pay_groups other WHERE other.org_id = g.org_id \
+                                      AND other.legal_entity_id = g.legal_entity_id AND other.id <> g.id) \
+                         OR EXISTS (SELECT 1 FROM employee_pay_group_assignments p WHERE p.org_id = g.org_id \
+                                     AND p.employee_id = a.employee_id AND p.pay_group_id = g.id \
+                                     AND p.superseded_at IS NULL)))))",
+    )
+    .bind(org)
+    .bind(employee_id)
+    .bind(head.hire_date.as_deref())
+    .bind(hire)
+    .bind(crate::clock::today_kst())
+    .fetch_one(tx.as_mut())
+    .await?;
+    if closed {
+        return Err(refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "hire_date_payroll_closed",
+            "the earlier hire date falls in a closed payroll month; pay those days with a correction payroll",
         ));
     }
     Ok(())
