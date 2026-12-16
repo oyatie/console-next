@@ -80,9 +80,10 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   return (
     <Worklist
       q={q}
+      // The history link ends the head, so the sheet button coming or going never moves it.
       head={{ title, titleId, actions: orgAllowed && <>
-        <Link to="/org/history" className={buttonClass("ghost", { size: "sm" })}>{t("setup.bulk.history")}</Link>
         <SheetDownload />
+        <Link to="/org/history" className={buttonClass("ghost", { size: "sm" })}>{t("setup.bulk.history")}</Link>
       </> }}
       list={
         <div ref={surface}>

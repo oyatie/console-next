@@ -20,7 +20,8 @@ export function SheetDownload() {
     });
     saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), t("structureChart.sheet.file", { date: todayKst() }));
   };
-  // A sheet that cannot be built is not offered; the screens it summarises say what failed.
-  if (q.isError || entities.isError || kinds.isError) return null;
+  // A sheet that cannot be built is not offered; the screens it summarises say what failed. A re-read that fails while
+  // the last answer stands keeps the button, so a passing outage never moves the page head.
+  if ((q.isError && !q.data) || (entities.isError && !entities.data) || (kinds.isError && !kinds.data)) return null;
   return <Button size="sm" disabled={!q.data || !entities.data || !kinds.data} onClick={download}>{t("setup.bulk.download")}</Button>;
 }
