@@ -116,6 +116,7 @@ test.each(["quality/ratchet.mjs", "check-person-reads.mjs", "check-copy.mjs", "c
       "scripts/copy-unused-baseline.json": '{"unused":[]}',
       "scripts/copy-terms-allow.json": '{"allow":[]}',
       "scripts/composer-allow.json": '{"allow":[]}',
+      "packages/i18n/src/catalogs/glossary.json": '{"terms":[]}',
     })) writeFileSync(path.join(root, file), text);
     const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd: root, encoding: "utf8", stdio: "pipe", env }).trim();
     git("init", "-b", "lane");

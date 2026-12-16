@@ -8,6 +8,8 @@
 //      (`exit.action.${k}` uses every `exit.action.*` id). Both over-approximate (comments count,
 //      a template prefix covers its siblings), so the gate can miss an unused id but never fails a
 //      used one. Ids in scripts/copy-unused-baseline.json may stay unused; the list only shrinks.
+//   5. The product glossary (packages/i18n/src/catalogs/glossary.json) holds every Korean and English display string,
+//      including the server's message table, to one term per concept (checkGlossary below).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
@@ -236,8 +238,8 @@ export function checkRuntimeOutput(input) {
   return problems;
 }
 
-// Locale catalogs include every value, even acronym-only copy; mixed-language files keep only Hangul values.
-export function copyEntries(file, text) {
+// Locale catalogs include every value, even acronym-only copy; mixed-language files keep only Hangul values unless all.
+export function copyEntries(file, text, all = /(^|\/)(ko|en)(\/|\.ts$)/.test(file)) {
   if (file.endsWith(".rs")) {
     const production = text.split(/#\[cfg\(test\)\]\s*mod tests\s*\{/)[0].replace(/^\s*\/\/.*$/gm, "");
     return [...production.matchAll(/"((?:[^"\\]|\\.)*)"/g)].filter((m) => HANGUL.test(m[1])).map((m) => ({ id: file, where: file, text: m[1] }));
@@ -248,7 +250,7 @@ export function copyEntries(file, text) {
   const visit = (node) => {
     if (ts.isPropertyAssignment(node) && ts.isStringLiteralLike(node.name) && ts.isStringLiteralLike(node.initializer)) {
       const value = node.initializer.text;
-      if (/(^|\/)(ko|en)(\/|\.ts$)/.test(file) || HANGUL.test(value)) entries.push({ id: node.name.text, where: file, text: value });
+      if (all || HANGUL.test(value)) entries.push({ id: node.name.text, where: file, text: value });
       return;
     }
     if (ts.isStringLiteralLike(node) && HANGUL.test(node.text)) entries.push({ id: file, where: file, text: node.text });
@@ -272,6 +274,56 @@ export function copyDebt(entries, allow = []) {
   }
   return { counts, messages };
 }
+
+// 5. Glossary: a Korean variant, an English variant, or a label that is exactly the Korean term without the English
+//    term fails. Variants are literal; English ones match as whole words, all-caps acronyms by case. An except id
+//    keeps quoted legal wording and fails once it no longer matches, like the allow list.
+export const GLOSSARY = JSON.parse(readFileSync(new URL("../packages/i18n/src/catalogs/glossary.json", import.meta.url), "utf8")).terms;
+const enWord = (v) => new RegExp(`(?<![A-Za-z])${escape(v)}(?![A-Za-z])`, /^[A-Z]+s?$/.test(v) ? "" : "i");
+
+export function checkGlossary(ko, en, glossary = GLOSSARY) {
+  const problems = [], kept = new Set();
+  const labels = new Map(en.map(({ id, text }) => [id, text.trim().toLowerCase()]));
+  for (const g of glossary) {
+    const english = [g.en, g.enShort].filter(Boolean).flatMap((t) => [t, `${t}s`]);
+    const enVariants = (g.enVariants ?? []).map((v) => [v, enWord(v)]);
+    for (const { id, where, text } of ko) {
+      const variant = (g.variants ?? []).find((v) => text.includes(v));
+      if (variant && Object.hasOwn(g.except ?? {}, id)) kept.add(`${g.ko} ${id}`);
+      else if (variant) problems.push(`${where} ${id}: glossary.${g.ko}: 「${variant}」 → ${g.ko}: ${text.slice(0, 80)}`);
+      const label = labels.get(id);
+      if (g.en && text.trim() === g.ko && label !== undefined && !english.includes(label)) problems.push(`${where} ${id}: glossary.${g.ko}: label 「${g.ko}」 reads “${label}” → ${g.en}`);
+    }
+    for (const { id, where, text } of en) {
+      const variant = enVariants.find(([, re]) => re.test(text))?.[0];
+      if (variant) problems.push(`${where} ${id}: glossary.${g.ko}: “${variant}” → ${g.en}: ${text.slice(0, 80)}`);
+    }
+    for (const id of Object.keys(g.except ?? {})) if (!kept.has(`${g.ko} ${id}`)) problems.push(`glossary.json: ${g.ko} except ${id} no longer matches; remove it`);
+  }
+  return problems;
+}
+
+// Every display string the glossary reads: catalogs, gallery, boot and ops copy, display JSON, and the server's table.
+// Import header aliases and value spellings are input data that keep accepting variants.
+export function glossaryEntries(files, read) {
+  const ko = [], en = [];
+  for (const file of files) {
+    const text = read(file);
+    let entries;
+    if (file.endsWith(".json")) {
+      entries = [];
+      const leaf = (value, id) => typeof value === "string" ? entries.push({ id, where: file, text: value })
+        : value && typeof value === "object" && Object.entries(value).forEach(([k, v]) => leaf(v, id ? `${id}.${k}` : k));
+      leaf(JSON.parse(text), "");
+    } else entries = copyEntries(file, text, file.startsWith(`${CATALOGS}/`) && !/(?:\/ko\/|\/ko\.ts$|ops-ko)/.test(file));
+    // A display JSON keeps its English under an `en` key; its other plain values are codes.
+    for (const entry of entries) if (HANGUL.test(entry.text)) ko.push(entry);
+    else if (!file.endsWith(".json") || /(?:^|\.)en(?:\.|$)/.test(entry.id)) en.push(entry);
+  }
+  return { ko, en };
+}
+const isGlossaryFile = (p) => (/^packages\/i18n\/src\/.*\.(?:ts|json)$/.test(p) && !isTest(p) && !/(?:import-restricted-headers|import-value-spellings|glossary)\.json$/.test(p))
+  || p === "apps/web/public/chunk-guard.js" || /(?:^|\/)error_i18n(?:[^/]*\.rs|\/.*\.rs)$/.test(p);
 
 const isCopyFile = (p) => /^packages\/i18n\/src\/(?:catalogs\/(?:ko\/.*|boot(?:-[\w-]+)?\.ts)|gallery[\w-]*\.ts)$/.test(p)
   || p === "apps/web/public/chunk-guard.js" || /(?:^|\/)error_i18n(?:[^/]*\.rs|\/.*\.rs)$/.test(p);
@@ -340,7 +392,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     .map((p) => readFileSync(p, "utf8"));
   problems.push(...checkUnused(ids, [...sources, ...refusalCodes(served).map(code => JSON.stringify(code))], JSON.parse(readFileSync(BASELINE, "utf8")).unused));
   // The gallery is dev-only but still copy; the crash screen's strings ship outside the catalogs by necessity.
-  const copyFiles = [...walk("packages/i18n/src"), ...walk("apps/web/public"), ...(existsSync("backend") ? walk("backend") : [])].filter(isCopyFile);
+  const tree = [...walk("packages/i18n/src"), ...walk("apps/web/public"), ...(existsSync("backend") ? walk("backend") : [])];
+  const copyFiles = tree.filter(isCopyFile);
   const entries = copyFiles.flatMap((f) => copyEntries(f, readFileSync(f, "utf8")));
   composerFindings.push(...copyFiles.flatMap((f) => checkComposer(f, readFileSync(f, "utf8"))));
   const composerAllow = JSON.parse(readFileSync(COMPOSER_ALLOW, "utf8")).allow;
@@ -376,6 +429,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch (error) { problems.push(`${MATURITY_BASELINE}: ${error.message}`); }
   const enEntries = walk(`${CATALOGS}/en`).flatMap((f) => copyEntries(f, readFileSync(f, "utf8")));
   problems.push(...checkTerms(enEntries, [], EN_TERM_RULES));
+  const glossary = glossaryEntries(tree.filter(isGlossaryFile), (f) => readFileSync(f, "utf8"));
+  problems.push(...checkGlossary(glossary.ko, glossary.en));
   // Exercise catalog messages as well as all particle pairs, even without output paths.
   const message = "{word|이가} {word|을를} {word|은는} {word|과와} {word|으로로} {word|아야} · {word}이(가) {word}을(를) {word}(으)로";
   const runtimeEntries = [{ id: "runtime", text: message }, ...entries.filter(({ where, text }) => !where.endsWith(".rs") && (/\{\w+\|/.test(text) || RUNTIME_JOSA_RE.test(text)))];

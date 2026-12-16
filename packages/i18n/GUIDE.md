@@ -76,6 +76,10 @@ Enums: `enum.<type>.<VALUE>` — e.g. `enum.orgChangeStatus.IN_APPROVAL`.
   bare action noun (「대표전화 수정」), never 「~하기」 or a native paraphrase (「고치기」, 「옮기기」, 「고르기」).
   `npm run lint` fails on the banned forms (scripts/check-copy.mjs rule 3).
   `scripts/copy-terms-allow.json` only shrinks; correct the rule's context for legitimate uses.
+- **One term per concept:** `src/catalogs/glossary.json` names the Korean and English term for each product
+  concept, with its statutory or agency basis, and the variants that `npm run lint` refuses in every Korean and
+  English display string, the server's message table included. A label that is exactly the Korean term must read
+  as the English term. Import header aliases and value spellings are input data and keep accepting the variants.
   After changing a baselined string or merging catalog changes, regenerate
   `scripts/copy-maturity-baseline.json` with `node scripts/check-copy.mjs --write-baseline`;
   never edit the generated baseline by hand. Stale entries fail the gate, and regeneration
