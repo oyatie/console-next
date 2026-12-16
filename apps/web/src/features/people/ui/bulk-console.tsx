@@ -73,6 +73,9 @@ export function BulkConsole({
   return (
     <WizardPattern
       q={q}
+      // The commit bar is drawn with the open, before the picked people are read: a receipt docked over the roster rests
+      // above it from the first frame rather than jumping when the read lands.
+      frameFirst
       back={{ to: "/people", label: t("people.title") }}
       head={{
         title: t("shellRoutes.peopleBulk"), recordTitle: title,
