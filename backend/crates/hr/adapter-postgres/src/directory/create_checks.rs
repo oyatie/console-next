@@ -80,7 +80,8 @@ pub async fn employee_number_holder(
 /// Only people `principal` may read are duplicate candidates.
 ///
 /// # Errors
-/// 409 `employee_number_taken` (with the holder) or `duplicate_candidate`;
+/// 409 `employee_number_taken` (with the holder, when the registrant may read
+/// them) or `duplicate_candidate`;
 /// 422 for an override that names no reason or a stranger.
 pub async fn registration_checks(
     tx: &mut sqlx::Transaction<'_, Postgres>,
@@ -94,7 +95,17 @@ pub async fn registration_checks(
     if !request.employee_number.is_empty()
         && let Some(holder) = employee_number_holder(tx, org_uuid, &request.employee_number).await?
     {
-        return Err(employee_number_taken(Some(holder)));
+        // The number is held either way; a holder the registrant may not read stays unnamed.
+        include_voided(tx, true).await?;
+        let named = readable(tx, principal, vec![holder.0])
+            .await?
+            .contains(&holder.0);
+        include_voided(tx, false).await?;
+        let mut taken = employee_number_taken(Some(holder));
+        if !named {
+            taken.refusals = Some(Box::new(json!([{ "holder": {} }])));
+        }
+        return Err(taken);
     }
     let mut candidates = duplicate_candidates(tx, org_uuid, request).await?;
     // As with the same-name notices, a person the registrant may not read is as if absent: any

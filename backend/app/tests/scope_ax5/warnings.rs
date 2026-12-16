@@ -129,6 +129,28 @@ async fn a_duplicate_candidate_outside_the_grant_is_as_if_absent(pool: PgPool) {
     let (status, made) = hr.call("POST", "/api/v1/employees", Some(admitted)).await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
 
+    // B's employee number stays taken, and its holder unnamed.
+    let mut held = namesake("A-206");
+    held["employee_number"] = b1["employee"]["employee_number"].clone();
+    held["idempotency_key"] = json!("tb-held-number");
+    let (status, taken) = hr
+        .call("POST", "/api/v1/employees", Some(held.clone()))
+        .await;
+    assert_eq!(
+        (status, code(&taken)),
+        (StatusCode::CONFLICT, "employee_number_taken"),
+        "{taken}"
+    );
+    assert_eq!(
+        taken["error"]["refusals"],
+        json!([{ "holder": {} }]),
+        "{taken}"
+    );
+    held["idempotency_key"] = json!("tb-held-number-ops");
+    let (status, named) = w.ops.call("POST", "/api/v1/employees", Some(held)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{named}");
+    assert_eq!(named["error"]["refusals"][0]["holder"]["id"], w.b1.as_str());
+
     // Ops, who reads both entities, still meets B's person.
     let mut ops_body = employee_body("B-201", &w.branch_b, &w.dept_b);
     ops_body["name"] = b1["employee"]["name"].clone();
