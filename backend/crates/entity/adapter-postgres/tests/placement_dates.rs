@@ -11,6 +11,8 @@ mod hire_many;
 mod reads;
 #[path = "placement_dates/setup_opening.rs"]
 mod setup_opening;
+#[path = "placement_dates/unentered_opening.rs"]
+mod unentered_opening;
 
 use common::{certificate, cmd, code, corporation, port, tenant, workplace_from};
 use console_entity_adapter_postgres::PgEntityStore;

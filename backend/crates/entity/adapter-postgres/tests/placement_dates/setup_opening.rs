@@ -11,7 +11,7 @@ fn hired() -> Date {
 }
 
 /// The day the tenant's clock reads: what the add sheet records for a blank opening date.
-async fn today(owner: &PgPool) -> Date {
+pub(super) async fn today(owner: &PgPool) -> Date {
     sqlx::query_scalar("SELECT entity_today()")
         .fetch_one(owner)
         .await
@@ -27,7 +27,7 @@ async fn opens_on(owner: &PgPool, workplace: Uuid) -> Option<Date> {
 }
 
 /// The tenant goes live as the go-live command records it.
-async fn go_live(owner: &PgPool, actor: &Actor) {
+pub(super) async fn go_live(owner: &PgPool, actor: &Actor) {
     let mut tx = owner.begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org', $1, true)")
         .bind(actor.org.to_string())
@@ -119,7 +119,7 @@ async fn an_initial_placement_starts_on_the_hire_date_during_setup_and_on_the_op
 }
 
 /// `(opened_on_basis, placement_opens_on)` of the workplace as the entity read serves it.
-async fn basis(w: &World, workplace: Uuid) -> (String, Option<Date>) {
+pub(super) async fn basis(w: &World, workplace: Uuid) -> (String, Option<Date>) {
     let records = w
         .store
         .list_entities_at(&w.actor, false, ReadOptions::default());
@@ -146,7 +146,8 @@ async fn the_workplace_read_says_what_its_opening_rests_on(owner: PgPool) {
         .await
         .unwrap();
     let placed = ("EARLIEST_PLACEMENT".to_owned(), Some(hired()));
-    assert_eq!(basis(&w, w.target).await, placed);
+    assert_eq!(basis(&w, w.target).await, placed.clone());
+    // Nobody entered it before go-live either: the earliest placement stays visible as its basis.
     go_live(&owner, &w.actor).await;
-    assert_eq!(basis(&w, w.target).await, entered(hired()));
+    assert_eq!(basis(&w, w.target).await, placed);
 }
