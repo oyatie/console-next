@@ -91,6 +91,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.org_setup_batch_not_found": "되돌릴 변경을 찾지 못했습니다. 화면을 다시 불러오십시오.",
   "common.failed.code.phase_not_setup": "운영이 시작되어 바로 변경할 수 없습니다. 조직 변경을 기안하십시오.",
   "common.failed.code.setup_resetting": "처음부터 다시 하는 중입니다. 끝난 뒤 다시 시도하십시오.",
+  "common.failed.code.setup_start_over_counts_changed": "그사이 설정이 바뀌어 아무것도 삭제하지 않았습니다. 새로 읽은 건수를 확인하고 다시 시작하십시오.",
   "common.failed.code.recording_busy": "가져오기가 번호를 기록하는 중이라 저장하지 않았습니다. 몇 초 뒤 다시 시도하십시오.",
   "common.failed.code.org_setup_date_future": "설정 중 변경은 바로 적용되어 오늘 이후 날짜로는 저장하지 않았습니다. 오늘이나 지난 날짜를 선택하십시오.",
   "common.failed.code.org_setup_date_before_parent": "상위 부서나 사업장이 생기기 전 날짜라 저장하지 않았습니다. 상위의 시작일 이후 날짜를 선택하십시오.",

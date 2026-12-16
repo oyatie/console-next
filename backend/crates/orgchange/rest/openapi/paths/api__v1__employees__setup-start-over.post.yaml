@@ -5,8 +5,11 @@ operationId: setupStartOver
 summary: Start over during SETUP
 description: >-
   Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over
-  names. Takes no body: the one dialog that shows the counts is the confirmation. Queues one job
-  and answers 202 with it once it has ended, or after ten seconds with it still queued; follow
+  names. The one dialog that shows the counts is the confirmation, and the body carries the counts
+  it showed: they must equal the counts that GET gives now, read after any setup write in flight
+  has finished (409 setup_start_over_counts_changed, nothing queued; read them again), and the job
+  ends failed with that code, nothing changed, if they change before it runs. Queues one
+  job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow
   that with the GET. The job runs in one transaction: every applied
   import is rolled back newest first, every sign-in account linked to a person is unlinked (it
   keeps its account, grants and a person of its own), every person left has their registration
@@ -20,6 +23,12 @@ description: >-
   rollbacks, deletes and voids it runs.
 security:
 - bearerAuth: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/SetupStartOverCounts'
 responses:
   '202':
     description: The job, done or failed, or still queued after ten seconds.
@@ -34,11 +43,14 @@ responses:
   '409':
     description: >-
       phase_not_setup, import_applying (an import applies or holds the recording lock),
-      import_rollback_queued, or setup_resetting (another start over runs).
+      import_rollback_queued, setup_resetting (another start over runs), or
+      setup_start_over_counts_changed (the counts sent are not the counts now).
     content:
       application/json:
         schema:
           $ref: '#/components/schemas/ErrorBody'
+  '422':
+    $ref: '#/components/responses/ValidationError'
   '503':
     description: import_apply_busy, every job driver is taken; retry shortly.
     content:

@@ -73,7 +73,10 @@ async fn a_caller_without_the_legal_entity_door_cannot_start_over(pool: PgPool) 
         grant(Feature::OrgUnitManage),
     ]);
     let read = i.f.hr.setup_reset_view(&partial).await.unwrap_err();
-    let start = i.f.hr.start_setup_reset(partial).await.unwrap_err();
+    let start = (i.f.hr)
+        .start_setup_reset(partial, Default::default())
+        .await
+        .unwrap_err();
     assert_eq!(
         (read.status, start.status),
         (http::StatusCode::FORBIDDEN, http::StatusCode::FORBIDDEN),

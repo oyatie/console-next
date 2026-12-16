@@ -121,11 +121,7 @@ async fn starting_over_forgets_the_staged_roster_and_no_run_left_can_be_applied(
     .await;
     let (_, _, report_kept) = history(&i, applied).await;
 
-    let job =
-        i.f.hr
-            .start_setup_reset(i.f.principal.clone())
-            .await
-            .unwrap();
+    let job = crate::setup_start_over::start_over(&i).await;
     assert_eq!(job.state, "done", "{:?}", job.error);
 
     // Every row keeps its place and loses its cells; nothing staged is left.

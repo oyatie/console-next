@@ -5424,7 +5424,7 @@ export interface paths {
         put?: never;
         /**
          * Start over during SETUP
-         * @description Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over names. Takes no body: the one dialog that shows the counts is the confirmation. Queues one job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow that with the GET. The job runs in one transaction: every applied import is rolled back newest first, every sign-in account linked to a person is unlinked (it keeps its account, grants and a person of its own), every person left has their registration cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its workplaces and registrations, every department left is dissolved, and the import's remembered columns and values are forgotten, as is the roster the imports staged: every import row keeps its place and loses its cells, staged registration numbers and phones go, every run's dry run is cleared, and every run not applied is failed. The tenant, accounts, grants and terms stay. A refused step ends the job as failed with nothing changed. While the job is queued, setup writes and go-live are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the rollbacks, deletes and voids it runs.
+         * @description Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over names. The one dialog that shows the counts is the confirmation, and the body carries the counts it showed: they must equal the counts that GET gives now, read after any setup write in flight has finished (409 setup_start_over_counts_changed, nothing queued; read them again), and the job ends failed with that code, nothing changed, if they change before it runs. Queues one job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow that with the GET. The job runs in one transaction: every applied import is rolled back newest first, every sign-in account linked to a person is unlinked (it keeps its account, grants and a person of its own), every person left has their registration cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its workplaces and registrations, every department left is dissolved, and the import's remembered columns and values are forgotten, as is the roster the imports staged: every import row keeps its place and loses its cells, staged registration numbers and phones go, every run's dry run is cleared, and every run not applied is failed. The tenant, accounts, grants and terms stay. A refused step ends the job as failed with nothing changed. While the job is queued, setup writes and go-live are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the rollbacks, deletes and voids it runs.
          */
         post: operations["setupStartOver"];
         delete?: never;
@@ -46490,7 +46490,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupStartOverCounts"];
+            };
+        };
         responses: {
             /** @description The job, done or failed, or still queued after ten seconds. */
             202: {
@@ -46503,7 +46507,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description phase_not_setup, import_applying (an import applies or holds the recording lock), import_rollback_queued, or setup_resetting (another start over runs). */
+            /** @description phase_not_setup, import_applying (an import applies or holds the recording lock), import_rollback_queued, setup_resetting (another start over runs), or setup_start_over_counts_changed (the counts sent are not the counts now). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46512,6 +46516,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            422: components["responses"]["ValidationError"];
             /** @description import_apply_busy, every job driver is taken; retry shortly. */
             503: {
                 headers: {
