@@ -181,3 +181,32 @@ for (const engine of [browserEngine()]) test.each(["503", "network"])(`a cold mo
     expect(errors).toEqual([]);
   } finally { await browser.close(); await server.close(); }
 }, 60_000);
+
+test("a modules read that fails again after it answered leaves the bar as drawn: its height, its links, no notice", async () => {
+  await loadCatalog("ko");
+  const { server, browser, page, errors } = await navFixture(browserEngine());
+  let unavailable = false, failures = 0;
+  await page.route("**/api/v1/onboarding/modules", route => unavailable
+    ? (failures++, route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }))
+    : route.fulfill({ json: [{ key: "people", ready: true, unblock: null }] satisfies components["schemas"]["OnboardingModules"] }));
+  try {
+    const rail = await openSetupRail(page, server.resolvedUrls!.local[0]!);
+    const banner = page.getByRole("banner");
+    const bar = async () => ({
+      height: await banner.evaluate(b => Math.round(b.getBoundingClientRect().height)),
+      links: await rail.getByRole("link").allTextContents(),
+      notice: await banner.getByText(t("common.read.stale"), { exact: false }).count(),
+    });
+    const drawn = await bar();
+    // An outage: the menu's modules read is asked again and fails, retries included, then the server is back.
+    unavailable = true;
+    await page.evaluate(() => window.refetchNavModules()).catch(() => undefined);
+    await expect.poll(() => failures).toBeGreaterThan(0);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await bar()).toEqual(drawn);
+    unavailable = false;
+    await page.evaluate(() => window.refetchNavModules());
+    expect(await bar()).toEqual(drawn);
+    expect(errors).toEqual([]);
+  } finally { await browser.close(); await server.close(); }
+}, 60_000);

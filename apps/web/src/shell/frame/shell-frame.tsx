@@ -115,6 +115,9 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     .flatMap(s => { const target = fixFor(s.action); return target ? [target.to] : []; });
   const [railTargets, setRailTargets] = useState<{ key: typeof railKey; pathname: string; revision: number; phase: typeof phase; tenantName?: string; linked?: boolean; value: typeof setupTargets; modules: typeof modules.data | null; access: typeof access.data; supportApproval: boolean }>();
   const modulesFault = modules.isError && !isAnswer(modules.error);
+  // Only a menu with no modules answer says its read failed. A re-read that fails after one changes nothing the menu
+  // draws (it keeps that answer), so the bar stays as drawn: an outage neither grows it nor folds its links away.
+  const modulesUnanswered = modulesFault && modules.data === undefined;
   const supportFault = support.isError && !isAnswer(support.error);
   const checklistFault = checklistEnabled && checklist.isError && !isAnswer(checklist.error);
   const hasSupportNotice = Boolean(support.data && (support.data.sessions?.length || (support.data.can_approve && support.data.pending_count)));
@@ -226,7 +229,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
       navigationState={menuShown ? "ready" : !displayed && (supportOwnsFailure || railError) ? "failed" : "loading"} onSearch={() => setJump(true)}
       navigationNotice={!platform && !displayed ? (supportOwnsFailure
         ? <p role="status" className="muted">{t("shell.nav.failed")}</p>
-        : railError && <ReadFailureContext.Provider value={bannerRecovery}><QueryState<unknown> q={railError} inline loading={null}>{() => null}</QueryState></ReadFailureContext.Provider>) : !platform && answered && modulesFault && (pageFailures > 0
+        : railError && <ReadFailureContext.Provider value={bannerRecovery}><QueryState<unknown> q={railError} inline loading={null}>{() => null}</QueryState></ReadFailureContext.Provider>) : !platform && answered && modulesUnanswered && (pageFailures > 0
         ? <p role="status" className="muted">{t("shell.nav.failed")}</p>
         : <QueryState q={modules} loading={null} failedTitle={t("shell.nav.failed")}>{() => null}</QueryState>)}>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1 requires keyboard access to this named scroll container. */}
