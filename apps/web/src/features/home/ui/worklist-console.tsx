@@ -37,13 +37,16 @@ import { ConsoleWorklistTable } from "./worklist-table";
 
 const HOME_CONSOLE_ROWS = 10;
 
+/** What Home hands its setup arrangement before go-live: its read, its heading, and the inbox rows that are not setup steps. */
+type SetupSlots = { q: ReadState; title: ReactNode; titleId: string; rows?: ReactNode };
+
 export type WorklistConsoleProps = {
   mode: "home" | "inbox";
   title: ReactNode;
   titleId: string;
   view?: InboxView;
   meRead?: ReadState;
-  setup?: (c: Checklist) => ReactNode;
+  setup?: (c: Checklist, slots: SetupSlots) => ReactNode;
   setupPhase?: boolean;
   setupPending?: boolean;
   receipt?: ReactNode;
@@ -188,6 +191,35 @@ export function WorklistConsole({
         : selectedItem;
   const statusSelectedCount = checkedRows.length > 0 ? checkedRows.length : selectedItem ? 1 : 0;
 
+  const rowsTable = (
+    <ConsoleWorklistTable
+      items={visibleRows}
+      selected={columnsEnabled ? sel : undefined}
+      onSelect={columnsEnabled ? selectItem : undefined}
+      onOpen={columnsEnabled ? focusRecord : undefined}
+      checkedIds={activeCheckedIds}
+      onToggleCheck={(id, next) => setCheckedIds(prev => { const updated = new Set(prev); if (next) updated.add(id); else updated.delete(id); return updated; })}
+      onToggleIds={(ids, next) => setCheckedIds(prev => { const updated = new Set(prev); for (const id of ids) { if (next) updated.add(id); else updated.delete(id); } return updated; })}
+      onToggleAll={next => setCheckedIds(next ? new Set(visibleRows.map(row => row.id)) : new Set())}
+      shownCols={shownCols}
+      action={action}
+      inlineRowAction={inlineRowAction ? (item, onSelectReject) => inlineRowAction(item, titleId, onSelectReject, () => onItemDecided(item.id)) : undefined}
+      focusAfter={titleId}
+      moreCount={remainingCount}
+      moreLabel={mode === "inbox" ? t("home.inbox.more") : undefined}
+      moreLink={inboxLink}
+      morePending={inbox.isFetchingNextPage}
+      onMore={() => {
+        if (mode !== "home") void inbox.fetchNextPage();
+        else if (sortedItems.length > homeRowLimit) setHomeRowLimit(prev => prev + HOME_CONSOLE_ROWS);
+        else if (inbox.hasNextPage) { setHomeRowLimit(prev => prev + HOME_CONSOLE_ROWS); void inbox.fetchNextPage(); }
+        else void navigate({ to: "/inbox" });
+      }}
+    />
+  );
+  // Before go-live Home is the setup checklist's own worklist; the inbox rows that are not setup steps follow its steps.
+  const banners = <UnavailableBanners unavailable={unavailable} onRetry={() => void inbox.refetch()} retrying={inbox.isFetching} />;
+  if (mode === "home" && checklist && setup) return setup(checklist, { q: initialLoading ? { ...inbox, isPending: true, data: undefined } : inbox, title, titleId, rows: <>{banners}{visibleRows.length > 0 && rowsTable}</> });
   return (
     <Worklist
       q={meError ? meError : initialLoading ? { ...inbox, isPending: true, data: undefined } : inbox}
@@ -232,8 +264,7 @@ export function WorklistConsole({
           <div ref={surfaceRef} className={s.tableWrap}>
             {showControls && <HeldNotice placement="list" align="start" />}
             <QueryState q={applying ? { ...inbox, isPending: true, data: undefined } : inbox} layout="list">{() => <>
-            <UnavailableBanners unavailable={unavailable} onRetry={() => void inbox.refetch()} retrying={inbox.isFetching} />
-            {checklist && setup?.(checklist)}
+            {banners}
             {!checklist && noWork && (
               <EmptyState
                 title={t("home.noWork.title")}
@@ -242,31 +273,7 @@ export function WorklistConsole({
               />
             )}
             {visibleRows.length > 0 ? (
-              <ConsoleWorklistTable
-                items={visibleRows}
-                selected={columnsEnabled ? sel : undefined}
-                onSelect={columnsEnabled ? selectItem : undefined}
-                onOpen={columnsEnabled ? focusRecord : undefined}
-                checkedIds={activeCheckedIds}
-                onToggleCheck={(id, next) => setCheckedIds(prev => { const updated = new Set(prev); if (next) updated.add(id); else updated.delete(id); return updated; })}
-                onToggleIds={(ids, next) => setCheckedIds(prev => { const updated = new Set(prev); for (const id of ids) { if (next) updated.add(id); else updated.delete(id); } return updated; })}
-                onToggleAll={next => setCheckedIds(next ? new Set(visibleRows.map(row => row.id)) : new Set())}
-                shownCols={shownCols}
-                action={action}
-                inlineRowAction={inlineRowAction ? (item, onSelectReject) => inlineRowAction(item, titleId, onSelectReject, () => onItemDecided(item.id)) : undefined}
-                focusAfter={titleId}
-                moreCount={remainingCount}
-                moreLabel={mode === "inbox" ? t("home.inbox.more") : undefined}
-                moreLink={inboxLink}
-                morePending={inbox.isFetchingNextPage}
-                onMore={() => {
-                  if (mode === "home") {
-                    if (sortedItems.length > homeRowLimit) setHomeRowLimit(prev => prev + HOME_CONSOLE_ROWS);
-                    else if (inbox.hasNextPage) { setHomeRowLimit(prev => prev + HOME_CONSOLE_ROWS); void inbox.fetchNextPage(); }
-                    else void navigate({ to: "/inbox" });
-                  } else void inbox.fetchNextPage();
-                }}
-              />
+              rowsTable
             ) : allItems.length > 0 && hasClientFilter ? (
               <EmptyState
                 title={t("home.worklist.noMatch.title")}

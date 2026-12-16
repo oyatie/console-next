@@ -46,7 +46,7 @@ function HomeContent() {
   if (pending) return <ReadSkeleton layout="list" />;
   return (
     <Home
-      setup={(c) => <SetupHome c={c} formDownload={<FormDownload />} />}
+      setup={(c, slots) => <SetupHome c={c} {...slots} formDownload={<FormDownload />} />}
       receipt={!during ? <SetupReceipt r={receipt} /> : undefined}
       action={inboxAction}
       inlineRowAction={consoleInlineRowAction}
