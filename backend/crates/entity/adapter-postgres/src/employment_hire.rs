@@ -112,7 +112,8 @@ pub async fn open_workplaces(
     .map_err(internal)
 }
 
-/// Initial placement starts at hire or the foundation objects' opening, whichever is later.
+/// Initial placement starts at hire or the foundation objects' opening, whichever is later; during
+/// setup only an opening a person entered counts (`entity_workplace_admits_from`).
 ///
 /// # Errors
 /// Internal on a database fault.
@@ -121,7 +122,7 @@ pub async fn initial_placement_start(
     workplace: Uuid,
     hire: Date,
 ) -> Result<Date, KernelError> {
-    let opened: Option<Date> = sqlx::query_scalar("SELECT entity_workplace_opens_on($1)")
+    let opened: Option<Date> = sqlx::query_scalar("SELECT entity_workplace_admits_from($1)")
         .bind(workplace)
         .fetch_one(conn)
         .await

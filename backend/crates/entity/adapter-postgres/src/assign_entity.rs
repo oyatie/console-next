@@ -19,7 +19,7 @@ use crate::{PgEntityError, PgEntityStore, admit, audit, read_phase};
 /// entity (its nearest placement naming one) at the department's workplace there, else that legal
 /// entity's only open one, never a guess between several; someone whose department names none goes
 /// to the chosen legal entity `$2` at `$3`. A row starts at the hire date (today when unknown), never
-/// before the workplace opens, and only where no live assignment is still open then. `$lock` locks
+/// before an opening a person entered, and only where no live assignment is still open then. `$lock` locks
 /// the people for the apply.
 macro_rules! placeable {
     ($lock:literal) => {
@@ -50,7 +50,7 @@ macro_rules! placeable {
          CASE WHEN u.entity IS NULL THEN $3 ELSE u.workplace END AS workplace \
        FROM people p LEFT JOIN units u ON u.unit = p.org_unit_id), \
      dated AS (SELECT a.id, a.entity, a.workplace, GREATEST(COALESCE(a.hire_on, entity_today()), \
-         entity_workplace_opens_on(a.workplace)) AS start \
+         entity_workplace_admits_from(a.workplace)) AS start \
        FROM aimed a JOIN workplaces w ON w.org_id = $1 AND w.id = a.workplace \
        JOIN legal_entities l ON l.org_id = $1 AND l.id = w.legal_entity_id \
        WHERE w.legal_entity_id = a.entity AND w.voided_at IS NULL AND w.closed_on IS NULL \
