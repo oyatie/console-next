@@ -42,17 +42,16 @@ fn numbered_list_columns_all_map_to_the_list_target() {
 }
 
 /// A crew sheet whose only known word is its note column still asks for a mapping: the note
-/// is no identity, so it never makes a header on its own.
+/// is no identity, so it never makes a header on its own (the mock e2e any-layout spec runs
+/// the Korean crew sheet itself).
 #[test]
 fn a_note_column_alone_does_not_find_a_header() {
-    // The e2e crew layout's labels: no, worker, site, deployed on, note.
-    let labels = [
-        "No",
-        "\u{ADFC}\u{B85C}\u{C790}",
-        "\u{D22C}\u{C785}\u{D604}\u{C7A5}",
-        "\u{D22C}\u{C785}\u{C77C}",
-        "\u{BE44}\u{ACE0}",
-    ];
+    let note = crate::import::form::form_columns(true)
+        .into_iter()
+        .find(|column| column.key == "register_note")
+        .unwrap()
+        .label;
+    let labels = ["No", "worker", "site", "deployed on", note.as_str()];
     let crew = sheet(
         "crew",
         &[

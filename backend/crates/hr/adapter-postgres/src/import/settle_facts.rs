@@ -178,32 +178,19 @@ async fn record_facts(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     (org, actor, run): (Uuid, Uuid, Uuid),
     employee: Uuid,
-    facts: &[Value],
-    (staged, source_key): (&std::collections::BTreeMap<(String, String), String>, &str),
+    facts: &[Recordable],
 ) -> Result<usize, HrError> {
-    // The plan shows a governed value as its mask: the ledger's old value is the record's own.
+    // The ledger's old value is the record's own, read here.
     let personal = crate::personal_facts::store::load_in_tx(tx, org, employee).await?;
     let register = crate::register_facts::store::load_in_tx(tx, org, employee).await?;
     let mut ledgered = 0;
-    for fact in facts {
-        let Some(field) = fact["field"].as_str() else {
-            continue;
-        };
+    for (field, to, staged) in facts {
+        let (field, to) = (field.as_str(), to.as_deref());
         let old = register.stored(field).or_else(|| personal.stored(field));
-        // A staged fact's plan shows only its mask: the value comes from the stage. One the
-        // record holds already is kept as it is (a verified address is never replaced by
-        // the row's unverified reading of the same text), and counts as recorded either way.
-        let staged_value = STAGED_FACTS.contains(&field).then(|| {
-            staged
-                .get(&(source_key.to_owned(), field.to_owned()))
-                .cloned()
-        });
-        let to = match &staged_value {
-            Some(Some(value)) => Some(value.as_str()),
-            Some(None) => continue,
-            None => fact["to"].as_str(),
-        };
-        if staged_value.is_some() && crate::import::staged_facts::same(field, old, to) {
+        // A staged value the record holds already is kept as it is (a verified address is
+        // never replaced by the row's unverified reading of the same text), and counts as
+        // recorded either way.
+        if *staged && crate::import::staged_facts::same(field, old, to) {
             ledgered += 1;
             continue;
         }
@@ -225,6 +212,34 @@ async fn record_facts(
         }
     }
     Ok(ledgered)
+}
+
+/// A fact to record: its field, its stored form, and whether its value came from the stage.
+type Recordable = (String, Option<String>, bool);
+
+/// A planned row's facts to record: the plan's own, and the staged ones it names with their
+/// values from the stage (one already taken, or never staged, records nothing).
+fn recordable(
+    row: &Value,
+    source_key: &str,
+    staged: &std::collections::BTreeMap<(String, String), String>,
+) -> Vec<Recordable> {
+    let planned = (row["facts"].as_array().into_iter().flatten()).filter_map(|fact| {
+        let field = fact["field"].as_str()?;
+        (!STAGED_FACTS.contains(&field)).then(|| {
+            (
+                field.to_owned(),
+                fact["to"].as_str().map(str::to_owned),
+                false,
+            )
+        })
+    });
+    let named = row["staged_facts"].as_array().into_iter().flatten();
+    let from_stage = named.filter_map(Value::as_str).filter_map(|field| {
+        let value = staged.get(&(source_key.to_owned(), field.to_owned()))?;
+        Some((field.to_owned(), Some(value.clone()), true))
+    });
+    planned.chain(from_stage).collect()
 }
 
 /// The first assignment of each current person the plan placed who has none
@@ -290,8 +305,9 @@ pub async fn record_import_facts(
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
         let key = format!("import:{run}:{source_key}");
-        if let Some(facts) = row["facts"].as_array().filter(|f| !f.is_empty()) {
-            with_facts.push((*employee, source_key.as_str(), facts));
+        let facts = recordable(row, source_key, &staged);
+        if !facts.is_empty() {
+            with_facts.push((*employee, facts));
         }
         if outcome == "INSERTED" {
             let person = &row["new_person"];
@@ -331,15 +347,8 @@ pub async fn record_import_facts(
     }
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     // After the first register records: a fact write creates the register row the sex insert keys on.
-    for (employee, source_key, facts) in with_facts {
-        recorded.ledgered += record_facts(
-            tx,
-            (org, actor, run),
-            employee,
-            facts,
-            (&staged, source_key),
-        )
-        .await?;
+    for (employee, facts) in with_facts {
+        recorded.ledgered += record_facts(tx, (org, actor, run), employee, &facts).await?;
     }
     recorded.placed = place(tx, (org, actor, run), &placing).await?;
     Ok(recorded)

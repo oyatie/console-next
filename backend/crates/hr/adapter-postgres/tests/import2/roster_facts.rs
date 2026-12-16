@@ -8,7 +8,7 @@
 //! plan, and nothing of them outlives the apply or the staged-identity TTL.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
-use console_hr_domain::import::facts::STAGED_MASK;
+use console_hr_domain::import::facts::STAGED_FACTS as STAGED;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -97,23 +97,8 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     };
     let foreign = serde_json::to_value(by("F-1")).unwrap();
     assert_eq!(foreign["outcome"], "insert", "{foreign}");
-    assert_eq!(foreign["facts"].as_array().unwrap().len(), 11, "{foreign}");
-    let staged_shown: Vec<&Value> = foreign["facts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|f| {
-            ["address", "personal_email", "register_note"].contains(&f["field"].as_str().unwrap())
-        })
-        .collect();
-    assert_eq!(staged_shown.len(), 3, "{foreign}");
-    for fact in staged_shown {
-        assert_eq!(
-            (&fact["from"], &fact["to"]),
-            (&Value::Null, &json!(STAGED_MASK)),
-            "{fact}"
-        );
-    }
+    assert_eq!(foreign["facts"].as_array().unwrap().len(), 8, "{foreign}");
+    assert_eq!(foreign["staged_facts"], json!(STAGED), "{foreign}");
     assert_eq!(staged(&i).await, 3, "the three staged until the apply");
     let korean = serde_json::to_value(by("F-2")).unwrap();
     assert_eq!(
@@ -172,16 +157,14 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         assert_eq!(left, 0, "{text}");
     }
 
-    // The same file again plans the staged three, as their masks, whatever the record
+    // The same file again plans the staged three, by name alone, whatever the record
     // holds (an equal value shown as unchanged would confirm a guess), and changes nothing.
     let (run_again, again) = run(&i, first).await;
     let row = serde_json::to_value(by_number(&again, "F-1")).unwrap();
     assert_eq!(row["outcome"], "update", "{row}");
     assert_eq!(
-        row["facts"],
-        json!([{"field": "address", "from": STAGED_MASK, "to": STAGED_MASK},
-               {"field": "personal_email", "from": STAGED_MASK, "to": STAGED_MASK},
-               {"field": "register_note", "from": STAGED_MASK, "to": STAGED_MASK}])
+        (&row["facts"], &row["staged_facts"]),
+        (&Value::Null, &json!(STAGED))
     );
     assert_eq!(by_number(&again, "F-2").outcome, "unchanged");
     i.apply(run_again, &again.dry_run_digest).await.unwrap();
@@ -201,10 +184,12 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert_eq!(row["outcome"], "update", "{row}");
     assert_eq!(
-        row["facts"].as_array().unwrap().last().unwrap(),
-        &json!({"field": "residence_status", "from": "E-9", "to": "F-4"})
+        (&row["facts"], &row["staged_facts"]),
+        (
+            &json!([{"field": "residence_status", "from": "E-9", "to": "F-4"}]),
+            &json!(STAGED)
+        )
     );
-    assert_eq!(row["facts"].as_array().unwrap().len(), 4, "{row}");
     i.apply(run2, &plan.dry_run_digest).await.unwrap();
     let now = facts(&i, "F-1").await;
     assert_eq!(

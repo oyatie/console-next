@@ -43,22 +43,23 @@ pub async fn stage(
     Ok(())
 }
 
-/// The staged facts of a run by row, for the plan (read, not taken).
+/// The staged fact names of a run by row, for the plan (the values are never read there).
 pub async fn run_facts(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     run: Uuid,
-) -> Result<BTreeMap<String, BTreeMap<String, String>>, HrError> {
-    let rows: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT source_key, field, value FROM data_import_row_facts WHERE org_id = $1 AND run_id = $2",
+) -> Result<BTreeMap<String, Vec<String>>, HrError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT source_key, field FROM data_import_row_facts WHERE org_id = $1 AND run_id = $2 \
+         ORDER BY source_key, field",
     )
     .bind(org)
     .bind(run)
     .fetch_all(tx.as_mut())
     .await?;
-    let mut by_row: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for (key, field, value) in rows {
-        by_row.entry(key).or_default().insert(field, value);
+    let mut by_row: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (key, field) in rows {
+        by_row.entry(key).or_default().push(field);
     }
     Ok(by_row)
 }

@@ -142,6 +142,7 @@ fn plan_row(
         matched_by: None,
         facts: Vec::new(),
         facts_unread: row.facts_unread.clone(),
+        staged_facts: Vec::new(),
     };
     if let Some(excluded) = decisions.exclusions.get(&row.source_key) {
         return PlannedRow {
@@ -336,6 +337,7 @@ fn new_person(
         }),
         facts: first,
         facts_unread: held,
+        staged_facts: row.staged_facts.clone(),
         unit_name: unresolved.filter(|_| !left && !waiting),
         workplace_name: workplace_name.filter(|_| !waiting),
         deferred: unmapped.into_iter().collect(),

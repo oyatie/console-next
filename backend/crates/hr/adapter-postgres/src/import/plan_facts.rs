@@ -92,6 +92,7 @@ pub fn import_row(
         // Read against the reference catalogs by the run's plan.
         facts: BTreeMap::new(),
         facts_unread: Vec::new(),
+        staged_facts: Vec::new(),
     }
 }
 

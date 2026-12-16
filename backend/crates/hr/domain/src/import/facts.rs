@@ -31,11 +31,12 @@ pub const FACT_TARGETS: [&str; 8] = [
 
 /// Facts staged apart from the stored row, like a mobile phone: a home address, a personal
 /// email and the note. Their headers are restricted to their own field, their cells never
-/// reach the stored row or the plan in clear, and the settle takes them from the stage.
+/// reach the stored row, and the plan names them without their values (`staged_facts`);
+/// the settle takes the values from the stage.
 pub const STAGED_FACTS: [&str; 3] = ["address", "personal_email", "register_note"];
 
-/// How a staged fact shows in a plan or a rollback preview: one constant, whatever the
-/// value or the record holds.
+/// How the note shows in a rollback preview (the reveal masks the address and the
+/// email): one constant, whatever the value.
 pub const STAGED_MASK: &str = "\u{2022}\u{2022}\u{2022}";
 
 /// The reference catalogs a fact cell is read against.

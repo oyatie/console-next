@@ -33,6 +33,7 @@ fn plan(
         matched_by: None,
         facts: Vec::new(),
         facts_unread: Vec::new(),
+        staged_facts: Vec::new(),
     }
 }
 

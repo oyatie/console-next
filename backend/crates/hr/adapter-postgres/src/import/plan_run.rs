@@ -2,7 +2,7 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
-use console_hr_domain::import::facts::{STAGED_FACTS, STAGED_MASK, read_facts};
+use console_hr_domain::import::facts::read_facts;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
@@ -56,10 +56,8 @@ pub async fn plan_run(
     let staged = crate::import::staged_facts::run_facts(tx, org_uuid, run_id).await?;
     for (row, source) in rows.iter_mut().zip(&stored) {
         (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
-        // The staged facts, read at the parse in the form the record keeps.
-        if let Some(staged) = staged.get(&source.source_key) {
-            row.facts.extend(staged.clone());
-        }
+        // The staged facts by name: their values stay in the stage until the settle.
+        row.staged_facts = staged.get(&source.source_key).cloned().unwrap_or_default();
     }
     let setup = in_setup(tx, org_uuid).await?;
     if setup {
@@ -99,20 +97,6 @@ pub async fn plan_run(
         )
     };
     let mut plan = plan;
-    // A staged fact leaves the plan only as one constant mask, its recorded value and its
-    // new one alike: the settle takes the value from the stage, the rollback from the ledger.
-    for row in &mut plan {
-        let on_file = row.employee_id.is_some();
-        for fact in row
-            .facts
-            .iter_mut()
-            .filter(|f| STAGED_FACTS.contains(&f.field.as_str()))
-        {
-            // A person on file shows the mask whether or not a value is recorded.
-            fact.from = on_file.then(|| STAGED_MASK.to_owned());
-            fact.to = STAGED_MASK.to_owned();
-        }
-    }
     hold_own_record(tx, org_uuid, run_id, &mut plan).await?;
     Ok(RunPlan {
         stored,
@@ -132,7 +116,7 @@ async fn hold_own_record(
     plan: &mut [PlannedRow],
 ) -> Result<(), HrError> {
     let people: Vec<Uuid> = (plan.iter())
-        .filter(|row| !row.facts.is_empty())
+        .filter(|row| !row.facts.is_empty() || !row.staged_facts.is_empty())
         .filter_map(|row| row.employee_id)
         .collect();
     if people.is_empty() {
@@ -157,7 +141,9 @@ async fn hold_own_record(
         if own.is_none_or(|own| *own == crate::own_record::OwnRecord::NotOwn) {
             continue;
         }
-        let held: Vec<String> = row.facts.drain(..).map(|fact| fact.field).collect();
+        let held: Vec<String> = (row.facts.drain(..).map(|fact| fact.field))
+            .chain(row.staged_facts.drain(..))
+            .collect();
         row.facts_unread.extend(held);
         row.facts_unread.sort();
         row.facts_unread.dedup();

@@ -46,16 +46,21 @@ properties:
         field:
           type: string
           x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
-            work_arrangement, qualifications, severance_interim_date, address, personal_email, register_note]
+            work_arrangement, qualifications, severance_interim_date]
         from:
           type: [string, 'null']
-          description: The recorded value. For address, personal_email and register_note a constant mask on a person
-            on file, whatever is recorded.
+          description: The recorded value.
         to:
           type: string
-          description: The stored form; qualifications is a JSON list of names. address, personal_email and
-            register_note show only a constant mask and are planned whatever the record holds; the apply keeps an
-            equal value as it is.
+          description: The stored form; qualifications is a JSON list of names.
+  staged_facts:
+    type: array
+    description: insert or update — the home address, personal email and note this row records, by name alone. They
+      are planned whatever the record holds and never shown; the apply keeps an equal value as it is and writes the
+      others with a correction ledger row, undone by the import's rollback.
+    items:
+      type: string
+      x-extensible-enum: [address, personal_email, register_note]
   facts_unread:
     type: array
     description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
