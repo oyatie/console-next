@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, globSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, globSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripRustCommentsAndStringLiterals } from "./check-executed-tests-cfg.mjs";
@@ -237,20 +237,24 @@ function cli() {
     assert.ok(args.length === 3, "usage: --collect <results-directory> <timings-output>");
     return { collect: args.slice(1) };
   }
-  let database = false, shard = "1/1", timings;
+  let database = false, shard = "1/1", timings, build, binaries;
   while (args.length) {
     const option = args.shift();
     if (option === "--db") database = true;
     else if (option === "--shard") shard = args.shift();
     else if (option === "--timings") timings = args.shift();
+    else if (option === "--build") build = [args.shift(), args.shift()];
+    else if (option === "--binaries") binaries = args.shift();
     else assert.fail(`unknown backend test option: ${option}`);
   }
   const parsed = shard?.match(/^(\d+)\/(\d+)$/);
   assert.ok(parsed, "database shard must be N/TOTAL");
   const number = Number(parsed[1]), total = Number(parsed[2]);
   assert.ok(number >= 1 && number <= total && total <= 4, "database shard must be within 1..4");
-  assert.ok(database || shard === "1/1" && !timings, "database shard options require --db");
-  return { database, shard: number, total, timings };
+  assert.ok(database || shard === "1/1" && !timings && !build && !binaries, "database shard options require --db");
+  assert.ok(!build || ["featured", "default"].includes(build[0]) && build[1] && shard === "1/1" && !timings && !binaries,
+    "usage: --db --build featured|default <directory>");
+  return { database, shard: number, total, timings, build: build && [build[0], path.resolve(build[1])], binaries: binaries && path.resolve(binaries) };
 }
 
 function main() {
@@ -275,7 +279,7 @@ function main() {
     return;
   }
   const env = { ...process.env, SQLX_OFFLINE: "true" };
-  if (command.database) assert.ok(env.DATABASE_URL, "--db requires DATABASE_URL");
+  if (command.database && !command.build) assert.ok(env.DATABASE_URL, "--db requires DATABASE_URL");
   else for (const key of Object.keys(env)) if (key.endsWith("DATABASE_URL") || /^PG(HOST|PORT|USER|PASSWORD|DATABASE|SERVICE)/.test(key)) delete env[key];
   const options = { cwd: path.join(root, "backend"), env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
   const cargoJSON = (args) => {
@@ -287,17 +291,35 @@ function main() {
   const features = ["--features", command.database ? "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs" : "console-app/full"];
   const metadata = cargoJSON(["metadata", "--locked", ...features, "--format-version", "1"]);
   const targets = command.database ? ["--workspace"] : buildTargets(metadata, env.NEXTEST_SHARD, env.NEXTEST_SHARDS);
-  const nextestArgs = (selectedFeatures = [], targetFilters = []) => [...targets, ...targetFilters, "--locked", ...selectedFeatures, "--profile", "ci", "--config-file", path.join(root, ".config/nextest.toml"), "--ignore-default-filter"];
+  const config = ["--profile", "ci", "--config-file", path.join(root, ".config/nextest.toml")];
+  const buildArgs = (selectedFeatures = [], targetFilters = []) => [...targets, ...targetFilters, "--locked", ...selectedFeatures];
+  const nextestArgs = (selectedFeatures, targetFilters) => [...buildArgs(selectedFeatures, targetFilters), ...config, "--ignore-default-filter"];
   const defaultArgs = nextestArgs(command.database ? [] : features), featuredArgs = nextestArgs(features);
+  if (command.build) {
+    // One job builds each feature variant and hands its listing and binaries to every shard, so no shard compiles.
+    const [variant, directory] = command.build, selected = variant === "featured" ? features : [];
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(path.join(directory, `${variant}.json`), JSON.stringify(cargoJSON(["nextest", "list", ...nextestArgs(selected), "--message-format", "json"])));
+    const archive = path.join(directory, `${variant}.tar.zst`), archiving = performance.now();
+    const result = spawnSync("cargo", ["nextest", "archive", ...buildArgs(selected), ...config, "--archive-file", archive], { ...options, stdio: "inherit" });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, `cargo nextest archive failed (${result.status ?? result.signal})`);
+    summary(`Database test binaries (${variant}): ${(statSync(archive).size / 2 ** 20).toFixed(0)} MiB archive written in ${((performance.now() - archiving) / 1000).toFixed(1)}s; ${((performance.now() - started) / 1000).toFixed(1)}s including the build.`, env);
+    return;
+  }
+  // Prebuilt binaries extract into this workspace, where compile-time paths such as CARGO_BIN_EXE_* point.
+  const prebuilt = (variant) => ["--archive-file", path.join(command.binaries, `${variant}.tar.zst`), "--extract-to", metadata.workspace_root, "--extract-overwrite", ...config, "--ignore-default-filter"];
+  const listed = (variant, args) => command.binaries ? JSON.parse(readFileSync(path.join(command.binaries, `${variant}.json`), "utf8"))
+    : cargoJSON(["nextest", "list", ...args, "--message-format", "json"]);
   const packageSources = metadata.packages.filter(pkg => metadata.workspace_members.includes(pkg.id)).map((pkg) => [pkg, sources(path.dirname(pkg.manifest_path))]);
   validateIgnoredTests(packageSources.flatMap(([, files]) => files));
   const byPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTests(files)]));
   let inventory, defaultInventory;
   if (command.database) {
     // List and prune default test executables before building featured targets to avoid holding two full sets on disk.
-    defaultInventory = classifyTests(cargoJSON(["nextest", "list", ...defaultArgs, "--message-format", "json"]), byPackage);
+    defaultInventory = classifyTests(listed("default", defaultArgs), byPackage);
     pruneTargetExecutables(metadata.target_directory);
-    inventory = classifyTests(cargoJSON(["nextest", "list", ...featuredArgs, "--message-format", "json"]), byPackage);
+    inventory = classifyTests(listed("featured", featuredArgs), byPackage);
   } else {
     inventory = classifyTests(cargoJSON(["nextest", "list", ...defaultArgs, "--message-format", "json"]), byPackage);
     defaultInventory = inventory;
@@ -325,8 +347,8 @@ function main() {
     const selected = new Set(expected.map(identity));
     const defaultTests = defaultOnly.filter(id => selected.has(identity(id)));
     runs = [
-      { name: "featured", args: featuredArgs, tests: featured.filter((id) => selected.has(identity(id))) },
-      { name: "default", args: nextestArgs([], defaultDatabaseTargets(defaultTests)), tests: defaultTests },
+      { name: "featured", args: command.binaries ? prebuilt("featured") : featuredArgs, tests: featured.filter((id) => selected.has(identity(id))) },
+      { name: "default", args: command.binaries ? prebuilt("default") : nextestArgs([], defaultDatabaseTargets(defaultTests)), tests: defaultTests },
     ].filter((run) => run.tests.length);
     label = "database";
     artifact = { ...inventory, databaseFeaturesEnabled: enabled, defaultOnlyDatabase: defaultOnly, featureOnlyNonDatabase: featureOnly };
