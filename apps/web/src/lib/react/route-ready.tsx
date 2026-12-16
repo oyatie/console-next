@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useSyncExternalStore, type ReactNode } from "react";
-import { notifyManager, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient, type Query } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { chunk } from "../chunk-guard";
 import { Announcer } from "../../ui/announcer";
 import { bindAnnouncer, useRoutePresentation } from "./announce";
+
+/**
+ * Whether a read holds the screen's ready marker: any read still owed an answer (a paused one too: useIsFetching
+ * counts only requests on the wire), but not a list's next page, which a list reads as it is scrolled or ahead of it.
+ */
+export const holdsReady = (q: Pick<Query, "state">) => q.state.fetchStatus !== "idle" && !(q.state.fetchMeta as { fetchMore?: unknown } | null | undefined)?.fetchMore;
 
 /**
  * Shared per-route ready marker: content rendered for this history entry and the screen's active reads settled.
@@ -17,8 +23,7 @@ export function RouteFrame({ children = <Outlet /> }: { children?: ReactNode }) 
   const cache = useQueryClient().getQueryCache();
   const reading = useSyncExternalStore(
     useCallback((changed: () => void) => cache.subscribe(notifyManager.batchCalls(changed)), [cache]),
-    // A paused read still owes an answer; useIsFetching counts only requests currently on the wire.
-    () => cache.findAll({ type: "active", predicate: q => q.state.fetchStatus !== "idle" }).length,
+    () => cache.findAll({ type: "active", predicate: holdsReady }).length,
   );
   const bind = (signal: HTMLSpanElement | null) => {
     if (!signal) return;
