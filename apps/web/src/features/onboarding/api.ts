@@ -21,8 +21,11 @@ export const skipStep = (step: "org" | "employees" | "roles" | "overtime") => un
 export type SetupStepOwner = components["schemas"]["SetupStepOwner"];
 export type SetupStepKey = paths["/api/v1/onboarding/steps/{key}/owner"]["put"]["parameters"]["path"]["key"];
 
-/** Tenant active accounts eligible to be assigned as setup step owners. */
-export const setupAccountsQuery = get("/api/v1/users", { params: { query: { limit: 100 } } });
+/**
+ * Tenant active accounts eligible to be assigned as setup step owners. Every read of the account list records an
+ * access, so a colleague's live change never re-reads it: the viewer's visit and own commands do.
+ */
+export const setupAccountsQuery = { ...get("/api/v1/users", { params: { query: { limit: 100 } } }), meta: { audited: true } };
 
 /** Assigns or clears the persisted owner account for one setup step. */
 export const setStepOwner = (key: SetupStepKey, ownerUserId: string | null) =>
