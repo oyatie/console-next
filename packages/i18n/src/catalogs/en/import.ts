@@ -284,7 +284,7 @@ export const enImport = {
   "import.rows.preHireBadge": "Starting soon · secondary ID key required",
   "import.aside.guide": "Import guide",
   "import.aside.restrictedRule": "Pay, bank account, and personal address columns are never stored.",
-  "import.aside.dateRule": "Dates require a 4-digit year (YYYY-MM-DD).",
+  "import.aside.dateRule": "Dates are read year, month, day (2026-03-02, 2026.3.2 or a spreadsheet date). The import form's date columns are set this way.",
   "import.aside.healthLink": "Check current register completeness",
   "import.dry.inspector": "Selected item & row",
   "import.dry.pickToResolve": "Select a review item or row on the left to inspect details and resolve.",
