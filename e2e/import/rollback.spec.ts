@@ -55,11 +55,15 @@ test("J-ONB-19: the applied run opens with file, actor, time and stored counts f
   await expect(done).toContainText("신규 2명");
 });
 
-async function applyRoster(page: Page, filename: string, lines: string[][]) {
+/** `confirmedBefore`: a person confirmed this sheet on an earlier file, its labels included, so it is read at once. */
+async function applyRoster(page: Page, filename: string, lines: string[][], confirmedBefore = false) {
   await page.goto("/people/import");
   await chooseWorkbook(page, filename, await workbook([{ name: "명부", lines: withRrn(lines) }]));
+  const read = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/employees/import/preview"));
   await page.getByRole("button", { name: "명부 미리보기" }).click();
-  const confirmed = await confirmImportColumns(page);
+  const previewed = (await (await read).json()) as { run_id: string; sheets_needing_mapping: number };
+  expect(previewed.sheets_needing_mapping).toBe(confirmedBefore ? 0 : 1);
+  const confirmed = confirmedBefore ? previewed : await confirmImportColumns(page);
   expect(confirmed).toBeDefined();
   const run = confirmed!.run_id;
   await page.getByRole("button", { name: "모의 반영 실행" }).click();
@@ -140,7 +144,7 @@ test("in setup a later correction goes back with the run and a stale plan writes
   const run = await applyRoster(admin, "둘째명부.xlsx", [[...rosterHeader, "종사 업무"],
     ["RB-EDIT", "수정직원", "2020-03-02", "정규직", "과장", "품질 관리"],
     ["RB-BLOCKNEW", "차단신규", "2021-04-01", "정규직", "사원", "품질 관리"],
-  ]);
+  ], true);
   await go(admin, record);
   await admin.getByRole("button", { name: "휴대전화 수정" }).click();
   const phone = admin.getByRole("textbox", { name: "휴대전화" });
