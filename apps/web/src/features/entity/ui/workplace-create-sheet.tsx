@@ -51,7 +51,7 @@ export function WorkplaceCreateSheet({ e, kinds, setup, onClose, onSaved }: { e:
         <Field label={t("workplace.field.name")} required warning={twin ? t("entityOps.create.twin", { name: typed, address: addressLine(twin.current?.address) || t("entityOps.info.none") }) : undefined}>
           {(p) => <TextInput {...p} maxLength={200} placeholder={t("workplace.create.namePlaceholder")} value={c.w.name} onChange={(x) => c.set("name", x.target.value)} />}
         </Field>
-        {!own && <DateField label={t("workplace.field.openedOn")} required={false} value={c.w.openedOn} onChange={(v) => c.set("openedOn", v)} today={c.today}  />}
+        {!own && <DateField label={t("workplace.field.openedOn")} required={!setup} value={c.w.openedOn} onChange={(v) => c.set("openedOn", v)} today={c.today}  />}
       </div>
       {kinds && <KindChoice kinds={kinds} value={c.kind} onChange={c.setKind} headOffice={head ? workplaceName(head) : undefined} />}
       <RegistrationChoice e={e} c={c} />
@@ -91,7 +91,7 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
     c.mode === "LATER" && t("workplace.create.todo.registration"),
     c.mode === "LATER" && c.w.address && !c.w.address.verified && t("workplace.create.todo.addressVerify"),
     c.ins === "ALL_ESTABLISHED_NUMBERS_LATER" && t("workplace.create.todo.numbers"),
-    c.mode === "LATER" && !c.w.openedOn && t("workplace.create.todo.opened", { date: c.today }),
+    c.mode === "LATER" && !c.w.openedOn && t("workplace.create.todo.opened"),
   ].filter(Boolean);
   return (
     <>

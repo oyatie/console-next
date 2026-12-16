@@ -9,6 +9,7 @@ import { useEntityDraft } from "./use-entity-draft";
 import { useCommand } from "../../../lib/react/command";
 import { STRUCTURE_READS } from "../../../reference/org/api";
 import { LocalRefusal } from "../../../lib/refusal";
+import { todayKst } from "../../../lib/pure/today";
 
 /** The social insurance answer: one of the server's shortcuts, or "reported with another workplace's numbers" (PART_OF). */
 export type InsuranceAnswer = WorkplaceDraft["insurance"] | "JOINT";
@@ -16,13 +17,15 @@ export type VatUnit = "PER_WORKPLACE" | "CONSOLIDATED_PAYMENT";
 
 /**
  * The workplace add sheet's state and save (S5-create). Nothing is preselected: kind, withholding and social insurance are answered
- * (D7); business registration may stay unanswered (linked later) and opening date may stay empty (recorded as today).
+ * (D7); business registration may stay unanswered (linked later). During setup the opening date may stay empty (recorded as not
+ * entered); after go-live it is asked, starting from today shown in the field.
  */
 export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup?: boolean; onSaved: (id: string, another: boolean) => void }) {
   const corp = e.biz_kind === "CORPORATION";
   const free = unheld(e);
   const unit = unitRegistration(e);
-  const [w, setW] = useState<WorkplaceDraft>(emptyWorkplace);
+  const fresh = (): WorkplaceDraft => (opts.setup ? emptyWorkplace() : { ...emptyWorkplace(), openedOn: todayKst() });
+  const [w, setW] = useState<WorkplaceDraft>(fresh);
   const [kind, setKind] = useState<string | null>(null);
   const [ins, setIns] = useState<InsuranceAnswer>(null);
   const [joint, setJoint] = useState<string | null>(null);
@@ -38,8 +41,8 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
   const askHeadOffice = !headOfficeSettled(e) && !evident;
   const askVat = mode === "NEW" && e.current?.vat_unit_mode_basis !== "DECLARED" && reg.draft.unitTaxation === false && e.registrations.some((r) => !r.closed_on);
   const draft: WorkplaceDraft = { ...w, regMode: mode, registrationId: chosen?.id ?? null, insurance: ins === "JOINT" ? "ALL_ESTABLISHED_NUMBERS_LATER" : ins };
-  // Only what the server needs is required: the opening date may wait (recorded as today); a workplace with no certificate needs its address.
-  const problems = Object.fromEntries(Object.entries(workplaceProblems(draft, { askHeadOffice, showRequired: true })).filter(([k]) => k !== "openedOn"));
+  // Only what the server needs is required: in setup the opening date may wait (recorded as not entered); a workplace with no certificate needs its address.
+  const problems = Object.fromEntries(Object.entries(workplaceProblems(draft, { askHeadOffice, showRequired: true })).filter(([k]) => !(opts.setup && k === "openedOn")));
   const regOk = mode !== "NEW" || planRegistration(reg.draft, { today: reg.today, documentId: reg.doc?.id }).ok;
   const missing = {
     name: !w.name.trim(),
@@ -57,7 +60,7 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
     const plan = planWorkplace(draft, { corp, registrationId, openedOn, headOffice });
     const insurance: CreateWorkplaceRequest["insurance"] =
       ins === "JOINT" ? { shortcut: "PER_INSURER", insurers: INSURERS.map((insurer) => partOf(insurer)) } : plan.insurance;
-    return { ...plan, opened_on: plan.opened_on || reg.today, insurance, ...(opts.kinds ? { kind_code: kind } : {}) };
+    return { ...plan, insurance, ...(opts.kinds ? { kind_code: kind } : {}) };
   };
   // Reported under the main workplace's relation: its status and number, marked PART_OF (never the BRN, D11).
   const partOf = (insurer: (typeof INSURERS)[number]) => {
@@ -91,7 +94,7 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
     announce: () => t("workplace.new.saved", { name: w.name.trim() }),
     onSuccess: (out) => {
       if (out.another) {
-        setW(emptyWorkplace());
+        setW(fresh());
         setKind(null);
         setIns(null);
         setJoint(null);
