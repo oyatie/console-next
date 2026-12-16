@@ -20,12 +20,13 @@ export function cancelReceipt(results: readonly components["schemas"]["BulkSetup
 }
 
 /**
- * The cancel is one transaction, so a server failure or the request timeout (503) leaves nobody cancelled: it reads as
- * refused before any write and the same click sends it again. A dropped connection stays uncertain, since it may have
- * reached the server. shortcut: a timeout that fires just after the commit also reads as not applied; sending again then
- * answers not_found for each person already cancelled, which the receipt names.
+ * The cancel is one transaction, so the server's own failure or its request timeout (503) leaves nobody cancelled: it
+ * reads as refused before any write and the same click sends it again. A dropped connection, or a gateway's bare 5xx
+ * without the server's answer, stays uncertain, since the request may have run. shortcut: a timeout that fires just after
+ * the commit also reads as not applied; sending again then answers not_found for each person already cancelled, which
+ * the receipt names.
  */
 export const cancelFailure = (error: unknown) =>
-  error instanceof ApiError && error.status >= 500
+  error instanceof ApiError && error.status >= 500 && error.fromServer
     ? new ApiError(error.status, "setup_deletes_not_applied", error.message, error.reasons, error.operationId, error.fromServer, error.refusals, { ...error })
     : error;
