@@ -25,6 +25,8 @@ beforeAll(async () => {
   await page.route("**/register-keys-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Register keys</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   // The hints are drawn before any read lands; every read answers with nothing registered.
   await page.route("**/api/v1/**", route => route.fulfill({ json: { items: [], entities: [], total: 0, limit: 100, offset: 0, next_cursor: null } }));
+  // The sheet reads the account's own access to know whether it registers tenant-wide.
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: true, entries: [] } }));
   // A registration is taken as sent.
   await page.route("**/api/v1/employees", route => route.request().method() === "POST"
     ? route.fulfill({ status: 201, json: { employee: { id: "e1", name: route.request().postDataJSON().name, employee_number: "1", updated_at: "2026-11-19T00:00:00Z" }, warnings: [] } })

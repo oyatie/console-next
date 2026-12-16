@@ -11,6 +11,7 @@ use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use crate::PgOnboardingError;
+use crate::people_facts::Reach;
 
 /// decisions.md #7's `tenant_security_contacts` store is not built
 /// yet (identity face, `/api/v1/security-contact`). Until it lands the fact
@@ -192,15 +193,18 @@ pub(crate) async fn setup_facts(
     actor: (OrgId, Uuid),
     phase_is_setup: bool,
 ) -> Result<(SetupFacts, Records, PreviewDetails), PgOnboardingError> {
-    load(tx, actor, phase_is_setup, true).await
+    load(tx, actor, phase_is_setup, true, None).await
 }
 
+/// The checklist's facts over the viewer's `reach` (`None`: the whole tenant). Tenant-wide settings, roles and the
+/// viewer's own passkeys are the same for every viewer.
 pub(crate) async fn checklist_facts(
     tx: &mut Transaction<'_, Postgres>,
     actor: (OrgId, Uuid),
     phase_is_setup: bool,
+    reach: Option<&Reach>,
 ) -> Result<SetupFacts, PgOnboardingError> {
-    Ok(load(tx, actor, phase_is_setup, false).await?.0)
+    Ok(load(tx, actor, phase_is_setup, false, reach).await?.0)
 }
 
 async fn load(
@@ -208,6 +212,7 @@ async fn load(
     (org, actor): (OrgId, Uuid),
     phase_is_setup: bool,
     detailed: bool,
+    reach: Option<&Reach>,
 ) -> Result<(SetupFacts, Records, PreviewDetails), PgOnboardingError> {
     let permissions = permission_facts(tx, org, phase_is_setup).await?;
     let org_change_routed = permissions.org_change_routed;
@@ -216,7 +221,23 @@ async fn load(
         .fetch_one(tx.as_mut())
         .await?;
     let mut listed = records(tx).await?;
-    let people = if detailed {
+    // The structure's counts and records follow the viewer's org grants; the people's follow its HR grants.
+    let structure = match reach.and_then(|reach| reach.org.as_ref()) {
+        Some(scope) => Some(crate::people_facts::scoped(tx, scope).await?),
+        None => None,
+    };
+    let staff = match reach.and_then(|reach| reach.people.as_ref()) {
+        Some(scope) => Some(crate::people_facts::scoped(tx, scope).await?),
+        None => None,
+    };
+    if let Some(structure) = &structure {
+        for records in listed.values_mut() {
+            records.retain(|record| structure.holds(record));
+        }
+    }
+    let people = if let Some(staff) = &staff {
+        staff.people
+    } else if detailed {
         listed.extend(crate::people_facts::records(tx).await?);
         [
             "unplaced_people",
@@ -244,28 +265,40 @@ async fn load(
     let facts = SetupFacts {
         phase_is_setup,
         terms_accepted,
-        entities: r.try_get("entities")?,
+        entities: structure
+            .as_ref()
+            .map_or_else(|| r.try_get("entities"), |s| Ok(s.entities))?,
         entities_needing_confirmation: count(&listed, "entity_needs_confirmation"),
         entities_without_registration: count(&listed, "entity_without_registration"),
-        registrations: r.try_get("registrations")?,
+        registrations: structure
+            .as_ref()
+            .map_or_else(|| r.try_get("registrations"), |s| Ok(s.registrations))?,
         registrations_needing_confirmation: count(&listed, "registration_needs_confirmation"),
         registrations_unverified: count(&listed, "registration_unverified"),
         entities_without_primary_workplace: count(&listed, "no_primary_workplace"),
-        workplaces: r.try_get("workplaces")?,
+        workplaces: structure
+            .as_ref()
+            .map_or_else(|| r.try_get("workplaces"), |s| Ok(s.workplaces))?,
         workplaces_incomplete: count(&listed, "workplace_incomplete"),
         staffed_workplaces_without_registration: count(
             &listed,
             "staffed_workplace_without_registration",
         ),
         empty_workplaces_without_registration: count(&listed, "workplace_without_registration"),
-        org_units: r.try_get("org_units")?,
+        org_units: structure
+            .as_ref()
+            .map_or_else(|| r.try_get("org_units"), |s| Ok(s.org_units))?,
         org_step_skipped: r.try_get("org_step_skipped")?,
         org_change_approvers: approvers,
         other_eligible_holders: others,
         security_contact_recorded: false,
         security_contact_store_available: permissions.security_contact_store_available,
-        employees: r.try_get("employees")?,
-        employees_starting_later: r.try_get("starting_later")?,
+        employees: staff
+            .as_ref()
+            .map_or_else(|| r.try_get("employees"), |s| Ok(s.employees))?,
+        employees_starting_later: staff
+            .as_ref()
+            .map_or_else(|| r.try_get("starting_later"), |s| Ok(s.starting_later))?,
         employees_step_deferred: r.try_get("employees_deferred")?,
         unplaced_people: people[0],
         unresolved_departments: people[1],
@@ -276,7 +309,9 @@ async fn load(
         overtime_rule_store_available: permissions.overtime_rule_store_available,
         overtime_rule_attested: r.try_get("overtime_attested")?,
         overtime_step_skipped: r.try_get("overtime_skipped")?,
-        unmapped_assignments: r.try_get("unmapped")?,
+        unmapped_assignments: staff
+            .as_ref()
+            .map_or_else(|| r.try_get("unmapped"), |s| Ok(s.unmapped))?,
         insurance_not_established_with_people: count(
             &listed,
             "insurance_not_established_with_people",
