@@ -17,7 +17,7 @@
 //! Nothing runs after go-live, while an import is applying, or while a transfer is scheduled
 //! into a department the removal ends.
 
-mod people;
+pub(crate) mod people;
 mod types;
 
 pub use types::{SetupRemovalPeople, SetupRemovalPlace, SetupRemovalReceipt, SetupRemovalRequest};
@@ -69,7 +69,7 @@ fn place(p: SetupRemovalPlace) -> Result<RemovedPlace, HrError> {
 /// The doors the organisation screens use: org-wide `employee_directory_manage` for the people,
 /// `org_unit_manage` for a department, and `legal_entity_manage` tenant-wide for a workplace or
 /// legal entity (the HR door is tenant-wide, as the import's setup create asks it).
-fn may_remove(principal: &Principal, place: RemovedPlace) -> Result<(), HrError> {
+pub(crate) fn may_remove(principal: &Principal, place: RemovedPlace) -> Result<(), HrError> {
     use console_platform_authz::AuthorizationResource;
     use console_platform_authz::cedar_pbac::actions::{legal_entity_manage, org_unit_manage};
     use console_platform_authz::cedar_pbac::enforce::enforce_action;
@@ -87,7 +87,7 @@ fn may_remove(principal: &Principal, place: RemovedPlace) -> Result<(), HrError>
     decided.map_err(HrError::from_kernel)
 }
 
-fn actor(principal: &Principal) -> Actor {
+pub(crate) fn actor(principal: &Principal) -> Actor {
     Actor {
         org: principal.org_id,
         user: principal.user_id,

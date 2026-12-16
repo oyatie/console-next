@@ -43,6 +43,7 @@ pub mod personal_facts;
 pub mod employee_number;
 pub mod rrn;
 pub mod setup_removal;
+pub mod setup_reset;
 
 // --- lane: BE-EMP-UI ---
 pub mod notices;

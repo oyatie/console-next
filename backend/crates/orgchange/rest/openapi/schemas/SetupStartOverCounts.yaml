@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [runs, people, legal_entities, workplaces, departments]
+properties:
+  runs:
+    type: integer
+    format: int64
+    description: Applied imports rolled back.
+  people:
+    type: integer
+    format: int64
+    description: People whose registrations are cancelled.
+  legal_entities:
+    type: integer
+    format: int64
+  workplaces:
+    type: integer
+    format: int64
+  departments:
+    type: integer
+    format: int64

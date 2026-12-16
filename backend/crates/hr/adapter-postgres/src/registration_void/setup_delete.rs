@@ -80,11 +80,12 @@ pub(crate) async fn setup_delete_in_tx(
     let org_uuid = *principal.org_id.as_uuid();
     let locked = lock(tx, org_uuid, employee_id).await?;
     super::apply::refuse_linked_account(tx, org_uuid, employee_id).await?;
-    // Another record was merged into this one: voiding it would leave that one pointing at a
-    // tombstone.
+    // Another live record was merged into this one: voiding it would leave that one pointing at
+    // a tombstone. A merged record already voided (hidden from this read) points at nothing live.
     let merged_into: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM employee_identity_resolutions \
-          WHERE org_id = $1 AND merged_into_employee_id = $2)",
+        "SELECT EXISTS (SELECT 1 FROM employee_identity_resolutions r \
+           JOIN employees e ON e.org_id = r.org_id AND e.id = r.employee_id \
+          WHERE r.org_id = $1 AND r.merged_into_employee_id = $2)",
     )
     .bind(org_uuid)
     .bind(employee_id)

@@ -195,16 +195,26 @@ pub(crate) async fn admit(tx: &mut Tx<'_>, class: WriteClass) -> Result<Admitted
     Ok(Admitted { phase, mode })
 }
 
+/// A write (`lock`) is refused while the tenant starts over (409 `setup_resetting`).
 pub(crate) async fn read_phase(tx: &mut Tx<'_>, lock: bool) -> Result<TenantPhase, PgEntityError> {
     let sql: &'static str = if lock {
-        "SELECT phase FROM tenant_phase \
+        "SELECT phase, setup_resetting() FROM tenant_phase \
          WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::uuid FOR SHARE"
     } else {
-        "SELECT phase FROM tenant_phase \
+        "SELECT phase, false FROM tenant_phase \
          WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::uuid"
     };
-    let raw: Option<String> = sqlx::query_scalar(sql).fetch_optional(tx.as_mut()).await?;
-    Ok(TenantPhase::from_db(raw.as_deref()))
+    let raw: Option<(String, bool)> = sqlx::query_as(sql).fetch_optional(tx.as_mut()).await?;
+    if raw.as_ref().is_some_and(|(_, resetting)| *resetting) {
+        return Err(Refusal::conflict(
+            "setup_resetting",
+            "the organisation is starting over; try again once it has finished",
+        )
+        .into());
+    }
+    Ok(TenantPhase::from_db(
+        raw.as_ref().map(|(phase, _)| phase.as_str()),
+    ))
 }
 
 /// Today as a KST calendar date, from the transaction's clock.

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [id, state, counts, progress, error, requested_at, finished_at]
+properties:
+  id:
+    $ref: '#/components/schemas/Uuid'
+  state:
+    type: string
+    description: queued (running or waiting), done or failed.
+    x-extensible-enum: [queued, done, failed]
+  counts:
+    $ref: '#/components/schemas/SetupStartOverCounts'
+  progress:
+    $ref: '#/components/schemas/SetupStartOverCounts'
+  error:
+    type: [object, 'null']
+    description: The refusal a failed job stopped on.
+    additionalProperties: false
+    required: [status, code]
+    properties:
+      status:
+        type: integer
+      code:
+        type: string
+  requested_at:
+    type: string
+    format: date-time
+  finished_at:
+    type: [string, 'null']
+    format: date-time

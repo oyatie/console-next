@@ -138,6 +138,11 @@ pub fn spawn(
                         Ok(resumed) => tracing::info!(resumed, "import rollback jobs resumed"),
                         Err(error) => tracing::warn!(code=error.code, "import rollback resume failed"),
                     }
+                    match rollbacks.resume_setup_resets().await {
+                        Ok(0) => {},
+                        Ok(resumed) => tracing::info!(resumed, "start-over jobs resumed"),
+                        Err(error) => tracing::warn!(code=error.code, "start-over resume failed"),
+                    }
                     // CAP-04: a bulk job of appointments whose driver died is finished
                     // from what committed.
                     match console_hr_adapter_postgres::HrService::new(pool.clone()).finish_stale_bulk_lifecycle_jobs().await {

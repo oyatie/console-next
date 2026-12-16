@@ -205,3 +205,93 @@ pub async fn repoint_placements_in_tx(
     }
     Ok((moved, entity))
 }
+
+/// What a start over finds standing before it voids it: legal entities, workplaces and
+/// departments (units that are not a workplace's own).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Structure {
+    pub legal_entities: i64,
+    pub workplaces: i64,
+    pub departments: i64,
+}
+
+/// The live departments: every unit not dissolved that is not a workplace's own.
+const DEPARTMENTS: &str = "WITH heads AS (SELECT DISTINCT ON (org_unit_id) org_unit_id, attributes \
+       FROM org_unit_revisions ORDER BY org_unit_id, version DESC) \
+     SELECT org_unit_id FROM heads WHERE attributes->>'status' IS DISTINCT FROM 'dissolved' \
+       AND attributes->>'kind' IS DISTINCT FROM 'site' ORDER BY org_unit_id";
+
+/// Counts what [`void_structure_in_tx`] would void.
+///
+/// # Errors
+/// Database faults.
+pub async fn structure_in_tx(tx: &mut Tx<'_>) -> Result<Structure, PgEntityError> {
+    let (legal_entities, workplaces): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM legal_entities WHERE voided_at IS NULL), \
+                (SELECT count(*) FROM workplaces WHERE voided_at IS NULL)",
+    )
+    .fetch_one(tx.as_mut())
+    .await?;
+    let departments: Vec<Uuid> = sqlx::query_scalar(DEPARTMENTS)
+        .fetch_all(tx.as_mut())
+        .await?;
+    Ok(Structure {
+        legal_entities,
+        workplaces,
+        departments: i64::try_from(departments.len()).unwrap_or(i64::MAX),
+    })
+}
+
+/// Start over's structure step, once nobody is left: every department still standing is dissolved
+/// as a voided workplace's units are (deepest first), then every legal entity is voided as a setup
+/// removal voids one (its registrations, workplaces and their own units with it, voided people's
+/// stale placements retired first). Returns the audit events.
+///
+/// # Errors
+/// The void's refusals, or database faults.
+pub async fn void_structure_in_tx(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    reason: &str,
+    port: &dyn crate::OrgUnitSetupWritePort,
+) -> Result<Vec<console_kernel_core::AuditEvent>, PgEntityError> {
+    let org = *actor.org.as_uuid();
+    let departments: Vec<Uuid> = sqlx::query_scalar(DEPARTMENTS)
+        .fetch_all(tx.as_mut())
+        .await?;
+    let today = crate::today_kst(tx).await?;
+    for unit in crate::org_tree::subtree(tx, &departments).await? {
+        let Some(head) = crate::org_tree::head(tx, unit).await? else {
+            continue;
+        };
+        let mut attributes = head.attributes;
+        attributes["status"] = serde_json::json!("dissolved");
+        attributes["effective_from"] = serde_json::json!(today.to_string());
+        port.write(
+            tx,
+            actor.org,
+            actor.user,
+            Uuid::new_v4(),
+            Some(unit),
+            attributes,
+        )
+        .await
+        .map_err(crate::org_units::port_refusal)?;
+    }
+    sqlx::query(
+        "UPDATE org_unit_placements SET valid_to = GREATEST($2, valid_from + 1) \
+          WHERE org_unit_id = ANY($1) AND valid_to IS NULL",
+    )
+    .bind(&departments)
+    .bind(today)
+    .execute(tx.as_mut())
+    .await?;
+    let entities: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM legal_entities WHERE voided_at IS NULL ORDER BY id")
+            .fetch_all(tx.as_mut())
+            .await?;
+    for id in &entities {
+        retire_voided_placements_in_tx(tx, org, RemovedPlace::Entity(*id)).await?;
+    }
+    crate::void_drafts_in_tx(tx, actor, (&entities, &[]), reason, port).await
+}

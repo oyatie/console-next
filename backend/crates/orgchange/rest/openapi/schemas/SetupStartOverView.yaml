@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [counts, job]
+properties:
+  counts:
+    $ref: '#/components/schemas/SetupStartOverCounts'
+  job:
+    oneOf:
+    - $ref: '#/components/schemas/SetupStartOverJob'
+    - type: 'null'
