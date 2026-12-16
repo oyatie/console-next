@@ -13,7 +13,7 @@ export type RegisterInput = { next: boolean; override?: components["schemas"]["D
 export const REGISTER_READS = ["/api/v1/employees", "/api/v1/org-units", "/api/v1/legal-entities", "/api/v1/org-structure", "/api/v1/onboarding", "/api/v1/workplaces", "/api/v1/me/action-inbox", "/api/v1/statutory"] as const;
 
 type Kind = NonNullable<ReturnType<typeof numberKind>>;
-export type Registration = { out: Detail; missed?: { kind: Kind; error: unknown } };
+type Registration = { out: Detail; missed?: { kind: Kind; error: unknown } };
 /**
  * The registration number's digits, held outside the draft and the command's input. `taken` clears the field once the
  * person exists; `halted` keeps the refusal after which no later number in this run can be recorded.
