@@ -9,6 +9,8 @@ import { phoneE164 } from "../../../lib/pure/formats";
 import { todayKst } from "../../../lib/pure/today";
 import { CommandError } from "../../../lib/react/command-error";
 import { useKeys } from "../../../lib/react/use-keys";
+import { accessRefusal } from "../../../reference/authz/domain/access";
+import { myAccessQuery } from "../../../reference/authz/api";
 import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
 import { entityName } from "../../../reference/entity/domain/names";
 import { unitsQuery } from "../../../reference/org/api";
@@ -59,7 +61,10 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheet
   useEffect(() => void requestAnimationFrame(() => body.current?.querySelector<HTMLElement>("input")?.focus()), []);
   const [tried, setTried] = useState(false);
   const [pick, setPick] = useState<DupPick>(NO_PICK);
-  const options = placeOptions(units, roots, entities, d.where);
+  // The route waited for this read before opening the sheet.
+  const access = useQuery({ ...myAccessQuery, refetchOnMount: false }).data;
+  const tenantWide = access !== undefined && accessRefusal(access, { domain: "hr_basic", level: "edit", tenant: true }) === null;
+  const options = placeOptions(units, roots, entities, d.where, tenantWide);
   const place = resolvePlace(options.find((o) => o.unit.id === d.unitId), entities, d.workplaceId);
   const beforeOpening = Boolean(d.hire && place?.opensOn && d.hire < place.opensOn);
   const g = gaps(d, phoneE164(d.phone) !== null, !place || place.branchId !== null);

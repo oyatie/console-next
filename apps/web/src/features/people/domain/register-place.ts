@@ -9,8 +9,12 @@ type Unit = components["schemas"]["OrgUnitHead"];
 type Entity = components["schemas"]["LegalEntity"];
 export type PlaceOption = { unit: Unit; entity: string; entityRecord?: Entity; entityId: string | null; workplaceId: string | null; site: string };
 
-/** The options for `where` (both kinds before a chip is picked), with the company and workplace each unit sits at (from the composed tree). */
-export function placeOptions(units: Unit[], roots: OrgStructure["entities"], entities: readonly Entity[], where: Where | null): PlaceOption[] {
+/**
+ * The options for `where` (both kinds before a chip is picked), with the company and workplace each unit sits at (from the
+ * composed tree). The tree stops at a grant narrower than the tenant, so for one (`tenantWide` false) a unit it does not place
+ * is outside the grant; the whole tenant keeps units not yet placed at a workplace (one is picked for them).
+ */
+export function placeOptions(units: Unit[], roots: OrgStructure["entities"], entities: readonly Entity[], where: Where | null, tenantWide = true): PlaceOption[] {
   const byId = new Map(units.map((u) => [u.id, u]));
   return units
     .filter((u) => u.status === "ACTIVE" && (where === "site" ? u.kind === "SITE" : where === "unit" ? u.kind === "DEPARTMENT" || u.kind === "TEAM" : u.kind !== "COMPANY"))
@@ -20,7 +24,8 @@ export function placeOptions(units: Unit[], roots: OrgStructure["entities"], ent
       let site: Unit | undefined = unit;
       while (site && site.kind !== "SITE") site = site.parentId ? byId.get(site.parentId) : undefined;
       return { unit, entity: entityName(e), entityRecord: e, entityId: at?.entityId ?? null, workplaceId: at?.workplaceId ?? null, site: site?.name ?? "" };
-    });
+    })
+    .filter((o) => tenantWide || o.entityId !== null);
 }
 
 /** The workplaces a person can be registered at: each with the branch their leave routes to. */
