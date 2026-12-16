@@ -152,11 +152,14 @@ export function ApprovalsPage() {
       viewportLock
       tabs={tabs}
       head={{ title: t("approvals.title"), titleId: "approvals-title", actions: <NewApprovalLink /> }}
-      find={<div ref={findBox} data-list-find=""><WorklistSearchField label={t("approvals.filters.search")} value={query} onChange={setQuery} /></div>}
-      filters={<div ref={filters} className={s.consoleFilters} role="group" aria-label={t("approvals.filters.label")}>
-        <SelectField hideLabel label={t("approvals.filters.source")} placeholder={t("approvals.filters.allSources")} options={sourceOptions} value={source ?? ALL_SOURCES} onChange={id => { setBlockedKey(null); setDismissedKey(null); set({ source: id === ALL_SOURCES ? undefined : id, ...CLOSED }); }} />
+      // The needs-check chip and reset come after the search, so neither arriving moves the type or the search.
+      find={<>
+        <div ref={findBox} data-list-find=""><WorklistSearchField label={t("approvals.filters.search")} value={query} onChange={setQuery} /></div>
         {(refusedCount > 0 || blockedOnly) && <ToggleButton look="chip" size="sm" pressed={blockedOnly} count={fmtNumber(refusedCount)} countTone="warn" onClick={toggleNeedsCheck}>{t("approvals.console.needsCheck")}</ToggleButton>}
         {filtered && <Button variant="ghost" size="sm" onClick={reset}>{t("approvals.filters.reset")}</Button>}
+      </>}
+      filters={<div ref={filters} className={s.consoleFilters} role="group" aria-label={t("approvals.filters.label")}>
+        <SelectField hideLabel label={t("approvals.filters.source")} placeholder={t("approvals.filters.allSources")} options={sourceOptions} value={source ?? ALL_SOURCES} onChange={id => { setBlockedKey(null); setDismissedKey(null); set({ source: id === ALL_SOURCES ? undefined : id, ...CLOSED }); }} />
       </div>}
       list={() => (
         <div className={s.consoleListWrap}>
