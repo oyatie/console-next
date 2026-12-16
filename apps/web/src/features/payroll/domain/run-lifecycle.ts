@@ -47,7 +47,6 @@ export function resolveRunStageAction(status: PayrollRun["status"]): RunStageAct
 export function payrollErrorMessageKey(code: string): string | null {
   switch (code) {
     case "sod_violation":
-    case "legal_gate":
     case "exceptions_open":
     case "nothing_calculated":
     case "preflight_blocked":

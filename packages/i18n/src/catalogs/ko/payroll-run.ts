@@ -72,7 +72,6 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.delivery.issuedCount": "교부 {issued, number}건 · 열람 확인 {acknowledged, number}건",
   "payrollRun.delivery.empty": "아직 교부된 급여명세서가 없습니다.",
   "payrollRun.error.sod_violation": "상신자와 동일한 담당자는 급여를 승인·반려할 수 없습니다.",
-  "payrollRun.error.legal_gate": "검증 기록이 이 급여 실행과 맞지 않습니다.",
   "payrollRun.error.exceptions_open": "미확인 급여 예외를 모두 처리한 뒤 상신하십시오.",
   "payrollRun.error.nothing_calculated": "계산된 급여가 없어 상신할 수 없습니다.",
   "payrollRun.error.preflight_blocked": "사전 점검의 마감 불가 항목을 해소한 뒤 근태 마감을 진행하십시오.",
