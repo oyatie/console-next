@@ -6,7 +6,8 @@ summary: Start over during SETUP
 description: >-
   Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over
   names. Takes no body: the one dialog that shows the counts is the confirmation. Queues one job
-  and answers 202 with it; follow it with the GET. The job runs in one transaction: every applied
+  and answers 202 with it once it has ended, or after ten seconds with it still queued; follow
+  that with the GET. The job runs in one transaction: every applied
   import is rolled back newest first, every sign-in account linked to a person is unlinked (it
   keeps its account, grants and a person of its own), every person left has their registration
   cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its
@@ -19,7 +20,7 @@ security:
 - bearerAuth: []
 responses:
   '202':
-    description: The job is queued.
+    description: The job, done or failed, or still queued after ten seconds.
     content:
       application/json:
         schema:

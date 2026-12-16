@@ -15,28 +15,11 @@ use crate::setup_org::{ENTITIES, PLACED, TEAMS, WORKPLACES, count, dry, roster};
 
 const HAND: (&str, &str, &str) = ("Synthetic Hand Co.", "000211-0006259", "000-81-00071");
 
-/// Starts over and waits for the job to end.
+/// Starts over: a setup this small ends within the request, which answers with how it ended.
 async fn start_over(i: &Importer) -> SetupResetJob {
-    let hr = &i.f.hr;
-    let queued = hr.start_setup_reset(i.f.principal.clone()).await.unwrap();
-    assert_eq!(queued.state, "queued");
-    for _ in 0..600 {
-        let job: (String,) =
-            sqlx::query_as("SELECT state FROM setup_resets WHERE org_id = $1 AND id = $2")
-                .bind(i.org())
-                .bind(queued.id)
-                .fetch_one(&i.owner)
-                .await
-                .unwrap();
-        if job.0 != "queued" {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    hr.setup_reset_view(&i.f.principal)
+    i.f.hr
+        .start_setup_reset(i.f.principal.clone())
         .await
-        .unwrap()
-        .job
         .unwrap()
 }
 

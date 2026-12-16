@@ -234,7 +234,8 @@ impl HrService {
         .await
     }
 
-    /// Queues a start over and starts driving it. No confirmation travels: the one dialog asks.
+    /// Queues a start over and drives it, answering once it ends or after ten seconds, whichever is
+    /// first. No confirmation travels: the one dialog asks.
     ///
     /// # Errors
     /// 403 without the four doors; 409 `phase_not_setup` after go-live, `import_applying`
@@ -295,7 +296,23 @@ impl HrService {
             })
         })
         .await?;
-        self.clone().spawn_setup_reset(org, started.id, slot);
-        Ok(started)
+        // Most setups end in moments: wait that long and answer with how the job ended, so the page
+        // shows it without a live hint (Home holds those); a longer job answers queued and runs on.
+        let id = started.id;
+        let driver = self.clone().spawn_setup_reset(org, id, slot);
+        if tokio::time::timeout(std::time::Duration::from_secs(10), driver)
+            .await
+            .is_err()
+        {
+            return Ok(started);
+        }
+        with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                latest(tx, org_uuid)
+                    .await?
+                    .ok_or_else(|| HrError::internal("the start-over job is gone"))
+            })
+        })
+        .await
     }
 }

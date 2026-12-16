@@ -18,14 +18,19 @@ use crate::registration_void::{SETUP_DELETE, setup_delete_in_tx};
 use crate::{HrError, HrService};
 
 impl HrService {
-    /// Drives the job in the background, holding `slot` until it ends.
-    pub fn spawn_setup_reset(self, org: OrgId, id: Uuid, slot: DriverSlot) {
+    /// Drives the job in the background, holding `slot` until it ends; the handle ends with it.
+    pub fn spawn_setup_reset(
+        self,
+        org: OrgId,
+        id: Uuid,
+        slot: DriverSlot,
+    ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             let _slot = slot;
             if let Err(error) = self.drive_setup_reset(org, id).await {
                 tracing::warn!(%id, code = error.code, "start over stopped");
             }
-        });
+        })
     }
 
     /// Runs the queued job `id` to its end. A job another worker drives, or one already ended,
@@ -80,6 +85,24 @@ impl HrService {
                 let mut done = SetupResetCounts::default();
                 // Unlinked first: a linked account holds both a rollback and a setup delete.
                 let unlinked = unlink_accounts(tx, org_uuid).await?;
+                // A merged identity holds a rollback of its run: the pairs go first, the merged
+                // record before the record it was merged into, which it would hold.
+                let pairs: Vec<Uuid> = sqlx::query_scalar(
+                    "SELECT e.id FROM employees e WHERE e.org_id = $1 AND EXISTS ( \
+                       SELECT 1 FROM employee_identity_resolutions r WHERE r.org_id = e.org_id \
+                          AND r.merged_into_employee_id IS NOT NULL \
+                          AND (r.employee_id = e.id OR r.merged_into_employee_id = e.id)) \
+                     ORDER BY e.merged_into_employee_id IS NULL, e.id",
+                )
+                .bind(org_uuid)
+                .fetch_all(tx.as_mut())
+                .await?;
+                for person in pairs {
+                    let (_, event) =
+                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, true))
+                            .await?;
+                    events.push(event);
+                }
                 let runs: Vec<Uuid> = sqlx::query_scalar(
                     "SELECT id FROM data_import_runs WHERE org_id = $1 AND entity_type = 'employee_hr' \
                        AND status = 'APPLIED' ORDER BY applied_at DESC NULLS LAST, created_at DESC",
@@ -99,7 +122,7 @@ impl HrService {
                     done.runs += 1;
                     progress(&pool, org, id, done).await;
                 }
-                // A merged record before the record it was merged into, which it would hold.
+                // Everyone left.
                 let people: Vec<Uuid> = sqlx::query_scalar(
                     "SELECT id FROM employees WHERE org_id = $1 \
                       ORDER BY merged_into_employee_id IS NULL, id",
