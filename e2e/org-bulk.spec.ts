@@ -1,15 +1,19 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { fillDate } from "./sheet";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
 import { go, kstDate } from "./flows";
 import { SETUP_DEPARTMENT, tenantInSetup } from "./setup-flows";
+import { box } from "./structure-flows";
 
-// S7 목록 붙여넣기 and S9 변경 이력 from an empty tenant, through the UI only: a list under a 법인 makes a new 사업장
-// (its statutory questions answered, nothing preselected) and 부서 at any depth; a clash is renamed in place; one
-// 되돌리기 undoes a whole commit; the history undoes the rest in order and says why a row cannot be undone.
+// The org paste and the org history from an empty tenant, through the UI only: a list under a legal entity makes a new
+// workplace (its statutory questions answered, nothing preselected) and departments at any depth; a clash is renamed in
+// place; one undo undoes a whole commit; the history undoes the rest in order and says why a row cannot be undone.
 
 const ENTITY = "새온바이오";
+const LEGAL = `주식회사 ${ENTITY}`;
+test.beforeAll(() => loadCatalog("ko"));
 const radio = (scope: Locator, group: string, name: string) => scope.getByRole("radiogroup", { name: new RegExp(group) }).getByText(name, { exact: true });
 
 async function typeAddress(scope: Locator, c: ReturnType<typeof clickCounter>) {
@@ -31,7 +35,7 @@ test("paste a list under a 법인, undo it whole, and undo the rest from the his
 
   // Where to paste: nothing preselected; the 법인 makes the first level 사업장.
   await go(page, "/org/paste");
-  await c.click(radio(page.getByRole("main"), "어디 아래에", `주식회사 ${ENTITY}`));
+  await c.click(radio(page.getByRole("main"), "어디 아래에", LEGAL));
   await paste(page).fill("오송 본사\n\t품질팀\t잘못된칸");
   await expect(page.getByRole("alert")).toContainText("2행 · 부서에는 사업장 종류를 지정할 수 없습니다. 둘째 칸을 비우십시오.");
   await expect(page.getByText(/둘째 칸은 사업장 종류/)).toHaveCount(0);
@@ -121,4 +125,17 @@ test("paste a list under a 법인, undo it whole, and undo the rest from the his
   await expect(page.getByRole("status").filter({ hasText: "되돌릴 수 있는 것만 조건에 맞는 변경이 없습니다." })).toBeVisible();
   await page.getByRole("button", { name: "조건 초기화" }).click();
   await expect(kind("법인 등록")).toBeVisible();
+});
+
+test("a list pasted away from the chart is drawn open on the chart's return, so each new department can be chosen @org", async ({ browser }) => {
+  const { admin: page } = await tenantInSetup(browser, "paste-open", ENTITY, false, "Osong HQ");
+  await go(page, "/org");
+  await expect(box(page, SETUP_DEPARTMENT)).toBeVisible();
+  await go(page, "/org/paste");
+  await radio(page.getByRole("main"), "^" + t("orgBulk.paste.pickRoot"), LEGAL).click();
+  await paste(page).fill("Osong Plant\n\tProduction\n\t\tLine 1\n\t\tLine 2");
+  await submit(page).click();
+  await expect(receipt(page)).toBeVisible();
+  await go(page, "/org");
+  for (const name of ["Osong Plant", "Production", "Line 1", "Line 2"]) await expect(box(page, name)).toBeVisible();
 });
