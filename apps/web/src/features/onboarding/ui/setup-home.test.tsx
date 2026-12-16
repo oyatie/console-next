@@ -130,8 +130,8 @@ test("an employees-only setup grant keeps other steps readable with who can do t
 });
 
 test("the status bar counts locked steps only when there are some", () => {
-  expect(t("setup.status.remaining", { count: 7, locked: 0 })).toBe("남은 7단계");
-  expect(t("setup.status.remaining", { count: 3, locked: 2 })).toBe("남은 3단계 중 잠김 2");
+  expect(t("uiSetupRail.status.remaining", { count: 7, locked: 0 })).toBe("남은 7단계");
+  expect(t("uiSetupRail.status.remaining", { count: 3, locked: 2 })).toBe("남은 3단계 중 잠김 2");
 });
 
 test("a role's prepared effect and skip consequence accompany its actions", () => {

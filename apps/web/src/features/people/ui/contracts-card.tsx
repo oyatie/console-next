@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
@@ -10,7 +10,10 @@ import { Chip } from "../../../ui/chip";
 import type { Contract } from "../domain/facts";
 import { contractsQuery } from "../api";
 import { workingDayText } from "../present";
-import { ContractForm } from "./contract-form";
+import { chunk } from "../../../lib/chunk-guard";
+
+// Only recording or correcting a contract opens the form: it loads then.
+const ContractForm = lazy(() => chunk(import("./contract-form")).then((m) => ({ default: m.ContractForm })));
 
 type Employee = components["schemas"]["Employee"];
 /** Which form is open: a new contract, or a correction of one row. */
@@ -31,7 +34,7 @@ export function ContractsCard({ e, open, onOpen, editable = true }: { e: Employe
           const live = items.filter((c) => !c.superseded_by);
           const corrected = items.length - live.length;
           const fixing = open?.kind === "correct" ? items.find((c) => c.id === open.id) : undefined;
-          if (open && editable) return <ContractForm key={fixing?.id ?? "new"} employeeId={e.id} name={e.name} of={fixing} onClose={() => onOpen(null)} onCorrect={(id) => onOpen({ kind: "correct", id })} />;
+          if (open && editable) return <Suspense fallback={null}><ContractForm key={fixing?.id ?? "new"} employeeId={e.id} name={e.name} of={fixing} onClose={() => onOpen(null)} onCorrect={(id) => onOpen({ kind: "correct", id })} /></Suspense>;
           return (
             <>
               {live.length === 0 && <p className="muted">{t("facts.contracts.empty")}</p>}

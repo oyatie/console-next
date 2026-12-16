@@ -15,6 +15,15 @@ test.beforeAll(() => loadCatalog("ko"));
 /** The catalog's words for any count: the count's place matches a number, captured. */
 const anyCount = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("999,999", "([\\d,]+)"));
 
+/** The roster's rows paged from the first person, as the server pages a read with no cursor. The shared fixture opens such
+ *  a read part way down the list for its boards, so the read ahead would reach that list's end with fewer rows than the
+ *  total and nothing more to read, and whether more rows remain at the click would hang on the read ahead's pace. */
+const fromFirst = (url: string) => {
+  const params = new URL(url).searchParams;
+  if (!params.has("cursor")) params.set("cursor", "offset:0");
+  return saeonFilterEmployees(params);
+};
+
 /** Selects everyone the roster's filter matches (more than one request of any bulk command takes) and returns how many. */
 async function selectWholeFilter(page: Page) {
   await page.goto("/people");
@@ -36,6 +45,7 @@ async function selectWholeFilter(page: Page) {
 for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter goes in requests of 500, and one with no answer is checked under its key (${width}px)`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
+  await mockRoute(page, "get", "/api/v1/employees", (req) => ({ status: 200, json: fromFirst(req.url()) }));
   const sent: { size: number; key: string | undefined }[] = [];
   await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", (req) => {
     const body = req.postDataJSON() as { items: { employee_id: string }[] };
@@ -81,7 +91,7 @@ test("a bulk transfer of the whole filter commits one change set per 500, and a 
   const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
   // Everyone works for one employer here, so one place can take the whole filter (no transfer crosses legal entities).
   await mockRoute(page, "get", "/api/v1/employees", (req) => {
-    const read = saeonFilterEmployees(new URL(req.url()).searchParams);
+    const read = fromFirst(req.url());
     const employer = saeonFilterEmployees(new URLSearchParams({ limit: "1000" })).items[0]!.legal_entity_id;
     return { status: 200, json: { ...read, items: read.items.map((e) => ({ ...e, legal_entity_id: employer })) } };
   });

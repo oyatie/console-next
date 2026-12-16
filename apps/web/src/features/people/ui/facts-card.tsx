@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
@@ -10,9 +11,12 @@ import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import type { Facts } from "../domain/facts";
 import { confirmProbation, factsQuery } from "../api";
-import { FactsForm } from "./facts-form";
 import { Muted } from "../../../ui/muted/muted";
 import { FieldValue } from "./field-value";
+import { chunk } from "../../../lib/chunk-guard";
+
+// Only an edit opens the form: it loads then, and the record stays on screen until it has.
+const FactsForm = lazy(() => chunk(import("./facts-form")).then((m) => ({ default: m.FactsForm })));
 
 type Employee = components["schemas"]["Employee"];
 
@@ -27,7 +31,10 @@ export function FactsCard({ e, editing, onEdit, readOnly = false, calm = false }
     <section className="card panel" aria-labelledby="facts">
       <h2 id="facts" className="panel__title" tabIndex={-1}>{t("facts.title")}</h2>
       <QueryState q={facts}>
-        {(f) => (editing && !readOnly ? <FactsForm f={f} name={e.name} employeeStatus={e.status} refetch={facts.refetch} onClose={() => onEdit(false)} /> : <FactsView f={f} name={e.name} calm={calm} onEdit={readOnly ? undefined : () => onEdit(true)} />)}
+        {(f) => {
+          const view = <FactsView f={f} name={e.name} calm={calm} onEdit={readOnly ? undefined : () => onEdit(true)} />;
+          return editing && !readOnly ? <Suspense fallback={view}><FactsForm f={f} name={e.name} employeeStatus={e.status} refetch={facts.refetch} onClose={() => onEdit(false)} /></Suspense> : view;
+        }}
       </QueryState>
     </section>
   );

@@ -67,7 +67,7 @@ At `--phone` (`<= 767px`), `.secondary` buttons in `PageHeadActions` collapse in
 | `actions` | no | `ReactNode` |  | Named secondary command strip (`PageHeadActions`) that folds into an overflow menu on phones. |
 | `asOf` | no | `ReactNode` |  | The existing AsOfControl (or an AsOf fact); owned by the head, above its view tabs. |
 | `band` | no | `boolean` |  | Draws the head as a full-width surface band (`40px` command strip under Console). |
-| `crumbs` | no | `ReactNode` |  | Breadcrumb trail rendered above the heading row. |
+| `crumbs` | no | `ReactNode` |  | Breadcrumb trail: the ancestors lead the heading row (the board's "People › Import"); a phone gives it its own line. |
 | `filters` | no | `ReactNode` |  | Filter controls (segmented views, quick checks, find box) placed beside the title before the spacer. |
 | `meta` | no | `ReactNode` |  | Status chip, phase line, or code facts placed immediately beside the title. |
 | `primary` | no | `ReactNode` |  | One primary action stays visible on phones; secondary commands move into the named menu. |

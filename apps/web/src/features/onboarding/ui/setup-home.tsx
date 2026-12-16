@@ -19,6 +19,7 @@ import { finished } from "../domain/rail";
 import { onboardingError } from "../present";
 import { SheetDownload } from "./setup-bulk";
 import { StartOver } from "./start-over";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useStepParts, type StepParts } from "./setup-steps";
 
 /** What Home hands the setup arrangement: its read, its heading, and any inbox rows that are not setup steps. */
@@ -69,15 +70,16 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   const focusPane = () => surface.current?.closest("[data-pane-grid]")?.querySelector<HTMLElement>('aside[data-pane="record"] h2[tabindex]')?.focus();
   const counts = c.steps[0]?.counts;
   const orgAllowed = c.steps.some((x) => x.key === "org" && x.can_act);
+  const startOver = useReleaseToggle("setup-start-over");
   const columns: Column<StepParts>[] = [
     // A phone card keeps the state, the step, its one action and, under them, the details.
-    { header: t("setup.col.order"), card: "omit", cell: (p) => <span className="num">{p.n}</span> },
-    { header: t("setup.col.group"), card: "omit", cell: (p) => p.group },
-    { header: t("setup.col.step"), card: "fact", cell: (p) => <strong>{p.title}</strong> },
-    { header: t("setup.col.state"), card: "status", cell: (p) => <SetupStateCell state={p.step.state} label={t(`uiSetupRail.state.${p.step.state}`)} /> },
-    { header: t("setup.col.detail"), card: "title", cell: (p) => p.status },
+    { header: t("uiSetupRail.col.order"), card: "omit", cell: (p) => <span className="num">{p.n}</span> },
+    { header: t("uiSetupRail.col.group"), card: "omit", cell: (p) => p.group },
+    { header: t("uiSetupRail.col.step"), card: "fact", cell: (p) => <strong>{p.title}</strong> },
+    { header: t("uiSetupRail.col.state"), card: "status", cell: (p) => <SetupStateCell state={p.step.state} label={t(`uiSetupRail.state.${p.step.state}`)} /> },
+    { header: t("uiSetupRail.col.detail"), card: "title", cell: (p) => p.status },
     // Who does each step stays at every desk width: it is why a row has no action. A phone leaves it to the pane.
-    { header: t("setup.col.owner"), card: "omit", cell: (p) => <span data-step-owner>{p.owner}</span> },
+    { header: t("uiSetupRail.col.owner"), card: "omit", cell: (p) => <span data-step-owner>{p.owner}</span> },
     { header: t("home.worklist.col.action"), card: "action", cell: (p) => p.action({ primary: p.step.key === held, sm: true }) },
   ];
   return (
@@ -93,7 +95,7 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
           <section aria-labelledby={headingId}>
             <SetupProgress id={headingId} title={t("setup.title")} done={done} total={c.steps.length} progress={progress}
               jumps={parts.map((p) => ({ key: p.step.key, n: p.n, title: p.title, state: p.step.state, held: p.step.key === held, open: p.step.key === open,
-                label: t("setup.progress.step", { n: p.n, step: p.title, state: t(`uiSetupRail.state.${p.step.state}`) }) }))}
+                label: t("uiSetupRail.progress.step", { n: p.n, step: p.title, state: t(`uiSetupRail.state.${p.step.state}`) }) }))}
               onJump={(key) => { setOpen(key); rowOf(key)?.focus(); }}
               figures={counts && [
                 { key: "entities", label: t("setup.golive.details.legal_entity"), value: fmtNumber(counts.entities) },
@@ -107,7 +109,7 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
           </section>
           {rows}
           {contact}
-          {orgAllowed && <StartOver />}
+          {orgAllowed && startOver && <StartOver />}
         </div>
       }
       onSelect={setOpen}
@@ -125,16 +127,16 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
           {primary}
         </SetupStepFooter> : undefined,
         children: <SetupStepBody waysLabel={t("setup.pane.bulk")} ways={picked.bulk} notes={picked.notes} list={picked.blockers} facts={[
-          { key: "state", label: t("setup.col.state"), value: picked.waiting ?? t(`uiSetupRail.state.${picked.step.state}`) },
-          { key: "status", label: t("setup.col.detail"), value: picked.status && picked.status !== picked.waiting ? picked.status : "—" },
-          ...(picked.why ? [{ key: "why", label: t("setup.fact.why"), value: picked.why }] : []),
-          { key: "owner", label: t("setup.col.owner"), value: picked.owner },
+          { key: "state", label: t("uiSetupRail.col.state"), value: picked.waiting ?? t(`uiSetupRail.state.${picked.step.state}`) },
+          { key: "status", label: t("uiSetupRail.col.detail"), value: picked.status && picked.status !== picked.waiting ? picked.status : "—" },
+          ...(picked.why ? [{ key: "why", label: t("uiSetupRail.fact.why"), value: picked.why }] : []),
+          { key: "owner", label: t("uiSetupRail.col.owner"), value: picked.owner },
         ]} />,
       } : null}
       statusSegments={[
         { id: "progress", content: `${t("setup.title")} ${progress}` },
-        ...(picked ? [{ id: "selected", tone: "strong" as const, content: t("setup.status.selected", { n: picked.n, step: picked.title }) }] : []),
-        { id: "remaining", content: t("setup.status.remaining", { count: left.length, locked: left.filter((x) => !x.can_act).length }) },
+        ...(picked ? [{ id: "selected", tone: "strong" as const, content: t("uiSetupRail.status.selected", { n: picked.n, step: picked.title }) }] : []),
+        { id: "remaining", content: t("uiSetupRail.status.remaining", { count: left.length, locked: left.filter((x) => !x.can_act).length }) },
       ]}
     />
   );

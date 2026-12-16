@@ -78,7 +78,7 @@ export const sheetMapping = (d: Draft): SheetMapping =>
   };
 
 /** Targets several columns may take together, each cell adding to the person's list. */
-export const LISTED = new Set(["qualifications"]);
+const LISTED = new Set(["qualifications"]);
 
 /** The targets whose two-digit years a base date the operator approves lets the server read. */
 export const DATED = new Set(["hire_date", "exit_date"]);
