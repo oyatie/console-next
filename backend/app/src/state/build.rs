@@ -116,6 +116,8 @@ impl AppState {
             nts,
             draining: Arc::default(),
             rrn_vault_ready,
+            #[cfg(feature = "workspace")]
+            workbench_source_timeout: crate::workbench::SOURCE_TIMEOUT,
         })
     }
 
@@ -132,6 +134,15 @@ impl AppState {
     #[must_use]
     pub fn with_platform_force_command_database(mut self, pool: PgPool) -> Self {
         self.platform_force_command_database = DatabaseDependency::Postgres(pool);
+        self
+    }
+
+    /// Replace the workbench source deadline. Integration suites that assert what the sources
+    /// return set a generous one, so real I/O on a busy machine cannot read as a source timeout.
+    #[cfg(feature = "workspace")]
+    #[must_use]
+    pub fn with_workbench_source_timeout(mut self, deadline: std::time::Duration) -> Self {
+        self.workbench_source_timeout = deadline;
         self
     }
 
@@ -294,5 +305,21 @@ impl AppState {
         if let Some(handle) = &self.mail_sync_handle {
             handle.shutdown();
         }
+    }
+}
+
+#[cfg(all(test, feature = "workspace"))]
+mod tests {
+    use crate::config::AppConfig;
+    use crate::state::AppState;
+
+    #[tokio::test]
+    async fn configured_state_gives_each_workbench_source_750_ms() {
+        let config = AppConfig::from_pairs([("CONSOLE_APP_ROLE", "api")]).unwrap();
+        let state = AppState::from_config(config).await.unwrap();
+        assert_eq!(
+            state.workbench_source_timeout,
+            std::time::Duration::from_millis(750)
+        );
     }
 }

@@ -43,6 +43,7 @@ pub(super) fn mount_workspace(
             )),
             pool.clone(),
             state.jwt_verifier.clone(),
+            state.workbench_source_timeout,
         )))
         .merge(objects::router(objects::ObjectState::new(
             pool.clone(),

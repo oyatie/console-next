@@ -955,7 +955,10 @@ fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_a
         ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
     ])?;
-    AppState::new(config, DatabaseDependency::Postgres(pool))
+    // The workbench reads here assert content, not speed: a generous source deadline keeps a busy
+    // machine from reading as a source timeout. `workbench_api` proves the 750 ms deadline.
+    Ok(AppState::new(config, DatabaseDependency::Postgres(pool))?
+        .with_workbench_source_timeout(std::time::Duration::from_secs(20)))
 }
 
 #[path = "action_inbox/sources.rs"]

@@ -19,10 +19,10 @@ use console_platform_authz::Principal;
 use time::OffsetDateTime;
 use uuid::Uuid;
 use workbench::{
-    ActionInboxItem, ActionInboxPage, CalendarItem, CalendarPage, EffectiveScope, ScopeFailure,
-    ScopeFuture, SourceEnvelope, SourceFailure, SourceFuture, TodoItem, TodoPage, WorkbenchLimits,
-    WorkbenchRange, WorkbenchReadContext, WorkbenchReaders, WorkbenchSourceRef, WorkbenchTarget,
-    WorkbenchUrgency, compose, preflight_explicit_branch,
+    ActionInboxItem, ActionInboxPage, CalendarItem, CalendarPage, EffectiveScope, SOURCE_TIMEOUT,
+    ScopeFailure, ScopeFuture, SourceEnvelope, SourceFailure, SourceFuture, TodoItem, TodoPage,
+    WorkbenchLimits, WorkbenchRange, WorkbenchReadContext, WorkbenchReaders, WorkbenchSourceRef,
+    WorkbenchTarget, WorkbenchUrgency, compose, preflight_explicit_branch,
 };
 
 #[derive(Clone)]
@@ -186,7 +186,9 @@ fn ok_readers() -> Readers {
 async fn sorts_truncates_and_propagates_one_identical_context_to_every_source() {
     let readers = ok_readers();
     let expected = context();
-    let result = compose(&readers, expected.clone()).await.unwrap();
+    let result = compose(&readers, expected.clone(), SOURCE_TIMEOUT)
+        .await
+        .unwrap();
     assert!(!result.partial);
     let SourceEnvelope::Ok {
         items, truncated, ..
@@ -221,7 +223,8 @@ async fn partial_denied_or_unavailable_never_returns_stale_items_or_raw_errors()
     readers.calendar = Err(SourceFailure::Unavailable {
         code: "calendar_timeout",
     });
-    let json = serde_json::to_value(compose(&readers, context()).await.unwrap()).unwrap();
+    let json =
+        serde_json::to_value(compose(&readers, context(), SOURCE_TIMEOUT).await.unwrap()).unwrap();
     assert_eq!(json["partial"], true);
     assert_eq!(
         json["todos"],
@@ -255,7 +258,7 @@ async fn all_unavailable_fails_closed_instead_of_fabricating_a_partial_payload()
     readers.calendar = Err(SourceFailure::Unavailable {
         code: "owner_unavailable",
     });
-    assert!(compose(&readers, context()).await.is_err());
+    assert!(compose(&readers, context(), SOURCE_TIMEOUT).await.is_err());
 }
 
 #[tokio::test]
@@ -267,7 +270,7 @@ async fn explicit_branch_requires_every_native_source_scope_not_ordinary_partial
         branch_ids: vec![*selected.as_uuid()],
         selected_branch_id: Some(*selected.as_uuid()),
     };
-    let error = preflight_explicit_branch(&readers, &context().principal, &scope)
+    let error = preflight_explicit_branch(&readers, &context().principal, &scope, SOURCE_TIMEOUT)
         .await
         .unwrap_err();
     assert_eq!(
@@ -280,7 +283,7 @@ async fn explicit_branch_requires_every_native_source_scope_not_ordinary_partial
         code: "todo_access_denied",
     });
     assert!(
-        preflight_explicit_branch(&readers, &context().principal, &scope)
+        preflight_explicit_branch(&readers, &context().principal, &scope, SOURCE_TIMEOUT)
             .await
             .is_ok()
     );
@@ -290,7 +293,8 @@ async fn explicit_branch_requires_every_native_source_scope_not_ordinary_partial
 async fn excludes_source_rows_from_a_snapshot_newer_than_the_request_ceiling() {
     let mut readers = ok_readers();
     readers.action.as_mut().unwrap().as_of = now() + time::Duration::seconds(1);
-    let result = serde_json::to_value(compose(&readers, context()).await.unwrap()).unwrap();
+    let result =
+        serde_json::to_value(compose(&readers, context(), SOURCE_TIMEOUT).await.unwrap()).unwrap();
     assert_eq!(result["partial"], true);
     assert_eq!(result["action_inbox"]["status"], "unavailable");
     assert!(result["action_inbox"].get("items").is_none());
