@@ -14,7 +14,7 @@ import { activatePendingGrants } from "./second-person-fixture";
 import { addDepartments } from "./structure-flows";
 import { shot } from "./parity/shot";
 import { hrItem, hrMenu, openHistory } from "./record";
-import { fillRegister, pressRegister, registerSheet } from "./helpers/register";
+import { fillRegister, pressRegister, receiptOf, registerSheet } from "./helpers/register";
 
 // PARITY_OUT=<dir> also writes the after-frames of the re-walk (light and dark); the normal run writes nothing.
 const snap = async (page: Page, name: string) => {
@@ -51,6 +51,11 @@ async function registerInto(page: Page, name: string, unit: string) {
   const created = page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/employees");
   await pressRegister(page);
   const response = await created;
+  // A registration lands on the roster with its receipt: wait for it, or the next go() races the sheet's own move.
+  if (response.ok()) {
+    await expect(receiptOf(page, name)).toBeVisible();
+    await routeReady(page, "/people");
+  }
   return { status: response.status(), employee: ((await response.json()) as { employee?: { legal_entity_id?: string } }).employee };
 }
 
