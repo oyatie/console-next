@@ -18,18 +18,18 @@ import { useRoster } from "./use-roster";
 import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
 import type { EmpType } from "./roster-console-data";
-import { bulkReceipt, type BulkBatch } from "../api/bulk-receipt";
+import { bulkReceipt, signedInAccount, type BulkBatch } from "../api/bulk-receipt";
 import type { BulkCancelRefusal } from "../api/bulk-cancel";
 
 const route = getRouteApi("/app/people");
 
 /**
  * Where the roster was, kept in memory (never the URL or storage: the search may be a person's name) so Back from
- * a record restores the search, the scroll position and the row the user came from. Keyed by the URL filters.
+ * a record restores the search, the scroll position, the row the user came from and the people picked. Keyed by the URL filters.
  * the scroll is restored while the loaded pages are still cached (gcTime, 5 min); past that only page 1
  * comes back and the position is clamped to it.
  */
-let memory: { key: string; q: string; top: number; row: string | null } | null = null;
+let memory: { key: string; q: string; top: number; row: string | null; sel?: { by: string | undefined; picked: Selection } } | null = null;
 const listened = new WeakSet<HTMLElement>();
 const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch });
 
@@ -58,7 +58,13 @@ export function useRosterScreen() {
   const [exitView, setExitView] = useState<ExitView>("kept");
   // The search sits in the filter band, mounted before the table hands it there.
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
-  const [sel, setSel] = useState<Selection>(NO_SELECTION);
+  // The people picked by hand come back with the filters, for the same account, unless a bulk command has just
+  // recorded them. A select-all is not kept: the letter, types and date it was taken under are not in the key.
+  const [sel, setPicked] = useState<Selection>(() => (back?.sel && back.sel.by === signedInAccount() && !bulkReceipt.peek() ? back.sel.picked : NO_SELECTION));
+  const setSel = (next: Selection) => {
+    remember(key, q, { sel: next.kind === "ids" && next.ids.size > 0 ? { by: signedInAccount(), picked: next } : undefined });
+    setPicked(next);
+  };
   // Taken once the roster has mounted: a render thrown away before then must still find it.
   const [arrived] = useState(bulkReceipt.peek);
   useEffect(() => bulkReceipt.clear(), []);

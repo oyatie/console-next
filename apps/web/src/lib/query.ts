@@ -17,6 +17,9 @@ type ReadContext = { client?: QueryClient; queryKey?: readonly unknown[]; signal
 const firstReadSignal = (context?: ReadContext) =>
   context?.client && context.queryKey && context.client.getQueryData(context.queryKey) !== undefined ? undefined : context?.signal;
 
+/** Cancels a read in flight, keyed as the read itself is: its answer never lands (lib/react/idle-prefetch). */
+export const cancelRead = (client: QueryClient, read: { queryKey: readonly unknown[] }) => client.cancelQueries({ queryKey: read.queryKey });
+
 /**
  * A GET as a query: the key is the path template and its params.
  * `init` is optional even where the path needs params (the server answers 4xx); type it per

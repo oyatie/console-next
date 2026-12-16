@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { loadCatalog, t } from "@console/i18n";
+import { loadCatalog } from "@console/i18n";
 import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-browser-test";
 
 let mounted: MountedGallery;
@@ -22,17 +22,19 @@ beforeAll(async () => {
       document.documentElement.dataset.experience = 'console';
       // The roster's fourteen initial consonants, by code point.
       const letters = [0x3131, 0x3134, 0x3137, 0x3139, 0x3141, 0x3142, 0x3145, 0x3147, 0x3148, 0x314a, 0x314b, 0x314c, 0x314d, 0x314e].map(c => String.fromCharCode(c)).map(ch => ({ id: ch, label: ch }));
-      // The roster's bar: the range readout arrives with the list's first page, then its total, and grows as pages land,
-      // kept to the end of its held width against the pager, as the board draws it.
+      // A range readout beside a pager, as a list using this bar may draw it: it arrives with the list's first page, then
+      // its total, and grows as pages land, kept to the end of its held width against the pager. (The people list itself
+      // shows only its total.)
+      const text = (start, end, total) => [start, end].map(n => n.toLocaleString('en')).join('–') + ' of ' + total.toLocaleString('en');
       const range = ({ total, end }) => total === undefined ? undefined
-        : h(Widest, { align: 'end', widest: t('people.index.range', { start: total, end: total, total }) }, h('bdi', { 'data-value': '' }, t('people.index.range', { start: 1, end, total })));
+        : h(Widest, { align: 'end', widest: text(total, total, total) }, h('bdi', { 'data-value': '' }, text(1, end, total)));
       const setters = new Set();
       window.setRange = range => setters.forEach(set => set(range));
       function Bar() {
         const [shown, setShown] = useState({});
         setters.add(setShown);
         return h(IndexBar, { label: t('people.index.label'), items: letters, onSelect: () => {}, range: range(shown),
-          prev: { label: t('people.index.prev'), onPress: () => {} }, next: { label: t('people.index.next'), onPress: () => {} } });
+          prev: { label: 'Previous range', onPress: () => {} }, next: { label: 'Next range', onPress: () => {} } });
       }
       // The list column beside the filter rail at 1280 px, and with the record pane open at 1440 px.
       createRoot(document.getElementById('root')).render(h('main', { 'data-ready': '' },
@@ -55,7 +57,7 @@ test("the range readout arrives and grows without moving the bar's end group, it
   }));
   const set = (total: number, end: number) => page.evaluate(r => (window as unknown as { setRange: (r: object) => void }).setRange(r), { total, end });
   const shown = async (total: number, end: number) => {
-    await expect.poll(() => page.getByText(t("people.index.range", { start: 1, end, total }), { exact: true }).count()).toBe(2);
+    await expect.poll(() => page.getByText(`1–${end.toLocaleString("en")} of ${total.toLocaleString("en")}`, { exact: true }).count()).toBe(2);
     return page.locator("[data-value]").evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().right)));
   };
   const before = await boxes();

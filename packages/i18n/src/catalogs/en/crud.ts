@@ -114,4 +114,6 @@ export const enCrud = {
   "crud.bulkCancel.rest.notApplied": "The other {count, number} were not cancelled · Try again",
   "crud.bulkCancel.rest.refused": "The other {count, number} were not cancelled · {reason}",
   "crud.bulkCancel.rest.unknown": "Whether the other {count, number} were cancelled is not known · Reload the roster to check",
+  "crud.bulkCancel.stop": "Stop after this request",
+  "crud.bulkCancel.rest.stopped": "The other {count, number} were not cancelled · stopped",
 } as const;

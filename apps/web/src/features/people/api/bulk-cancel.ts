@@ -8,19 +8,21 @@ import { outcomeUnknown } from "../../../lib/react/command";
 type Result = components["schemas"]["BulkSetupDeleteResult"];
 
 /** The most people one `POST /employees/setup-deletes` names: the server's MAX_SETUP_DELETES (its OpenAPI maxItems). */
-export const SETUP_DELETES_PER_REQUEST = 500;
+export const SETUP_DELETES_PER_REQUEST = 550;
 
-/** A cancel sent in several requests: everyone answered, and the people a failed request left with its error. */
-export type CancelRun = { results: Result[]; rest?: { ids: string[]; error: unknown } };
+/** A cancel sent in several requests: everyone answered, and the people a failed or stopped run left (no error: stopped). */
+type CancelRun = { results: Result[]; rest?: { ids: string[]; error: unknown } };
 
 /**
- * Sends the picked people in requests of at most `size`, one after another, reporting how many have been answered. A
- * failed request stops the run: the first one's failure is the dialog's (nobody was cancelled); a later one's is kept
+ * Sends the picked people in requests of at most `size`, one after another, reporting how many have been answered, until
+ * `stop` is aborted. A failed request stops the run: the first one's failure is the dialog's (nobody was cancelled); a later one's is kept
  * with the people it and the ones after it carried, so the receipt counts what was done and names the rest.
  */
-export async function cancelInChunks(ids: readonly string[], send: (ids: string[]) => Promise<{ results: Result[] }>, onProgress: (answered: number) => void, size = SETUP_DELETES_PER_REQUEST): Promise<CancelRun> {
+export async function cancelInChunks(ids: readonly string[], send: (ids: string[]) => Promise<{ results: Result[] }>, onProgress: (answered: number) => void, size = SETUP_DELETES_PER_REQUEST, stop?: AbortSignal): Promise<CancelRun> {
   const results: Result[] = [];
   for (let at = 0; at < ids.length; at += size) {
+    // Stopped: the request on the wire has finished; nothing more is sent.
+    if (at > 0 && stop?.aborted) return { results, rest: { ids: ids.slice(at), error: undefined } };
     try {
       results.push(...(await send(ids.slice(at, at + size))).results);
     } catch (error) {
@@ -44,6 +46,7 @@ export const cancelRefusalText = (code: string | undefined) => {
 /** What a stopped run's receipt says of the people it did not reach: not cancelled (and why), or not known. */
 function restText(rest: NonNullable<CancelRun["rest"]>) {
   const count = rest.ids.length;
+  if (rest.error === undefined) return t("crud.bulkCancel.rest.stopped", { count });
   if (outcomeUnknown(rest.error)) return t("crud.bulkCancel.rest.unknown", { count });
   const code = rest.error instanceof ApiError ? rest.error.code : undefined;
   if (code === "setup_deletes_not_applied") return t("crud.bulkCancel.rest.notApplied", { count });

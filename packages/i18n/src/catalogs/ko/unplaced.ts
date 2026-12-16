@@ -5,6 +5,7 @@ export const koUnplaced: Record<keyof typeof enUnplaced, string> = {
   "unplaced.phaseSetup": "설정 단계 · 선택하면 바로 적용됩니다",
   "unplaced.phaseOp": "운영 중 · 배치는 선택한 날짜의 전보로 기록됩니다",
   "unplaced.sum": "남은 사람 {left, number} = {parts} · 처리 {done, number}",
+  "unplaced.sumNone": "남은 사람 {left, number} · 처리 {done, number}",
   "unplaced.reasons": "사업장 없음 · 배치 {workplaces, number}명 · 부서 없음 · 지정 {departments, number}명",
   "unplaced.col.reason": "할 일",
   "unplaced.sumPart": "{name} {n, number}",

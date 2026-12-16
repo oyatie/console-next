@@ -56,14 +56,17 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await importRoster(admin);
   const total = N + 2;
   const fmt = (n: number) => n.toLocaleString("ko-KR");
-  // The index bar's range: the rows drawn so far, of the server's total for the list.
-  const range = (end: number, of = total) => admin.getByText(t("people.index.range", { start: 1, end, total: of }), { exact: true });
+  // The index bar's count: the server's total for the list. The list reads on by itself, with no range or pager.
+  const count = (of = total) => admin.getByRole("region", { name: t("people.index.label"), exact: true }).getByText(t("people.index.total", { total: of }), { exact: true });
+  const last = () => table.getByRole("rowheader", { name: "E-3000", exact: true });
 
   // A fresh load, as the admin opening the app after the import: the roster this page showed before it is cached
   // as empty, and in-app the change would surface only as the "list changed" banner.
   await admin.goto("/people");
   const table = admin.getByRole("grid", { name: "직원" });
-  await expect(range(100)).toBeVisible();
+  await expect(count()).toBeVisible();
+  // Idle moments read ahead with no scroll: soon more than the first page is drawn behind the scrollbar.
+  await expect.poll(() => table.evaluate(el => el.scrollHeight > 150 * 28), { timeout: 30_000 }).toBe(true);
   // The strip is the filter, each status with the server's total; the pressed one equals the list's count.
   await expect(rosterStat(admin, ko["people.stat.activeViewing"]).button).toHaveAttribute("aria-pressed", "true");
   await expectStat(admin, ko["people.stat.activeViewing"], fmt(total));
@@ -83,15 +86,15 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   // Scroll to the end: every page loads, while the DOM keeps only the rows in view.
   const grid = table.elementHandle();
   const toEnd = async () => {
-    for (let i = 0; i < 80 && !(await range(total).isVisible()); i++) {
+    // The last row drawn is the list's last (aria-rowindex counts the header row): every page has loaded. Thirty pages
+    // read one after another, each on reaching the end, take as long as the server takes; the bound is generous.
+    await expect.poll(async () => {
       await (await grid)!.evaluate((el) => (el.scrollTop = el.scrollHeight));
-      await admin.waitForTimeout(150);
-    }
-    await (await grid)!.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    await expect(range(total)).toBeVisible();
+      return table.getByRole("row").last().getAttribute("aria-rowindex");
+    }, { timeout: 120_000, intervals: [250] }).toBe(String(total + 1));
   };
   await toEnd();
-  await expect(table.getByRole("rowheader", { name: "E-3000", exact: true })).toBeVisible();
+  await expect(last()).toBeVisible();
   expect(await table.getByRole("row").count()).toBeLessThan(60);
 
   // Every row loaded and ticked by the header box: more than one bulk command takes, so the command says why.
@@ -106,7 +109,7 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   const find = rosterFind(admin);
   await find.fill("김");
   const kims = Math.ceil(N / FAMILIES.length);
-  await expect(range(100, kims)).toBeVisible();
+  await expect(count(kims)).toBeVisible();
   await pageBox.click();
   await admin.getByRole("button", { name: `필터와 일치하는 ${fmt(kims)}명 모두 선택` }).click();
   await expect(admin.getByRole("status").filter({ hasText: `필터와 일치하는 ${fmt(kims)}명 선택됨` })).toBeVisible();
@@ -116,8 +119,7 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
 
   // J/K work only inside the table's region and beat type-to-select ("k" is not a jump to Kim).
   await find.fill("");
-  const ofTotal = t("people.index.range", { start: 1, end: 1, total }).replace(/^.*?(?= \/ )/, "");
-  await expect(admin.getByText(new RegExp(`${ofTotal}$`))).toBeVisible(); // the pages scrolled through earlier are still cached
+  await expect(count()).toBeVisible();
   // Outside the table J/K move nothing. "/" is the shell's page key to the screen's search, so it reaches the roster's
   // search from its heading too, and waits while this device has single keys off (WCAG 2.1.4).
   const heading = admin.getByRole("heading", { name: t("roster.head.title"), level: 1 });
@@ -131,7 +133,7 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await admin.keyboard.press("/");
   await expect(find).toBeFocused();
   await toEnd(); // the Latin names are the last rows
-  await table.getByRole("rowheader", { name: "E-3000", exact: true }).click(); // opens the panel
+  await last().click(); // opens the panel
   const panel = recordPane(admin);
   await expect(panel.getByRole("heading", { level: 2 })).toContainText("최3000"); // E-3000's name
   await admin.keyboard.press("j");

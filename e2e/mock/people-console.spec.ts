@@ -218,7 +218,8 @@ test("Console /people interactive filters (StatRow, FilterRail, IndexBar), side-
 
     // FilterRail: check CONTRACT employment type across full roster, then reset with Clear button
     const indexRegion = page.getByRole("region", { name: t("people.index.label"), exact: true });
-    const parseViewCount = async () => Number(((await indexRegion.innerText()).split("/")[1] ?? "").replace(/[^\d]/g, ""));
+    // The index bar's text is the filter's total alone: its letters and the hidden width placeholder hold no digits.
+    const parseViewCount = async () => Number((await indexRegion.innerText()).replace(/[^\d]/g, ""));
     const regularFooter = pattern.getByText(t("people.foot.typeCount", { label: t("enum.employmentType.REGULAR"), count: 0 }), { exact: true });
     const beforeContract = await parseViewCount();
     expect(beforeContract).toBeGreaterThan(0);

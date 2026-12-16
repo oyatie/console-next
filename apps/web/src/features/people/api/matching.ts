@@ -23,3 +23,6 @@ export async function allMatchingEmployees(query: object, signal?: AbortSignal, 
   } while (cursor);
   return { items };
 }
+
+/** A select-all's people once its read has settled: an earlier answer is not used while the filter is read again. */
+export const freshMatching = <T>(q: { data?: T; isFetching: boolean }) => (q.isFetching ? undefined : q.data);

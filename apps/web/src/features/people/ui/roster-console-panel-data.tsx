@@ -62,7 +62,7 @@ export function buildPanelBasicItems(opts: {
       ),
     },
     ...(gradeRole ? [{ key: "gradeRole", label: t("people.field.jobPosition"), value: gradeRole }] : []),
-    ...(e.worksite_name ? [{ key: "workPattern", label: t("people.panel.workPattern"), value: e.worksite_name }] : []),
+    ...(e.worksite_name ? [{ key: "worksite", label: t("people.panel.worksite"), value: e.worksite_name }] : []),
     ...customFor("JOB"),
   ];
 

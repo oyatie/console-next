@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use console_hr_adapter_postgres::HrError;
 use console_hr_adapter_postgres::registration_void::{
-    BulkSetupDeleteRequest, BulkSetupDeleteResponse,
+    BulkSetupDeleteRequest, BulkSetupDeleteResponse, MAX_SETUP_DELETES,
 };
 use console_kernel_core::{BranchScope, UserId};
-use console_platform_authz::{Principal, Role};
+use console_platform_authz::access::{NodeKind, ScopeGrant};
+use console_platform_authz::{Feature, Principal, Role};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -168,14 +169,14 @@ async fn a_bulk_setup_delete_is_refused_whole_after_go_live_without_the_door_or_
     let org = *f.principal.org_id.as_uuid();
     let id = register(&f, "bg-1", "2026-09-01", "G-001").await;
 
-    // Over the 500 the request may name (the roster's selection cap), under the tenant's default
-    // row limit: refused as sent, before anyone is touched.
+    // Over the most one request may name: refused as sent, before anyone is touched.
     let over: Vec<Uuid> = std::iter::once(id)
-        .chain((0..500).map(|_| Uuid::new_v4()))
+        .chain((0..MAX_SETUP_DELETES).map(|_| Uuid::new_v4()))
         .collect();
     assert_eq!(code(bulk(&f, &over).await), (422, "validation"));
 
-    // Over the tenant's import row limit: refused before anyone is touched.
+    // The tenant's import row limit does not bound it: a selection over one request's size goes
+    // as several requests, so only the request size is capped.
     sqlx::query(
         "INSERT INTO tenant_setting_overrides (org_id, key, value, set_by, reason_code) \
          VALUES ($1, 'import.apply.max_rows', to_jsonb(100::BIGINT), $2, 'TEST')",
@@ -185,10 +186,12 @@ async fn a_bulk_setup_delete_is_refused_whole_after_go_live_without_the_door_or_
     .execute(&pool)
     .await
     .unwrap();
-    let many: Vec<Uuid> = std::iter::once(id)
-        .chain((0..100).map(|_| Uuid::new_v4()))
-        .collect();
-    assert_eq!(code(bulk(&f, &many).await), (422, "validation"));
+    let unknown: Vec<Uuid> = (0..101).map(|_| Uuid::new_v4()).collect();
+    let answered = bulk(&f, &unknown).await.unwrap();
+    assert!(
+        answered.results.iter().all(|r| r.code == Some("not_found")),
+        "101 people over a row limit of 100 are answered one by one"
+    );
     assert_eq!(code(bulk(&f, &[]).await), (422, "validation"));
 
     // Without org-wide employee_directory_manage.
@@ -206,6 +209,49 @@ async fn a_bulk_setup_delete_is_refused_whole_after_go_live_without_the_door_or_
     assert_eq!(code(bulk(&f, &[id]).await), (409, "phase_not_setup"));
     assert!(visible(&f, id).await, "nothing is written after go-live");
     assert_eq!(audits(&pool, "employee.setup_delete", id).await, 0);
+}
+
+/// A holder of employee_directory_manage over one workplace only is refused the whole request,
+/// for people inside its workplace and outside it alike: the door acts on the tenant, and nothing
+/// is cancelled or audited.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bulk_setup_delete_needs_the_grant_over_the_whole_tenant(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let org = *f.principal.org_id.as_uuid();
+    let inside = register(&f, "bs-1", "2026-09-01", "S-001").await;
+    let mut unplaced = f.body("bs-2", "REGULAR");
+    unplaced.org_unit_id = None;
+    unplaced.employee_number = "S-002".into();
+    let outside = f.create(unplaced).await.unwrap().employee.id;
+    let scoped = Principal::new(
+        f.principal.user_id,
+        f.principal.org_id,
+        Default::default(),
+        BranchScope::All,
+    )
+    .with_scope_grants(vec![ScopeGrant {
+        feature: Feature::EmployeeDirectoryManage,
+        kind: NodeKind::Workplace,
+        id: f.unit,
+    }]);
+    for asked in [vec![inside], vec![inside, outside]] {
+        let refused =
+            f.hr.bulk_setup_delete_employees(scoped.clone(), body(&asked))
+                .await;
+        assert_eq!(code(refused), (403, "scope_tenant_wide_only"));
+    }
+    for id in [inside, outside] {
+        assert!(visible(&f, id).await, "nobody is cancelled");
+        assert_eq!(audits(&pool, "employee.setup_delete", id).await, 0);
+    }
+    let batches: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'employee.setup_delete.bulk'",
+    )
+    .bind(org)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(batches, 0, "no batch is recorded");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

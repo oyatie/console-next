@@ -108,6 +108,7 @@ export const koBulkGrid: Record<keyof typeof enBulkGrid, string> = {
   "bulkGrid.stepUp": "한 사람뿐이라 확인 대기 칸은 패스키로 직접 반영하고 사후 검토에 남습니다",
   "bulkGrid.changedMeanwhile": "확인한 뒤 기록이 바뀌어 다시 확인했습니다 · 바뀐 내용을 보고 다시 반영하십시오",
   "bulkGrid.open": "선택한 {count, plural, other {#명}} 일괄 수정",
+  "bulkGrid.empty.reason": "직원 목록에서 사람을 선택한 뒤 「일괄 수정」을 누르면 여기로 옵니다",
   "bulkGrid.err.address": "{row, number}행 {field} · 시·군·구가 없는 주소입니다 (예: 경기 평택시 고덕동 31)",
   "bulkGrid.rowRefused": "이 사람은 서버가 거부했습니다 · 칸 값을 수정한 뒤 다시 확인하십시오",
   "bulkGrid.done.title": "반영했습니다",

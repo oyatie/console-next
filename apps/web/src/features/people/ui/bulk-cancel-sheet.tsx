@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { UserX } from "lucide-react";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { Button } from "../../../ui/button/button";
 import { Composer } from "../../../ui/composer/composer";
 import { bulkSetupDelete } from "../api";
 import { cancelFailure, cancelInChunks, cancelReceipt, cancelRefusalText, SETUP_DELETES_PER_REQUEST, type BulkCancelRefusal } from "../api/bulk-cancel";
@@ -22,8 +23,17 @@ export function BulkCancelSheet({ picked, onClose, onDone }: {
   // Over one request's size the people go in sequential requests; the dialog says how many have been answered.
   const [answered, setAnswered] = useState(0);
   const send = (ids: string[]) => bulkSetupDelete(ids).catch((error: unknown) => { throw cancelFailure(error); });
+  // Stopping (its control, or leaving the screen) lets the request on the wire finish and sends nothing more.
+  const stop = useRef<AbortController | null>(null);
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => () => stop.current?.abort(), []);
   const run = useCommand({
-    run: () => (setAnswered(0), cancelInChunks([...picked.keys()], send, setAnswered)),
+    run: () => {
+      setAnswered(0);
+      setStopping(false);
+      stop.current = new AbortController();
+      return cancelInChunks([...picked.keys()], send, setAnswered, undefined, stop.current.signal);
+    },
     invalidates: ["/api/v1/employees", "/api/v1/org-structure", "/api/v1/hr/exit-cases"],
     onSuccess: ({ results, rest }) => {
       const receipt = cancelReceipt(results, picked, rest);
@@ -39,7 +49,9 @@ export function BulkCancelSheet({ picked, onClose, onDone }: {
       title={t("crud.bulkCancel.title", { count })}
       onClose={onClose}
       pending={run.isPending}
-      notice={<CommandError error={run.error} own={cancelRefusalText} />}
+      notice={sending
+        ? <Button variant="secondary" aria-disabled={stopping || undefined} onClick={() => (stop.current?.abort(), setStopping(true))}>{t("crud.bulkCancel.stop")}</Button>
+        : <CommandError error={run.error} own={cancelRefusalText} />}
       consequence={sending ? <div role="status">{t("crud.bulkCancel.progress", { done: answered, total: count })}</div> : t("crud.bulkCancel.consequence", { count })}
       action={{ kind: "registration", mode: "cancel", count }}
       tone="danger"

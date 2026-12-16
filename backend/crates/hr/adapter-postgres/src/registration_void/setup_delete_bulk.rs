@@ -6,23 +6,26 @@
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext, WriteClass};
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
-use console_settings_domain::SettingKey;
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::facts::{admit, int_setting};
+use super::facts::admit;
 use super::{SETUP_DELETE, setup_delete_in_tx};
 use crate::authz::authorize_hr_org_wide;
 use crate::rrn::govern::refused;
 use crate::{HrError, HrService};
 
-/// The most ids one request may name, as sent: the roster's selection cap, which one request
-/// finishes well inside the request timeout. The tenant's `import.apply.max_rows` is applied
-/// inside the transaction as well.
-pub const MAX_SETUP_DELETES: usize = 500;
+/// The most ids one request may name, as sent: about a third of what one request finishes inside
+/// the 30 s request timeout, MAX = 30 s / 3 / s, where s is the measured cost per person. On a
+/// release build, warm, one service call on the runtime role in a tenant of 8,550 (a laptop under
+/// heavy load, 2026-12-16), 500, 1,000 and 2,000 people took 8.7 s, 17.2 s and 28.4 s: s = 17.5 ms
+/// at worst, so 30 / 3 / 0.0175 = 571, kept at 550. The cost is linear to 2,000; a far larger
+/// request is not (5,000 took several minutes). The browser sends a bigger selection as several
+/// requests of this size.
+pub const MAX_SETUP_DELETES: usize = 550;
 
 /// `POST /api/v1/employees/setup-deletes`.
 #[derive(Debug, Deserialize)]
@@ -52,7 +55,7 @@ impl HrService {
     /// # Errors
     /// 403 without org-wide `employee_directory_manage`; 409 `phase_not_setup` after go-live;
     /// 409 `import_applying` or `import_rollback_queued` while an import is under way; 422 for
-    /// no ids or more than the tenant's `import.apply.max_rows`.
+    /// no ids or more than [`MAX_SETUP_DELETES`].
     pub async fn bulk_setup_delete_employees(
         &self,
         principal: Principal,
@@ -92,12 +95,6 @@ impl HrService {
                         code,
                         "an import is applying or rolling back; cancel the registrations once it has finished",
                     ));
-                }
-                let max = int_setting(tx, org, SettingKey::ImportApplyMaxRows).await?;
-                if i64::try_from(ids.len()).unwrap_or(i64::MAX) > max {
-                    return Err(HrError::validation(format!(
-                        "at most {max} people are cancelled at once (import.apply.max_rows)"
-                    )));
                 }
                 let mut results = Vec::with_capacity(ids.len());
                 let mut events = Vec::with_capacity(ids.len() + 1);

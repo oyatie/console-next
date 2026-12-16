@@ -23,7 +23,7 @@ export function UnplacedConsole() {
   useScreenStatusBar(
     queue.isSuccess
       ? [
-          { id: "left", content: t("unplaced.sum", { left: queue.data.count, parts, done: placedCount }), tone: queue.data.count > 0 ? "attention" : "default" },
+          { id: "left", content: parts ? t("unplaced.sum", { left: queue.data.count, parts, done: placedCount }) : t("unplaced.sumNone", { left: queue.data.count, done: placedCount }), tone: queue.data.count > 0 ? "attention" : "default" },
           { id: "reasons", content: t("unplaced.reasons", { workplaces: all.filter((p) => p.reason !== "unit_unknown").length, departments: all.filter((p) => p.reason === "unit_unknown").length }) },
         ]
       : undefined,

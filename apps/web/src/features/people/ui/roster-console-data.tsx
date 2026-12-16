@@ -8,7 +8,6 @@ import { selectionCount, type Selection } from "../../../ui/long-table/selection
 import type { Review, StatusView } from "../domain/roster";
 import type { RosterOrder } from "../domain/roster-order";
 import type { EmploymentType } from "../domain/register";
-import { Widest } from "../../../ui/widest/widest";
 
 type Employee = components["schemas"]["Employee"];
 export type EmpType = EmploymentType;
@@ -126,18 +125,12 @@ export function buildStatItems({
 export function buildConsoleStatusSegments({
   status,
   rangeTotal,
-  displayedCount,
-  rangeStart,
-  rangeEnd,
   sel,
   openPerson,
   sort,
 }: {
   status: StatusView;
   rangeTotal: number;
-  displayedCount: number;
-  rangeStart: number;
-  rangeEnd: number;
   sel: Selection;
   openPerson: { name: string; employee_number?: string | null } | undefined;
   sort: RosterOrder;
@@ -168,7 +161,6 @@ export function buildConsoleStatusSegments({
         count: rangeTotal,
       }),
     },
-    ...(displayedCount > 0 ? [{ id: "range", content: <Widest widest={t("people.status.barRange", { start: rangeTotal, end: rangeTotal })}>{t("people.status.barRange", { start: rangeStart, end: rangeEnd })}</Widest> }] : []),
     ...(selectedStatusText ? [{ id: "selected", tone: "strong" as const, content: selectedStatusText }] : []),
     { id: "sort", content: `${t("people.status.barSort", { label: activeSortLabel })} ${order.direction === "desc" ? "↓" : "↑"}` },
   ];

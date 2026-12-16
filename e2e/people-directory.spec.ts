@@ -51,17 +51,20 @@ test("directory headers sort server pages, survive reload, and fit the roster an
     const url = new URL(r.url());
     return url.pathname === "/api/v1/employees" && url.searchParams.get("sort") === "-employee_number";
   });
+  // Later pages are read ahead in idle moments as well as on scroll: collect them from the click on.
+  const later: URL[] = [];
+  admin.on("request", r => {
+    const url = new URL(r.url());
+    if (url.pathname === "/api/v1/employees" && (url.searchParams.has("cursor") || url.searchParams.has("offset"))) later.push(url);
+  });
   await grid.getByRole("columnheader", { name: "사번", exact: true }).click();
   const firstPage = await (await descending).json();
   expect(firstPage.next_cursor).toBeTruthy();
-  const next = admin.waitForRequest(r => {
-    const url = new URL(r.url());
-    return url.pathname === "/api/v1/employees" && url.searchParams.get("cursor") === firstPage.next_cursor;
-  });
   await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  const nextUrl = new URL((await next).url());
-  expect(nextUrl.searchParams.has("offset")).toBeFalsy();
-  await expect(admin.getByText(t("people.index.range", { start: 1, end: 200, total: 2000 }), { exact: true })).toBeVisible();
+  await expect.poll(() => later.some(url => url.searchParams.get("cursor") === firstPage.next_cursor)).toBe(true);
+  expect(later.filter(url => url.searchParams.get("sort") === "-employee_number").some(url => url.searchParams.has("offset"))).toBeFalsy();
+  // The list reads on with no range readout: the index bar shows only the filter's total.
+  await expect(admin.getByRole("region", { name: t("people.index.label"), exact: true }).getByText(t("people.index.total", { total: 2000 }), { exact: true })).toBeVisible();
 
   for (const width of [1440, 390]) {
     await admin.setViewportSize({ width, height: 900 });

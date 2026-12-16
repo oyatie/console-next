@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { errorsFirst, groupRows, hintFor, MAX_LINES, matchUnit, monthEnd, nextMonthFirst, parsePaste, resolvePaste, selectionRows, whenOf, type UnitRef } from "./bulk";
+import { errorsFirst, groupRows, hintFor, MAX_LINES, matchUnit, monthEnd, nextMonthFirst, parsePaste, resolvePaste, selectionActs, selectionRows, whenOf, type UnitRef } from "./bulk";
 
 type Employee = components["schemas"]["Employee"];
 const emp = (x: Partial<Employee>) => ({ status: "ACTIVE", ...x }) as Employee;
@@ -169,4 +169,9 @@ test("a promotion with the sheet's position groups by it trimmed; a row with no 
   expect(groupRows(rows, "PROMOTE", {})).toEqual([]);
   expect(groupRows([{ key: "k", merged: [], target: "대리" }], "PROMOTE", {})).toEqual([]);
   expect([whenOf("x2026-10-02", "2026-10-02"), whenOf("2026-10-02x", "2026-10-02")]).toEqual(["none", "none"]);
+});
+
+test("in setup the selection bar offers no exit or contract renewal: those are dated events of an operating company", () => {
+  expect(selectionActs(true)).toEqual(["/people/grid"]);
+  expect(selectionActs(false)).toEqual(["exit", "/people/renew", "/people/grid"]);
 });

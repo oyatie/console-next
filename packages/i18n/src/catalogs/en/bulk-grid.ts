@@ -106,6 +106,7 @@ export const enBulkGrid = {
   "bulkGrid.stepUp": "Alone: awaiting cells apply with your passkey and are reviewed after",
   "bulkGrid.changedMeanwhile": "Records changed since the check · checked again, review and apply",
   "bulkGrid.open": "Bulk edit {count, plural, other {# people}}",
+  "bulkGrid.empty.reason": "Pick people in the list and press Bulk edit to come here",
   "bulkGrid.err.address": "Row {row, number} {field} · the address names no city, county or district (e.g. 경기 평택시 고덕동 31)",
   "bulkGrid.rowRefused": "The server refused this person · fix the cells and check again",
   "bulkGrid.done.title": "Applied",

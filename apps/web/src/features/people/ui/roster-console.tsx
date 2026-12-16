@@ -19,7 +19,6 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { Dialog } from "../../../ui/dialog";
 import { EmptyState } from "../../../ui/empty-state";
 import { IndexBar } from "../../../ui/index-bar/index-bar";
-import { Widest } from "../../../ui/widest/widest";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { rowById } from "../../../ui/long-table/row-keys";
 import { ListRecord } from "../../../ui/patterns/list-record";
@@ -39,14 +38,15 @@ import { RosterAsOfControl } from "./roster-as-of";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { RosterEmpty } from "./roster-empty";
 import { RosterFirstRun } from "./roster-first-run";
-import { RosterIndexRange } from "./roster-index-range";
+import { RosterIndexTotal } from "./roster-index-range";
 import { RosterSavedViews } from "./roster-saved-views";
 import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
 import { useSetupCancel } from "./use-setup-cancel";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterTable } from "./roster-table";
-import { BULK_MAX } from "./use-roster";
+import { BULK_MAX, PREFETCH_ROWS } from "./use-roster";
+import { useIdlePrefetch } from "../../../lib/react/idle-prefetch";
 import type { useRosterScreen } from "./use-roster-screen";
 import s from "./roster.module.css";
 
@@ -95,6 +95,11 @@ export function RosterConsole({
   const total = r.total;
   const firstOffset = (r.list.data?.pages[0] as { offset?: number } | undefined)?.offset ?? 0;
   const displayedRows = r.rows;
+  // Continuous: the next pages are read in idle moments, so scrolling meets loaded rows (use-roster PREFETCH_ROWS);
+  // not while the register export stands in for the list, nor while people are picked: rows landing under a selection
+  // would change what its bar offers and move its buttons under the pointer.
+  const picking = sel.kind === "all" || sel.ids.size > 0;
+  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking });
 
   if (search.export === "register") {
     return (
@@ -113,10 +118,9 @@ export function RosterConsole({
   const probationCount = r.railCounts?.inProbation ?? 0;
   const addressMissingCount = r.railCounts?.addressMissing ?? 0;
   const rowIndexMap = new Map(displayedRows.map((row, idx) => [row.id, firstOffset + idx + 1]));
-  const rangeStart = displayedRows.length > 0 ? firstOffset + 1 : 0;
-  const rangeEnd = displayedRows.length > 0 ? firstOffset + displayedRows.length : 0;
   const rangeTotal = total ?? displayedRows.length;
-  const missingViewCount = displayedRows.filter(e => e.register_review_required || e.identity_review_required || !e.employment_type).length;
+  // The foot counts gaps on the server, not in the loaded rows, so the numbers hold still while pages arrive.
+  const unplacedCount = r.review.totals.unplaced ?? 0;
   const empTypeCount = (code: EmpType) =>
     empTypes.size > 0 && !empTypes.has(code)
       ? 0
@@ -161,7 +165,7 @@ export function RosterConsole({
       tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? asOfControl : null}{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
       stats={!firstRun ? <StatRow label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
       rail={!firstRun ? <RosterConsoleRail entities={entitiesQ.isPending ? undefined : entities} facets={r.facets} unit={unit} idsActive={ids.length > 0} expandedEntities={expandedEntities} toggleEntityExpand={toggleEntityExpand} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} inProbation={inProbation} addressMissing={addressMissing} registerMissingCount={registerMissingCount} addressMissingCount={addressMissingCount} probationCount={probationCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={activeFilterCount} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{asOfControl}{sortControl}{savedViews}</> : undefined} /> : undefined}
-      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexRange start={rangeStart} end={rangeEnd} total={rangeTotal} shown={displayedRows.length > 0} />} prev={{ label: t("people.index.prev"), disabled: firstOffset <= 0, onPress: () => scroller.current?.scrollBy({ top: -400, behavior: "smooth" }) }} next={{ label: t("people.index.next"), disabled: !r.list.hasNextPage, onPress: () => { if (r.list.hasNextPage && !r.list.isFetchingNextPage) void r.list.fetchNextPage(); } }} /> : undefined}
+      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexTotal total={rangeTotal} shown={displayedRows.length > 0} />} /> : undefined}
       notes={
         <>
           {contractWindow.isError ? <QueryState q={contractWindow} inline>{() => null}</QueryState> : null}
@@ -192,7 +196,7 @@ export function RosterConsole({
               rowIndex={(row: Employee) => rowIndexMap.get(row.id) ?? 1}
               total={total}
               hasMore={!r.loading && r.list.hasNextPage}
-              loadingMore={r.list.isFetchingNextPage}
+              loadingMore={r.list.isFetchingNextPage && !readingAhead}
               onLoadMore={() => void (r.list.hasNextPage && !r.list.isFetchingNextPage && r.list.fetchNextPage())}
               loading={r.loading}
               empty={(r.list.error && !r.list.data) ? null : filtered ? <RosterEmpty q={q} narrowed={Boolean(unit || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung)} exited={status === "EXITED"} manage={manage} onReset={customFilters ? reset : undefined} onExited={() => setFilter({ status: "EXITED", review: [], inProbation: false, addressMissing: false, unit: null })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
@@ -206,7 +210,7 @@ export function RosterConsole({
                 // Select-all takes the whole filter where the registration cancel is offered: it goes in as many requests as it needs.
                 ...(!cancelAll && { selectAllLimit: { max: BULK_MAX, reason: t("roster.selectAll.tooMany", { total }), remedy: t("roster.selectAll.remedy", { max: BULK_MAX }) } }),
                 countUnit: "person" as const,
-                selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} onDone={bulkDone} />,
+                selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} onDone={bulkDone} setup={access.data?.phase === "SETUP"} />,
               })}
             />
           </div>
@@ -230,11 +234,17 @@ export function RosterConsole({
                 {r.changed ? <Button size="sm" variant="ghost" onClick={() => void r.list.refetch()}>{t("roster.changed")}</Button> : null}
               </>
             }
-            end={missingViewCount > 0 ? <Widest align="end" widest={t("people.foot.missingCount", { count: rangeTotal })}>{t("people.foot.missingCount", { count: missingViewCount })}</Widest> : undefined}
+            end={registerMissingCount > 0 || (canUnplaced && unplacedCount > 0) ? (
+              // Each gap is counted once here, with the way to fill it: placing people, or the data check.
+              <>
+                {canUnplaced && unplacedCount > 0 ? <Link to="/people/unplaced" search={{}}>{t("people.foot.unplacedCount", { count: unplacedCount })}</Link> : null}
+                {registerMissingCount > 0 ? <Link to="/people/data-health">{t("people.foot.missingCount", { count: registerMissingCount })}</Link> : null}
+              </>
+            ) : undefined}
           />
         ) : undefined
       }
-      statusSegments={!r.loading && !r.list.error && !firstRun ? buildConsoleStatusSegments({ status, rangeTotal, displayedCount: displayedRows.length, rangeStart, rangeEnd, sel, openPerson, sort }) : null}
+      statusSegments={!r.loading && !r.list.error && !firstRun ? buildConsoleStatusSegments({ status, rangeTotal, sel, openPerson, sort }) : null}
       overlays={
         <>
           <PeopleJump />
