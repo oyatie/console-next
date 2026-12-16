@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { ORG_READS } from "../../../reference/org/api";
-import { commitInChunks, failureOf, type BulkRequest, type CommitKeys } from "../api";
+import { failureOf, type BulkRequest } from "../api";
+import { commitInChunks, type CommitKeys } from "../api/bulk-chunks";
 import { linesOf } from "../domain/bulk-lines";
 import { NO_ACKS } from "./use-lifecycle-command";
 

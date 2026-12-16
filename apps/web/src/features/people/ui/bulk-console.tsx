@@ -88,7 +88,7 @@ export function BulkConsole({
       notes={
         <>
           {kindsBar}
-          <ChunksLeft done={left.done} failed={left.failed} unsent={left.unsent} busy={busy} />
+          <ChunksLeft done={left.done} failed={left.failed} unsent={left.unsent} busy={busy} onUndo={onRescind} />
           {refusedCount > 0 && (
             <Banner
               tone="danger"

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { configure, session } from "@console/api";
-import { appointInChunks, commitCorrections, commitInChunks, previewCorrections, previewInChunks, reportExits, rescindBatches, type BulkCorrection, type BulkRequest, type CorrectionKeys } from "./api";
+import type { BulkCorrection, BulkRequest } from "./api";
+import { appointInChunks, commitCorrections, commitInChunks, previewCorrections, previewInChunks, remainingOf, reportExits, rescindBatches, type CorrectionKeys } from "./api/bulk-chunks";
 import { mergePreviews, mergeResults } from "./domain/grid";
 
 type Sent = { path: string; key: string | null; body: Record<string, unknown> };
@@ -90,8 +91,9 @@ describe("bulk lifecycle acts (contract renewal) over the server's per-request c
     const lostKey = sent[1]!.key;
 
     answer = batchAnswer;
-    const left = new Set([...first.failed!.items, ...first.unsent].map((p) => p.id));
-    const rest = [renew, convert].map((b) => ({ ...b, employee_ids: b.employee_ids!.filter((id) => left.has(id)) })).filter((b) => b.employee_ids.length);
+    // The rest is frozen from what was sent, not rebuilt from records the applied requests may have changed.
+    const rest = remainingOf([renew, convert], first);
+    expect(rest.map((b) => [b.event_type, b.employee_ids!.length])).toEqual([["CONTRACT_RENEWAL", 529], ["EMPLOYMENT_TYPE_CHANGE", 2]]);
     const again = await appointInChunks(rest, keys);
     expect(sent[2]!.key).toBe(lostKey);
     expect(sent.slice(2).map((s) => (s.body.employee_ids as string[]).length)).toEqual([500, 29, 2]);
@@ -169,6 +171,20 @@ describe("undoing an act recorded in several batches", () => {
     expect(sent.slice(2).map(batchOf)).toEqual(["b2", "b3"]);
     expect(out.filter((o) => o.rescinded)).toHaveLength(2);
     expect([...undone.keys()]).toEqual(["b1", "b2", "b3"]);
+  });
+
+  test("a batch already undone (by someone else, or by a rescind whose answer was lost) counts as undone, and the rest go on", async () => {
+    answer = (s) => (batchOf(s) === "b1" ? json({ error: { code: "not_found", message: "gone" } }, 404) : rescinded(s));
+    const undone = new Map<string, number>();
+    const out = await rescindBatches(["b1", "b2"], { reason_code: "MISTAKE", confirm: true }, undone);
+    expect(sent.map(batchOf)).toEqual(["b1", "b2"]);
+    expect(out.filter((o) => o.rescinded)).toHaveLength(1);
+    expect([...undone]).toEqual([["b1", 0], ["b2", 1]]);
+  });
+
+  test("when every batch is already undone, it says so", async () => {
+    answer = () => json({ error: { code: "not_found", message: "gone" } }, 404);
+    await expect(rescindBatches(["b1", "b2"], { reason_code: "MISTAKE", confirm: true }, new Map())).rejects.toMatchObject({ code: "not_found" });
   });
 
   test("the check before it asks every batch and writes nothing", async () => {

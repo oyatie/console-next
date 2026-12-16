@@ -71,7 +71,6 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const titlesQ = useQuery(jobTitlesQuery);
   const lists = [useQuery(reasonCodesQuery("lifecycle_transfer")), useQuery(reasonCodesQuery("lifecycle_promote")), titlesQ];
   const listsReady = lists.every((q) => !q.isPending);
-  useQuery({ ...reasonCodesQuery("lifecycle_cancel"), enabled: recorded.length > 0 });
   const [rescinding, setRescinding] = useState(false);
   // A promotion's per-person title (spec E6-promote): picked or a suggestion accepted; else the one for everyone.
   const [perRow, setPerRow] = useState<Record<string, string>>({});
@@ -84,6 +83,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const kindsReady = listsReady && resolvedRows.ready && structure.isSuccess;
   const resolved = { ...resolvedRows, rows: resolvedRows.rows.map((r) => (kind === "PROMOTE" && perRow[r.key] ? { ...r, target: perRow[r.key]! } : r)) };
   const cmd = useBulkCommand((rs) => (setRecorded(rs.map((r) => ({ id: r.batchId, count: r.count }))), setDone(t("bulk.page.done", { n: rs.reduce((n, r) => n + r.count, 0), kind: label(LIFECYCLE_EVENT, kind!), state: t(rs.some((r) => r.scheduled) ? "bulk.page.doneFuture" : "bulk.page.doneNow"), date: fmtDate(date) }))));
+  useQuery({ ...reasonCodesQuery("lifecycle_cancel"), enabled: recorded.length > 0 || cmd.recorded.length > 0 });
   const rows = resolved.rows.filter((r) => !(r.employee && cmd.recordedIds.has(r.employee.id)));
   const ok = rows.filter((r) => !r.problem);
   const employers = new Set(ok.map((r) => r.employee?.legal_entity_id).filter(Boolean));
@@ -164,7 +164,9 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const peopleNode = <BulkPeople kind={kind} rows={rows} pending={resolved.ready ? 0 : picked.size} units={units} unitId={unitId} position={position} titles={titles} perRow={perRow} onPerRow={(k, v) => setPerRow((x) => ({ ...x, [k]: v }))} sub={site ? t(toSite && toSite !== site ? "bulk.page.peopleSub.move" : "bulk.page.peopleSub.same", { site, from: site, to: toSite ?? "" }) : ""} onDrop={(k) => bulkSelection.drop(k)} foot={t("bulk.page.recheck", { total: ok.length })} refused={cmd.refused} error={perPerson ? shown(missing.catalog ?? missing.position) : undefined} />;
   const whenNode = <BulkWhen demotion={demotion} setup={setup} kind={kind} today={today} date={date} onDate={setDate} code={code} onCode={setCode} memo={memo} onMemo={setMemo} shown={{ date: shown(missing.date), code: shown(missing.code), memo: shown(missing.memo) }} tried={tried} heads={heads} echo={t(when === "future" ? "lifecycle.when.future" : "lifecycle.when.today")} />;
   const consequenceNode = whereDone ? <b>{t("bulk.page.foot", { n: ok.length, from: kind === "PROMOTE" ? "" : fromName, to: toName, date, state: t(when === "future" ? "bulk.page.footState.future" : "bulk.page.footState.now") })}</b> : t("bulk.page.footNone", { n: ok.length });
-  const rescindModal = rescinding && recorded.length ? <Suspense fallback={null}><BulkRescind batches={recorded} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setRecorded([]), setDone(t("bulk.rescind.done", { count: n })))} /></Suspense> : null;
+  // A send that stopped part way can undo what went, as the finished act undoes all of it.
+  const undoable = recorded.length ? recorded : cmd.recorded.map((r) => ({ id: r.batchId, count: r.count }));
+  const rescindModal = rescinding && undoable.length ? <Suspense fallback={null}><BulkRescind batches={undoable} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setRecorded([]), setDone(t("bulk.rescind.done", { count: n })))} /></Suspense> : null;
 
   return (
     <Suspense fallback={<ReadSkeleton layout="form" />}>

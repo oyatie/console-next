@@ -13,7 +13,7 @@ import { DateField } from "../../../ui/date/date-field";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { Composer } from "../../../ui/composer/composer";
-import { reportExits, type BulkExitRow } from "../api";
+import { reportExits, type BulkExitRow } from "../api/bulk-chunks";
 import { ChunksLeft } from "./chunks-left";
 
 const NOTE_MAX = 1000;
@@ -34,10 +34,11 @@ export function BulkExitSheet({ picked, onClose }: { picked: Map<string, string>
   const people = [...picked].map(([id, name]) => ({ id, name }));
   const missing = !date || !note.trim();
   const run = useCommand({
-    run: async (who: typeof people) => {
+    run: async ({ who, resume }: { who: typeof people; resume: boolean }) => {
       const out = await reportExits(who, date, note.trim(), keys.current);
-      // Stopped at the first request: refused, the form stays to fix; unknown with no one after it, the command's own check.
-      if (out.rows.length === 0 && out.failed && (!outcomeUnknown(out.failed.error) || out.unsent.length === 0)) throw out.failed.error;
+      // Stopped at the first request: refused, the form stays to fix; unknown with no one after it, the command's own
+      // check. Sending the rest again always records its answer here.
+      if (!resume && out.rows.length === 0 && out.failed && (!outcomeUnknown(out.failed.error) || out.unsent.length === 0)) throw out.failed.error;
       return out;
     },
     invalidates: ["/api/v1/employees", "/api/v1/hr/exit-cases"],
@@ -45,7 +46,7 @@ export function BulkExitSheet({ picked, onClose }: { picked: Map<string, string>
   });
   const submit = () => {
     setTried(true);
-    if (!missing) run.mutate(people);
+    if (!missing) run.mutate({ who: people, resume: false });
   };
   const rest = left.failed ? [...left.failed.items, ...left.unsent] : [];
   const busy = run.isPending;
@@ -59,7 +60,7 @@ export function BulkExitSheet({ picked, onClose }: { picked: Map<string, string>
       onClose={onClose}
       pending={busy}
       notice={<>
-        {rows && <ChunksLeft done={rows.length} failed={left.failed} unsent={left.unsent.length} busy={busy} onResume={() => run.mutate(rest)} />}
+        {rows && <ChunksLeft done={rows.length} failed={left.failed} unsent={left.unsent.length} busy={busy} onResume={() => run.mutate({ who: rest, resume: true })} />}
         {left.failed && !outcomeUnknown(left.failed.error) ? <CommandError error={left.failed.error} /> : <CommandError error={run.error} />}
       </>}
       consequence={rows ? <span role="status">{t("crud.bulkExit.done", { ok, refused: rows.length - ok })}</span> : <span>{date ? t("crud.bulkExit.consequence", { count: people.length, date: fmtDate(date) }) : t("crud.bulkExit.needDate")}</span>}

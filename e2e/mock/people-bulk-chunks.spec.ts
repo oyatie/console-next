@@ -125,6 +125,8 @@ test("a bulk transfer of the whole filter commits one change set per 500, and a 
     await expect(stopped).toBeVisible({ timeout: 60_000 });
     expect(commits.map((c) => sets.get(c.set)!.length)).toEqual([500, 500]);
     expect(sets.size).toBe(2);
+    // What went can be undone while the rest waits: the banner offers it for the 500 recorded.
+    await expect(stopped.getByRole("button", { name: t("bulk.rescind.open", { count: 500 }), exact: true })).toBeVisible();
     await expectAxe(page, "bulk transfer stopped part way");
 
     const drafted = sets.size;

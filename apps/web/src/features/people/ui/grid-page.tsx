@@ -19,7 +19,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { SheetGrid, type SheetGridColumn, type SheetGridHandle } from "../../../ui/sheet-grid/sheet-grid";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
-import { commitCorrections, previewCorrections, type CorrectionKeys } from "../api";
+import { commitCorrections, previewCorrections, type CorrectionKeys } from "../api/bulk-chunks";
 import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, mergePreviews, mergeResults, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
 import { pasteSkippedText, refusedText } from "../present";
 import { GridColumns } from "./grid-columns";
@@ -147,15 +147,16 @@ function GridWorkspace() {
       const all = body();
       const out = await commitCorrections(only ? { ...all, rows: all.rows.filter((r) => only.has(r.employee_id)) } : all, keys.current, (again, sent) => {
         const ids = new Set(sent.map((r) => r.employee_id));
-        const shown = parts.find((p) => p.rows.length === ids.size && p.rows.every((r) => ids.has(r.employee_id)));
-        const [a, b] = [previewCounts(shown ?? { ...preview!, rows: preview!.rows.filter((r) => ids.has(r.employee_id)) }), previewCounts(again)];
+        const onScreen = parts.find((p) => p.rows.length === ids.size && p.rows.every((r) => ids.has(r.employee_id)));
+        const [a, b] = [previewCounts(onScreen ?? { ...preview!, rows: preview!.rows.filter((r) => ids.has(r.employee_id)) }), previewCounts(again)];
         if (a.cells !== b.cells || a.refused !== b.refused || a.people !== b.people) {
-          setParts((ps) => (shown ? ps.map((p) => (p === shown ? again : p)) : [again]));
+          setParts((ps) => (onScreen ? ps.map((p) => (p === onScreen ? again : p)) : [again]));
           throw new LocalRefusal(t("bulkGrid.changedMeanwhile"));
         }
       });
-      // Stopped at the first request: nothing was written, and it reads as one request did.
-      if (out.answers.length === 0 && out.failed) throw out.failed.error;
+      // Stopped at the first request: nothing was written, and it reads as one request did. Sending the rest again
+      // always records its answer here.
+      if (!only && out.answers.length === 0 && out.failed) throw out.failed.error;
       return out;
     },
     invalidates: ["/api/v1/employees"],

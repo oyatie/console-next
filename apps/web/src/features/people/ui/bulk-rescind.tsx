@@ -7,7 +7,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
-import { failureOf, rescindBatches } from "../api";
+import { batchGone, rescindBatches } from "../api/bulk-chunks";
 import { checklistRef } from "../../../reference/entity/api";
 import { Composer } from "../../../ui/composer/composer";
 import s from "./lifecycle.module.css";
@@ -48,8 +48,7 @@ export function BulkRescind({ batches, onClose, onDone }: { batches: readonly { 
   });
   // Undone already (by someone else meanwhile): a dated batch answers 404, an applied one refuses each person's
   // event as voided. Either way nothing is left to undo, and it is said so.
-  const f = failureOf(run.error);
-  const gone = f.kind === "refused" && f.refusals.length > 0 && f.refusals.every((r) => r.code === "lifecycle_event_voided");
+  const gone = batchGone(run.error);
   return (
     <Composer
       title={t("bulk.rescind.title")}

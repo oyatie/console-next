@@ -15,7 +15,8 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { Card } from "../../../ui/card/card";
 import { Banner } from "../../../ui/banner/banner";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
-import { appointInChunks, previewInChunks, type BulkRequest } from "../api";
+import type { BulkRequest } from "../api";
+import { appointInChunks, previewInChunks, remainingOf } from "../api/bulk-chunks";
 import { renewBatches, tallyChoices, type RenewBatch, type RenewChoice } from "../domain/renew";
 import { ChunksLeft } from "./chunks-left";
 import { RenewTable } from "./renew-table";
@@ -55,7 +56,7 @@ function RenewWorkspace() {
   const keys = useState(() => new Map<string, string>())[0];
   // People whose request went, and where a send in several requests stopped (who is left, and why).
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
-  const [left, setLeft] = useState<Pick<Awaited<ReturnType<typeof appointInChunks>>, "failed" | "unsent">>({ failed: null, unsent: [] });
+  const [left, setLeft] = useState<Pick<Awaited<ReturnType<typeof appointInChunks>>, "failed" | "unsent"> & { rest?: BulkRequest[] }>({ failed: null, unsent: [] });
   // A request with no answer is checked before anything else changes: the same people, act and memo replay its key.
   const checking = !!left.failed && outcomeUnknown(left.failed.error);
   const ps = people.map((e) => ({ id: e.id, end: e.contract_end_date ?? null }));
@@ -63,24 +64,26 @@ function RenewWorkspace() {
   const batches = renewBatches(ps, choices, months ?? 12);
   const pending = batches.map((b) => ({ ...b, ids: b.ids.filter((id) => !sent.has(id)) })).filter((b) => b.ids.length);
   const run = useCommand({
-    run: async (preview: boolean) => {
-      const bodies = pending.map((b) => request(b, memo.trim()));
+    run: async (check?: BulkRequest[]) => {
+      // Checking a request with no answer sends exactly what was left, as it was sent: rebuilt from the records,
+      // which the applied requests may have changed, it would go under new keys.
+      const bodies = check ?? pending.map((b) => request(b, memo.trim()));
       // Every renewal is checked first: the server names whoever it would refuse, and nothing is sent. Not when
-      // checking a request with no answer: it may have recorded them, which the preview would now refuse.
-      const no = new Map(preview ? (await previewInChunks(bodies)).map((r) => [r.employee_id, r.code] as const) : []);
-      if (no.size) return { refused: no, out: null };
+      // checking: the request may have recorded them, which the preview would now refuse.
+      const no = new Map(check ? [] : (await previewInChunks(bodies)).map((r) => [r.employee_id, r.code] as const));
+      if (no.size) return { refused: no, out: null, bodies };
       const out = await appointInChunks(bodies, keys);
       // Stopped at the first request: refused, the form stays to fix; unknown with no one after it, the command's own check.
-      if (out.sent.length === 0 && out.failed && (!outcomeUnknown(out.failed.error) || out.unsent.length === 0)) throw out.failed.error;
-      return { refused: no, out };
+      if (!check && out.sent.length === 0 && out.failed && (!outcomeUnknown(out.failed.error) || out.unsent.length === 0)) throw out.failed.error;
+      return { refused: no, out, bodies };
     },
     invalidates: ["/api/v1/employees", ...ORG_READS],
-    onSuccess: ({ refused: no, out }) => {
+    onSuccess: ({ refused: no, out, bodies }) => {
       setRefused(no);
       if (!out) return;
       const now = new Set([...sent, ...out.sent.map((p) => p.id)]);
       setSent(now);
-      setLeft(out);
+      setLeft({ ...out, rest: remainingOf(bodies, out) });
       if (now.size) setDone(batches.map((b) => ({ ...b, ids: b.ids.filter((id) => now.has(id)) })).filter((b) => b.ids.length));
     },
   });
@@ -89,7 +92,8 @@ function RenewWorkspace() {
   const leaving = people.filter((e) => choices[e.id] === "leave");
   const gaps = [n.open > 0 && t("renew.missing.open", { n: n.open }), n.renew > 0 && !months && t("renew.missing.term"), !memo.trim() && t("renew.missing.memo")].filter(Boolean) as string[];
   // While a request has no answer, the one way on is to check it (the same people, act and memo), then send the rest.
-  const submit = () => (setTried(true), !gaps.length && !run.isPending && run.mutate(!checking));
+  const goOn = () => run.mutate(checking ? left.rest : undefined);
+  const submit = () => (setTried(true), !gaps.length && !run.isPending && goOn());
   const steps = [
     { key: "people", label: t("renew.step.people"), state: "done" as const },
     { key: "how", label: t("renew.step.how"), state: n.open ? ("current" as const) : ("done" as const) },
@@ -122,7 +126,7 @@ function RenewWorkspace() {
   const refusedBanner = (
     <>
       {refused.size > 0 && <Banner tone="danger" live="assertive">{t("renew.refused", { n: refused.size })}</Banner>}
-      <ChunksLeft done={sent.size} failed={left.failed} unsent={left.unsent.length} busy={run.isPending} onResume={() => run.mutate(!checking)} />
+      <ChunksLeft done={sent.size} failed={left.failed} unsent={left.unsent.length} busy={run.isPending} onResume={goOn} />
     </>
   );
 

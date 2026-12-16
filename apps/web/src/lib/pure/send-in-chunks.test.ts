@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { describe, expect, it } from "vitest";
-import { ApiError } from "@console/api";
 import { sendInChunks } from "./send-in-chunks";
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
@@ -40,7 +39,7 @@ describe("sendInChunks", () => {
   });
 
   it("stops at a server 5xx: what was applied, the chunk whose outcome is unknown, and who was never sent", async () => {
-    const failure = new ApiError(503, "unavailable", "");
+    const failure = Object.assign(new Error("unavailable"), { status: 503 });
     let calls = 0;
     const run = await sendInChunks(people(1029), 500, async (chunk) => {
       calls++;
