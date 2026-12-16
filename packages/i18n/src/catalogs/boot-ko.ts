@@ -63,6 +63,7 @@ export const bootKo: Record<BootMessageId, string> = {
   "shell.status.label": "작업 상태 표시줄",
   "shell.scope.allEntities": "전체 법인",
   "shell.scope.label": "법인 범위",
+  "shell.scope.more": "{name} 외 {count, number}곳",
   "shell.hub.work": "업무",
   "shell.hub.platform": "플랫폼",
   "shell.link.home": "홈",

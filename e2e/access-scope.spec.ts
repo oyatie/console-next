@@ -293,6 +293,11 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await hr.goto("/people");
   await expect(hr.getByRole("rowheader", { name: "박담당", exact: true })).toBeVisible();
   await expect(hr.getByRole("rowheader", { name: "최물류", exact: true })).toHaveCount(0);
+  // The top bar names the legal entity the grant reaches, not every legal entity.
+  const held = ((await (await apiOf(hr, bearerOf(hr))("/access/me")).json()) as { entries: { enforcement: string; scope: { node_name?: string } }[] }).entries;
+  const bar = hr.locator('header[data-surface="chrome"]');
+  await expect(bar.getByText(held.find(e => e.enforcement === "ENFORCED")!.scope.node_name!, { exact: true })).toBeVisible();
+  await expect(bar.getByText(bootKo["shell.scope.allEntities"], { exact: true })).toHaveCount(0);
   await go(hr, `/people/${inside}`);
   await expect(hrItem(await hrMenu(hr), "전보")).toBeVisible();
   await hr.keyboard.press("Escape");

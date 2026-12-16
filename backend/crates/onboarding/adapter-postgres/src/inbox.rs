@@ -59,10 +59,13 @@ pub(crate) async fn read_checklist(
     subject: &AccessSubject,
     slice: &AccessSlice,
 ) -> Result<Checklist, PgOnboardingError> {
+    // A viewer whose grants stop short of the tenant counts and is asked about its own part of it only.
+    let reach = crate::people_facts::reach(subject);
     let facts = facts::checklist_facts(
         tx,
         (actor.org, *actor.user.as_uuid()),
         phase == TenantPhase::Setup,
+        reach.as_ref(),
     )
     .await?;
     let mut result = checklist(&facts);
