@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { checklistRef } from "../../../reference/entity/api";
+import { myAccessQuery } from "../../../reference/authz/api";
+import type { AccessEffective } from "../../../reference/authz/api";
 import { refusalText } from "../../../reference/crud/present";
 import { cancelReceipt, cancelRefusalText } from "../api/bulk-cancel";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
@@ -17,10 +19,14 @@ beforeAll(() => loadCatalog("ko"));
 
 const picked = { kind: "ids", ids: new Set(["a", "b"]) } as const;
 
-/** The selection bar for two picked people, with the tenant's phase as read (`undefined`: still pending). */
-async function bar(phase?: "SETUP" | "OPERATING") {
+/**
+ * The selection bar for two picked people, with the tenant's phase as read and the scope of the reader's employee edit
+ * grant (`undefined` phase or a `null` scope: that read is still pending).
+ */
+async function bar(phase?: "SETUP" | "OPERATING", scope: AccessEffective["entries"][number]["scope"]["kind"] | null = "TENANT") {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   if (phase) await client.fetchQuery({ ...checklistRef, queryFn: async () => ({ phase, steps: [], done: 0, total: 0 }) as never });
+  if (scope) await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, entries: [{ grant_id: "grant", role_name_ko: "held", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: scope } }] }) as AccessEffective });
   return renderToStaticMarkup(<QueryClientProvider client={client}><RosterBulk sel={picked} rows={[]} total={2} query={{}} onClear={() => {}} /></QueryClientProvider>);
 }
 
@@ -32,6 +38,17 @@ test("the selection bar offers the registration cancel only while the tenant set
   expect(await bar("OPERATING")).not.toContain(label);
   expect(await bar()).not.toContain(label);
   expect(await bar("OPERATING")).toContain(`>${t("crud.bulkExit.open", { count: 2 })}</button>`);
+});
+
+// The server cancels registrations for an org-wide employee manager only (scope_tenant_wide_only otherwise): a manager
+// held on one workplace or legal entity, or a reader whose access is still being read, is not offered it.
+test("the selection bar offers the registration cancel only to an org-wide employee manager", async () => {
+  const label = `>${t("crud.bulkCancel.open", { count: 2 })}</button>`;
+  expect(await bar("SETUP", "TENANT")).toContain(label);
+  expect(await bar("SETUP", "WORKPLACE")).not.toContain(label);
+  expect(await bar("SETUP", "LEGAL_ENTITY")).not.toContain(label);
+  expect(await bar("SETUP", null)).not.toContain(label);
+  expect(await bar("SETUP", "WORKPLACE")).toContain(`>${t("crud.bulkExit.open", { count: 2 })}</button>`);
 });
 
 // Partial success: the receipt counts those cancelled and lists everyone refused by name, each with the way out its
