@@ -32,6 +32,22 @@ pub(crate) fn confined(p: &Principal) -> bool {
     p.support.is_none() && !p.is_tenant_ops && !by_role(p, Feature::OrgChangeRead)
 }
 
+/// A request beyond a confined caller's read grants answers as a missing one,
+/// before a door that acts on it can disclose its state.
+pub(crate) async fn reveal(
+    s: &OrgChangeRestState,
+    p: &Principal,
+    id: Uuid,
+) -> Result<(), RestError> {
+    if confined(p) {
+        s.store
+            .get_for_viewer(p.user_id, id, true)
+            .await
+            .map_err(RestError::store)?;
+    }
+    Ok(())
+}
+
 /// `org_change_read` (ADMIN, EXECUTIVE, SUPER_ADMIN).
 pub(crate) fn allow_read(p: &Principal) -> Result<(), RestError> {
     feature_floor(
