@@ -34,32 +34,28 @@ export function useBulkCommand(onAllDone: (recorded: Recorded[]) => void) {
     run: ({ lines, intent, repin }: Send) => commitInChunks(lines, intent, NO_ACKS, keys.current, repin),
     // Unit members and headcounts change with a transfer, and so does a dissolution's preflight.
     invalidates: ["/api/v1/employees", "/api/v1/change-sets", ...ORG_READS],
+    // The command's own success, which still runs when the sheet closed mid-send, so the receipt is never lost; a
+    // command that could not start (nothing reached the server) is shown from `run.error`.
+    onSuccess: (out, send) => {
+      all.current = [...all.current, ...out.answers.map(({ batch, ids }) => ({ ids, count: batch.items.length, scheduled: batch.items[0]?.state === "SCHEDULED", batchId: batch.batch_id }))];
+      setRecorded(all.current);
+      setLeft({ ...out, send });
+      const f = out.failed && failureOf(out.failed.error);
+      if (f?.kind === "refused" && f.code === "stale_record") {
+        // The refusal names each changed line by its person; it carries no per-line words.
+        setRefused(new Map(f.refusals.map((x) => [x.employee_id, { code: f.code, message: t("bulk.stale.row") }])));
+        setStale(new Set(f.refusals.map((x) => x.employee_id)));
+      } else if (f?.kind === "refused") setRefused(new Map(f.refusals.map((x) => [x.employee_id, x])));
+      if (!out.failed) onAllDone(all.current);
+    },
   });
-  // A command that could not start (nothing reached the server) is shown from `run.error`; only answers land here.
-  const go = (send: Send) => new Promise<void>((settled) => {
-    if (send.lines.length === 0) return settled();
+  const go = (send: Send) => {
+    if (send.lines.length === 0) return;
     setBusy(true);
     setRefused(new Map());
     setStale(new Set());
-    run.mutate(send, {
-      onSuccess: (out) => {
-        all.current = [...all.current, ...out.answers.map(({ batch, ids }) => ({ ids, count: batch.items.length, scheduled: batch.items[0]?.state === "SCHEDULED", batchId: batch.batch_id }))];
-        setRecorded(all.current);
-        setLeft({ ...out, send });
-        const f = out.failed && failureOf(out.failed.error);
-        if (f?.kind === "refused" && f.code === "stale_record") {
-          // The refusal names each changed line by its person; it carries no per-line words.
-          setRefused(new Map(f.refusals.map((x) => [x.employee_id, { code: f.code, message: t("bulk.stale.row") }])));
-          setStale(new Set(f.refusals.map((x) => x.employee_id)));
-        } else if (f?.kind === "refused") setRefused(new Map(f.refusals.map((x) => [x.employee_id, x])));
-        if (!out.failed) onAllDone(all.current);
-      },
-      onSettled: () => {
-        setBusy(false);
-        settled();
-      },
-    });
-  });
+    run.mutate(send, { onSettled: () => setBusy(false) });
+  };
   const failure = left.failed ? failureOf(left.failed.error) : null;
   return {
     send: (batches: BulkRequest[], repin: ReadonlySet<string> = new Set()) => go({ lines: linesOf(batches), intent: batches[0]?.event_type as Send["intent"], repin }),
