@@ -34,25 +34,31 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   const headingId = useId();
   const { parts, contact } = useStepParts(c, formDownload);
   const [held, setHeld] = useState(() => currentStep(c.steps));
-  // A phone shows the pane in place of the list, so there the steps come first and a step opens when picked.
-  const [open, setOpen] = useState<string | null>(() => typeof matchMedia === "function" && matchMedia(mediaQueries.phone).matches ? null : held ?? c.steps[0]?.key ?? null);
+  // Below the wide desk the pane would squeeze the steps (a phone shows it in their place), so there the steps come
+  // first and a step opens when picked.
+  const [open, setOpen] = useState<string | null>(() => typeof matchMedia === "function" && matchMedia(mediaQueries["below-wide"]).matches ? null : held ?? c.steps[0]?.key ?? null);
   const skip = useCommand({ run: skipStep, invalidates: SETUP_READS, settle: true });
   // The open step moves on with the viewer: a checklist that lands while this tab writes, or just after, answers their
-  // own act (a skip, a passkey, a form saved on another screen), and a visit to Home (the menu's 할 일 while here)
-  // starts from the first unfinished step. Any other checklist is a colleague's change, and moves nothing.
+  // own act (a skip, a passkey, a form saved on another screen), and a navigation that lands on Home starts afresh. The
+  // pane follows only if it showed the held step or one now finished, to the first unfinished step the viewer can do.
+  // Any other checklist is a colleague's change, and moves nothing.
   const ownWrite = useOwnWrite();
   const visit = useRouterState({ select: (r) => r.location.state["__TSR_key"] });
   const [seen, setSeen] = useState({ c, visit });
   if (seen.c !== c || seen.visit !== visit) {
     setSeen({ c, visit });
-    if (seen.visit !== visit || ownWrite()) {
+    const visited = seen.visit !== visit;
+    if (visited || ownWrite()) {
       const next = currentStep(c.steps);
+      const mine = currentStep(c.steps.filter((x) => x.can_act)) ?? next;
+      const shown = c.steps.find((x) => x.key === open);
       setHeld(next);
-      if (next && open !== null) setOpen(next);
+      if (mine && open !== null && (visited || open === held || !shown || finished(shown))) setOpen(mine);
     }
   }
   const surface = useRef<HTMLDivElement>(null);
   const picked = parts.find((p) => p.step.key === open);
+  const primary = picked?.action({ primary: true, sm: false });
   const done = c.steps.filter(finished).length;
   const left = c.steps.filter((x) => !finished(x));
   const progress = t("uiSetupRail.progress", { done, total: c.steps.length });
@@ -95,7 +101,6 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
               selected={open ?? undefined} onSelect={setOpen} onOpen={focusPane}
               rowAttrs={(p) => ({ "data-step": "", "data-state": p.step.state, "data-locked": p.step.can_act ? undefined : "", "aria-current": p.step.key === held ? "step" : undefined })} />
           </section>
-          <CommandError error={skip.error} own={onboardingError} />
           {rows}
           {contact}
         </div>
@@ -109,10 +114,11 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
         meta: t("setup.pane.meta", { n: picked.n, total: c.steps.length, group: picked.group }),
         onClose: () => setOpen(null),
         returnFocus: () => rowOf(picked.step.key),
-        footer: <SetupStepFooter>
+        // A step with nothing to press here (finished, locked or waiting) has no footer.
+        footer: (picked.skip || primary) ? <SetupStepFooter error={<CommandError error={skip.error} own={onboardingError} />}>
           {picked.skip && <Button disabled={skip.isPending} onClick={() => skip.mutate(picked.skip!)}>{t(`setup.skip.${picked.skip}`)}</Button>}
-          {picked.action({ primary: true, sm: false })}
-        </SetupStepFooter>,
+          {primary}
+        </SetupStepFooter> : undefined,
         children: <SetupStepBody waysLabel={t("setup.pane.bulk")} ways={picked.bulk} notes={picked.notes} list={picked.blockers} facts={[
           { key: "state", label: t("setup.col.state"), value: picked.waiting ?? t(`uiSetupRail.state.${picked.step.state}`) },
           { key: "status", label: t("setup.col.detail"), value: picked.status && picked.status !== picked.waiting ? picked.status : "—" },

@@ -219,7 +219,7 @@ export function WorklistConsole({
   );
   // Before go-live Home is the setup checklist's own worklist; the inbox rows that are not setup steps follow its steps.
   const banners = <UnavailableBanners unavailable={unavailable} onRetry={() => void inbox.refetch()} retrying={inbox.isFetching} />;
-  if (mode === "home" && checklist && setup) return setup(checklist, { q: initialLoading ? { ...inbox, isPending: true, data: undefined } : inbox, title, titleId, rows: <>{banners}{visibleRows.length > 0 && rowsTable}</> });
+  if (mode === "home" && checklist && setup) return setup(checklist, { q: initialLoading ? { ...inbox, isPending: true, data: undefined } : inbox, title, titleId, rows: <div ref={surfaceRef}>{banners}{visibleRows.length > 0 && rowsTable}</div> });
   return (
     <Worklist
       q={meError ? meError : initialLoading ? { ...inbox, isPending: true, data: undefined } : inbox}

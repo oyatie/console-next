@@ -100,9 +100,24 @@ test("the viewer's own write moves the open step on to the next unfinished one",
   await mounted.page.setViewportSize({ width: 1440, height: 900 });
   await render(firstRun(false));
   expect((await layout()).rows.find(r => r.current)?.id).toBe("entity");
+  await mounted.page.locator('tr[data-id="entity"] td').first().click();
+  await expect.poll(async () => (await layout()).pane).toBe("법인 등록");
   // A write of this tab's in flight: the checklist that lands with it is the viewer's own act.
   await mounted.page.evaluate(() => (window as unknown as { ownWrite: () => void }).ownWrite());
   await render(firstRun(true));
   await expect.poll(async () => (await layout()).rows.find(r => r.current)?.id).toBe("org");
   await expect.poll(async () => (await layout()).pane).toBe("조직 구성");
 }, 30_000);
+
+test("the viewer's own write leaves a pane they opened on another unfinished step where it is", async () => {
+  await mounted.page.setViewportSize({ width: 1440, height: 900 });
+  // The write of the previous test is still in flight, so each checklist below reads as the viewer's own act.
+  await mounted.page.locator('tr[data-id="employees"] td').first().click();
+  await expect.poll(async () => (await layout()).pane).toBe("직원 등록");
+  const orgDone = firstRun(true);
+  orgDone.steps = orgDone.steps.map(s => s.key === "org" ? { ...s, state: "done" as const } : s);
+  await render(orgDone);
+  await expect.poll(async () => (await layout()).rows.find(r => r.current)?.id).toBe("passkey");
+  expect((await layout()).pane).toBe("직원 등록");
+}, 30_000);
+

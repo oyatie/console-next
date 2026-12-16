@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
 import { AlertTriangle, Ban, Check, Circle } from "lucide-react";
-import { ToggleButton } from "../button/button";
+import { Button } from "../button/button";
 import { KeyValue, StatRow, type KeyValueItem, type StatRowItem } from "../key-value/key-value";
 import type { SetupState } from "./setup-rail";
 import s from "./setup-board.module.css";
@@ -19,7 +19,7 @@ export function SetupStateCell({ state, label }: { state: SetupState; label: str
   return <span className={s.state} data-step-state={state}><StateIcon state={state} />{label}</span>;
 }
 
-/** One step of the progress band: `held` names it (the viewer's open step), `open` marks the one whose pane shows. */
+/** One step of the progress band: `held` names it (the viewer's current step), `open` marks the one whose pane shows. */
 type SetupJump = { key: string; n: number; title: string; label: string; state: SetupState; held: boolean; open: boolean };
 
 /**
@@ -39,10 +39,10 @@ export function SetupProgress({ id, title, done, total, progress, jumps, onJump,
         <ol className={s.jumps}>
           {jumps.map((j) => (
             <li key={j.key}>
-              <ToggleButton size="sm" className={s.jump} data-state={j.state} data-held={j.held || undefined} pressed={j.open} aria-label={j.label} onClick={() => onJump(j.key)}>
+              <Button size="sm" className={s.jump} data-state={j.state} data-held={j.held || undefined} data-open={j.open || undefined} aria-current={j.held ? "step" : undefined} aria-label={j.label} onClick={() => onJump(j.key)}>
                 <StateIcon state={j.state} />
                 <span aria-hidden>{j.n}{j.held ? ` ${j.title}` : ""}</span>
-              </ToggleButton>
+              </Button>
             </li>
           ))}
         </ol>
@@ -76,7 +76,7 @@ export function SetupStepBody({ waysLabel, ways, facts, notes, list }: {
   );
 }
 
-/** The pane's footer: a later or skip choice, then the step's one primary across the rest. */
-export function SetupStepFooter({ children }: { children: ReactNode }) {
-  return <div className={s.footer}>{children}</div>;
+/** The pane's footer: what a press there refused, over a later or skip choice and the step's one primary across the rest. */
+export function SetupStepFooter({ error, children }: { error?: ReactNode; children: ReactNode }) {
+  return <div className={s.foot}>{error}<div className={s.footer}>{children}</div></div>;
 }
