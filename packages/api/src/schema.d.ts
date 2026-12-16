@@ -5385,6 +5385,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/setup-deletes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete many mistaken registrations at once during SETUP
+         * @description Before go-live only (409 phase_not_setup), and not while an import is applying or a rollback is queued (409 import_applying, import_rollback_queued). Org-wide employee_directory_manage. employee_ids holds at most 550 ids as sent (422); a bigger selection is sent as several requests. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version check: voided and tombstoned, personal data destroyed and the employee number freed. A former person inside the worker register period is deleted too: before go-live the company's own register is the register of record. Everyone who can be deleted is; everyone else keeps their record and is answered with the refusal a single delete gives (account_linked, employee_merged_into, not_found for an unknown, already deleted or other tenant's id). Audited as employee.setup_delete per person, with register_kept_basis setup_phase, and employee.setup_delete.bulk with the counts.
+         */
+        post: operations["bulkSetupDeleteEmployees"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/setup-removals": {
         parameters: {
             query?: never;
@@ -20148,6 +20168,22 @@ export interface components {
             exclude_employee_ids?: components["schemas"]["Uuid"][];
             /** @description The count the confirmation showed; a different resolved count is 409 bulk_selection_changed. */
             expected_count: number;
+        };
+        BulkSetupDeleteRequest: {
+            /** @description The people whose registrations are deleted; a repeated id counts once. */
+            employee_ids: components["schemas"]["Uuid"][];
+        };
+        BulkSetupDeleteResponse: {
+            /** @description One per distinct id, in id order. */
+            results: components["schemas"]["BulkSetupDeleteResult"][];
+        };
+        BulkSetupDeleteResult: {
+            employee_id: components["schemas"]["Uuid"];
+            /** @description The registration was deleted. */
+            ok: boolean;
+            /** @description Why it was not (ok false), as the single delete answers. */
+            code?: string;
+            message?: string;
         };
         BulkTransferLine: {
             employee_id: components["schemas"]["Uuid"];
@@ -46308,6 +46344,42 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    bulkSetupDeleteEmployees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSetupDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description One answer per distinct id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkSetupDeleteResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description phase_not_setup, import_applying or import_rollback_queued; nothing was deleted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
         };
     };
     setupRemovalPeople: {

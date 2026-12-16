@@ -717,6 +717,9 @@
   "people-actions/renew.spec.ts": {
    "33JyjUwx92CE": 49.8
   },
+  "people-bulk-cancel.spec.ts": {
+   "005oiNmcnsYl": 14.4
+  },
   "people-directory.spec.ts": {
    "hoI0bmaIk3Gv": 87.1
   },
@@ -2501,6 +2504,9 @@
   },
   "people-actions/renew.spec.ts": {
    "33JyjUwx92CE": 60.9
+  },
+  "people-bulk-cancel.spec.ts": {
+   "005oiNmcnsYl": 56.7
   },
   "people-directory.spec.ts": {
    "hoI0bmaIk3Gv": 87.3

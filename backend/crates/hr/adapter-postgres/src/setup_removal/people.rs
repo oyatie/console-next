@@ -126,7 +126,7 @@ pub(super) async fn scheduled_in(
 /// What import work is under way that a removal must wait for: an apply (`import_applying`) or
 /// a queued rollback (`import_rollback_queued`), which still needs the people where it put them.
 /// Only an applied run's rollback runs, so a queued one on any other run is stale and ignored.
-pub(super) async fn busy(
+pub(crate) async fn busy(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
 ) -> Result<Option<&'static str>, HrError> {

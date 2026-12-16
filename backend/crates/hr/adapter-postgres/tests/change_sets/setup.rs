@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Setup asks no note: a change set line drafted without one commits with the setup reason;
 //! after go-live the same line is refused as it is drafted, and one drafted in setup at its commit.
 

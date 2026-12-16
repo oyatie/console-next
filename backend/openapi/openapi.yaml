@@ -11496,6 +11496,53 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/employees/setup-deletes:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "tenant"}
+      tags:
+        - employees
+      operationId: bulkSetupDeleteEmployees
+      summary: Delete many mistaken registrations at once during SETUP
+      description: >-
+        Before go-live only (409 phase_not_setup), and not while an import is applying or a rollback is
+        queued (409 import_applying, import_rollback_queued). Org-wide employee_directory_manage.
+        employee_ids holds at most 550 ids as sent (422); a bigger selection is sent as several
+        requests. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version
+        check: voided and tombstoned, personal data destroyed and the employee number freed. A former
+        person inside the worker register period is deleted too: before go-live the company's own
+        register is the register of record. Everyone who can be deleted is; everyone else keeps their
+        record and is answered with the refusal a single delete gives (account_linked,
+        employee_merged_into, not_found for an unknown, already deleted or other tenant's id). Audited as
+        employee.setup_delete per person, with register_kept_basis setup_phase, and
+        employee.setup_delete.bulk with the counts.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkSetupDeleteRequest'
+      responses:
+        '200':
+          description: One answer per distinct id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkSetupDeleteResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: phase_not_setup, import_applying or import_rollback_queued; nothing was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/employees/setup-removals:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -44511,6 +44558,46 @@ components:
           minimum: 1
           maximum: 3000
           description: The count the confirmation showed; a different resolved count is 409 bulk_selection_changed.
+    BulkSetupDeleteRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [employee_ids]
+      properties:
+        employee_ids:
+          type: array
+          minItems: 1
+          maxItems: 550
+          description: The people whose registrations are deleted; a repeated id counts once.
+          items:
+            $ref: '#/components/schemas/Uuid'
+    BulkSetupDeleteResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        results:
+          type: array
+          description: One per distinct id, in id order.
+          items:
+            $ref: '#/components/schemas/BulkSetupDeleteResult'
+    BulkSetupDeleteResult:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [employee_id, ok]
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        ok:
+          type: boolean
+          description: The registration was deleted.
+        code:
+          type: string
+          description: Why it was not (ok false), as the single delete answers.
+        message:
+          type: string
     BulkTransferLine:
       type: object
       additionalProperties: false

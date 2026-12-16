@@ -111,7 +111,7 @@ export const koWorkplace: Record<keyof typeof enWorkplace, string> = {
   "workplace.create.regHint.NOT_REQUIRED": "하치장, 임시사업장 또는 주소 없는 근무지 묶음의 사유를 선택합니다",
   "workplace.create.regHint.LATER": "법인 기준으로 표시하며 사업자등록 여부는 나중에 확인할 수 있습니다",
   "workplace.create.existingFree": "{brn} · 아직 쓰는 사업장이 없는 등록증입니다",
-  "workplace.create.existingHeld": "{brn}은 {holder|이가} 쓰는 중이라 선택할 수 없습니다 (사업자 단위 과세 아님)",
+  "workplace.create.existingHeld": "{brn|은는} {holder|이가} 쓰는 중이라 선택할 수 없습니다 (사업자 단위 과세 아님)",
   "workplace.create.existingNone": "입력한 등록증이 없습니다",
   "workplace.create.unitOff": "{entity|은는} 사업자 단위 과세가 아니어서 쓸 수 없습니다",
   "workplace.create.address": "소재지",

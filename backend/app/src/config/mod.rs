@@ -109,6 +109,9 @@ pub struct AppConfig {
     pub nts: console_entity_adapter_nts::NtsConfig,
     pub dispatch_timers: DispatchTimerConfig,
     pub dispatch_jobs_enabled: bool,
+    /// `CONSOLE_REQUIRE_RRN_VAULT=1`: the resident registration number vault must load its keys,
+    /// else `/readyz` answers 503 rather than the app running with registration numbers off.
+    pub require_rrn_vault: bool,
     /// Max concurrent evidence transcodes the worker runs at once
     /// (`CONSOLE_EVIDENCE_TRANSCODE_CONCURRENCY`, default 2). Backpressure cap so a
     /// burst of mechanic uploads can't exhaust the worker's CPU/disk.

@@ -59,34 +59,6 @@ async function rows(c: Checklist) {
   }));
 }
 
-// A first run as the server sends it, before and after another administrator registers the legal entity and its
-// workplace: the workplace and org steps wait (blocked, with what they wait for) until then, and the org step opens.
-const firstRun = (companySet: boolean): Checklist => {
-  const steps = [
-    step("entity", "company", companySet ? "done" : "todo"),
-    step("workplace", "company", companySet ? "done" : "blocked", companySet ? {} : { remedy: "create_legal_entity" }),
-    step("org", "operations", companySet ? "todo" : "blocked", companySet ? {} : { remedy: "create_workplace" }),
-    step("passkey", "operations", "todo", { count: 1 }),
-    step("employees", "people", "todo", companySet ? {} : { action: "import_roster" }),
-    step("roles", "operations", "todo"), step("overtime", "operations", "todo", { action: "confirm_overtime_rule" }),
-    step("golive", "people", "blocked", { remedy: "add_department", count: 2 }),
-  ];
-  return { phase: "SETUP", go_live_at: null, done: steps.filter(s => s.state === "done").length, total: steps.length, steps,
-    summary: { people: 0, placed: 0, unplaced: 0, entity_unknown: 0, progress: 0 } } as Checklist;
-};
-
-for (const width of [1440, 1280, 1024]) test(`steps another session unblocks keep every row below the open step in place at ${width}px`, async () => {
-  await page.setViewportSize({ width, height: 720 });
-  const before = await rows(firstRun(false));
-  const after = await rows(firstRun(true));
-  expect(before.find(r => r.open)?.step).toBe(before[0]!.step);
-  expect(after.find(r => r.open)?.step).toBe(after[2]!.step);
-  // A closed step is one height whether it waits, is to do or is done, so handing the open step on moves nothing below.
-  const closed = [...before, ...after].filter(r => !r.open).map(r => r.height);
-  expect(new Set(closed).size).toBe(1);
-  expect(after.slice(3).map(r => r.top)).toEqual(before.slice(3).map(r => r.top));
-}, 30_000);
-
 // The boards' desktop, the live suite's, and the narrowest desktop.
 for (const width of [1440, 1280, 1024]) test(`a step finished elsewhere hands the open step on without moving the rows below it at ${width}px`, async () => {
   await page.setViewportSize({ width, height: 720 });

@@ -95,8 +95,12 @@ export async function gradeJourney(page: Page, setup = false) {
   await expect(promote.getByRole("radio", { name: "G3", exact: true })).not.toBeChecked();
   await statement(promote.getByRole("radio", { name: "G3", exact: true })).click();
   await todayPreset(promote).click();
-  await reasonChip(promote, "정기 승진").click();
-  await reasonBox(promote).fill("직급 승진");
+  // A promotion asks its reason only once the tenant operates; in setup the server records the setup reason.
+  if (setup) await expect(promote.getByRole("radiogroup", { name: /^사유 분류/ })).toHaveCount(0);
+  else {
+    await reasonChip(promote, "정기 승진").click();
+    await reasonBox(promote).fill("직급 승진");
+  }
   await signOff(promote);
   await promote.getByRole("button", { name: "승진 1명 적용", exact: true }).click();
   await expect(promote).toBeHidden();

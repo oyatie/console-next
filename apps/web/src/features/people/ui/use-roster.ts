@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { components, paths } from "@console/api/schema";
 import { cursorPages, get } from "../../../lib/query";
+import { allMatchingEmployees } from "../api/matching";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { todayKst } from "../../../lib/pure/today";
 import { MAX_LINES } from "../domain/bulk";
@@ -18,7 +19,6 @@ export const BULK_MAX = MAX_LINES;
 export const PREFETCH_ROWS = 2000;
 
 const NONE: Employee[] = [];
-const employees = (query: object) => get("/api/v1/employees", { params: { query } });
 
 /**
  * The roster's reads. Rows: cursor pages of 100 that never re-read on focus or polling (that would re-read every
@@ -93,14 +93,11 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   };
 }
 
-/** The most rows one `GET /employees` returns. */
-const LIST_MAX = 1000;
-
 /**
  * Every person matching the filter, once `on`: a select-all-matching selection becomes ids when the bulk dialog
- * opens, so its count and names are seen before commit. Reads the whole total (not just BULK_MAX), because the
- * caller drops the exclusions afterwards and the filter may have grown since select-all was offered.
+ * opens, so its count and names are seen before commit. Reads the whole filter, page after page (not just BULK_MAX),
+ * because the caller drops the exclusions afterwards and the filter may have grown since select-all was offered.
  */
 export function useMatching(query: object, total: number | undefined, on: boolean) {
-  return useQuery({ ...employees({ ...query, limit: Math.min(total ?? BULK_MAX, LIST_MAX) }), enabled: on && total !== undefined });
+  return useQuery({ queryKey: ["/api/v1/employees", { query }, "all"] as const, queryFn: ({ signal }) => allMatchingEmployees(query, signal), enabled: on && total !== undefined });
 }

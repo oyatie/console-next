@@ -42,6 +42,8 @@ import { RosterIndexTotal } from "./roster-index-range";
 import { RosterSavedViews } from "./roster-saved-views";
 import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
+import { useSetupCancel } from "./use-setup-cancel";
+import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterTable } from "./roster-table";
 import { BULK_MAX, PREFETCH_ROWS } from "./use-roster";
 import { useIdlePrefetch } from "../../../lib/react/idle-prefetch";
@@ -74,13 +76,14 @@ export function RosterConsole({
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated,
     full, expand, restore, unitTrigger, unitItems, selectedUnit, sort, q, exitView, setExitView, sel, setSel,
-    recorded, batch, setBatch, rescinding, setRescinding, setRecorded, rescindReady, r, view, setFilter,
+    recorded, batch, setBatch, rescinding, setRescinding, setRecorded, rescindReady, refused, r, view, setFilter,
     find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord, scroller, scrollRef, onRowFocus, filtered, customFilters, sameName, onRowAction,
   } = screen;
 
   const isPhone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, getPhoneServerSnapshot);
   const asOfEnabled = useReleaseToggle("hr-as-of-roster");
   const [colsOpen, setColsOpen] = useState(false);
+  const cancelAll = useSetupCancel();
   const [expandedEntities, setExpandedEntities] = useState<Set<string>>(() => new Set());
   const findInputRef = useRef<HTMLDivElement>(null);
   const access = useQuery(myAccessQuery);
@@ -169,7 +172,7 @@ export function RosterConsole({
           {status === "EXITED" ? <ExitTabs view={exitView} kept={r.status.totals.EXITED} onView={setExitView} /> : null}
           {notice ? <div className={s.notes}><bdi className="muted t-xs" role="note">{notice}</bdi></div> : null}
           {sameName > 1 ? <RecordBannerBand tone="warn"><bdi role="note">{t("roster.sameName", { count: sameName, name: r.rows[0]!.name })}</bdi></RecordBannerBand> : null}
-          {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batch && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batch.count })}</Button> : undefined} /></div> : null}
+          {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batch && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batch.count })}</Button> : undefined} />{refused.length ? <BulkCancelRefused refused={refused} /> : null}</div> : null}
           {rescinding && batch ? <Suspense fallback={null}><BulkRescind batchId={batch.id} count={batch.count} onClose={() => setRescinding(false)} onDone={n => { setRescinding(false); setBatch(null); setRecorded(t("bulk.rescind.done", { count: n })); }} /></Suspense> : null}
         </>
       }
@@ -204,7 +207,8 @@ export function RosterConsole({
               scrollRestorationId="people-roster"
               {...(manage && {
                 selection: sel, onSelectionChange: setSel,
-                selectAllLimit: { max: BULK_MAX, reason: t("roster.selectAll.tooMany", { total }), remedy: t("roster.selectAll.remedy", { max: BULK_MAX }) },
+                // Select-all takes the whole filter where the registration cancel is offered: it goes in as many requests as it needs.
+                ...(!cancelAll && { selectAllLimit: { max: BULK_MAX, reason: t("roster.selectAll.tooMany", { total }), remedy: t("roster.selectAll.remedy", { max: BULK_MAX }) } }),
                 countUnit: "person" as const,
                 selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} onDone={bulkDone} setup={access.data?.phase === "SETUP"} />,
               })}

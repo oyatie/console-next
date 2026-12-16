@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A registration number cell that is there but cannot be read (synthetic values).
 
+use console_hr_domain::import::classification::target_header_aliases;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::grid::Cell;
 
@@ -8,9 +9,10 @@ use super::{Mirror, grid, parse};
 
 #[test]
 fn a_malformed_number_is_invalid_not_missing() {
+    // The catalogue's own first headers for the name and the registration number.
     let header = [
-        "\u{c131}\u{ba85}",
-        "\u{c8fc}\u{bbfc}\u{b4f1}\u{b85d}\u{bc88}\u{d638}",
+        target_header_aliases("name")[0],
+        target_header_aliases("rrn")[0],
     ];
     let mut cells = vec![
         (0, 0, Cell::Text(header[0].into())),

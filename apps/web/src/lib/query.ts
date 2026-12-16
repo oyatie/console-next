@@ -128,11 +128,16 @@ export const railRefreshed = {
  * the command made ready lands with its result instead of moving the menu at a later screen.
  */
 export async function landRail(qc: QueryClient, prefixes: readonly PathPrefix[]) {
-  const rail = qc.getQueryCache().findAll({ type: "active", fetchStatus: "fetching",
+  const fetching = () => qc.getQueryCache().findAll({ type: "active", fetchStatus: "fetching",
     predicate: (q) => q.meta?.rail === true && prefixes.some((prefix) => underPath(prefix)(q.queryKey)) });
+  let rail = fetching();
   if (!rail.length) return;
-  // A failed re-read keeps the menu as drawn: the shell's fault fallback is for a cold load, not a mid-page redraw.
-  if (!(await Promise.allSettled(rail.map((q) => q.promise))).some((r) => r.status === "fulfilled")) return;
+  // The live stream's echo of this command's write can cancel the re-read awaited here for a newer one: wait for that.
+  while (!(await Promise.allSettled(rail.map((q) => q.promise))).some((r) => r.status === "fulfilled")) {
+    rail = fetching();
+    // A failed re-read keeps the menu as drawn: the shell's fault fallback is for a cold load, not a mid-page redraw.
+    if (!rail.length) return;
+  }
   railRevision++;
   railListeners.forEach((l) => l());
 }

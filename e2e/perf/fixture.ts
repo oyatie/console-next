@@ -89,9 +89,11 @@ export async function buildTenant(browser: Browser, storageState: Seed) {
       const response = await applied;
       expect([200, 202]).toContain(response.status());
       const done = admin.getByRole("heading", { name: "명부를 반영했습니다" });
-      // Reload only once the screen has taken the answer: a report puts the run in the address and a job is kept to
-      // resume. A reload before that lands on a fresh upload, which no longer follows the run.
+      const run = new URL(response.url()).pathname.split("/").at(-2);
+      // Reload only once the screen has taken the answer: the result or the job's progress puts the run in the address,
+      // so a reload reads it from the server. A reload before that lands on a fresh upload, which no longer follows it.
       await expect(done.or(admin.getByRole("heading", { name: "명부 반영 중" }))).toBeVisible();
+      await expect(admin).toHaveURL(url => url.searchParams.get("run") === run);
       // Resume the active job when a delayed event-stream frame leaves the progress view behind.
       await expect(async () => {
         if (await done.isVisible()) return;

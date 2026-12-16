@@ -67,3 +67,10 @@ test("a finished run that held rows reads its apply job to list them", async () 
   expect(await open("run-held", 2)).toBeGreaterThan(0);
   await expect(h.page.getByText(t("import.done.skipped", { count: 2 }), { exact: false }).first()).toBeVisible();
 }, 60_000);
+
+test("a finished run's result lets this browser's kept job of it go", async () => {
+  await open("run-kept", 0);
+  await h.page.evaluate(() => localStorage.setItem("console.import.applyJob", JSON.stringify({ runId: "run-kept", digest: "d" })));
+  await open("run-kept", 0);
+  await expect.poll(() => h.page.evaluate(() => localStorage.getItem("console.import.applyJob"))).toBeNull();
+}, 60_000);

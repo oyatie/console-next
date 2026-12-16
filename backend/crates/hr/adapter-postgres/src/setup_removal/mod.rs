@@ -15,7 +15,7 @@
 //! Nothing runs after go-live, while an import is applying, or while a transfer is scheduled
 //! into a department the removal ends.
 
-mod people;
+pub(crate) mod people;
 mod types;
 
 pub use types::{SetupRemovalPeople, SetupRemovalPlace, SetupRemovalReceipt, SetupRemovalRequest};

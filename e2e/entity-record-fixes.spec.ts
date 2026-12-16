@@ -4,7 +4,8 @@ import { expectAccessible } from "./a11y";
 import { go, kstDate, koDate, option, shownDate } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { expectFieldChange, revisionItems } from "./helpers/entity";
-import { registerEntity, registerWorkplace } from "./setup-flows";
+import { registerEntity, registerWorkplace, SETUP_DEPARTMENT, startOperations } from "./setup-flows";
+import { addDepartments } from "./structure-flows";
 import { fillDate } from "./sheet";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -30,17 +31,25 @@ async function entityWithWorkplace(page: Page) {
   await expect(page.getByRole("heading", { name: /새온정밀/, level: 1 })).toBeVisible();
 }
 
-async function correctPhone(page: Page, digits: string) {
+/** Opens the main phone number correction and types `digits`; in setup a fix is a correction, so no choice is pressed or shown. */
+async function correctPhone(page: Page, digits: string, setup: boolean) {
   await page.getByRole("button", { name: "대표전화 수정" }).click();
   const phone = sheet(page, "대표전화 수정");
-  await option(page, "무엇을 기록합니까", "처음부터 잘못 적었습니다 · 정정").click();
+  if (!setup) await option(page, "무엇을 기록합니까", "처음부터 잘못 적었습니다 · 정정").click();
   await phone.getByRole("textbox", { name: /^대표전화/ }).fill(digits);
+  if (setup) await expect(phone.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
   return phone;
 }
 
 test("sequential edits on a 법인 with a 등록증 and a 사업장 save one after another", { tag: ["@org", "@regression"] }, async ({ browser }) => {
   const a = await openTenant(browser, "efix-seq", "새온그룹");
   await entityWithWorkplace(a);
+  // Only an operating tenant dates a legal entity change (setup fixes a fact as entered), so it goes live first.
+  const record = new URL(a.url()).pathname;
+  await go(a, "/org");
+  await addDepartments(a, "서울 본사", [SETUP_DEPARTMENT]);
+  await startOperations(a);
+  await go(a, record);
 
   // The record re-read is slow (as on a loaded server): a sheet that closes before it lands hands the next sheet the
   // version read before the save. Deterministic red on the old code.
@@ -61,7 +70,7 @@ test("sequential edits on a 법인 with a 등록증 and a 사업장 save one aft
   await expect(reps).toBeHidden({ timeout: 15_000 });
 
   // (1) The 정정 right after the 변경 saves: no stale refusal.
-  const phone = await correctPhone(a, "025550142");
+  const phone = await correctPhone(a, "025550142", false);
   await phone.getByRole("button", { name: "정정 기록" }).click();
   await expect(phone).toBeHidden({ timeout: 15_000 });
   await expect(a.getByText("02-555-0142").first()).toBeVisible();
@@ -142,7 +151,7 @@ test("a real conflict shows what changed meanwhile and re-applies the value on t
     expect(other.status()).toBe(200);
     await r.fallback();
   });
-  const phone = await correctPhone(a, "025550142");
+  const phone = await correctPhone(a, "025550142", true);
   const refused = a.waitForResponse((r) => ENTITY_GET.test(r.url()) && r.request().method() === "PUT");
   await phone.getByRole("button", { name: "정정 기록" }).click();
   expect((await refused).status()).toBe(409);
