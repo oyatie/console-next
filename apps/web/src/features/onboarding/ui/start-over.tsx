@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { codeText } from "../../../lib/labels";
@@ -8,21 +8,24 @@ import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
 import { Dialog } from "../../../ui/dialog";
-import { SETUP_READS, startOver, startOverQuery, type StartOverCounts, type StartOverJob } from "../api";
+import { startOver, startOverQuery, type StartOverCounts, type StartOverJob } from "../api";
 import { onboardingError } from "../present";
 
 /**
  * Start over, setup only (the caller renders it before go-live): one dialog names what goes and what stays, with one
- * destructive button and no typed name, because everything it removes can be entered or imported again. The job's
- * progress shows in the same dialog as of each read, and its end arrives with the tenant's change hint; the dialog reads
- * nothing until it opens.
+ * destructive button and no typed name, because everything it removes can be entered or imported again. Once started,
+ * the dialog closes and the job's standing shows beside the button. The request answers when the job ends (most setups
+ * end in moments) or after ten seconds with the job still running; Home holds live re-reads behind its notice, so a
+ * longer job's end shows once that notice is taken or the page is read again. Nothing is read until the dialog opens.
  */
 export function StartOver() {
   const [open, setOpen] = useState(false);
+  const [started, setStarted] = useState<string>();
   return (
     <div className="row wrap">
       <Button onClick={() => setOpen(true)}>{t("setupStartOver.open")}</Button>
-      {open && <StartOverDialog onClose={() => setOpen(false)} />}
+      {started && <StartOverStanding id={started} />}
+      {open && <StartOverDialog onClose={() => setOpen(false)} onStarted={(id) => { setStarted(id); setOpen(false); }} />}
     </div>
   );
 }
@@ -46,35 +49,28 @@ function standing(job: StartOverJob): string {
   });
 }
 
-export function StartOverDialog({ onClose }: { onClose: () => void }) {
-  const [started, setStarted] = useState<string>();
-  // The job's end is one org.setup_reset event: its tenant hint reads this again (lib/live), no polling.
+/** The started job's standing, re-read when the tenant's change hint lands. */
+export function StartOverStanding({ id }: { id: string }) {
+  const job = useQuery(startOverQuery).data?.job;
+  return <div role="status" data-start-over-standing>{job?.id === id ? standing(job) : null}</div>;
+}
+
+export function StartOverDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (id: string) => void }) {
   const read = useQuery({ ...startOverQuery, refetchOnMount: "always" });
-  const run = useCommand({ run: () => startOver(), onSuccess: (job) => setStarted(job.id) });
-  // The job ends after the request: the setup reads are refreshed then, through the command path.
-  const { mutate: refresh } = useCommand({ run: () => Promise.resolve(), invalidates: SETUP_READS });
-  const job = read.data?.job;
-  // A job still running, or the one this dialog started; an older finished job is not this dialog's news.
-  const shown = job && (job.state === "queued" || job.id === started) ? job : undefined;
-  const ended = shown?.state === "done";
-  useEffect(() => {
-    if (ended) refresh(undefined);
-  }, [ended, refresh]);
+  const run = useCommand({ run: () => startOver(), invalidates: ["/api/v1/employees/setup-start-over"], onSuccess: (job) => onStarted(job.id) });
   return (
     <Dialog open read title={t("setupStartOver.title")} onClose={onClose}>
       <QueryState q={read} own={onboardingError}>
         {(view) => (
           <ul data-start-over>
-            {(shown ? [standing(shown)] : removes(view.counts)).map((line) => <li key={line}>{line}</li>)}
+            {removes(view.counts).map((line) => <li key={line}>{line}</li>)}
           </ul>
         )}
       </QueryState>
       <CommandError error={run.error} own={onboardingError} />
       <div className="form__actions">
         <Button onClick={onClose}>{t("common.back")}</Button>
-        {!shown && read.data && (
-          <Button variant="danger" disabled={run.isPending} onClick={() => run.mutate(undefined)}>{t("setupStartOver.confirm")}</Button>
-        )}
+        <Button variant="danger" disabled={run.isPending || !read.data} onClick={() => run.mutate(undefined)}>{t("setupStartOver.confirm")}</Button>
       </div>
     </Dialog>
   );
