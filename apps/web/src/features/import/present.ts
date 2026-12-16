@@ -64,6 +64,10 @@ export function factText(field: string, v: unknown): string {
   if (field === "qualifications" && typeof v === "string" && v.startsWith("[")) {
     try { return factText(field, JSON.parse(v)); } catch { return v; }
   }
+  // A home address in its stored form (the checked address as JSON) reads as its road address.
+  if (field === "address" && typeof v === "string" && v.startsWith("{")) {
+    try { return factText(field, (JSON.parse(v) as { road_addr_part1?: string }).road_addr_part1 ?? null); } catch { return v; }
+  }
   if (Array.isArray(v)) return v.length ? v.join(", ") : shown(null);
   const raw = v == null ? null : String(v);
   if (!raw) return shown(raw);
