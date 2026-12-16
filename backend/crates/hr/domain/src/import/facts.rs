@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Roster facts an import records on a person (nationality, residence status,
 //! first hire date, annual-leave base date and settlement basis, work
-//! arrangement, qualifications, the register note and the severance
-//! interim-settlement date): how a cell reads into the stored form the
-//! correction path takes. A cell that cannot be read is held (left off and
+//! arrangement, qualifications and the severance interim-settlement date): how
+//! a cell reads into the stored form the correction path takes. A home address,
+//! a personal email and a note are not import facts: their cells would sit in
+//! clear in the append-only import staging, so they are entered on the record. A cell that cannot be read is held (left off and
 //! named), never cut short and never a reason to refuse the row.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,10 +16,9 @@ use crate::personal::{
     normalize_coded, normalize_qualifications, normalize_residence_status, validate_first_hire,
     validate_residence_nationality,
 };
-use crate::register::normalize_register_note;
 
 /// The import targets that are roster facts; each is also its correction field.
-pub const FACT_TARGETS: [&str; 11] = [
+pub const FACT_TARGETS: [&str; 8] = [
     "nationality",
     "residence_status",
     "first_hire_date",
@@ -26,10 +26,7 @@ pub const FACT_TARGETS: [&str; 11] = [
     "leave_settlement_basis",
     "work_arrangement",
     "qualifications",
-    "register_note",
     "severance_interim_date",
-    "personal_email",
-    "address",
 ];
 
 /// The reference catalogs a fact cell is read against.
@@ -132,37 +129,8 @@ pub fn read_fact(target: &str, raw: &str, catalogs: &FactCatalogs) -> Option<Str
                 .then(|| serde_json::to_string(&names).ok())
                 .flatten()
         }
-        "register_note" => normalize_register_note(text).ok().flatten(),
-        "personal_email" => crate::profile::facts::normalize_email(text, target).ok(),
-        "address" => manual_address(text),
         _ => None,
     }
-}
-
-/// A home address typed on one line, read as the record form reads one (an unverified
-/// manual address): the province is the first word and the district the next one or two
-/// words ending in si, gun or gu (in Hangul or romanized). The write checks the rest.
-fn manual_address(text: &str) -> Option<String> {
-    let road = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut words = road.split(' ');
-    let si = words.next()?;
-    let district = |word: &str| {
-        // si, gun, gu: the last syllable's code point (the source stays free of Hangul).
-        word.chars()
-            .last()
-            .is_some_and(|c| [0xC2DC, 0xAD70, 0xAD6C].contains(&u32::from(c)))
-            || ["-si", "-gun", "-gu"]
-                .iter()
-                .any(|end| word.to_ascii_lowercase().ends_with(end))
-    };
-    let sgg: Vec<&str> = words.take_while(|word| district(word)).take(2).collect();
-    (!sgg.is_empty()).then(|| {
-        serde_json::json!({
-            "source": "MANUAL_UNVERIFIED", "road_addr_part1": road, "si_nm": si,
-            "sgg_nm": sgg.join(" "),
-        })
-        .to_string()
-    })
 }
 
 /// A row's fact cells: what reads, and the targets that do not.
@@ -214,27 +182,6 @@ pub fn hold_inconsistent(
     }
     unread.sort();
     unread.dedup();
-}
-
-/// Whether a row's fact says what the record holds already. An address is the same when
-/// its road address is: a verified one on file is never replaced by the row's unverified
-/// reading of the same text.
-#[must_use]
-pub fn same_fact(field: &str, recorded: Option<&String>, row: &str) -> bool {
-    let road = |json: &str| {
-        serde_json::from_str::<serde_json::Value>(json)
-            .ok()
-            .and_then(|v| {
-                v["road_addr_part1"]
-                    .as_str()
-                    .map(|r| r.split_whitespace().collect::<Vec<_>>().join(" "))
-            })
-    };
-    match (field, recorded) {
-        (_, None) => false,
-        ("address", Some(on_file)) => road(on_file).is_some_and(|r| Some(r) == road(row)),
-        (_, Some(on_file)) => on_file == row,
-    }
 }
 
 /// A new person's facts as first records, with the ones held back named.

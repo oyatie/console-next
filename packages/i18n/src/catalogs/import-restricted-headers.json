@@ -41,10 +41,7 @@
     "leave_settlement_basis": "연차정산",
     "work_arrangement": "근무형태",
     "qualifications": "자격증",
-    "register_note": "비고",
-    "severance_interim_date": "퇴직금 중도정산일",
-    "personal_email": "개인 이메일",
-    "address": "주소"
+    "severance_interim_date": "퇴직금 중도정산일"
   },
   "canonicalDobAliases": [
     "생년월일",
