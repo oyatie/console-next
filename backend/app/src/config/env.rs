@@ -111,6 +111,15 @@ impl AppConfig {
             true,
             "CONSOLE_DISPATCH_JOBS_ENABLED",
         )?;
+        let require_rrn_vault = match vars.get("CONSOLE_REQUIRE_RRN_VAULT").map(String::as_str) {
+            None | Some("" | "0" | "false") => false,
+            Some("1" | "true") => true,
+            Some(_) => {
+                return Err(AppError::Config(
+                    "invalid CONSOLE_REQUIRE_RRN_VAULT: use 1 or 0".to_owned(),
+                ));
+            }
+        };
         let evidence_transcode_concurrency =
             match vars.get("CONSOLE_EVIDENCE_TRANSCODE_CONCURRENCY") {
                 Some(raw) => raw
@@ -245,6 +254,7 @@ impl AppConfig {
             nts: console_entity_adapter_nts::NtsConfig::from_lookup(|k| vars.get(k).cloned()),
             dispatch_timers,
             dispatch_jobs_enabled,
+            require_rrn_vault,
             evidence_transcode_concurrency,
             fcm,
             solapi,

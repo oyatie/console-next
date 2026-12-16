@@ -61,6 +61,7 @@ pub(crate) async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
     // BG-8: after SIGTERM the proxy must stop routing here before the listener closes.
     let draining = state.draining.load(std::sync::atomic::Ordering::Relaxed);
     let ready = !draining
+        && state.rrn_vault_ready
         && database.healthy()
         && (!command_databases_required
             || (leave_command_database.configured
@@ -195,6 +196,10 @@ fn well_known_json_response(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "ops_vault_tests.rs"]
+mod vault_readiness_tests;
 
 // Every test in this module is `#[cfg(feature = "test-postgres")]`, so without
 // that feature the whole module is helpers and imports with no consumer.
