@@ -64,7 +64,7 @@ export function useRosterScreen() {
   // recorded them. A select-all is not kept: the letter, types and date it was taken under are not in the key.
   const [sel, setPicked] = useState<Selection>(() => (back?.sel && back.sel.by === signedInAccount() && !bulkReceipt.peek() ? back.sel.picked : NO_SELECTION));
   const setSel = (next: Selection) => {
-    remember(key, q, { sel: next.kind === "ids" && next.ids.size > 0 ? { by: signedInAccount(), picked: next } : undefined });
+    remember(key, q, { entry, sel: next.kind === "ids" && next.ids.size > 0 ? { by: signedInAccount(), picked: next } : undefined });
     setPicked(next);
   };
   // Taken once the roster has mounted: a render thrown away before then must still find it.
