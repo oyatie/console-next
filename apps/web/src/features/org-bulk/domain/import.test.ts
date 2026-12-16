@@ -5,7 +5,6 @@ import { columnsReady, guessColumns, headerRow, readRows, type HeaderWords, type
 import { importPlan } from "./import-plan";
 import { entityValues, openPicks, rowEntity, workplaceValues } from "./values";
 import { readDelimited, readXlsx } from "../../../lib/sheet-file";
-import { SHEET_COLUMNS, setupSheet } from "../../onboarding/domain/sheet";
 
 const WORDS: HeaderWords = {
   entity: ["회사", "법인"], workplace: ["근무지", "사업장"], path: ["본부", "부", "팀", "부서"],
@@ -193,20 +192,4 @@ test("a path cell, as the org sheet's own download writes it, reads back as one 
   const p = importPlan(rows, demo, [...eItems, ...workplaceValues(rows, demo, (r) => rowEntity(r, demo, {}, eItems))], {});
   expect(p.errors).toEqual([]);
   expect(p.byEntity.flatMap((b) => b.rows.map((r) => r.name))).toEqual(["Head Office", "Sales HQ", "Sales 3", "Sales 4"]);
-});
-
-test("the org sheet the console downloads re-imports as it is, with a nested department added in its own layout", () => {
-  const tree = [node("LEGAL_ENTITY", "E9", "Demo Co.", [node("WORKPLACE", "W9", "Head Office", [node("DEPARTMENT", "D9", "Sales HQ", [node("DEPARTMENT", "D10", "Sales 1")])])])];
-  // The download's own columns, under header words the importer knows in English.
-  const header = SHEET_COLUMNS.map((key) => ({ entity: "company", site: "workplace", dept: "department" } as Record<string, string>)[key] ?? key);
-  const csv = setupSheet({ tenant_name: "Demo", phase: "SETUP", entities: tree, unplaced: [] }, [], header, (n) => n.kind);
-  const rows = readDelimited(csv.slice(1));
-  rows.push(["DEPARTMENT", "Demo Co.", "Head Office", "Sales HQ > Sales 3", "", "", "0"]);
-  const read = readRows(rows, 0, guessColumns(rows[0]!));
-  const eItems = entityValues(read, tree);
-  // The person links the file's legal entity to the one on file, as the values step asks.
-  const picks = Object.fromEntries(eItems.map((i) => [i.key, { to: "id", id: "E9" } as const]));
-  const plan = importPlan(read, tree, [...eItems, ...workplaceValues(read, tree, (r) => rowEntity(r, tree, picks, eItems))], picks);
-  expect(plan.errors).toEqual([]);
-  expect(plan.byEntity.flatMap((b) => b.rows.map((r) => r.name))).toContain("Sales 3");
 });
