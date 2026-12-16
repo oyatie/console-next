@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
-import { exactNumber } from "../domain/roster";
+import { enterTarget } from "../domain/roster";
 import { bulkReceipt } from "../api/bulk-receipt";
 import { useRosterScreen } from "./use-roster-screen";
 
-const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false }));
-vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate }) }));
+const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false, entry: "entry-1", roster: { rows: [] as unknown[], total: 0 as number | undefined, loading: false } }));
+vi.mock("@tanstack/react-router", () => ({
+  getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate }),
+  useLocation: ({ select }: { select: (l: { state: { __TSR_key: string } }) => unknown }) => select({ state: { __TSR_key: state.entry } }),
+}));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isError: state.windowFailed, isPending: false }) }));
 vi.mock("../../../lib/react/announce", () => ({ focusSoon: vi.fn() }));
 vi.mock("../../../lib/reason-codes", () => ({ useReasonCodesReady: () => false }));
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => false }));
 vi.mock("../domain/roster", async original => {
   const real = await original<typeof import("../domain/roster")>();
-  return { ...real, exactNumber: vi.fn(real.exactNumber) };
+  return { ...real, enterTarget: vi.fn(real.enterTarget) };
 });
 vi.mock("./use-roster-columns", () => ({ useRosterColumns: () => ({ shown: [], density: "compact" }) }));
 vi.mock("./use-roster", () => ({ useRoster: (...args: unknown[]) => {
   state.read(...args);
-  return { rows: [], total: 0, loading: false };
+  return state.roster;
 } }));
 
 function Fixture({ onRead, act }: { onRead: (screen: ReturnType<typeof useRosterScreen>) => void; act?: (screen: ReturnType<typeof useRosterScreen>) => void }) {
@@ -32,7 +35,7 @@ const render = () => {
   renderToStaticMarkup(<Fixture onRead={value => { screen = value; }} />);
   return screen;
 };
-beforeEach(() => { state.search = {}; state.windowFailed = false; vi.clearAllMocks(); });
+beforeEach(() => { state.search = {}; state.windowFailed = false; state.entry = "entry-1"; state.roster = { rows: [], total: 0, loading: false }; vi.clearAllMocks(); });
 
 test("the screen starts with the current roster and no selection or search", () => {
   const screen = render();
@@ -92,7 +95,7 @@ test("applying a saved view clears the previous roster's employee ID filter", ()
 
 // The search filters as it is typed; only Enter opens the person whose employee number it is exactly. Opening on the
 // text alone would open E-12 on the way to E-123 (and change the page under a user still typing).
-test("typing a search filters the roster and Enter alone looks for the exact employee number", () => {
+test("typing a search filters the roster and Enter alone looks for the one match", () => {
   // Acts once during the first render; the render it schedules shows the result.
   const after = (act: (screen: ReturnType<typeof useRosterScreen>) => void) => {
     let acted = false, screen!: ReturnType<typeof useRosterScreen>;
@@ -100,9 +103,35 @@ test("typing a search filters the roster and Enter alone looks for the exact emp
     return screen;
   };
   expect(after(screen => screen.find("E-12", false)).q).toBe("E-12");
-  expect(exactNumber).not.toHaveBeenCalled();
+  expect(enterTarget).not.toHaveBeenCalled();
   expect(after(screen => screen.find("E-12")).q).toBe("E-12");
-  expect(exactNumber).toHaveBeenCalledWith([], "E-12");
+  expect(enterTarget).toHaveBeenCalledWith([], "E-12", 0);
+});
+
+test("Enter never opens a row the previous search left on screen while the new one is read", () => {
+  // A new search keeps the previous rows as a placeholder until its own land: the roster says it is loading.
+  state.roster = { rows: [{ id: "previous", name: "Lee Demo" }], total: 1, loading: true };
+  let acted = false;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => { if (!acted) { acted = true; screen.find("Kim"); } }} />);
+  expect(enterTarget).not.toHaveBeenCalled();
+});
+
+test("Enter is spent once its search lands: a filter that later leaves one match opens no one", () => {
+  state.roster = { rows: [{ id: "a", name: "Kim A" }, { id: "b", name: "Kim B" }], total: 2, loading: false };
+  let step = 0;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => {
+    if (step === 0) { step = 1; screen.find("Kim"); }
+    else if (step === 1) { step = 2; state.roster = { rows: [{ id: "a", name: "Kim A" }], total: 1, loading: false }; screen.setAsOf("2026-01-01"); }
+  }} />);
+  expect(enterTarget).toHaveBeenCalledTimes(1);
+});
+
+test("a search comes back only on a return to the same history entry, never on a new visit", () => {
+  let acted = false;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => { if (!acted) { acted = true; screen.find("Kim", false); } }} />);
+  expect(render().q).toBe("Kim");
+  state.entry = "entry-2";
+  expect(render().q).toBe("");
 });
 
 test("a bulk appointment recorded on another tab opens the roster on its receipt and rescindable batch", () => {

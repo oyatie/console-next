@@ -1,4 +1,4 @@
-import { UnitEdit } from "../../../reference/org/ui/use-unit-edit";
+import { SetupDelete, UnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { useStructureEdit } from "./use-structure-gestures";
 import type { OrgStructure } from "@console/api/pending";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
@@ -12,6 +12,17 @@ import type { ViewCommands } from "./page-head";
 import { ChartSkeleton } from "./chart-skeleton";
 import { useStructure } from "./use-structure";
 import { useStructureCommands } from "./use-structure-commands";
+import { unitEnd } from "../api";
+import { deletesAtOnce } from "../../../reference/org/domain/setup-delete";
+
+/** The served node of `id` in the tree, with its head roles. */
+const rawNode = (nodes: readonly OrgStructure["entities"][number][], id: string): OrgStructure["entities"][number] | undefined => {
+  for (const n of nodes) {
+    const hit = n.id === id ? n : rawNode(n.children, id);
+    if (hit) return hit;
+  }
+  return undefined;
+};
 
 const route = getRouteApi("/app/org");
 const StructureConsole = lazy(() => chunk(import("./structure-console")).then(m => ({ default: m.StructureConsole })));
@@ -95,8 +106,20 @@ export function StructurePage({ proposal, panel, sheets }: {
         children: panel(paneled.id, tree.data!, cmd.readOnly),
       };
   const onFocus = (id: string | undefined) => void navigate({ search: (q) => ({ ...q, focus: id }) });
+  const erase = s?.phase === "SETUP" && canEdit ? (id: string) => {
+    const n = s.byId.get(id);
+    if (!n || n.kind !== "dept") return;
+    // Read fresh: a transfer scheduled into it since the chart was read keeps the sheet.
+    void unitEnd(id).then((end) => (deletesAtOnce(end, rawNode(tree.data?.entities ?? [], id) ?? {}) ? end : null), () => null).then((end) => {
+      if (!end) return void navigate({ search: (q) => ({ ...q, sel: id, act: "dept-delete", kind: undefined }) });
+      // As the delete sheet did: the department's parent is chosen in its place.
+      select(new Set(n.parentId ? [n.parentId] : []));
+      cmd.apply({ ops: [{ op: "DISSOLVE", org_unit_id: n.id, expected_version: end.version }], message: t("structure.receipt.deleted", { name: n.name }) });
+    });
+  } : undefined;
   return (
     <UnitEdit.Provider value={canEdit}>
+    <SetupDelete.Provider value={erase}>
       <Suspense fallback={<ChartSkeleton />}>
         <StructureConsole
           s={s}
@@ -121,6 +144,7 @@ export function StructurePage({ proposal, panel, sheets }: {
           sheets={sheets}
         />
       </Suspense>
+    </SetupDelete.Provider>
     </UnitEdit.Provider>
   );
 }

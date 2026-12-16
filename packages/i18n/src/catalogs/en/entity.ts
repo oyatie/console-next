@@ -250,7 +250,6 @@ export const enEntity = {
   "entity.name.classificationHint": "The primary registration is for the head office. Explain a branch or other classification using certificate evidence.",
   "entity.name.importSource": "{cell} · source column “{column}” · “{value}”",
   "entity.name.importBrn": "Source registration {number}",
-  "entity.name.proposedMatch": "Proposed match: {name} · certificate confirmed",
   "entity.name.legal_name_is_person": "Legal name holds a representative's name",
   "entity.name.display_name_is_person": "Short name holds a representative's name",
   "entity.name.english_name_is_person": "English name holds a representative's name",
