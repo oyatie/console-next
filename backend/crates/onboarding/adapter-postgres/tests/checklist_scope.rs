@@ -72,8 +72,8 @@ async fn grant(
 ) {
     let role = Uuid::new_v4();
     // rls-arming: ok synthetic grant, evaluated through the live grant loader.
-    sqlx::query("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'Test role','ACTIVE',1,$3)").bind(a.org.as_uuid()).bind(role).bind(a.user.as_uuid()).execute(owner).await.unwrap();
-    sqlx::query("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,'Test role','ACTIVE','SETUP',$3)").bind(a.org.as_uuid()).bind(role).bind(a.user.as_uuid()).execute(owner).await.unwrap();
+    sqlx::query("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,$4,'ACTIVE',1,$3)").bind(a.org.as_uuid()).bind(role).bind(a.user.as_uuid()).bind(format!("Test role {role}")).execute(owner).await.unwrap();
+    sqlx::query("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,$4,'ACTIVE','SETUP',$3)").bind(a.org.as_uuid()).bind(role).bind(a.user.as_uuid()).bind(format!("Test role {role}")).execute(owner).await.unwrap();
     for (domain, levels) in lines {
         sqlx::query("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,$3,$4)").bind(a.org.as_uuid()).bind(role).bind(domain).bind(levels).execute(owner).await.unwrap();
     }
