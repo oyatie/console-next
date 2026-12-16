@@ -301,8 +301,9 @@ test("database shards run one prebuilt archive per feature variant and never com
     mkdirSync(path.join(root, "target/nextest/ci"), { recursive: true });
     writeFileSync(path.join(root, "lib.rs"), '#[test] fn ordinary() {}\n#[sqlx::test] async fn database(pool: PgPool) {}\n#[cfg(not(feature = "test-postgres"))] #[sqlx::test] async fn default_database() {}\n');
     writeFileSync(path.join(root, "metadata.json"), JSON.stringify({ workspace_root: root, target_directory: path.join(root, "target"), workspace_members: ["example"], packages: [{ id: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [] }] }));
-    writeFileSync(path.join(root, "default-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "default_database"]), { ...suite(["plain"]), "binary-id": "example::plain" })));
-    writeFileSync(path.join(root, "featured-list.json"), JSON.stringify(listing(suite(["ordinary", "database"]))));
+    const built = (testcases, binary = "mixed") => ({ ...suite(testcases), "binary-id": `example::${binary}`, "binary-path": path.join(root, `target/debug/deps/${binary}-1`) });
+    writeFileSync(path.join(root, "default-list.json"), JSON.stringify(listing(built(["ordinary", "database", "default_database"]), built(["plain"], "plain"))));
+    writeFileSync(path.join(root, "featured-list.json"), JSON.stringify(listing(built(["ordinary", "database"]), built(["plain"], "plain"))));
     writeFileSync(path.join(root, "featured.xml"), junit([["example::mixed", "database"]]));
     writeFileSync(path.join(root, "default.xml"), junit([["example::mixed", "default_database"]]));
     writeFileSync(path.join(root, "bin/cargo"), `#!${process.execPath}
@@ -313,13 +314,18 @@ const variant = args.includes('--features') ? 'featured' : 'default';
 if (args[0] === 'metadata') process.stdout.write(fs.readFileSync(path.join(root, 'metadata.json')));
 else if (args[1] === 'list') process.stdout.write(fs.readFileSync(path.join(root, variant + '-list.json')));
 else if (args[1] === 'archive') fs.writeFileSync(args[args.indexOf('--archive-file') + 1], variant);
-else {
-  const archive = path.basename(args[args.indexOf('--archive-file') + 1], '.tar.zst');
-  fs.copyFileSync(path.join(root, archive + '.xml'), path.join(root, 'target/nextest/ci/junit.xml'));
-}
+else fs.copyFileSync(path.join(root, fs.readFileSync(path.join(root, 'extracted'), 'utf8') + '.xml'), path.join(root, 'target/nextest/ci/junit.xml'));
+`, { mode: 0o755 });
+    // The fake tar records what it would extract and which variant now sits in the workspace.
+    writeFileSync(path.join(root, "bin/tar"), `#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path');
+const root = process.env.FIXTURE_ROOT, args = process.argv.slice(2);
+fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify(['tar', ...args, fs.readFileSync(args[args.indexOf('-X') + 1], 'utf8')]) + '\\n');
+fs.writeFileSync(path.join(root, 'extracted'), path.basename(args[args.indexOf('-xf') + 1], '.tar.zst'));
 `, { mode: 0o755 });
     const binaries = path.join(root, "binaries");
-    const calls = () => readFileSync(path.join(root, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(args => args[0] === "nextest");
+    const allCalls = () => readFileSync(path.join(root, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const calls = () => allCalls().filter(args => args[0] === "nextest");
     const script = new URL("./backend-tests.mjs", import.meta.url).pathname;
     const env = { ...process.env, PATH: `${root}/bin`, FIXTURE_ROOT: root, DATABASE_URL: undefined, PGHOST: undefined };
     for (const variant of ["featured", "default"]) {
@@ -340,14 +346,21 @@ else {
     rmSync(path.join(root, "calls.jsonl"), { force: true });
     const shard = spawnSync(process.execPath, [script, "--db", "--shard", "1/1", "--binaries", binaries], { encoding: "utf8", env: { ...env, DATABASE_URL: "postgres://postgres@127.0.0.1/postgres" } });
     assert.equal(shard.status, 0, shard.stdout + shard.stderr);
-    const runs = calls();
-    assert.deepEqual(runs.map(args => args[1]), ["run", "run"], "a shard lists from the build's output and builds nothing");
-    for (const [args, variant, name] of [[runs[0], "featured", "database"], [runs[1], "default", "default_database"]]) {
-      assert.equal(args[args.indexOf("--archive-file") + 1], path.join(binaries, `${variant}.tar.zst`));
+    const steps = allCalls().filter(args => args[0] === "tar" || args[1] === "run");
+    assert.deepEqual(steps.map(args => args[0] === "tar" ? "tar" : args[1]), ["tar", "run", "tar", "run"],
+      "a shard lists from the build's output, builds nothing, and extracts each variant just before its run");
+    for (const [index, variant, name] of [[0, "featured", "database"], [2, "default", "default_database"]]) {
+      const [tar, args] = [steps[index], steps[index + 1]];
       // Compile-time paths such as CARGO_BIN_EXE_* resolve only where the binaries were built.
-      assert.equal(args[args.indexOf("--extract-to") + 1], root);
-      for (const flag of ["--extract-overwrite", "--ignore-default-filter", "--no-fail-fast"]) assert.ok(args.includes(flag), flag);
-      for (const flag of ["--workspace", "--locked", "--features", "--test"]) assert.ok(!args.includes(flag), flag);
+      assert.deepEqual(tar.slice(1, 6), ["--zstd", "-xf", path.join(binaries, `${variant}.tar.zst`), "-C", root]);
+      assert.ok(tar.includes("--anchored") && tar.includes("--no-wildcards"));
+      // Only binaries this shard runs come out of the archive; the rest of it, metadata included, always does.
+      assert.equal(tar.at(-1), "target/debug/deps/plain-1\n");
+      assert.equal(args[args.indexOf("--binaries-metadata") + 1], path.join(root, "target/nextest/binaries-metadata.json"));
+      assert.equal(args[args.indexOf("--target-dir-remap") + 1], path.join(root, "target"));
+      assert.equal(args[args.indexOf("--workspace-remap") + 1], root);
+      for (const flag of ["--ignore-default-filter", "--no-fail-fast"]) assert.ok(args.includes(flag), flag);
+      for (const flag of ["--workspace", "--locked", "--features", "--test", "--archive-file"]) assert.ok(!args.includes(flag), flag);
       assert.equal(args.at(-1), `(binary_id(=example::mixed) & (test(=${name})))`);
     }
     for (const bad of [["--build", "featured", binaries], ["--db", "--build", "other", binaries], ["--db", "--build", "featured"], ["--db", "--build", "default", binaries, "--binaries", binaries]]) {

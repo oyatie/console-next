@@ -295,10 +295,27 @@ function main() {
   const buildArgs = (selectedFeatures = [], targetFilters = []) => [...targets, ...targetFilters, "--locked", ...selectedFeatures];
   const nextestArgs = (selectedFeatures, targetFilters) => [...buildArgs(selectedFeatures, targetFilters), ...config, "--ignore-default-filter"];
   const defaultArgs = nextestArgs(command.database ? [] : features), featuredArgs = nextestArgs(features);
-  // Prebuilt binaries extract into this workspace, where compile-time paths such as CARGO_BIN_EXE_* point.
-  const prebuilt = (variant) => ["--archive-file", path.join(command.binaries, `${variant}.tar.zst`), "--extract-to", metadata.workspace_root, "--extract-overwrite", ...config, "--ignore-default-filter"];
-  const listed = (variant, args) => command.binaries ? JSON.parse(readFileSync(path.join(command.binaries, `${variant}.json`), "utf8"))
+  const listings = {};
+  const listed = (variant, args) => listings[variant] = command.binaries ? JSON.parse(readFileSync(path.join(command.binaries, `${variant}.json`), "utf8"))
     : cargoJSON(["nextest", "list", ...args, "--message-format", "json"]);
+  // Prebuilt binaries extract into this workspace, where compile-time paths such as CARGO_BIN_EXE_* point. Writing every
+  // test binary took minutes a variant, so only the binaries this shard runs come out; the rest of the archive (metadata,
+  // non-test binaries, build script output, linked libraries) always does. Nextest skips binaries the filter excludes and
+  // fails on a selected one that is missing.
+  const prebuilt = (variant, tests) => {
+    const needed = new Set(tests.map(([binary]) => binary));
+    const skipped = Object.values(listings[variant]["rust-suites"]).filter((suite) => !needed.has(suite["binary-id"]))
+      .map((suite) => path.relative(metadata.workspace_root, suite["binary-path"]));
+    const exclude = path.join(command.binaries, `${variant}.skipped`);
+    writeFileSync(exclude, skipped.map((file) => `${file}\n`).join(""));
+    const tar = spawnSync("tar", ["--zstd", "-xf", path.join(command.binaries, `${variant}.tar.zst`), "-C", metadata.workspace_root,
+      "--anchored", "--no-wildcards", "-X", exclude], { stdio: "inherit" });
+    assert.ifError(tar.error);
+    assert.equal(tar.status, 0, `extracting the ${variant} test binaries failed (${tar.status ?? tar.signal})`);
+    const store = path.join(metadata.workspace_root, "target/nextest");
+    return ["--binaries-metadata", path.join(store, "binaries-metadata.json"), "--cargo-metadata", path.join(store, "cargo-metadata.json"),
+      "--target-dir-remap", path.join(metadata.workspace_root, "target"), "--workspace-remap", metadata.workspace_root, ...config, "--ignore-default-filter"];
+  };
   const packageSources = metadata.packages.filter(pkg => metadata.workspace_members.includes(pkg.id)).map((pkg) => [pkg, sources(path.dirname(pkg.manifest_path))]);
   validateIgnoredTests(packageSources.flatMap(([, files]) => files));
   const byPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTests(files)]));
@@ -353,8 +370,9 @@ function main() {
     const selected = new Set(expected.map(identity));
     const defaultTests = defaultOnly.filter(id => selected.has(identity(id)));
     runs = [
-      { name: "featured", args: command.binaries ? prebuilt("featured") : featuredArgs, tests: featured.filter((id) => selected.has(identity(id))) },
-      { name: "default", args: command.binaries ? prebuilt("default") : nextestArgs([], defaultDatabaseTargets(defaultTests)), tests: defaultTests },
+      // A prebuilt variant extracts just before its run: both share paths such as the console-app binary.
+      { name: "featured", args: !command.binaries && featuredArgs, tests: featured.filter((id) => selected.has(identity(id))) },
+      { name: "default", args: !command.binaries && nextestArgs([], defaultDatabaseTargets(defaultTests)), tests: defaultTests },
     ].filter((run) => run.tests.length);
     label = "database";
     artifact = { ...inventory, databaseFeaturesEnabled: enabled, defaultOnlyDatabase: defaultOnly, featureOnlyNonDatabase: featureOnly };
@@ -373,7 +391,8 @@ function main() {
   for (const run of runs) {
     if (command.database && run.name === "default") pruneTargetExecutables(metadata.target_directory);
     rmSync(path.join(report, "junit.xml"), { force: true });
-    const result = spawnSync("cargo", ["nextest", "run", ...run.args, "--no-fail-fast", "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
+    const args = run.args || prebuilt(run.name, run.tests);
+    const result = spawnSync("cargo", ["nextest", "run", ...args, "--no-fail-fast", "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
     assert.ifError(result.error);
     // Extracted binaries fill the disk most just after a run; report it before pruning.
     if (command.binaries) spawnSync("df", ["-h", metadata.workspace_root], { stdio: "inherit" });
