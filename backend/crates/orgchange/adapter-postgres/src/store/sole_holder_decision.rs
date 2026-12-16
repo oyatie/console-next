@@ -4,18 +4,38 @@ use console_settings_domain::SettingValue;
 use serde_json::json;
 
 impl PgOrgChangeStore {
+    /// One request for `actor`; when `confined`, a request touching a node beyond
+    /// the actor's `org_change_read` grants is not found, as a missing one is.
     pub async fn get_for_viewer(
         &self,
         actor: UserId,
         id: Uuid,
+        confined: bool,
     ) -> Result<OrgChangeDetail, PgOrgChangeError> {
         let org = current_org().map_err(KernelError::from)?;
         let port = self.sole_holder_decision.clone();
         with_org_conn(&self.pool, org, |tx| {
             Box::pin(async move {
-                let mut detail = load_detail(tx, id)
-                    .await?
-                    .ok_or_else(|| KernelError::not_found("org-change request was not found"))?;
+                let not_found = || KernelError::not_found("org-change request was not found");
+                let mut detail = load_detail(tx, id).await?.ok_or_else(not_found)?;
+                if confined {
+                    let access = console_platform_authz::cedar_pbac::visible::load_facts(
+                        tx,
+                        org,
+                        *actor.as_uuid(),
+                    )
+                    .await?;
+                    if confined_people(&access)?.is_some()
+                        && !super::draft_admission::reads_request(
+                            &access,
+                            org,
+                            &detail.summary.target,
+                            &detail.proposal,
+                        )?
+                    {
+                        return Err(not_found().into());
+                    }
+                }
                 attach_offer(tx, org, actor, id, port.as_deref(), &mut detail).await?;
                 Ok(detail)
             })

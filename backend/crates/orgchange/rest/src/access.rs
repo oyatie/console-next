@@ -13,15 +13,23 @@ pub(crate) fn feature_floor(
     feature: Feature,
     denied: &'static str,
 ) -> Result<(), RestError> {
-    let by_role = p
-        .roles
-        .iter()
-        .any(|role| permission_for(*role, feature) == PermissionLevel::Allow);
-    if by_role || authorize_capability(p, Action::new(feature)).is_ok() {
+    if by_role(p, feature) || authorize_capability(p, Action::new(feature)).is_ok() {
         Ok(())
     } else {
         Err(RestError::kernel(KernelError::forbidden(denied)))
     }
+}
+
+fn by_role(p: &Principal, feature: Feature) -> bool {
+    p.roles
+        .iter()
+        .any(|role| permission_for(*role, feature) == PermissionLevel::Allow)
+}
+
+/// Whether `p` reads org units only as far as its own grants reach. A support
+/// session, the ops account and a built-in role read the whole tree.
+pub(crate) fn confined(p: &Principal) -> bool {
+    p.support.is_none() && !p.is_tenant_ops && !by_role(p, Feature::OrgChangeRead)
 }
 
 /// `org_change_read` (ADMIN, EXECUTIVE, SUPER_ADMIN).
