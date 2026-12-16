@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { configure, session } from "@console/api";
-import type { BulkCorrection, BulkRequest } from "./api";
-import { appointInChunks, commitCorrections, commitInChunks, previewCorrections, previewInChunks, remainingOf, reportExits, rescindBatches, type CorrectionKeys } from "./api/bulk-chunks";
-import { mergePreviews, mergeResults } from "./domain/grid";
+import type { BulkRequest } from "./api";
+import { appointInChunks, commitInChunks, previewInChunks, remainingOf, reportExits, rescindBatches } from "./api/bulk-chunks";
 
 type Sent = { path: string; key: string | null; body: Record<string, unknown> };
 let sent: Sent[] = [];
@@ -194,60 +193,5 @@ describe("undoing an act recorded in several batches", () => {
     expect(sent.map((s) => [batchOf(s), s.body.confirm_cascades])).toEqual([["b1", false], ["b2", false]]);
     expect(out).toHaveLength(2);
     expect(undone.size).toBe(0);
-  });
-});
-
-describe("bulk correction over the server's per-request cap", () => {
-  const rows = people(5).map((p) => ({ employee_id: p.id, changes: { address: `Street ${p.name}` }, expected_updated_at: "2026-12-01T00:00:00Z" }));
-  const body: BulkCorrection = { rows, reason_code: "TYPO" };
-  const counts = (n: number) => ({ selected: n, change: n, pending: 0, unchanged: 0, refused: 0 });
-  const row = (employee_id: string) => ({ employee_id, outcome: "CHANGE" as const, fields: [{ field: "address", path: "NOW" as const, after: "x" }] });
-  const preview = (s: Sent) => {
-    const ids = (s.body.rows as { employee_id: string }[]).map((r) => r.employee_id);
-    return json({ preview_id: crypto.randomUUID(), preview_digest: `digest-${ids.join(",")}`, counts: counts(ids.length), step_up_required: false, shared_fields: { address: { after: "x", count: ids.length } }, rows: ids.map(row) });
-  };
-  const written = (s: Sent) => json({ bulk_correction_id: crypto.randomUUID(), counts: counts((s.body.rows as unknown[]).length), review_required: false, rows: (s.body.rows as { employee_id: string }[]).map((r) => ({ employee_id: r.employee_id, outcome: "CHANGE", applied: ["address"] })) });
-  const answerBoth = (s: Sent) => (s.path.endsWith("/preview") ? preview(s) : written(s));
-
-  test("the check goes in requests of the cap and reads as one", async () => {
-    answer = answerBoth;
-    const parts = await previewCorrections(body, 2);
-    expect(sent.map((s) => (s.body.rows as unknown[]).length)).toEqual([2, 2, 1]);
-    const merged = mergePreviews(parts);
-    expect(merged.rows).toHaveLength(5);
-    expect(merged.counts).toEqual(counts(5));
-    expect(merged.shared_fields).toEqual({ address: { after: "x", count: 5 } });
-  });
-
-  test("each request is checked again and written bound to its own digest, one after another", async () => {
-    answer = answerBoth;
-    const run = await commitCorrections(body, new Map(), () => {}, 2);
-    expect(sent.map((s) => s.path.endsWith("/preview") ? "check" : `write ${(s.body.rows as unknown[]).length}`)).toEqual(["check", "write 2", "check", "write 2", "check", "write 1"]);
-    expect(sent.filter((s) => !s.path.endsWith("/preview")).map((s) => s.body.preview_digest)).toEqual([`digest-${rows[0]!.employee_id},${rows[1]!.employee_id}`, `digest-${rows[2]!.employee_id},${rows[3]!.employee_id}`, `digest-${rows[4]!.employee_id}`]);
-    expect(mergeResults(run.answers).rows).toHaveLength(5);
-  });
-
-  test("a check that moved stops before writing that request; the ones before stay written", async () => {
-    answer = answerBoth;
-    const run = await commitCorrections(body, new Map(), (_again, part) => {
-      if (part.some((r) => r.employee_id === rows[2]!.employee_id)) throw new Error("changed meanwhile");
-    }, 2);
-    expect(run.answers).toHaveLength(1);
-    expect(run.failed?.items).toEqual(rows.slice(2, 4));
-    expect(sent.filter((s) => !s.path.endsWith("/preview"))).toHaveLength(1);
-  });
-
-  test("a write with no answer is sent again exactly as it was, under its key, before anything is checked", async () => {
-    let writes = 0;
-    answer = (s) => (s.path.endsWith("/preview") ? preview(s) : ++writes === 2 ? Promise.reject(new TypeError("Failed to fetch")) : written(s));
-    const keys: CorrectionKeys = new Map();
-    const first = await commitCorrections(body, keys, () => {}, 2);
-    expect(first.failed?.items).toEqual(rows.slice(2, 4));
-    const lost = sent.filter((s) => !s.path.endsWith("/preview"))[1]!;
-    const before = sent.length;
-    const again = await commitCorrections({ ...body, rows: [...first.failed!.items, ...first.unsent] }, keys, () => {}, 2);
-    expect(sent[before]).toEqual(lost);
-    expect(again.failed).toBeNull();
-    expect(again.answers).toHaveLength(2);
   });
 });

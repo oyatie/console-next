@@ -6,33 +6,6 @@ import { manualAddress } from "../../../lib/pure/address";
 import { isMasked } from "./card";
 
 type Preview = components["schemas"]["BulkEmployeeCorrectionPreview"];
-type Result = components["schemas"]["BulkEmployeeCorrectionResult"];
-type Counts = Preview["counts"];
-
-const sumCounts = (cs: readonly Counts[]): Counts => ({
-  selected: cs.reduce((n, c) => n + c.selected, 0),
-  change: cs.reduce((n, c) => n + c.change, 0),
-  pending: cs.reduce((n, c) => n + c.pending, 0),
-  unchanged: cs.reduce((n, c) => n + c.unchanged, 0),
-  refused: cs.reduce((n, c) => n + c.refused, 0),
-});
-
-/**
- * The checks of a correction sent in several requests, read as one: rows in order, counts and each shared field's
- * count summed, a step-up if any asks it. The digests stay per request: each write is bound to its own.
- */
-export function mergePreviews(parts: readonly Preview[]): Preview {
-  if (parts.length === 1) return parts[0]!;
-  const shared: NonNullable<Preview["shared_fields"]> = {};
-  for (const p of parts) for (const [k, v] of Object.entries(p.shared_fields ?? {})) shared[k] = { after: shared[k]?.after ?? v.after, count: (shared[k]?.count ?? 0) + v.count };
-  return { ...parts[0]!, counts: sumCounts(parts.map((p) => p.counts)), step_up_required: parts.some((p) => p.step_up_required), shared_fields: parts.some((p) => p.shared_fields) ? shared : undefined, rows: parts.flatMap((p) => p.rows) };
-}
-
-/** The results of a correction written in several requests, read as one. */
-export function mergeResults(parts: readonly Result[]): Result {
-  if (parts.length === 1) return parts[0]!;
-  return { ...parts[0]!, counts: sumCounts(parts.map((p) => p.counts)), review_required: parts.some((p) => p.review_required), rows: parts.flatMap((p) => p.rows) };
-}
 
 /** How a column is recorded: at once (a correction), after a second person, or as a first record. */
 export type GridClass = "now" | "second" | "first";
