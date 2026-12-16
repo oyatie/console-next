@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
+import { t } from "@console/i18n";
 import { entitiesRef, orgStructureRef } from "../../../reference/entity/api";
+import { entityName } from "../../../reference/entity/domain/names";
 import { unitsQuery } from "../../../reference/org/api";
 import { placeOptions } from "../domain/register-place";
 
@@ -16,5 +18,8 @@ export function useTransferOptions(employee: Employee) {
   const entities = useQuery(entitiesRef).data?.items ?? [];
   const roots = useQuery({ ...orgStructureRef, retry: false }).data?.entities ?? [];
   const places = placeOptions(units, roots, entities, null).filter((o) => o.unit.id !== employee.org_unit_id);
-  return { units, options: places.filter((o) => !employee.legal_entity_id || !o.entityId || o.entityId === employee.legal_entity_id), workplaces: entities.flatMap((e) => e.workplaces) };
+  const own = entityName(entities.find((e) => e.id === employee.legal_entity_id));
+  // The list holds only the person's own legal entity, so an empty search says so (and where a move out of it goes).
+  const empty = own ? t("groupTransfer.onlyOwnEntity", { entity: own }) : undefined;
+  return { units, options: places.filter((o) => !employee.legal_entity_id || !o.entityId || o.entityId === employee.legal_entity_id), workplaces: entities.flatMap((e) => e.workplaces), empty };
 }

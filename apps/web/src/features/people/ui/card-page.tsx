@@ -5,7 +5,8 @@ import { getRouteApi } from "@tanstack/react-router";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { freshOnOpen } from "../../../lib/query";
 import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, personBindingReviewsQuery } from "../api";
-import { personalFactsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
+import { employeeCorrectionsQuery, personalFactsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
+import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { authzApplies, authzQuery, granted } from "../../../reference/authz/api";
@@ -26,6 +27,11 @@ export function EmployeeCard() {
   // So are the dated facts the record's rows are drawn with (its action history: a field's "since … · promotion" line; its
   // placement history), read alongside the person: a row never grows a line under the pointer when they land.
   const events = freshOnOpen(useQuery({ ...eventsQuery(id), refetchOnMount: "always" }));
+  // Field corrections share the spine with those acts (hr-corrections): one landing later pushed its foot down. Whether
+  // they are read at all waits on the toggle list, so the card waits for that too.
+  const togglesReady = useReleaseTogglesReady();
+  const correctionsEnabled = useReleaseToggle("hr-corrections");
+  const corrections = freshOnOpen(useQuery({ ...employeeCorrectionsQuery(id), enabled: correctionsEnabled, retry: false, refetchOnMount: "always" }));
   const placed = useFreshOnArrival(useQuery(placement), placement);
   const entities = useFreshOnArrival(useQuery(entitiesRef), entitiesRef);
   const units = useQuery(unitsQuery);
@@ -49,7 +55,7 @@ export function EmployeeCard() {
   const facts = useQuery({ ...factsQuery(id), enabled: manage, retry: false });
   // Only until each first answers: a read the reader may not make (403) retries behind the card, never behind the skeleton.
   const first = (q: { isPending: boolean; failureCount: number }) => q.isPending && q.failureCount === 0;
-  const loading = (authzApplies() && authz.isPending) || first(events) || first(placed) || first(entities) || first(units) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts))) || (users && !!detail.data && first(account));
+  const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || first(entities) || first(units) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts))) || (users && !!detail.data && first(account));
   if (detail.isSuccess && !loading && opened !== id) setOpened(id);
 
   return <CardConsole id={id} detail={detail} loading={loading} opened={opened} />;

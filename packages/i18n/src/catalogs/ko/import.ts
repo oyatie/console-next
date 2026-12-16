@@ -287,6 +287,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.triage.valid": "정상",
   "import.triage.warn": "경고 · 확인 필요",
   "import.triage.blocker": "오류 · 반영 막음",
+  "import.triage.held": "오류 · 반영 제외",
   "import.sex.MALE": "남",
   "import.sex.FEMALE": "여",
   "import.rows.sexDerived": "성별: {sex} · 주민등록번호 기준 자동 입력",

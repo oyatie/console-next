@@ -12,14 +12,17 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { recordRrn, type RecordableIdType } from "../api/record";
+import { RrnCorrectSheet } from "./rrn-correct";
 
 const RECORDABLE_ID_TYPES: readonly RecordableIdType[] = ["RRN", "ARC", "DOMESTIC_RESIDENCE"];
 
-export function RrnEntry({ employeeId, who }: { employeeId: string; who: string }) {
+/** Records the first number, or with `correct` replaces the one on record. */
+export function RrnEntry({ employeeId, who, correct = false }: { employeeId: string; who: string; correct?: boolean }) {
   const [open, setOpen] = useState(false);
+  const Opened = correct ? RrnCorrectSheet : RrnEntrySheet;
   return <>
-    <Button variant="ghost" onClick={() => setOpen(true)}>{t("empCard.rrn.record")}</Button>
-    {open && <RrnEntrySheet key={employeeId} employeeId={employeeId} who={who} onClose={() => setOpen(false)} />}
+    <Button variant="ghost" onClick={() => setOpen(true)}>{t(correct ? "empCard.rrn.correct" : "empCard.rrn.record")}</Button>
+    {open && <Opened key={employeeId} employeeId={employeeId} who={who} onClose={() => setOpen(false)} />}
   </>;
 }
 

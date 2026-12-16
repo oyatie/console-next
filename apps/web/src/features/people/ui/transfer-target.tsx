@@ -11,7 +11,7 @@ import s from "./lifecycle.module.css";
 type Unit = components["schemas"]["OrgUnitHead"];
 
 /** One unit out of `options`, searched by its full path with its headcount (the transfer and group transfer sheets). */
-export function UnitTarget({ label, icon, options, units, value, onChange, error, note }: {
+export function UnitTarget({ label, icon, options, units, value, onChange, error, note, empty }: {
   label: string;
   icon: ReactNode;
   options: readonly PlaceOption[];
@@ -20,6 +20,7 @@ export function UnitTarget({ label, icon, options, units, value, onChange, error
   onChange: (unitId: string) => void;
   error?: ReactNode;
   note?: ReactNode;
+  empty?: string;
 }) {
   return (
     <div className={s.block} data-invalid={error != null || undefined}>
@@ -33,6 +34,7 @@ export function UnitTarget({ label, icon, options, units, value, onChange, error
         label={label}
         openLabel={t("register.place.open")}
         invalid={error != null}
+        empty={empty}
       />
       {note != null && <p className={s.note}>{note}</p>}
       {error != null && <p className={s.error}>{error}</p>}

@@ -12,10 +12,13 @@ import { RrnValue } from "./rrn-value";
 import s from "./rrn-field.module.css";
 
 /** Both identity surfaces use the same first-entry state and field action. */
-export function RrnField({ employeeId, employeeStatus, idType, who, q, readable = true, editable = true, children }: {
+export function RrnField({ employeeId, employeeStatus, idType, who, q, readable = true, editable = true, correctable = false, children }: {
   employeeId: string; employeeStatus: components["schemas"]["Employee"]["status"]; idType?: string | null; who: string;
-  q: ReadState<components["schemas"]["EmployeeRrnStatus"]>; readable?: boolean; editable?: boolean; children?: ReactNode;
+  q: ReadState<components["schemas"]["EmployeeRrnStatus"]>; readable?: boolean; editable?: boolean;
+  /** The number on record can be corrected here (the identifiers page). */
+  correctable?: boolean; children?: ReactNode;
 }) {
+  const live = readable && editable && !q.error && employeeStatus !== "EXITED";
   const value = q.data;
   return <div className={s.field}><KeyValue items={[{
     key: "rrn", label: t("empCard.f.rrn"),
@@ -32,6 +35,7 @@ export function RrnField({ employeeId, employeeStatus, idType, who, q, readable 
       ) : t("people.field.restricted")}
       {" "}{children}
     </>,
-    action: readable && editable && !q.error && value?.can_record && !value.recorded && employeeStatus !== "EXITED" ? <RrnEntry employeeId={employeeId} who={who} /> : undefined,
+    action: live && value?.can_record && !value.recorded ? <RrnEntry employeeId={employeeId} who={who} />
+      : live && correctable && value?.can_correct && value.recorded ? <RrnEntry employeeId={employeeId} who={who} correct /> : undefined,
   }]} /></div>;
 }

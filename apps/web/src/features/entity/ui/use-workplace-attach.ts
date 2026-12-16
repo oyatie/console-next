@@ -10,6 +10,7 @@ import type { RegMode } from "../domain/workplace";
 import { useEntityDraft } from "./use-entity-draft";
 import { entityName } from "../../../reference/entity/domain/names";
 import type { VatUnit } from "./use-workplace-create";
+import { LocalRefusal } from "../../../lib/refusal";
 
 /** Resolve an unanswered workplace with a registration or a not-required answer. */
 export const ATTACH_MODES: readonly RegMode[] = ["NEW", "EXISTING", "UNIT_TAXATION_SUB", "NOT_REQUIRED"];
@@ -50,7 +51,7 @@ export function useWorkplaceAttach(e: LegalEntity, wp: Workplace, onDone: () => 
     run: async (_: undefined, key: string) => {
       if (mode === "NOT_REQUIRED") {
         const base = workplaceInput(e, wp);
-        if (!base || !w.notRegisteredReason) throw new Error(t("entityOps.status.restricted"));
+        if (!base || !w.notRegisteredReason) throw new LocalRefusal(t("entityOps.status.restricted"));
         return reviseWorkplace(key, wp.id, {
           ...base, reg_mode: "NOT_REQUIRED", not_registered_reason: { code: w.notRegisteredReason.code, version: w.notRegisteredReason.version },
           is_abstract: w.isAbstract ?? false, address: w.isAbstract ? null : base.address,
@@ -63,7 +64,7 @@ export function useWorkplaceAttach(e: LegalEntity, wp: Workplace, onDone: () => 
         if (!planned?.ok) throw new Error("unreachable: planned before submit");
         if (askVat && !addedReg) {
           const base = entityInput(e);
-          if (!base) throw new Error(t("workplace.vat.restricted"));
+          if (!base) throw new LocalRefusal(t("workplace.vat.restricted"));
           await reviseEntity(stepKey(key, 0), e.id, { ...base, vat_unit_mode: vat, effective_from: reg.today, reason_code: "VAT_UNIT_DECLARED", expected_version: readVersion(e) });
         }
         registrationId = addedReg ?? (await addRegistration(stepKey(key, 1), e.id, { ...planned.body, ...(reg.doc ? { document_id: reg.doc.id } : {}) })).record.id;

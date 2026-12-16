@@ -19,11 +19,17 @@ export async function expectFieldChange(history: Locator, field: string, before:
 /**
  * On the 법인 record: opens 고치기 on one fact and chooses 변경 from `from` (today when omitted) or 정정, returning
  * the sheet with its new-value editor open. Nothing is preselected in the sheet, so every choice is pressed here.
+ * `setup`: the tenant is still in setup, where every fix is a correction (saved with 정정 기록) and nothing is asked.
  */
-export async function reviseFact(page: Page, field: string, verb: "rev" | "cor", from?: string) {
+export async function reviseFact(page: Page, field: string, verb: "rev" | "cor" | "setup", from?: string) {
   await page.getByRole("button", { name: `${field} 수정`, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `${field} 수정` });
   const what = sheet.getByRole("radiogroup", { name: /무엇을 기록합니까/ });
+  if (verb === "setup") {
+    await expect(sheet).toBeVisible();
+    await expect(what).toHaveCount(0);
+    return sheet;
+  }
   if (verb === "cor") {
     await what.getByText("처음부터 잘못 적었습니다 · 정정", { exact: true }).click();
     return sheet;

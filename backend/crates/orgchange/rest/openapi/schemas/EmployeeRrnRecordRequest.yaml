@@ -13,3 +13,14 @@ properties:
     description: Optional explicit identity document type paired with the registration number.
   step_up:
     $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+  correct:
+    type: boolean
+    description: Sent only to replace the number on record (absent is a first recording), and only during setup (409 rrn_correction_setup_only after go-live; 409 rrn_not_recorded with no number on record). The replaced number stays in history as its mask only; a number another person holds now is refused (409 rrn_in_use), the same number again is 422 rrn_unchanged. Nobody corrects their own record (403 own_record_forbidden).
+  reason_code:
+    type: string
+    maxLength: 100
+    description: The correction's reason, one of SETUP_ENTRY, INPUT_ERROR, SOURCE_MISMATCH, IMPORTED_WRONG, SELF_REQUEST or OTHER (422 reason_code_invalid); blank records SETUP_ENTRY.
+  note:
+    type: string
+    maxLength: 1000
+    description: A note given with the correction; one holding a registration number is refused (422 note_holds_rrn).

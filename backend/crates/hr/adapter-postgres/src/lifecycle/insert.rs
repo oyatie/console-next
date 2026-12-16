@@ -37,7 +37,9 @@ pub(super) async fn insert_lifecycle_rows(
             "to_status": transition.to_status, "from_company": current.company, "to_company": target.company,
             "from_org_unit": current.org_unit, "to_org_unit": target.org_unit,
             "from_position": current.position, "to_position": target.position,
-            "effective_date": transition.effective_date, "comment": transition.comment,
+            "effective_date": transition.effective_date,
+            // A setup event sent with no comment records the setup reason code instead (0252 needs one of them).
+            "comment": (!transition.comment.is_empty()).then_some(&transition.comment),
             "signoffs": transition.signoffs, "created_by": actor, "to_org_unit_id": transition.to_org_unit_id,
             "expected_return_date": transition.expected_return_date, "contract_end_date": transition.contract_end_date,
             "leave_type": transition.leave_type, "batch_id": batch_id,

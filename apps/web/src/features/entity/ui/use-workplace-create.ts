@@ -8,6 +8,7 @@ import { emptyWorkplace, INSURERS, planWorkplace, workplaceProblems, type RegMod
 import { useEntityDraft } from "./use-entity-draft";
 import { useCommand } from "../../../lib/react/command";
 import { STRUCTURE_READS } from "../../../reference/org/api";
+import { LocalRefusal } from "../../../lib/refusal";
 
 /** The social insurance answer: one of the server's shortcuts, or "reported with another workplace's numbers" (PART_OF). */
 export type InsuranceAnswer = WorkplaceDraft["insurance"] | "JOINT";
@@ -75,7 +76,7 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
         if (!r.ok) throw new Error("unreachable: planned before submit");
         if (askVat && !addedReg) {
           const base = entityInput(e);
-          if (!base) throw new Error(t("workplace.vat.restricted"));
+          if (!base) throw new LocalRefusal(t("workplace.vat.restricted"));
           await reviseEntity(stepKey(key, 0), e.id, { ...base, vat_unit_mode: vat, effective_from: reg.today, reason_code: "VAT_UNIT_DECLARED", expected_version: readVersion(e) });
         }
         registrationId = addedReg ?? (await addRegistration(stepKey(key, 1), e.id, r.body)).record.id;

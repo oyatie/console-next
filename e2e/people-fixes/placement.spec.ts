@@ -34,8 +34,9 @@ test("solo: identically named workplaces keep their entity IDs; typed warnings s
   await admin.getByRole("option", { name: /분원/ }).click();
   await expect(move).toHaveAccessibleName("전근");
   await fillDate(move, kstDate(-1));
-  await move.getByRole("radiogroup", { name: /^사유 분류/ }).getByRole("radio").first().locator("xpath=ancestor::label[1]").click();
-  await reasonBox(move).fill("같은 법인 사업장 전근");
+  // peopleWorld leaves the tenant in setup: the sheet asks no reason, the server records its own.
+  await expect(move.getByRole("radiogroup", { name: /^사유 분류/ })).toHaveCount(0);
+  await expect(reasonBox(move)).toHaveCount(0);
   await move.getByRole("button", { name: "전근 1명 적용", exact: true }).click();
   await expect(move).toBeHidden();
   expect((await detail(b.id)).employee.legal_entity_id).toBe(second);

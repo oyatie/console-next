@@ -263,6 +263,8 @@ async fn a_later_matched_home_branch_assignment_blocks_rollback_without_clearing
     )
     .await
     .unwrap();
+    // After go-live the later assignment holds the rollback (in setup it would go back with it).
+    i.operating().await;
     let fresh =
         i.f.hr
             .preview_import_rollback(i.f.principal.clone(), run)

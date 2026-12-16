@@ -36,6 +36,7 @@ fn facts<'a>(
         former_load_open: true,
         numbering,
         setup: false,
+        planned_units: None,
     }
 }
 

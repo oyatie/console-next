@@ -20,6 +20,7 @@ import { entityFields } from "./record-entity-fields";
 import { registrationFields } from "./record-registration-fields";
 import type { FieldSpec } from "./record-revise-sheet";
 import s from "./record.module.css";
+import { LocalRefusal } from "../../../lib/refusal";
 
 // The specs are heterogeneous (each its own value type); the sheet only hands each its own value back.
 type AnySpec = FieldSpec<unknown>;
@@ -83,7 +84,7 @@ export function ReissueSheet({ e: opened, r: openedReg, phase, onClose }: { e: L
   const save = useCommand({
     run: (_: undefined, key: string) => {
       const body = reissueBody(e, r.id, { docId: doc!.id, reason: reason!, from, issued, changed: needsFacts ? changed : [], reg: needsFacts ? patches("registration") : {}, entity: needsFacts ? patches("entity") : {} });
-      if (!body) throw new Error("restricted: the record cannot be read whole");
+      if (!body) throw new LocalRefusal(t("entityRecord.revise.restricted"));
       return reissueRegistration(key, r.id, body);
     },
     invalidates: ENTITY_READS,

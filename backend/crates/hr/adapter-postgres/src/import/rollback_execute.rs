@@ -91,6 +91,8 @@ pub(super) async fn apply(
     // What the apply created for the organisation goes once nobody is placed there.
     let who = (principal.org_id, principal.user_id, run);
     audits.extend(super::super::setup_create::remove_setup_org(tx, who, org_units).await?);
+    // A wrong mapping is not offered again as remembered when the same file comes back.
+    crate::import::memory::forget_run(tx, org, run).await?;
     let audit = event(
         principal,
         run,

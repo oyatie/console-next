@@ -154,7 +154,7 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
       <Facts rows={rows} />
       {open?.k === "code" && <WorkplaceCodeEdit w={w} onDone={close} />}
       {open?.k === "info" && <WorkplaceEdit e={e} w={w} field={open.field} clear={open.clear} setup={setup} onClose={close} />}
-      {open?.k === "move" && <WorkplaceMoveSheet e={e} w={w} onClose={close} />}
+      {open?.k === "move" && <WorkplaceMoveSheet e={e} w={w} setup={setup} onClose={close} />}
       {open?.k === "status" && <WorkplaceStatusSheet e={e} w={w} onClose={close} />}
       {open?.k === "attach" && <AttachHost entityId={e.id} workplaceId={w.id} onClose={close} />}
       {open?.k === "changeReg" && <WorkplaceRegistrationChangeHost entityId={e.id} workplaceId={w.id} onClose={close} />}

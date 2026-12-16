@@ -4,12 +4,12 @@
 use console_entity_application::{Actor, CreateWorkplace, WorkplaceRevision};
 use console_entity_domain::Refusal;
 use console_entity_domain::workplace::{WorkplaceContext, validate_workplace_resolved};
-use console_kernel_core::AuditEvent;
+use console_kernel_core::{AuditEvent, TenantPhase};
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::site_unit::{dissolve_sites, ensure_unused, rename_site, workplace_unit};
+use crate::site_unit::{rename_site, workplace_unit};
 use crate::workplace::{lock_entity, lock_workplace, registration_facts, set_roles_on_create};
 use crate::workplace_branch::default_branch;
 use crate::workplace_kind::usable_kind;
@@ -40,6 +40,7 @@ pub(crate) async fn create_workplace_in_tx(
         biz_kind: facts.biz_kind,
         registration_is_unit_taxation_of_other: of_other,
         creating: true,
+        draft: false,
     };
     let reason = resolved_reason(&cmd.input, None, references)?;
     let draft = validate_workplace_resolved(&cmd.input, ctx, today, reason.as_ref())?;
@@ -71,10 +72,10 @@ pub(crate) async fn create_workplace_in_tx(
     .bind(draft.is_abstract)
     .fetch_one(tx.as_mut())
     .await?;
-    // INTEG-3: the first record starts at the opening date.
+    // INTEG-3: the first record starts at the opening date (a full create always has one).
     let meta = RevisionMeta {
         version: 1,
-        effective_from: draft.opened_on,
+        effective_from: draft.opened_on.unwrap_or(today),
         reason_code: console_entity_domain::SystemReason::Create.into(),
         admitted,
         actor,
@@ -151,9 +152,32 @@ pub(crate) async fn revise_workplace_in_tx(
         biz_kind: facts.biz_kind,
         registration_is_unit_taxation_of_other: of_other,
         creating: false,
+        draft: false,
     };
     let resolved_reason = resolved_reason(&input, before_reason.as_ref(), references)?;
-    let draft = validate_workplace_resolved(&input, ctx, today, resolved_reason.as_ref())?;
+    // A draft (setup, or a workplace awaiting confirmation) is revised one fact at a time: the
+    // address and opening date may be left out and the record keeps the draft shape until both
+    // are known. A complete record is never revised back into a draft.
+    let (pending, incomplete): (bool, bool) = sqlx::query_as(
+        "SELECT w.needs_confirmation, COALESCE((SELECT NOT ((r.is_abstract OR r.address_id IS NOT NULL) \
+           AND r.opened_on IS NOT NULL) FROM workplace_revisions r WHERE r.workplace_id = w.id \
+           ORDER BY r.version DESC LIMIT 1), true) FROM workplaces w WHERE w.id = $1",
+    )
+    .bind(id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    let drafting = incomplete && (admitted.phase == TenantPhase::Setup || pending);
+    let (draft, complete) =
+        match validate_workplace_resolved(&input, ctx, today, resolved_reason.as_ref()) {
+            Ok(draft) => (draft, true),
+            Err(_) if drafting => {
+                let ctx = WorkplaceContext { draft: true, ..ctx };
+                let draft =
+                    validate_workplace_resolved(&input, ctx, today, resolved_reason.as_ref())?;
+                (draft, false)
+            }
+            Err(refusal) => return Err(refusal.into()),
+        };
     // MR-18: the sub-workplace serial number moves with its registration link, as a dated change.
     let serial: Option<String> =
         sqlx::query_scalar("SELECT sub_serial FROM workplaces WHERE id = $1")
@@ -167,7 +191,7 @@ pub(crate) async fn revise_workplace_in_tx(
         version: version + 1,
         effective_from,
         reason_code: reason.clone().into(),
-        admitted,
+        admitted: admitted.drafted(complete),
         actor,
         payload: serde_json::to_value(&draft)?,
     };
@@ -199,7 +223,7 @@ pub(crate) async fn revise_workplace_in_tx(
         false => None,
     };
     sqlx::query(
-        "UPDATE workplaces SET needs_confirmation = false, default_branch_id = COALESCE(default_branch_id, $7), \
+        "UPDATE workplaces SET needs_confirmation = $8, default_branch_id = COALESCE(default_branch_id, $7), \
            not_registered_reason_code = $2, not_registered_reason_label = $3, \
            not_registered_reason_list_key = $4, not_registered_reason_version = $5, is_abstract = $6 \
          WHERE id = $1",
@@ -231,6 +255,7 @@ pub(crate) async fn revise_workplace_in_tx(
     )
     .bind(draft.is_abstract)
     .bind(branch)
+    .bind(!complete)
     .execute(tx.as_mut())
     .await?;
     let event = audit(
@@ -260,43 +285,4 @@ pub(crate) async fn revise_workplace_in_tx(
         observe_answer(draft.registration_answer);
     }
     Ok((entity, events))
-}
-
-/// Void workplace `id` (setup undo) inside the caller's transaction.
-pub(crate) async fn void_workplace_in_tx(
-    tx: &mut Tx<'_>,
-    actor: &Actor,
-    admitted: Admitted,
-    id: Uuid,
-    reason: &str,
-    port: &dyn OrgUnitSetupWritePort,
-) -> Result<AuditEvent, PgEntityError> {
-    let (entity, _, _) = crate::workplace::lock_workplace(tx, id).await?;
-    ensure_unused(tx, "workplace_id", id).await?;
-    let today = crate::today_kst(tx).await?;
-    dissolve_sites(tx, actor, "workplace_id", id, today, port).await?;
-    sqlx::query("UPDATE workplaces SET voided_at = now(), void_reason_code = $2 WHERE id = $1")
-        .bind(id)
-        .bind(reason)
-        .execute(tx.as_mut())
-        .await?;
-    // Roles pointing at it move to nothing (the rail then asks again).
-    sqlx::query(
-        "UPDATE legal_entities SET \
-           primary_workplace_id = CASE WHEN primary_workplace_id = $2 THEN NULL ELSE primary_workplace_id END, \
-           head_office_workplace_id = CASE WHEN head_office_workplace_id = $2 THEN NULL ELSE head_office_workplace_id END \
-         WHERE id = $1",
-    )
-    .bind(entity).bind(id).execute(tx.as_mut()).await?;
-    sqlx::query("UPDATE business_registrations SET holder_workplace_id = NULL WHERE holder_workplace_id = $1")
-        .bind(id).execute(tx.as_mut()).await?;
-    let event = audit(
-        actor,
-        "workplace.void",
-        "workplace",
-        id,
-        admitted,
-        json!({ "reason_code": reason }),
-    )?;
-    Ok(event)
 }

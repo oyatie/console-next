@@ -81,7 +81,11 @@ test("access-log filters intersect live choices, bind cursors and preserve empty
   const response = await api(`/access/access-log?${query}`);
   expect(response.status()).toBe(200);
   const filtered = await response.json();
-  expect(filtered.totals.events).toBe(2);
+  // The two account pages read above, and with step owners released (setup-step-owners) the one Setup Home reads on
+  // sign-in to offer each step's owner: an account page read like any other, so it is recorded too.
+  const toggles = (await (await admin.request.get("/api/v1/release-toggles")).json()) as { enabled: string[] };
+  const events = toggles.enabled.includes("setup-step-owners") ? 3 : 2;
+  expect(filtered.totals.events).toBe(events);
   expect(filtered.items).toHaveLength(1);
   expect(filtered.items[0]).toMatchObject({ actor_id: record.actor_id, action: record.action, target_type: record.target_type });
   expect(filtered.filter_options).toEqual(before.filter_options);
@@ -94,10 +98,18 @@ test("access-log filters intersect live choices, bind cursors and preserve empty
     expect(refused.status()).toBe(422);
     expect(await codeOf(refused)).toBe("cursor_invalid");
   }
-  query.set("cursor", filtered.next_cursor);
-  const next = await api(`/access/access-log?${query}`);
-  expect(next.status()).toBe(200);
-  expect(await next.json()).toMatchObject({ totals: filtered.totals, filter_options: filtered.filter_options, next_cursor: null });
+  // One event a page: each further page keeps the totals and choices, and the last one has no cursor.
+  let cursor: string | null = filtered.next_cursor;
+  for (let n = 2; n <= events; n++) {
+    query.set("cursor", cursor!);
+    const next = await api(`/access/access-log?${query}`);
+    expect(next.status()).toBe(200);
+    const body = await next.json();
+    expect(body).toMatchObject({ totals: filtered.totals, filter_options: filtered.filter_options });
+    expect(body.items).toHaveLength(1);
+    cursor = body.next_cursor;
+  }
+  expect(cursor).toBeNull();
   query.delete("cursor");
   query.set("target_type", "access_log");
   const empty = await api(`/access/access-log?${query}`);

@@ -2,6 +2,7 @@
 // (decisions #30) — its blocked states, consent, continuity, the two-sided preview and its refusals.
 import type { enGroupTransfer } from "../en/group-transfer";
 export const koGroupTransfer: Record<keyof typeof enGroupTransfer, string> = {
+  "groupTransfer.onlyOwnEntity": "맞는 곳이 없습니다 · {entity} 안의 조직만 보입니다. 다른 법인으로는 전적을 쓰십시오",
   "groupTransfer.title": "전적",
   "groupTransfer.placeholder": "받을 법인",
   "groupTransfer.blocked.solo": "전적할 다른 법인이 없습니다",

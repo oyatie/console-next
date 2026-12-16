@@ -16,7 +16,7 @@ use super::events_page::{LifecycleEventsQuery, encode_events_cursor};
 use super::fixed_term::check_fixed_term_renewal;
 use super::group_transfer::{normalize_group_transfer, record_group_transfer_act};
 use super::guards::check_record_guards;
-use super::normalize::normalize_lifecycle_transition;
+use super::normalize::{comment_required, normalize_unexplained_lifecycle_transition};
 use super::prepare::prepare_lifecycle_event;
 use super::record::{load_lifecycle_event, record_lifecycle_event_tx};
 use super::requests::{CreateEmployeeLifecycleEventRequest, EmployeeLifecycleEventPage};
@@ -149,7 +149,7 @@ impl HrService {
             &body.event_type,
             &body.effective_date,
         )?;
-        let transition = normalize_lifecycle_transition(body)?;
+        let mut transition = normalize_unexplained_lifecycle_transition(body)?;
         if exception_id.is_some() && transition.event_type != "CONTRACT_RENEWAL" {
             return Err(HrError::validation(
                 "exception_id is only allowed for CONTRACT_RENEWAL",
@@ -173,6 +173,15 @@ impl HrService {
                     IdempotencyClaim::Fresh => {}
                 }
                 validate_lifecycle_reason(tx, org, &transition).await?;
+                // Setup asks no reason (owner): an event sent without one records the setup reason.
+                if transition.comment.is_empty() {
+                    if !crate::corrections::in_setup(tx, org_uuid).await? {
+                        return Err(comment_required());
+                    }
+                    transition
+                        .reason_code
+                        .get_or_insert_with(|| crate::corrections::SETUP_REASON.to_owned());
+                }
                 let mut prepared =
                     prepare_lifecycle_event(tx, org_uuid, employee_id, transition, today).await?;
                 check_record_guards(tx, org, employee_id, &mut prepared, &guards).await?;

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - employees
+operationId: setupRemovePlace
+summary: Remove a department, workplace or legal entity with its people during SETUP
+description: >-
+  Before go-live only (409 phase_not_setup), and not while an import is applying (409
+  import_applying). Org-wide employee_directory_manage. One transaction; nothing is written when
+  any step is refused. people must equal the count GET /api/v1/employees/setup-removals gives now
+  (409 removal_people_changed). Refused while a transfer is scheduled into a department the
+  removal ends (409 org_unit_scheduled_moves). Everyone not exited in a department the removal
+  ends keeps their workplace and loses the department, the old department's name kept for the
+  unplaced queue. A department (with those under it) is then dissolved as a setup batch, which can
+  be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open
+  workplace outside the removed place; their placements are corrected, periods kept) or have
+  their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id}
+  does; with people there, exactly one of the two is required (422 removal_choice_required). The
+  workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
+security:
+- bearerAuth: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/SetupRemovalRequest'
+responses:
+  '200':
+    description: The place is removed.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SetupRemovalReceipt'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: >-
+      phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves,
+      exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    $ref: '#/components/responses/ValidationError'

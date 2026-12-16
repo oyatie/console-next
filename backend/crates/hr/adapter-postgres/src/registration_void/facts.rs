@@ -115,7 +115,7 @@ pub(super) fn check_version(locked: &Locked, expected_updated_at: &str) -> Resul
 }
 
 /// Today in Asia/Seoul, from the transaction's clock.
-pub(super) async fn today_kst(tx: &mut Transaction<'_, Postgres>) -> Result<Date, HrError> {
+pub(crate) async fn today_kst(tx: &mut Transaction<'_, Postgres>) -> Result<Date, HrError> {
     Ok(
         sqlx::query_scalar("SELECT (now() AT TIME ZONE 'Asia/Seoul')::date")
             .fetch_one(tx.as_mut())
@@ -124,7 +124,7 @@ pub(super) async fn today_kst(tx: &mut Transaction<'_, Postgres>) -> Result<Date
 }
 
 /// One integer registry value for the tenant.
-pub(super) async fn int_setting(
+pub(crate) async fn int_setting(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     key: SettingKey,

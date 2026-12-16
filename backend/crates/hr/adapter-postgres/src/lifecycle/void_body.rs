@@ -11,8 +11,8 @@ use super::types::EmployeeLifecycleEventResponse;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RescindLifecycleEventRequest {
-    /// A `lifecycle_cancel` code; required after go-live, blank in SETUP.
-    #[serde(default)]
+    /// A `lifecycle_cancel` code; required after go-live, blank (or null) in SETUP.
+    #[serde(default, deserialize_with = "blank_if_null")]
     pub reason_code: String,
     #[serde(default)]
     pub note: Option<String>,
@@ -28,4 +28,9 @@ pub struct RescindOutcome {
     pub cascades: Vec<Value>,
     /// The RESCIND row, once confirmed.
     pub rescinded: Option<EmployeeLifecycleEventResponse>,
+}
+
+/// A null reason is a blank one: clients send null for an optional field.
+pub(super) fn blank_if_null<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Option::<String>::deserialize(d).map(Option::unwrap_or_default)
 }

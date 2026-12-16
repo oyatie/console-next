@@ -259,3 +259,5 @@ mod rollback_home_branch;
 mod rollback_jobs;
 #[path = "rollback_routed_job.rs"]
 mod rollback_routed_job;
+#[path = "rollback_setup.rs"]
+mod rollback_setup;

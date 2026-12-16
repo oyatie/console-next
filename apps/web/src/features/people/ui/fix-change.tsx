@@ -11,7 +11,8 @@ import { Segmented } from "../../../ui/button/segmented";
 import { Card as Surface } from "../../../ui/card/card";
 import { ChipChoice } from "../../../ui/choice/chip-choice";
 import { DateInput } from "../../../ui/date/date-input";
-import { TextInput } from "../../../ui/field/field";
+import { Field, TextInput } from "../../../ui/field/field";
+import { TextArea } from "../../../ui/field/text-area";
 import { Tag } from "../../../ui/record/record-section";
 import { RecordRows } from "../../../ui/record/rows";
 import { Composer } from "../../../ui/composer/composer";
@@ -38,6 +39,8 @@ const SIDES: Partial<Record<FixField, (x: Ev, title: Card["title"]) => [string |
   employment_type: (x) => (x.to_employment_type ? [x.from_employment_type && label(EMPLOYMENT_TYPE, x.from_employment_type), label(EMPLOYMENT_TYPE, x.to_employment_type)] : null),
 };
 const TYPES = ["REGULAR", "CONTRACT", "PART_TIME", "INTERN"] as const;
+/** The server's ceiling on a lifecycle event's comment. */
+const NOTE_MAX = 1000;
 
 /**
  * change of a dated field (E4-grade-change): the new value (from the tenant's catalog), from when (today · first of next
@@ -53,6 +56,7 @@ export function FixChange({ c, field, act, onClose, onDone, onCorrect }: { c: Ca
   const [end, setEnd] = useState("");
   const [typedTo, setTypedTo] = useState("");
   const [also, setAlso] = useState<"both" | "only" | null>(null);
+  const [note, setNote] = useState("");
   const kind = CATALOG_KIND[field as keyof typeof CATALOG_KIND];
   const catalog = (useQuery({ ...jobTitlesQuery, enabled: Boolean(kind) }).data?.items ?? []).filter((x) => x.kind === kind && x.active !== false);
   const reasonsQ = useQuery({ ...reasonCodesQuery("lifecycle_promote"), enabled: act === "PROMOTE" });
@@ -76,9 +80,11 @@ export function FixChange({ c, field, act, onClose, onDone, onCorrect }: { c: Ca
   const needEnd = act === "EMPLOYMENT_TYPE_CHANGE" && to === "CONTRACT";
   // A grade change where the position reads the same word: whether the position follows is asked, never assumed.
   const askTitle = field === "grade" && act === "PROMOTE" && Boolean(c.e.position) && c.e.position === c.title(k.grade_id) && Boolean(target);
-  const missing = !target ? "to" : !from ? "when" : act === "PROMOTE" && reasons.length && !reasons.some((x) => x.value === why) ? "why" : askTitle && !also ? "title" : needEnd && !isDate(end) ? "end" : null;
+  // After go-live the server records a written reason wherever no reason code carries one; in setup it records its own.
+  const written = !c.setup && !(act === "PROMOTE" && reasons.length > 0);
+  const missing = !target ? "to" : !from ? "when" : act === "PROMOTE" && reasons.length && !reasons.some((x) => x.value === why) ? "why" : askTitle && !also ? "title" : needEnd && !isDate(end) ? "end" : written && !note.trim() ? "note" : null;
   const body = (): LifecycleRequest => {
-    const base = { effective_date: from!, comment: why ? reasons.find((r) => r.value === why)?.label ?? "" : "" };
+    const base = { effective_date: from!, comment: written ? note.trim() : why ? reasons.find((r) => r.value === why)?.label ?? "" : "" };
     if (act === "PROMOTE") return { ...base, event_type: act, reason_code: why, ...(free ? { to_position: target } : field === "grade" ? { to_grade_id: to, ...(askTitle && also === "both" && { to_position: toText }) } : { to_job_title_id: to }) };
     if (act === "APPOINT") return { ...base, event_type: act, ...(field === "title" ? { to_position_kind_id: to } : field === "job" ? { to_job_id: to } : { to_job_family_id: to }) };
     return { ...base, event_type: act, to_employment_type: to as LifecycleRequest["to_employment_type"], contract_end_date: needEnd ? end : undefined };
@@ -89,7 +95,7 @@ export function FixChange({ c, field, act, onClose, onDone, onCorrect }: { c: Ca
     awaitFirstRead: true,
     onSuccess: () => onDone(t(from! > today ? "empFix.change.done.planned" : "empFix.change.done.now", { field: fieldName, to: toText, date: fmtDate(from!) })),
   });
-  const press = () => (missing ? document.getElementById(`chg-${missing}`)?.querySelector<HTMLElement>("input")?.focus() : run.mutate(undefined));
+  const press = () => (missing ? document.getElementById(`chg-${missing}`)?.querySelector<HTMLElement>("input, textarea")?.focus() : run.mutate(undefined));
   // By period from the hire date (D-17): the act that set today's value dates it, and what it replaced comes first.
   const side = SIDES[field];
   const last = side && (c.events.data?.items ?? []).filter((x) => x.state === "APPLIED" && side(x, c.title)).sort((a, b) => b.effective_date.localeCompare(a.effective_date))[0];
@@ -130,6 +136,13 @@ export function FixChange({ c, field, act, onClose, onDone, onCorrect }: { c: Ca
         {from && <p className={s.ok}>{t(from > today ? "empFix.change.echo.planned" : "empFix.change.echo.now", { date: fmtDay(from) })}</p>}
       </div>
       {needEnd && <div id="chg-end"><DateInput label={t("empFix.change.contractEnd")} value={end} onChange={setEnd} /></div>}
+      {written && (
+        <div id="chg-note">
+          <Field label={t("lifecycle.reason")} required>
+            {(p) => <TextArea {...p} maxLength={NOTE_MAX} value={note} onChange={(ev) => setNote(ev.target.value)} />}
+          </Field>
+        </div>
+      )}
       {act === "PROMOTE" && reasons.length > 0 && <div id="chg-why"><ChipChoice label={t("empFix.change.why")} options={reasons} value={why} onChange={setWhy} /></div>}
       {askTitle && (
         <Surface id="chg-title" look="outline">

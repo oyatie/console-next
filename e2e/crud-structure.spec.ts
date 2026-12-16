@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { soloTenant } from "./chaos";
 import { go, registerEmployee } from "./flows";
 import { addDepts, openUnit, panel, sheet } from "./helpers/structure";
 import { setupCompany, startOperations } from "./setup-flows";
 import { box, leaveScreen } from "./structure-flows";
+test.beforeAll(() => loadCatalog("ko"));
 
 
 /** Opens the unit's end sheet from its panel's action (the same sheet the chart's ⋯ 「삭제 · 폐지」 and Del open). */
@@ -35,16 +37,16 @@ test("a solo admin deletes a never-used 팀 and 부서 and dissolves a used one,
   await expect(admin.getByRole("status").filter({ hasText: "영업1팀을 지웠습니다" })).toBeAttached();
   await expect(box(admin, "영업1팀")).toHaveCount(0);
 
-  // A person placed in 총무부: neither way is offered while they are there, each with its reason; nothing changes.
+  // A person placed in the department: it is not deleted (it was used), but in setup it is dissolved with them, kept at
+  // their workplace without a department. Closed here unapplied: the person stays for the steps after go-live.
   await registerEmployee(admin, { name: "한사람", number: "CR-0001", hired: "2024-03-04", unit: "총무부" });
   await go(admin, "/org");
   await leaveScreen(admin); // the person page passed through is audited by its own specs
   s = await endSheet(admin, "총무부", "폐지");
   await expect(s).toContainText("배치된 적이 있는 사람이 1명 있어 삭제하지 않습니다");
-  await expect(s).toContainText("구성원 1명이 아직 있습니다 · 먼저 전보하십시오");
-  await expect(s.getByRole("link", { name: "구성원 1명 보기" })).toBeVisible();
-  await expect(s.getByRole("button", { name: /총무부 (삭제|폐지)$/ })).toHaveCount(0);
-  await expectAccessible(admin, "CRUD: end sheet refused with its reasons");
+  await expect(s).toContainText(t("crud.unit.unplaceText", { count: 1 }));
+  await expect(s.locator("#crud-unit-dissolve")).not.toHaveAttribute("aria-disabled", "true");
+  await expectAccessible(admin, "CRUD: end sheet of a staffed department in setup");
   await s.getByRole("button", { name: "닫기", exact: true }).last().click();
 
   // After go-live a mistaken 부서 is still deleted (not only proposed for dissolution), recorded as a governed change.
@@ -66,5 +68,14 @@ test("a solo admin deletes a never-used 팀 and 부서 and dissolves a used one,
   // With people still in it after go-live, 폐지 opens the one dissolution sheet that moves them (org-06: no sheet before it).
   const used = await openUnit(admin, "총무부");
   await used.locator("#act-dept-delete").click();
-  await expect(sheet(admin, "총무부 폐지").getByRole("region", { name: /^본사 직속으로 1명$/ })).toBeVisible();
+  const governed = sheet(admin, "총무부 폐지");
+  await expect(governed.getByRole("region", { name: /^본사 직속으로 1명$/ })).toBeVisible();
+  await expect(governed).not.toContainText(t("crud.unit.unplaceText", { count: 1 }));
+  await admin.keyboard.press("Escape");
+  await expect(governed).toBeHidden();
+
+  // Nor is a workplace with people deleted with them any more: it is closed instead.
+  const site = await openUnit(admin, "본사");
+  await expect(site.locator("#act-wp-close")).toBeVisible();
+  await expect(site.locator("#act-wp-delete")).toHaveCount(0);
 });

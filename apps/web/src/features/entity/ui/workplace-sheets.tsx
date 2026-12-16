@@ -5,6 +5,7 @@ import { freshOnOpen } from "../../../lib/query";
 import type { WorkplaceSheetProps } from "../../../reference/org/ui/use-structure-slots";
 import { ReadInSheet } from "../../../ui/sheet/read-in-sheet";
 import { kindsQuery, workplaceEndQuery } from "../api";
+import { deletes } from "../domain/removal";
 import { FreshEntity } from "./fresh-entity";
 import { WorkplaceCloseSheet } from "./workplace-close-sheet";
 import { WorkplaceCreateSheet } from "./workplace-create-sheet";
@@ -25,7 +26,7 @@ export function WorkplaceSheet({ act, at, setup, onClose, onSelect, onAct }: Wor
     case "wp-delete":
     case "wp-close":
       return at.kind === "workplace" ? (
-        <EndHost id={at.node.id} title={t(act === "wp-delete" ? "orgStructure.wp.deleteTitle" : "workplace.close.title", { name: at.node.name })} onClose={onClose}>
+        <EndHost id={at.node.id} close={act === "wp-close"} title={t(act === "wp-delete" ? "orgStructure.wp.deleteTitle" : "workplace.close.title", { name: at.node.name })} onClose={onClose}>
           {(erase) => (erase ? <WorkplaceDeleteSheet place={at} setup={setup} onClose={onClose} onDone={() => onSelect(undefined)} /> : <WorkplaceCloseSheet place={at} onClose={onClose} onAct={onAct} />)}
         </EndHost>
       ) : null;
@@ -50,12 +51,16 @@ export function WorkplaceSheet({ act, at, setup, onClose, onSelect, onAct }: Wor
   }
 }
 
-/** The workplace's end-options read, fresh on open: whether it is deleted (never used) or closed. */
-function EndHost({ id, title, onClose, children }: { id: string; title: string; onClose: () => void; children: (erase: boolean) => ReactNode }) {
+/**
+ * The workplace's end-options read, fresh on open: whether it is deleted (never used; in setup, held only by its people) or
+ * closed. In setup a workplace with people is offered both, and `close` says which act opened the sheet.
+ */
+function EndHost({ id, close, title, onClose, children }: { id: string; close: boolean; title: string; onClose: () => void; children: (erase: boolean) => ReactNode }) {
   const end = freshOnOpen(useQuery({ ...workplaceEndQuery(id), refetchOnMount: "always" }));
   const [erase, setErase] = useState<boolean>();
-  if (end.data && erase === undefined) setErase(end.data.delete.allowed);
-  const resolved = erase ?? end.data?.delete.allowed;
+  const deleted = end.data && (close ? end.data.delete.allowed : deletes(end.data));
+  if (end.data && erase === undefined) setErase(deleted);
+  const resolved = erase ?? deleted;
   if (resolved !== undefined) return <>{children(resolved)}</>;
   return <ReadInSheet q={end} title={title} onClose={onClose}>{() => null}</ReadInSheet>;
 }

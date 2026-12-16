@@ -154,3 +154,38 @@ fn a_ksic_code_is_taken_alone_and_stamped_unverified() {
         vec![("main_ksic.code".into(), "invalid_option")]
     );
 }
+
+/// A draft (setup, or awaiting confirmation): only what is sent is checked.
+#[test]
+fn a_draft_revise_needs_nothing_it_does_not_send() {
+    let today = date!(2026 - 10 - 02);
+    let named = LegalEntityInput {
+        name: Some("Example Holdings".into()),
+        ..LegalEntityInput::default()
+    };
+    assert!(validate_legal_entity(&named, today).is_err());
+    let (draft, _) = validate_legal_entity_draft(&named, today).unwrap();
+    assert_eq!(draft.name, "Example Holdings");
+    assert_eq!((draft.biz_kind, draft.representation_mode), (None, None));
+    assert!(draft.representatives.is_empty() && draft.crn.is_none());
+    let corporation = LegalEntityInput {
+        biz_kind: Some("CORPORATION".into()),
+        ..named.clone()
+    };
+    let (draft, _) = validate_legal_entity_draft(&corporation, today).unwrap();
+    assert_eq!(draft.biz_kind, Some(BizKind::Corporation));
+    assert!(draft.head_office_address.is_none());
+}
+
+#[test]
+fn a_draft_revise_still_checks_what_it_sends() {
+    let today = date!(2026 - 10 - 02);
+    let bad = LegalEntityInput {
+        name: Some(" ".into()),
+        crn: Some("123".into()),
+        ..LegalEntityInput::default()
+    };
+    let refused = fields(validate_legal_entity_draft(&bad, today).unwrap_err());
+    assert!(refused.contains(&("name".into(), "required")));
+    assert!(refused.iter().any(|(f, _)| f == "crn"));
+}

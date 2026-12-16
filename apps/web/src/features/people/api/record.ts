@@ -77,12 +77,12 @@ export const errorCode = (e: unknown) => (e instanceof ApiError ? e.code : undef
 export const rrnStatusQuery = (id: string) => get("/api/v1/employees/{id}/rrn", { params: { path: { id } } });
 export type RecordableIdType = "RRN" | "ARC" | "DOMESTIC_RESIDENCE";
 /** Bind only the employee id: a number-derived hash would expose a brute-forceable secret. */
-export const recordRrn = async (id: string, rrn: string, idType?: RecordableIdType) => {
+export const recordRrn = async (id: string, rrn: string, idType?: RecordableIdType, correction?: { reason_code?: string }) => {
   const step_up = await assertBoundPasskeyHash("PII_RECORD", id, await sha256Hex(id));
   return unwrap(
     api.PUT("/api/v1/employees/{id}/rrn", {
       params: { path: { id } },
-      body: { rrn, ...(idType ? { id_type: idType } : {}), step_up },
+      body: { rrn, ...(idType ? { id_type: idType } : {}), ...(correction ? { correct: true, ...correction } : {}), step_up },
     }),
   );
 };

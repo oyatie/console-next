@@ -176,7 +176,7 @@ pub async fn void_drafts_in_tx(
     for id in workplaces {
         let admitted = crate::record_end::admit_void(tx, "workplace_id", *id).await?;
         events.push(
-            crate::workplace_tx::void_workplace_in_tx(tx, actor, admitted, *id, reason, port)
+            crate::workplace_void::void_workplace_in_tx(tx, actor, admitted, *id, reason, port)
                 .await?,
         );
     }

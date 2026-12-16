@@ -19,6 +19,7 @@ import { entityName } from "../../../reference/entity/domain/names";
 import { Conflict } from "./record-conflict";
 import s from "./record.module.css";
 import { Muted } from "../../../ui/muted/muted";
+import { LocalRefusal } from "../../../lib/refusal";
 
 /** One recorded fact made editable: what it is now, how to edit it, and what the server receives. */
 export type FieldSpec<V> = {
@@ -74,7 +75,9 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
   const latest = useQuery(entityQuery(opened.id));
   const [rebased, setRebased] = useState(false);
   const today = todayKst();
-  const [verb, setVerb] = useState<Verb | null>(spec.corOnly || spec.empty ? "cor" : null);
+  // In setup nothing has a history yet: a fix is the value as entered, never "change or correct?" (owner).
+  const setup = phase === "SETUP";
+  const [verb, setVerb] = useState<Verb | null>(spec.corOnly || spec.empty || setup ? "cor" : null);
   const [when, setWhen] = useState<When | null>(null);
   const [typed, setTyped] = useState("");
   const [value, setValue] = useState<V>(spec.initial);
@@ -90,7 +93,7 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
       const owner = spec.owner;
       if (owner.kind === "entity") {
         const body = entityRevision(e, spec.patch(value) as EntityPatch, verb!, chosen);
-        if (!body) throw new Error("restricted: the entity cannot be read whole");
+        if (!body) throw new LocalRefusal(t("entityRecord.revise.restricted"));
         return spec.submit ? spec.submit(key, body) : reviseEntity(key, e.id, body);
       }
       const body = registrationRevision(e, owner.id, spec.patch(value) as RegistrationPatch, verb!, chosen);
@@ -173,7 +176,7 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
         <p className="notice"><Info size={14} aria-hidden /> {t("entityOps.revise.firstEntry", { field: spec.label })}</p>
       ) : spec.corOnly ? (
         <p className="notice"><Info size={14} aria-hidden /> {t("entityRecord.revise.corOnly", { date: fmtDate(since) })}</p>
-      ) : (
+      ) : setup ? null : (
         <ChoiceField
           label={t("entityRecord.revise.what")}
           required

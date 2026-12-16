@@ -75,3 +75,22 @@ properties:
           type: string
         since:
           type: string
+  removes:
+    type: object
+    description: >-
+      During setup, the legal entities, workplaces and departments the run created that still
+      stand. The rollback removes them with its people; one someone else is placed in stays.
+    required: [legal_entities, workplaces, departments]
+    properties:
+      legal_entities:
+        type: array
+        items:
+          $ref: '#/components/schemas/EmployeeImportRollbackRemoval'
+      workplaces:
+        type: array
+        items:
+          $ref: '#/components/schemas/EmployeeImportRollbackRemoval'
+      departments:
+        type: array
+        items:
+          $ref: '#/components/schemas/EmployeeImportRollbackRemoval'

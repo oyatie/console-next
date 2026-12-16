@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [people]
+description: Exactly one of org_unit_id, workplace_id and legal_entity_id.
+properties:
+  org_unit_id:
+    $ref: '#/components/schemas/Uuid'
+  workplace_id:
+    $ref: '#/components/schemas/Uuid'
+  legal_entity_id:
+    $ref: '#/components/schemas/Uuid'
+  expected_version:
+    type: integer
+    format: int32
+    description: The department's version as read (a department only).
+  people:
+    type: integer
+    format: int64
+    minimum: 0
+    description: The people count the dialog showed, from GET /api/v1/employees/setup-removals.
+  move_to_workplace_id:
+    $ref: '#/components/schemas/Uuid'
+  cancel_registrations:
+    type: boolean
+    description: Cancel the registrations of the people placed there instead of moving them.
+  register_kept:
+    type: boolean
+    description: The tenant keeps the original register of the former people still inside its period.

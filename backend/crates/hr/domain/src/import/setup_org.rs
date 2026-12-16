@@ -14,7 +14,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::cells::name_key;
@@ -86,6 +85,8 @@ struct Org {
     unit_paths: BTreeMap<String, Vec<Uuid>>,
     unit_workplaces: BTreeMap<Uuid, Uuid>,
     workplaces: BTreeMap<String, Vec<Uuid>>,
+    /// The departments this run plans.
+    planned: BTreeSet<Uuid>,
 }
 
 impl Org {
@@ -96,21 +97,10 @@ impl Org {
             unit_paths: &self.unit_paths,
             unit_workplaces: &self.unit_workplaces,
             workplaces: &self.workplaces,
+            planned_units: Some(&self.planned),
             ..*live
         }
     }
-}
-
-fn stable_id(run: Uuid, kind: &str, key: &str) -> Uuid {
-    let digest = Sha256::new()
-        .chain_update(run.as_bytes())
-        .chain_update(kind.as_bytes())
-        .chain_update([0])
-        .chain_update(key.as_bytes())
-        .finalize();
-    let mut bytes = [0u8; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    uuid::Builder::from_custom_bytes(bytes).into_uuid()
 }
 
 /// How many of `ids` a name could mean: exactly, else once spaces and case are set aside.
@@ -146,6 +136,7 @@ pub fn setup_plan(
         unit_paths: live.unit_paths.clone(),
         unit_workplaces: live.unit_workplaces.clone(),
         workplaces: live.workplaces.clone(),
+        planned: BTreeSet::new(),
     };
     // A row naming no legal entity is read within the one its workplace belongs to.
     for entity in entities.iter().filter(|e| !e.closed) {
@@ -368,7 +359,11 @@ fn scoped(workplaces: &BTreeMap<String, Vec<Uuid>>, ids: &[Uuid]) -> BTreeMap<St
 
 #[path = "setup_org_units.rs"]
 mod units;
+use units::stable_id;
 
+#[cfg(test)]
+#[path = "setup_org_department_tests.rs"]
+mod department_tests;
 #[cfg(test)]
 #[path = "setup_org_tests.rs"]
 mod tests;

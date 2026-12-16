@@ -71,6 +71,9 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let org_uuid = *org.as_uuid();
+                // The tenant's recording lock first, so a setup removal that checked for an apply
+                // is ordered against this one's start.
+                crate::import::identities::lock_recording(tx, org_uuid).await?;
                 import_apply::require(tx, org, *principal.user_id.as_uuid())
                     .await
                     .map_err(HrError::from_kernel)?;
@@ -202,6 +205,9 @@ impl HrService {
         let applied = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 super::apply_drive_helpers::lift_serving_cap(tx).await?;
+                // The tenant's recording lock before any unit or person, as a removal, a rollback
+                // and the settle chunks take it.
+                crate::import::identities::lock_recording(tx, *org.as_uuid()).await?;
                 import_apply::require(tx, org, *actor.as_uuid()).await.map_err(HrError::from_kernel)?;
                 let mut audits = Vec::new();
                 match check_and_build(

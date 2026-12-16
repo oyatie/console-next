@@ -26,7 +26,7 @@ use crate::entity_batch_list::{uuid, view};
 use crate::entity_batch_lookup::head;
 use crate::legal_entity_tx::void_entity_in_tx;
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::workplace_tx::void_workplace_in_tx;
+use crate::workplace_void::void_workplace_in_tx;
 use crate::{Admitted, PgEntityError, PgEntityStore, Tx, admit, audit, today_kst};
 
 const REASON: &str = console_entity_domain::SystemReason::SetupUndo.as_str();

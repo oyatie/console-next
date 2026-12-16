@@ -173,6 +173,10 @@
     "/api/v1/employees/voided": [
       "get"
     ],
+    "/api/v1/employees/setup-removals": [
+      "get",
+      "post"
+    ],
     "/api/v1/employees/{id}": [
       "delete",
       "get",
@@ -554,6 +558,7 @@
     "EmployeeImportReviewQueue",
     "EmployeeImportRollbackOutcome",
     "EmployeeImportRollbackPreview",
+    "EmployeeImportRollbackRemoval",
     "EmployeeImportRollbackRequest",
     "EmployeeImportRun",
     "EmployeeImportRunPage",
@@ -663,6 +668,9 @@
     "SetEmployeeHomeBranchRequest",
     "SetEmployeeImportReconcileRowRequest",
     "SetupDeleteEmployeeRequest",
+    "SetupRemovalPeople",
+    "SetupRemovalReceipt",
+    "SetupRemovalRequest",
     "SignOffEmployeeImportRequest",
     "UpdateOrgChangeDraftRequest",
     "UpdateOrgUnitRequest",

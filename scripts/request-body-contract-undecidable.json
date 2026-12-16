@@ -618,7 +618,7 @@
       "body_type": "CreateEmployeeLifecycleEventRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/lifecycle/requests.rs",
       "body_struct": "CreateEmployeeLifecycleEventRequest",
-      "schema_sha256": "bb4a0012e02cef917fbc3d844176458f3d1344bdc93eb29dd5e670fe43084f8c",
+      "schema_sha256": "1de9792fb96260c6e5e1d5162cef4523fccf3388dbfa1d0122f63419ea1c82d1",
       "status": "resolved"
     },
     {
@@ -2199,7 +2199,7 @@
       "body_type": "RrnRecordRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/rrn/record.rs",
       "body_struct": "RrnRecordRequest",
-      "schema_sha256": "dd148bf2af02f34c12bb48900710901cb0bd6f9e5a70b8fbe80871498f7c236c",
+      "schema_sha256": "e4e2e1fa9147d4612e5548166ee54e6f2f9a8cdda0070bc8c0b71fc9940ac13d",
       "status": "resolved"
     },
     {

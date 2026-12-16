@@ -11,12 +11,11 @@ use console_kernel_core::WriteClass;
 use console_ontology_canonical_adapter_postgres::employee_void::VoidMark;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
-use console_settings_domain::SettingKey;
 use serde_json::json;
 use uuid::Uuid;
 
 use super::apply::{void_event, void_in_tx};
-use super::facts::{admit, check_version, int_setting, lock, today_kst};
+use super::facts::{admit, check_version, lock, today_kst};
 use super::{SetupDeleteRequest, VoidOutcome};
 use crate::authz::authorize_hr_org_wide;
 use crate::lifecycle::title_reason::coded;
@@ -43,37 +42,18 @@ impl HrService {
         };
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
-        let me = *principal.user_id.as_uuid();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 admit(tx, org_uuid, WriteClass::SetupVoid).await?;
-                let locked = lock(tx, org_uuid, employee_id).await?;
-                check_version(&locked, &body.expected_updated_at)?;
-                let years =
-                    int_setting(tx, org_uuid, SettingKey::RetentionLaborEmployeeRegister).await?;
-                let years = i32::try_from(years).map_err(|_| {
-                    HrError::internal("retention.labor.employee_register is out of range")
-                })?;
-                let today = today_kst(tx).await?;
-                check_setup_delete(locked.exit_on(), today, years, body.register_kept)
-                    .map_err(coded)?;
-                let mark = VoidMark {
-                    voided_by: me,
-                    reason_code: &reason,
-                    mode: "SETUP",
-                };
-                let voided_at = void_in_tx(tx, org_uuid, employee_id, &mark, Some(true)).await?;
-                let event = void_event(
+                let expected = Some(body.expected_updated_at.as_str());
+                let (voided_at, event) = setup_delete_in_tx(
+                    tx,
                     &principal,
-                    "employee.setup_delete",
                     employee_id,
-                    json!({
-                        "employee_number": locked.employee_number,
-                        "status_before": &locked.status,
-                        "register_kept": body.register_kept,
-                        "reason_code": &reason,
-                    }),
-                )?;
+                    (body.register_kept, &reason),
+                    expected,
+                )
+                .await?;
                 let outcome = VoidOutcome {
                     employee_id,
                     status: "VOIDED",
@@ -86,4 +66,79 @@ impl HrService {
         })
         .await
     }
+}
+
+/// One registration's setup delete, inside the caller's transaction (the phase admitted there):
+/// the record is locked, its version checked when `expected` names one, the worker register rule
+/// applied, and the person voided with their personal data destroyed.
+///
+/// # Errors
+/// 404 for an unknown or voided record, 409 on a stale version, 409
+/// `exited_register_confirmation_required`, or the void's own refusals.
+pub(crate) async fn setup_delete_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    principal: &Principal,
+    employee_id: Uuid,
+    (register_kept, reason): (bool, &str),
+    expected: Option<&str>,
+) -> Result<(time::OffsetDateTime, console_kernel_core::AuditEvent), HrError> {
+    let org_uuid = *principal.org_id.as_uuid();
+    let locked = lock(tx, org_uuid, employee_id).await?;
+    // Someone signs in as this person: voiding would destroy the record their account stands on.
+    // A link being written holds a key share on the row, so the lock above waits for it to commit.
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE org_id = $1 AND employee_id = $2)",
+    )
+    .bind(org_uuid)
+    .bind(employee_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if linked {
+        return Err(crate::rrn::govern::refused(
+            http::StatusCode::CONFLICT,
+            "account_linked",
+            "a sign-in account is linked to this person; unlink it before deleting the record",
+        ));
+    }
+    // Another record was merged into this one: voiding it would leave that one pointing at a
+    // tombstone.
+    let merged_into: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM employee_identity_resolutions \
+          WHERE org_id = $1 AND merged_into_employee_id = $2)",
+    )
+    .bind(org_uuid)
+    .bind(employee_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if merged_into {
+        return Err(crate::rrn::govern::refused(
+            http::StatusCode::CONFLICT,
+            "employee_merged_into",
+            "another record was merged into this person; their record cannot be deleted",
+        ));
+    }
+    if let Some(expected) = expected {
+        check_version(&locked, expected)?;
+    }
+    let years = super::register_years(tx, org_uuid).await?;
+    let today = today_kst(tx).await?;
+    check_setup_delete(locked.exit_on(), today, years, register_kept).map_err(coded)?;
+    let mark = VoidMark {
+        voided_by: *principal.user_id.as_uuid(),
+        reason_code: reason,
+        mode: "SETUP",
+    };
+    let voided_at = void_in_tx(tx, org_uuid, employee_id, &mark, Some(true)).await?;
+    let event = void_event(
+        principal,
+        "employee.setup_delete",
+        employee_id,
+        json!({
+            "employee_number": locked.employee_number,
+            "status_before": &locked.status,
+            "register_kept": register_kept,
+            "reason_code": reason,
+        }),
+    )?;
+    Ok((voided_at, event))
 }

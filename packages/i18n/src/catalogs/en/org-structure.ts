@@ -28,6 +28,7 @@ export const enOrgStructure = {
   "orgStructure.wp.delete": "Delete workplace",
   "orgStructure.wp.close": "Close workplace",
   "orgStructure.wp.deleteWhy": "Never used · removed from the records",
+  "orgStructure.wp.deleteWhySetup": "In setup it is deleted with its departments · you choose where its people go",
   "orgStructure.wp.closeWhy": "Plan placement for {count, number} employees before closing.",
   "orgStructure.wp.deleteBlocked": "Move or delete its {depts, number} departments and place its {people, number} directly placed people elsewhere first",
   "orgStructure.wp.deleteTitle": "Delete {name}",

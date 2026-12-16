@@ -30,6 +30,26 @@ const LIFECYCLE_EVENT_TYPES: [&str; 11] = [
 pub fn normalize_lifecycle_transition(
     body: CreateEmployeeLifecycleEventRequest,
 ) -> Result<NormalizedEmployeeLifecycleTransition, HrError> {
+    normalize(body, false)
+}
+
+/// As [`normalize_lifecycle_transition`], but a blank comment is kept blank: the caller
+/// records the setup reason in its place during SETUP, or refuses with [`comment_required`].
+pub fn normalize_unexplained_lifecycle_transition(
+    body: CreateEmployeeLifecycleEventRequest,
+) -> Result<NormalizedEmployeeLifecycleTransition, HrError> {
+    normalize(body, true)
+}
+
+/// The refusal of a blank comment, the same one the strict normalization gives.
+pub(crate) fn comment_required() -> HrError {
+    HrError::validation("comment is required")
+}
+
+fn normalize(
+    body: CreateEmployeeLifecycleEventRequest,
+    unexplained: bool,
+) -> Result<NormalizedEmployeeLifecycleTransition, HrError> {
     let event_type = normalize_enum_text(body.event_type);
     if !LIFECYCLE_EVENT_TYPES.contains(&event_type.as_str()) {
         return Err(HrError::validation(
@@ -80,7 +100,11 @@ pub fn normalize_lifecycle_transition(
         _ => {}
     }
     // 0252's employee_lifecycle_events_comment_max: refuse as 422, not 23514 → 500 (H5).
-    let comment = normalize_limited_text(body.comment, 1000, "comment")?;
+    let comment = if unexplained && body.comment.trim().is_empty() {
+        String::new()
+    } else {
+        normalize_limited_text(body.comment, 1000, "comment")?
+    };
     // BW-13: a PROMOTE by catalog id; the id wins and its label is projected
     // into to_position when the event is prepared.
     let to_job_title_id = body.to_job_title_id;

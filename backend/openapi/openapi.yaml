@@ -11495,6 +11495,111 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/employees/setup-removals:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - employees
+      operationId: setupRemovalPeople
+      summary: Who removing a department, workplace or legal entity during SETUP touches
+      description: >-
+        Before go-live only (409 phase_not_setup), and not while an import is applying (409
+        import_applying). Org-wide employee_directory_manage. Name exactly one of org_unit_id,
+        workplace_id and legal_entity_id (422 removal_place_invalid). people counts everyone not
+        exited in a department the removal ends and, for a workplace or legal entity, everyone placed
+        there, former people too; send it back with the removal. former_in_register counts the former
+        people placed there who are still inside the worker register period: cancelling their
+        registrations needs register_kept. scheduled_in counts transfers scheduled into a department the
+        removal ends; the removal is refused while any.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: org_unit_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: workplace_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: legal_entity_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The people the removal touches.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupRemovalPeople'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: phase_not_setup, import_applying, or site_is_a_workplace (an org_unit_id naming a workplace's own unit).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - employees
+      operationId: setupRemovePlace
+      summary: Remove a department, workplace or legal entity with its people during SETUP
+      description: >-
+        Before go-live only (409 phase_not_setup), and not while an import is applying (409
+        import_applying). Org-wide employee_directory_manage. One transaction; nothing is written when
+        any step is refused. people must equal the count GET /api/v1/employees/setup-removals gives now
+        (409 removal_people_changed). Refused while a transfer is scheduled into a department the
+        removal ends (409 org_unit_scheduled_moves). Everyone not exited in a department the removal
+        ends keeps their workplace and loses the department, the old department's name kept for the
+        unplaced queue. A department (with those under it) is then dissolved as a setup batch, which can
+        be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open
+        workplace outside the removed place; their placements are corrected, periods kept) or have
+        their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id}
+        does; with people there, exactly one of the two is required (422 removal_choice_required). The
+        workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupRemovalRequest'
+      responses:
+        '200':
+          description: The place is removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupRemovalReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves,
+            exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/employees/voided:
     get:
       tags:
@@ -13879,7 +13984,7 @@ paths:
       tags: [employees]
       operationId: recordEmployeeRrn
       summary: Record an employee's resident registration number
-      description: 'Tenant-wide employee_directory_manage through Cedar, with a fresh PII_RECORD passkey bound only to the employee id. The access record commits before sealing and writing. Existing numbers cannot be corrected here. No number or blind index enters the audit or response.'
+      description: 'Tenant-wide employee_directory_manage through Cedar, with a fresh PII_RECORD passkey bound only to the employee id. The access record commits before sealing and writing. A number on record is replaced only with correct=true; the replaced one stays in history as its mask and blind index. No number or blind index enters the audit or response.'
       security:
       - bearerAuth: []
       parameters:
@@ -13913,9 +14018,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: rrn_already_recorded or rrn_in_use; no other employee identity is returned.
+          description: rrn_already_recorded (without correct) or rrn_in_use; no other employee identity is returned.
         '422':
-          description: rrn_invalid.
+          description: rrn_invalid, rrn_unchanged, or a correction after go-live without a reason (validation).
         '429':
           description: rrn_record_rate_limited; this actor reached the configured rolling-hour recording limit.
         '503':
@@ -46632,7 +46737,8 @@ components:
             422 effective_date_before_hire (BW-11).
         comment:
           type: string
-          minLength: 1
+          description: Why the act is recorded. Blank only during setup, where the server records SETUP_ENTRY as
+            its reason instead; after go-live a blank comment is 422 (comment is required).
         signoffs:
           $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
           description: Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as
@@ -51135,6 +51241,34 @@ components:
                 type: string
               since:
                 type: string
+        removes:
+          type: object
+          description: >-
+            During setup, the legal entities, workplaces and departments the run created that still
+            stand. The rollback removes them with its people; one someone else is placed in stays.
+          required: [legal_entities, workplaces, departments]
+          properties:
+            legal_entities:
+              type: array
+              items:
+                $ref: '#/components/schemas/EmployeeImportRollbackRemoval'
+            workplaces:
+              type: array
+              items:
+                $ref: '#/components/schemas/EmployeeImportRollbackRemoval'
+            departments:
+              type: array
+              items:
+                $ref: '#/components/schemas/EmployeeImportRollbackRemoval'
+    EmployeeImportRollbackRemoval:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
     EmployeeImportRollbackRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -52171,6 +52305,17 @@ components:
           description: Optional explicit identity document type paired with the registration number.
         step_up:
           $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+        correct:
+          type: boolean
+          description: Sent only to replace the number on record (absent is a first recording), and only during setup (409 rrn_correction_setup_only after go-live; 409 rrn_not_recorded with no number on record). The replaced number stays in history as its mask only; a number another person holds now is refused (409 rrn_in_use), the same number again is 422 rrn_unchanged. Nobody corrects their own record (403 own_record_forbidden).
+        reason_code:
+          type: string
+          maxLength: 100
+          description: The correction's reason, one of SETUP_ENTRY, INPUT_ERROR, SOURCE_MISMATCH, IMPORTED_WRONG, SELF_REQUEST or OTHER (422 reason_code_invalid); blank records SETUP_ENTRY.
+        note:
+          type: string
+          maxLength: 1000
+          description: A note given with the correction; one holding a registration number is refused (422 note_holds_rrn).
     EmployeeRrnRevealRequest:
       type: object
       additionalProperties: false
@@ -52209,6 +52354,9 @@ components:
         can_record:
           type: boolean
           description: Cedar permits org-wide recording; false when a number already exists.
+        can_correct:
+          type: boolean
+          description: Cedar permits org-wide recording, a number exists and the tenant is in setup, so it can be corrected (correct=true).
         masked:
           type: [string, 'null']
           description: Policy-controlled display mask; fully masked by default.
@@ -57773,10 +57921,12 @@ components:
     LegalEntityInput:
       type: object
       description: Create (or the full state of a revision of) a corporation / sole proprietor. CORPORATION also requires crn and head_office_address.
+        Create and the revise of a complete record also require biz_kind and representation_mode, and a representative (422
+        required). The revise of a record the import drafted that is not complete yet, during setup or while it awaits
+        confirmation, may leave out what is not known yet (the record keeps its kind and number) and stays a draft until the
+        state sent is complete.
       required:
-      - biz_kind
       - name
-      - representation_mode
       - representatives
       properties:
         english_name:
@@ -71240,6 +71390,72 @@ components:
           description: The batch to undo (POST /api/v1/org-structure/batches/{batchId}/undo).
         change_mode:
           type: string
+    SetupRemovalPeople:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [people, former_in_register, scheduled_in]
+      properties:
+        people:
+          type: integer
+          format: int64
+          description: Everyone the removal touches.
+        former_in_register:
+          type: integer
+          format: int64
+          description: Former people placed there still inside the worker register period.
+        scheduled_in:
+          type: integer
+          format: int64
+          description: Transfers scheduled into a department the removal ends.
+    SetupRemovalReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [unplaced, moved, cancelled]
+      properties:
+        unplaced:
+          type: integer
+          format: int64
+          description: People who lost their department and wait in the unplaced queue.
+        moved:
+          type: integer
+          format: int64
+          description: People moved to another workplace.
+        cancelled:
+          type: integer
+          format: int64
+          description: Registrations cancelled.
+    SetupRemovalRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [people]
+      description: Exactly one of org_unit_id, workplace_id and legal_entity_id.
+      properties:
+        org_unit_id:
+          $ref: '#/components/schemas/Uuid'
+        workplace_id:
+          $ref: '#/components/schemas/Uuid'
+        legal_entity_id:
+          $ref: '#/components/schemas/Uuid'
+        expected_version:
+          type: integer
+          format: int32
+          description: The department's version as read (a department only).
+        people:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The people count the dialog showed, from GET /api/v1/employees/setup-removals.
+        move_to_workplace_id:
+          $ref: '#/components/schemas/Uuid'
+        cancel_registrations:
+          type: boolean
+          description: Cancel the registrations of the people placed there instead of moving them.
+        register_kept:
+          type: boolean
+          description: The tenant keeps the original register of the former people still inside its period.
     SetupStep:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -76403,9 +76619,12 @@ components:
               version: { type: integer, minimum: 1 }
     WorkplaceInput:
       type: object
+      description: A workplace's full state. Create and the revise of a complete workplace require opened_on, and an address
+        unless the workplace is abstract (422 required). The revise of a workplace the import drafted that is not complete yet,
+        during setup or while it awaits confirmation, may leave out the address and opened_on and stays a draft until both are
+        known.
       required:
       - name
-      - opened_on
       properties:
         name:
           type: string

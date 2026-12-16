@@ -12,6 +12,9 @@ export type ReasonOption = { value: string; label: string; requiresNote: boolean
 // The reasons the server records itself during setup, in any domain that has no wording of its own.
 const SETUP_REASONS: Record<string, MessageId> = { SETUP_ENTRY: "requests.reason.SETUP_ENTRY", SETUP_DELETE: "empDoc.void.employee.reason.SETUP_DELETE" };
 
+/** A reason the server records itself during setup: never a code a later record carries over. */
+export const isSetupReason = (code: string) => Object.hasOwn(SETUP_REASONS, code);
+
 export const reasonCodesQuery = (domain: ReasonDomain) => ({ ...get("/api/v1/reason-codes", { params: { query: { domain } } }), staleTime: 5 * 60_000 });
 
 /** A code's words: the catalog's for a system code, the tenant's own label otherwise, else the code itself (drift stays visible). */

@@ -67,6 +67,22 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
   </>;
 }
 
+const REMOVED = [
+  ["legal_entities", "importRollback.removes.legalEntities"],
+  ["workplaces", "importRollback.removes.workplaces"],
+  ["departments", "importRollback.removes.departments"],
+] as const;
+
+/** During setup, the organisation the import created goes with its people. */
+export function Removes({ removes }: { removes: NonNullable<RollbackPreview["removes"]> }) {
+  const lines = REMOVED.filter(([kind]) => removes[kind].length > 0);
+  if (lines.length === 0) return null;
+  // The server lists only records nobody else is placed in, so each line says what goes.
+  return <ul className={s.lines} aria-label={t("importRollback.removes")}>
+    {lines.map(([kind, id]) => <li key={kind}>{t(id, { names: removes[kind].map((r) => r.name).join(", ") })}</li>)}
+  </ul>;
+}
+
 function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void; onAnswered: (status: ImportRun["status"]) => void }) {
   const reasons = useQuery({ ...rollbackReasonsQuery, enabled: plan.mode !== "SETUP" });
   const [reason, setReason] = useState<Reason>({ code: null, memo: "" });
@@ -102,6 +118,7 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
         {row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
       </ul>
     </section>)}
+    {plan.removes && <Removes removes={plan.removes} />}
     {blocked && <>
       <p role="alert">{t("importRollback.blocked")}</p>
       <Table label={t("importRollback.blockers")} rows={plan.blockers} rowId={(b) => [b.employee_id, b.kind, b.field, b.record, b.since].join(":")} columns={[

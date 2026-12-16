@@ -30,6 +30,7 @@ export const koOrgStructure: Record<keyof typeof enOrgStructure, string> = {
   "orgStructure.wp.delete": "사업장 삭제",
   "orgStructure.wp.close": "사업장 폐쇄",
   "orgStructure.wp.deleteWhy": "쓰인 적 없는 사업장 · 기록에서 삭제합니다",
+  "orgStructure.wp.deleteWhySetup": "설정 중에는 부서와 함께 삭제합니다 · 직원을 어디로 보낼지 선택합니다",
   "orgStructure.wp.closeWhy": "재직자 {count, number}명의 배치 계획을 지정한 뒤 폐쇄합니다.",
   "orgStructure.wp.deleteBlocked": "부서 {depts, number}개는 먼저 이동하거나 삭제하고, 사업장 직속 {people, number}명은 먼저 다른 곳에 배치합니다",
   "orgStructure.wp.deleteTitle": "{name} 삭제",

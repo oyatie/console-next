@@ -21,6 +21,7 @@ pub(super) struct Console {
     units: BTreeMap<String, Vec<Uuid>>,
     unit_workplaces: BTreeMap<Uuid, Uuid>,
     workplaces: BTreeMap<String, Vec<Uuid>>,
+    operating: bool,
 }
 
 impl Console {
@@ -40,10 +41,44 @@ impl Console {
         (self, at, unit)
     }
 
+    /// Another workplace of the last legal entity, with one department.
+    pub(super) fn also(mut self, site: &str, team: &str) -> (Self, Uuid, Uuid) {
+        let (at, unit) = (Uuid::new_v4(), Uuid::new_v4());
+        if let Some(entity) = self.entities.last_mut() {
+            entity.workplaces.push(at);
+        }
+        self.workplaces.entry(site.into()).or_default().push(at);
+        self.units.entry(team.into()).or_default().push(unit);
+        self.unit_workplaces.insert(unit, at);
+        (self, at, unit)
+    }
+
+    /// The console after go-live.
+    pub(super) fn operating(mut self) -> Self {
+        self.operating = true;
+        self
+    }
+
+    /// A department placed under no workplace (company-level).
+    pub(super) fn with_company_team(mut self, team: &str) -> (Self, Uuid) {
+        let unit = Uuid::new_v4();
+        self.units.entry(team.into()).or_default().push(unit);
+        (self, unit)
+    }
+
     pub(super) fn plan(
         &self,
         rows: &[ImportRow],
         run: Uuid,
+    ) -> (Vec<PlannedRow>, SetupOrg, ReviewQueue) {
+        self.plan_answered(rows, run, &Decisions::default())
+    }
+
+    pub(super) fn plan_answered(
+        &self,
+        rows: &[ImportRow],
+        run: Uuid,
+        decisions: &Decisions,
     ) -> (Vec<PlannedRow>, SetupOrg, ReviewQueue) {
         let unit_paths = BTreeMap::new();
         let numbering = Numbering::default();
@@ -57,15 +92,11 @@ impl Console {
             today: date!(2026 - 10 - 05),
             former_load_open: true,
             numbering: &numbering,
-            setup: true,
+            setup: !self.operating,
+            planned_units: None,
         };
-        let (plan, answers, setup) = setup_plan(
-            rows,
-            &facts,
-            &Decisions::default(),
-            (&self.entities, form_key),
-            run,
-        );
+        let (plan, answers, setup) =
+            setup_plan(rows, &facts, decisions, (&self.entities, form_key), run);
         let none = |_: &str, _: &str| None;
         let mut queue = review_queue(rows, &plan, &[], &none);
         append_company_review(&mut queue, rows, &plan, &answers, &none);
@@ -175,30 +206,6 @@ fn records_on_file_bind_silently_so_a_second_run_creates_nothing() {
             (Some(other_at), None)
         ]
     );
-}
-
-#[test]
-fn a_new_team_under_a_known_workplace_is_created_there_only() {
-    let (console, at, _) =
-        Console::default().with("Synthetic One Co.", "Head office", "People team");
-    let rows = [row(
-        0,
-        "Synthetic One Co.",
-        Some("Head office"),
-        Some("Sales division > Sales 1"),
-    )];
-    let (plan, setup, queue) = console.plan(&rows, Uuid::new_v4());
-    assert_eq!(queue.items.len(), 0, "{:?}", queue.items);
-    assert!(setup.legal_entities.is_empty() && setup.workplaces.is_empty());
-    let [division, team] = &setup.departments[..] else {
-        panic!("{setup:?}")
-    };
-    assert_eq!(
-        (division.parent_id, team.parent_id),
-        (None, Some(division.id))
-    );
-    assert!(setup.departments.iter().all(|d| d.workplace_id == at));
-    assert_eq!(placed(&plan), [(Some(at), Some(team.id))]);
 }
 
 #[test]

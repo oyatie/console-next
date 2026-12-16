@@ -83,6 +83,10 @@ async fn rollback_keeps_unrelated_later_corrections_but_blocks_a_same_value_ledg
             )
             .await
             .unwrap();
+        // After go-live a later edit of the same field holds the rollback (in setup it goes back).
+        if same_field {
+            i.operating().await;
+        }
         let preview =
             i.f.hr
                 .preview_import_rollback(i.f.principal.clone(), run)
@@ -281,6 +285,7 @@ async fn a_later_edit_to_a_run_created_profile_is_never_deleted(pool: PgPool) {
     i.apply(run, &dry.dry_run_digest).await.unwrap();
     sqlx::query("UPDATE employee_employment_profiles SET phone_e164='+821012345678' WHERE org_id=$1 AND employee_id=$2")
         .bind(i.org()).bind(employee).execute(&i.owner).await.unwrap();
+    i.operating().await;
     let preview =
         i.f.hr
             .preview_import_rollback(i.f.principal.clone(), run)

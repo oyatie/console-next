@@ -100,6 +100,8 @@ async fn a_later_self_service_phone_change_blocks_the_rollback_typed_or_not(pool
             .await
             .unwrap();
         assert_eq!(phone(&i, id).await.as_deref(), Some("+821012340002"));
+        // After go-live the person's own edit holds the run's rollback (in setup it goes back with it).
+        i.operating().await;
         let preview =
             i.f.hr
                 .preview_import_rollback(i.f.principal.clone(), run)

@@ -23,6 +23,7 @@ import s from "./record.module.css";
 import { Muted } from "../../../ui/muted/muted";
 import { QueryState } from "../../../lib/react/query-state";
 import { held, useAnswered, useRecordLock } from "./use-record-lock";
+import { deletes } from "../domain/removal";
 
 /** What still needs doing on this entity (to-dos, never errors): a certificate to enter, a number to compare, a confirmation. */
 function todos(e: LegalEntity) {
@@ -43,7 +44,7 @@ export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: Le
   // CRUD: delete or closure is decided by use, in either phase (the server's end-options read; the phase until it answers).
   const endQ = useQuery(entityEndQuery(e.id));
   const end = endQ.data;
-  const erase = end ? end.delete.allowed : setup;
+  const erase = end ? deletes(end) : setup;
   // The certificates' chains carry the number corrections and their own field changes (the business address): the column tells them too.
   const history = useQuery({ ...entityHistoryQuery(e.id), retry: false });
   const regs = useQueries({ queries: e.registrations.map((r) => ({ ...registrationHistoryQuery(r.id), retry: false })) });
@@ -127,8 +128,10 @@ export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: Le
             <p>{t("entityRecord.close.closed", { date: fmtDate(e.closed_on) })}</p>
           ) : erase ? (
             <>
-              <p><b>{t("entityRecord.close.delete")}</b> <Muted>{t("entityRecord.close.deleteWhat", { workplaces: e.workplaces.length, depts, people: fmtNumber(headcount(e)) })}</Muted></p>
+              <p><b>{t("entityRecord.close.delete")}</b> <Muted>{t("entityRecord.close.deleteWhat", { workplaces: e.workplaces.length, depts, people: headcount(e) })}</Muted></p>
               {!e.read_only && !locked && <Button {...hold} variant="ghost-danger" id="act-entity-delete" onClick={() => { if (!e.read_only) act.remove(); }}><Trash2 size={16} aria-hidden /> {t("entityRecord.close.deletePreview")}</Button>}
+              {/* In setup an entity with people is deleted with them, and one that really closed can still be closed. */}
+              {end && !end.delete.allowed && end.close.allowed && !e.read_only && !locked && <Button {...hold} id="act-entity-close" onClick={() => { if (!e.read_only) act.close(); }}>{t("entityRecord.close.endPlan")}</Button>}
             </>
           ) : (
             <>

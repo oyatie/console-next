@@ -1,21 +1,30 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { box } from "./structure-flows";
 import { expectAccessible } from "./a11y";
+import { apiAs } from "./chaos";
 import { clickCounter } from "./clicks";
 import { registerEmployee } from "./flows";
-import { addDepts, openUnit, panel, quickWorkplace, sheet } from "./helpers/structure";
+import { addDepts, openUnit, quickWorkplace, sheet } from "./helpers/structure";
 import { tenantInSetup } from "./setup-flows";
+test.beforeAll(() => loadCatalog("ko"));
 
-// S6 부서 in setup (final spec §1 S6, §4): the panel derives its 법인 and 사업장 from where it sits; its end sheet (CRUD:
-// delete if never used, else 폐지) asks about its sub-부서 with nothing preselected and refuses what its people block, with
-// the reason; merge hides other 법인 and disables the unit's own subtree. Everything from an empty tenant.
+const [QA, ASAN, TEAM, STAFF, HOME] = ["공정품질팀", "아산공장", "품질팀", "아산직원", "본점"];
 
-test("부서: panel, delete with the sub-units raised, merge into another workplace, people block a setup delete", { tag: "@org" }, async ({ browser }) => {
+// S6 department in setup (final spec S6, section 4): the panel derives its legal entity and workplace from where it sits; its
+// end sheet (CRUD: delete if never used, else dissolve) asks about its sub-departments with nothing preselected; merge hides
+// other legal entities and disables the unit's own subtree. In setup people never hold a removal: a department goes with its
+// people kept at their workplace without one, and a workplace goes with its departments once its people are sent to another.
+// Everything from an empty tenant.
+
+test("부서: panel, delete with the sub-units raised, merge into another workplace, a staffed 부서 and 사업장 go in setup", { tag: "@org" }, async ({ browser }) => {
   const { admin } = await tenantInSetup(browser, "deptstruct", "부서구조");
+  const read = apiAs(admin);
   await addDepts(admin, "본점", ["품질관리부", "설비보전팀"]);
   await addDepts(admin, "품질관리부", ["수입검사팀", "공정품질팀"]);
   // Registered while 본점 is the only 사업장 (the register form then needs no 사업장 pick).
   await registerEmployee(admin, { name: "공정직원", unit: "공정품질팀" });
+  const inQa = personId(admin);
   await quickWorkplace(admin, /부서구조/, "아산공장", { road: "충청남도 아산시 탕정면 탕정로 212", zip: "31454" });
   await addDepts(admin, "아산공장", ["품질팀"]);
   const c = clickCounter();
@@ -66,13 +75,45 @@ test("부서: panel, delete with the sub-units raised, merge into another workpl
   expect(c.done("merge a department")).toBeLessThanOrEqual(4);
   await expect(box(admin, "설비보전팀")).toHaveCount(0);
 
-  // 4. A 부서 with people: neither way is offered while they are there, each with its reason, and they are one link away.
-  const pq = await openUnit(admin, "공정품질팀");
-  await pq.getByRole("button", { name: "폐지" }).click();
-  const del2 = sheet(admin, "공정품질팀 삭제 · 폐지");
-  await expect(del2).toContainText("구성원 1명이 아직 있습니다 · 먼저 전보하십시오");
-  await expect(del2.getByRole("link", { name: "구성원 1명 보기" })).toBeVisible();
-  await expect(del2.getByRole("button", { name: /^공정품질팀 (삭제|폐지)$/ })).toHaveCount(0);
-  await del2.getByRole("button", { name: "닫기", exact: true }).last().click();
-  await expect(panel(admin, "공정품질팀")).toBeVisible();
+  // 4. A department with people: in setup it is ended with them; they keep their workplace and wait without a department.
+  const pq = await openUnit(admin, QA);
+  await pq.getByRole("button", { name: t("crud.way.dissolve") }).click();
+  const del2 = sheet(admin, t("crud.unit.title", { name: QA }));
+  await expect(del2).toContainText(t("crud.unit.unplaceText", { count: 1 }));
+  await expectAccessible(admin, "end a staffed department (setup)");
+  await del2.locator("#crud-unit-dissolve").click();
+  await expect(del2).toBeHidden();
+  await expect(box(admin, QA)).toHaveCount(0);
+  const moved = await placement(read, inQa);
+  expect(moved.org_unit_id).toBeNull();
+  expect(moved.workplace_id).not.toBeNull();
+
+  // 5. A workplace with a department and its person: the delete waits until it is said where they go, then takes the
+  //    department with it. (Registered now: while QA was there the chart's find matched it first.)
+  await registerEmployee(admin, { name: STAFF, unit: TEAM });
+  const inAsan = personId(admin);
+  const asan = await openUnit(admin, ASAN);
+  await asan.locator("#act-wp-delete").click();
+  const del3 = sheet(admin, t("orgStructure.wp.deleteTitle", { name: ASAN }));
+  const remove = del3.getByRole("button", { name: t("composer.verb.remove"), exact: true });
+  await expect(remove).toHaveAttribute("aria-disabled", "true");
+  await expect(remove).toHaveAccessibleDescription(t("crud.removal.needed"));
+  await del3.getByRole("radiogroup", { name: t("crud.removal.label", { count: 1 }) }).getByText(t("crud.removal.move"), { exact: true }).click();
+  await del3.getByRole("button", { name: new RegExp(`${t("crud.removal.to")}$`) }).click();
+  await admin.getByRole("option", { name: new RegExp(`^${HOME} · `) }).click();
+  await expectAccessible(admin, "delete a staffed workplace (setup)");
+  await remove.click();
+  await expect(del3).toBeHidden();
+  await expect(box(admin, ASAN)).toHaveCount(0);
+  await expect(box(admin, TEAM)).toHaveCount(0);
+  const sent = await placement(read, inAsan);
+  expect(sent.org_unit_id).toBeNull();
+  expect(sent.workplace_id).toBe(moved.workplace_id);
 });
+
+/** The person whose record is open (registration ends on it). */
+const personId = (page: Page) => new URL(page.url()).pathname.match(/^\/people\/([0-9a-f-]{36})$/)![1]!;
+
+/** Where a person is placed now: their department and workplace. */
+const placement = async (read: ReturnType<typeof apiAs>, id: string) =>
+  (await read<{ employee: { org_unit_id: string | null; workplace_id: string | null } }>(`/api/v1/employees/${id}`)).employee;

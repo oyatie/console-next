@@ -96,12 +96,14 @@ pub struct Director {
 /// A validated legal entity revision (identity + revision fields).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LegalEntityDraft {
-    pub biz_kind: BizKind,
+    /// `None` only in a draft revise ([`validate_legal_entity_draft`]): the record's kind is kept.
+    pub biz_kind: Option<BizKind>,
     pub crn: Option<CorpRegNo>,
     pub name: String,
     pub display_name: Option<String>,
     pub english_name: Option<Option<String>>,
-    pub representation_mode: RepresentationMode,
+    /// `None` only in a draft revise, which records the migration shape.
+    pub representation_mode: Option<RepresentationMode>,
     pub representatives: Vec<String>,
     pub additional_representatives: i32,
     pub head_office_address: Option<KrAddress>,
@@ -130,8 +132,35 @@ pub fn validate_legal_entity(
     input: &LegalEntityInput,
     today: time::Date,
 ) -> Result<(LegalEntityDraft, Vec<Warning>), Refusal> {
+    validate(input, today, false)
+}
+
+/// As [`validate_legal_entity`] for a draft (during setup, or while the record awaits
+/// confirmation): what is sent is checked as always, but what is not known yet (the kind,
+/// the representatives and how they act, the corporate registration number and the head
+/// office) may be left out, so a one-field revise needs none of the others.
+///
+/// # Errors
+/// Every field issue at once (`validation_failed`).
+pub fn validate_legal_entity_draft(
+    input: &LegalEntityInput,
+    today: time::Date,
+) -> Result<(LegalEntityDraft, Vec<Warning>), Refusal> {
+    validate(input, today, true)
+}
+
+fn validate(
+    input: &LegalEntityInput,
+    today: time::Date,
+    draft: bool,
+) -> Result<(LegalEntityDraft, Vec<Warning>), Refusal> {
     let mut is = Issues::default();
-    let kind = is.choice("biz_kind", input.biz_kind.as_deref(), true, BizKind::parse);
+    let kind = is.choice(
+        "biz_kind",
+        input.biz_kind.as_deref(),
+        !draft,
+        BizKind::parse,
+    );
     let corporation = kind == Some(BizKind::Corporation);
     let name = is.text("name", input.name.as_deref(), 200, true);
     let display_name = is.text("display_name", input.display_name.as_deref(), 40, false);
@@ -140,10 +169,14 @@ pub fn validate_legal_entity(
     let mode = is.choice(
         "representation_mode",
         input.representation_mode.as_deref(),
-        true,
+        !draft,
         RepresentationMode::parse,
     );
-    let representatives = representatives(&mut is, &input.representatives);
+    let representatives = if draft && input.representatives.iter().all(|n| n.trim().is_empty()) {
+        Vec::new()
+    } else {
+        representatives(&mut is, &input.representatives)
+    };
     let english = english_name.as_ref().and_then(|v| v.as_deref());
     if english.is_some_and(|n| !crate::names::is_latin_name(n)) {
         is.push("english_name", "english_name_not_latin");
@@ -178,7 +211,7 @@ pub fn validate_legal_entity(
     let crn = is.parsed(
         "crn",
         input.crn.as_deref(),
-        corporation && !founding,
+        corporation && !founding && !draft,
         CorpRegNo::parse,
     );
     if crn.is_some() && kind.is_some() && !corporation {
@@ -186,11 +219,11 @@ pub fn validate_legal_entity(
     }
     let head_office_address = match (&input.head_office_address, corporation) {
         (Some(addr), _) => validate_address(&mut is, "head_office_address", addr),
-        (None, true) => {
+        (None, true) if !draft => {
             is.push("head_office_address", REQUIRED);
             None
         }
-        (None, false) => None,
+        (None, _) => None,
     };
     let incorporated_on = is.date(
         "incorporated_on",
@@ -254,12 +287,12 @@ pub fn validate_legal_entity(
     let still_founding = founding && crn.is_none();
     is.finish_opt(|| {
         let draft = LegalEntityDraft {
-            biz_kind: kind?,
+            biz_kind: kind,
             crn,
             name: name?,
             display_name,
             english_name,
-            representation_mode: mode?,
+            representation_mode: mode,
             representatives,
             additional_representatives: additional,
             head_office_address,

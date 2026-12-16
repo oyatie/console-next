@@ -12,7 +12,7 @@ export function RrnCard({ employeeId, employeeStatus, who }: { employeeId: strin
   const value = status.data;
   return (
     <Card title={t("identifiers.rrn.title")} meta={value && (value.recorded && value.recorded_at ? t("identifiers.rrn.recorded", { at: fmtDateTime(value.recorded_at), source: t(`identifiers.rrn.source.${value.source ?? "IMPORT"}`) }) : t("identifiers.rrn.why"))}>
-      <RrnField employeeId={employeeId} employeeStatus={employeeStatus} who={who} q={status} />
+      <RrnField employeeId={employeeId} employeeStatus={employeeStatus} who={who} q={status} correctable />
     </Card>
   );
 }

@@ -39,6 +39,7 @@ mod head_appointments_store;
 mod head_appointments_sync;
 mod head_timeline;
 mod setup_confirm;
+pub mod setup_removal;
 pub use head_timeline::end_unit_heads_in_tx;
 mod history;
 mod history_diff;
@@ -95,6 +96,7 @@ mod workplace_named;
 mod workplace_revision;
 mod workplace_tx;
 mod workplace_views;
+mod workplace_void;
 // --- lane: UX-R2 ENDS ---
 mod workplace_close_apply;
 pub mod workplace_close_plan;
@@ -161,6 +163,19 @@ pub(crate) struct Admitted {
 impl Admitted {
     pub fn snapshot(self) -> Value {
         json!({ "phase": self.phase.as_str(), "change_mode": self.mode.as_str() })
+    }
+
+    /// The admission a record is written under: an incomplete draft's record (a fact at a
+    /// time, during setup or while it awaits confirmation) takes the migration shape the
+    /// schema relaxes for drafts, as the record it revises did.
+    pub fn drafted(self, complete: bool) -> Self {
+        match complete {
+            true => self,
+            false => Self {
+                mode: ChangeMode::Migration,
+                ..self
+            },
+        }
     }
 }
 

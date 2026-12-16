@@ -88,7 +88,7 @@ macro_rules! sites {
 }
 
 /// The SITE units of the workplace `id` (or of every workplace of the legal entity `id`).
-async fn site_units(
+pub(crate) async fn site_units(
     tx: &mut Tx<'_>,
     column: &'static str,
     id: Uuid,
