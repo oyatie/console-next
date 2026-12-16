@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! After go-live: the setup draft of a legal entity is no longer accepted.
 
 use super::{audits, corporation, ctx};
