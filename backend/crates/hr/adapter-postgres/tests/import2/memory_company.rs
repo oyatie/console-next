@@ -9,8 +9,8 @@ use console_hr_domain::import::plan::Decisions;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::file_place::{SITE, roster, set_up};
-use crate::harness::{confirmed, importer, table};
+use crate::file_place::{ENTITY, SITE, roster, set_up};
+use crate::harness::importer;
 
 const LABEL: &str = "Synthetic Unrelated Holdings";
 
@@ -65,25 +65,12 @@ async fn a_picked_legal_entity_answers_the_next_file_naming_it_the_same(pool: Pg
     assert_eq!(plan.decisions.company_map.get(&key), Some(&Some(site)));
 }
 
-/// A formal legal entity name: during setup the import creates it as a draft, with no certificate.
-const FORMAL: &str = "주식회사 가나테크";
-
-fn named_file() -> Vec<console_hr_domain::import::grid::GridSheet> {
-    vec![table(
-        "인사 명부",
-        0,
-        &[
-            &["법인", "성명", "사번", "입사일", "고용형태"],
-            &[FORMAL, "김직원", "1001", "2026-01-01", "정규직"],
-        ],
-    )]
-}
-
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_remembered_answer_to_a_draft_legal_entity_is_dropped_not_refused(pool: PgPool) {
     let i = importer(pool).await;
-    let sheets = named_file();
-    let mapping = confirmed(&sheets, &std::collections::BTreeMap::new());
+    // During setup the file's legal entity is created as a draft, with no certificate.
+    let sheets = [roster(ENTITY, SITE)];
+    let mapping = WorkbookMappingRequest::default();
     let first = i.preview("first.xlsx", &sheets, &mapping).await.unwrap();
     let dry = i.dry_run(first.run_id, Decisions::default()).await;
     assert_eq!(dry.setup_creates.as_ref().unwrap().legal_entities, 1);
@@ -94,7 +81,7 @@ async fn a_remembered_answer_to_a_draft_legal_entity_is_dropped_not_refused(pool
         .await
         .unwrap();
     // As if an earlier file's answer had pointed the company at the draft.
-    let key = format!("{}:{FORMAL}:", FORMAL.len());
+    let key = format!("{}:{ENTITY}:", ENTITY.len());
     sqlx::query(
         "INSERT INTO import_value_memory (org_id, field, source_value, mapped, updated_by) \
          VALUES ($1, 'company', $2, $3, $4)",
