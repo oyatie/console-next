@@ -109,6 +109,9 @@ pub struct AppState {
     /// The juso proxies' client, shared by the entity face and the ops notices.
     pub(crate) juso: Arc<console_entity_adapter_juso::JusoClient>,
     pub(crate) nts: Arc<console_entity_adapter_nts::NtsClient>,
+    /// Deadline for each `/me/workbench` source read: 750 ms as built from configuration.
+    #[cfg_attr(not(feature = "workspace"), allow(dead_code))]
+    pub(crate) workbench_source_timeout: std::time::Duration,
     /// BG-8: set on SIGTERM; `/readyz` answers 503 from then on.
     pub(crate) draining: Arc<std::sync::atomic::AtomicBool>,
     /// False only when `CONSOLE_REQUIRE_RRN_VAULT` is set and the vault's keys did not load at

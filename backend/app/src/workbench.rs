@@ -25,15 +25,14 @@ use uuid::Uuid;
 
 #[path = "workbench/source.rs"]
 mod source;
-use source::bounded_source;
 pub use source::{SourceFailure, SourceFuture};
+use source::{bounded_scope, bounded_source};
 
 pub const ME_WORKBENCH_PATH: &str = "/api/v1/me/workbench";
 pub const WORKBENCH_TIMEZONE: &str = console_orgchange_domain::PLATFORM_TIMEZONE;
 const DEFAULT_LIMIT: usize = 50;
 const MAX_LIMIT: usize = 100;
 const MAX_RANGE: Duration = Duration::days(31);
-const SOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(750);
 
 pub type ScopeFuture<'a> =
     Pin<Box<dyn Future<Output = Result<BranchScope, ScopeFailure>> + Send + 'a>>;
@@ -58,6 +57,7 @@ pub struct WorkbenchState {
     readers: Arc<dyn WorkbenchReaders>,
     pool: PgPool,
     jwt_verifier: Option<JwtVerifier>,
+    source_timeout: std::time::Duration,
 }
 
 impl WorkbenchState {
@@ -66,11 +66,13 @@ impl WorkbenchState {
         readers: Arc<dyn WorkbenchReaders>,
         pool: PgPool,
         jwt_verifier: Option<JwtVerifier>,
+        source_timeout: std::time::Duration,
     ) -> Self {
         Self {
             readers,
             pool,
             jwt_verifier,
+            source_timeout,
         }
     }
 }
@@ -94,7 +96,7 @@ async fn get_my_workbench(
     let request_now = OffsetDateTime::now_utc();
     let query = WorkbenchQuery::parse(uri.query(), request_now)?;
     let scope = EffectiveScope::from_query(&principal.branch_scope, query.branch_id)?;
-    preflight_explicit_branch(&*state.readers, &principal, &scope).await?;
+    preflight_explicit_branch(&*state.readers, &principal, &scope, state.source_timeout).await?;
     let context = WorkbenchReadContext {
         authorization: Default::default(),
         principal,
@@ -107,7 +109,7 @@ async fn get_my_workbench(
         .authorization
         .prepare(&state.pool, &context.principal)
         .await;
-    let response = compose(&*state.readers, context).await?;
+    let response = compose(&*state.readers, context, state.source_timeout).await?;
     Ok(Json(response))
 }
 
@@ -342,11 +344,12 @@ pub enum SourceEnvelope<T> {
 pub async fn compose(
     readers: &dyn WorkbenchReaders,
     context: WorkbenchReadContext,
+    deadline: std::time::Duration,
 ) -> Result<MyWorkbenchResponse, WorkbenchError> {
     let (actions, mut todos, calendar) = futures::join!(
-        bounded_source(readers.action_inbox(context.clone())),
-        bounded_source(readers.todos(context.clone())),
-        bounded_source(readers.calendar(context.clone()))
+        bounded_source(readers.action_inbox(context.clone()), deadline),
+        bounded_source(readers.todos(context.clone()), deadline),
+        bounded_source(readers.calendar(context.clone()), deadline)
     );
 
     if actions.as_ref().is_ok_and(|page| page.todos_unavailable) {
@@ -395,15 +398,6 @@ pub async fn compose(
     })
 }
 
-async fn bounded_scope(future: ScopeFuture<'_>) -> Result<BranchScope, ScopeFailure> {
-    match tokio::time::timeout(SOURCE_TIMEOUT, future).await {
-        Ok(result) => result,
-        Err(_) => Err(ScopeFailure::Unavailable {
-            code: "source_scope_timeout",
-        }),
-    }
-}
-
 /// An explicit branch is legal only if it survives *every* source's native
 /// scope. This is a request-scope authorization decision (403), not a source
 /// data denial that may be represented by a partial response.
@@ -411,14 +405,15 @@ pub async fn preflight_explicit_branch(
     readers: &dyn WorkbenchReaders,
     principal: &Principal,
     scope: &EffectiveScope,
+    deadline: std::time::Duration,
 ) -> Result<(), WorkbenchError> {
     let Some(selected) = scope.selected_branch() else {
         return Ok(());
     };
     let (action, todo, calendar) = futures::join!(
-        bounded_scope(readers.action_scope(principal.clone())),
-        bounded_scope(readers.todo_scope(principal.clone())),
-        bounded_scope(readers.calendar_scope(principal.clone()))
+        bounded_scope(readers.action_scope(principal.clone()), deadline),
+        bounded_scope(readers.todo_scope(principal.clone()), deadline),
+        bounded_scope(readers.calendar_scope(principal.clone()), deadline)
     );
     for result in [action, todo, calendar] {
         match result {

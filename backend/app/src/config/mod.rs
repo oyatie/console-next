@@ -65,6 +65,9 @@ pub(crate) const EMAIL_STUB_MODE_ENV: &str = "CONSOLE_EMAIL_STUB_MODE";
 /// `CONSOLE_REQUEST_TIMEOUT_SECS` (see `AppConfig::request_timeout`).
 pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Deadline for each `/me/workbench` source read; a source still pending answers unavailable.
+pub(crate) const WORKBENCH_SOURCE_TIMEOUT: Duration = Duration::from_millis(750);
+
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub realtime: console_platform_realtime::RealtimeHubConfig,

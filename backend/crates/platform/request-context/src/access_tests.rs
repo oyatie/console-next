@@ -4,6 +4,7 @@ use super::*;
 use console_kernel_core::{BranchId, TenantPhase};
 use console_platform_authz::access::AccessSubject;
 use console_platform_db::watch_pool_timeouts;
+use console_platform_test_support::starvable_pool::starvable_pool;
 use console_platform_test_support::{
     runtime_role_pool, seed_active_user, seed_org_and_super_admin,
 };
@@ -40,7 +41,7 @@ async fn member_with_a_branch(owner: &PgPool) -> (OrgId, UserId, BranchId) {
 
 /// A runtime-role pool with one connection that waits 200 ms for it.
 async fn one_connection_pool(owner: &PgPool) -> PgPool {
-    PgPoolOptions::new()
+    let options = PgPoolOptions::new()
         .max_connections(1)
         .acquire_timeout(std::time::Duration::from_millis(200))
         .after_connect(|conn, _meta| {
@@ -48,10 +49,8 @@ async fn one_connection_pool(owner: &PgPool) -> PgPool {
                 sqlx::query("SET ROLE console_rt").execute(conn).await?;
                 Ok(())
             })
-        })
-        .connect_with(owner.connect_options().as_ref().clone())
-        .await
-        .unwrap()
+        });
+    starvable_pool(options, owner.connect_options().as_ref().clone()).await
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

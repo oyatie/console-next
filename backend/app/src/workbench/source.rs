@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
-use super::SOURCE_TIMEOUT;
+use console_kernel_core::BranchScope;
+
+use super::{ScopeFailure, ScopeFuture};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceFailure {
@@ -19,11 +22,26 @@ pub enum SourceFailure {
 
 pub type SourceFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, SourceFailure>> + Send + 'a>>;
 
-pub(super) async fn bounded_source<T>(future: SourceFuture<'_, T>) -> Result<T, SourceFailure> {
-    match tokio::time::timeout(SOURCE_TIMEOUT, future).await {
+pub(super) async fn bounded_source<T>(
+    future: SourceFuture<'_, T>,
+    deadline: Duration,
+) -> Result<T, SourceFailure> {
+    match tokio::time::timeout(deadline, future).await {
         Ok(result) => result,
         Err(_) => Err(SourceFailure::Unavailable {
             code: "source_timeout",
+        }),
+    }
+}
+
+pub(super) async fn bounded_scope(
+    future: ScopeFuture<'_>,
+    deadline: Duration,
+) -> Result<BranchScope, ScopeFailure> {
+    match tokio::time::timeout(deadline, future).await {
+        Ok(result) => result,
+        Err(_) => Err(ScopeFailure::Unavailable {
+            code: "source_scope_timeout",
         }),
     }
 }
