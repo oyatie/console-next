@@ -87,7 +87,11 @@ for (const { state, registry } of homeSetupCases) for (const width of [1440, 390
         const pane = page.getByRole("complementary", { name: t("setup.pane.label"), exact: true });
         // A phone shows the pane in place of the steps, so there the steps come first and the pane waits to be picked.
         if (width === 390) await expect(pane).toHaveCount(0);
-        else if (current) await expect(pane.getByRole("heading", { name: t(`setup.step.${current.key}` as Parameters<typeof t>[0]), exact: true })).toBeVisible();
+        // On the desk it opens on the first unfinished step this viewer can do, else the current one.
+        else if (current) {
+          const mine = checklist.steps.find(s => s.state !== "done" && s.state !== "attention" && s.can_act) ?? current;
+          await expect(pane.getByRole("heading", { name: t(`setup.step.${mine.key}` as Parameters<typeof t>[0]), exact: true })).toBeVisible();
+        }
         // A blocked go-live never draws a disabled start: its row opens the preview, where each blocker is fixed.
         if (blockedCurrent && golive.can_act) await expect(rows.last().getByRole("link", { name: t("setup.action.golive"), exact: true })).toHaveAttribute("href", "/setup/go-live");
         await expect(main.locator('[aria-disabled="true"]')).toHaveCount(0);

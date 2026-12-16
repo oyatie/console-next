@@ -36,7 +36,9 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   const [held, setHeld] = useState(() => currentStep(c.steps));
   // Below the wide desk the pane would squeeze the steps (a phone shows it in their place), so there the steps come
   // first and a step opens when picked.
-  const [open, setOpen] = useState<string | null>(() => typeof matchMedia === "function" && matchMedia(mediaQueries["below-wide"]).matches ? null : held ?? c.steps[0]?.key ?? null);
+  // The pane opens on the first unfinished step this viewer can do: a delegated viewer starts on their own work.
+  const [open, setOpen] = useState<string | null>(() => typeof matchMedia === "function" && matchMedia(mediaQueries["below-wide"]).matches ? null
+    : currentStep(c.steps.filter((x) => x.can_act)) ?? held ?? c.steps[0]?.key ?? null);
   const skip = useCommand({ run: skipStep, invalidates: SETUP_READS, settle: true });
   // The open step moves on with the viewer: a checklist that lands while this tab writes, or just after, answers their
   // own act (a skip, a passkey, a form saved on another screen), and a navigation that lands on Home starts afresh. The
