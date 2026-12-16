@@ -4,6 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { SETUP_DELETES_PER_REQUEST } from "../apps/web/src/features/people/api/bulk-cancel";
 import { expectAccessible } from "./a11y";
+import { clearShifts } from "./stability";
 import { apiOf, bearerOf } from "./helpers/api";
 import { go, registerEmployee } from "./flows";
 import { SETUP_DEPARTMENT, tenantInSetup } from "./setup-flows";
@@ -42,9 +43,10 @@ test("in setup, three picked people have their registrations cancelled at once a
 test("in setup, select-all cancels 1,029 registrations in sequential requests with one receipt", { tag: ["@hr"] }, async ({ browser }) => {
   test.setTimeout(600_000);
   const { admin } = await tenantInSetup(browser, "bulkcancelall", "Bulk Cancel All Example", false, "Bulk Cancel All Workplace", "none");
-  // The bearer is the one the page sends: read one from a page load before the first call.
+  // The bearer is the one the page sends: read one from a page load before the first call. Not the roster's: its empty
+  // first-run view would turn into the full roster, stats band and all, when the seeded people arrive.
   const bearer = bearerOf(admin);
-  await go(admin, "/people");
+  await go(admin, "/account");
   await expect.poll(bearer, { timeout: 15_000 }).not.toBe("");
   const api = apiOf(admin, bearer);
   const unit = ((await (await api("/org-units")).json()).items as { id: string; name: string }[]).find((u) => u.name === SETUP_DEPARTMENT)!;
@@ -62,19 +64,27 @@ test("in setup, select-all cancels 1,029 registrations in sequential requests wi
       expect(created.status(), await created.text()).toBe(201);
     }));
   }
+  // The people arrived through the API, behind the page: the navigation's checklist read gives the menu the next setup
+  // step's destination, once. What the screen does from here is measured.
+  const checklist = admin.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/onboarding/checklist");
   await go(admin, "/people");
+  await checklist;
+  await expect(admin.getByRole("row").first()).toBeVisible();
+  await admin.waitForTimeout(500);
+  await admin.evaluate(clearShifts);
   await admin.getByRole("row").first().locator("label", { has: admin.getByRole("checkbox") }).click();
   await admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }), exact: true }).click();
   // Each request's answer, by how many people it answered (the transport re-wraps the request, so its body is not observable).
   const answered: Promise<number>[] = [];
   admin.on("response", (r) => {
     if (new URL(r.url()).pathname === "/api/v1/employees/setup-deletes" && r.request().method() === "POST") {
-      answered.push(r.json().then((body: { results: unknown[] }) => body.results.length, () => -r.status()));
+      answered.push(r.json().then((body: { results?: unknown[] }) => body.results?.length ?? -r.status(), () => -r.status()));
     }
   });
   await admin.getByRole("button", { name: t("crud.bulkCancel.open", { count: total }), exact: true }).click();
   const dialog = admin.getByRole("dialog", { name: t("crud.bulkCancel.title", { count: total }), exact: true });
   await expect(dialog).toContainText(t("crud.bulkCancel.consequence", { count: total }));
+  await expectAccessible(admin, "select-all bulk registration cancel dialog");
   await dialog.getByRole("button", { name: commitLabel({ kind: "registration", mode: "cancel", count: total }), exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 300_000 });
   await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: total, refused: 0 }) })).toBeVisible();
