@@ -50,18 +50,7 @@ async fn assert_shared_authorization(pool: PgPool, endpoint: &str, granted: bool
     };
     let roles: &[&str] = if granted { &[] } else { &["SUPER_ADMIN"] };
     let operator = http::ctx(&pool, org, user, roles, None).await;
-    let logs = reference_logs::Logs::default();
-    let writer = logs.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .json()
-        .with_max_level(tracing::Level::DEBUG)
-        .with_writer(move || writer.clone())
-        .finish();
-    let (status, page) = operator
-        .call("GET", endpoint, None)
-        .with_subscriber(subscriber)
-        .await;
-    let raw = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    let (operator, status, page, raw) = logged_get(operator, endpoint).await;
     assert_eq!(
         status,
         ::http::StatusCode::OK,
@@ -146,18 +135,7 @@ async fn assert_shared_authorization(pool: PgPool, endpoint: &str, granted: bool
 
     sqlx::query("UPDATE tenant_phase SET phase='OPERATING',go_live_at=clock_timestamp(),go_live_by=$2,go_live_preview_digest=repeat('0',64) WHERE org_id=$1")
         .bind(org).bind(ops.as_uuid()).execute(&pool).await.unwrap();
-    let logs = reference_logs::Logs::default();
-    let writer = logs.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .json()
-        .with_max_level(tracing::Level::DEBUG)
-        .with_writer(move || writer.clone())
-        .finish();
-    let (status, page) = operator
-        .call("GET", endpoint, None)
-        .with_subscriber(subscriber)
-        .await;
-    let raw = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    let (_, status, page, raw) = logged_get(operator, endpoint).await;
     assert_eq!(status, ::http::StatusCode::OK, "{page}\n{raw}");
     if endpoint.ends_with("workbench") {
         assert_eq!(page["action_inbox"]["status"], "ok", "{page}\n{raw}");
@@ -185,4 +163,36 @@ async fn assert_shared_authorization(pool: PgPool, endpoint: &str, granted: bool
         1,
         "{raw}"
     );
+}
+
+/// One GET with its own statement log, on a paused Tokio clock. The workbench gives each source a
+/// wall-clock deadline that real PostgreSQL I/O on a busy machine can outlast, and these tests
+/// assert what the sources return. A running blocking task keeps Tokio from advancing the paused
+/// clock; `workbench_api` proves the deadline itself on virtual time.
+async fn logged_get(
+    operator: http::Ctx,
+    endpoint: &str,
+) -> (http::Ctx, ::http::StatusCode, Value, String) {
+    let logs = reference_logs::Logs::default();
+    let writer = logs.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .json()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_writer(move || writer.clone())
+        .finish();
+    let (endpoint, runtime) = (endpoint.to_owned(), tokio::runtime::Handle::current());
+    tokio::time::pause();
+    let (operator, (status, page)) = tokio::task::spawn_blocking(move || {
+        let response = runtime.block_on(
+            operator
+                .call("GET", &endpoint, None)
+                .with_subscriber(subscriber),
+        );
+        (operator, response)
+    })
+    .await
+    .unwrap();
+    tokio::time::resume();
+    let raw = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    (operator, status, page, raw)
 }
