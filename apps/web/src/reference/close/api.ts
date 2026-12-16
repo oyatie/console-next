@@ -31,8 +31,8 @@ export const refusalsOf = (e: unknown): { employee_id?: string; org_unit_id?: st
 export const entityEndQuery = (entityId: string) => get("/api/v1/legal-entities/{entityId}/end-options", { params: { path: { entityId } } });
 const CLOSE_PEOPLE_STATUSES: ("ACTIVE" | "ON_LEAVE" | "UNKNOWN" | "PRE_HIRE")[] = ["ACTIVE", "ON_LEAVE", "UNKNOWN", "PRE_HIRE"];
 const CLOSE_PEOPLE_LIMIT = 1000;
-/** `MAX_BULK_EXIT_ITEMS`: the most people one bulk exit request takes. */
-const BULK_EXIT_LIMIT = 500;
+/** People per bulk exit request, as the roster's bulk exit sends them (features/people/api/bulk-chunks.ts). */
+export const BULK_EXIT_LIMIT = 200;
 
 /** Who is still employed at the legal entity (not exited): the people its close must see leave first. */
 export const entityPeopleQuery = (entityId: string) =>

@@ -91,7 +91,10 @@ pub struct CancelLifecycleEventRequest {
     pub reason: String,
 }
 
-pub const MAX_BULK_EMPLOYEES: usize = 500;
+/// The most people one bulk lifecycle request (or its preview) names: a third of the 30 s request
+/// deadline at the measured 17.60 ms a person (debug build, 500 people beside 100 colleagues),
+/// rounded down to 50: floor(10,000 / 17.60 / 50) * 50 = 550. Clients chunk larger selections.
+pub const MAX_BULK_EMPLOYEES: usize = 550;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
