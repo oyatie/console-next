@@ -60,7 +60,7 @@ const PATH_SEP = " › ";
 export function CardTrail({ place, walker }: { place?: ReactNode; walker?: ReactNode }) {
   return (
     <div className={s.top} data-crumb-line>
-      <bdi className={s.crumb}>
+      <bdi className={s.crumb} title={typeof place === "string" ? place : undefined}>
         <Link to="/people" search={{}}>{t("empCard.crumb")}</Link>
         {place != null ? <><bdi aria-hidden="true">{PATH_SEP}</bdi>{place}</> : null}
       </bdi>

@@ -79,3 +79,22 @@ test("the head drawn while the person is read keeps its rows when the read is re
     await page.unroute(/\/api\/v1\/employees\/[^/]+$/);
   }
 });
+
+test("a long place in the head's trail is cut at a phone's width, never widening the page", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const unit = { status: "ACTIVE" as const, effectiveFrom: "2026-01-01", headcount: 1, updatedAt: "2026-01-01T00:00:00Z" };
+  await mockRoute(page, "get", "/api/v1/employees/{id}", { status: 200, json: { ...placed, employee: { ...placed.employee, org_unit_id: id(4003) } } });
+  await mockRoute(page, "get", "/api/v1/org-units", { status: 200, json: { items: [
+    { ...unit, id: id(4002), name: "Head office", kind: "SITE", parentId: null },
+    { ...unit, id: id(4003), name: "Department name ".repeat(20), kind: "DEPARTMENT", parentId: id(4002) },
+  ] } });
+  try {
+    await openBrowserTestPage(page, card.url("console"), page.getByRole("heading", { level: 1, name: placed.employee.name }));
+    await element(page.locator("[data-crumb-line]")).toContainText("Department name");
+    const wide = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("main, main *")].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "hidden" && getComputedStyle(el).overflowX !== "clip" && el.clientWidth > 0).map(el => `${el.tagName}.${el.className}`.slice(0, 60)));
+    expect(await page.evaluate(() => document.querySelector("main")!.scrollWidth - document.querySelector("main")!.clientWidth), `wider than the page: ${wide.join(", ")}`).toBeLessThanOrEqual(0);
+  } finally {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.unroute("**/api/v1/org-units*");
+  }
+});
