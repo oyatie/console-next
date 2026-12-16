@@ -306,7 +306,7 @@ The members of `KeyValueItem` are under Anatomy.
 | `--primary-soft` | `background` |
 | `--radius-sm` | `border-radius` |
 | `--space-1` | `gap` |
-| `--space-1-5` | `padding` |
+| `--space-1-5` | `gap`, `padding` |
 | `--space-2` | `column-gap`, `gap`, `padding` |
 | `--space-3` | `gap`, `padding` |
 | `--space-6` | `height` |
@@ -314,10 +314,10 @@ The members of `KeyValueItem` are under Anatomy.
 | `--surface-2` | `background` |
 | `--surface-hover` | `background` |
 | `--surface-pressed` | `background` |
-| `--text-2xl` | `font-size` |
 | `--text-body` | `font-size` |
 | `--text-lg` | `font-size` |
 | `--text-sm` | `font-size` |
+| `--text-xl` | `font-size` |
 | `--text-xs` | `font-size` |
 | `--warn-bg` | `background` |
 | `--warn-tx` | `color` |
