@@ -329,3 +329,7 @@ mod candidate_tests;
 #[cfg(test)]
 #[path = "workbook_year_tests.rs"]
 mod year_tests;
+
+#[cfg(test)]
+#[path = "workbook_ready_tests.rs"]
+mod ready_tests;

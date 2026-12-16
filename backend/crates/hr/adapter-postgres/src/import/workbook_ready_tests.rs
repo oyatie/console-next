@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Which sheets are read at once, which wait for a person's mapping, and which cells are never
+//! staged. Every registration number here is synthetic: a made-up birth date and serial with the
+//! check digit its seventh digit calls for.
+#![allow(clippy::unwrap_used, clippy::panic)]
+use super::*;
+use console_hr_domain::import::grid::{Cell, GridRow};
+use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};
+use uuid::Uuid;
+
+/// A sheet that waits for a person never reaches it.
+struct NoVault;
+impl RrnVault for NoVault {
+    fn seal(&self, _: Uuid, _: &Rrn) -> Result<SealedRrn, VaultError> {
+        panic!("a waiting sheet must never reach the vault")
+    }
+    fn blind_index(&self, _: Uuid, _: &Rrn) -> Vec<u8> {
+        panic!("a waiting sheet must never reach the vault")
+    }
+    fn open(&self, _: Uuid, _: &SealedRrn) -> Result<Rrn, VaultError> {
+        panic!("a waiting sheet must never reach the vault")
+    }
+}
+
+/// `valid: false` gives the same number with a wrong check digit.
+fn synthetic(birth: &str, seventh: u32, serial: u32, valid: bool) -> String {
+    let body = format!("{birth}{seventh}{serial:05}");
+    let sum: u32 = (body.bytes())
+        .zip([2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5])
+        .map(|(b, w)| u32::from(b - b'0') * w)
+        .sum();
+    let base = (11 - sum % 11) % 10;
+    let check = if seventh >= 5 { (base + 2) % 10 } else { base };
+    format!(
+        "{}-{}{}",
+        &body[..6],
+        &body[6..],
+        if valid { check } else { (check + 3) % 10 }
+    )
+}
+
+fn sheet(name: &str, rows: &[&[&str]]) -> GridSheet {
+    GridSheet {
+        hidden_columns: Vec::new(),
+        name: name.into(),
+        rows: (rows.iter().enumerate())
+            .map(|(r, cells)| GridRow {
+                index: r as u32,
+                cells: (cells.iter().enumerate())
+                    .filter(|(_, text)| !text.is_empty())
+                    .map(|(c, text)| (c as u32, Cell::Text((*text).into())))
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+fn read(
+    sheets: &[GridSheet],
+    memory: &BTreeMap<String, Option<String>>,
+    mapping: serde_json::Value,
+    vault: Option<&dyn RrnVault>,
+) -> ParsedEmployeeImportWorkbook {
+    let ctx = SheetContext {
+        filename: "synthetic.xlsx",
+        org: Uuid::nil(),
+        vault,
+    };
+    let mapping: WorkbookMappingRequest = serde_json::from_value(mapping).unwrap();
+    parse_workbook(&ctx, sheets, memory, &mapping).unwrap()
+}
+
+/// Everything a staged row keeps, as one text.
+fn staged(parsed: &ParsedEmployeeImportWorkbook) -> String {
+    (parsed.rows.iter())
+        .map(|row| {
+            format!(
+                "{} {} {} {:?}",
+                row.raw_row, row.source_metadata, row.company, row.canonical
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn an_id_typed_with_any_separator_never_reaches_a_staged_row_of_another_field() {
+    let id = synthetic("850315", 6, 12345, true).replace('-', "");
+    let (birth, rest) = id.split_at(6);
+    let wide: String = (id.chars())
+        .map(|c| char::from_u32(0xFF10 + c.to_digit(10).unwrap()).unwrap())
+        .collect();
+    for cell in [".", "/", "_", "\u{3161}", " . "]
+        .map(|separator| format!("{birth}{separator}{rest}"))
+        .into_iter()
+        .chain([wide.clone()])
+    {
+        // A person mapped the column to an ordinary field, and a second company column the
+        // catalogue reads holds the number too: the sheet is staged.
+        let roster = sheet(
+            "Synthetic",
+            &[
+                &["name", "position", "company", "company"],
+                &["Synthetic person", &cell, &cell, &wide],
+            ],
+        );
+        let mapping = json!({"sheets": {"Synthetic": {"header_row": 1,
+            "columns": {"A": "name", "B": "position", "C": "company", "D": null}}}});
+        let parsed = read(&[roster], &BTreeMap::new(), mapping, Some(&NoVault));
+        assert_eq!(parsed.rows.len(), 1, "{cell}");
+        let kept = staged(&parsed);
+        for digits in [rest, &wide[wide.char_indices().nth(6).unwrap().0..]] {
+            assert!(!kept.contains(digits), "{cell:?} was staged: {kept}");
+        }
+    }
+}
