@@ -18,9 +18,10 @@ type Change = { ops: SetupOp[]; message: string; effectiveDate?: string; onDone?
 /**
  * The setup writes behind every gesture (add, rename, move, delete; one or many): one batch each, applied at once,
  * with the latest receipt kept for undo until it is dismissed or replaced (D18). The failed change stays in
- * `error` for the screen to show beside where it happened.
+ * `error` for the screen to show beside where it happened. `receipt`: the view shows the latest receipt, whose
+ * role="status" region is what is read out; announcing the result again would read it twice.
  */
-export function useStructureCommands(readOnly = false) {
+export function useStructureCommands(readOnly = false, receipt = false) {
   const nav = useNavigate();
   const [last, setLast] = useState<Applied | null>(null);
   // org-13: the receipt belongs to the latest action. Any other command that lands after it (a delete from the panel's
@@ -37,7 +38,7 @@ export function useStructureCommands(readOnly = false) {
     run: (c: Change, key: string) => applyBatch(key, c.ops, c.effectiveDate),
     invalidates: STRUCTURE_READS,
     awaitFirstRead: true,
-    announce: (_, c) => c.message,
+    announce: receipt ? undefined : (_, c) => c.message,
     onSuccess: (r, c) => {
       setLast({ batchId: r.batch_id, message: c.message, moved: c.moved });
       c.onDone?.(r.units.map((u) => u.org_unit_id));
@@ -47,7 +48,7 @@ export function useStructureCommands(readOnly = false) {
     run: async (a: Applied, key: string): Promise<unknown> => (a.back ? reorder(key, a.back) : undoBatch(key, a.batchId!)),
     invalidates: STRUCTURE_READS,
     awaitFirstRead: true,
-    announce: () => t("structure.receipt.undone"),
+    announce: receipt ? undefined : () => t("structure.receipt.undone"),
     onSuccess: () => setLast((l) => l && { ...l, undone: true, message: t("structure.receipt.undone") }),
   });
   // The sibling order (CS-BE): applied at once in either phase, a label rather than a structure change. Its receipt
@@ -56,7 +57,7 @@ export function useStructureCommands(readOnly = false) {
     run: (o: { body: ReorderRequest; message: string }, key: string) => reorder(key, o.body),
     invalidates: STRUCTURE_READS,
     awaitFirstRead: true,
-    announce: (_, o) => o.message,
+    announce: receipt ? undefined : (_, o) => o.message,
     onSuccess: (r, o) => {
       const { children: _, expected_children: before, ...parent } = o.body;
       setLast(before ? { message: o.message, back: { ...parent, children: before, expected_children: r.children } } : null);
