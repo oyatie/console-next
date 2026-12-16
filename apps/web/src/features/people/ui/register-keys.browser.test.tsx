@@ -161,6 +161,16 @@ test.each(SYSTEMS)("Console look: on $platform the run page shows $next to regis
   await element(finish.locator("kbd")).toHaveText(close);
 });
 
+// The run's head leads to the other ways to register, this one current (the board's mode switch).
+test("Console look: the run head links the four ways to register, this one current", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=run&look=console&platform=MacIntel`);
+  const modes = page.getByRole("navigation", { name: t("register.mode.label"), exact: true });
+  await element(modes.getByRole("link")).toHaveCount(4);
+  await element(modes.getByRole("link", { name: t("register.mode.run"), exact: true })).toHaveAttribute("aria-current", "page");
+  await element(modes.getByRole("link", { name: t("register.mode.paste"), exact: true })).toHaveAttribute("href", "/people/import?mode=paste");
+  await element(modes.getByRole("link", { name: t("register.mode.one"), exact: true })).not.toHaveAttribute("aria-current", "page");
+});
+
 // The Control caps are wider than the Command ones; each stays inside its button and the page does not scroll sideways.
 // One page load per case, so each stays well inside the test budget.
 const CAP_CASES = [390, 1440].flatMap(width => ["case=sheet&look=console", "case=run&look=console"].map(at => ({ width, at })));
