@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // The roster typed or pasted into the import's web sheet: how a cell reads, which cells the importer would refuse
 // (its own codes and rules, never stricter, so the sheet never blocks a row the server would take), the upload the
-// existing import pipeline reads, and the tab's draft, which never holds a registration number. Pure.
+// existing import pipeline reads, and the tab's draft, which never holds a registration number, home address, email or note. Pure.
 import type { components } from "@console/api/schema";
 import { tsvCell } from "../../../lib/pure/sheet-text";
 import { pasteBlock } from "../../../ui/sheet-grid/paste";
@@ -245,10 +245,13 @@ export const rowOfFile = (s: Sheet, row: number) => (s.sent?.[row] ? s.rows.find
 
 // Anything that reads as a registration number stays out of the draft, whichever column it was typed into.
 const numberLike = (v: string) => /\d{6}-?\d{7}/.test(numberText(v)) || parseRrn(v) !== null;
+// The server stages these apart from the import's stored rows; the tab never keeps them either.
+const UNKEPT = new Set(["address", "personal_email", "register_note"]);
+const kept = (c: FormColumn) => c.kind !== "identity" && !UNKEPT.has(c.key);
 
-/** The draft kept in the tab: every person's cells except registration numbers. */
+/** The draft kept in the tab: every person's cells except registration numbers, home addresses, emails and notes. */
 export function draftText(form: Form, rows: readonly SheetRow[]) {
-  const keys = form.columns.filter((c) => c.kind !== "identity").map((c) => c.key);
+  const keys = form.columns.filter(kept).map((c) => c.key);
   // A row that held nothing but a number keeps nothing, and is left out rather than kept as an empty line.
   return JSON.stringify(rows.map((r) => Object.fromEntries(keys.flatMap((k) => {
     const v = r.cells[k];
@@ -258,7 +261,7 @@ export function draftText(form: Form, rows: readonly SheetRow[]) {
 
 /** The sheet a draft brings back; an unreadable draft brings back an empty sheet. */
 export function fromDraft(form: Form, text: string | null): Sheet {
-  const keys = new Set(form.columns.filter((c) => c.kind !== "identity").map((c) => c.key));
+  const keys = new Set(form.columns.filter(kept).map((c) => c.key));
   try {
     const stored: unknown = JSON.parse(text ?? "[]");
     if (!Array.isArray(stored)) return sheetOf();

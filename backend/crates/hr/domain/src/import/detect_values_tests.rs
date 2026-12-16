@@ -124,7 +124,7 @@ fn a_column_with_values_and_no_header_is_listed_under_its_letter_and_stays_once_
     let grid = sheet(
         "s",
         &[
-            &["Name", "", "Note", ""],
+            &["Name", "", "Memo", ""],
             &["Test One", "#REF!", "x", ""],
             &["Test Two", "0", "y", ""],
         ],
@@ -148,7 +148,7 @@ fn a_column_with_values_and_no_header_is_listed_under_its_letter_and_stays_once_
         [
             (0, "Name".into(), Some("name")),
             (1, String::new(), None),
-            (2, "Note".into(), None),
+            (2, "Memo".into(), None),
         ]
     );
     let request = crate::import::detect::SheetMappingRequest {
@@ -170,7 +170,7 @@ fn a_column_with_values_and_no_header_is_listed_under_its_letter_and_stays_once_
         [
             (0, "Name".into(), Some("name")),
             (1, String::new(), None),
-            (2, "Note".into(), None),
+            (2, "Memo".into(), None),
         ]
     );
 }

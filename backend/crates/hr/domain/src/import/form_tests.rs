@@ -123,13 +123,26 @@ fn every_list_value_is_read_as_its_code_without_a_question() {
                     option.value
                 );
                 let read = match column.key {
-                    "id_type" => parse_id_type_import(&option.value).map(|t| t.as_str()),
-                    "employment_status" => status_code(&option.value),
-                    "leave_type" => leave_type_code(&option.value),
-                    "employment_type" => employment_type_code(&option.value),
+                    "id_type" => parse_id_type_import(&option.value).map(|t| t.as_str().to_owned()),
+                    "employment_status" => status_code(&option.value).map(str::to_owned),
+                    "leave_type" => leave_type_code(&option.value).map(str::to_owned),
+                    "employment_type" => employment_type_code(&option.value).map(str::to_owned),
+                    "leave_settlement_basis" | "work_arrangement" => {
+                        crate::import::facts::read_fact(
+                            column.key,
+                            &option.value,
+                            &crate::import::facts::FactCatalogs::default(),
+                        )
+                    }
                     other => panic!("no reader for the list of {other}"),
                 };
-                assert_eq!(read, Some(code), "{} {:?}", column.key, option.value);
+                assert_eq!(
+                    read.as_deref(),
+                    Some(code),
+                    "{} {:?}",
+                    column.key,
+                    option.value
+                );
                 // The form's own word is exact: never matched "by name" and listed for review.
                 assert_eq!(
                     form_option_code(column.key, &option.value),
@@ -247,67 +260,5 @@ fn an_edited_marker_hides_no_sheet_but_the_forms_own() {
     assert!(!marker.is_form_sheet("Payroll"));
 }
 
-/// The order the second form wrote its columns in, by key; the first had no legal entity.
-const V2: [&str; 19] = [
-    "name",
-    "rrn",
-    "id_type",
-    "employee_number",
-    "hire_date",
-    "employment_status",
-    "employment_type",
-    "org_unit",
-    "company",
-    "workplace",
-    "job",
-    "position",
-    "phone",
-    "exit_date",
-    "contract_end_date",
-    "probation_end_date",
-    "leave_start_date",
-    "leave_type",
-    "leave_return_date",
-];
-
-#[test]
-fn the_org_columns_follow_the_identity_columns_in_tree_order() {
-    for ko in [false, true] {
-        let keys: Vec<_> = form_columns(ko).into_iter().map(|c| c.key).collect();
-        let identity = ["name", "rrn", "id_type", "employee_number"];
-        assert_eq!(keys[..4], identity);
-        assert_eq!(keys[4..7], ["company", "workplace", "org_unit"]);
-    }
-    assert_eq!(form_spec().version, 3);
-}
-
-#[test]
-fn a_form_written_in_an_earlier_order_still_maps_with_no_question() {
-    let written: BTreeMap<_, _> = form_columns(false)
-        .into_iter()
-        .map(|c| (c.key, c.header))
-        .collect();
-    let v1: Vec<&str> = V2.into_iter().filter(|k| *k != "company").collect();
-    for (version, keys) in [("2", V2.to_vec()), ("1", v1)] {
-        // The first form did not mark the hire date required.
-        let header = |k: &str| match (version, k) {
-            ("1", "hire_date") => written[k].trim_end_matches(" *").to_owned(),
-            _ => written[k].clone(),
-        };
-        let mut rows = marker_rows(false);
-        rows[0][1] = version.into();
-        rows.truncate(3);
-        rows.extend(
-            keys.iter()
-                .map(|k| vec!["column".into(), (*k).into(), header(k)]),
-        );
-        let roster: Vec<String> = keys.iter().map(|k| header(k)).collect();
-        let sheets = vec![sheet("Employees", &[roster]), sheet(MARKER_SHEET, &rows)];
-        let got = mapped(read_marker(&sheets).unwrap().detect(&sheets[0]));
-        let want: Vec<_> = keys
-            .iter()
-            .map(|k| (known_target(k), MappingSource::Form))
-            .collect();
-        assert_eq!(got, want, "version {version}");
-    }
-}
+#[path = "form_order_tests.rs"]
+mod order;
