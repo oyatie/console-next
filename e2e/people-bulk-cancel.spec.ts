@@ -2,7 +2,9 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
+import { SETUP_DELETES_PER_REQUEST } from "../apps/web/src/features/people/api/bulk-cancel";
 import { expectAccessible } from "./a11y";
+import { apiOf, bearerOf } from "./helpers/api";
 import { go, registerEmployee } from "./flows";
 import { SETUP_DEPARTMENT, tenantInSetup } from "./setup-flows";
 
@@ -33,4 +35,39 @@ test("in setup, three picked people have their registrations cancelled at once a
   for (const name of picked) await expect(admin.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
   await expect(admin.getByRole("row", { name: /Stays Here/ })).toHaveCount(1);
   await expectAccessible(admin, "roster after a bulk registration cancel");
+});
+
+// The owner's roster, more people than one request takes: select-all takes the whole filter (two list pages), the
+// people go in sequential requests of the server's size, and the roster shows one receipt for all of them.
+test("in setup, select-all cancels 1,029 registrations in sequential requests with one receipt", { tag: ["@hr"] }, async ({ browser }) => {
+  test.setTimeout(600_000);
+  const { admin } = await tenantInSetup(browser, "bulkcancelall", "Bulk Cancel All Example", false, "Bulk Cancel All Workplace", "none");
+  const api = apiOf(admin, bearerOf(admin));
+  const unit = ((await (await api("/org-units")).json()).items as { id: string; name: string }[]).find((u) => u.name === SETUP_DEPARTMENT)!;
+  const entity = (await (await api("/legal-entities")).json()).items[0];
+  const workplace = entity.workplaces[0];
+  const total = 1029;
+  for (let at = 0; at < total; at += 20) {
+    await Promise.all(Array.from({ length: Math.min(20, total - at) }, async (_, i) => {
+      const created = await api("/employees", "POST", {
+        name: `Synthetic Person ${at + i + 1}`, hire_date: "2024-03-04", org_unit_id: unit.id, idempotency_key: crypto.randomUUID(),
+        legal_entity_id: entity.id, workplace_id: workplace.id, home_branch_id: workplace.default_branch_id,
+      });
+      expect(created.status(), await created.text()).toBe(201);
+    }));
+  }
+  await go(admin, "/people");
+  await admin.getByRole("row").first().locator("label", { has: admin.getByRole("checkbox") }).click();
+  await admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }), exact: true }).click();
+  const sent: number[] = [];
+  admin.on("request", (r) => { if (new URL(r.url()).pathname === "/api/v1/employees/setup-deletes" && r.method() === "POST") sent.push((r.postDataJSON() as { employee_ids: string[] }).employee_ids.length); });
+  await admin.getByRole("button", { name: t("crud.bulkCancel.open", { count: total }), exact: true }).click();
+  const dialog = admin.getByRole("dialog", { name: t("crud.bulkCancel.title", { count: total }), exact: true });
+  await expect(dialog).toContainText(t("crud.bulkCancel.consequence", { count: total }));
+  await dialog.getByRole("button", { name: commitLabel({ kind: "registration", mode: "cancel", count: total }), exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 300_000 });
+  await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: total, refused: 0 }) })).toBeVisible();
+  expect(sent.reduce((a, b) => a + b, 0)).toBe(total);
+  expect(sent).toHaveLength(Math.ceil(total / SETUP_DELETES_PER_REQUEST));
+  await expectAccessible(admin, "roster after a select-all registration cancel");
 });
