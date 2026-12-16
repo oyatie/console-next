@@ -29,17 +29,17 @@ test("the home's button reads nothing until the dialog opens", () => {
   expect(reads).toBe(0);
 });
 
-test("one dialog names what goes and what stays, with one destructive button and nothing to type", () => {
+test("one dialog shows the counts and one destructive button, with nothing to type and no paragraph", () => {
   view = { counts, job: null };
   const html = dialog();
   for (const line of [
     t("setupStartOver.runs", { count: 1 }),
     t("setupStartOver.people", { count: 4 }),
     t("setupStartOver.structure", { entities: 3, workplaces: 3, departments: 2 }),
-    t("setupStartOver.kept"),
   ]) expect(html).toContain(line);
+  expect(html.match(/<li>/g)).toHaveLength(3);
   expect(html.match(/btn--danger/g)).toHaveLength(1);
-  expect(html).not.toContain("<input");
+  expect(html).not.toMatch(/<input|<p[ >]|<svg/);
 });
 
 test("once started, the job's standing shows beside the button, its progress then how it ended", () => {

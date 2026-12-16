@@ -10,7 +10,7 @@ test.beforeAll(() => loadCatalog("ko"));
 
 const NAME = "Restart";
 
-// Start over during setup: one dialog names what goes and what stays, with one destructive button and nothing to type; the
+// Start over during setup: one dialog shows the counts and one destructive button, with nothing to type; the
 // dialog closes, the job's standing shows on the setup home until it ends; the job empties the setup (the legal entities,
 // workplaces, departments and people go; the account stays), and the same legal entity with the same business
 // registration number is entered again from the setup home. Everything from an empty tenant.
@@ -24,7 +24,8 @@ test("start over: one dialog, one destructive button, an empty setup, and the sa
   const dialog = admin.getByRole("dialog", { name: t("setupStartOver.title") });
   await expect(dialog).toContainText(t("setupStartOver.people", { count: 1 }));
   await expect(dialog).toContainText(t("setupStartOver.structure", { entities: 1, workplaces: 1, departments: 1 }));
-  await expect(dialog).toContainText(t("setupStartOver.kept"));
+  await expect(dialog.getByRole("listitem")).toHaveCount(3);
+  await expect(dialog.locator("p, svg")).toHaveCount(0);
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await expect(dialog.locator(".btn--danger")).toHaveCount(1);
   await expectAccessible(admin, "start over dialog");

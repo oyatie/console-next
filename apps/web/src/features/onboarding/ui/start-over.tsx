@@ -12,11 +12,10 @@ import { startOver, startOverQuery, type StartOverCounts, type StartOverJob } fr
 import { onboardingError } from "../present";
 
 /**
- * Start over, setup only (the caller renders it before go-live): one dialog names what goes and what stays, with one
- * destructive button and no typed name, because everything it removes can be entered or imported again. Once started,
- * the dialog closes and the job's standing shows beside the button. The request answers when the job ends (most setups
- * end in moments) or after ten seconds with the job still running; Home holds live re-reads behind its notice, so a
- * longer job's end shows once that notice is taken or the page is read again. Nothing is read until the dialog opens.
+ * Start over, setup only (the caller renders it before go-live): one dialog with the counts and one destructive button,
+ * no typed name, because everything it removes can be entered or imported again. Once started, the dialog closes and
+ * the job's standing shows beside the button as text. The request answers when the job ends or after ten seconds with
+ * it still running. Nothing is read until the dialog opens.
  */
 export function StartOver() {
   const [open, setOpen] = useState(false);
@@ -30,13 +29,12 @@ export function StartOver() {
   );
 }
 
-/** What starting over removes now, and what stays. */
+/** What starting over removes now. */
 function removes(c: StartOverCounts): string[] {
   return [
     t("setupStartOver.runs", { count: c.runs }),
     t("setupStartOver.people", { count: c.people }),
     t("setupStartOver.structure", { entities: c.legal_entities, workplaces: c.workplaces, departments: c.departments }),
-    t("setupStartOver.kept"),
   ];
 }
 
