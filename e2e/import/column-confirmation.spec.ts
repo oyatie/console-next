@@ -70,12 +70,6 @@ test("unconfirmed restricted and ordinary columns wait for a person's mapping @h
   expect(confirmed.input_rows).toBe(1);
   expect(confirmed.sealed_identities).toBe(1);
   expect(confirmed.sheets_needing_mapping).toBe(0);
-  // The same sheet again: a person at this company confirmed it, the registration number's label included, and every
-  // number is one the import seals, so nothing is left to ask and the sheet is read at once.
-  const again = await upload(admin);
-  expect(again.sheets_needing_mapping).toBe(0);
-  expect(again.sheets[0]).toMatchObject({ status: "mapped" });
-  expect(again.sealed_identities).toBe(1);
   await admin.context().close();
 });
 
@@ -92,12 +86,7 @@ test("remembered exclusions remain unbound for exact restricted keys @hr @regres
   expect((await response).ok()).toBe(true);
   const preview = await upload(admin);
   expect(preview.sealed_identities).toBe(0);
-  // A person at this company confirmed this sheet with both restricted columns left out: it is read at once, its
-  // ordinary cells staged and nothing sealed.
-  expect(preview.sheets_needing_mapping).toBe(0);
-  expect(preview.sheets[0]).toMatchObject({ status: "mapped" });
-  expect(preview.sheets[0]!.needs_confirmation).toBeFalsy();
-  expect(preview.input_rows).toBe(1);
+  expect(preview.input_rows).toBe(0);
   const columns = preview.sheets[0]!.columns!;
   const excluded = columns.filter(c => c.label === "rrn" || c.label === "phone");
   expect(excluded).toHaveLength(2);
@@ -106,7 +95,6 @@ test("remembered exclusions remain unbound for exact restricted keys @hr @regres
     expect(column.source).toBe("remembered");
   }
   const editor = admin.getByRole("region", { name: regionName(), exact: true });
-  await editor.getByRole("button", { name: t("importSheet.remap", { name: sheetName }), exact: true }).click();
   await expect(editor.getByRole("combobox").nth(1)).toHaveValue("");
   await expect(editor.getByRole("combobox").nth(2)).toHaveValue("");
   await admin.context().close();

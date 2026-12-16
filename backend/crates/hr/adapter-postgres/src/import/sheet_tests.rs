@@ -40,7 +40,7 @@ fn t(text: &str) -> Cell {
 }
 
 /// Test-only: "seals" by reversing the digits. Not cryptography.
-pub(crate) struct Mirror;
+struct Mirror;
 impl RrnVault for Mirror {
     fn seal(&self, org: Uuid, rrn: &Rrn) -> Result<SealedRrn, VaultError> {
         Ok(SealedRrn {

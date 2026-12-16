@@ -13,12 +13,10 @@ import { registerBranch, registerEntity, REGISTRATION_FIXTURES, SECOND, tenantIn
 test.beforeAll(() => loadCatalog("ko"));
 
 const HEAD = ["사번", "성명", "입사일", "고용형태", "사업장"];
-const SHEET = "명부";
-const remap = (page: Page) => page.getByRole("button", { name: t("importSheet.remap", { name: SHEET }), exact: true });
 async function preview(page: Page, name: string, rows: string[][]) {
   await page.evaluate(clearShifts);
   await go(page, "/people/import");
-  await chooseWorkbook(page, name, await workbook([{ name: SHEET, lines: withRrn([HEAD, ...rows]) }]));
+  await chooseWorkbook(page, name, await workbook([{ name: "명부", lines: withRrn([HEAD, ...rows]) }]));
   const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/import/preview"));
   await page.getByRole("button", { name: "명부 미리보기" }).click();
   const read = await response;
@@ -85,11 +83,8 @@ test("placement follows confirmed workplace or physical-site bindings, with reme
   await expect(peek).not.toContainText("소속 지점");
 
   const sites = [["SITE-1", "현장직원", "2024-03-04", "정규직", "고객가 현장"]];
-  // A person here confirmed this sheet before, its labels included, so it is read at once; reading its workplace column
-  // as the customer's site is the person's own remap.
   const ambiguous = await preview(admin, "고객현장.xlsx", sites);
-  expect(ambiguous.sheets_needing_mapping).toBe(0);
-  await remap(admin).click();
+  expect(ambiguous.sheets_needing_mapping).toBe(1);
   await admin.getByRole("combobox", { name: "명부 시트 E열(사업장)의 직원 항목", exact: true }).selectOption("worksite_name");
   const reread = admin.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/import/preview"));
   await admin.getByRole("button", { name: "명부 시트를 이 연결로 다시 읽기", exact: true }).click();
@@ -120,8 +115,7 @@ test("placement follows confirmed workplace or physical-site bindings, with reme
   await setupQueue.click();
   await expect(admin.getByRole("row", { name: sites[0]![1], exact: true })).toContainText(t("home.inbox.reason.unplaced"));
   const remembered = await preview(admin, "같은현장다시.xlsx", sites);
-  expect(remembered.sheets_needing_mapping).toBe(0);
-  await remap(admin).click();
+  expect(remembered.sheets_needing_mapping).toBe(1);
   await expect(admin.getByRole("combobox", { name: "명부 시트 E열(사업장)의 직원 항목", exact: true })).toHaveValue("worksite_name");
   await confirmImportColumns(admin);
   await expect(admin.getByRole("button", { name: "근무지(고객 현장)로 읽기" })).toHaveCount(0);

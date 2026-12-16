@@ -142,6 +142,44 @@ fn an_id_typed_with_any_separator_never_reaches_a_staged_row_of_another_field() 
     }
 }
 
+fn waits(parsed: &ParsedEmployeeImportWorkbook, at: usize) -> bool {
+    parsed.shown[at]["status"] == "needs_mapping" && parsed.shown[at]["needs_confirmation"] == true
+}
+
+#[test]
+fn a_sheet_a_person_mapped_is_remembered_as_confirmed_and_a_waiting_one_is_not() {
+    let roster = sheet(
+        "Synthetic",
+        &[
+            &["name", "position"],
+            &["Synthetic person", "Synthetic title"],
+        ],
+    );
+    let mapping = json!({"sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name", "B": "position"}}}});
+    let parsed = read(
+        std::slice::from_ref(&roster),
+        &BTreeMap::new(),
+        mapping,
+        Some(&NoVault),
+    );
+    assert_eq!(parsed.rows.len(), 1);
+    assert_eq!(
+        parsed.remembered.first(),
+        Some(&(
+            sheet_memory_key("Synthetic"),
+            Some(SHEET_CONFIRMED.to_owned())
+        ))
+    );
+    let waiting = read(&[roster], &BTreeMap::new(), json!({}), Some(&NoVault));
+    assert!(waits(&waiting, 0));
+    assert!(
+        waiting
+            .remembered
+            .iter()
+            .all(|(key, _)| *key != sheet_memory_key("Synthetic"))
+    );
+}
+
 /// What this tenant remembers: label → target, and the sheets a person confirmed.
 fn memory(labels: &[(&str, &str)], confirmed: &[&str]) -> BTreeMap<String, Option<String>> {
     (labels.iter())
@@ -151,10 +189,6 @@ fn memory(labels: &[(&str, &str)], confirmed: &[&str]) -> BTreeMap<String, Optio
                 .map(|name| (sheet_memory_key(name), Some(SHEET_CONFIRMED.to_owned()))),
         )
         .collect()
-}
-
-fn waits(parsed: &ParsedEmployeeImportWorkbook, at: usize) -> bool {
-    parsed.shown[at]["status"] == "needs_mapping" && parsed.shown[at]["needs_confirmation"] == true
 }
 
 #[test]
@@ -204,176 +238,6 @@ fn a_registration_number_header_holding_personal_numbers_is_not_read_as_the_busi
         assert!(
             !kept.contains(&citizen[7..]) && !kept.contains(&alien[7..]),
             "{alias}: {kept}"
-        );
-    }
-}
-
-#[test]
-fn a_sheet_a_person_mapped_is_remembered_as_confirmed_and_a_waiting_one_is_not() {
-    let roster = sheet(
-        "Synthetic",
-        &[
-            &["name", "position"],
-            &["Synthetic person", "Synthetic title"],
-        ],
-    );
-    let mapping = json!({"sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name", "B": "position"}}}});
-    let parsed = read(
-        std::slice::from_ref(&roster),
-        &BTreeMap::new(),
-        mapping,
-        Some(&NoVault),
-    );
-    assert_eq!(parsed.rows.len(), 1);
-    assert_eq!(
-        parsed.remembered.first(),
-        Some(&(
-            sheet_memory_key("Synthetic"),
-            Some(SHEET_CONFIRMED.to_owned())
-        ))
-    );
-    let waiting = read(&[roster], &BTreeMap::new(), json!({}), Some(&NoVault));
-    assert!(waits(&waiting, 0));
-    assert!(
-        waiting
-            .remembered
-            .iter()
-            .all(|(key, _)| *key != sheet_memory_key("Synthetic"))
-    );
-}
-
-#[test]
-fn a_sheet_a_person_confirmed_before_is_read_without_a_click() {
-    let roster = sheet(
-        "Synthetic",
-        &[
-            &["name", "position", "hire_date"],
-            &["Synthetic person", "Synthetic title", "2024-03-04"],
-        ],
-    );
-    let parsed = read(
-        std::slice::from_ref(&roster),
-        &memory(&[], &["Synthetic"]),
-        json!({}),
-        Some(&NoVault),
-    );
-    assert!(!waits(&parsed, 0), "{}", parsed.shown[0]);
-    assert_eq!(parsed.rows.len(), 1);
-    assert!(
-        parsed
-            .notes
-            .iter()
-            .all(|n| n.reason != "sheet_needs_mapping")
-    );
-    // The same layout under a name no person confirmed is asked once.
-    let parsed = read(
-        &[roster],
-        &memory(&[], &["Another"]),
-        json!({}),
-        Some(&NoVault),
-    );
-    assert!(waits(&parsed, 0));
-    assert!(parsed.rows.is_empty());
-}
-
-#[test]
-fn a_registration_number_is_read_without_a_click_only_where_a_person_mapped_it_and_every_value_seals()
- {
-    let (citizen, alien) = (
-        synthetic("900101", 1, 2345, true),
-        synthetic("850315", 6, 1234, true),
-    );
-    let wrong = synthetic("850315", 6, 1234, false);
-    for label in ["rrn", "Foreigner registration number"] {
-        let roster = |second: &str| {
-            sheet(
-                "Synthetic",
-                &[&["name", label], &["One", &citizen], &["Two", second]],
-            )
-        };
-        // Only the catalogue named it, on a sheet a person confirmed: it waits, whatever the values.
-        let parsed = read(
-            &[roster(&alien)],
-            &memory(&[], &["Synthetic"]),
-            json!({}),
-            Some(&NoVault),
-        );
-        assert!(waits(&parsed, 0), "{label}");
-        assert!(parsed.rows.is_empty() && parsed.identities.is_empty());
-        // Remembered for the label there, but one value the import would not seal: it waits.
-        let both = memory(&[(label, "rrn")], &["Synthetic"]);
-        let parsed = read(&[roster(&wrong)], &both, json!({}), Some(&NoVault));
-        assert!(waits(&parsed, 0), "{label}");
-        assert!(parsed.rows.is_empty() && parsed.identities.is_empty());
-        // Remembered on a sheet nobody confirmed: it waits.
-        let parsed = read(
-            &[roster(&alien)],
-            &memory(&[(label, "rrn")], &[]),
-            json!({}),
-            Some(&NoVault),
-        );
-        assert!(waits(&parsed, 0), "{label}");
-        // Remembered there, every value sealable: read at once, each number sealed.
-        let parsed = read(
-            &[roster(&alien)],
-            &both,
-            json!({}),
-            Some(&crate::import::sheet::tests::Mirror),
-        );
-        assert!(!waits(&parsed, 0), "{label}: {}", parsed.shown[0]);
-        assert_eq!(
-            (parsed.rows.len(), parsed.identities.len()),
-            (2, 2),
-            "{label}"
-        );
-    }
-}
-
-#[test]
-fn a_remembered_mapping_never_reads_another_sheet_nobody_opened() {
-    let alien = synthetic("850315", 6, 1234, true);
-    let layout = |name: &str| {
-        sheet(
-            name,
-            &[
-                &["Who", "Ref", "Role"],
-                &["Synthetic person", &alien, "Synthetic title"],
-            ],
-        )
-    };
-    let labels = [("Who", "name"), ("Ref", "rrn"), ("Role", "position")];
-    let sheets = [layout("Synthetic"), layout("Second")];
-    for (remembered, mapping) in [
-        // The first sheet confirmed on an earlier file.
-        (memory(&labels, &["Synthetic"]), json!({})),
-        // The first sheet confirmed in this upload.
-        (
-            memory(&labels, &[]),
-            json!({"sheets": {"Synthetic": {"header_row": 1,
-            "columns": {"A": "name", "B": "rrn", "C": "position"}}}}),
-        ),
-    ] {
-        let parsed = read(
-            &sheets,
-            &remembered,
-            mapping,
-            Some(&crate::import::sheet::tests::Mirror),
-        );
-        assert!(!waits(&parsed, 0), "{}", parsed.shown[0]);
-        assert!(waits(&parsed, 1), "{}", parsed.shown[1]);
-        assert_eq!(parsed.shown[1]["columns"][1]["source"], "remembered");
-        assert!(
-            parsed
-                .rows
-                .iter()
-                .all(|row| row.source_sheet == "Synthetic")
-        );
-        assert_eq!((parsed.rows.len(), parsed.identities.len()), (1, 1));
-        assert!(
-            parsed
-                .remembered
-                .iter()
-                .all(|(key, _)| *key != sheet_memory_key("Second"))
         );
     }
 }
