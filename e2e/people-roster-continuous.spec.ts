@@ -126,6 +126,8 @@ test("people columns hold their content: a six-syllable name stays whole, the pl
   await appoint.getByRole("button", { name: commitLabel({ kind: "APPOINT", mode: "apply", count: 1 }) }).click();
   await expect(appoint).toBeHidden();
   await registerEmployee(admin, { name: "Kim Gana", number: "FIT-0002", unit: department, position: "Associate" });
+  // Two imported people with no employment type recorded, for the empty cells' look.
+  await importPeople(admin, 2);
 
   const grid = admin.getByRole("grid", { name: t("people.table"), exact: true });
   const cellUnder = async (number: string, header: string) => {
@@ -168,12 +170,14 @@ test("people columns hold their content: a six-syllable name stays whole, the pl
       return { missing: missing ? getComputedStyle(missing).color : null, muted: probe("muted"), link: link ? getComputedStyle(link).color : null };
     }, t("roster.type.missing"));
     test.info().annotations.push({ type: "tones", description: `${width}: ${JSON.stringify(tones)}` });
-    if (tones.missing) expect(tones.missing, `${width}: missing type colour`).toBe(tones.muted);
+    expect(tones.missing, `${width}: missing type colour`).toBe(tones.muted);
+    await test.info().attach(`people-fit-${width}`, { body: await admin.screenshot(), contentType: "image/png" });
     // Scoped to one workplace, every row is one entity's: its column gives way to the placement.
     await expect(grid.getByRole("columnheader", { name: t("roster.col.entity"), exact: true })).toBeVisible();
     await admin.getByRole("checkbox", { name: new RegExp(workplace) }).first().check();
     await expect(grid.getByRole("columnheader", { name: t("roster.col.entity"), exact: true })).toHaveCount(0);
-    await test.info().attach(`people-fit-${width}`, { body: await admin.screenshot(), contentType: "image/png" });
+    await expect(grid.getByRole("rowheader", { name: "FIT-0001", exact: true })).toBeVisible();
+    await test.info().attach(`people-fit-scoped-${width}`, { body: await admin.screenshot(), contentType: "image/png" });
     // The record open beside the list: the name stays whole, and at 1440 every column still fits beside it.
     await grid.getByRole("rowheader", { name: "FIT-0001", exact: true }).click();
     await expect(admin.getByRole("complementary", { name: t("people.panel"), exact: true })).toBeVisible();
