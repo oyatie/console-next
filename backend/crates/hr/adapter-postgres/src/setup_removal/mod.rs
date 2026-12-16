@@ -205,7 +205,7 @@ impl HrService {
                     ));
                 }
                 let who = actor(&principal);
-                retire_voided_placements_in_tx(tx, org, place)
+                let retired = retire_voided_placements_in_tx(tx, org, place)
                     .await
                     .map_err(entity_error)?;
                 let mut done = SetupRemovalReceipt::default();
@@ -271,7 +271,7 @@ impl HrService {
                 let unplaced = unplace_from_units_in_tx(tx, org, &ids, &names).await?;
                 done.unplaced = count(unplaced.len());
                 events.extend(end_place(tx, &who, place, body.expected_version, port.as_ref()).await?);
-                events.push(event(&principal, place, &body, &done, done_inside)?);
+                events.push(event(&principal, place, &body, &done, (done_inside, retired))?);
                 Ok((done, events))
             })
         })
@@ -322,7 +322,7 @@ fn event(
     place: RemovedPlace,
     body: &SetupRemovalRequest,
     done: &SetupRemovalReceipt,
-    inside_register_period: i64,
+    (inside_register_period, retired): (i64, u64),
 ) -> Result<AuditEvent, HrError> {
     let (kind, id) = match place {
         RemovedPlace::Unit(id) => ("org_unit", id),
@@ -345,6 +345,8 @@ fn event(
             "cancelled": done.cancelled, "move_to_workplace_id": body.move_to_workplace_id,
             "register_kept": done.cancelled > 0, "register_kept_basis": "setup_phase",
             "inside_register_period": inside_register_period,
+            // Voided people's stale placements retired with the place, counted with no one.
+            "retired_placements": retired,
         })),
     ))
 }
