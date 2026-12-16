@@ -224,9 +224,7 @@ test("rollback preview lists the inverse and keeps execution disabled until ackn
   expect(out).toContain("After → Before");
   expect(out).toContain('href="/people/person-existing"');
   // The people the run registered are voided whole: one line for all of them, each listed behind it, none spelled out.
-  expect(out).toContain(t("importRollback.voidList", { count: 1 }));
-  expect(out).toContain('href="/people/person-new"');
-  expect(out).not.toContain('aria-label="E-0002"');
+  expect([out.includes(t("importRollback.voidList", { count: 1 })), out.includes('href="/people/person-new"'), out.includes('aria-label="E-0002"')]).toEqual([true, true, false]);
   expect(out).toContain(t("importRollback.acknowledged"));
   expect(out).toContain('type="checkbox"');
   expect(out).toMatch(/<button[^>]*(?:disabled|aria-disabled="true")[^>]*>[\s\S]*?되돌리기/);

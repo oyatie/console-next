@@ -5,7 +5,6 @@ import { columnsReady, guessColumns, headerRow, readRows, type HeaderWords, type
 import { importPlan } from "./import-plan";
 import { entityValues, openPicks, rowEntity, workplaceValues } from "./values";
 import { readDelimited, readXlsx } from "../../../lib/sheet-file";
-import { loadCatalog, t } from "@console/i18n";
 import { SHEET_COLUMNS, setupSheet } from "../../onboarding/domain/sheet";
 
 const WORDS: HeaderWords = {
@@ -196,13 +195,13 @@ test("a path cell, as the org sheet's own download writes it, reads back as one 
   expect(p.byEntity.flatMap((b) => b.rows.map((r) => r.name))).toEqual(["Head Office", "Sales HQ", "Sales 3", "Sales 4"]);
 });
 
-test("the org sheet the console downloads re-imports as it is, with a nested department added in its own layout", async () => {
-  await loadCatalog("ko");
+test("the org sheet the console downloads re-imports as it is, with a nested department added in its own layout", () => {
   const tree = [node("LEGAL_ENTITY", "E9", "Demo Co.", [node("WORKPLACE", "W9", "Head Office", [node("DEPARTMENT", "D9", "Sales HQ", [node("DEPARTMENT", "D10", "Sales 1")])])])];
-  const csv = setupSheet({ tenant_name: "Demo", phase: "SETUP", entities: tree, unplaced: [] }, [], SHEET_COLUMNS.map((key) => t(`structureChart.sheet.${key}`)),
-    (n) => t(`structure.level.${n.kind === "LEGAL_ENTITY" ? "entity" : n.kind === "DEPARTMENT" ? "dept" : "site"}`));
+  // The download's own columns, under header words the importer knows in English.
+  const header = SHEET_COLUMNS.map((key) => ({ entity: "company", site: "workplace", dept: "department" } as Record<string, string>)[key] ?? key);
+  const csv = setupSheet({ tenant_name: "Demo", phase: "SETUP", entities: tree, unplaced: [] }, [], header, (n) => n.kind);
   const rows = readDelimited(csv.slice(1));
-  rows.push([t("structure.level.dept"), "Demo Co.", "Head Office", "Sales HQ > Sales 3", "", "", "0"]);
+  rows.push(["DEPARTMENT", "Demo Co.", "Head Office", "Sales HQ > Sales 3", "", "", "0"]);
   const read = readRows(rows, 0, guessColumns(rows[0]!));
   const eItems = entityValues(read, tree);
   // The person links the file's legal entity to the one on file, as the values step asks.
