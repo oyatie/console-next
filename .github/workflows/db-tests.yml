@@ -93,6 +93,10 @@ jobs:
           echo "e1c85dbe02dcf5b963803b3f96f4f561757f5c37cab68c932411dea20d57284e  ${RUNNER_TEMP}/nextest.tar.gz" | sha256sum -c -
           tar -xzf "${RUNNER_TEMP}/nextest.tar.gz" -C "${RUNNER_TEMP}" cargo-nextest
           echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+      # The system linker, GNU ld, links each of the more than a thousand test binaries; the toolchain's LLD links them faster.
+      - name: Link with the toolchain's LLD
+        working-directory: backend
+        run: echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld -C link-arg=-B$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld" >> "$GITHUB_ENV"
       - name: Build and archive the test binaries
         run: node scripts/backend-tests.mjs --db --build "${{ matrix.variant }}" "$RUNNER_TEMP/db-test-binaries"
       # The retention proof's feature is outside both variants; build it here, warm, so the shard that runs it does not.
