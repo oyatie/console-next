@@ -176,12 +176,12 @@ test("a select-all reads every page of the filter", async () => {
 });
 
 // A bigger request than the server takes would be refused (422) on every request; and one request at the worst cost
-// measured (550 people on a debug build and a cold, contended database did not finish in 30 s: at least 54.6 ms a person)
-// must stay within a third of the server's 30 s deadline.
+// measured (180 imported people took 14.0 s on a debug build and a contended database: 78 ms a person) must stay within
+// a third of the server's 30 s deadline.
 test("the browser sends at most the server's per-request count, sized to a third of its deadline at the worst cost", () => {
   const spec = createRequire(import.meta.url)("js-yaml").load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
   expect(SETUP_DELETES_PER_REQUEST).toBeLessThanOrEqual(spec.components.schemas.BulkSetupDeleteRequest.properties.employee_ids.maxItems);
-  expect(SETUP_DELETES_PER_REQUEST * 54.6).toBeLessThanOrEqual(30_000 / 3);
+  expect(SETUP_DELETES_PER_REQUEST * 78).toBeLessThanOrEqual(30_000 / 3);
 });
 
 // A run can be stopped (the sheet's stop control, or leaving the screen): the request on the wire finishes, nothing more
