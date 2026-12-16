@@ -205,7 +205,9 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
           {cmd.lost && <Muted>{t("bulk.lost.hint")}</Muted>}
           {refusedKeys.length > 0 && (
             <div className={`alert ${s.notice}`} role="alert">
-              <span className="grow">{t(cmd.stale.size ? "bulk.stale.title" : "bulk.refused.title", { count: refusedKeys.length })}</span>
+              <span className="grow">{cmd.left.done > 0
+                ? t(cmd.stale.size ? "bulk.stale.titleAfter" : "bulk.refused.titleAfter", { count: refusedKeys.length, done: cmd.left.done })
+                : t(cmd.stale.size ? "bulk.stale.title" : "bulk.refused.title", { count: refusedKeys.length })}</span>
               {cmd.stale.size > 0 && <Button onClick={() => void cmd.send(batches(rows), cmd.stale)} disabled={cmd.busy}>{t("bulk.stale.repin", { count: cmd.stale.size })}</Button>}
               <Button onClick={retryWithout} disabled={cmd.busy}>{t("bulk.retryWithout", { count: refusedKeys.length })}</Button>
             </div>

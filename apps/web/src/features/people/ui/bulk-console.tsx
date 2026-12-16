@@ -93,7 +93,7 @@ export function BulkConsole({
             <Banner
               tone="danger"
               live="assertive"
-              title={t("bulk.refused.title", { count: refusedCount })}
+              title={left.done > 0 ? t("bulk.refused.titleAfter", { count: refusedCount, done: left.done }) : t("bulk.refused.title", { count: refusedCount })}
               actions={
                 <Button onClick={onRetryWithout} disabled={busy}>
                   {commitLabel({ ...action, count: retryCount })}
