@@ -35,7 +35,8 @@ export async function rescindBatches(batchIds: readonly string[], body: { reason
     }
   });
   if (run.failed) throw run.failed.error;
-  if (todo.length > 0 && gone.length === todo.length) throw gone[0];
+  // Gone is said only of the whole act: no batch of it rescinded, here or before the dialog last closed.
+  if (gone.length > 0 && gone.length === todo.length && batchIds.every((id) => !undone.get(id))) throw gone[0];
   return run.answers.flat();
 }
 /** A dated batch rescinded already answers 404; an applied one refuses each person's event as voided. */

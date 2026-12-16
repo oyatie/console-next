@@ -181,6 +181,13 @@ describe("undoing an act recorded in several batches", () => {
     expect([...undone]).toEqual([["b1", 0], ["b2", 1]]);
   });
 
+  test("a batch found gone after others were undone (here or before the dialog closed) is no reason to say nothing changed", async () => {
+    answer = () => json({ error: { code: "not_found", message: "gone" } }, 404);
+    const undone = new Map([["b1", 500]]);
+    await expect(rescindBatches(["b1", "b2"], { reason_code: "MISTAKE", confirm: true }, undone)).resolves.toEqual([]);
+    expect([...undone]).toEqual([["b1", 500], ["b2", 0]]);
+  });
+
   test("when every batch is already undone, it says so", async () => {
     answer = () => json({ error: { code: "not_found", message: "gone" } }, 404);
     await expect(rescindBatches(["b1", "b2"], { reason_code: "MISTAKE", confirm: true }, new Map())).rejects.toMatchObject({ code: "not_found" });

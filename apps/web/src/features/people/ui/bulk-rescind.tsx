@@ -13,6 +13,13 @@ import { Composer } from "../../../ui/composer/composer";
 import s from "./lifecycle.module.css";
 
 const NOTE_MAX = 1000;
+/** What each act's rescind has put back, batch by batch, kept past the dialog: closed after a refusal part way and opened again, it goes on from there. */
+const undoneByAct = new Map<string, Map<string, number>>();
+const undoneFor = (ids: readonly string[]) => {
+  const key = ids.join(" ");
+  if (!undoneByAct.has(key)) undoneByAct.set(key, new Map());
+  return undoneByAct.get(key)!;
+};
 
 /**
  * Rescinds a whole bulk appointment (BW-11): every person goes back to how they stood before it, and each gets a
@@ -22,8 +29,9 @@ const NOTE_MAX = 1000;
  */
 export function BulkRescind({ batches, onClose, onDone }: { batches: readonly { id: string; count: number }[]; onClose: () => void; onDone: (rescinded: number) => void }) {
   const count = batches.reduce((n, b) => n + b.count, 0);
-  // Batches rescinded so far and how many each put back: a refusal part way goes on from there.
-  const undone = useRef(new Map<string, number>());
+  const undone = useRef(undoneFor(batches.map((b) => b.id)));
+  // A refusal after some batches were undone: shown here, while the run itself counts as done so screens re-read.
+  const [stopped, setStopped] = useState<unknown>(null);
   const [code, setCode] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
@@ -38,24 +46,31 @@ export function BulkRescind({ batches, onClose, onDone }: { batches: readonly { 
       if (cascades === null) {
         const preview = await rescindBatches(ids, { reason_code: code ?? "", note: note.trim(), confirm: false }, undone.current);
         const n = preview.reduce((k, p) => k + p.cascades.length, 0);
-        if (n > 0) return { n, done: 0 };
+        if (n > 0) return { n, done: 0, stopped: null };
       }
-      await rescindBatches(ids, { reason_code: code ?? "", note: note.trim(), confirm: true }, undone.current);
-      return { n: 0, done: [...undone.current.values()].reduce((k, n) => k + n, 0) };
+      const before = undone.current.size;
+      const done = () => [...undone.current.values()].reduce((k, n) => k + n, 0);
+      try {
+        await rescindBatches(ids, { reason_code: code ?? "", note: note.trim(), confirm: true }, undone.current);
+      } catch (e) {
+        if (undone.current.size > before) return { n: 0, done: done(), stopped: e };
+        throw e;
+      }
+      return { n: 0, done: done(), stopped: null };
     },
     invalidates: ["/api/v1/employees", "/api/v1/org-units"],
-    onSuccess: (r) => (r.done ? onDone(r.done) : setCascades(r.n)),
+    onSuccess: (r) => (r.stopped ? setStopped(r.stopped) : r.done ? onDone(r.done) : setCascades(r.n)),
   });
   // Undone already (by someone else meanwhile): a dated batch answers 404, an applied one refuses each person's
   // event as voided. Either way nothing is left to undo, and it is said so.
-  const gone = batchGone(run.error);
+  const gone = batchGone(stopped ?? run.error);
   return (
     <Composer
       title={t("bulk.rescind.title")}
       subtitle={t("bulk.rescind.subtitle", { count })}
       onClose={onClose}
       pending={run.isPending}
-      notice={<CommandError error={run.error} own={(c) => (c === "not_found" || gone ? t("bulk.rescind.gone") : undefined)} />}
+      notice={<CommandError error={stopped ?? run.error} own={(c) => (c === "not_found" || gone ? t("bulk.rescind.gone") : undefined)} />}
       consequence={
         <>
           <span>{batches.length > 1 ? t("bulk.rescind.consequenceBatches", { count, batches: batches.length }) : t("bulk.rescind.consequence", { count })}</span>
@@ -68,6 +83,7 @@ export function BulkRescind({ batches, onClose, onDone }: { batches: readonly { 
       onSubmit={() => {
         setTried(true);
         if (Object.values(missing).some(Boolean)) return false;
+        setStopped(null);
         run.mutate(undefined);
       }}
     >
