@@ -300,7 +300,13 @@ async fn a_setup_replacement_of_a_scheduled_event_without_a_reason_records_the_s
 async fn after_go_live_a_replacement_without_a_reason_is_refused(pool: PgPool) {
     let (again, first) = reschedule(&pool, true).await;
     let refused = again.unwrap_err();
-    assert_eq!(refused.status, http::StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        (refused.status, refused.code),
+        (
+            http::StatusCode::UNPROCESSABLE_ENTITY,
+            "reason_code_required"
+        )
+    );
     let state: String =
         sqlx::query_scalar("SELECT state FROM employee_lifecycle_events WHERE id = $1")
             .bind(first)

@@ -79,5 +79,8 @@ async fn a_setup_bulk_appointment_without_a_note_records_the_setup_reason(pool: 
 async fn after_go_live_a_bulk_appointment_without_a_note_is_refused(pool: PgPool) {
     let f = fixture(pool, true).await;
     let refused = unexplained(&f).await.unwrap_err();
-    assert_eq!(status(&refused).0, 422);
+    assert_eq!(
+        (status(&refused), refused.message.as_str()),
+        ((422, "validation"), "comment is required")
+    );
 }
