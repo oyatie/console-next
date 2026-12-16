@@ -21,6 +21,7 @@ export function useAccessContext() {
     rolesLoaded: roles.isSuccess && (roles.isFetchedAfterMount || (roles.isFetching === false && roles.isStale === false)),
     accounts: account ? [account, ...(accounts.data?.items ?? []).filter(a => a.id !== account.id)] : accounts.data?.items ?? [],
     accountsQ: accounts,
+    meQ: me,
     me: me.data?.account_id,
     ops: ops.data?.account_id,
     opsHolders: ops.data?.holders,

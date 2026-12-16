@@ -102,8 +102,9 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
   const held = grants.data?.items ?? [];
   const e = eff.data;
   const one = e && new Set(e.entries.map((entry) => entry.enforcement)).size === 1 ? e.entries[0]?.enforcement : undefined;
-  // The page waits for the access context too: a grant sheet needs who I am and the phase, and a failed read shows.
-  const pageRead = readGroup([eff, grants, ctx.q]);
+  // The page waits for who I am too: a grant sheet needs the phase, and a failed read shows. Not for ops: without it the
+  // page only hides what is ops-only.
+  const pageRead = readGroup([eff, grants, ctx.meQ]);
 
   return (
     <RecordPattern

@@ -4,7 +4,7 @@ import { expectAccessible } from "./a11y";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { go } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
-import { rosterXlsx } from "./workbook";
+import { importRows } from "./helpers/roster-import";
 import { expectStat, recordPane, rosterFind, rosterStat } from "./helpers/roster";
 import { SINGLE_KEYS_KEY } from "../apps/web/src/lib/prefs";
 
@@ -22,29 +22,12 @@ async function bearer(page: Page) {
   return (await call).headers().authorization!;
 }
 
-/**
- * 3,000 people through the import API (preview → dry run → apply bound to its digest) under the admin's own session:
- * every row is created by the product, without driving the import screen 3,000 rows deep (people.spec.ts does).
- * In batches: one apply of 3,000 rows outlasts the server's 30 s request timeout (408).
- */
+/** 3,000 people through the import API, in batches (helpers/roster-import.ts). */
 async function importRoster(admin: Page) {
   const rows: string[][] = Array.from({ length: N }, (_, i) => [`E-${String(i + 1).padStart(4, "0")}`, `${FAMILIES[i % FAMILIES.length]}${String(i + 1).padStart(4, "0")}`, "인사팀", "사원", "2024-03-04"]);
   // Two Latin names, which the server lists after every Hangul one: React Aria's type-to-select would jump to them on "k".
   rows.push(["L-0001", "Kang Ari", "인사팀", "사원", "2024-03-04"], ["L-0002", "Kim Bora", "인사팀", "사원", "2024-03-04"]);
-  const headers = { authorization: await bearer(admin) };
-  const post = async <T>(path: string, body: { multipart?: Record<string, unknown>; data?: unknown }): Promise<T> => {
-    const res = await admin.request.post(path, { headers, timeout: 60_000, ...(body as object) });
-    expect(res.status(), `${path}: ${await res.text()}`).toBe(200);
-    return (await res.json()) as T;
-  };
-  for (let at = 0; at < rows.length; at += BATCH) {
-    const batch = rows.slice(at, at + BATCH);
-    const file = { name: `roster-${at}.xlsx`, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await rosterXlsx(COMPANY, batch) };
-    const { run_id } = await post<{ run_id: string }>("/api/v1/employees/import/preview", { multipart: { file, mapping: JSON.stringify({ sheets: { [COMPANY]: { header_row: 1, columns: { A: "employee_number", B: "name", C: "org_unit", D: "position", E: "hire_date", F: "rrn" } } } }), pay_period_start: "2026-10-01", pay_period_end: "2026-10-31" } });
-    const { dry_run_digest } = await post<{ dry_run_digest: string }>(`/api/v1/employees/import/${run_id}/dry-run`, { data: { decisions: {} } });
-    const report = await post<{ inserted: number }>(`/api/v1/employees/import/${run_id}/apply`, { data: { dry_run_digest } });
-    expect(report.inserted).toBe(batch.length);
-  }
+  await importRows(admin, await bearer(admin), COMPANY, rows, BATCH);
 }
 
 // G1 proofs (design §11): a 3,000-row roster stays virtualized, chips are server totals, the number jump,

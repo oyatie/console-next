@@ -7,8 +7,13 @@ import { outcomeUnknown } from "../../../lib/react/command";
 
 type Result = components["schemas"]["BulkSetupDeleteResult"];
 
-/** The most people one `POST /employees/setup-deletes` names: the server's MAX_SETUP_DELETES (its OpenAPI maxItems). */
-export const SETUP_DELETES_PER_REQUEST = 550;
+/**
+ * The most people one `POST /employees/setup-deletes` names. The server takes up to 550 (its MAX_SETUP_DELETES, sized
+ * on a release build); the worst request measured was 550 people on a debug build and a cold, contended database that
+ * did not finish within the server's 30 s, at least 54.6 ms a person. A third of the deadline at that cost is
+ * 10 000 / 54.6 = 183 people, kept at 180.
+ */
+export const SETUP_DELETES_PER_REQUEST = 180;
 
 /** A cancel sent in several requests: everyone answered, and the people a failed or stopped run left (no error: stopped). */
 type CancelRun = { results: Result[]; rest?: { ids: string[]; error: unknown } };
