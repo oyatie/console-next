@@ -939,6 +939,57 @@
       "format": "iso_date",
       "example": "2024-12-31",
       "code_catalogue": null
+    },
+    {
+      "target": "address",
+      "aliases": [
+        "address"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.address",
+        "en": "import.target.address"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "Seoul Jongno-gu Sejong-daero 1",
+      "code_catalogue": null
+    },
+    {
+      "target": "personal_email",
+      "aliases": [
+        "personal_email"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.personal_email",
+        "en": "import.target.personal_email"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "avery@example.com",
+      "code_catalogue": null
+    },
+    {
+      "target": "register_note",
+      "aliases": [
+        "register_note"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.register_note",
+        "en": "import.target.register_note"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "Prefers night shifts",
+      "code_catalogue": null
     }
   ]
 }

@@ -122,6 +122,8 @@ pub struct ParsedEmployeeImportWorkbook {
     pub identities: Vec<StagedIdentity>,
     /// W12: `(source_key, E.164)` of rows with a mobile phone, staged apart too.
     pub phones: Vec<(String, String)>,
+    /// The rows' home address, personal email and note, staged apart like the phones.
+    pub staged_facts: Vec<crate::import::staged_facts::StagedFact>,
     /// IMPORT-2: sheet- and cell-level needs-review items of the parse.
     pub notes: Vec<Note>,
     /// IMPORT-2: header labels the operator mapped (memory key → target).

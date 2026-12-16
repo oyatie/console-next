@@ -29,6 +29,15 @@ pub const FACT_TARGETS: [&str; 8] = [
     "severance_interim_date",
 ];
 
+/// Facts staged apart from the stored row, like a mobile phone: a home address, a personal
+/// email and the note. Their headers are restricted to their own field, their cells never
+/// reach the stored row or the plan in clear, and the settle takes them from the stage.
+pub const STAGED_FACTS: [&str; 3] = ["address", "personal_email", "register_note"];
+
+/// How a staged fact shows in a plan or a rollback preview: one constant, whatever the
+/// value or the record holds.
+pub const STAGED_MASK: &str = "\u{2022}\u{2022}\u{2022}";
+
 /// The reference catalogs a fact cell is read against.
 #[derive(Debug, Clone, Default)]
 pub struct FactCatalogs {
@@ -89,6 +98,9 @@ pub fn label_target(header: &str) -> Option<&'static str> {
 }
 
 fn coded(target: &str, raw: &str) -> Option<String> {
+    if let Some(code) = super::form::form_option_code(target, raw) {
+        return Some(code.to_owned());
+    }
     if let Ok(Some(code)) = normalize_coded(target, &raw.replace([' ', '-'], "_")) {
         return Some(code);
     }
@@ -131,6 +143,52 @@ pub fn read_fact(target: &str, raw: &str, catalogs: &FactCatalogs) -> Option<Str
         }
         _ => None,
     }
+}
+
+/// One staged fact cell in the form the record keeps, or `None` when it cannot be read: a
+/// personal email as the record keeps it, a one-line address as the record form reads one
+/// (the register's address check then runs where it lives), a note within its bound.
+#[must_use]
+pub fn read_staged(target: &str, raw: &str) -> Option<String> {
+    let text = raw.trim();
+    // A registration number is never kept as a note, an address or an email.
+    if text.is_empty() || super::rrn::is_rrn_value(text) {
+        return None;
+    }
+    match target {
+        "personal_email" => crate::profile::facts::normalize_email(text, target).ok(),
+        "address" => manual_address(text),
+        "register_note" => crate::register::normalize_register_note(text)
+            .ok()
+            .flatten(),
+        _ => None,
+    }
+}
+
+/// A home address typed on one line, read as the record form reads one (an unverified
+/// manual address): the province is the first word and the district the next one or two
+/// words ending in si, gun or gu (in Hangul or romanized).
+fn manual_address(text: &str) -> Option<String> {
+    let road = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut words = road.split(' ');
+    let si = words.next()?;
+    let district = |word: &str| {
+        // si, gun, gu: the last syllable's code point (the source stays free of Hangul).
+        word.chars()
+            .last()
+            .is_some_and(|c| [0xC2DC, 0xAD70, 0xAD6C].contains(&u32::from(c)))
+            || ["-si", "-gun", "-gu"]
+                .iter()
+                .any(|end| word.to_ascii_lowercase().ends_with(end))
+    };
+    let sgg: Vec<&str> = words.take_while(|word| district(word)).take(2).collect();
+    (!sgg.is_empty()).then(|| {
+        serde_json::json!({
+            "source": "MANUAL_UNVERIFIED", "road_addr_part1": road, "si_nm": si,
+            "sgg_nm": sgg.join(" "),
+        })
+        .to_string()
+    })
 }
 
 /// A row's fact cells: what reads, and the targets that do not.

@@ -89,3 +89,17 @@ fn a_residence_status_without_a_foreign_nationality_is_held_not_refused() {
         ["first_hire_date", "residence_status"]
     );
 }
+
+/// A staged fact (personal email, home address, note) is planned whatever the record
+/// holds: an equal value planned as unchanged would confirm a guess.
+#[test]
+fn a_staged_fact_is_planned_even_when_the_record_holds_it() {
+    let mut on_file = person("E-1", "Kim One", "ACTIVE");
+    on_file.facts = [("personal_email".to_owned(), "avery@example.com".to_owned())].into();
+    let world = World::new(vec![on_file]);
+    let mut known = row("f|r2", Some("E-1"), "Kim One");
+    known.facts = [("personal_email".to_owned(), "avery@example.com".to_owned())].into();
+    let plan = &world.plan(&[known], &Decisions::default())[0];
+    assert_eq!(plan.outcome, "update");
+    assert_eq!(plan.facts.len(), 1);
+}

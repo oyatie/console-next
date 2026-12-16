@@ -23,6 +23,7 @@ use crate::HrError;
 use crate::clock::today_kst;
 use crate::digest::sha256_hex;
 use crate::lifecycle::title_reason::coded;
+use console_hr_domain::import::facts::STAGED_FACTS;
 
 /// The ledger reason of a change an import applied.
 const IMPORT_REASON: &str = "IMPORT_APPLY";
@@ -178,16 +179,34 @@ async fn record_facts(
     (org, actor, run): (Uuid, Uuid, Uuid),
     employee: Uuid,
     facts: &[Value],
+    (staged, source_key): (&std::collections::BTreeMap<(String, String), String>, &str),
 ) -> Result<usize, HrError> {
     // The plan shows a governed value as its mask: the ledger's old value is the record's own.
     let personal = crate::personal_facts::store::load_in_tx(tx, org, employee).await?;
     let register = crate::register_facts::store::load_in_tx(tx, org, employee).await?;
     let mut ledgered = 0;
     for fact in facts {
-        let (Some(field), to) = (fact["field"].as_str(), fact["to"].as_str()) else {
+        let Some(field) = fact["field"].as_str() else {
             continue;
         };
         let old = register.stored(field).or_else(|| personal.stored(field));
+        // A staged fact's plan shows only its mask: the value comes from the stage. One the
+        // record holds already is kept as it is (a verified address is never replaced by
+        // the row's unverified reading of the same text), and counts as recorded either way.
+        let staged_value = STAGED_FACTS.contains(&field).then(|| {
+            staged
+                .get(&(source_key.to_owned(), field.to_owned()))
+                .cloned()
+        });
+        let to = match &staged_value {
+            Some(Some(value)) => Some(value.as_str()),
+            Some(None) => continue,
+            None => fact["to"].as_str(),
+        };
+        if staged_value.is_some() && crate::import::staged_facts::same(field, old, to) {
+            ledgered += 1;
+            continue;
+        }
         let change = json!({
             "field": field,
             "from": crate::corrections::ledger_value(field, old),
@@ -260,6 +279,9 @@ pub async fn record_import_facts(
     .await?;
     // W12: the staged mobile phones of these rows, taken (deleted) as they are stored.
     let phones = crate::import::phones::take(tx, org, run, keys).await?;
+    // The staged home address, personal email and note of these rows, taken (deleted) as
+    // they are recorded; a held or refused row's are taken and never written.
+    let staged = crate::import::staged_facts::take(tx, org, run, keys).await?;
     let mut recorded = Recorded::default();
     let mut placing = Vec::new();
     let mut sexes = Vec::new();
@@ -269,7 +291,7 @@ pub async fn record_import_facts(
         let who = (org, actor, *employee);
         let key = format!("import:{run}:{source_key}");
         if let Some(facts) = row["facts"].as_array().filter(|f| !f.is_empty()) {
-            with_facts.push((*employee, facts));
+            with_facts.push((*employee, source_key.as_str(), facts));
         }
         if outcome == "INSERTED" {
             let person = &row["new_person"];
@@ -309,8 +331,15 @@ pub async fn record_import_facts(
     }
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     // After the first register records: a fact write creates the register row the sex insert keys on.
-    for (employee, facts) in with_facts {
-        recorded.ledgered += record_facts(tx, (org, actor, run), employee, facts).await?;
+    for (employee, source_key, facts) in with_facts {
+        recorded.ledgered += record_facts(
+            tx,
+            (org, actor, run),
+            employee,
+            facts,
+            (&staged, source_key),
+        )
+        .await?;
     }
     recorded.placed = place(tx, (org, actor, run), &placing).await?;
     Ok(recorded)

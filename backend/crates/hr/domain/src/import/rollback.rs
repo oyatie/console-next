@@ -92,12 +92,15 @@ pub struct InverseField {
     pub before: Option<String>,
 }
 
-/// A value the reveal governs is served, and digested, as its mask; the rollback restores the value itself.
+/// A value the reveal governs, and the free-text note, is served, and digested, as its
+/// mask; the rollback restores the value itself.
 impl Serialize for InverseField {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let reveal = crate::profile::mask::RevealField::from_column(&self.field);
+        let note = self.field == "register_note";
         let shown = |value: &Option<String>| match (value, reveal) {
             (Some(value), Some(reveal)) => Some(reveal.masked(value)),
+            (Some(_), None) if note => Some(super::facts::STAGED_MASK.to_owned()),
             (value, _) => value.clone(),
         };
         let mut out = serializer.serialize_struct("InverseField", 3)?;

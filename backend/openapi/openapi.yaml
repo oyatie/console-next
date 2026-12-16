@@ -50616,13 +50616,16 @@ components:
               field:
                 type: string
                 x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
-                  work_arrangement, qualifications, severance_interim_date]
+                  work_arrangement, qualifications, severance_interim_date, address, personal_email, register_note]
               from:
                 type: [string, 'null']
-                description: The recorded value.
+                description: The recorded value. For address, personal_email and register_note a constant mask on a person
+                  on file, whatever is recorded.
               to:
                 type: string
-                description: The stored form; qualifications is a JSON list of names.
+                description: The stored form; qualifications is a JSON list of names. address, personal_email and
+                  register_note show only a constant mask and are planned whatever the record holds; the apply keeps an
+                  equal value as it is.
         facts_unread:
           type: array
           description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
@@ -51084,6 +51087,8 @@ components:
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
             phone_unstored (non-blocking) names a person on file whose phone the import does not change.
+            fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
+            left out.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
             certified legal entity of that name is set up; resolution company_map picks the one the label means),

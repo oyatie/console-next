@@ -95,7 +95,7 @@ test("draftProblem flags disallowed restricted column bindings", () => {
 });
 
 test("our own form's restricted columns keep their target in both languages, with or without the required mark", () => {
-  const restricted = form.columns.filter((c) => c.key === "rrn" || c.key === "phone");
+  const restricted = form.columns.filter((c) => ["rrn", "phone", "address", "personal_email", "register_note"].includes(c.key));
   expect(Object.fromEntries(restricted.map((c) => [c.key, [c.label.ko, c.label.en]]))).toEqual(rules.formLabels);
   for (const c of restricted) {
     for (const header of [c.label.ko, c.label.en].flatMap((l) => [l, `${l} *`])) {

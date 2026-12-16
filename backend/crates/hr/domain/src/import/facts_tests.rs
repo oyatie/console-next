@@ -125,8 +125,8 @@ fn every_fact_label_maps_to_its_field_and_is_kept() {
 }
 
 /// A value the reveal governs (home address, personal email) and free text (the note)
-/// never become import facts: their cells would sit in clear in the append-only import
-/// staging, and an equal value planned as unchanged would confirm a guess.
+/// never become canonical import facts: their cells would sit in clear in the
+/// append-only import staging. They are staged facts instead, restricted like a phone.
 #[test]
 fn reveal_governed_and_free_text_fields_are_not_import_facts() {
     for target in FACT_TARGETS {
@@ -139,4 +139,64 @@ fn reveal_governed_and_free_text_fields_are_not_import_facts() {
         assert!(!FACT_TARGETS.contains(&kept_out), "{kept_out}");
         assert!(label_target(kept_out).is_none(), "{kept_out}");
     }
+}
+
+/// The staged facts read like the record form reads them, and their headers are
+/// restricted: only their own field takes them, and their cells never reach the stored row.
+#[test]
+fn staged_facts_read_like_the_record_and_are_restricted() {
+    use crate::import::classification::{
+        allowed_restricted_target, employee_import_column_classification,
+    };
+    assert_eq!(
+        read_staged("personal_email", " Avery@Example.COM ").as_deref(),
+        Some("Avery@example.com")
+    );
+    assert_eq!(read_staged("personal_email", "not an email"), None);
+    let address: serde_json::Value =
+        serde_json::from_str(&read_staged("address", "Seoul  Gangnam-gu Teheran-ro 1").unwrap())
+            .unwrap();
+    assert_eq!(
+        address,
+        serde_json::json!({"source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
+                           "si_nm": "Seoul", "sgg_nm": "Gangnam-gu"})
+    );
+    assert_eq!(read_staged("address", "Somewhere without a district"), None);
+    assert_eq!(
+        read_staged("register_note", " prefers nights ").as_deref(),
+        Some("prefers nights")
+    );
+    assert_eq!(
+        read_staged("register_note", &"x".repeat(501)),
+        None,
+        "held, never cut short"
+    );
+    assert_eq!(read_staged("nationality", "VN"), None, "not a staged fact");
+    assert_eq!(
+        read_staged("register_note", "ref 900101-1234567"),
+        None,
+        "a registration number"
+    );
+    for target in STAGED_FACTS {
+        assert!(!FACT_TARGETS.contains(&target));
+        assert_eq!(
+            employee_import_column_classification(target, Some(target)),
+            "restricted"
+        );
+        assert_eq!(allowed_restricted_target(target), Some(target));
+    }
+}
+
+/// A column mapped to a staged fact shows no samples, whatever its header says.
+#[test]
+fn a_staged_fact_column_shows_no_samples() {
+    use crate::import::samples::sample_text;
+    for target in STAGED_FACTS {
+        let shown = sample_text("Memo", Some(target), "Prefers nights").unwrap_or_default();
+        assert!(!shown.contains("Prefers"), "{target}: {shown}");
+    }
+    assert_eq!(
+        sample_text("Memo", None, "Prefers nights").as_deref(),
+        Some("Prefers nights")
+    );
 }

@@ -25,6 +25,7 @@ mod rollback_facts;
 pub mod run_record;
 pub mod settle;
 pub mod settle_facts;
+pub mod staged_facts;
 mod statistics;
 pub mod store;
 pub mod types;

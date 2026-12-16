@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Every roster column a client sends has a home: nationality, residence status, first
 //! hire date, annual-leave base date and settlement basis, work arrangement, numbered
-//! qualification columns, the note and the severance interim-settlement date land on the
-//! person with a ledger row each; a cell the record contradicts is held, never refusing
-//! the row; a re-import changes what differs and its rollback puts it back.
+//! qualification columns, the severance interim-settlement date, and the staged home
+//! address, personal email and note land on the person with a ledger row each; a cell the
+//! record contradicts is held, never refusing the row; a re-import changes what differs
+//! and its rollback puts it back. The staged three never sit in the run's rows or its
+//! plan, and nothing of them outlives the apply or the staged-identity TTL.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
+use console_hr_domain::import::facts::STAGED_MASK;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -52,17 +55,22 @@ async fn facts(i: &Importer, number: &str) -> Value {
     .unwrap()
 }
 
-async fn run(
+/// Previews and plans a sheet of [`HEADER`] and `lines`, each row's cells joined by `|`.
+pub(crate) async fn run(
     i: &Importer,
-    rows: &[&[&str]],
+    lines: &[&str],
 ) -> (
     uuid::Uuid,
     console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary,
 ) {
+    let cells: Vec<Vec<&str>> = lines.iter().map(|l| l.split('|').collect()).collect();
+    let rows: Vec<&[&str]> = std::iter::once(&HEADER[..])
+        .chain(cells.iter().map(Vec::as_slice))
+        .collect();
     let run = i
         .preview(
             "roster.xlsx",
-            &[table("Roster", 0, rows)],
+            &[table("Roster", 0, &rows)],
             &WorkbookMappingRequest::default(),
         )
         .await
@@ -76,44 +84,9 @@ async fn run(
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgPool) {
     let i = importer(pool).await;
-    let first: &[&[&str]] = &[
-        &HEADER,
-        &[
-            "F-1",
-            "Van Nguyen",
-            "2024-03-04",
-            "Vietnam",
-            "E-9",
-            "2019-03-02",
-            "2024-03-04",
-            "FISCAL_YEAR",
-            "ROTATION",
-            "Forklift operator",
-            "Welder",
-            "Prefers nights",
-            "2023-12-31",
-            "Van@Example.com",
-            "Seoul Gangnam-gu Teheran-ro 1",
-            "Welding 2015-2018",
-        ],
-        &[
-            "F-2",
-            "Summer Kim",
-            "2024-03-04",
-            "South Korea",
-            "E-9",
-            "2030-01-01",
-            "",
-            "",
-            "Five days",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-        ],
+    let first: &[&str] = &[
+        "F-1|Van Nguyen|2024-03-04|Vietnam|E-9|2019-03-02|2024-03-04|FISCAL_YEAR|ROTATION|Forklift operator|Welder|Prefers nights|2023-12-31|Van@Example.com|Seoul Gangnam-gu Teheran-ro 1|Welding 2015-2018",
+        "F-2|Summer Kim|2024-03-04|South Korea|E-9|2030-01-01|||Five days|||||||",
     ];
     let (run1, plan) = run(&i, first).await;
     let by = |number: &str| {
@@ -124,7 +97,24 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     };
     let foreign = serde_json::to_value(by("F-1")).unwrap();
     assert_eq!(foreign["outcome"], "insert", "{foreign}");
-    assert_eq!(foreign["facts"].as_array().unwrap().len(), 8, "{foreign}");
+    assert_eq!(foreign["facts"].as_array().unwrap().len(), 11, "{foreign}");
+    let staged_shown: Vec<&Value> = foreign["facts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| {
+            ["address", "personal_email", "register_note"].contains(&f["field"].as_str().unwrap())
+        })
+        .collect();
+    assert_eq!(staged_shown.len(), 3, "{foreign}");
+    for fact in staged_shown {
+        assert_eq!(
+            (&fact["from"], &fact["to"]),
+            (&Value::Null, &json!(STAGED_MASK)),
+            "{fact}"
+        );
+    }
+    assert_eq!(staged(&i).await, 3, "the three staged until the apply");
     let korean = serde_json::to_value(by("F-2")).unwrap();
     assert_eq!(
         korean["outcome"], "insert",
@@ -142,22 +132,35 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             "nationality": "VN", "residence_status": "E-9", "first_hire_date": "2019-03-02",
             "leave_base_date": "2024-03-04", "leave_settlement_basis": "FISCAL_YEAR",
             "work_arrangement": "ROTATION", "qualifications": ["Forklift operator", "Welder"],
-            "severance_interim_date": "2023-12-31", "register_note": null,
-            "personal_email": null, "address": null,
+            "severance_interim_date": "2023-12-31", "register_note": "Prefers nights",
+            "personal_email": "Van@example.com",
+            "address": {"source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
+                        "si_nm": "Seoul", "sgg_nm": "Gangnam-gu"},
         })
+    );
+    assert_eq!(
+        staged(&i).await,
+        0,
+        "the apply takes or drops every staged value"
     );
     assert_eq!(facts(&i, "F-2").await["nationality"], "KR");
     assert_eq!(facts(&i, "F-2").await["residence_status"], Value::Null);
     let ledgered = i
         .count(&format!(
             "SELECT count(*) FROM employee_corrections WHERE org_id = $1 AND import_run_id = '{run1}' \
-             AND field IN ('nationality','residence_status','qualifications')"
+             AND field IN ('nationality','residence_status','qualifications','address','personal_email','register_note')"
         ))
         .await;
-    assert_eq!(ledgered, 4, "one ledger row per recorded fact");
-    // A home address, a personal email and a note have no import field: their text is
-    // nowhere in the run's staging or its plan.
-    for text in ["Teheran", "Van@Example", "Welding 2015", "Prefers nights"] {
+    assert_eq!(ledgered, 7, "one ledger row per recorded fact");
+    // A home address, a personal email and a note are staged apart: their text is nowhere
+    // in the run's stored rows or its plan, in any spelling.
+    for text in [
+        "Teheran",
+        "Van@Example",
+        "Van@example",
+        "Welding 2015",
+        "Prefers nights",
+    ] {
         let left = i
             .count(&format!(
                 "SELECT (SELECT count(*) FROM data_import_rows WHERE org_id = $1 \
@@ -169,43 +172,53 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         assert_eq!(left, 0, "{text}");
     }
 
-    // The same file again changes nothing; a new residence status is one update.
-    let (_, again) = run(&i, first).await;
-    assert!(
-        again.rows.iter().all(|r| r.outcome == "unchanged"),
-        "{:?}",
-        again.rows
+    // The same file again plans the staged three, as their masks, whatever the record
+    // holds (an equal value shown as unchanged would confirm a guess), and changes nothing.
+    let (run_again, again) = run(&i, first).await;
+    let row = serde_json::to_value(by_number(&again, "F-1")).unwrap();
+    assert_eq!(row["outcome"], "update", "{row}");
+    assert_eq!(
+        row["facts"],
+        json!([{"field": "address", "from": STAGED_MASK, "to": STAGED_MASK},
+               {"field": "personal_email", "from": STAGED_MASK, "to": STAGED_MASK},
+               {"field": "register_note", "from": STAGED_MASK, "to": STAGED_MASK}])
     );
-    let changed: &[&[&str]] = &[
-        &HEADER,
-        &[
-            "F-1",
-            "Van Nguyen",
-            "2024-03-04",
-            "Vietnam",
-            "F-4",
-            "2019-03-02",
-            "2024-03-04",
-            "FISCAL_YEAR",
-            "ROTATION",
-            "Forklift operator",
-            "Welder",
-            "Prefers nights",
-            "2023-12-31",
-            "Van@Example.com",
-            "Seoul Gangnam-gu Teheran-ro 1",
-            "Welding 2015-2018",
-        ],
+    assert_eq!(by_number(&again, "F-2").outcome, "unchanged");
+    i.apply(run_again, &again.dry_run_digest).await.unwrap();
+    assert_eq!(
+        i.count(&format!(
+            "SELECT count(*) FROM employee_corrections WHERE org_id = $1 AND import_run_id = '{run_again}'"
+        ))
+        .await,
+        0,
+        "an equal value is kept as it is"
+    );
+    assert_eq!(staged(&i).await, 0);
+    let changed: &[&str] = &[
+        "F-1|Van Nguyen|2024-03-04|Vietnam|F-4|2019-03-02|2024-03-04|FISCAL_YEAR|ROTATION|Forklift operator|Welder|Prefers days|2023-12-31|Nguyen.Van@Example.com|Seoul Gangnam-gu Teheran-ro 1|Welding 2015-2018",
     ];
     let (run2, plan) = run(&i, changed).await;
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert_eq!(row["outcome"], "update", "{row}");
     assert_eq!(
-        row["facts"],
-        json!([{"field": "residence_status", "from": "E-9", "to": "F-4"}])
+        row["facts"].as_array().unwrap().last().unwrap(),
+        &json!({"field": "residence_status", "from": "E-9", "to": "F-4"})
     );
+    assert_eq!(row["facts"].as_array().unwrap().len(), 4, "{row}");
     i.apply(run2, &plan.dry_run_digest).await.unwrap();
-    assert_eq!(facts(&i, "F-1").await["residence_status"], "F-4");
+    let now = facts(&i, "F-1").await;
+    assert_eq!(
+        (
+            &now["residence_status"],
+            &now["personal_email"],
+            &now["register_note"]
+        ),
+        (
+            &json!("F-4"),
+            &json!("Nguyen.Van@example.com"),
+            &json!("Prefers days")
+        )
+    );
 
     let preview =
         i.f.hr
@@ -213,6 +226,13 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             .await
             .unwrap();
     assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
+    let shown = serde_json::to_string(&preview).unwrap();
+    for text in ["Nguyen.Van", "Van@example", "Prefers"] {
+        assert!(
+            !shown.contains(text),
+            "the rollback preview shows {text}: {shown}"
+        );
+    }
     let request = console_hr_adapter_postgres::import::rollback::RollbackRequest {
         preview_digest: preview.preview_digest.clone(),
         acknowledged: true,
@@ -229,7 +249,19 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         .rollback_import(i.f.principal.clone(), run2, request, None, solo)
         .await
         .unwrap();
-    assert_eq!(facts(&i, "F-1").await["residence_status"], "E-9");
+    let back = facts(&i, "F-1").await;
+    assert_eq!(
+        (
+            &back["residence_status"],
+            &back["personal_email"],
+            &back["register_note"]
+        ),
+        (
+            &json!("E-9"),
+            &json!("Van@example.com"),
+            &json!("Prefers nights")
+        )
+    );
 
     // The importer's own record: its facts are held, as a correction of one's own record is refused.
     sqlx::query(
@@ -241,31 +273,41 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     .execute(&i.owner)
     .await
     .unwrap();
-    let own: &[&[&str]] = &[
-        &HEADER,
-        &[
-            "F-1",
-            "Van Nguyen",
-            "2024-03-04",
-            "Vietnam",
-            "E-9",
-            "2019-03-02",
-            "2025-01-01",
-            "FISCAL_YEAR",
-            "ROTATION",
-            "Forklift operator",
-            "Welder",
-            "",
-            "2023-12-31",
-            "",
-            "",
-            "",
-        ],
+    let own: &[&str] = &[
+        "F-1|Van Nguyen|2024-03-04|Vietnam|E-9|2019-03-02|2025-01-01|FISCAL_YEAR|ROTATION|Forklift operator|Welder||2023-12-31|Own@Example.com||",
     ];
     let (run3, plan) = run(&i, own).await;
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert!(row["facts"].as_array().is_none_or(Vec::is_empty), "{row}");
-    assert_eq!(row["facts_unread"], json!(["leave_base_date"]), "{row}");
+    assert_eq!(
+        row["facts_unread"],
+        json!(["leave_base_date", "personal_email"]),
+        "{row}"
+    );
     i.apply(run3, &plan.dry_run_digest).await.unwrap();
-    assert_eq!(facts(&i, "F-1").await["leave_base_date"], "2024-03-04");
+    let own_after = facts(&i, "F-1").await;
+    assert_eq!(
+        (&own_after["leave_base_date"], &own_after["personal_email"]),
+        (&json!("2024-03-04"), &json!("Van@example.com"))
+    );
+    assert_eq!(
+        staged(&i).await,
+        0,
+        "a held value is dropped, never written"
+    );
+}
+
+pub(crate) async fn staged(i: &Importer) -> i64 {
+    i.count("SELECT count(*) FROM data_import_row_facts WHERE org_id = $1")
+        .await
+}
+
+fn by_number<'a>(
+    plan: &'a console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary,
+    number: &str,
+) -> &'a console_hr_domain::import::plan::PlannedRow {
+    plan.rows
+        .iter()
+        .find(|r| r.employee_number.as_deref() == Some(number))
+        .unwrap()
 }

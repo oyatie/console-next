@@ -2,12 +2,11 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
-use console_hr_domain::import::facts::read_facts;
+use console_hr_domain::import::facts::{STAGED_FACTS, STAGED_MASK, read_facts};
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::setup_org::SetupOrg;
-use console_hr_domain::profile::mask::RevealField;
 use console_kernel_core::{OrgId, UserId};
 use console_platform_authz::Feature;
 use sqlx::Postgres;
@@ -54,9 +53,13 @@ pub async fn plan_run(
         .map(|row| import_row(row, (&hashes, &phones)))
         .collect();
     let catalogs = fact_catalogs(tx).await?;
+    let staged = crate::import::staged_facts::run_facts(tx, org_uuid, run_id).await?;
     for (row, source) in rows.iter_mut().zip(&stored) {
         (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
-        crate::import::fact_catalogs::finish_facts(&mut row.facts, &mut row.facts_unread);
+        // The staged facts, read at the parse in the form the record keeps.
+        if let Some(staged) = staged.get(&source.source_key) {
+            row.facts.extend(staged.clone());
+        }
     }
     let setup = in_setup(tx, org_uuid).await?;
     if setup {
@@ -96,11 +99,18 @@ pub async fn plan_run(
         )
     };
     let mut plan = plan;
-    // A recorded value the reveal governs (personal email, home address) leaves the plan only as
-    // its mask; the rollback takes the value back from the ledger.
-    for fact in plan.iter_mut().flat_map(|row| row.facts.iter_mut()) {
-        if let (Some(reveal), Some(from)) = (RevealField::from_column(&fact.field), &fact.from) {
-            fact.from = Some(reveal.masked(from));
+    // A staged fact leaves the plan only as one constant mask, its recorded value and its
+    // new one alike: the settle takes the value from the stage, the rollback from the ledger.
+    for row in &mut plan {
+        let on_file = row.employee_id.is_some();
+        for fact in row
+            .facts
+            .iter_mut()
+            .filter(|f| STAGED_FACTS.contains(&f.field.as_str()))
+        {
+            // A person on file shows the mask whether or not a value is recorded.
+            fact.from = on_file.then(|| STAGED_MASK.to_owned());
+            fact.to = STAGED_MASK.to_owned();
         }
     }
     hold_own_record(tx, org_uuid, run_id, &mut plan).await?;

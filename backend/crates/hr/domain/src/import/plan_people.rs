@@ -197,7 +197,12 @@ pub(super) fn existing(
     );
     let fact_changes: Vec<FactChange> = row_facts
         .iter()
-        .filter(|(field, to)| person.facts.get(*field) != Some(*to))
+        // A staged fact is planned whatever the record holds: an equal value planned as
+        // unchanged would confirm a guess. The settle keeps an equal one as it is.
+        .filter(|(field, to)| {
+            super::facts::STAGED_FACTS.contains(&field.as_str())
+                || person.facts.get(*field) != Some(*to)
+        })
         .map(|(field, to)| FactChange {
             field: field.clone(),
             from: person.facts.get(field).cloned(),
