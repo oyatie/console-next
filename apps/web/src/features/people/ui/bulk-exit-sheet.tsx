@@ -70,7 +70,8 @@ export function BulkExitSheet({ picked, onClose }: { picked: Map<string, string>
 
     >
       {rows ? (
-        <ul className="list-plain" aria-label={t("crud.bulkExit.results")}>
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A long list of answers scrolls the sheet and must be keyboard reachable (WCAG 2.1.1).
+        <ul className="list-plain" aria-label={t("crud.bulkExit.results")} tabIndex={0}>
           {rows.map((r) => (
             <li key={r.id} className="row">
               <span className="grow">{r.name}</span>

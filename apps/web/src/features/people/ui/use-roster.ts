@@ -5,7 +5,6 @@ import { cursorPages, get } from "../../../lib/query";
 import { allMatchingEmployees } from "../api/matching";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { todayKst } from "../../../lib/pure/today";
-import { MAX_LINES } from "../domain/bulk";
 import { facetQueries, railReviewCounts, reviewCounts, reviewTotals, statusCounts, statusTotals } from "../domain/roster";
 import { orderedQuery, type OrderedRoster } from "../domain/roster-order";
 
@@ -13,8 +12,6 @@ type Employee = components["schemas"]["Employee"];
 type FacetQuery = NonNullable<paths["/api/v1/employees/facets"]["get"]["parameters"]["query"]>;
 /** `display.page_size` (data-display §9). */
 export const PAGE = 100;
-/** `bulk.max_lines`: the bulk lifecycle command takes up to this many employees. */
-export const BULK_MAX = MAX_LINES;
 
 const NONE: Employee[] = [];
 
@@ -90,8 +87,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
 
 /**
  * Every person matching the filter, once `on`: a select-all-matching selection becomes ids when the bulk dialog
- * opens, so its count and names are seen before commit. Reads the whole filter, page after page (not just BULK_MAX),
- * because the caller drops the exclusions afterwards and the filter may have grown since select-all was offered.
+ * opens, so its count and names are seen before commit. Reads the whole filter, page after page, because the caller
+ * drops the exclusions afterwards and the filter may have grown since select-all was offered.
  */
 export function useMatching(query: object, total: number | undefined, on: boolean) {
   return useQuery({ queryKey: ["/api/v1/employees", { query }, "all"] as const, queryFn: ({ signal }) => allMatchingEmployees(query, signal), enabled: on && total !== undefined });

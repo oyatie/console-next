@@ -43,10 +43,8 @@ import { RosterIndexRange } from "./roster-index-range";
 import { RosterSavedViews } from "./roster-saved-views";
 import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
-import { useSetupCancel } from "./use-setup-cancel";
 import { BulkCancelRefused } from "./bulk-cancel-refused";
 import { RosterTable } from "./roster-table";
-import { BULK_MAX } from "./use-roster";
 import type { useRosterScreen } from "./use-roster-screen";
 import s from "./roster.module.css";
 
@@ -83,7 +81,6 @@ export function RosterConsole({
   const isPhone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, getPhoneServerSnapshot);
   const asOfEnabled = useReleaseToggle("hr-as-of-roster");
   const [colsOpen, setColsOpen] = useState(false);
-  const cancelAll = useSetupCancel();
   const [expandedEntities, setExpandedEntities] = useState<Set<string>>(() => new Set());
   const findInputRef = useRef<HTMLDivElement>(null);
   const access = useQuery(myAccessQuery);
@@ -203,8 +200,6 @@ export function RosterConsole({
               scrollRestorationId="people-roster"
               {...(manage && {
                 selection: sel, onSelectionChange: setSel,
-                // Select-all takes the whole filter where the registration cancel is offered: it goes in as many requests as it needs.
-                ...(!cancelAll && { selectAllLimit: { max: BULK_MAX, reason: t("roster.selectAll.tooMany", { total }), remedy: t("roster.selectAll.remedy", { max: BULK_MAX }) } }),
                 countUnit: "person" as const,
                 selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} onDone={bulkDone} />,
               })}
