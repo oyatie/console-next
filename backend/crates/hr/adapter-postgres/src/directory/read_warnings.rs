@@ -138,6 +138,32 @@ pub async fn current_warnings(
     Ok(warnings)
 }
 
+/// The people among `ids` that `reader` may read in the directory; none without a directory read.
+pub(super) async fn readable(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    reader: &Principal,
+    ids: Vec<Uuid>,
+) -> Result<HashSet<Uuid>, HrError> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let Ok(reach) = hr_reach_in(reader, Feature::EmployeeDirectoryRead, Tier::Branch) else {
+        return Ok(HashSet::new());
+    };
+    let vis = visibility(tx, reader, Feature::EmployeeDirectoryRead).await?;
+    let mut q = QueryBuilder::<Postgres>::new("SELECT e.id FROM person_employees_current e");
+    q.push(crate::assignment_lateral!());
+    q.push(" WHERE e.id = ANY(");
+    q.push_bind(ids);
+    q.push(") AND ");
+    push_within(&mut q, &reach, &vis);
+    Ok(q.build_query_scalar::<Uuid>()
+        .fetch_all(tx.as_mut())
+        .await?
+        .into_iter()
+        .collect())
+}
+
 pub(super) async fn visible_warnings(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     reader: &Principal,
@@ -151,24 +177,7 @@ pub(super) async fn visible_warnings(
     candidate_ids.sort_unstable();
     candidate_ids.dedup();
 
-    let visible: HashSet<Uuid> = if candidate_ids.is_empty() {
-        HashSet::new()
-    } else if let Ok(reach) = hr_reach_in(reader, Feature::EmployeeDirectoryRead, Tier::Branch) {
-        let vis = visibility(tx, reader, Feature::EmployeeDirectoryRead).await?;
-        let mut q = QueryBuilder::<Postgres>::new("SELECT e.id FROM person_employees_current e");
-        q.push(crate::assignment_lateral!());
-        q.push(" WHERE e.id = ANY(");
-        q.push_bind(candidate_ids);
-        q.push(") AND ");
-        push_within(&mut q, &reach, &vis);
-        q.build_query_scalar::<Uuid>()
-            .fetch_all(tx.as_mut())
-            .await?
-            .into_iter()
-            .collect()
-    } else {
-        HashSet::new()
-    };
+    let visible = readable(tx, reader, candidate_ids).await?;
 
     for warning in warnings.iter_mut() {
         if warning.code == "pay_below_minimum_wage" {

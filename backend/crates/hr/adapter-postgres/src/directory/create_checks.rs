@@ -16,7 +16,9 @@ use crate::HrError;
 use crate::directory::create_duplicates::{
     DuplicateOverride, admit_duplicates, duplicate_candidates,
 };
+use crate::directory::read_warnings::readable;
 use crate::directory::types::{EmployeeCreateWarning, NormalizedCreateEmployeeRequest};
+use console_platform_authz::Principal;
 
 /// 409 `employee_number_taken`, naming the holder (any status).
 pub fn employee_number_taken(holder: Option<(Uuid, String)>) -> HrError {
@@ -75,15 +77,17 @@ pub async fn employee_number_holder(
 /// created registration skips them: the core returns the stored employee.
 /// Returns the duplicate override the registration was admitted under; its
 /// exception is recorded once the employee exists (`create_exception.rs`).
+/// Only people `principal` may read are duplicate candidates.
 ///
 /// # Errors
 /// 409 `employee_number_taken` (with the holder) or `duplicate_candidate`;
 /// 422 for an override that names no reason or a stranger.
 pub async fn registration_checks(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    org_uuid: Uuid,
+    principal: &Principal,
     request: &NormalizedCreateEmployeeRequest,
 ) -> Result<Option<DuplicateOverride>, HrError> {
+    let org_uuid = *principal.org_id.as_uuid();
     if is_replay(tx, org_uuid, &request.idempotency_key).await? {
         return Ok(None);
     }
@@ -92,7 +96,16 @@ pub async fn registration_checks(
     {
         return Err(employee_number_taken(Some(holder)));
     }
-    let candidates = duplicate_candidates(tx, org_uuid, request).await?;
+    let mut candidates = duplicate_candidates(tx, org_uuid, request).await?;
+    // As with the same-name notices, a person the registrant may not read is as if absent: any
+    // refusal over them, however opaque, would confirm that such a person exists out of scope.
+    let seen = readable(
+        tx,
+        principal,
+        candidates.iter().map(|c| c.employee_id).collect(),
+    )
+    .await?;
+    candidates.retain(|c| seen.contains(&c.employee_id));
     Ok(admit_duplicates(&candidates, request.duplicate_override.as_ref())?.cloned())
 }
 
