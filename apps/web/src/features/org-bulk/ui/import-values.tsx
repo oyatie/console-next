@@ -20,6 +20,7 @@ const pickOf = (v: string): Pick => (v.startsWith("id:") ? { to: "id", id: v.sli
  */
 export function ImportValues({ items, picks, onPick, ents }: { items: ValueItem[]; picks: Record<string, Pick>; onPick: (key: string, p: Pick) => void; ents: Node[]; rowCount: number }) {
   const open = items.filter((i) => i.problem || i.fallback);
+  const toPick = open.filter((i) => !picks[i.key]).length;
   const matched = items.filter((i) => i.match);
   const names = new Map(ents.flatMap((e) => [[e.id, e.name] as const, ...e.children.map((w) => [w.id, t("orgBulk.import.sitePath", { entity: e.name, name: w.name })] as const)]));
   const entityName = (id: string | null) => (id ? names.get(id) ?? "" : "");
@@ -30,7 +31,7 @@ export function ImportValues({ items, picks, onPick, ents }: { items: ValueItem[
       <section className={`card ${s.card}`} aria-labelledby="values-head">
         <h2 id="values-head" className={s.cardHead}>
           {t("orgBulk.import.step.values")}
-          {open.length > 0 && <Chip tone="warn">{t("orgBulk.import.toPick", { count: open.filter((i) => !picks[i.key]).length })}</Chip>}
+          {toPick > 0 && <Chip tone="warn">{t("orgBulk.import.toPick", { count: toPick })}</Chip>}
           <Chip>{t("orgBulk.import.matched", { count: matched.length })}</Chip>
         </h2>
         {open.map((i) => {

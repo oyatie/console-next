@@ -55,7 +55,8 @@ describe("columns and values", () => {
     expect(rows[0]).toEqual(expect.objectContaining({ line: 2, entity: "새온정밀", workplace: "서울 본사", path: ["경영지원본부", "인사팀"], parent: "", code: "HQ-HR", head: "00112" }));
   });
   const eItems = entityValues(rows, ents);
-  it("never confirms a legal entity from an imported name alone", () => {
+  // Without the legal entity records there is no name to match against: every company value is asked.
+  it("matches no legal entity before the legal entity records are read", () => {
     expect(eItems.map((i) => [i.value, i.match ?? i.problem])).toEqual([["새온정밀", "unknown"], ["(주)새온정밀", "unknown"], ["(주)새온물류", "unknown"]]);
   });
   const picks = { "e:(주)새온정밀": { to: "id", id: "E1" } as const, "e:(주)새온물류": { to: "id", id: "E2" } as const, "e:새온정밀": { to: "id", id: "E1" } as const };
