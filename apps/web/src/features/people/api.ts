@@ -435,6 +435,47 @@ export const previewBulkCorrection = (body: BulkCorrection) => unwrap(api.POST("
 /** Writes the previewed rows, all bound to the preview's digest. */
 export const commitBulkCorrection = (body: BulkCorrection, key: string) =>
   unwrap(api.POST("/api/v1/employees/corrections/bulk", { params: { header: { "Idempotency-Key": key } }, body: pastOwn(body) }));
+/** `MAX_BULK_CORRECTION_ROWS`: the most rows one bulk correction, or its check, takes. */
+const CORRECTION_MAX = 5_000;
+type CorrectionRow = NonNullable<BulkCorrection["rows"]>[number];
+type CorrectionPreview = components["schemas"]["BulkEmployeeCorrectionPreview"];
+
+/** The check of every row, in requests of up to the server's cap: one preview per request, in order. Writes nothing. */
+export async function previewCorrections(body: BulkCorrection, size = CORRECTION_MAX) {
+  const run = await sendInChunks(body.rows ?? [], size, (rows) => previewBulkCorrection({ ...body, rows }));
+  if (run.failed) throw run.failed.error;
+  return run.answers.length ? run.answers : [await previewBulkCorrection(body)];
+}
+
+/** Per exact request: its key, and the request sent while it has no answer (sent again as it was). */
+export type CorrectionKeys = Map<string, { key: string; unanswered?: BulkCorrection }>;
+
+/**
+ * Writes `body`'s rows in requests of up to the server's cap, one after another: each is checked again and written
+ * bound to that check's digest, unless `same` throws because the check moved from the one on screen (then that request
+ * is not written, and nothing after it). A write with no answer is sent again exactly as it was, under its key (an
+ * exact replay returns its result), before anything else is checked.
+ */
+export const commitCorrections = (body: BulkCorrection, keys: CorrectionKeys, same: (again: CorrectionPreview, rows: CorrectionRow[]) => void, size = CORRECTION_MAX) =>
+  sendInChunks(body.rows ?? [], size, async (rows) => {
+    const sig = JSON.stringify({ ...body, rows });
+    const k = keys.get(sig) ?? { key: crypto.randomUUID() };
+    keys.set(sig, k);
+    let sent = k.unanswered;
+    if (!sent) {
+      const again = await previewBulkCorrection({ ...body, rows });
+      same(again, rows);
+      sent = { ...body, rows, preview_digest: again.preview_digest };
+    }
+    try {
+      const out = await commitBulkCorrection(sent, k.key);
+      delete k.unanswered;
+      return out;
+    } catch (e) {
+      k.unanswered = unanswered(e) ? sent : undefined;
+      throw e;
+    }
+  });
 
 // --- appointment notices (spec E5-notice, BE-EMP-UI §4) ---
 export type Notice = components["schemas"]["AppointmentNotice"];

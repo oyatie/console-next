@@ -9,7 +9,7 @@ import { chunk } from "../../../lib/chunk-guard";
 import { label } from "../../../lib/labels";
 import { announce } from "../../../lib/react/announce";
 import { QueryState } from "../../../lib/react/query-state";
-import { useCommand } from "../../../lib/react/command";
+import { outcomeUnknown, useCommand } from "../../../lib/react/command";
 import { modHint } from "../../../lib/mod-hint";
 import { checklistRef } from "../../../reference/entity/api";
 import { Banner } from "../../../ui/banner/banner";
@@ -19,10 +19,11 @@ import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { SheetGrid, type SheetGridColumn, type SheetGridHandle } from "../../../ui/sheet-grid/sheet-grid";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
-import { commitBulkCorrection, previewBulkCorrection } from "../api";
-import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
+import { commitCorrections, previewCorrections, type CorrectionKeys } from "../api";
+import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, mergePreviews, mergeResults, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
 import { pasteSkippedText, refusedText } from "../present";
 import { GridColumns } from "./grid-columns";
+import { ChunksLeft } from "./chunks-left";
 import { GridDone } from "./grid-done";
 import { GridPreview } from "./grid-preview";
 import { useBulkSelection } from "./use-bulk-selection";
@@ -59,7 +60,12 @@ function GridWorkspace() {
   const gridHandleRef = useRef<SheetGridHandle>(null);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [step, setStep] = useState<"edit" | "check" | "done">("edit");
-  const [preview, setPreview] = useState<Preview | null>(null);
+  // The check of each request the rows go in (one per server cap), shown as one.
+  const [parts, setParts] = useState<Preview[]>([]);
+  const preview = parts.length ? mergePreviews(parts) : null;
+  const keys = useRef<CorrectionKeys>(new Map());
+  // Where a write in several requests stopped: the request that failed and the rows after it.
+  const [left, setLeft] = useState<Pick<Awaited<ReturnType<typeof commitCorrections>>, "failed" | "unsent">>({ failed: null, unsent: [] });
   const [reason, setReason] = useState<string | null>(null);
   // In setup no reason is asked (owner): the server records its own.
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
@@ -132,29 +138,39 @@ function GridWorkspace() {
     reason_code: reason ?? (setup ? undefined : "PREVIEW"),
     note: memo.trim() || undefined,
   });
-  const check = useCommand({ run: () => previewBulkCorrection(body()), onSuccess: (p) => (setPreview(p), setStep("check")) });
-  // The digest binds the reason and memo too: the commit checks again with them, and writes only when that check says
-  // the same as the one on screen (otherwise the new one is shown and nothing is written).
+  const check = useCommand({ run: () => previewCorrections(body()), onSuccess: (p) => (setParts(p), setStep("check")) });
+  // The digest binds the reason and memo too: each request is checked again with them, and written only when that
+  // check says the same as the one on screen (otherwise the new one is shown and nothing more is written). `only`
+  // sends just the rows a stopped write left.
   const commit = useCommand({
-    run: async (_: void, key: string) => {
-      const again = await previewBulkCorrection(body());
-      const [a, b] = [previewCounts(preview!), previewCounts(again)];
-      if (a.cells !== b.cells || a.refused !== b.refused || a.people !== b.people) {
-        setPreview(again);
-        throw new LocalRefusal(t("bulkGrid.changedMeanwhile"));
-      }
-      return commitBulkCorrection({ ...body(), preview_digest: again.preview_digest }, key);
+    run: async (only: ReadonlySet<string> | undefined) => {
+      const all = body();
+      const out = await commitCorrections(only ? { ...all, rows: all.rows.filter((r) => only.has(r.employee_id)) } : all, keys.current, (again, sent) => {
+        const ids = new Set(sent.map((r) => r.employee_id));
+        const shown = parts.find((p) => p.rows.length === ids.size && p.rows.every((r) => ids.has(r.employee_id)));
+        const [a, b] = [previewCounts(shown ?? { ...preview!, rows: preview!.rows.filter((r) => ids.has(r.employee_id)) }), previewCounts(again)];
+        if (a.cells !== b.cells || a.refused !== b.refused || a.people !== b.people) {
+          setParts((ps) => (shown ? ps.map((p) => (p === shown ? again : p)) : [again]));
+          throw new LocalRefusal(t("bulkGrid.changedMeanwhile"));
+        }
+      });
+      // Stopped at the first request: nothing was written, and it reads as one request did.
+      if (out.answers.length === 0 && out.failed) throw out.failed.error;
+      return out;
     },
     invalidates: ["/api/v1/employees"],
-    onSuccess: (r) => (setResult(r), setStep("done")),
+    onSuccess: (out) => (setResult((r) => mergeResults([...(r ? [r] : []), ...out.answers])), setLeft(out), setStep("done")),
   });
+  const leftIds = left.failed ? new Set([...left.failed.items, ...left.unsent].map((r) => r.employee_id)) : null;
   // After applying, the grid keeps only what was not written: cells in error, and every cell of a refused row.
   const fixLeft = () => {
-    const refused = new Set(result?.rows.filter((r) => r.outcome === "REFUSED").map((r) => r.employee_id));
+    // Rows a stopped write did not reach are kept as typed too.
+    const refused = new Set([...(result?.rows.filter((r) => r.outcome === "REFUSED").map((r) => r.employee_id) ?? []), ...(leftIds ?? [])]);
     setTyped(Object.fromEntries(rows.map((r) => [r.id, Object.fromEntries(r.cells.flatMap((c, i) => (r.typed[i] !== undefined && ("bad" in c || refused.has(r.id)) ? [[fields[i]!.key, r.typed[i]]] : [])))])));
     if (preview) setMarks(refusedCells(preview));
-    setPreview(null);
+    setParts([]);
     setResult(null);
+    setLeft({ failed: null, unsent: [] });
     setReason(null);
     setTried(false);
     setStep("edit");
@@ -205,6 +221,7 @@ function GridWorkspace() {
           </div>
         </>
       )}
+      {step === "done" && <ChunksLeft done={result?.rows.length ?? 0} failed={left.failed} unsent={left.unsent.length} busy={commit.isPending} onResume={() => leftIds && commit.mutate(leftIds)} />}
       {step === "done" && result && c && <GridDone result={result} cells={c.cells} now={c.now} reason={reason ? t(`bulkGrid.reason.${reason}` as never) : ""} left={errors} refusedCells={preview ? Object.values(refusedCells(preview)).reduce((n, m) => n + Object.keys(m).length, 0) : 0} onFix={fixLeft} />}
       {step === "check" && preview && <GridPreview preview={preview} columns={fields} label={fieldLabel} show={(key, raw) => { const f = GRID_FIELDS.find((x) => x.key === key); return f ? shownText(f, raw, words(f.key)) : (raw ?? ""); }} who={(id) => rows.find((r) => r.id === id)} reason={reason} onReason={setReason} memo={memo} onMemo={setMemo} tried={tried} setup={setup} />}
     </>
@@ -226,11 +243,11 @@ function GridWorkspace() {
         checkPending={check.isPending}
         commitPending={commit.isPending}
         hasRowsToCheck={body().rows.length > 0}
-        error={check.error ?? commit.error}
+        error={check.error ?? commit.error ?? (left.failed && !outcomeUnknown(left.failed.error) ? left.failed.error : null)}
         onFirstError={firstError}
         onCheck={() => check.mutate()}
         onBack={() => (preview && setMarks(refusedCells(preview)), setStep("edit"))}
-        onCommit={() => (setTried(true), (reason || setup) && commit.mutate())}
+        onCommit={() => (setTried(true), (reason || setup) && commit.mutate(undefined))}
         onClose={() => void nav({ to: "/people", search: {} })}
       />
     </Suspense>
