@@ -411,7 +411,7 @@ async fn lifecycle_events_enforce_state_and_signoff_rules(pool: PgPool) {
     assert_eq!(body["error"]["code"], "invalid_transition");
     assert_eq!(
         body["error"]["message"],
-        "이미 퇴사한 직원에게는 인사 이벤트를 기록할 수 없습니다."
+        "이미 퇴직한 직원에게는 인사 이벤트를 기록할 수 없습니다."
     );
 
     // The ledger reads back the new fields.
@@ -1413,7 +1413,7 @@ async fn schedule_changes_that_strand_later_events_are_refused(pool: PgPool) {
     assert_eq!(
         body["error"]["message"],
         format!(
-            "{}부터 예약된 퇴사에 따라 퇴사 상태가 되므로 이 인사 이벤트를 기록할 수 없습니다.",
+            "{}부터 예약된 퇴직에 따라 퇴직 상태가 되므로 이 인사 이벤트를 기록할 수 없습니다.",
             day(30)
         )
     );

@@ -16,6 +16,6 @@ export const enCapture = {
   "capture.docs.col.original": "Original",
   "capture.docs.open": "Open",
   "capture.docs.openLabel": "Open the original of {file}",
-  "capture.list.brn_classification": "Registration number classification",
+  "capture.list.brn_classification": "Business registration number classification",
   "capture.list.workplace_not_registered_reason": "Reason for exemption from business registration",
 } as const;

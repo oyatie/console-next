@@ -59,7 +59,7 @@ export const enRoster = {
   "roster.export.purpose.DISPUTE_RESPONSE": "Dispute response",
   "roster.export.purpose.DATA_SUBJECT_REQUEST": "Data subject request",
   "roster.export.purpose.OTHER": "Other",
-  "roster.export.consequence": "Downloads the {count, number} people matching the current filter as a CSV file. The download is logged with its purpose and row count. No resident numbers, bank accounts or pay are in it.",
+  "roster.export.consequence": "Downloads the {count, number} people matching the current filter as a CSV file. The download is logged with its purpose and row count. No resident registration numbers, bank accounts or pay are in it.",
   "roster.export.commit": "Download {count, number} people",
   "roster.export.done": "Downloaded {count, number} people",
   "roster.export.file": "employee-roster-{date}.csv",

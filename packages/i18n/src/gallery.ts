@@ -46,7 +46,7 @@ const ko = { ...kitKo, ...dsKo, ...pickerKo, ...panelsKo, ...tableKo, ...pattern
   "dialog.title": "대화상자 예시",
   "dialog.body": "Esc 키를 누르거나 바깥 영역을 눌러 닫을 수 있습니다.",
   "form.name": "이름",
-  "form.type": "고용 형태",
+  "form.type": "고용형태",
   "form.date": "시작일",
   "form.number": "사번",
   "form.numberError": "사번은 영문, 숫자, 하이픈으로 입력하십시오.",

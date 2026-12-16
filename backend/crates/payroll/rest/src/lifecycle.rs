@@ -488,7 +488,7 @@ pub(crate) async fn issue_payslips(
                 let doc = NewInboxDoc::new(
                     InboxDocKind::Payslip,
                     &format!(
-                        "급여명세서 {} ~ {} · {}",
+                        "임금명세서 {} ~ {} · {}",
                         run.period_start, run.period_end, line.employee_display_name
                     ),
                     None,

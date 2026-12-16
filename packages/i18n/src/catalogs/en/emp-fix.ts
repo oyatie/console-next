@@ -5,7 +5,7 @@ export const enEmpFix = {
   "empFix.field.birth_date": "Date of birth",
   "empFix.field.address": "Address",
   "empFix.field.hire_date": "Hire date",
-  "empFix.field.group_service_start_date": "Group start date",
+  "empFix.field.group_service_start_date": "Group hire date",
   "empFix.field.probation_end_date": "Probation end",
   "empFix.field.employee_number": "Employee number",
   "empFix.field.grade": "Grade",

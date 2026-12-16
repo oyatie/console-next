@@ -107,7 +107,7 @@ test("solo: a conversion correction keeps its contract end and a fixed-term refu
   await expect(correct.getByRole("textbox", { name: /^사유/ })).toHaveCount(0);
   // Setup asks no correction reason: the server records its own.
   await expect(correct.getByRole("radiogroup", { name: /^정정 사유/ })).toHaveCount(0);
-  await correct.getByRole("button", { name: "고용 형태 변경 1명 정정" }).click();
+  await correct.getByRole("button", { name: "고용형태 변경 1명 정정" }).click();
   await expect(correct).toBeHidden();
   await go(admin, `/people/${worker.id}`);
   await hrAct(admin, "계약 갱신");

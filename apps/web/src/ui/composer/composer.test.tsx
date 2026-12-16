@@ -55,7 +55,7 @@ test.each([
   [{ kind: "GROUP_TRANSFER", mode: "apply", count: 1 }, "전적 1명 적용"],
   [{ kind: "APPOINT", mode: "apply", count: 1 }, "보직 1명 적용"],
   [{ kind: "demotion", mode: "apply", count: 1 }, "강등 1명 적용"],
-  [{ kind: "EMPLOYMENT_TYPE_CHANGE", mode: "apply", count: 1 }, "고용 형태 변경 1명 적용"],
+  [{ kind: "EMPLOYMENT_TYPE_CHANGE", mode: "apply", count: 1 }, "고용형태 변경 1명 적용"],
   [{ kind: "LEAVE_OF_ABSENCE", mode: "schedule", count: 1 }, "휴직 1명 예약"],
   [{ kind: "orgMove", mode: "request", count: 3 }, "부서 이동 3개 결재 요청"],
   [{ kind: "TRANSFER", mode: "cancel", count: 1 }, "전보 1명 취소"],

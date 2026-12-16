@@ -53,7 +53,7 @@ export const koShellRoutes: Record<keyof typeof enShellRoutes, string> = {
   "shellRoutes.attendanceMonthOf": "{month} 근태",
   "shellRoutes.attendanceDay": "일간 근태",
   "shellRoutes.attendanceSchedule": "근무 일정",
-  "shellRoutes.attendanceOvertime": "연장근무",
+  "shellRoutes.attendanceOvertime": "연장근로",
   "shellRoutes.attendanceIssues": "근태 예외",
   "shellRoutes.attendanceClose": "근태 마감",
   "shellRoutes.attendanceImport": "급여용 근태 자료",

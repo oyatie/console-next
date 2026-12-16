@@ -38,7 +38,7 @@ export const koEmpDoc: Record<keyof typeof enEmpDoc, string> = {
   "empDoc.reg.pick": "· 사업장·용도·개인 정보 방식을 선택하면 내려받습니다 · 누르면 빈 칸으로 갑니다",
   "empDoc.reg.logged": "· 내려받기는 용도·건수와 함께 접속기록에 남습니다",
   "empDoc.reg.commit": "명부 내려받기",
-  "empDoc.reg.file": "근로자명부-{site}-{date}.csv",
+  "empDoc.reg.file": "근로자 명부-{site}-{date}.csv",
   "empDoc.reg.done": "근로자 명부 {count, number}명을 내려받았습니다",
   "empDoc.cert.title": "증명서 발급",
   "empDoc.cert.kind": "종류",
