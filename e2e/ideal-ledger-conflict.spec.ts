@@ -30,10 +30,10 @@ test("BL-009/011 two browsers expose the latest authorized change and its origin
   await expect(otherBrowser.getByRole("heading", { name: /원장동시/, level: 1 })).toBeVisible();
 
   // Each browser opens its own snapshot. Only UI saves create the race.
-  const stale = await reviseFact(otherBrowser, "대표전화", "cor");
+  const stale = await reviseFact(otherBrowser, "대표전화", "setup");
   const input = stale.getByRole("textbox", { name: /^대표전화/ });
   await input.fill("025550142");
-  const winning = await reviseFact(admin, "대표전화", "cor");
+  const winning = await reviseFact(admin, "대표전화", "setup");
   await winning.getByRole("textbox", { name: /^대표전화/ }).fill("025550199");
   const winnerResponse = admin.waitForResponse((r) => ENTITY.test(new URL(r.url()).pathname) && r.request().method() === "PUT");
   await winning.getByRole("button", { name: "정정 기록", exact: true }).click();

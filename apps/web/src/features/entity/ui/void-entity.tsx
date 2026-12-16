@@ -41,6 +41,10 @@ export function VoidEntity({ e, operating, onClose }: { e: LegalEntity; operatin
     announce: () => t("entity.void.done", { name }),
     onSuccess: () => void nav({ to: "/org/entities" }),
   });
+  // In setup the dialog opens once the people read has answered, so it draws whole: drawn before, its foot traded
+  // the waiting line for the button (and an entity with people grew its choice above it), moving the back button
+  // under the pointer.
+  if (!operating && read.isPending) return null;
   return (
     <Dialog open title={t("entity.void.title")} onClose={onClose}>
       <p>{t("entity.void.consequence", { name, workplaces: e.workplaces.length, registrations: e.registrations.length })}</p>

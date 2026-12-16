@@ -345,7 +345,7 @@ test("a solo admin attests a named document and closes a hire case from the card
 for (const released of [false, true]) {
 test(`a workplace appointment ${released ? "records released filings and closes @clock" : "shows pending legal review and closes"}`, { tag: ["@hr", "@regression"] }, async ({ browser }) => {
   test.setTimeout(240_000);
-  const admin = await soloTenant(browser, "trail-workplace", "사업장사건회사");
+  const admin = await soloTenant(browser, released ? "trail-released" : "trail-workplace", "사업장사건회사");
   await admin.setViewportSize({ width: 1440, height: 1000 });
   await setupCompany(admin, "사업장사건회사", "본사");
   await registerBranch(admin, "사업장사건회사", "지점", REGISTRATION_FIXTURES.branch_primary.brn);

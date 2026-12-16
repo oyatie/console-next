@@ -70,6 +70,9 @@ test("recorded minutes of a draft", () => {
   const p = parseEntry("9-12,13-18");
   expect(p.ok && recordedMinutes(p.entry)).toBe(480);
   const hours = parseEntry("8h+1.5", undefined, false, { hours: true });
+  // Released hours take bare overtime as a declared day; overtime after clock times still needs its clock times.
+  expect(parseEntry("+2", undefined, false, { hours: true })).toEqual({ ok: true, entry: { kind: "DECLARED", work: null, overtime: 120, holiday: false, night: 0 } });
+  expect(parseEntry("9-18+2", undefined, false, { hours: true })).toMatchObject({ ok: false, code: "overtime_typed" });
   expect(hours.ok && recordedMinutes(hours.entry)).toBe(570);
   const out = parseEntry("-18");
   expect(out.ok && recordedMinutes(out.entry)).toBe(0);

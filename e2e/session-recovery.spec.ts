@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { apiAs, soloTenant } from "./chaos";
-import { acceptConsent, firstSignIn, go, kstDate, option, passkeyLogin, registerEmployee, reloadAndWait, routeReady, stepUp, takeCode } from "./flows";
+import { acceptConsent, firstSignIn, go, kstDate, passkeyLogin, registerEmployee, reloadAndWait, routeReady, stepUp, takeCode } from "./flows";
 import { setupCompany, startOperations, tenantInSetup } from "./setup-flows";
 import { expectAccessible } from "./a11y";
 import { inviteAccount } from "./access-flows";
@@ -99,8 +99,9 @@ test("company record without a draft never offers an empty copy after a sibling 
   await expect(page).toHaveURL(/\/org\/entities\/[^/]+$/);
   await page.getByRole("button", { name: "대표전화 수정" }).click();
   const form = page.getByRole("dialog", { name: "대표전화 수정" });
-  await option(page, "무엇을 기록합니까", "처음부터 잘못 적었습니다 · 정정").click();
   await form.getByRole("textbox", { name: /^대표전화/ }).fill("025550142");
+  // The tenant is still in setup: a fix is a correction, with no change-or-correct choice.
+  await expect(form.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
   const typedPhone = await form.getByRole("textbox", { name: /^대표전화/ }).inputValue();
   expect(await drafts(page)).toHaveLength(0);
 

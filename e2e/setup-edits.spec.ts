@@ -63,12 +63,16 @@ test("setup edits: a workplace changed twice, a department renamed, a duplicate 
 });
 
 // A revision carries the whole state: a second change of the 법인 made while the first is scheduled starts from the
-// scheduled state and dates from its day, so it does not undo the first (it did: the name reverted).
+// scheduled state and dates from its day, so it does not undo the first (it did: the name reverted). Only an operating
+// tenant dates a 법인 change (setup fixes it as entered), so this one goes live first.
 test("a 법인 changed twice ahead of its date keeps both changes", { tag: "@first-run" }, async ({ browser }) => {
   const admin = await soloTenant(browser, "entsched", "예약법인");
   const read = apiAs(admin);
   await setupCompany(admin, "예약법인", "본사");
-  const id = new URL(admin.url()).pathname.split("/").pop()!;
+  const entityPage = new URL(admin.url()).pathname;
+  const id = entityPage.split("/").pop()!;
+  await startOperations(admin);
+  await go(admin, entityPage);
   const later = kstDate(7);
   for (const [field, input, value, from] of [["법인명(단체명)", /^법인명/, "주식회사 새이름", later], ["대표전화", /^대표전화/, "02-555-0199", kstDate()]] as const) {
     const edit = await reviseFact(admin, field, "rev", from);
