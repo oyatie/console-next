@@ -557,7 +557,7 @@ for (const [direct, called, refused] of [
   const caller = fixture.addCaller({skip:called === 'skipped' ? ['db-tests.yml'] : []});
   if (direct === 'red') fixture.database.conclusion = 'failure';
   if (direct === 'missing') fixture.runs['db-tests.yml'] = [];
-  if (called === 'red') fixture.callerJobs(caller, 'db-tests.yml')[1].conclusion = 'failure';
+  if (called === 'red') fixture.callerJobs(caller, 'db-tests.yml').find(job => job.name.endsWith(' / Database tests · shard 1')).conclusion = 'failure';
   const {runs, refusals} = await suiteGate(fixture);
   assert.deepEqual(refusals, refused.map(refusal => typeof refusal === 'function' ? refusal(caller) : refusal));
   if (!refused.length) assert.deepEqual(runs.filter(run => run.workflow === 'db-tests.yml').map(run => run.id),

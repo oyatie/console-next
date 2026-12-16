@@ -22,10 +22,12 @@ function liveBrowserJobs() {
   });
 }
 
-// Database and route load jobs as their workflows name them; their only matrix is a literal shard list.
+// Database and route load jobs as their workflows name them; their only matrix is one literal list, such as shards.
 function staticJobs(file) {
-  return Object.values(workflow(file).jobs).flatMap(job =>
-    (job.strategy?.matrix.shard ?? [null]).map(shard => ({name:job.name.replace('${{ matrix.shard }}', shard), steps:steps(job)})));
+  return Object.values(workflow(file).jobs).flatMap(job => {
+    const [axis, values] = Object.entries(job.strategy?.matrix ?? {none:[null]})[0];
+    return values.map(value => ({name:job.name.replace(`\${{ matrix.${axis} }}`, value), steps:steps(job)}));
+  });
 }
 
 const suiteJobs = file => file === 'e2e-live.yml' ? liveBrowserJobs() : staticJobs(file);
