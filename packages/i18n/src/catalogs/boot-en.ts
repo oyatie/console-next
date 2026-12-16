@@ -62,6 +62,7 @@ export const bootEn = {
   "shell.status.label": "Workspace status",
   "shell.scope.allEntities": "All entities",
   "shell.scope.label": "Legal entity scope",
+  "shell.scope.more": "{name} and {count, number} more",
   "shell.hub.work": "Work",
   "shell.hub.platform": "Platform",
   "shell.link.home": "Home",

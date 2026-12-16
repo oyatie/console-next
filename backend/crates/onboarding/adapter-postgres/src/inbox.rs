@@ -59,13 +59,21 @@ pub(crate) async fn read_checklist(
     subject: &AccessSubject,
     slice: &AccessSlice,
 ) -> Result<Checklist, PgOnboardingError> {
-    let facts = facts::checklist_facts(
-        tx,
-        (actor.org, *actor.user.as_uuid()),
-        phase == TenantPhase::Setup,
-    )
-    .await?;
+    // A viewer whose grants stop short of the tenant counts and is asked about its own part of it only.
+    let reach = crate::people_facts::reach(subject, slice);
+    let who = (actor.org, *actor.user.as_uuid());
+    let setup = phase == TenantPhase::Setup;
+    let facts = facts::checklist_facts(tx, who, setup, reach.as_ref()).await?;
     let mut result = checklist(&facts);
+    if reach.is_some() {
+        // Go-live is one tenant-wide step: what blocks it is the whole tenant's, whoever reads it.
+        let tenant = checklist(&facts::checklist_facts(tx, who, setup, None).await?);
+        let step = |c: &Checklist| c.steps.iter().position(|s| s.key == "golive");
+        if let (Some(mine), Some(whole)) = (step(&result), step(&tenant)) {
+            let (mine, whole) = (&mut result.steps[mine], &tenant.steps[whole]);
+            (mine.state, mine.remedy, mine.count) = (whole.state, whole.remedy, whole.count);
+        }
+    }
     viewer::apply_permissions(subject, slice, &mut result)?;
     let step_owners = owners::load_step_owners(tx, actor.org).await?;
     for step in &mut result.steps {

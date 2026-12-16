@@ -30,7 +30,7 @@ const RegisterRunConsole = lazy(() => chunk(import("./register-run-console")).th
  * nothing preselected, every gap named and focused, a possible duplicate stops the row until the user says who it is.
  */
 export function RegisterRunPage() {
-  return <AccessGate domain="hr_basic" level="edit" tenant><RegisterRun /></AccessGate>;
+  return <AccessGate domain="hr_basic" level="edit"><RegisterRun /></AccessGate>;
 }
 
 /** "A › B › unit" → "unit · A › B": the place a person goes to, readable when its cell cuts it short. */
