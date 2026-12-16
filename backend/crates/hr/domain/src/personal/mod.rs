@@ -42,11 +42,11 @@ pub const PERSONAL_DATE_FIELDS: [&str; 3] = [
     "severance_interim_date",
 ];
 
-/// 연차정산: annual leave settled on each person's hire anniversary or on the
+/// Annual-leave settlement basis: each person's hire anniversary or the
 /// company's fiscal year.
 pub const LEAVE_SETTLEMENT_BASES: [&str; 2] = ["HIRE_DATE", "FISCAL_YEAR"];
 
-/// 근무형태: the working-time arrangement, the same kinds the attendance
+/// Work arrangement: the working-time scheme, the same kinds the attendance
 /// patterns name (Labor Standards Act §§51, 52, 58 for the flexible,
 /// selective, deemed and discretionary schemes).
 pub const WORK_ARRANGEMENTS: [&str; 7] = [
@@ -158,8 +158,8 @@ pub fn normalize_nationality(raw: &str) -> Result<Option<String>, KernelError> {
     Ok(Some(code))
 }
 
-/// Residence status (체류자격): the top-level code of the official catalog
-/// (`E-9`), read from how a roster writes it (`e9`, `E-7-1`, `비전문취업(E-9)`).
+/// Residence status: the top-level code of the official catalog (`E-9`),
+/// read from how a roster writes it (`e9`, `E-7-1`, a label with `(E-9)`).
 /// The catalog lists no subcategories, so `E-7-1` is recorded as `E-7`.
 /// Membership is checked against the dated catalog in the write.
 ///
@@ -243,7 +243,7 @@ pub fn normalize_coded(field: &str, raw: &str) -> Result<Option<String>, KernelE
         })
 }
 
-/// Qualifications (자격증): names, trimmed, blanks dropped and each kept once
+/// Qualifications: names, trimmed, blanks dropped and each kept once
 /// in the order given; an empty list clears the item.
 ///
 /// # Errors
@@ -414,7 +414,7 @@ pub fn validate_group_service_start(start: Date, hire: Option<Date>) -> Result<(
     Ok(())
 }
 
-/// First hire date (최초입사일): informational, on or before the hire date in
+/// First hire date: informational, on or before the hire date in
 /// force and not before 1900. It never starts continuous service.
 ///
 /// # Errors
@@ -426,7 +426,8 @@ pub fn validate_first_hire(first: Date, hire: Option<Date>) -> Result<(), Kernel
         return Err(invalid(
             "first_hire_date",
             "first_hire_date must be on or before the hire date (and not before 1900)",
-        ));
+        )
+        .with_code("first_hire_date_after_hire"));
     }
     Ok(())
 }

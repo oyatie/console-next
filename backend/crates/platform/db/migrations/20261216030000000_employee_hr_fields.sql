@@ -2,9 +2,9 @@
 -- migration-class: expand
 SET LOCAL lock_timeout = '2s';
 
--- Roster columns a client sends that had no home: residence status (비자분류), first hire date
--- (최초입사일), annual-leave base date (연차적용일) and settlement basis (연차정산), work arrangement
--- (근무형태), qualifications (자격증) and the severance interim-settlement date (퇴직금 중도정산일).
+-- Roster columns a client sends that had no home: residence status, first hire date, annual-leave
+-- base date and settlement basis, work arrangement, qualifications and the severance
+-- interim-settlement date.
 -- Optional company facts beside nationality: NULL is not entered and nothing is defaulted. None
 -- feeds a calculation. The first hire date is not the group hire date: that one starts continuous
 -- service for leave and severance, and a rehire after a settled exit must not count the first stint.
@@ -31,10 +31,10 @@ GRANT UPDATE (residence_status, first_hire_date, leave_base_date, leave_settleme
               work_arrangement, qualifications, severance_interim_date, updated_at)
     ON public.employee_personal_facts TO console_rt;
 
-COMMENT ON COLUMN employee_personal_facts.residence_status IS 'pd:personal — 체류자격 code from residence_status_codes (top-level status, no subcategory)';
-COMMENT ON COLUMN employee_personal_facts.first_hire_date IS 'pd:personal — 최초입사일; informational, never the hire date or the continuous-service start';
-COMMENT ON COLUMN employee_personal_facts.leave_base_date IS 'pd:personal — 연차적용일 the company counts annual leave from';
-COMMENT ON COLUMN employee_personal_facts.leave_settlement_basis IS 'pd:personal — 연차정산 basis: HIRE_DATE or FISCAL_YEAR';
-COMMENT ON COLUMN employee_personal_facts.work_arrangement IS 'pd:personal — 근무형태, a working-time arrangement code';
-COMMENT ON COLUMN employee_personal_facts.qualifications IS 'pd:personal — 자격증 names, a JSON list of 1 to 20 strings';
-COMMENT ON COLUMN employee_personal_facts.severance_interim_date IS 'pd:personal — 퇴직금 중도정산일';
+COMMENT ON COLUMN employee_personal_facts.residence_status IS 'pd:personal — residence status code from residence_status_codes (top-level status, no subcategory)';
+COMMENT ON COLUMN employee_personal_facts.first_hire_date IS 'pd:personal — first hire date; informational, never the hire date or the continuous-service start';
+COMMENT ON COLUMN employee_personal_facts.leave_base_date IS 'pd:personal — the date the company counts annual leave from';
+COMMENT ON COLUMN employee_personal_facts.leave_settlement_basis IS 'pd:personal — annual-leave settlement basis: HIRE_DATE or FISCAL_YEAR';
+COMMENT ON COLUMN employee_personal_facts.work_arrangement IS 'pd:personal — working-time arrangement code';
+COMMENT ON COLUMN employee_personal_facts.qualifications IS 'pd:personal — qualification names, a JSON list of 1 to 20 strings';
+COMMENT ON COLUMN employee_personal_facts.severance_interim_date IS 'pd:personal — severance interim-settlement date';

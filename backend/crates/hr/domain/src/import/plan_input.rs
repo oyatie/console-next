@@ -60,6 +60,11 @@ pub struct ImportRow {
     /// The workplace comes from the sheet's label above its header (one place for
     /// the whole sheet): departments are matched in that workplace only.
     pub file_place: bool,
+    /// Roster facts the row gives (nationality, residence status, first hire date and
+    /// the like), by correction field, each already read into its stored form.
+    pub facts: BTreeMap<String, String>,
+    /// Fact targets whose cell could not be read: left off the person, named in the plan.
+    pub facts_unread: Vec<String>,
 }
 
 impl std::fmt::Debug for ImportRow {

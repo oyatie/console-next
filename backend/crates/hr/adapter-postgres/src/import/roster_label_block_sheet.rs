@@ -14,16 +14,16 @@ pub const COMPANY: &str = "Synthetic Holdings Co.";
 pub const WORKPLACE: &str = "Plant 2 Synthetic";
 /// Pay cells written in the people rows; none may be stored.
 pub const PAY: [&str; 4] = ["10030", "120000", "50000", "000-000000-00000"];
-/// Cells under headers no field takes (address, nationality, visa class, bank, account
-/// holder, first hire date, leave base date); none may be stored.
-pub const UNHOMED: [&str; 7] = [
-    "Synthetic street 1",
-    "KR",
-    "E-9",
-    "Synthetic Bank",
-    "M. Holder",
-    "2019-03-02",
-    "2020-04-01",
+/// Cells under headers no field takes (address, bank, account holder); none may be stored.
+pub const UNHOMED: [&str; 3] = ["Synthetic street 1", "Synthetic Bank", "M. Holder"];
+/// Roster facts with a field (nationality, residence status, first hire date, leave
+/// base date, work arrangement): stored as the row gives them.
+pub const HOMED: [(&str, &str); 5] = [
+    ("nationality", "VN"),
+    ("residence_status", "E-9"),
+    ("first_hire_date", "2019-03-02"),
+    ("leave_base_date", "2020-04-01"),
+    ("work_arrangement", "Rotation"),
 ];
 /// The account holder column.
 pub const HOLDER: u32 = 19;
@@ -60,17 +60,20 @@ pub fn header() -> Vec<(u32, String, Option<&'static str>)> {
         (1, alias("job", 5), Some("job")),
         (2, alias("position", 0), Some("position")),
         (3, alias("org_unit", 14), Some("org_unit")),
-        (4, "Work pattern".into(), None),
+        (4, alias("work_arrangement", 0), Some("work_arrangement")),
         (5, alias("crew", 0), Some("crew")),
         (6, spaced(&alias("name", 0), "  "), Some("name")),
-        (7, "Leave settlement".into(), None),
-        (8, "Nationality".into(), None),
-        (9, "Visa class".into(), None),
+        (
+            7,
+            alias("leave_settlement_basis", 0),
+            Some("leave_settlement_basis"),
+        ),
+        (8, alias("nationality", 0), Some("nationality")),
+        (9, alias("residence_status", 0), Some("residence_status")),
         (10, alias("rrn", 1), Some("rrn")),
-        // A qualified hire date (first hire) and a leave base date have no field.
-        (11, format!("First {}", alias("hire_date", 0)), None),
+        (11, alias("first_hire_date", 0), Some("first_hire_date")),
         (12, spaced(&alias("hire_date", 0), " "), Some("hire_date")),
-        (13, "Leave base date".into(), None),
+        (13, alias("leave_base_date", 0), Some("leave_base_date")),
         (14, alias("exit_date", 0), Some("exit_date")),
         (15, alias("phone", 7), Some("phone")),
         // A bare address header is a home address: restricted, no field.
@@ -144,21 +147,21 @@ pub fn sheet(rrns: [&str; 2]) -> GridSheet {
                 text(1, "Welder"),
                 text(2, "Lead"),
                 text(3, unit),
-                text(4, "Day"),
+                text(4, HOMED[4].1),
                 text(5, "A"),
                 text(6, name),
                 text(7, "Yes"),
-                text(8, UNHOMED[1]),
-                text(9, UNHOMED[2]),
+                text(8, HOMED[0].1),
+                text(9, HOMED[1].1),
                 text(10, rrn),
-                text(11, UNHOMED[5]),
+                text(11, HOMED[2].1),
                 text(12, "2020-03-02"),
-                text(13, UNHOMED[6]),
+                text(13, HOMED[3].1),
                 text(15, phone),
                 text(16, UNHOMED[0]),
-                text(17, UNHOMED[3]),
+                text(17, UNHOMED[1]),
                 text(18, PAY[3]),
-                text(HOLDER, UNHOMED[4]),
+                text(HOLDER, UNHOMED[2]),
                 (20, Cell::Int(8)),
                 (21, Cell::Int(209)),
                 (22, Cell::Int(10030)),

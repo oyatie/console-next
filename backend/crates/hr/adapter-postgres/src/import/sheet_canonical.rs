@@ -4,6 +4,7 @@
 
 use console_hr_domain::import::cells::read_two_digit_year;
 use console_hr_domain::import::detect::ColumnPlan;
+use console_hr_domain::import::facts::FACT_TARGETS;
 use console_hr_domain::import::grid::GridRow;
 use console_hr_domain::import::normalize::employee_number;
 use console_hr_domain::import::rrn::is_rrn_value;
@@ -26,6 +27,16 @@ impl Targets<'_> {
     pub(super) fn text(&self, row: &GridRow, target: &str) -> Option<String> {
         let text = row.text(self.column(target)?);
         (!text.is_empty() && !is_rrn_value(&text)).then_some(text)
+    }
+
+    /// Every column of `target` (a list target may have several), joined by line breaks.
+    fn texts(&self, row: &GridRow, target: &str) -> Option<String> {
+        let texts: Vec<String> = (self.0.iter())
+            .filter(|c| c.target == Some(target))
+            .map(|c| row.text(c.column))
+            .filter(|text| !text.is_empty() && !is_rrn_value(text))
+            .collect();
+        (!texts.is_empty()).then(|| texts.join("\n"))
     }
 }
 
@@ -104,5 +115,9 @@ pub(super) fn canonical(
         id_type: id.id_type_stored,
         inferred_id_type: id.inferred_id_type,
         rrn_validation_error: id.rrn_validation_error,
+        facts: FACT_TARGETS
+            .iter()
+            .filter_map(|target| Some(((*target).to_owned(), t.texts(row, target)?)))
+            .collect(),
     }
 }

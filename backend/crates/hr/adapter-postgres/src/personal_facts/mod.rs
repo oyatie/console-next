@@ -231,12 +231,12 @@ mod tests {
         );
         let names = norm(
             "qualifications",
-            json!([" 전기기사", "전기기사", "지게차운전기능사"]),
+            json!([" Electrician", "Electrician", "Welder"]),
         )
         .unwrap();
         assert_eq!(
             ledger_value("qualifications", Some(&names)),
-            json!(["전기기사", "지게차운전기능사"])
+            json!(["Electrician", "Welder"])
         );
         assert_eq!(
             norm("qualifications", Value::String(names.clone())),

@@ -29,7 +29,7 @@
 
 use std::collections::BTreeMap;
 
-use super::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
+use super::plan::{Decisions, FactChange, ImportRow, NewPerson, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
     apply_cell_overrides, declares_not_issued, is_pre_hire_not_issued_candidate,
     not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, row_has_rrn,
@@ -44,6 +44,7 @@ use super::plan_status;
 
 pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static str) -> PlannedRow {
     row.outcome = "refused";
+    row.facts.clear();
     row.refusal_code = Some(code);
     row.refusal_field = Some(field);
     row
@@ -152,6 +153,8 @@ fn plan_row(
         candidates: Vec::new(),
         exclusion_code: None,
         matched_by: None,
+        facts: Vec::new(),
+        facts_unread: row.facts_unread.clone(),
     };
     if let Some(excluded) = decisions.exclusions.get(&row.source_key) {
         return PlannedRow {
@@ -305,6 +308,8 @@ fn new_person(
     };
     // Read within the employer once it is confirmed: not unknown yet, so not asked about.
     let waiting = plan_place::awaits_employer(row, decisions);
+    let (mut facts_in, mut unread) = (row.facts.clone(), row.facts_unread.clone());
+    super::facts::hold_inconsistent(&mut facts_in, &mut unread, None, hire);
     PlannedRow {
         new_person: Some(NewPerson {
             employee_number: row.employee_number.clone(),
@@ -343,6 +348,15 @@ fn new_person(
             probation_end_date,
             id_type,
         }),
+        facts: facts_in
+            .into_iter()
+            .map(|(field, to)| FactChange {
+                field,
+                from: None,
+                to,
+            })
+            .collect(),
+        facts_unread: unread,
         unit_name: unresolved.filter(|_| !left && !waiting),
         workplace_name: workplace_name.filter(|_| !waiting),
         deferred: unmapped.into_iter().collect(),

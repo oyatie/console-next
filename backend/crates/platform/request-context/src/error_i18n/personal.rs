@@ -100,32 +100,4 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
         "the stored photo is not the size that was declared; upload it again",
         "올린 사진의 크기가 알린 크기와 다릅니다. 다시 올려 주십시오.",
     ),
-    (
-        "residence_status must be a residence status code such as E-9",
-        "체류자격은 E-9처럼 체류자격 코드로 입력해야 합니다.",
-    ),
-    (
-        "residence_status must be a residence status in force in the official catalog",
-        "현재 시행 중인 체류자격이 아닙니다. 체류자격 목록에서 골라 주십시오.",
-    ),
-    (
-        "a residence status needs the nationality recorded first",
-        "체류자격을 기록하려면 국적을 먼저 기록해 주십시오.",
-    ),
-    (
-        "a Korean national has no residence status",
-        "국적이 대한민국인 사람에게는 체류자격을 기록하지 않습니다.",
-    ),
-    (
-        "first_hire_date must be on or before the hire date (and not before 1900)",
-        "최초입사일은 입사일과 같거나 그보다 앞서야 합니다.",
-    ),
-    (
-        "a qualification name is 100 characters or fewer",
-        "자격증 이름은 100자까지 입력할 수 있습니다.",
-    ),
-    (
-        "qualifications holds at most 20 names",
-        "자격증은 20개까지 기록할 수 있습니다.",
-    ),
 ];

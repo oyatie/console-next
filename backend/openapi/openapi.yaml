@@ -19229,6 +19229,8 @@ paths:
           - identity_review
           - failed_action
           - register_incomplete
+          - nationality_missing
+          - residence_missing
         description: Filter drilldown items to employees missing the specified category.
       - name: limit
         in: query
@@ -50603,6 +50605,30 @@ components:
                 type: [string, 'null']
               to:
                 type: string
+        facts:
+          type: array
+          description: insert or update — the roster facts this row records (a new person's first values, or an existing
+            person's changed ones), each written with a correction ledger row and undone by the import's rollback.
+          items:
+            type: object
+            required: [field, to]
+            properties:
+              field:
+                type: string
+                x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
+                  work_arrangement, qualifications, register_note, severance_interim_date]
+              from:
+                type: [string, 'null']
+              to:
+                type: string
+                description: The stored form; qualifications is a JSON list of names.
+        facts_unread:
+          type: array
+          description: Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence
+            status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the
+            row still imports.
+          items:
+            type: string
         deferred:
           type: array
           description: Differences import never writes for an existing person, with the flow that does them.
@@ -52099,9 +52125,7 @@ components:
             contract dates were recorded.
     EmployeePersonalFacts:
       type: object
-      required: [employee_id, updated_at, name_hanja, name_en, nationality, personal_email, emergency_contacts, photo, group_service_start_date,
-        residence_status, residence_statuses, first_hire_date, leave_base_date, leave_settlement_basis, work_arrangement, qualifications,
-        severance_interim_date]
+      required: [employee_id, updated_at, name_hanja, name_en, nationality, personal_email, emergency_contacts, photo, group_service_start_date]
       properties:
         employee_id:
           $ref: '#/components/schemas/Uuid'
@@ -52159,7 +52183,7 @@ components:
         residence_status:
           type: [string, 'null']
           pattern: '^[A-Z]-[1-9][0-9]*$'
-          description: Residence status (체류자격) code of the official catalog; null when not entered.
+          description: Residence status code of the official catalog; null when not entered.
         residence_statuses:
           type: array
           description: Residence statuses in force in the official catalog, for the editor.
@@ -64574,6 +64598,7 @@ components:
       - bank_account
       - identity_review
       - failed_actions
+      - foreign_worker
       - drilldown_items
       properties:
         cohort:
@@ -64694,6 +64719,17 @@ components:
           required: [count]
           properties:
             count:
+              type: integer
+              format: int64
+        foreign_worker:
+          type: object
+          description: Foreign registration types with no nationality, and foreign nationals with no residence status.
+          required: [nationality_missing, residence_missing]
+          properties:
+            nationality_missing:
+              type: integer
+              format: int64
+            residence_missing:
               type: integer
               format: int64
         drilldown_items:
@@ -68650,6 +68686,29 @@ components:
           type: [string, 'null']
         birth_date:
           type: [string, 'null']
+        nationality:
+          type: [string, 'null']
+        residence_status:
+          type: [string, 'null']
+        first_hire_date:
+          type: [string, 'null']
+          format: date
+        leave_base_date:
+          type: [string, 'null']
+          format: date
+        leave_settlement_basis:
+          type: [string, 'null']
+          x-extensible-enum: [HIRE_DATE, FISCAL_YEAR]
+        work_arrangement:
+          type: [string, 'null']
+          x-extensible-enum: [WEEKLY, STAGGERED, ROTATION, FLEXIBLE, SELECTIVE, DEEMED, DISCRETIONARY]
+        qualifications:
+          type: [array, 'null']
+          items:
+            type: string
+        severance_interim_date:
+          type: [string, 'null']
+          format: date
     RegisterFactsQueryRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

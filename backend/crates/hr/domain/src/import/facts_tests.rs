@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(clippy::unwrap_used)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::*;
+
+fn catalogs() -> FactCatalogs {
+    let mut countries = BTreeMap::new();
+    for (code, en, terms) in [("KR", "South Korea", "ROK"), ("VN", "Vietnam", "")] {
+        countries.extend(country_keys(code, "", en, terms));
+    }
+    FactCatalogs {
+        countries,
+        residence: BTreeSet::from(["E-9".to_owned(), "F-4".to_owned()]),
+    }
+}
+
+#[test]
+fn each_fact_cell_reads_into_the_form_the_correction_path_stores() {
+    let c = catalogs();
+    let read = |target: &str, raw: &str| read_fact(target, raw, &c);
+    assert_eq!(read("nationality", "vn").as_deref(), Some("VN"));
+    assert_eq!(read("nationality", " Viet nam ").as_deref(), Some("VN"));
+    assert_eq!(read("nationality", "south korea").as_deref(), Some("KR"));
+    assert_eq!(read("nationality", "rok").as_deref(), Some("KR"));
+    assert_eq!(read("nationality", "Atlantis"), None);
+    assert_eq!(read("residence_status", "e9").as_deref(), Some("E-9"));
+    assert_eq!(
+        read("residence_status", "E-7-1"),
+        None,
+        "not in force in the catalog"
+    );
+    assert_eq!(
+        read("first_hire_date", "2015.3.2").as_deref(),
+        Some("2015-03-02")
+    );
+    assert_eq!(read("leave_base_date", "not a day"), None);
+    assert_eq!(
+        read("leave_settlement_basis", "FISCAL_YEAR").as_deref(),
+        Some("FISCAL_YEAR")
+    );
+    assert_eq!(
+        read("work_arrangement", "rotation").as_deref(),
+        Some("ROTATION")
+    );
+    assert_eq!(read("work_arrangement", "?"), None);
+    let word = |target: &str, code: &str| RULES.fact_value_words[target][code][0].clone();
+    let rotation = word("work_arrangement", "ROTATION");
+    assert_eq!(
+        read("work_arrangement", &format!("2{rotation}")).as_deref(),
+        Some("ROTATION")
+    );
+    let both = format!("{rotation}/{}", word("work_arrangement", "FLEXIBLE"));
+    assert_eq!(
+        read("work_arrangement", &both),
+        None,
+        "two kinds in one cell is not a reading"
+    );
+    let fiscal = word("leave_settlement_basis", "FISCAL_YEAR");
+    assert_eq!(
+        read("leave_settlement_basis", &format!("{fiscal} ")).as_deref(),
+        Some("FISCAL_YEAR")
+    );
+    assert_eq!(
+        read("qualifications", "Forklift, Electrician\nForklift").as_deref(),
+        Some("[\"Forklift\",\"Electrician\"]")
+    );
+    assert_eq!(
+        read("register_note", " prefers nights ").as_deref(),
+        Some("prefers nights")
+    );
+    assert_eq!(
+        read("register_note", &"x".repeat(501)),
+        None,
+        "held, never cut short"
+    );
+    assert_eq!(read("name", "anything"), None, "not a fact target");
+}
+
+#[test]
+fn a_row_keeps_what_it_can_read_and_names_the_rest() {
+    let raw: BTreeMap<String, String> = [
+        ("nationality", "VN"),
+        ("residence_status", "Z-1"),
+        ("first_hire_date", "2015-03-02"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    let (facts, unread) = read_facts(&raw, &catalogs());
+    assert_eq!(facts.get("nationality").map(String::as_str), Some("VN"));
+    assert_eq!(
+        facts.get("first_hire_date").map(String::as_str),
+        Some("2015-03-02")
+    );
+    assert_eq!(unread, ["residence_status"]);
+}
+
+#[test]
+fn facts_that_disagree_with_the_person_are_held() {
+    let mut facts: BTreeMap<String, String> = [
+        ("residence_status", "E-9"),
+        ("first_hire_date", "2022-01-01"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    let mut unread = Vec::new();
+    let hire = time::macros::date!(2021 - 01 - 04);
+    hold_inconsistent(&mut facts, &mut unread, Some("KR"), Some(hire));
+    assert!(facts.is_empty(), "{facts:?}");
+    assert_eq!(unread, ["first_hire_date", "residence_status"]);
+}
+
+/// The web's column mapper reads the same labels: each fact label (and a qualification
+/// label with a running number) maps to its field and is never a restricted header.
+#[test]
+fn every_fact_label_maps_to_its_field_and_is_kept() {
+    use crate::import::classification::{
+        employee_import_target_for_header, is_dropped_employee_import_header,
+    };
+    assert_eq!(RULES.field_labels.len(), FACT_TARGETS.len());
+    for target in FACT_TARGETS {
+        let label = &RULES.field_labels[target];
+        assert_eq!(
+            employee_import_target_for_header(label),
+            Some(target),
+            "{label}"
+        );
+        assert!(!is_dropped_employee_import_header(label), "{label}");
+        assert_eq!(label_target(&format!(" {label} ")), Some(target));
+    }
+}

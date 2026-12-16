@@ -19,7 +19,7 @@ use crate::{HrError, HrService};
 const DEFAULT_DRILLDOWN_LIMIT: i64 = 20;
 const MAX_DRILLDOWN_LIMIT: i64 = 50;
 
-const ALLOWED_CATEGORIES: [&str; 14] = [
+const ALLOWED_CATEGORIES: [&str; 16] = [
     "birth",
     "job",
     "hire",
@@ -34,6 +34,8 @@ const ALLOWED_CATEGORIES: [&str; 14] = [
     "identity_review",
     "failed_action",
     "register_incomplete",
+    "nationality_missing",
+    "residence_missing",
 ];
 
 fn push_scoped_cte(q: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters) {
@@ -56,10 +58,21 @@ fn push_scoped_cte(q: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters
                     AND e.id NOT IN (SELECT supervised_without_department_employee_ids())) AS no_department, \
                   COALESCE((SELECT epf.bank_account_registered FROM employee_personal_facts epf \
                     WHERE epf.org_id = e.org_id AND epf.employee_id = e.id), FALSE) AS bank_ok, \
+                  (SELECT epf.nationality FROM employee_personal_facts epf \
+                    WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS nationality, \
+                  (SELECT epf.residence_status FROM employee_personal_facts epf \
+                    WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS residence_status, \
                   (fe.id IS NOT NULL) AS has_failed",
     ));
     push_facets_from(q, filters);
-    q.push(")");
+    // A foreign registration with no nationality; a foreign nationality with no residence status.
+    q.push(
+        "), gaps AS ( \
+           SELECT scoped.*, \
+                  (id_type IN ('ARC', 'DOMESTIC_RESIDENCE') AND nationality IS NULL) AS nationality_gap, \
+                  (nationality IS NOT NULL AND nationality <> 'KR' AND residence_status IS NULL) AS residence_gap \
+           FROM scoped)",
+    );
 }
 
 impl HrService {
@@ -132,8 +145,10 @@ impl HrService {
                         count(*) FILTER (WHERE bank_ok)::BIGINT AS bank_registered, \
                         count(*) FILTER (WHERE NOT bank_ok)::BIGINT AS bank_missing, \
                         count(*) FILTER (WHERE identity_gap)::BIGINT AS identity_review, \
-                        count(*) FILTER (WHERE has_failed)::BIGINT AS failed_actions \
-                      FROM scoped WHERE live_status IN ('ACTIVE', 'ON_LEAVE', 'PRE_HIRE')",
+                        count(*) FILTER (WHERE has_failed)::BIGINT AS failed_actions, \
+                        count(*) FILTER (WHERE nationality_gap)::BIGINT AS nationality_missing, \
+                        count(*) FILTER (WHERE residence_gap)::BIGINT AS residence_missing \
+                      FROM gaps WHERE live_status IN ('ACTIVE', 'ON_LEAVE', 'PRE_HIRE')",
                 );
                 let row = agg.build().fetch_one(tx.as_mut()).await?;
 
@@ -149,9 +164,11 @@ impl HrService {
                                 CASE WHEN no_department THEN 'department_missing' END, \
                                 CASE WHEN NOT bank_ok THEN 'bank_account_missing' END, \
                                 CASE WHEN identity_gap THEN 'identity_review' END, \
-                                CASE WHEN has_failed THEN 'failed_action' END \
+                                CASE WHEN has_failed THEN 'failed_action' END, \
+                                CASE WHEN nationality_gap THEN 'nationality_missing' END, \
+                                CASE WHEN residence_gap THEN 'residence_missing' END \
                               ], NULL) AS missing_categories \
-                       FROM scoped WHERE live_status IN ('ACTIVE', 'ON_LEAVE', 'PRE_HIRE') \
+                       FROM gaps WHERE live_status IN ('ACTIVE', 'ON_LEAVE', 'PRE_HIRE') \
                      ) \
                      SELECT id, employee_number, live_status, missing_categories \
                      FROM flagged WHERE cardinality(missing_categories) > 0",
@@ -260,6 +277,10 @@ impl HrService {
                     },
                     failed_actions: FailedActionsHealth {
                         count: row.try_get("failed_actions")?,
+                    },
+                    foreign_worker: ForeignWorkerHealth {
+                        nationality_missing: row.try_get("nationality_missing")?,
+                        residence_missing: row.try_get("residence_missing")?,
                     },
                     drilldown_items,
                     latest_import,

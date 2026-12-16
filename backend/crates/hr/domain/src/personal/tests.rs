@@ -115,7 +115,7 @@ fn residence_status_reads_the_top_level_status_however_a_roster_writes_it() {
         ("E-9", "E-9"),
         ("e9", "E-9"),
         (" E-7-1 ", "E-7"),
-        ("비전문취업(E-9)", "E-9"),
+        ("Non-professional employment (E-9)", "E-9"),
         ("F-4", "F-4"),
         ("D-10", "D-10"),
     ] {
@@ -126,7 +126,7 @@ fn residence_status_reads_the_top_level_status_however_a_roster_writes_it() {
         );
     }
     assert_eq!(normalize_residence_status("  ").unwrap(), None);
-    for bad in ["비전문취업", "E", "E-0", "9-E", "EE-9"] {
+    for bad in ["Non-professional", "E", "E-0", "9-E", "EE-9"] {
         assert!(normalize_residence_status(bad).is_err(), "{bad}");
     }
 }
@@ -155,12 +155,18 @@ fn qualifications_are_a_short_list_of_distinct_names() {
     let names =
         |raw: &[&str]| normalize_qualifications(raw.iter().map(|s| (*s).to_owned()).collect());
     assert_eq!(
-        names(&[" 지게차운전기능사 ", "", "전기기사", "지게차운전기능사"]).unwrap(),
-        vec!["지게차운전기능사".to_owned(), "전기기사".to_owned()],
+        names(&[
+            " Forklift operator ",
+            "",
+            "Electrician",
+            "Forklift operator"
+        ])
+        .unwrap(),
+        vec!["Forklift operator".to_owned(), "Electrician".to_owned()],
         "trimmed, blanks dropped, duplicates once"
     );
     assert!(names(&[]).unwrap().is_empty());
-    assert!(names(&[&"가".repeat(101)]).is_err());
+    assert!(names(&[&"q".repeat(101)]).is_err());
     let many: Vec<String> = (0..21).map(|n| format!("Q{n}")).collect();
     assert!(normalize_qualifications(many).is_err());
 }

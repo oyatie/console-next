@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_entity_adapter_postgres::employment_hire::{open_workplaces, unit_placement};
 use console_hr_domain::import::cells::parse_import_date;
+use console_hr_domain::import::facts::{FactCatalogs, country_keys};
 use console_hr_domain::import::plan::{ImportRow, OnFile};
 use sqlx::Postgres;
 use time::OffsetDateTime;
@@ -89,6 +90,9 @@ pub fn import_row(
         rrn_validation_error: text(&fields.rrn_validation_error)
             .filter(|_| !staged.is_some_and(|h| h.step_up_recorded)),
         file_place: stored.source_metadata["place_source"] == "file",
+        // Read against the reference catalogs by the run's plan.
+        facts: BTreeMap::new(),
+        facts_unread: Vec::new(),
     }
 }
 
@@ -117,6 +121,7 @@ struct PersonRow {
     rrn_hmac_v2: Option<Vec<u8>>,
     aliases: Vec<String>,
     id_type: Option<String>,
+    facts: Option<sqlx::types::Json<BTreeMap<String, serde_json::Value>>>,
 }
 
 /// The people the rows may be: every holder of an employee number in the file
@@ -173,7 +178,17 @@ pub async fn people_for_rows(
                 p.employment_type, r.rrn_hmac, r.rrn_hmac_v2, ea.workplace_id, \
                 ARRAY(SELECT c.from_number FROM employee_number_changes c \
                       WHERE c.org_id = e.org_id AND c.employee_id = e.id \
-                        AND c.undone_at IS NULL AND c.from_number IS NOT NULL) AS aliases \
+                        AND c.undone_at IS NULL AND c.from_number IS NOT NULL) AS aliases, \
+                (SELECT jsonb_strip_nulls(jsonb_build_object( \
+                    'nationality', pf.nationality, 'residence_status', pf.residence_status, \
+                    'first_hire_date', pf.first_hire_date, 'leave_base_date', pf.leave_base_date, \
+                    'leave_settlement_basis', pf.leave_settlement_basis, \
+                    'work_arrangement', pf.work_arrangement, 'qualifications', pf.qualifications, \
+                    'severance_interim_date', pf.severance_interim_date, \
+                    'register_note', (SELECT rf.register_note FROM employee_register_facts rf \
+                                      WHERE rf.org_id = e.org_id AND rf.employee_id = e.id))) \
+                 FROM (SELECT 1) one LEFT JOIN employee_personal_facts pf \
+                   ON pf.org_id = e.org_id AND pf.employee_id = e.id) AS facts \
          FROM person_employees_current e \
          LEFT JOIN employee_employment_profiles p ON p.org_id = e.org_id AND p.employee_id = e.id \
          LEFT JOIN employee_rrn r ON r.org_id = e.org_id AND r.employee_id = e.id \
@@ -235,9 +250,41 @@ pub async fn people_for_rows(
                 rrn_hmac_v2: p.rrn_hmac_v2,
                 aliases: p.aliases,
                 id_type: p.id_type,
+                // The stored form the correction path writes: a date as its day, a list as compact JSON.
+                facts: (p.facts.map(|f| f.0).unwrap_or_default().into_iter())
+                    .map(|(field, value)| match value {
+                        serde_json::Value::String(text) => (field, text),
+                        other => (field, other.to_string()),
+                    })
+                    .collect(),
             })
         })
         .collect()
+}
+
+/// The reference catalogs roster fact cells are read against: the countries and
+/// the residence statuses in force today.
+pub async fn fact_catalogs(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+) -> Result<FactCatalogs, HrError> {
+    let countries: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT code, label_ko, label_en, search_terms FROM country_code_versions \
+         WHERE valid_from <= CURRENT_DATE AND (valid_to IS NULL OR CURRENT_DATE < valid_to)",
+    )
+    .fetch_all(tx.as_mut())
+    .await?;
+    let residence: Vec<String> = sqlx::query_scalar(
+        "SELECT code FROM residence_status_versions \
+         WHERE valid_from <= CURRENT_DATE AND (valid_to IS NULL OR CURRENT_DATE < valid_to)",
+    )
+    .fetch_all(tx.as_mut())
+    .await?;
+    Ok(FactCatalogs {
+        countries: (countries.iter())
+            .flat_map(|(code, ko, en, terms)| country_keys(code, ko, en, terms))
+            .collect(),
+        residence: residence.into_iter().collect(),
+    })
 }
 
 /// W-05: former employees load as EXITED only before the tenant's first

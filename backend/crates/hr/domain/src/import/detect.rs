@@ -22,6 +22,19 @@ use super::rrn::is_rrn_value;
 /// Rows searched for a header (non-empty rows from the top).
 pub const HEADER_SCAN_ROWS: usize = 25;
 
+/// Targets that hold a list, so several columns may map to one (a roster's
+/// numbered qualification columns).
+pub const LIST_TARGETS: [&str; 1] = ["qualifications"];
+
+/// A list target's own label with a running number after it (the second qualification column).
+fn numbered_list_target(label: &str) -> Option<&'static str> {
+    let stem = label.trim_end_matches(|c: char| c.is_ascii_digit() || c.is_whitespace());
+    (stem.len() < label.len())
+        .then(|| employee_import_target_for_header(stem))
+        .flatten()
+        .filter(|target| LIST_TARGETS.contains(target))
+}
+
 /// The operator's mapping of one sheet (`mapping` field of the preview upload).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -150,7 +163,7 @@ fn target_of(
         }
     }
     (
-        employee_import_target_for_header(label),
+        employee_import_target_for_header(label).or_else(|| numbered_list_target(label)),
         MappingSource::Catalog,
     )
 }
@@ -188,7 +201,7 @@ fn plan_row(
                 return None;
             }
             // A second column of one target keeps its cells, mapped to nothing.
-            let target = target.filter(|t| !taken.contains(t));
+            let target = target.filter(|t| LIST_TARGETS.contains(t) || !taken.contains(t));
             taken.extend(target);
             Some(ColumnPlan {
                 column,
@@ -214,6 +227,7 @@ fn operator_columns(
             None => None,
         };
         if let Some(t) = target
+            && !LIST_TARGETS.contains(&t)
             && out.values().any(|v| *v == Some(t))
         {
             return Err(MappingError::DuplicateTarget(t));

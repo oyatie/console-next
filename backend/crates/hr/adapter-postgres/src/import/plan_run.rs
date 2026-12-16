@@ -2,6 +2,7 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
+use console_hr_domain::import::facts::read_facts;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
@@ -15,7 +16,8 @@ use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
 use crate::import::identities;
 use crate::import::plan_facts::{
-    former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
+    fact_catalogs, former_load_open, import_row, in_setup, people_for_rows, placement_facts,
+    units_named,
 };
 use crate::import::store::load_candidate_import_rows;
 use crate::import::types::StoredEmployeeImportRow;
@@ -48,6 +50,10 @@ pub async fn plan_run(
         .iter()
         .map(|row| import_row(row, (&hashes, &phones)))
         .collect();
+    let catalogs = fact_catalogs(tx).await?;
+    for (row, source) in rows.iter_mut().zip(&stored) {
+        (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
+    }
     let setup = in_setup(tx, org_uuid).await?;
     if setup {
         super::setup_create::formal_names(&stored, &mut rows);

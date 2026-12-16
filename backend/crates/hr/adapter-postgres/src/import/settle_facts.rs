@@ -169,6 +169,48 @@ async fn ledger(
     Ok(inserted.is_some())
 }
 
+/// The roster facts a planned row records (`facts`: `{field, from, to}`), written
+/// to the person's personal facts and register note with one ledger row each,
+/// once per run: a replayed settle writes the same values and no second row.
+async fn record_facts(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    (org, actor, run): (Uuid, Uuid, Uuid),
+    employee: Uuid,
+    facts: &[Value],
+) -> Result<usize, HrError> {
+    let items: Vec<(&str, Option<&str>)> = facts
+        .iter()
+        .filter_map(|f| Some((f["field"].as_str()?, f["to"].as_str())))
+        .collect();
+    let (register, personal): (Vec<_>, Vec<_>) = items
+        .iter()
+        .copied()
+        .partition(|(field, _)| crate::register_facts::is_register_field(field));
+    if !personal.is_empty() {
+        crate::personal_facts::store::write_in_tx(tx, org, employee, &personal, actor).await?;
+    }
+    if !register.is_empty() {
+        crate::register_facts::store::write_in_tx(tx, org, employee, &register, actor, None)
+            .await?;
+    }
+    let mut ledgered = 0;
+    for (field, to) in items {
+        let from = facts
+            .iter()
+            .find(|f| f["field"] == field)
+            .and_then(|f| f["from"].as_str());
+        let change = json!({
+            "field": field,
+            "from": crate::corrections::ledger_value(field, from),
+            "to": crate::corrections::ledger_value(field, to),
+        });
+        if ledger(tx, org, actor, run, employee, &change).await? {
+            ledgered += 1;
+        }
+    }
+    Ok(ledgered)
+}
+
 /// The first assignment of each current person the plan placed who has none
 /// yet, in one write, with its `placed` effect; how many were placed. A
 /// workplace closed after the apply re-planned (which re-checks it) leaves its
@@ -228,6 +270,9 @@ pub async fn record_import_facts(
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
         let key = format!("import:{run}:{source_key}");
+        if let Some(facts) = row["facts"].as_array().filter(|f| !f.is_empty()) {
+            recorded.ledgered += record_facts(tx, (org, actor, run), *employee, facts).await?;
+        }
         if outcome == "INSERTED" {
             let person = &row["new_person"];
             if let Some(kind) = person["employment_type"].as_str()

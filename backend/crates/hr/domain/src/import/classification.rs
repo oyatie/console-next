@@ -57,6 +57,7 @@ pub fn employee_import_field_for_header(
         .or_else(|| {
             super::form::form_target_for_header(header).and_then(employee_import_field_for_target)
         })
+        .or_else(|| super::facts::label_target(header).and_then(employee_import_field_for_target))
 }
 
 pub fn employee_import_field_for_target(

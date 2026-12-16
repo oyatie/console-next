@@ -1,7 +1,5 @@
 type: object
-required: [employee_id, updated_at, name_hanja, name_en, nationality, personal_email, emergency_contacts, photo, group_service_start_date,
-  residence_status, residence_statuses, first_hire_date, leave_base_date, leave_settlement_basis, work_arrangement, qualifications,
-  severance_interim_date]
+required: [employee_id, updated_at, name_hanja, name_en, nationality, personal_email, emergency_contacts, photo, group_service_start_date]
 properties:
   employee_id:
     $ref: '#/components/schemas/Uuid'
@@ -59,7 +57,7 @@ properties:
   residence_status:
     type: [string, 'null']
     pattern: '^[A-Z]-[1-9][0-9]*$'
-    description: Residence status (체류자격) code of the official catalog; null when not entered.
+    description: Residence status code of the official catalog; null when not entered.
   residence_statuses:
     type: array
     description: Residence statuses in force in the official catalog, for the editor.

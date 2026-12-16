@@ -8,6 +8,7 @@ required:
 - bank_account
 - identity_review
 - failed_actions
+- foreign_worker
 - drilldown_items
 properties:
   cohort:
@@ -128,6 +129,17 @@ properties:
     required: [count]
     properties:
       count:
+        type: integer
+        format: int64
+  foreign_worker:
+    type: object
+    description: Foreign registration types with no nationality, and foreign nationals with no residence status.
+    required: [nationality_missing, residence_missing]
+    properties:
+      nationality_missing:
+        type: integer
+        format: int64
+      residence_missing:
         type: integer
         format: int64
   drilldown_items:

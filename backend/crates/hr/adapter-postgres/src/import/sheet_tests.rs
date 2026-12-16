@@ -123,7 +123,8 @@ fn a_header_below_title_rows_maps_moved_columns() {
 }
 
 /// Only a column a field takes is stored: a restricted one never, and one
-/// no field takes (a note, a pay amount under any header) never either.
+/// no field takes (a pay amount under any header, a header that is not the
+/// field's own label) never either.
 #[test]
 fn only_mapped_cells_enter_a_raw_row_and_previews_mask() {
     let sheet = grid(
@@ -154,14 +155,23 @@ fn only_mapped_cells_enter_a_raw_row_and_previews_mask() {
     assert_eq!(parsed.rows[1].raw_row.get("계좌번호"), None);
     assert_eq!(
         parsed.rows[0].raw_row,
-        json!({ "성명": "홍길동", "근무지(주소)": "서울" }),
-        "nothing but the mapped columns"
+        json!({ "성명": "홍길동", "근무지(주소)": "서울", "국적": "대한민국" }),
+        "nothing but the mapped columns: nationality has a field"
+    );
+    let nationality = &parsed.rows[0].canonical.as_ref().unwrap().facts["nationality"];
+    assert!(
+        parsed.rows[0]
+            .raw_row
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|v| v == nationality)
     );
     assert_eq!(
         parsed.rows[0].source_metadata["dropped_restricted_columns"],
-        json!(["계좌번호", "퇴직금중간정산일", "메모", "기본급", "국적"])
+        json!(["계좌번호", "퇴직금중간정산일", "메모", "기본급"])
     );
-    for header in ["메모", "기본급", "국적"] {
+    for header in ["메모", "기본급"] {
         let column = parsed.columns.iter().find(|c| c.source_header == header);
         let column = column.unwrap_or_else(|| panic!("{header} is still listed"));
         assert_eq!(
