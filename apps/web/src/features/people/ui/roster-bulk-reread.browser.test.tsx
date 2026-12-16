@@ -23,7 +23,7 @@ beforeAll(async () => {
       name: "roster-bulk-reread-test",
       resolveId: id => id === "/roster-bulk-reread-test.js" ? "\0roster-bulk-reread-test" : undefined,
       load: id => id === "\0roster-bulk-reread-test" ? `
-        import { createElement as h } from 'react'; import { createRoot } from 'react-dom/client';
+        import { createElement as h, useState } from 'react'; import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
         import { configure } from '@console/api'; import { loadCatalog } from '@console/i18n';
@@ -40,7 +40,13 @@ beforeAll(async () => {
         window.rereadFilter = () => client.invalidateQueries({ queryKey:['/api/v1/employees'] });
         const everyone = { kind:'all', excluded:new Set() };
         const root = createRootRoute();
-        const people = createRoute({ getParentRoute:()=>root, path:'people', component:() => h('main',null,h(RosterBulk,{ sel:everyone, rows:[], total:${TOTAL}, query:{}, onClear:()=>{} })) });
+        // window.remount: the selection bar mounts afresh, as when a selection empties and is made again.
+        function Bar() {
+          const [mount, setMount] = useState(0);
+          window.remount = () => setMount(n => n + 1);
+          return h('main',null,h(RosterBulk,{ key:mount, sel:everyone, rows:[], total:${TOTAL}, query:{}, onClear:()=>{} }));
+        }
+        const people = createRoute({ getParentRoute:()=>root, path:'people', component:Bar });
         const router = createRouter({ routeTree:root.addChildren([people]), history:createMemoryHistory({ initialEntries:['/people'] }) });
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
@@ -77,12 +83,16 @@ test("an open bulk cancel sheet stays open while the filter is read again", asyn
   const sheet = sheetOf(TOTAL);
   await dom(sheet).toBeVisible();
   // The re-read is held until the sheet has been checked while it runs.
-  answer = () => new Promise(done => (release = () => done(everyone(TOTAL))));
+  answer = () => new Promise(done => (release = () => done(everyone(TOTAL + 5))));
   await page.evaluate(() => void (window as unknown as { rereadFilter: () => Promise<void> }).rereadFilter());
   await expect.poll(() => reads).toBe(2);
   expect(await sheet.isVisible()).toBe(true);
+  const landed = page.waitForResponse(response => response.url().includes("/api/v1/employees?"));
   release();
-  await dom(sheet).toBeVisible();
+  await landed;
+  await page.waitForTimeout(300);
+  expect(await sheet.isVisible()).toBe(true);
+  expect(await sheetOf(TOTAL + 5).count()).toBe(0);
 }, 60_000);
 
 // Each open reads the filter afresh: neither a list cached by an earlier open nor one kept after a failed re-read becomes
@@ -100,6 +110,13 @@ test("a select-all opened again uses only a read made for that open", async () =
   await dom(sheetOf(TOTAL + 5)).toBeVisible();
   await page.keyboard.press("Escape");
   await dom(sheetOf(TOTAL + 5)).toBeHidden();
+  // The selection bar mounts afresh and the filter has grown again: the next open reads it, not the earlier mount's list.
+  answer = async () => everyone(TOTAL + 7);
+  await page.evaluate(() => (window as unknown as { remount: () => void }).remount());
+  await cancelButton().click();
+  await dom(sheetOf(TOTAL + 7)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dom(sheetOf(TOTAL + 7)).toBeHidden();
   // The next read fails: no sheet opens on the list read before it.
   answer = async () => ({ status: 500, json: { code: "internal", message: "failed" } });
   const before = reads;
