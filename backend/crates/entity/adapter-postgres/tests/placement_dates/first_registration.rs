@@ -39,6 +39,9 @@ async fn a_later_entered_certificate_establishes_an_unknown_employer_opening(own
     assert!(recorded_from > opening);
     assert_eq!(workplace.placement_opens_on, Some(opening));
 
+    // Hired after go-live: a placement made during setup would itself open the workplace, and
+    // this test is about the certificate alone.
+    super::common::set_operating(&owner, *actor.org.as_uuid()).await;
     let person = employee(&owner, &actor).await;
     let error = hire(
         &owner,

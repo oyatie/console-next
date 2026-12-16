@@ -136,7 +136,8 @@ export function planWorkplace(d: WorkplaceDraft, f: { corp: boolean; registratio
     is_abstract: abstract,
     same_address_as_registration: own,
     address: own || abstract || !d.address ? null : krAddress(d.address),
-    opened_on: own ? f.openedOn! : d.openedOn,
+    // A blank one is left out: during setup the server records it as not entered.
+    opened_on: own ? f.openedOn! : d.openedOn || undefined,
     phone: d.phone ? phoneE164(d.phone) : null,
     email: d.email.trim() || null,
     // A corporation files at its head office by statute (s7(1)3), so only the exception is sent; anyone else says where.

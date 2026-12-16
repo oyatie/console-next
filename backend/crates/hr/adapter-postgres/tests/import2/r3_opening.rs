@@ -10,7 +10,7 @@ use crate::harness::{decisions, importer, table};
 use crate::r3_import::headquarters;
 
 /// The headers of the opening-date reviews' rosters.
-const OPENING_HEADERS: [&str; 5] = ["사번", "성명", "입사일", "고용형태", "사업장"];
+pub(crate) const OPENING_HEADERS: [&str; 5] = ["사번", "성명", "입사일", "고용형태", "사업장"];
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn regression_an_import_before_workplace_opening_needs_review_and_keeps_the_hire_date(

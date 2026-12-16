@@ -107,6 +107,7 @@ export const koSetup: Record<keyof typeof enSetup, string> = {
   "setup.golive.item.company_names_to_map": "정리하지 않은 회사 이름 {count, number}건",
   "setup.golive.item.insurance_not_established_with_people": "직원이 있는데 4대보험이 성립하지 않은 사업장 {count, number}곳",
   "setup.golive.item.insurance_numbers_pending": "4대보험 관리번호를 입력하지 않은 사업장 {count, number}곳",
+  "setup.golive.item.workplace_opening_not_entered": "개설일을 입력하지 않은 사업장 {count, number}곳",
   "setup.golive.item.org_changes_waiting_for_approval": "결재 대기 중인 조직 변경 {count, number}건",
   "setup.golive.item.no_employees_yet": "등록한 직원이 없습니다",
   "setup.golive.becomes.org_structure_changes_need_approval": "조직 변경은 결재를 거쳐 시행됩니다",

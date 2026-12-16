@@ -130,7 +130,7 @@ export const enWorkplace = {
   "workplace.create.todo.registration": "review registration answer",
   "workplace.create.todo.addressVerify": "verify the address",
   "workplace.create.todo.numbers": "social insurance numbers",
-  "workplace.create.todo.opened": "opening date (recorded as today, {date})",
+  "workplace.create.todo.opened": "opening date",
   "workplace.create.named": "Only its name is saved now; kind, address, withholding and social insurance are filled in before go-live.",
   "workplace.create.undoable": "Setup, so it can be undone.",
   "workplace.create.another": "Add and add another",
