@@ -9,7 +9,7 @@ export const koEmpRec: Record<keyof typeof enEmpRec, string> = {
   "empRec.esc": "닫기",
   "empRec.close": "닫기",
   "empRec.save": "저장",
-  "empRec.lacks": "{fields}을 적어야 저장됩니다",
+  "empRec.lacks": "{fields|을를} 적어야 저장됩니다",
   "empRec.saved": "{count}줄 저장했습니다",
   "empRec.misc.head": "병역 · 어학 · 교육",
   "empRec.misc.none": "병역·어학·교육 기록 없음",

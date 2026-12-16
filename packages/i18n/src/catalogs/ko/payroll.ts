@@ -267,7 +267,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.run.statusBankHold": "계좌 미등록 {count, number}명 · 지급 보류",
   "payroll.run.statusAttention": "확인 필요 {count, number}건",
   "payroll.run.emptyPeriod": "{month} 급여 내역이 선택되지 않았습니다",
-  "payroll.run.backToMonth": "{month}으로 돌아가기",
+  "payroll.run.backToMonth": "{month|으로로} 돌아가기",
   "payroll.run.emptyLines": "이 급여에 등록된 대상 직원이 없습니다",
   "payroll.run.noMatch": "조건과 일치하는 직원이 없습니다",
   "payroll.run.resetFilter": "필터 초기화",
