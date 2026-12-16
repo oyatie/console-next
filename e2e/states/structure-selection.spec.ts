@@ -181,7 +181,7 @@ test("org: a setup workplace's panel draws its end actions from a fresh answer a
   await mockRoute(page, "get", "/api/v1/org-structure", { status: 200, json: tree });
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/org", "SETUP"), is_ops: true } });
   // First nothing ever used it; by the next read someone was placed there, so it is closed as well as deleted.
-  const options = (used: boolean) => ({ id: workplace.id, phase: "SETUP", delete: used ? { allowed: false, refusal: "record_in_use" } : { allowed: true }, close: { allowed: used }, can_manage: true, open_exit_cases: [] });
+  const options = (used: boolean) => ({ id: workplace.id, phase: "SETUP" as const, delete: used ? { allowed: false, refusal: "record_in_use" } : { allowed: true }, close: { allowed: used }, can_manage: true, open_exit_cases: [] });
   let reads = 0;
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
