@@ -326,7 +326,7 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   expect(second.status).toBe(201);
   expect(second.employee?.legal_entity_id).toBe(own.legal_entity_id);
   hr.off("response", onRefused);
-  expect(refusedReads).toEqual([]);
+  expect.soft(refusedReads, "nothing the sheet reads is refused").toEqual([]);
   const headcount = async () => ((await (await asAdmin("/employees?limit=1")).json()) as { total: number }).total;
   const before = await headcount();
   const person = { name: "Outside Scope", hire_date: todayKst(), employment_type: "REGULAR", phone: "010-2345-6789" };
@@ -342,7 +342,8 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
     [{ legal_entity_id: own.legal_entity_id, workplace_id: other.workplace_id, home_branch_id: branchOf(other.workplace_id) }, "workplace_of_other_entity"],
   ] as const) {
     const mixed = await asHr("/employees", "POST", { ...person, ...place, idempotency_key: crypto.randomUUID() });
-    expect([mixed.status(), ((await mixed.json()) as { error: { code: string } }).error.code]).toEqual([422, code]);
+    expect(mixed.status(), JSON.stringify(place)).toBe(422);
+    expect.soft(((await mixed.json()) as { error: { code: string } }).error.code).toBe(code);
   }
   expect(await headcount()).toBe(before);
 
