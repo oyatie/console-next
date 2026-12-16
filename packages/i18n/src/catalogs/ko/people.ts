@@ -197,8 +197,6 @@ export const koPeople: Record<keyof typeof enPeople, string> = {
   "people.index.label": "성명 색인",
   "people.index.total": "{total, number}명",
   "people.col.seq": "순번",
-  "people.col.grade": "직위",
-  "people.col.role": "직책",
   "people.col.missing": "누락",
   "people.tools.columns": "열 설정",
   "people.foot.typeCount": "{label} {count, number}",

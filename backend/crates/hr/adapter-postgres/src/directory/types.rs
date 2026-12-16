@@ -64,6 +64,15 @@ pub struct EmployeeResponse {
     pub job: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,
+    /// The grade in effect, from the classification catalog; absent when none is recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grade_label: Option<String>,
+    /// The job title in effect: its catalog entry, else the free-text `position`. Absent when neither is recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job_title_label: Option<String>,
+    /// The position kind in effect, from the catalog; absent when none is recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_kind_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hire_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

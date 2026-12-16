@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import type { ChangeRequest, LifecycleEvent } from "./api";
-import { employeeWarningText, describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, placeText, reasonText, receiptKey, subjectText, valueText, workingDayText } from "./present";
+import { employeeWarningText, describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, placeText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, workingDayText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -184,4 +184,15 @@ test("a number not recorded with a registration says so by its kind, why, and th
   expect(missedNumberText({ kind: "RRN", error: new ApiError(429, "rrn_record_rate_limited", "") }))
     .toBe(t("register.rrn.missed", { kind: t("enum.idType.RRN"), reason: t("empCard.rrn.error.rrn_record_rate_limited") }));
   expect(missedNumberText({ kind: "RRN", error: new ApiError(502, "http_502", "") })).toBe(t("register.rrn.unknown", { kind: t("enum.idType.RRN") }));
+});
+
+test("the title, position kind and grade are each their own slot, from the labels the read sends", () => {
+  const all = { job_title_label: "Manager", position_kind_label: "Team Lead", grade_label: "G3", position: "Staff" };
+  expect(titleSlots(all).map(slot => [slot.label, slot.value])).toEqual([
+    [t("enum.jobTitleKind.TITLE"), "Manager"], [t("enum.jobTitleKind.POSITION"), "Team Lead"], [t("enum.jobTitleKind.GRADE"), "G3"],
+  ]);
+  expect(titleLine(all)).toBe("Manager · Team Lead · G3");
+  // A grade never stands in for the title, and a free-text position the server did not send as the title is not read.
+  expect(titleSlots({ grade_label: "G3", ...{ position: "Staff" } }).map(slot => slot.label)).toEqual([t("enum.jobTitleKind.GRADE")]);
+  expect(titleLine({})).toBe("");
 });

@@ -183,6 +183,7 @@ export function RosterConsole({
           <div className={s.tableWrap}>
             <RosterTable
               consoleMode
+              scope={unit}
               mobileLayout="compact"
               hideCardSort
               activeRowId={open}

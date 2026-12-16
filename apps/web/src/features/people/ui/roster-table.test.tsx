@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { useQuery } from "@tanstack/react-query";
 import { LongTable } from "../../../ui/long-table/long-table";
@@ -89,4 +89,57 @@ test.each([false, true])("hr-custom-fields toggle gates roster-fields query and 
   const customCol = onColumns.find(col => col.id === "rf:cf-1");
   expect(customCol?.header).toBe("Badge");
   expect(renderToStaticMarkup(<>{customCol?.cell(employee)}</>)).toContain("B-101");
+});
+
+const consoleColumns = (rows: Employee[], extra: Partial<Parameters<typeof RosterTable>[0]> = {}) => {
+  renderToStaticMarkup(<RosterTable consoleMode rows={rows} today="2026-10-25" shown={["entity", "unit", "position", "type", "hired", "status"]} density="compact" label="people" hasMore={false} onLoadMore={() => undefined} empty={null} {...extra} />);
+  return vi.mocked(LongTable).mock.calls.at(-1)![0].columns;
+};
+const cellOf = (columns: ReturnType<typeof consoleColumns>, id: string, e: Employee) => renderToStaticMarkup(<>{columns.find(c => c.id === id)!.cell(e)}</>);
+const text = (html: string) => html.replace(/<[^>]+>/g, "");
+const TITLES = ["position", "role", "grade"];
+
+test("the title, position-kind and grade columns each read their own field, so a position kind alone never shifts under the title", () => {
+  const full = { id: "full", name: "A", grade_label: "G3", job_title_label: "Manager", position_kind_label: "Lead", position: "Staff" } as Employee;
+  const leadOnly = { id: "lead", name: "B", position_kind_label: "Lead", position: "Lead" } as Employee;
+  const none = { id: "none", name: "C" } as Employee;
+  const columns = consoleColumns([full, leadOnly, none]);
+  expect(columns.filter(c => TITLES.includes(c.id)).map(c => [c.id, c.header])).toEqual([
+    ["position", t("enum.jobTitleKind.TITLE")], ["role", t("enum.jobTitleKind.POSITION")], ["grade", t("enum.jobTitleKind.GRADE")],
+  ]);
+  expect(TITLES.map(id => text(cellOf(columns, id, full)))).toEqual(["Manager", "Lead", "G3"]);
+  // The free-text twin is the server's to resolve: the list shows the labels it sends, nothing parsed from `position`.
+  expect(TITLES.map(id => text(cellOf(columns, id, leadOnly)))).toEqual(["", "Lead", ""]);
+  expect(TITLES.map(id => text(cellOf(columns, id, none)))).toEqual(["", "", ""]);
+});
+
+test("a missing employment type is muted like every other empty cell, never a link or accent colour", () => {
+  const e = { id: "x", name: "A", hire_date: null, employment_type: null } as unknown as Employee;
+  const columns = consoleColumns([e]);
+  const missing = cellOf(columns, "type", e);
+  expect(text(missing)).toBe(t("roster.type.missing"));
+  const classOf = (html: string) => /class="([^"]*)"/.exec(html)?.[1];
+  expect(classOf(missing)).toBe(classOf(cellOf(columns, "hired", e)));
+  expect(text(cellOf(columns, "hired", e))).toBe("—");
+});
+
+test("the legal-entity column drops out while the list is scoped to one entity, its workplace or a department", () => {
+  const e = { id: "x", name: "A" } as Employee;
+  expect(consoleColumns([e]).some(c => c.id === "entity")).toBe(true);
+  for (const unit of ["le:entity", "wp:workplace", "unit-id"]) expect(consoleColumns([e], { scope: unit }).some(c => c.id === "entity"), unit).toBe(false);
+});
+
+test("names keep a fixed width; the placement is the one column that takes the rest", () => {
+  const columns = consoleColumns([{ id: "x", name: "A" } as Employee]);
+  const flexible = columns.filter(c => typeof c.width === "string" || c.width === undefined).map(c => c.id);
+  expect(flexible).toEqual(["unit"]);
+  expect(columns.find(c => c.id === "name")!.width).toEqual(columns.find(c => c.id === "name")!.minWidth);
+});
+
+test("with the record open beside the list, the entity and grade give way so the rest still fits", () => {
+  const e = { id: "x", name: "A" } as Employee;
+  const ids = consoleColumns([e], { activeRowId: "x" }).map(c => c.id);
+  expect(ids).not.toContain("entity");
+  expect(ids).not.toContain("grade");
+  expect(ids).toEqual(expect.arrayContaining(["name", "number", "unit", "position", "role", "type", "hired", "status"]));
 });

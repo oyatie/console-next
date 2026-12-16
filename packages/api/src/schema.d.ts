@@ -22562,6 +22562,12 @@ export interface components {
             worksite?: string | null;
             job?: string | null;
             position?: string | null;
+            /** @description The grade in effect, from the classification catalog; absent when none is recorded. */
+            grade_label?: string | null;
+            /** @description The job title in effect: its catalog entry, else the free-text `position`. Absent when neither is recorded. */
+            job_title_label?: string | null;
+            /** @description The position kind in effect, from the catalog; absent when none is recorded. */
+            position_kind_label?: string | null;
             hire_date?: string | null;
             exit_date?: string | null;
             status?: string | null;
