@@ -65,8 +65,10 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   useEffect(() => {
     if (resolved && !inSheet(mode)) toWorkspace(resolved, mode);
   });
-  // A resolved select-all opens its sheet on render, not from an effect.
-  const sheetFor = sheet ?? (inSheet(mode) ? resolved : null);
+  // A resolved select-all opens its sheet on render, not from an effect, and keeps the people it opened with: a later
+  // re-read of the filter (a focus, another tab's change) must not close the open sheet and drop what was typed in it.
+  if (resolved && inSheet(mode) && !sheet) setSheet(resolved);
+  const sheetFor = sheet;
   const closeSheet = () => (setSheet(null), setResolving(false), setMode("/people/bulk"));
   const shown = sel.kind === "ids" ? rows.filter((e) => sel.ids.has(e.id)).map((e) => e.id) : [];
   const hidden = sel.kind === "ids" ? sel.ids.size - shown.length : 0;
