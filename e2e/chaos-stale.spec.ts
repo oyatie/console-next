@@ -5,7 +5,6 @@ import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
 import { reviseFact } from "./helpers/entity";
 import { setupCompany } from "./setup-flows";
-import { clearShifts } from "./stability";
 
 // Two administrators on one record, and a session that ends while a change is being typed: a save made against
 // what is no longer the newest revision is refused, says so, loses nothing typed, and the next try starts from what
@@ -37,10 +36,8 @@ test("two administrators change one 법인 and one 사업장: the later save is 
   const b = await firstSignIn(browser, await inviteAccount(a, "박관리", "full"));
   await setupCompany(a, "동시변경", "본사");
   const entityPage = new URL(a.url()).pathname;
-  // B's checks judge the legal entity page from its arrival on. While A set the company up, B's Home opened each next step
-  // as A finished the one before, which moves the rows below it; that is not this test's subject. B gets to that page as
-  // a person does, through the menu and the entity list.
-  await b.evaluate(clearShifts);
+  // B sat on Home while A set the company up: Home holds B's open step and re-draws A's progress in place, so nothing
+  // moved under B. B gets to the 법인 page as a person does, through the menu and the entity list.
   await b.getByRole("navigation", { name: "주 메뉴", exact: true }).getByRole("link", { name: "조직", exact: true }).click();
   await b.getByRole("navigation", { name: "조직 구조 보기", exact: true }).getByRole("link", { name: "법인·사업장", exact: true }).click();
   await b.getByRole("grid", { name: "법인 목록" }).getByRole("row", { name: /동시변경/ }).click();

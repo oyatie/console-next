@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* ui/setup-rail setup board: the progress band over the steps table, and an open step's pane. Every row is one line and
+   every column a fixed share, so a colleague's change re-draws a cell in place and never moves a row or a control. */
+.band { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
+.band > dl { flex: none; margin: 0; border-block: 0; border-inline-end: 0; border-radius: 0; }
+/* Counts beside the progress, read at the size of the row's text: the band is a readout, not a metric hero. */
+.band dd { font-size: var(--text-lg); }
+/* Each count keeps its width as it grows a digit, so the jumps beside it never re-wrap on a colleague's change. */
+.band > dl > div { min-inline-size: 4.5em; }
+.progress { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); padding: var(--space-2) var(--space-3); }
+.title { margin: 0; font-size: var(--text-xs); font-weight: var(--fw-strong); color: var(--steel); }
+.count { font-size: var(--text-xs); color: var(--steel); font-variant-numeric: tabular-nums; }
+.jumps { flex-basis: 100%; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.jumps > li { display: flex; align-items: center; gap: var(--space-1); }
+.jumps > li + li::before { content: ""; inline-size: var(--space-2); border-top: 1px solid var(--border); }
+.jumps > li > .jump { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-inline-size: var(--target); block-size: var(--target); padding-inline: var(--space-1-5); border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--steel); font: inherit; font-size: var(--text-xs); font-variant-numeric: tabular-nums; cursor: pointer; }
+.jumps > li > .jump:hover { background: var(--surface-hover); }
+.jumps > li > .jump:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.jumps > li > .jump[data-state="done"] { border-style: solid; border-color: var(--steel); background: var(--steel); color: var(--surface); }
+.jumps > li > .jump[data-state="attention"] { border-style: solid; border-color: var(--warn-bd); background: var(--warn-bg); color: var(--warn-tx); }
+.jumps > li > .jump[data-held]:not([data-state="done"]) { border-style: solid; border-color: var(--ink); color: var(--ink); font-weight: var(--fw-strong); }
+.jumps > li > .jump[data-held][data-state="done"] { border-color: var(--ink); }
+.jumps > li > .jump[data-open] { box-shadow: var(--tab-selected); }
+
+.steps { table-layout: fixed; }
+.steps :is(th, td) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steps th:nth-child(1) { inline-size: 3.5em; }
+.steps th:nth-child(2) { inline-size: 4.5em; }
+.steps th:nth-child(3) { inline-size: 19%; }
+.steps th:nth-child(4) { inline-size: 5.5em; }
+.steps th:nth-child(6) { inline-size: 23%; }
+.steps th:nth-child(7) { inline-size: 13em; }
+.steps td:nth-child(1) { color: var(--steel); }
+/* The owner's chip shrinks with an ellipsis; the action cell shows its focus ring whole, and a refusal of its own
+   press (a passkey prompt that failed) under the button, as that press's result. */
+.steps td:nth-child(6) :global(.chip) { display: inline-block; vertical-align: middle; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps td:nth-child(7) { overflow: visible; white-space: normal; }
+.steps td:nth-child(5) { color: var(--steel); }
+.steps tr[aria-current="step"] td { font-weight: var(--fw-strong); }
+.steps tr[data-state="done"] td:nth-child(3) { color: var(--steel); font-weight: var(--fw-body); }
+.steps tr[data-state="attention"] td:nth-child(5) { color: var(--warn-tx); }
+.state { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--steel); }
+.state[data-step-state="done"] { color: var(--ok-tx); }
+.state[data-step-state="attention"] { color: var(--warn-tx); }
+
+.pane { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); }
+.note { margin: 0; font-size: var(--text-sm); color: var(--steel); }
+.subhead { margin: 0 0 var(--space-2); font-size: var(--text-xs); font-weight: var(--fw-strong); color: var(--steel); }
+.ways { border-bottom: 1px solid var(--border); padding-bottom: var(--space-3); }
+.foot { display: flex; flex-direction: column; gap: var(--space-2); }
+.footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.footer > :not(a, button) { flex-basis: 100%; order: -1; }
+.footer > :last-child { flex: 1 1 auto; justify-content: center; }

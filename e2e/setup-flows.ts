@@ -215,6 +215,15 @@ export async function registerBranch(page: Page, entity: string, name: string, b
 /** The setup rail on Home. */
 export const setupRail = (page: Page) => page.getByRole("region", { name: /운영 준비/ });
 
+/** Opens a setup step's pane from its row by keyboard, as a person reading the steps does; returns the pane. */
+export async function openStep(page: Page, key: string) {
+  await setupRail(page).locator(`[data-step][data-id="${key}"]`).focus();
+  await page.keyboard.press("Enter");
+  const pane = page.getByRole("complementary", { name: ko["setup.pane.label"], exact: true });
+  await expect(pane.getByRole("heading", { name: ko[`setup.step.${key}` as keyof typeof ko], exact: true })).toBeVisible();
+  return pane;
+}
+
 /**
  * Home once its reads have landed: its heading is up and its loading line gone, then its setup rail. Both are state
  * waits with no fixed time (the test's timeout bounds them): Home holds every read under one loading line, and under
