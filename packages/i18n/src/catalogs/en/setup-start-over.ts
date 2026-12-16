@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enSetupStartOver = {
-  "setup.startOver.open": "Start over",
-  "setup.startOver.title": "Start setup over?",
-  "setup.startOver.runs": "{count, number} imports are rolled back",
-  "setup.startOver.people": "{count, number} people’s registrations are cancelled",
-  "setup.startOver.structure": "{entities, number} legal entities, {workplaces, number} workplaces and {departments, number} departments are removed",
-  "setup.startOver.kept": "Accounts, their roles and the accepted terms stay",
-  "setup.startOver.confirm": "Start over",
-  "setup.startOver.running": "Starting over · imports {runs, number} of {runsTotal, number} · people {people, number} of {peopleTotal, number}",
-  "setup.startOver.done": "Setup is empty again. Enter or import it afresh.",
-  "setup.startOver.failed": "Starting over stopped and nothing was changed.",
+  "setupStartOver.open": "Start over",
+  "setupStartOver.title": "Start setup over?",
+  "setupStartOver.runs": "{count, number} imports are rolled back",
+  "setupStartOver.people": "{count, number} people’s registrations are cancelled",
+  "setupStartOver.structure": "{entities, number} legal entities, {workplaces, number} workplaces and {departments, number} departments are removed",
+  "setupStartOver.kept": "Accounts, their roles and the accepted terms stay",
+  "setupStartOver.confirm": "Start over",
+  "setupStartOver.running": "Starting over · imports {runs, number} of {runsTotal, number} · people {people, number} of {peopleTotal, number}",
+  "setupStartOver.done": "Setup is empty again. Enter or import it afresh.",
+  "setupStartOver.failed": "Starting over stopped and nothing was changed.",
 };

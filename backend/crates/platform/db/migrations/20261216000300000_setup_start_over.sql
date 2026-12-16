@@ -22,9 +22,10 @@ CREATE TABLE setup_resets (
     requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at  TIMESTAMPTZ NULL CHECK ((state = 'queued') = (finished_at IS NULL)),
     PRIMARY KEY (org_id, id),
-    FOREIGN KEY (requested_by, org_id) REFERENCES users (id, org_id) ON DELETE RESTRICT
+    FOREIGN KEY (requested_by, org_id) REFERENCES users (id, org_id) ON DELETE RESTRICT,
+    -- One job queued per tenant at a time.
+    CONSTRAINT setup_resets_one_queued EXCLUDE USING btree (org_id WITH =) WHERE (state = 'queued')
 );
-CREATE UNIQUE INDEX setup_resets_one_queued ON setup_resets (org_id) WHERE state = 'queued';
 CREATE INDEX setup_resets_latest ON setup_resets (org_id, requested_at DESC);
 ALTER TABLE setup_resets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE setup_resets FORCE ROW LEVEL SECURITY;

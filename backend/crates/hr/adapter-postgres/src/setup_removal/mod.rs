@@ -27,7 +27,6 @@ use console_entity_adapter_postgres::setup_removal::{
 };
 use console_entity_adapter_postgres::{org_setup_batch_in_tx, void_drafts_in_tx};
 use console_entity_application::{Actor, EntityScope, OrgSetupOp};
-use console_hr_domain::registration_void::check_setup_delete;
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
 use console_ontology_canonical_adapter_postgres::employment::unplace_from_units_in_tx;
 use console_platform_authz::{Feature, Principal};
@@ -145,7 +144,7 @@ impl HrService {
                 let touched = people::touched(tx, org, place, &ids, false).await?;
                 Ok(SetupRemovalPeople {
                     people: count(touched.len()),
-                    former_in_register: inside_register(tx, org, &touched).await?,
+                    former_in_register: people::inside_register(tx, org, &touched).await?,
                     scheduled_in: people::scheduled_in(tx, org, &ids).await?,
                 })
             })
@@ -230,7 +229,7 @@ impl HrService {
                         if let RemovedPlace::Entity(from) = place {
                             let placed: Vec<Uuid> =
                                 touched.iter().filter(|p| p.placed).map(|p| p.id).collect();
-                            repoint_employments(tx, org, (from, entity), &placed).await?;
+                            people::repoint_employments(tx, org, (from, entity), &placed).await?;
                         }
                         done.moved = count(moved.len());
                     }
@@ -252,7 +251,7 @@ impl HrService {
                                 )
                             });
                         }
-                        done_inside = inside_register(tx, org, &touched).await?;
+                        done_inside = people::inside_register(tx, org, &touched).await?;
                         for person in touched.iter().filter(|p| p.placed) {
                             let (_, event) =
                                 setup_delete_in_tx(tx, &principal, person.id, SETUP_DELETE, None)
@@ -278,51 +277,6 @@ impl HrService {
         })
         .await
     }
-}
-
-/// A legal entity's people moved to `to`: their open employments go there too, and the receiving
-/// entity's name becomes the company of those and of the people placed there until now.
-async fn repoint_employments(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    org: Uuid,
-    (from, to): (Uuid, Uuid),
-    placed: &[Uuid],
-) -> Result<(), HrError> {
-    let today = crate::registration_void::today_kst_in(tx).await?;
-    let label = console_entity_adapter_postgres::employment_moves::entity_label(
-        tx.as_mut(),
-        org,
-        to,
-        today,
-    )
-    .await
-    .map_err(HrError::from_kernel)?
-    .ok_or_else(|| HrError::internal("the receiving legal entity has no name on today's date"))?;
-    console_ontology_canonical_adapter_postgres::employment::repoint_open_employments_in_tx(
-        tx,
-        org,
-        (from, to),
-        &label,
-        placed,
-    )
-    .await?;
-    Ok(())
-}
-
-/// Former people placed there still inside the worker register period. Before go-live the
-/// company's own register is the register of record, so they go without a question; the count
-/// is shown and audited.
-async fn inside_register(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    org: Uuid,
-    touched: &[people::Touched],
-) -> Result<i64, HrError> {
-    let today = crate::registration_void::today_kst_in(tx).await?;
-    let years = crate::registration_void::register_years(tx, org).await?;
-    let inside = touched
-        .iter()
-        .filter(|p| p.placed && check_setup_delete(p.exit_on, today, years, false).is_err());
-    Ok(count(inside.count()))
 }
 
 /// The people there changed since the dialog read them.

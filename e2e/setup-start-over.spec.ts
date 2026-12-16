@@ -19,16 +19,16 @@ test("시작부터 다시: one dialog, one destructive button, an empty setup, a
   await registerEmployee(admin, { name: "다시직원" });
   await go(admin, "/");
   const c = clickCounter();
-  await c.click(admin.getByRole("button", { name: t("setup.startOver.open"), exact: true }));
-  const dialog = admin.getByRole("dialog", { name: t("setup.startOver.title") });
-  await expect(dialog).toContainText(t("setup.startOver.people", { count: 1 }));
-  await expect(dialog).toContainText(t("setup.startOver.structure", { entities: 1, workplaces: 1, departments: 1 }));
-  await expect(dialog).toContainText(t("setup.startOver.kept"));
+  await c.click(admin.getByRole("button", { name: t("setupStartOver.open"), exact: true }));
+  const dialog = admin.getByRole("dialog", { name: t("setupStartOver.title") });
+  await expect(dialog).toContainText(t("setupStartOver.people", { count: 1 }));
+  await expect(dialog).toContainText(t("setupStartOver.structure", { entities: 1, workplaces: 1, departments: 1 }));
+  await expect(dialog).toContainText(t("setupStartOver.kept"));
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await expect(dialog.locator(".btn--danger")).toHaveCount(1);
   await expectAccessible(admin, "start over dialog");
-  await c.click(dialog.getByRole("button", { name: t("setup.startOver.confirm"), exact: true }));
-  await expect(dialog).toContainText(t("setup.startOver.done"), { timeout: 30_000 });
+  await c.click(dialog.getByRole("button", { name: t("setupStartOver.confirm"), exact: true }));
+  await expect(dialog).toContainText(t("setupStartOver.done"), { timeout: 30_000 });
   expect(c.done("start over")).toBeLessThanOrEqual(2);
   await expectAccessible(admin, "start over done");
 

@@ -302,37 +302,3 @@ pub(super) fn check_digest(preview: &RollbackPreview, digest: &str) -> Result<()
         Ok(())
     }
 }
-
-/// Start over's rollback of one applied run, inside the job's transaction (which holds the
-/// recording lock): the setup rollback the run's own page would apply, as the actor who started
-/// over. Returns its audit events.
-///
-/// # Errors
-/// `phase_not_setup` when the run would not roll back as a setup run, `import_rollback_blocked`
-/// with its blockers, or the rollback's own refusals.
-pub(crate) async fn setup_rollback_in_tx(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    principal: &Principal,
-    run: Uuid,
-    org_units: Option<&dyn console_entity_adapter_postgres::OrgUnitSetupWritePort>,
-) -> Result<Vec<AuditEvent>, HrError> {
-    let loaded = plan::load(tx, principal, run, None, true).await?;
-    if loaded.preview.mode != "SETUP" {
-        return Err(coded("phase_not_setup"));
-    }
-    let digest = loaded.preview.preview_digest.clone();
-    check_digest(&loaded.preview, &digest)?;
-    let (_, audits) = execute::apply(
-        tx,
-        principal,
-        run,
-        &loaded,
-        "IMPORT_ROLLBACK",
-        None,
-        None,
-        false,
-        org_units,
-    )
-    .await?;
-    Ok(audits)
-}

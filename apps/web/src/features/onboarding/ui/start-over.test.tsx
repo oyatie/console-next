@@ -25,7 +25,7 @@ const dialog = () => renderToStaticMarkup(<StartOverDialog onClose={() => undefi
 test("the home's button reads nothing until the dialog opens", () => {
   reads = 0;
   const html = renderToStaticMarkup(<StartOver />);
-  expect(html).toContain(t("setup.startOver.open"));
+  expect(html).toContain(t("setupStartOver.open"));
   expect(reads).toBe(0);
 });
 
@@ -33,10 +33,10 @@ test("one dialog names what goes and what stays, with one destructive button and
   view = { counts, job: null };
   const html = dialog();
   for (const line of [
-    t("setup.startOver.runs", { count: 1 }),
-    t("setup.startOver.people", { count: 4 }),
-    t("setup.startOver.structure", { entities: 3, workplaces: 3, departments: 2 }),
-    t("setup.startOver.kept"),
+    t("setupStartOver.runs", { count: 1 }),
+    t("setupStartOver.people", { count: 4 }),
+    t("setupStartOver.structure", { entities: 3, workplaces: 3, departments: 2 }),
+    t("setupStartOver.kept"),
   ]) expect(html).toContain(line);
   expect(html.match(/btn--danger/g)).toHaveLength(1);
   expect(html).not.toContain("<input");
@@ -46,6 +46,6 @@ test("a running job shows its progress in place of the button", () => {
   const job = { id: "j-1", state: "queued", counts, progress: { ...counts, runs: 1, people: 2 }, error: null, requested_at: "2026-12-16T00:00:00Z", finished_at: null };
   view = { counts, job };
   const html = dialog();
-  expect(html).toContain(t("setup.startOver.running", { runs: 1, runsTotal: 1, people: 2, peopleTotal: 4 }));
+  expect(html).toContain(t("setupStartOver.running", { runs: 1, runsTotal: 1, people: 2, peopleTotal: 4 }));
   expect(html).not.toContain("btn--danger");
 });

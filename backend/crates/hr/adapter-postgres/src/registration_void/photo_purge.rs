@@ -83,31 +83,7 @@ impl HrService {
             let failure = purge(key).await.err().map(|e| e.to_string());
             let retry = failure.is_some();
             with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
-                Box::pin(async move {
-                    match failure {
-                        None => sqlx::query(
-                            "DELETE FROM employee_photo_purges WHERE org_id = $1 AND upload_id = $2",
-                        )
-                        .bind(org_uuid)
-                        .bind(upload)
-                        .execute(tx.as_mut())
-                        .await?,
-                        // A minute, doubling per failure, at most an hour.
-                        Some(error) => sqlx::query(
-                            "UPDATE employee_photo_purges SET attempts = attempts + 1, \
-                               next_attempt_at = clock_timestamp() + make_interval(secs => $3), \
-                               last_error = left($4, 500) \
-                             WHERE org_id = $1 AND upload_id = $2",
-                        )
-                        .bind(org_uuid)
-                        .bind(upload)
-                        .bind(f64::from(60_i32.saturating_mul(1 << attempts.clamp(0, 6)).min(3600)))
-                        .bind(error)
-                        .execute(tx.as_mut())
-                        .await?,
-                    };
-                    Ok(())
-                })
+                Box::pin(async move { settle(tx, upload, attempts, failure).await })
             })
             .await?;
             if retry {
@@ -118,4 +94,44 @@ impl HrService {
         }
         Ok(())
     }
+}
+
+/// One purge's outcome on its queue row: gone once the object is, else tried again later (a
+/// minute, doubling per failure, at most an hour). Queue bookkeeping, not a change to anyone's
+/// record: the destroy that queued it audited the person.
+async fn settle(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    upload: Uuid,
+    attempts: i32,
+    failure: Option<String>,
+) -> Result<(), HrError> {
+    match failure {
+        None => {
+            sqlx::query(
+                "DELETE FROM employee_photo_purges \
+                  WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::uuid \
+                    AND upload_id = $1",
+            )
+            .bind(upload)
+            .execute(tx.as_mut())
+            .await?
+        }
+        Some(error) => {
+            sqlx::query(
+                "UPDATE employee_photo_purges SET attempts = attempts + 1, \
+                   next_attempt_at = clock_timestamp() + make_interval(secs => $2), \
+                   last_error = left($3, 500) \
+                 WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::uuid \
+                   AND upload_id = $1",
+            )
+            .bind(upload)
+            .bind(f64::from(
+                60_i32.saturating_mul(1 << attempts.clamp(0, 6)).min(3600),
+            ))
+            .bind(error)
+            .execute(tx.as_mut())
+            .await?
+        }
+    };
+    Ok(())
 }
