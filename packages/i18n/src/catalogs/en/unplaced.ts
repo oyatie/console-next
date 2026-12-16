@@ -4,6 +4,7 @@ export const enUnplaced = {
   "unplaced.phaseSetup": "Setup · a selection applies at once",
   "unplaced.phaseOp": "In operation · placing is recorded as a transfer on the chosen date",
   "unplaced.sum": "Left {left, number} = {parts} · done {done, number}",
+  "unplaced.sumNone": "Left {left, number} · done {done, number}",
   "unplaced.reasons": "Workplace missing · Place {workplaces, number} people · Department missing · Assign {departments, number} people",
   "unplaced.col.reason": "To do",
   "unplaced.sumPart": "{name} {n, number}",
