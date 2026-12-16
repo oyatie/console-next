@@ -75,6 +75,6 @@ function RrnEntrySheet({ employeeId, who, onClose }: { employeeId: string; who: 
         </SelectInput>
       )}
     </Field>
-    <MaskedField label={t("empCard.f.rrn")} required format={FORMATS.rrn} value={value} onChange={next => { input.current = next; setValue(next); command.reset(); }} />
+    <MaskedField label={idType ? label(ID_TYPE, idType) : t("empCard.f.rrn")} required format={FORMATS.rrn} value={value} onChange={next => { input.current = next; setValue(next); command.reset(); }} />
   </Sheet>;
 }
