@@ -153,7 +153,7 @@ pub(super) async fn repoint_employments(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: Uuid,
     (from, to): (Uuid, Uuid),
-    placed: &[Uuid],
+    (people, placed): (&[Uuid], &[Uuid]),
 ) -> Result<(), HrError> {
     let today = crate::registration_void::today_kst_in(tx).await?;
     let label = console_entity_adapter_postgres::employment_moves::entity_label(
@@ -170,7 +170,7 @@ pub(super) async fn repoint_employments(
         org,
         (from, to),
         &label,
-        placed,
+        (people, placed),
     )
     .await?;
     Ok(())

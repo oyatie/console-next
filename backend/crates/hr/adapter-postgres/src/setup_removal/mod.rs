@@ -229,7 +229,8 @@ impl HrService {
                         if let RemovedPlace::Entity(from) = place {
                             let placed: Vec<Uuid> =
                                 touched.iter().filter(|p| p.placed).map(|p| p.id).collect();
-                            people::repoint_employments(tx, org, (from, entity), &placed).await?;
+                            people::repoint_employments(tx, org, (from, entity), (&locked, &placed))
+                                .await?;
                         }
                         done.moved = count(moved.len());
                     }
