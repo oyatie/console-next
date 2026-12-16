@@ -107,9 +107,10 @@ test("placement follows confirmed workplace or physical-site bindings, with reme
   await expect(admin.getByRole("row").filter({ hasText: "배치직원" })).toHaveCount(0);
   await admin.evaluate(clearShifts);
   await go(admin, "/");
+  // Home's setup board: the employees step's row counts the people left to place, and its one action goes to them.
   const setupPlacement = admin.getByRole("region", { name: t("setup.title"), exact: true })
-    .getByRole("listitem").filter({ hasText: t("setup.stats.unplacedCount", { count: 1 }) });
-  const setupQueue = setupPlacement.getByRole("link", { name: t("setup.step.employees") });
+    .getByRole("row").filter({ hasText: t("setup.stats.unplacedCount", { count: 1 }) });
+  const setupQueue = setupPlacement.locator('a[href="/people/unplaced"]');
   await expect(setupQueue).toHaveAttribute("href", "/people/unplaced");
   await accessibleAtBothWidths(admin, "placement follow-up on Home");
   await setupQueue.click();
