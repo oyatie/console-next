@@ -50625,12 +50625,20 @@ components:
                 description: The stored form; qualifications is a JSON list of names.
         staged_facts:
           type: array
-          description: insert or update — the home address, personal email and note this row records, by name alone. They
-            are planned whatever the record holds and never shown; the apply keeps an equal value as it is and writes the
-            others with a correction ledger row, undone by the import's rollback.
+          description: insert or update — the home address, personal email and note this row records, by name alone, each
+            written with a correction ledger row and undone by the import's rollback. A person on file takes them at the
+            uploader's read level - the note only when it differs from the record; an address or email only while the
+            record has none.
           items:
             type: string
             x-extensible-enum: [address, personal_email, register_note]
+        staged_kept:
+          type: array
+          description: The home address or personal email the person's record already holds, which the uploader cannot read
+            - kept as it is and never compared with the file (review reason staged_fact_kept).
+          items:
+            type: string
+            x-extensible-enum: [address, personal_email]
         facts_unread:
           type: array
           description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
@@ -51093,7 +51101,8 @@ components:
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
             phone_unstored (non-blocking) names a person on file whose phone the import does not change.
             fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
-            left out.
+            left out. staged_fact_kept (non-blocking) names a home address or personal email the person's record already
+            holds, kept as it is.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
             certified legal entity of that name is set up; resolution company_map picks the one the label means),

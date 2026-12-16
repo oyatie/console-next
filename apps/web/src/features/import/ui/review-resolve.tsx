@@ -127,6 +127,6 @@ function info(item: ReviewItem, row?: ImportRow) {
   if (undatedOpening(item, row)) return t("importReview.info.workplace_not_open_on_date_undated", { date: item.value ?? "" });
   if (item.reason === "workplace_not_open_on_date") return t("importReview.info.workplace_not_open_on_date", { date: item.value ?? "" });
   if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route) });
-  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored"] as const).find((r) => r === item.reason);
+  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept"] as const).find((r) => r === item.reason);
   return t(own ? `importReview.info.${own}` : "importReview.info.other");
 }

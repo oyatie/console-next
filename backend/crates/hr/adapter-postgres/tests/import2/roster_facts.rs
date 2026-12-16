@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::harness::{Importer, decisions, importer, table};
+use crate::roster_staged_ttl::{address_rows, kept, ledger_rows};
 
 /// Each column under its field's own key (the Korean labels are proved by the domain's
 /// label test); the qualifications run over two numbered columns.
@@ -157,31 +158,25 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         assert_eq!(left, 0, "{text}");
     }
 
-    // The same file again plans the staged three, by name alone, whatever the record
-    // holds (an equal value shown as unchanged would confirm a guess), and changes nothing.
+    // The same file again: the note the uploader reads on the record is equal, so nothing is
+    // planned for it; the address and email they cannot read are kept, named, never compared.
+    let addresses = address_rows(&i, "F-1").await;
     let (run_again, again) = run(&i, first).await;
     let row = serde_json::to_value(by_number(&again, "F-1")).unwrap();
-    assert_eq!(row["outcome"], "update", "{row}");
+    assert_eq!(row["outcome"], "unchanged", "{row}");
     assert_eq!(
-        (&row["facts"], &row["staged_facts"]),
-        (&Value::Null, &json!(STAGED))
+        (&row["staged_facts"], &row["staged_kept"]),
+        (&Value::Null, &json!(["address", "personal_email"]))
     );
+    assert_eq!(kept(&again), ["F-1:address", "F-1:personal_email"]);
     assert_eq!(by_number(&again, "F-2").outcome, "unchanged");
     let before = facts(&i, "F-1").await;
     i.apply(run_again, &again.dry_run_digest).await.unwrap();
+    assert_eq!(facts(&i, "F-1").await, before);
     assert_eq!(
-        facts(&i, "F-1").await,
-        before,
-        "an equal value is kept as it is"
-    );
-    assert_eq!(
-        i.count(&format!(
-            "SELECT count(*) FROM employee_corrections WHERE org_id = $1 AND import_run_id = '{run_again}' \
-             AND old_value IS NOT DISTINCT FROM new_value"
-        ))
-        .await,
-        3,
-        "its ledger row records the value kept, as a changed one would be recorded"
+        ledger_rows(&i, run_again).await,
+        0,
+        "nothing equal or kept is ledgered"
     );
     assert_eq!(staged(&i).await, 0);
     let changed: &[&str] = &[
@@ -191,10 +186,11 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert_eq!(row["outcome"], "update", "{row}");
     assert_eq!(
-        (&row["facts"], &row["staged_facts"]),
+        (&row["facts"], &row["staged_facts"], &row["staged_kept"]),
         (
             &json!([{"field": "residence_status", "from": "E-9", "to": "F-4"}]),
-            &json!(STAGED)
+            &json!(["register_note"]),
+            &json!(["address", "personal_email"])
         )
     );
     i.apply(run2, &plan.dry_run_digest).await.unwrap();
@@ -207,9 +203,10 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         ),
         (
             &json!("F-4"),
-            &json!("Nguyen.Van@example.com"),
+            &json!("Van@example.com"),
             &json!("Prefers days")
-        )
+        ),
+        "a value the uploader cannot read is never overwritten"
     );
 
     let preview =
@@ -242,6 +239,11 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         .await
         .unwrap();
     assert_eq!(staged(&i).await, 0, "nothing staged outlives the rollback");
+    assert_eq!(
+        address_rows(&i, "F-1").await,
+        addresses,
+        "the kept address was never written"
+    );
     let back = facts(&i, "F-1").await;
     assert_eq!(
         (

@@ -23,6 +23,11 @@
     "phone_number",
     "mobile"
   ],
+  "addressAliases": [
+    "현주소",
+    "자택주소",
+    "집주소"
+  ],
   "formLabels": {
     "rrn": [
       "주민등록번호",

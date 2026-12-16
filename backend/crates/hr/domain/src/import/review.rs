@@ -299,6 +299,15 @@ pub fn review_queue(
         if row.has_phone && matches!(plan.outcome, "update" | "unchanged") {
             b.row(plan, "phone_unstored", false, Some("phone"), None);
         }
+        // A value the record holds and the uploader cannot read is kept: said per field, no value.
+        for kept in &plan.staged_kept {
+            if let Some(field) = super::facts::STAGED_FACTS
+                .iter()
+                .find(|f| **f == kept.as_str())
+            {
+                b.row(plan, "staged_fact_kept", false, Some(field), None);
+            }
+        }
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan
             .new_person

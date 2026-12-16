@@ -11,3 +11,10 @@ test("a romanized address reads its district the same way", () => {
   expect(manualAddress("Seoul Gangnam-gu Teheran-ro 1")).toEqual({ source: "MANUAL_UNVERIFIED", road_addr_part1: "Seoul Gangnam-gu Teheran-ro 1", si_nm: "Seoul", sgg_nm: "Gangnam-gu" });
   expect(manualAddress("Seoul Teheran-ro 1")).toBeNull();
 });
+
+test("a Sejong address names no district: its province stands for it, as the server reads it", () => {
+  expect(manualAddress("Sejong-si Hannuri-daero 2130")?.sgg_nm).toBe("Sejong-si");
+  const sejong = String.fromCodePoint(0xc138, 0xc885, 0xd2b9, 0xbcc4, 0xc790, 0xce58, 0xc2dc);
+  expect(manualAddress(`${sejong} Hannuri-daero 2130`)?.sgg_nm).toBe(sejong);
+  expect(manualAddress("Somewhere Hannuri-daero 2130")).toBeNull();
+});

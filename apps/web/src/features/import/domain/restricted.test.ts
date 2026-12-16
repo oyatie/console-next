@@ -125,3 +125,11 @@ test("a field's own label is read as that field even when it holds a restricted 
   const word = rules.restrictedFragmentsKo.find((w) => own.includes(w))!;
   for (const header of [word, `${word} ${koImport["import.target.hire_date"]}`]) expect(isDroppedEmployeeImportHeader(header), header).toBe(true);
 });
+
+test("the home-address headers map to the home address only, as the server reads them", () => {
+  expect(rules.addressAliases.length).toBeGreaterThan(0);
+  for (const header of rules.addressAliases) {
+    expect(isAllowedTargetForHeader(header, "address"), header).toBe(true);
+    expect(isAllowedTargetForHeader(header, "name"), header).toBe(false);
+  }
+});

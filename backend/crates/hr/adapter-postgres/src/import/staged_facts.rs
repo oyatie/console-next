@@ -42,23 +42,22 @@ pub async fn stage(
     Ok(())
 }
 
-/// The staged fact names of a run by row, for the plan (the values are never read there).
+/// The staged facts of a run by row, field to value, for the plan to weigh (read, not taken).
 pub async fn run_facts(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     run: Uuid,
-) -> Result<BTreeMap<String, Vec<String>>, HrError> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT source_key, field FROM data_import_row_facts WHERE org_id = $1 AND run_id = $2 \
-         ORDER BY source_key, field",
+) -> Result<BTreeMap<String, BTreeMap<String, String>>, HrError> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT source_key, field, value FROM data_import_row_facts WHERE org_id = $1 AND run_id = $2",
     )
     .bind(org)
     .bind(run)
     .fetch_all(tx.as_mut())
     .await?;
-    let mut by_row: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (key, field) in rows {
-        by_row.entry(key).or_default().push(field);
+    let mut by_row: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    for (key, field, value) in rows {
+        by_row.entry(key).or_default().insert(field, value);
     }
     Ok(by_row)
 }
@@ -101,74 +100,4 @@ pub async fn drop_staged(
     .execute(tx.as_mut())
     .await?;
     Ok(())
-}
-
-/// Whether a staged value says what the record holds: an address by its road address.
-pub fn same(field: &str, recorded: Option<&str>, row: Option<&str>) -> bool {
-    match (field, recorded, row) {
-        ("address", Some(on_file), Some(row)) => {
-            let read = |json: &str| serde_json::from_str::<serde_json::Value>(json).ok();
-            let (Some(on_file), Some(row)) = (read(on_file), read(row)) else {
-                return false;
-            };
-            let part = |key: &str| on_file[key].as_str().unwrap_or_default();
-            // Letters and digits alone: spacing, commas and brackets differ between spellings.
-            let bare = |text: &str| {
-                text.chars()
-                    .filter(|c| c.is_alphanumeric())
-                    .collect::<String>()
-            };
-            let typed = bare(row["road_addr_part1"].as_str().unwrap_or_default());
-            let (road, dong, detail) = (
-                part("road_addr_part1"),
-                part("road_addr_part2"),
-                part("detail"),
-            );
-            // The row's one line against the recorded address as it could be typed: the road
-            // address alone or with its dong part and its detail, in either order.
-            let forms = [
-                road.to_owned(),
-                format!("{road}{dong}"),
-                format!("{road}{detail}"),
-                format!("{road}{dong}{detail}"),
-                format!("{road}{detail}{dong}"),
-                part("as_printed").to_owned(),
-            ];
-            !typed.is_empty() && forms.iter().any(|form| bare(form) == typed)
-        }
-        (_, Some(on_file), Some(row)) => on_file == row,
-        _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn an_address_typed_with_its_detail_is_the_recorded_one() {
-        let recorded = r#"{"source":"JUSO","road_addr_part1":"Seoul Gangnam-gu Teheran-ro 152","road_addr_part2":"(Yeoksam-dong)","detail":"101-202","zip_no":"06236"}"#;
-        let row =
-            |text: &str| format!(r#"{{"source":"MANUAL_UNVERIFIED","road_addr_part1":"{text}"}}"#);
-        for typed in [
-            "Seoul Gangnam-gu Teheran-ro 152",
-            "Seoul  Gangnam-gu Teheran-ro 152 101-202",
-            "Seoul Gangnam-gu Teheran-ro 152 (Yeoksam-dong) 101-202",
-            "Seoul Gangnam-gu Teheran-ro 152, 101-202(Yeoksam-dong)",
-        ] {
-            assert!(
-                super::same("address", Some(recorded), Some(&row(typed))),
-                "{typed}"
-            );
-        }
-        assert!(!super::same(
-            "address",
-            Some(recorded),
-            Some(&row("Seoul Gangnam-gu Teheran-ro 153"))
-        ));
-        assert!(!super::same(
-            "address",
-            None,
-            Some(&row("Seoul Gangnam-gu Teheran-ro 152"))
-        ));
-        assert!(super::same("register_note", Some("a"), Some("a")));
-    }
 }

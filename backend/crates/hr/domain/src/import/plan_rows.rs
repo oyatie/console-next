@@ -143,6 +143,7 @@ fn plan_row(
         facts: Vec::new(),
         facts_unread: row.facts_unread.clone(),
         staged_facts: Vec::new(),
+        staged_kept: Vec::new(),
     };
     if let Some(excluded) = decisions.exclusions.get(&row.source_key) {
         return PlannedRow {

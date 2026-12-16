@@ -56,8 +56,10 @@ pub async fn plan_run(
     let staged = crate::import::staged_facts::run_facts(tx, org_uuid, run_id).await?;
     for (row, source) in rows.iter_mut().zip(&stored) {
         (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
-        // The staged facts by name: their values stay in the stage until the settle.
-        row.staged_facts = staged.get(&source.source_key).cloned().unwrap_or_default();
+        // The staged facts by name: their values never enter the plan.
+        row.staged_facts = (staged.get(&source.source_key).into_iter())
+            .flat_map(|values| values.keys().cloned())
+            .collect();
     }
     let setup = in_setup(tx, org_uuid).await?;
     if setup {
@@ -98,6 +100,7 @@ pub async fn plan_run(
     };
     let mut plan = plan;
     hold_own_record(tx, org_uuid, run_id, &mut plan).await?;
+    crate::import::plan_staged::weigh(tx, org_uuid, &mut plan, &staged).await?;
     Ok(RunPlan {
         stored,
         rows,
