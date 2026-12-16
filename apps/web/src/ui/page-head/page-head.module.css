@@ -63,5 +63,3 @@
 .sep { display: inline-flex; color: var(--faint); }
 .current { color: var(--ink); font-weight: var(--fw-medium); }
 .phase { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; color: var(--steel); font-size: var(--text-xs); }
-.dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--space-1); background: var(--ok-solid); }
-.phase[data-phase="operating"] .dot { background: var(--primary); }
