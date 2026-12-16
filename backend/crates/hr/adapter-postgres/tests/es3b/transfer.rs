@@ -54,23 +54,13 @@ async fn a_transfer_to_another_workplace_splits_the_assignment_until_rescinded(p
             Some(case.trigger_id.unwrap().to_string()) == moved["id"].as_str().map(str::to_owned)
         })
         .unwrap();
-    let filings: Vec<_> = case
-        .items
-        .iter()
-        .filter(|item| item.kind == "FIL")
-        .collect();
+    // The register's workplace-change filings are drafts the vendor has not released: none is a to-do.
     assert!(
-        !filings.is_empty(),
-        "a workplace change opens register-owned statutory work"
+        case.items
+            .iter()
+            .all(|item| item.filing_kind.as_deref() != Some("CHANGE")),
+        "a draft filing opens no statutory work"
     );
-    for item in filings {
-        assert!(item.filing_obligation_id.is_some());
-        assert!(item.insurer.is_some());
-        assert_eq!(item.filing_kind.as_deref(), Some("CHANGE"));
-        assert_eq!(item.due_disposition, "UNKNOWN");
-        assert!(item.due_date.is_none());
-        assert_eq!(item.basis["legal_review_required"], true);
-    }
     assert_eq!(
         f.live().await,
         [
