@@ -736,17 +736,6 @@ async fn seed_period_lock(pool: &PgPool, org: OrgId) {
     .unwrap();
 }
 
-/// Register a release-gate record that satisfies
-/// `console_payroll_domain::validate_release_gate` on the run's `legal_basis`.
-async fn register_release_gate(pool: &PgPool, run: Uuid) {
-    sqlx::query("UPDATE payroll_draft_runs SET legal_basis=legal_basis || $2 WHERE id=$1")
-        .bind(run)
-        .bind(professional_validation::test_professional_record())
-        .execute(pool)
-        .await
-        .unwrap();
-}
-
 struct EmptyTenantAppointedRun {
     org: OrgId,
     employee_id: Uuid,

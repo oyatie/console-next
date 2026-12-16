@@ -145,8 +145,8 @@ pub async fn latest_calc_summary_in_tx(
 }
 
 /// Collect the latest calculation per line alongside the linked user account
-/// for a PAID run whose professional release gate validates. Refuses on empty
-/// deliverable sets (issuing nothing is not issuance).
+/// for a PAID run. Refuses on empty deliverable sets (issuing nothing is not
+/// issuance).
 pub async fn load_payslip_issuance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -157,7 +157,6 @@ pub async fn load_payslip_issuance_in_tx(
     if run.status != "PAID" {
         return Err(invalid_state("issue payslips for", &run.status));
     }
-    super::professional_release::verify_release(tx, &run, true).await?;
     let rows = sqlx::query(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \

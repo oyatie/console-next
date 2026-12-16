@@ -12765,7 +12765,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue payslips for a PAID run into each recipient's inbox vault; hard-gated by the registered labor attorney / tax accountant release-gate record (409 legal_gate otherwise) */
+        /** Issue payslips for a PAID run into each recipient's inbox vault */
         post: operations["issuePayrollPayslips"];
         delete?: never;
         options?: never;
@@ -29955,7 +29955,7 @@ export interface components {
             calculated_lines: number;
             /** Format: int64 */
             blocked_lines: number;
-            /** @description Always false until the labor attorney / tax accountant release gate flips the stored rows. */
+            /** @description Whether an approved professional validation record covers this calculation. Informational; no payroll action waits on it. */
             payable: boolean;
             kernel_rate_table: string;
             /**

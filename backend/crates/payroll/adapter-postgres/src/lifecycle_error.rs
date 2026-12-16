@@ -25,7 +25,7 @@ pub enum LifecycleError {
     AlreadyResolved,
     #[error("{0}")]
     InvalidTransition(String),
-    #[error("payslip release gate is not satisfied: {0}")]
+    #[error("professional validation record refused: {0}")]
     LegalGate(String),
     #[error("{0}")]
     Validation(String),

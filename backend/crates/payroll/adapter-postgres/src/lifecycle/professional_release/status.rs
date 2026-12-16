@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::{Error, KR_RATE_TABLE_VERSION, Postgres, Transaction, Uuid};
 
-/// Read eligibility in the register's snapshot. Bank submission rechecks the
-/// kernel and orders the original's admissibility against concurrent withdrawal.
+/// Whether an approved professional record covers this calculation, read in the
+/// register's snapshot. Informational: no payroll action waits on it.
 pub(crate) async fn qualified(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,

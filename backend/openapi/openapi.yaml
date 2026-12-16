@@ -28983,7 +28983,7 @@ paths:
       tags:
       - payroll
       operationId: issuePayrollPayslips
-      summary: Issue payslips for a PAID run into each recipient's inbox vault; hard-gated by the registered labor attorney / tax accountant release-gate record (409 legal_gate otherwise)
+      summary: Issue payslips for a PAID run into each recipient's inbox vault
       security:
       - bearerAuth: []
       parameters:
@@ -64113,7 +64113,7 @@ components:
           format: int64
         payable:
           type: boolean
-          description: Always false until the labor attorney / tax accountant release gate flips the stored rows.
+          description: Whether an approved professional validation record covers this calculation. Informational; no payroll action waits on it.
         kernel_rate_table:
           type: string
         total_gross_won:

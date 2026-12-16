@@ -79,32 +79,3 @@ pub(super) async fn original(
         .bind(code).bind(digest).fetch_optional(tx.as_mut()).await?
         .ok_or_else(||Error::LegalGate("an admissible verified original evidence copy must match the professional document digest".into()))
 }
-
-pub async fn verify_release(
-    tx: &mut Transaction<'_, Postgres>,
-    head: &RunHead,
-    allow_historical: bool,
-) -> Result<(), Error> {
-    let Some(r) = latest(tx, head.id).await? else {
-        return if allow_historical {
-            super::super::validate_run_release_gate(&head.legal_basis)
-        } else {
-            Err(Error::LegalGate(
-                "an independently approved professional record is required for bank submission"
-                    .into(),
-            ))
-        };
-    };
-    if r.action != "APPROVE" || head.legal_basis.get("release_gate") != Some(&r.gate) {
-        return Err(Error::LegalGate(
-            "the latest professional review must be independently approved".into(),
-        ));
-    }
-    let digest = applicable(tx, head, r.calculation_version, r.pay_date, &r.gate).await?;
-    if original(tx, &r.evidence_code, &digest).await? != r.evidence_copy_id {
-        return Err(Error::LegalGate(
-            "the registered original evidence copy changed".into(),
-        ));
-    }
-    Ok(())
-}

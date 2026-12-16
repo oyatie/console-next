@@ -277,11 +277,6 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     // after the real one collapses into it and the `leaked == 0` assertion below
     // becomes vacuously true. Order is load-bearing here, not stylistic.
     //
-    // The release gate is registered FIRST so that the PAID check is the guard
-    // actually under test: without it the request is refused by the legal gate
-    // and this proves nothing about status. The gate is removed again
-    // afterwards, so the legal-gate refusal below still exercises its own path.
-    //
     // The status assertion alone would NOT catch a missing PAID check.
     // `record_payslip_deliveries_in_tx` raises the identical `invalid_state`
     // error, so the 409 survives even with the guard deleted. What does not
@@ -289,7 +284,6 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     // refusing transaction, so a payslip for an unpaid run reaches the
     // employee's inbox while the caller sees a clean refusal. That is what the
     // count asserts.
-    register_release_gate(&pool, run).await;
     let (status, premature) = send(
         &rt,
         &keys,
@@ -347,14 +341,6 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND, "{omitted}");
     assert_eq!(omitted["error"]["code"], "not_found");
 
-    sqlx::query(
-        "UPDATE payroll_draft_runs SET legal_basis = legal_basis - 'release_gate' WHERE id = $1",
-    )
-    .bind(run)
-    .execute(&pool)
-    .await
-    .unwrap();
-
     // ---- Disbursement: past date 422; then the operator-attested FSM.
     let past = (OffsetDateTime::now_utc() - Duration::hours(1))
         .format(&Rfc3339)
@@ -396,7 +382,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{skipped}");
     assert_eq!(skipped["error"]["code"], "invalid_transition");
-    professional_validation::qualify(&pool, org, run, submitter, decider).await;
+    // Bank submission and payslip issuance carry no professional release record.
     let (status, _) = send(
         &rt,
         &keys,
@@ -418,26 +404,6 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{paid}");
     assert_eq!(paid["status"], "PAID");
-
-    sqlx::query("UPDATE payroll_draft_runs SET legal_basis=legal_basis-'release_gate' WHERE id=$1")
-        .bind(run)
-        .execute(&pool)
-        .await
-        .unwrap();
-    // ---- Payslip issuance is hard-gated by the registered release gate.
-    let (status, gate) = send(
-        &rt,
-        &keys,
-        "POST",
-        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
-        &submitter_token,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{gate}");
-    assert_eq!(gate["error"]["code"], "legal_gate");
-
-    register_release_gate(&pool, run).await;
 
     issue_revocation::assert_missing_recipient(&pool, org, run).await;
     issue_revocation::assert_second_gate(&pool, &rt, &keys, org, submitter, run, &submitter_token)

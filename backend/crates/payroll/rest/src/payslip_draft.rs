@@ -350,7 +350,7 @@ async fn get_payslip_draft(
         "blockers": blockers,
         "statutory_citations": citations,
         "compliance_notice_ko":
-            "이 초안은 법적 준거성을 주장하지 않는다. 각 수치는 근거 문서·조문·시행일자와 함께 제시되며, 자격 있는 노무사/세무사의 검토 전에는 지급에 사용할 수 없다.",
+            "이 초안은 법적 준거성을 주장하지 않는다. 각 수치는 근거 문서·조문·시행일자와 함께 제시된다.",
     }))
     .into_response())
 }

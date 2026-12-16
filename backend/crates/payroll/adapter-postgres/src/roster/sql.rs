@@ -224,7 +224,7 @@ SELECT
     'REQUIRED_NOT_SUPPLIED',
     'BLOCKED_LEGAL_GATE',
     jsonb_build_array(
-        'Payroll calculation remains blocked until an official NTS row and professional validation are attached',
+        'Payroll calculation remains blocked until an official NTS row is attached',
         'HR must review source rows, leave balances, employment status, and statutory insurance applicability before approval',
         'Wage-statement issuance requires approved payroll run, passkey step-up, and immutable audit evidence'
     ),

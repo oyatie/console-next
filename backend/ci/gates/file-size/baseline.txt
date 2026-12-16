@@ -184,7 +184,7 @@ crates/ontology/rest/tests/object_type_lifecycle_over_http.rs	652
 crates/ontology/rest/tests/ont_gaps_as_runtime_role.rs	417
 crates/ontology/rest/tests/projected_dispatch_as_runtime_role.rs	563
 crates/orgchange/adapter-postgres/tests/preflight_persists_nothing.rs	408
-crates/payroll/adapter-postgres/src/lifecycle.rs	499
+crates/payroll/adapter-postgres/src/lifecycle.rs	489
 crates/payroll/adapter-postgres/src/pay_run.rs	464
 crates/payroll/adapter-postgres/tests/pay_run_port_as_runtime_role.rs	1190
 crates/payroll/adapter-postgres/tests/payroll_lifecycle_rls_as_runtime_role.rs	417
@@ -192,7 +192,7 @@ crates/payroll/domain/src/lib.rs	1093
 crates/payroll/rest/src/lifecycle.rs	503
 crates/payroll/rest/tests/api.rs	759
 crates/payroll/rest/tests/payslip_draft_api.rs	1175
-crates/payroll/rest/tests/run_lifecycle_api.rs	818
+crates/payroll/rest/tests/run_lifecycle_api.rs	810
 crates/platform/audit-chain/src/lib.rs	631
 crates/platform/audit-chain/tests/audit_chain_rls.rs	1153
 crates/platform/auth-rest/tests/dev_auth_session.rs	335
