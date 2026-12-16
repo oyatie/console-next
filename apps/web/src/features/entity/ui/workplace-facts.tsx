@@ -14,7 +14,7 @@ import type { Place, StructureAct } from "../../../reference/org/domain/structur
 import { Facts, type Fact } from "../../../reference/org/ui/panel-shell";
 import { OrderButtons } from "../../../reference/org/ui/order-buttons";
 import { kindsQuery } from "../api";
-import { addressLine, registrationOf, registrationTodo, workplaceName } from "../domain/view";
+import { addressLine, openingOf, registrationOf, registrationTodo, workplaceName } from "../domain/view";
 import { INFO_LABEL, kindName, withholdingText } from "../present";
 import { AttachHost } from "./workplace-attach-sheet";
 import { WorkplaceRegistrationChangeHost } from "./workplace-registration-change";
@@ -58,6 +58,7 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
     ),
   });
   const none = <Muted>{t("entityOps.info.none")}</Muted>;
+  const opening = openingOf(w);
   const info = (field: InfoKey, value: string | null | undefined) => row(INFO_LABEL[field](), value || none, { k: "info", field }, { clear: field === "mail" && Boolean(value) });
   const reg = registrationOf(e, w.registration_id);
   const filing = registrationOf(e, w.filing_registration_id);
@@ -126,7 +127,7 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
       label: t("workplace.filing.entityBasis"),
       value: filing?.brn?.display ?? none,
     },
-    row(t("workplace.field.openedOn"), <span className="num">{c?.opened_on ? fmtDate(c.opened_on) : none}</span>, { k: "info", field: "openedOn" }, c?.opened_on ? { correct: true } : { enter: true }),
+    row(t("workplace.field.openedOn"), <span className="num">{opening.on ? fmtDate(opening.on) : none}</span>, { k: "info", field: "openedOn" }, opening.entered && opening.on ? { correct: true } : { enter: true }),
     info("representative", c?.representative_name),
     info("product", c?.main_product),
     info("phone", c?.phone?.display),

@@ -93,7 +93,7 @@ beforeAll(async () => {
             version: 2,
             effective_from: '2026-01-01',
             name: '본사',
-            opened_on: mode === 'first' || mode === 'draft' ? null : '2020-01-01',
+            opened_on: mode === 'first' || mode === 'draft' ? null : mode === 'unentered' ? '2026-01-01' : '2020-01-01',
             status: 'CONTINUING',
             is_construction_site: false,
             address: mode === 'draft' ? null : { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
@@ -104,6 +104,7 @@ beforeAll(async () => {
             not_registered_reason: null,
             is_abstract: false,
             insurance: [],
+            opened_on_basis: mode === 'unentered' ? 'NOT_ENTERED' : 'ENTERED',
             current,
             scheduled: mode === 'scheduled' ? [{ ...current, version: 3, effective_from: '2026-04-01', name: 'Seoul HQ' }] : [],
           };
@@ -181,6 +182,27 @@ test("workplace first entry saves openedOn without asking effective date or reas
   expect(await page.evaluate(() => (window as unknown as { announcedMsg?: string }).announcedMsg)).toBe(
     t("entityRecord.revise.entered", { field: openedLabel }),
   );
+});
+
+// During setup the day the workplace was saved stands in for an opening date nobody entered: it is entered from blank, not corrected.
+test("an opening date nobody entered is entered from blank, never offered as the recorded one", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=unentered`);
+  const openedLabel = t("workplace.field.openedOn");
+  const title = t("uiRecordActions.of", { field: openedLabel, verb: t("composer.verb.enter") });
+  const dialog = page.getByRole("dialog", { name: title, exact: true });
+  await dialog.waitFor();
+  const openedBox = dialog.getByRole("textbox", { name: new RegExp(`^${openedLabel}`) });
+  expect(await openedBox.inputValue()).toBe("");
+  expect(await dialog.getByText(t("entityOps.info.openedHint", { date: "2026-01-01" })).count()).toBe(0);
+  await openedBox.fill("2015-03-02");
+  await openedBox.blur();
+  await dialog.getByRole("button", { name: t("composer.verb.enter"), exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { closedFlag?: boolean }).closedFlag)).toBe(true);
+  const saved = await page.evaluate(() => (window as unknown as { savedBody?: unknown }).savedBody);
+  expect(saved).toEqual({
+    workplaceId: "wp-1",
+    body: expect.objectContaining({ opened_on: "2015-03-02", effective_from: "2026-01-01", reason_code: "ENTRY_CORRECTION" }),
+  });
 });
 
 test("correcting an existing workplace openedOn requires ENTRY_CORRECTION", async () => {

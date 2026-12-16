@@ -68,7 +68,8 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
   };
   const save = useCommand({
     run: async (another: boolean, key: string) => {
-      if (named) return { id: (await createWorkplace(stepKey(key, 2), e.id, { name: w.name.trim(), opened_on: w.openedOn || reg.today })).record.id, another };
+      // A blank opening date is left out, so the server knows nobody entered it.
+      if (named) return { id: (await createWorkplace(stepKey(key, 2), e.id, { name: w.name.trim(), ...(w.openedOn ? { opened_on: w.openedOn } : {}) })).record.id, another };
       let registrationId = mode === "EXISTING" ? (chosen?.id ?? null) : mode === "UNIT_TAXATION_SUB" ? (unit?.id ?? null) : null;
       let openedOn = chosen?.current?.opened_on ?? undefined;
       if (mode === "NEW") {
