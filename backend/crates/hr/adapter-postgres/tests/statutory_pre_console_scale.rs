@@ -5,7 +5,7 @@ mod support;
 mod world;
 use console_hr_adapter_postgres::statutory::FilingQuery;
 use sqlx::PgPool;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 #[path = "support/trail_queries.rs"]
 mod trail_queries;
 use support::principal;
@@ -65,27 +65,26 @@ async fn two_thousand_pre_console_hires_do_not_rescan_before_the_pending_tail(po
     let p = principal(w.tenant.org, w.user);
     let mut elapsed = Vec::new();
     let queries = trail_queries::Queries::default();
+    // The statement counts below prove the historical hires are excluded before LIMIT; a wall-clock limit here only
+    // measured the machine's load. The p95 is printed as evidence; the CI nextest profile still ends a hung test.
     for _ in 0..20 {
         let started = Instant::now();
-        let (page, exact) = tokio::time::timeout(
-            Duration::from_secs(30),
-            w.tenant
-                .hr
-                .insurance_inbox_page(
-                    p.clone(),
-                    FilingQuery {
-                        state: Some("PENDING".into()),
-                        limit: Some(50),
-                        ..Default::default()
-                    },
-                    register.clone(),
-                    None,
-                )
-                .with_subscriber(queries.clone()),
-        )
-        .await
-        .expect("historical candidates must be excluded before LIMIT")
-        .unwrap();
+        let (page, exact) = w
+            .tenant
+            .hr
+            .insurance_inbox_page(
+                p.clone(),
+                FilingQuery {
+                    state: Some("PENDING".into()),
+                    limit: Some(50),
+                    ..Default::default()
+                },
+                register.clone(),
+                None,
+            )
+            .with_subscriber(queries.clone())
+            .await
+            .unwrap();
         elapsed.push(started.elapsed());
         assert!(
             exact,
