@@ -41,10 +41,19 @@ beforeAll(async () => {
         function Bar() {
           const [mount, setMount] = useState(0);
           window.remount = () => setMount(n => n + 1);
+          // window.rerender: the page renders again (a read landing, a live change) with nothing new for the bar.
+          const [, setTick] = useState(0);
+          window.rerender = () => setTick(n => n + 1);
           return h('main',null,h(RosterBulk,{ key:mount, sel:everyone, rows:[], total:${TOTAL}, query:{}, onClear:()=>{} }));
         }
         const people = createRoute({ getParentRoute:()=>root, path:'people', component:Bar });
-        const router = createRouter({ routeTree:root.addChildren([people]), history:createMemoryHistory({ initialEntries:['/people'] }) });
+        // The grid's route takes a moment to load, as a served route does, so the page renders while the move is pending.
+        const grid = createRoute({ getParentRoute:()=>root, path:'people/grid', loader:()=>new Promise(done => setTimeout(done, 600)),
+          component:()=>h('main',null,'bulk grid workspace') });
+        const router = createRouter({ routeTree:root.addChildren([people, grid]), history:createMemoryHistory({ initialEntries:['/people'] }) });
+        // Every navigation the page starts, so a test can count the moves one press makes.
+        window.navigations = 0;
+        router.subscribe('onBeforeNavigate', () => { window.navigations++; });
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -124,4 +133,24 @@ test("a select-all opened again uses only a read made for that open", async () =
   await expect.poll(() => reads).toBeGreaterThan(before);
   await page.waitForTimeout(300);
   expect(await page.getByRole("dialog").count()).toBe(0);
+}, 60_000);
+
+// A select-all opens the bulk grid with one move per open. The workspace used to be opened from an effect that ran on
+// every render, so each render while the move was pending started the move again.
+test("a select-all opens the bulk grid with one navigation", async () => {
+  answer = async () => everyone(TOTAL);
+  await open();
+  const navigations = () => page.evaluate(() => (window as unknown as { navigations: number }).navigations);
+  const grid = page.getByRole("button", { name: t("bulkGrid.open", { count: TOTAL }), exact: true });
+  await dom(grid).toBeVisible();
+  const before = await navigations();
+  await grid.click();
+  // The page renders a few times while the move is pending; none of those renders may start the move again.
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(100);
+    await page.evaluate(() => (window as unknown as { rerender: () => void }).rerender());
+  }
+  await dom(page.getByText("bulk grid workspace", { exact: true })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await navigations() - before).toBe(1);
 }, 60_000);

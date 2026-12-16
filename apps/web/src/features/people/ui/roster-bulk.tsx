@@ -46,6 +46,9 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone, setup = f
   const names = useRef(new Map<string, string>());
   useEffect(() => rows.forEach((e) => names.current.set(e.id, e.name)), [rows]);
   const [resolving, setResolving] = useState(false);
+  // A resolved select-all opens a workspace once per open: navigating again on every render restarts the move to another
+  // route, which then never lands.
+  const went = useRef(false);
   // The same picked set opens the bulk appointment workspace or the bulk exit sheet.
   const [mode, setMode] = useState<Act>("/people/bulk");
   const [sheet, setSheet] = useState<Map<string, string> | null>(null);
@@ -68,6 +71,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone, setup = f
   const open = (m: Map<string, string>, act: Act) => (inSheet(act) ? setSheet(m) : toWorkspace(m, act));
   const openDialog = (act: Act = "/people/bulk") => {
     setMode(act);
+    went.current = false;
     if (sel.kind === "all") {
       setOpened(++opens);
       return setResolving(true);
@@ -75,7 +79,9 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone, setup = f
     open(new Map([...sel.ids].map((id) => [id, names.current.get(id) ?? ""])), act);
   };
   useEffect(() => {
-    if (resolved && !inSheet(mode)) toWorkspace(resolved, mode);
+    if (!resolved || inSheet(mode) || went.current) return;
+    went.current = true;
+    toWorkspace(resolved, mode);
   });
   // A resolved select-all opens its sheet on render, not from an effect, and keeps the people it opened with: a later
   // re-read of the filter (a focus, another tab's change) must not close the open sheet and drop what was typed in it.
