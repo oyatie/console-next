@@ -190,7 +190,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     ? [employeeName, employeeNumber].filter(Boolean).join(" · ")
     : identity.data?.tenant?.name;
   const hasDeskLinks = menu.some(hub =>
-    hub.links.some(link => link.to !== "/" && link.to !== "/people/requests" && link.to !== "/approvals"),
+    hub.links.some(link => !link.locked && link.to !== "/" && link.to !== "/people/requests" && link.to !== "/approvals"),
   );
   // A fault draws the remembered menu and, from the same answer, the tenant and the reader's link beside it: other words
   // in the bar would fold that menu in other room, and another link would swap the phone's self-service bar.
@@ -254,7 +254,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
             canOpen={(to, host) => {
               const route = router.routesByPath[to as keyof typeof router.routesByPath];
               if (!route) return false;
-              const topLinks = menu.flatMap(g => g.links.map(l => l.to));
+              const topLinks = menu.flatMap(g => g.links.filter(l => !l.locked).map(l => l.to));
               const allowedByMenu =
                 topLinks.includes(to) ||
                 (host !== undefined && topLinks.includes(host)) ||

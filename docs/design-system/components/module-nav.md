@@ -79,7 +79,9 @@ One compact height (`min-height: var(--control-h)`, stretching to fill the enclo
 
 | Token | Read by |
 | --- | --- |
+| `--border` | `border` |
 | `--control-h` | `min-height` |
+| `--faint` | `color` |
 | `--fw-medium` | `font-weight` |
 | `--fw-strong` | `font-weight` |
 | `--ink` | `color` |
@@ -87,12 +89,16 @@ One compact height (`min-height: var(--control-h)`, stretching to fill the enclo
 | `--muted` | `background` |
 | `--primary` | `border-block-end`, `outline` |
 | `--primary-soft` | `background` |
+| `--radius-sm` | `border-radius` |
 | `--space-1` | `padding` |
 | `--space-1-5` | `gap` |
+| `--space-2` | `padding` |
 | `--space-3` | `inline-size`, `padding` |
 | `--space-half` | `border-block-end` |
 | `--steel` | `color` |
+| `--surface` | `background` |
 | `--text-sm` | `font-size` |
 | `--text-xs` | `font-size` |
+| `--z-sheet` | `z-index` |
 
 <!-- /ds:tokens -->
