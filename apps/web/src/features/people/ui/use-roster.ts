@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { components, paths } from "@console/api/schema";
-import { cursorPages, get } from "../../../lib/query";
+import { cursorPages, get, read } from "../../../lib/query";
 import { allMatchingEmployees } from "../api/matching";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { todayKst } from "../../../lib/pure/today";
@@ -91,5 +91,5 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
  * drops the exclusions afterwards and the filter may have grown since select-all was offered.
  */
 export function useMatching(query: object, total: number | undefined, on: boolean) {
-  return useQuery({ queryKey: ["/api/v1/employees", { query }, "all"] as const, queryFn: ({ signal }) => allMatchingEmployees(query, signal), enabled: on && total !== undefined });
+  return useQuery({ ...read("/api/v1/employees", (context) => allMatchingEmployees(query, context?.signal), { query, matching: "all" }), enabled: on && total !== undefined });
 }
