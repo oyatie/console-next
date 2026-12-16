@@ -75,6 +75,8 @@ pub fn country_keys(code: &str, ko: &str, en: &str, terms: &str) -> Vec<(String,
 struct FactRules {
     field_labels: BTreeMap<String, String>,
     fact_value_words: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    /// Sejong's province as an address may name it (no city, county or district).
+    sejong_provinces: Vec<String>,
 }
 
 static RULES: LazyLock<FactRules> = LazyLock::new(|| {
@@ -196,7 +198,7 @@ fn manual_address(text: &str) -> Option<String> {
     };
     let mut sgg: Vec<&str> = words.take_while(|word| district(word)).take(2).collect();
     // Sejong has no city, county or district: its province stands for its district too.
-    let sejong = si.chars().take(2).map(u32::from).eq([0xC138, 0xC885])
+    let sejong = RULES.sejong_provinces.iter().any(|name| name == si)
         || si.to_ascii_lowercase().starts_with("sejong");
     if sgg.is_empty() && sejong {
         sgg.push(si);
