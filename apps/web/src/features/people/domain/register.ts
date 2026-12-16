@@ -1,6 +1,6 @@
 // The registration draft (spec E3) and what it still lacks, in page order. Pure.
 import { parseTyped } from "../../../ui/date/days";
-import { parseRrn, rrnProblem } from "../../import/domain/sheet-entry";
+import { parseRrn, rrnProblem } from "../../../lib/pure/rrn";
 
 /** Every employment type the server takes, in the order the chips show them. */
 export const EMPLOYMENT_TYPES = ["REGULAR", "CONTRACT", "PART_TIME", "DAILY", "INTERN", "EXECUTIVE", "DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"] as const;
