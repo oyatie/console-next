@@ -56,6 +56,11 @@ describe("a legal entity the system cannot decide", () => {
     expect(items.find((i) => i.column === "entity")).toMatchObject({ problem: "ambiguous", candidates: [{ id: "E1" }, { id: "E2" }] });
     expect(Object.keys(answered)).toEqual([]);
   });
+  it("is asked when its only match is another of the legal entity's names, and never matches a closed one", () => {
+    const alias = { ...draft("E1", "Demo Ga Co."), current: { name: "Demo Ga Co.", english_name: "DEMOGA" } } as unknown as LegalEntity;
+    expect(settle(ROWS.map((r) => ({ ...r, entity: "DEMOGA" })), [alias]).items[0]).toMatchObject({ problem: "alias", candidates: [{ id: "E1" }] });
+    expect(settle(ROWS, [{ ...draft("E1", "Demo Ga Co."), closed_on: "2026-01-31" } as LegalEntity]).items[0]).toMatchObject({ problem: "unknown", candidates: [] });
+  });
   it("is asked when no legal entity has the name, or the only one reads as a person's name", () => {
     expect(settle(ROWS, [draft("E1", "Other Name Co.")]).items[0]).toMatchObject({ problem: "unknown", candidates: [] });
     expect(settle(ROWS, [draft("E1", "Demo Ga Co.", ["legal_name_unconfirmed", "legal_name_is_person"])]).items[0]).toMatchObject({ problem: "unknown", candidates: [] });

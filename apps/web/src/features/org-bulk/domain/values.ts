@@ -12,7 +12,7 @@ import type { SheetRow, SourceCell } from "./columns";
 
 /** How a value is settled: an existing record, a new workplace, or its rows left out. */
 export type Pick = { to: "id"; id: string } | { to: "create" } | { to: "skip" };
-export type Problem = "unknown" | "ambiguous" | "nearMiss" | "noEntity";
+export type Problem = "unknown" | "ambiguous" | "nearMiss" | "noEntity" | "alias";
 /** One distinct value of a column, its rows, and either its match or what the user must decide. */
 export type ValueItem = {
   key: string;
@@ -45,12 +45,16 @@ export function entityValues(rows: SheetRow[], ents: Node[], records: readonly L
   for (const r of rows) if (r.entity || r.brn) { const key = entityKey(r); groups.set(key, [...(groups.get(key) ?? []), r]); }
   return [...groups].map(([key, grouped]) => {
     const row = grouped[0]!;
+    const open = (n: Node) => records.find((candidate) => candidate.id === n.id && !candidate.closed_on && matchable(candidate));
     const candidates = ents.filter((n) => {
-      const record = records.find((candidate) => candidate.id === n.id);
-      if (!record || !matchable(record)) return false;
+      const record = open(n);
+      if (!record) return false;
       return row.brn ? primaryCertificate(record)?.brn?.value === row.brn : [record.current?.name, record.current?.display_name, record.current?.english_name].some((label) => label && nameKey(label) === row.entity);
     }).map((e) => ({ id: e.id, name: e.name, entity: e.name }));
-    const settled = candidates.length === 1 ? { fallback: { to: "id", id: candidates[0]!.id } as const } : { problem: candidates.length ? "ambiguous" as const : "unknown" as const };
+    // The default is taken only from the registration number or the legal name itself; a short or English name is asked.
+    const one = candidates.length === 1 ? ents.find((n) => n.id === candidates[0]!.id) : undefined;
+    const sure = one && (row.brn || nameKey(open(one)?.current?.name ?? "") === row.entity);
+    const settled = sure ? { fallback: { to: "id", id: one.id } as const } : { problem: candidates.length > 1 ? "ambiguous" as const : candidates.length ? "alias" as const : "unknown" as const };
     return { key, column: "entity", value: row.entity, brn: row.brn, entityId: null, rows: grouped.length, sources: grouped.flatMap((r) => r.entitySource ? [r.entitySource] : []), candidates, ...settled };
   });
 }

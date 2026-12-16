@@ -49,6 +49,7 @@ export function ImportValues({ items, picks, onPick, ents }: { items: ValueItem[
             : i.problem === "unknown" ? (i.column === "entity" ? t("orgBulk.import.problem.unknown.entity") : t("orgBulk.import.problem.unknown.workplace", { entity: entityName(i.entityId) }))
             : i.problem === "ambiguous" ? t(i.column === "entity" ? "orgBulk.import.problem.ambiguousEntity" : "orgBulk.import.problem.ambiguous", { value: i.value, count: i.candidates.length })
             : i.problem === "nearMiss" ? t("orgBulk.import.problem.nearMiss", { name: i.candidates[0]!.name })
+            : i.problem === "alias" ? t("orgBulk.import.problem.alias", { name: i.candidates[0]!.name })
             : t("orgBulk.import.problem.noEntity");
           return (
             <div key={i.key} className={s.pick}>

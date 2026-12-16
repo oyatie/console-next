@@ -110,6 +110,7 @@ export const enOrgBulk = {
   "orgBulk.import.problem.ambiguous": "The company cell is empty and {count, number} workplaces are named “{value}”",
   "orgBulk.import.problem.ambiguousEntity": "{count, number} legal entities are named “{value}”",
   "orgBulk.import.problem.nearMiss": "No workplace has this name · one differs only in spacing: {name}",
+  "orgBulk.import.problem.alias": "Another of the names of {name}, not its legal name",
   "orgBulk.import.problem.noEntity": "The company cell is empty and no workplace has this name · without a legal entity it can’t be added",
   "orgBulk.import.pick.link": "{entity, select, none {Link to {name}} other {Link to {name} · {entity}}}",
   "orgBulk.import.pick.create": "+ Add workplace “{value}” · under {entity}",

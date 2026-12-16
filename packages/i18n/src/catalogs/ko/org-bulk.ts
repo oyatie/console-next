@@ -113,6 +113,7 @@ export const koOrgBulk: Record<keyof typeof enOrgBulk, string> = {
   "orgBulk.import.problem.ambiguous": "회사 칸이 비어 있고 이름이 “{value}”인 사업장이 {count, number}곳입니다",
   "orgBulk.import.problem.ambiguousEntity": "이름이 “{value}”인 법인이 {count, number}곳입니다",
   "orgBulk.import.problem.nearMiss": "이름이 같은 사업장이 없습니다 · 띄어쓰기만 다른 사업장이 있습니다: {name}",
+  "orgBulk.import.problem.alias": "{name}의 법인명이 아닌 다른 이름입니다",
   "orgBulk.import.problem.noEntity": "회사 칸이 비어 있고 이름이 같은 사업장도 없습니다 · 법인을 알 수 없어 새로 추가할 수 없습니다",
   "orgBulk.import.pick.link": "{entity, select, none {{name|으로로} 연결} other {{name} · {entity|으로로} 연결}}",
   "orgBulk.import.pick.create": "+ 새 사업장 “{value}” 추가 · {entity} 아래",
