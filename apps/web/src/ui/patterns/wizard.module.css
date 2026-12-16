@@ -82,6 +82,12 @@
   padding: var(--space-3) var(--space-5);
 }
 
+@media (--phone) {
+  .actionWrap > :not([data-sticky]) {
+    padding-inline: var(--space-4);
+  }
+}
+
 /* A sticky bar is held by its wrapper, so the wrapper is what docks at the viewport's foot over a body that runs past it. */
 .actionWrap:has(> [data-sticky]) {
   position: sticky;

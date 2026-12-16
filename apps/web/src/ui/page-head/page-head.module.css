@@ -69,7 +69,7 @@
   .lead { flex-basis: 100%; }
   .leadSep { display: none; }
   .lead .sep:has(+ .crumb > .current) { display: inline-flex; }
-  .lead .crumb:has(> .current) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .lead .crumb:has(> .current) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 }
 /* A page that states its own phase beside its title does not repeat the shell's setup line under it. */
 .head:has(> .row .phase) [data-phase-band="setup"] { display: none; }
