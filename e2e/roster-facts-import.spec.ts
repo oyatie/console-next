@@ -22,14 +22,16 @@ const header = () => [t("import.target.employee_number"), t("import.target.name"
   ...FACTS.map((target, at) => (target === "qualifications" ? `${label(target)}${at - 5}` : label(target))),
   ...STAGED.map((target) => rules.formLabels[target][0]!)];
 const PERSON = { number: "RF-0001", name: "Van Nguyen" };
-const ROW = [PERSON.number, PERSON.name, "2024-03-04", rowRrn(PERSON), "Vietnam", "E-9", "2019-03-02", "2024-03-04", "FISCAL_YEAR", "ROTATION", "Forklift operator", "Welder", "2023-12-31", "van.nguyen@example.com", NOTE];
+const EMAIL = "van.nguyen@example.com";
+const ROW = [PERSON.number, PERSON.name, "2024-03-04", rowRrn(PERSON), "Vietnam", "E-9", "2019-03-02", "2024-03-04", "FISCAL_YEAR", "ROTATION", "Forklift operator", "Welder", "2023-12-31", EMAIL, NOTE];
+const LATER_NOTE = "Prefers day shifts";
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-async function workbook() {
+async function workbook(row = ROW) {
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet("Roster");
   sheet.addRow(header());
-  sheet.addRow(ROW);
+  sheet.addRow(row);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -41,7 +43,7 @@ async function bearer(page: Page) {
 }
 
 type Column = { column: string; target: string | null };
-type Planned = { employee_number?: string; outcome: string; facts?: { field: string; to: string }[]; facts_unread?: string[]; staged_facts?: string[] };
+type Planned = { employee_number?: string; outcome: string; facts?: { field: string; from?: string | null; to: string }[]; facts_unread?: string[]; staged_facts?: string[] };
 
 test("roster facts import onto the record and edit in setup without a reason", { tag: "@hr" }, async ({ browser }) => {
   test.setTimeout(240_000);
@@ -69,10 +71,10 @@ test("roster facts import onto the record and edit in setup without a reason", {
   expect(Object.fromEntries((row.facts ?? []).map((f) => [f.field, f.to]))).toEqual({
     nationality: "VN", residence_status: "E-9", first_hire_date: "2019-03-02", leave_base_date: "2024-03-04",
     leave_settlement_basis: "FISCAL_YEAR", work_arrangement: "ROTATION", qualifications: "[\"Forklift operator\",\"Welder\"]",
-    severance_interim_date: "2023-12-31",
+    severance_interim_date: "2023-12-31", register_note: NOTE,
   });
   expect(row.staged_facts).toEqual([...STAGED]);
-  expect(JSON.stringify(plan)).not.toContain(NOTE);
+  expect(JSON.stringify(plan)).not.toContain(EMAIL);
   const report = await call<{ inserted: number }>(`/api/v1/employees/import/${run_id}/apply`, { data: { dry_run_digest: plan.dry_run_digest } });
   expect(report.inserted).toBe(1);
 
@@ -104,4 +106,11 @@ test("roster facts import onto the record and edit in setup without a reason", {
   await expect(main.getByText("Forklift operator, Welder, Electrician", { exact: true })).toBeVisible();
   const after = await call<{ qualifications: string[] }>(`/api/v1/employees/${id}/personal-facts`, {}, "get");
   expect(after.qualifications).toEqual(["Forklift operator", "Welder", "Electrician"]);
+
+  // A later file with another note: the dry run shows the note's before and after.
+  const later = { name: "roster-facts-later.xlsx", mimeType: XLSX, buffer: await workbook([...ROW.slice(0, -1), LATER_NOTE]) };
+  const again = await call<{ run_id: string }>("/api/v1/employees/import/preview", { multipart: { file: later, mapping: JSON.stringify({ sheets: { Roster: { header_row: 1, columns } } }) } });
+  const replan = await call<{ rows: Planned[] }>(`/api/v1/employees/import/${again.run_id}/dry-run`, { data: { decisions: {} } });
+  const changed = replan.rows.find((r) => r.employee_number === PERSON.number)!;
+  expect(changed.facts?.find((f) => f.field === "register_note")).toEqual({ field: "register_note", from: NOTE, to: LATER_NOTE });
 });

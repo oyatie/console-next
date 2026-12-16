@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use console_hr_domain::import::plan::PlannedRow;
+use console_hr_domain::import::plan::{FactChange, PlannedRow};
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -68,6 +68,63 @@ pub(crate) async fn weigh(
             && row.staged_facts.is_empty()
         {
             row.outcome = "unchanged";
+        }
+    }
+    Ok(())
+}
+
+/// The note each row changes, its current and new text, added to the row's facts for a
+/// caller who reads the note unmasked. Served in the dry-run answer alone: the summary is
+/// stored before this runs, and the command record keeps no copy.
+pub(crate) async fn show_notes(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+    run: Uuid,
+    rows: &mut [PlannedRow],
+) -> Result<(), HrError> {
+    let changes = |row: &PlannedRow| row.staged_facts.iter().any(|f| f == "register_note");
+    let keys: Vec<&str> = (rows.iter())
+        .filter(|r| changes(r))
+        .map(|r| r.source_key.as_str())
+        .collect();
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let new: HashMap<String, String> = sqlx::query_as(
+        "SELECT source_key, value FROM data_import_row_facts \
+         WHERE org_id = $1 AND run_id = $2 AND field = 'register_note' AND source_key = ANY($3)",
+    )
+    .bind(org)
+    .bind(run)
+    .bind(&keys)
+    .fetch_all(tx.as_mut())
+    .await?
+    .into_iter()
+    .collect();
+    let people: Vec<Uuid> = (rows.iter())
+        .filter(|r| changes(r))
+        .filter_map(|r| r.employee_id)
+        .collect();
+    let current: HashMap<Uuid, Option<String>> = sqlx::query_as(
+        "SELECT employee_id, register_note FROM employee_register_facts \
+         WHERE org_id = $1 AND employee_id = ANY($2)",
+    )
+    .bind(org)
+    .bind(&people)
+    .fetch_all(tx.as_mut())
+    .await?
+    .into_iter()
+    .collect();
+    for row in rows.iter_mut().filter(|r| changes(r)) {
+        if let Some(to) = new.get(&row.source_key) {
+            let from = row
+                .employee_id
+                .and_then(|id| current.get(&id).cloned().flatten());
+            row.facts.push(FactChange {
+                field: "register_note".into(),
+                from,
+                to: to.clone(),
+            });
         }
     }
     Ok(())

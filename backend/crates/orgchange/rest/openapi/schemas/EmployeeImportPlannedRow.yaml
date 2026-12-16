@@ -46,7 +46,9 @@ properties:
         field:
           type: string
           x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
-            work_arrangement, qualifications, severance_interim_date]
+            work_arrangement, qualifications, severance_interim_date, register_note]
+          description: register_note - the note a row changes, its current and new text, in the dry-run answer alone
+            and only to a caller who reads the note on the record; never stored with the run.
         from:
           type: [string, 'null']
           description: The recorded value.

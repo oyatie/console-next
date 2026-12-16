@@ -19,7 +19,7 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
   const facts = r.facts ?? [];
   const unread = r.facts_unread ?? [];
   // The home address, personal email and note: named, their values never sent.
-  const staged = r.staged_facts ?? [];
+  const staged = (r.staged_facts ?? []).filter((field) => !facts.some((c) => c.field === field));
   return (
     <section className={s.detail} aria-label={t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })}>
       <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(r.outcome)}</h3>

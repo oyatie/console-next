@@ -98,7 +98,12 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     };
     let foreign = serde_json::to_value(by("F-1")).unwrap();
     assert_eq!(foreign["outcome"], "insert", "{foreign}");
-    assert_eq!(foreign["facts"].as_array().unwrap().len(), 8, "{foreign}");
+    // The eight roster facts and the note, served live to a caller who reads it.
+    assert_eq!(foreign["facts"].as_array().unwrap().len(), 9, "{foreign}");
+    assert_eq!(
+        foreign["facts"].as_array().unwrap().last().unwrap(),
+        &json!({"field": "register_note", "from": null, "to": "Prefers nights"})
+    );
     assert_eq!(foreign["staged_facts"], json!(STAGED), "{foreign}");
     assert_eq!(staged(&i).await, 3, "the three staged until the apply");
     let korean = serde_json::to_value(by("F-2")).unwrap();
@@ -185,14 +190,27 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     let (run2, plan) = run(&i, changed).await;
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert_eq!(row["outcome"], "update", "{row}");
+    // The changed note's current and new text come in the answer alone.
     assert_eq!(
         (&row["facts"], &row["staged_facts"], &row["staged_kept"]),
         (
-            &json!([{"field": "residence_status", "from": "E-9", "to": "F-4"}]),
+            &json!([{"field": "residence_status", "from": "E-9", "to": "F-4"},
+                    {"field": "register_note", "from": "Prefers nights", "to": "Prefers days"}]),
             &json!(["register_note"]),
             &json!(["address", "personal_email"])
         )
     );
+    for text in ["Prefers nights", "Prefers days"] {
+        let kept = i
+            .count(&format!(
+                "SELECT (SELECT count(*) FROM data_import_rows WHERE org_id = $1 \
+                   AND (raw_row::text LIKE '%{text}%' OR canonical_row::text LIKE '%{text}%')) \
+                 + (SELECT count(*) FROM data_import_runs WHERE org_id = $1 \
+                   AND (dry_run_summary::text LIKE '%{text}%' OR mapping_profile::text LIKE '%{text}%'))"
+            ))
+            .await;
+        assert_eq!(kept, 0, "{text} is stored");
+    }
     i.apply(run2, &plan.dry_run_digest).await.unwrap();
     let now = facts(&i, "F-1").await;
     assert_eq!(
