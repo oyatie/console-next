@@ -69,6 +69,7 @@ mod setup_removal_merge;
 mod setup_removal_races;
 mod setup_removal_rollback;
 mod setup_start_over;
+mod setup_start_over_failed;
 #[allow(dead_code)]
 #[path = "../import_home_branch/shared.rs"]
 mod shared;
