@@ -5,13 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use console_hr_domain::import::classification::{
-    employee_import_field_for_target, is_dropped_employee_import_header,
-};
 use console_hr_domain::import::detect::{
-    ColumnPlan, MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
+    MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
 };
-use console_hr_domain::import::fields::Classification;
 use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
@@ -146,8 +142,12 @@ pub fn parse_workbook(
                 header_row,
                 columns: plans,
             } => {
-                // A sheet stages no cell and calls no vault while any column waits for a person.
-                unconfirmed = plans.iter().any(|c| waits_for_a_person(c, memory, mapped));
+                // Require a person's mapping before staging any cells or calling the vault; our own
+                // form, its header exactly as the marker wrote it, is mapped by its keys already.
+                unconfirmed = plans.iter().any(|c| {
+                    c.target.is_some()
+                        && !matches!(c.source, MappingSource::Operator | MappingSource::Form)
+                });
                 if unconfirmed {
                     rows = sheet
                         .rows
@@ -226,31 +226,6 @@ pub fn parse_workbook(
         .remembered
         .retain(|(key, _)| (1..=100).contains(&key.chars().count()));
     Ok(parsed)
-}
-
-/// Whether `c` holds its sheet until a person maps it. A sheet every column of which the catalogue
-/// or this tenant's memory reads is ready at once; a person is asked only where the system cannot
-/// decide: a target guessed from the shape of the values, or, on a sheet no person has mapped
-/// (`mapped`), a labelled column nothing gave a home (an exclusion a person remembered, or a
-/// restricted header that is never stored, is decided; a person's mapping leaves the rest out). A
-/// restricted target (the registration number that goes to the vault, the phone) also waits when
-/// only the catalogue named it: a national ID is sealed only under a mapping a person at this
-/// tenant confirmed, now or for this label before.
-fn waits_for_a_person(
-    c: &ColumnPlan,
-    memory: &BTreeMap<String, Option<String>>,
-    mapped: bool,
-) -> bool {
-    match (c.target, c.source) {
-        (_, MappingSource::Operator | MappingSource::Form | MappingSource::Remembered) => false,
-        (Some(_), MappingSource::Values) => true,
-        (Some(target), MappingSource::Catalog) => {
-            employee_import_field_for_target(target)
-                .is_some_and(|f| f.classification == Classification::Restricted)
-                && memory.get(&memory_key(&c.label)).and_then(Option::as_deref) != Some(target)
-        }
-        (None, _) => !mapped && !c.label.is_empty() && !is_dropped_employee_import_header(&c.label),
-    }
 }
 
 /// The report of one sheet. `shown`: the response only — the header
@@ -354,7 +329,3 @@ mod candidate_tests;
 #[cfg(test)]
 #[path = "workbook_year_tests.rs"]
 mod year_tests;
-
-#[cfg(test)]
-#[path = "workbook_ready_tests.rs"]
-mod ready_tests;

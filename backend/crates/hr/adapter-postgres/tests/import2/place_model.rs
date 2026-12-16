@@ -147,8 +147,7 @@ async fn place_model_confirms_mixed_values_and_reconfirms_remembered_readings_pe
         .preview_unconfirmed("sites-again.xlsx", &file, &Default::default())
         .await
         .unwrap();
-    // Every label was mapped by a person here, the registration number's included: read at once, as they chose.
-    assert_eq!(repeated.sheets_needing_mapping, 0);
+    assert_eq!(repeated.sheets_needing_mapping, 1);
     assert_eq!(repeated.sheets[0]["columns"][4]["target"], "worksite_name");
     assert_eq!(repeated.sheets[0]["columns"][4]["source"], "remembered");
     let confirmed = i

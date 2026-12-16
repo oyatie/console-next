@@ -55,9 +55,8 @@ async fn mapped_labels_and_values_are_remembered_per_tenant(pool: PgPool) {
         .preview_unconfirmed("b.xlsx", &file(), &Default::default())
         .await
         .unwrap();
-    // A person here mapped every label of this layout, the registration number's included: it is read at once.
-    assert_eq!(again.sheets[0]["status"], "mapped");
-    assert!(again.sheets[0]["needs_confirmation"].is_null());
+    assert_eq!(again.sheets[0]["status"], "needs_mapping");
+    assert_eq!(again.sheets[0]["needs_confirmation"], true);
     assert_eq!(again.sheets[0]["columns"][0]["source"], "remembered");
     let confirmed = i
         .preview("b.xlsx", &file(), &Default::default())
