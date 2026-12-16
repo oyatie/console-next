@@ -8629,7 +8629,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a single employee settlement component for independent payroll approval
-         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
+         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date.
          */
         post: operations["submitExitSettlementRun"];
         delete?: never;

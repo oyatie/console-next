@@ -44,7 +44,9 @@ impl PgPayrollStore {
 }
 
 /// Ordinary payroll has no exit statement. A linked settlement cannot advance
-/// on a withdrawn exit, a changed severance certification, or a different payday.
+/// on a withdrawn exit, a changed severance amount, or a different payday.
+/// Severance is checked by its figure only: the package digest the statement
+/// stored is computed by the HR adapter and is not recomputed here.
 pub async fn validate_release(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
@@ -53,8 +55,8 @@ pub async fn validate_release(
     let release:Option<(bool,bool)> = sqlx::query_as(
         "SELECT c.status IN ('HQ_CONFIRMED','SETTLEMENT_READY','APPROVAL_DRAFTED','SUBMITTED') AND s.superseded_at IS NULL
             AND (s.component='FINAL_PAY' OR EXISTS (SELECT 1 FROM employee_exit_settlement_packages p
-              WHERE p.org_id=s.org_id AND p.exit_case_id=c.id AND p.certification_status='CERTIFIED'
-              AND p.certified_package_digest=s.package_digest))
+              WHERE p.org_id=s.org_id AND p.exit_case_id=c.id
+              AND p.severance_pay_won=(s.statement->>'gross_entitlement_won')::bigint))
             AND EXISTS(SELECT 1 FROM lifecycle_cases lc JOIN lifecycle_case_items i ON i.org_id=lc.org_id AND i.case_id=lc.id
               WHERE lc.org_id=c.org_id AND lc.id=c.id AND lc.state='OPEN' AND i.item_key=CASE WHEN s.component='FINAL_PAY' THEN 'X6' ELSE 'X7' END
               AND i.status='OPEN' AND (i.due_disposition<>'RELEASED' OR i.due_date IS NULL OR r.pay_date<=i.due_date))

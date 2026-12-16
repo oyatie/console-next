@@ -132,7 +132,7 @@ pub(super) async fn submit_exit_payment_run(
         let context=authorize_statement_subject(tx,&principal,case).await?;
         if let Some(run)=replay(tx,org,principal.user_id,case,&body).await.map_err(|e|HrError::from_kernel(e.into()))? {return Ok((run,vec![]));}
         let digest=verify_statement(tx,org,&context,kind,date,body.gross_entitlement_won).await?;
-        let subject=ExitRunSubject{case,employee:context.employee_id,last_day:console_hr_domain::text::parse_yyyy_mm_dd(&context.effective_exit_date)?,pay_date:date,certified_digest:digest};
+        let subject=ExitRunSubject{case,employee:context.employee_id,last_day:console_hr_domain::text::parse_yyyy_mm_dd(&context.effective_exit_date)?,pay_date:date,package_digest:digest};
         let (run,created)=submit_in_tx(tx,org,principal.user_id,subject,&body).await.map_err(|e|HrError::from_kernel(e.into()))?;
         let events=if created { vec![exit_case_audit_event(principal.user_id,org,"employee.exit.submit_payment",&context,json!({"run_id":run,"component":body.kind,"statement":body.statement_evidence_id}))?] } else { vec![] };
         Ok((run,events))

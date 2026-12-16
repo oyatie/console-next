@@ -65,6 +65,63 @@ async fn a_person_who_became_eligible_before_the_filing_has_the_severance_items_
     .unwrap();
 }
 
+/// Severance is paid on the package as computed: no labor attorney or tax accountant certifies it first, and
+/// the statement still has to carry the package's current figure.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_uncertified_severance_figure_verifies_for_payment(pool: PgPool) {
+    use console_hr_adapter_postgres::exits::{
+        payment_run::verify_statement, store::load_exit_case_context,
+    };
+    let (w, id) = not_eligible_drafted(&pool).await;
+    hired_on(&pool, &w, "2024-10-13").await;
+    save(&w, id, json!({"submit":false})).await.unwrap();
+    let package = save(&w, id, json!({"submit":true}))
+        .await
+        .unwrap()
+        .settlement_package
+        .unwrap();
+    assert_eq!(package.certification_status, "UNCERTIFIED_DRAFT");
+    let gross = package.severance_pay_won.unwrap();
+    w.hr.plan_exit_payment_date(
+        w.hr(w.hr_one),
+        id,
+        ExitPaymentPlanRequest {
+            kind: PaymentKind::SeverancePay,
+            planned_pay_date: "2026-10-20".into(),
+            expected_pay_date: None,
+        },
+        |_, _, _| Box::pin(async { Ok(None) }),
+    )
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org',$1,true)")
+        .bind(w.org.to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let context = load_exit_case_context(&mut tx, w.org, id, true)
+        .await
+        .unwrap();
+    let org = console_kernel_core::OrgId::from_uuid(w.org);
+    let on = time::macros::date!(2026 - 10 - 20);
+    let digest = verify_statement(&mut tx, org, &context, PaymentKind::SeverancePay, on, gross)
+        .await
+        .unwrap();
+    assert!(digest.is_some_and(|d| d.len() == 64));
+    let stale = verify_statement(
+        &mut tx,
+        org,
+        &context,
+        PaymentKind::SeverancePay,
+        on,
+        gross + 1,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(stale.status, http::StatusCode::CONFLICT);
+}
+
 /// Severance items not yet decided are neither waived nor completed: whether severance is owed is settled by
 /// the filed settlement, and an item closed now would stay closed if severance turned out to be owed.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

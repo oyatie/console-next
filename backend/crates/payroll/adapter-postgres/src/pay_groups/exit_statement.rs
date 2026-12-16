@@ -64,11 +64,11 @@ pub struct ExitRunSubject {
     pub employee: Uuid,
     pub last_day: Date,
     pub pay_date: Date,
-    pub certified_digest: Option<String>,
+    pub package_digest: Option<String>,
 }
 
 /// The HR caller locks the exit and component, authorizes settlement management
-/// and verifies the selected date and severance certification in this transaction.
+/// and verifies the selected date and severance package in this transaction.
 pub async fn submit_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -118,7 +118,7 @@ pub async fn submit_in_tx(
             )
             .into());
         }
-        if existing == data && digest == subject.certified_digest {
+        if existing == data && digest == subject.package_digest {
             return Ok((id, false));
         }
         if status != "REJECTED" {
@@ -177,7 +177,7 @@ pub async fn submit_in_tx(
     sqlx::query("INSERT INTO payroll_exit_payment_statements(org_id,case_id,component,run_id,statement_evidence_id,destination_evidence_id,package_digest,statement,verified_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
         .bind(org.as_uuid()).bind(subject.case).bind(statement.kind.as_str()).bind(id).bind(statement.statement_evidence_id)
-        .bind(statement.destination_evidence_id).bind(subject.certified_digest).bind(data).bind(actor.as_uuid()).execute(tx.as_mut()).await?;
+        .bind(statement.destination_evidence_id).bind(subject.package_digest).bind(data).bind(actor.as_uuid()).execute(tx.as_mut()).await?;
     Ok((id, true))
 }
 

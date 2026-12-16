@@ -102,23 +102,20 @@ pub async fn verify_statement(
         )
         .into());
     }
+    // Severance binds the package revision whose figure the statement pays; no outside review is awaited.
     let digest = if due == SettlementDue::SeverancePay {
-        let found:Option<String>=sqlx::query_scalar("SELECT certified_package_digest FROM employee_exit_settlement_packages WHERE org_id=$1 AND exit_case_id=$2 AND certification_status='CERTIFIED' AND severance_pay_won=$3 AND certified_package_digest IS NOT NULL FOR SHARE")
-            .bind(org.as_uuid()).bind(case).bind(gross).fetch_optional(tx.as_mut()).await?;
-        let verified = super::queries::load_exit_case_by_id(tx, *org.as_uuid(), case)
+        sqlx::query("SELECT 1 FROM employee_exit_settlement_packages WHERE org_id=$1 AND exit_case_id=$2 FOR SHARE")
+            .bind(org.as_uuid()).bind(case).execute(tx.as_mut()).await?;
+        let current = super::queries::load_exit_case_by_id(tx, *org.as_uuid(), case)
             .await?
-            .settlement_package;
-        if !verified.is_some_and(|p| p.certification_status == "CERTIFIED") {
-            return Err(KernelError::conflict(
-                "the certified severance revision must match the current package",
-            )
-            .into());
-        }
-        Some(found.ok_or_else(|| {
-            KernelError::conflict(
-                "severance requires a current certified package with matching gross entitlement",
-            )
-        })?)
+            .settlement_package
+            .filter(|p| p.severance_pay_won == Some(gross))
+            .ok_or_else(|| {
+                KernelError::conflict(
+                    "severance requires a current package with matching gross entitlement",
+                )
+            })?;
+        Some(current.package_digest)
     } else {
         None
     };
