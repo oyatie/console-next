@@ -35,8 +35,9 @@ async function certificate(page: Page, name: string, brn: string) {
 async function correct(page: Page, card: ReturnType<Page["getByRole"]>, field: string, value: string) {
   await card.getByRole("button", { name: `${field} 수정`, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `${field} 수정`, exact: true });
-  await option(page, "무엇을 기록합니까", "처음부터 잘못 적었습니다 · 정정").click();
   await sheet.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill("");
+  // Both tenants here stay in setup: a fix is a correction, with no change-or-correct choice.
+  await expect(sheet.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
   await expect(sheet.getByRole("button", { name: "정정 기록", exact: true })).toHaveAttribute("aria-disabled", "true");
   await sheet.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
   await sheet.getByRole("button", { name: "정정 기록", exact: true }).click();
@@ -106,8 +107,8 @@ test("corporate certificate item one still edits the entity name", { tag: "@org"
   await expect(card.getByText("주식회사 가나", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "법인명(단체명) 수정", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "법인명(단체명) 수정" });
-  await option(page, "무엇을 기록합니까", "처음부터 잘못 적었습니다 · 정정").click();
   await sheet.getByRole("textbox", { name: /^법인명\(단체명\)/ }).fill("주식회사 새가나");
+  await expect(sheet.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
   await sheet.getByRole("button", { name: "정정 기록", exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(card.getByText("주식회사 새가나", { exact: true })).toBeVisible();

@@ -33,8 +33,9 @@ async function entityWithWorkplace(page: Page) {
 async function correctPhone(page: Page, digits: string) {
   await page.getByRole("button", { name: "대표전화 수정" }).click();
   const phone = sheet(page, "대표전화 수정");
-  await option(page, "무엇을 기록합니까", "처음부터 잘못 적었습니다 · 정정").click();
   await phone.getByRole("textbox", { name: /^대표전화/ }).fill(digits);
+  // Every tenant here stays in setup: a fix is a correction, with no change-or-correct choice.
+  await expect(phone.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
   return phone;
 }
 
