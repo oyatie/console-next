@@ -86,5 +86,14 @@ test("the people list reads on by itself past the first page, fills the window a
   await go(admin, "/people");
   await expect(admin.locator("[data-status-dock]")).toContainText("Receipt Kept");
   await fillsHeight(admin, "1440 with a receipt docked");
+  // The frame's feet rise above the floating dock: the rail's reset and the list's summary line stay uncovered.
+  const covered = await admin.evaluate(() => {
+    const dock = document.querySelector("[data-status-dock] > *")!.getBoundingClientRect();
+    const overlaps = (r: DOMRect) => r.width > 0 && r.left < dock.right && r.right > dock.left && r.top < dock.bottom && r.bottom > dock.top;
+    const main = document.querySelector("#main")!;
+    const feet = [...main.querySelectorAll('[data-pattern="list-record"] footer > *, [data-pattern="list-record"] nav button')];
+    return feet.filter(el => overlaps(el.getBoundingClientRect())).map(el => el.textContent?.trim().slice(0, 40));
+  });
+  expect(covered, "controls and summary under the dock").toEqual([]);
   await admin.context().close();
 });

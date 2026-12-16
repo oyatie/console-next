@@ -13,6 +13,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Under a floating dock (status-dock) the list's summary line rises above it, so nothing in it is covered. */
+@media (min-width: 1024px) {
+  :global(body):has([data-status-dock]) :global([data-pattern="list-record"]) .footBar {
+    padding-block-end: calc(var(--space-1-5) + var(--status-dock-space, 0px));
+  }
+}
+
 .footStart {
   display: inline-flex;
   align-items: center;
