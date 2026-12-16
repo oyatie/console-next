@@ -14,8 +14,8 @@
 --   - entity_workplace_opened_on_basis tells the workplace screen what its opening date rests on,
 --     before and after go-live, until a person enters one.
 -- A workplace saved in setup with a blank opening date now records none (its first record in the
--- draft shape); one saved before this release recorded the day it was saved, which still reads as
--- not entered.
+-- draft shape, on the day it was saved); one saved before this release recorded that day as its
+-- opening date. Either reads as not entered, before and after go-live.
 -- shortcut: an opening date a person typed during setup as the very day the record was saved reads
 -- as not entered; a column recording who gave the date would tell them apart, worth adding if that
 -- case is ever reported.
@@ -74,19 +74,20 @@ LANGUAGE sql STABLE PARALLEL SAFE AS $$
 $$;
 
 -- The opening date a person entered for the workplace: its latest opening date (a correction may
--- set one before its first record). None for a draft, for a record with no opening date, or for a
--- workplace saved during setup whose date is the day it was saved, which the add sheet sent for a
+-- set one before its first record), else its first record. None for a draft, or for a workplace
+-- saved during setup whose opening is the day it was saved: one saved with a blank opening date
+-- (no date on record, its first record on that day), or one the add sheet gave that day for a
 -- blank one before this release.
 CREATE FUNCTION entity_workplace_entered_opening(workplace UUID) RETURNS DATE
 LANGUAGE sql STABLE PARALLEL SAFE AS $$
     SELECT CASE
-        WHEN w.needs_confirmation OR o.opened IS NULL THEN NULL
+        WHEN w.needs_confirmation THEN NULL
         WHEN o.opened = (w.created_at AT TIME ZONE 'Asia/Seoul')::date
              AND w.created_at < (SELECT COALESCE(p.go_live_at, CASE WHEN p.phase = 'SETUP' THEN 'infinity'::timestamptz END)
                                  FROM tenant_phase p WHERE p.org_id = w.org_id) THEN NULL
         ELSE o.opened END
     FROM workplaces w
-    CROSS JOIN LATERAL (SELECT (array_agg(r.opened_on ORDER BY r.version DESC))[1] AS opened
+    CROSS JOIN LATERAL (SELECT COALESCE((array_agg(r.opened_on ORDER BY r.version DESC))[1], min(r.effective_from)) AS opened
                         FROM workplace_revisions r WHERE r.org_id = w.org_id AND r.workplace_id = w.id) o
     WHERE w.id = workplace
 $$;
