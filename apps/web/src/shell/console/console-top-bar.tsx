@@ -130,7 +130,8 @@ export function ConsoleTopBar({
           </Link>
 
           {!platform ? (
-            scopeSwitcherEnabled ? (
+            // A grant narrower than the tenant has no every-entity scope to switch from: the bar names its places.
+            scopeSwitcherEnabled && !scopeLabel ? (
               held ? (
                 <div className={s.scopeChip}>
                   {t("shell.scope.allEntities")}
