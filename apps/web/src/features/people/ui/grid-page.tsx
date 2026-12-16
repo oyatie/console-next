@@ -165,7 +165,7 @@ function GridWorkspace() {
   const scope = units.size === 1 && [...units][0] ? [...units][0]! : t("bulkGrid.scopeAll");
   if (data.q.data === undefined) return <div className="page"><QueryState q={data.q} layout="grid">{() => null}</QueryState></div>;
   if (picked.size === 0)
-    return <QueryState q={data.q} layout="grid">{() => <div className="page"><EmptyState title={t("bulk.page.empty.title")} reason={t("bulk.page.empty.reason")} actions={<Link className={buttonClass("primary")} to="/people" search={{}}>{t("bulk.page.empty.action")}</Link>} /></div>}</QueryState>;
+    return <QueryState q={data.q} layout="grid">{() => <div className="page"><EmptyState title={t("bulk.page.empty.title")} reason={t("bulkGrid.empty.reason")} actions={<Link className={buttonClass("primary")} to="/people" search={{}}>{t("bulk.page.empty.action")}</Link>} /></div>}</QueryState>;
   const c = preview ? previewCounts(preview) : null;
   const steps = [
     { key: "people", label: t("bulkGrid.step.people"), state: "done" as const },
