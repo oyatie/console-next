@@ -3,7 +3,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
-import { selectionCount, type Selection } from "../../../ui/long-table/selection";
+import { NO_SELECTION, selectionCount, type Selection } from "../../../ui/long-table/selection";
 import { CommandError } from "../../../lib/react/command-error";
 import { useNavigate } from "@tanstack/react-router";
 import { bulkSelection } from "./use-bulk-selection";
@@ -51,6 +51,8 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   // The picked people go to the bulk workspace (spec E6-move); a select-all is resolved to ids first.
   const toWorkspace = (m: ReadonlyMap<string, string>, where: Exclude<Act, "exit">) => {
     bulkSelection.set(m);
+    // The workspace takes the picked people; the list does not keep them ticked for the way back.
+    onClear(NO_SELECTION);
     void navigate(where === "/people/bulk" ? { to: "/people", search: previous => ({ ...previous, tab: "appointments" }) } : { to: where });
   };
   const open = (m: Map<string, string>, act: Act) => (act === "exit" ? setExiting(m) : toWorkspace(m, act));

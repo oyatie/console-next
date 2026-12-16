@@ -19,6 +19,7 @@ import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
 import type { EmpType } from "./roster-console-data";
 import { bulkReceipt, type BulkBatch } from "../api/bulk-receipt";
+import { session } from "@console/api";
 
 const route = getRouteApi("/app/people");
 
@@ -28,7 +29,7 @@ const route = getRouteApi("/app/people");
  * the scroll is restored while the loaded pages are still cached (gcTime, 5 min); past that only page 1
  * comes back and the position is clamped to it.
  */
-let memory: { key: string; q: string; top: number; row: string | null; sel?: Selection } | null = null;
+let memory: { key: string; q: string; top: number; row: string | null; sel?: { by: string | undefined; picked: Selection } } | null = null;
 const listened = new WeakSet<HTMLElement>();
 const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch });
 
@@ -57,10 +58,11 @@ export function useRosterScreen() {
   const [exitView, setExitView] = useState<ExitView>("kept");
   // The search sits in the filter band, mounted before the table hands it there.
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
-  const [sel, setPicked] = useState<Selection>(() => back?.sel ?? NO_SELECTION);
-  // Every pick is remembered with the filters, so opening a record and coming Back keeps it.
+  // The people picked by hand come back with the filters, for the same account, unless a bulk command has just
+  // recorded them. A select-all is not kept: the letter, types and date it was taken under are not in the key.
+  const [sel, setPicked] = useState<Selection>(() => (back?.sel && back.sel.by === session.claims?.sub && !bulkReceipt.peek() ? back.sel.picked : NO_SELECTION));
   const setSel = (next: Selection) => {
-    remember(key, q, { sel: next });
+    remember(key, q, { sel: next.kind === "ids" && next.ids.size > 0 ? { by: session.claims?.sub, picked: next } : undefined });
     setPicked(next);
   };
   // Taken once the roster has mounted: a render thrown away before then must still find it.

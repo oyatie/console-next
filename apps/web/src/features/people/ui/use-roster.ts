@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import type { components, paths } from "@console/api/schema";
 import { cursorPages, get } from "../../../lib/query";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
@@ -33,17 +33,24 @@ export function scheduleIdle(run: () => void): () => void {
 
 /**
  * Reads the roster ahead one page per idle moment (idlePrefetch). Every loaded page is re-read when a command
- * invalidates the list, so the cap also bounds that cost: at most PREFETCH_ROWS / PAGE reads. Returns whether its own
- * read is in flight: the list's "loading more" pill is for a reader who reached the end, not for a read ahead.
+ * invalidates the list, so the cap also bounds that cost: at most PREFETCH_ROWS / PAGE reads. A read ahead still in
+ * flight when people are picked (`holding`) is cancelled, so its rows never land under that press and move the
+ * selection bar. Returns whether its own read is in flight: the "loading more" pill is for a reader who reached the end.
  */
-export function useIdlePrefetch(list: { hasNextPage: boolean; isFetching: boolean; fetchNextPage: () => Promise<unknown> }, loaded: number, settling: boolean) {
+export function useIdlePrefetch(list: { hasNextPage: boolean; isFetching: boolean; fetchNextPage: () => Promise<unknown> }, listKey: QueryKey, loaded: number, settling: boolean, holding: boolean) {
+  const client = useQueryClient();
   const [ahead, setAhead] = useState(false);
-  const go = idlePrefetch({ loaded, hasNext: list.hasNextPage, fetching: list.isFetching, settling });
+  const go = idlePrefetch({ loaded, hasNext: list.hasNextPage, fetching: list.isFetching, settling: settling || holding });
   const { fetchNextPage } = list;
   useEffect(() => (go ? scheduleIdle(() => {
     setAhead(true);
     void fetchNextPage().finally(() => setAhead(false));
   }) : undefined), [go, fetchNextPage]);
+  // Only a hold cancels: a filter change has a new key, whose first read must never be cancelled here.
+  const cancelAhead = holding && ahead;
+  useEffect(() => {
+    if (cancelAhead) void client.cancelQueries({ queryKey: listKey });
+  }, [cancelAhead, client, listKey]);
   return ahead;
 }
 
@@ -61,8 +68,9 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   // Only the upcoming-contract filter needs the tenant window to select its rows.
   const rowsEnabled = windowSettled || !f.review.includes("contractSoon");
   const query = rowsEnabled ? orderedQuery(f, today, soonDays) : {};
+  const read = cursorPages("/api/v1/employees", { ...query, limit: PAGE });
   const list = useInfiniteQuery({
-    ...cursorPages("/api/v1/employees", { ...query, limit: PAGE }),
+    ...read,
     enabled: rowsEnabled,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
@@ -106,6 +114,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   }, [changed, total, refetch]);
   return {
     list,
+    /** The rows' query key, so a read ahead can be cancelled (useIdlePrefetch). */
+    listKey: read.queryKey,
     /** Pause pagination during the first read, a filter or sort change, and the re-read after a command. */
     loading: list.isPending || waiting,
     rows: replacing ? NONE : rows,

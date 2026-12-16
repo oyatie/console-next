@@ -50,6 +50,11 @@ test("the people picked in the list are still picked after a record is opened an
   expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
 });
 
+test("a select-all is not brought back: unkept filters (letter, types, date) could widen what it means", () => {
+  render().setSel({ kind: "all", excluded: new Set() });
+  expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
+});
+
 test("URL filters and both selected panes reach the screen without changing the search", () => {
   state.search = { status: "EXITED", review: "identity", unit: "department", sort: "hire_date", sel: "person", sel2: "department", full: "1" };
   const screen = render();
