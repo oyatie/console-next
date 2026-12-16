@@ -142,13 +142,13 @@ const pay: NonNullable<GuardProps["pay"]> = {
   amount_won: null, unavailable_reason: "ordinary_wage_missing",
 };
 
-test("a refusal's protected period keeps its citation as plain text under the outer disclosure", () => {
+test("a refusal's protected period keeps its citation as plain text under the outer disclosure, without the register's research note", () => {
   const period = { lifecycle_event_id: "leave", leave_type: "CHILDCARE", leave_from: "2026-10-01", leave_until: null, protected_until: null, instrument: "남녀고용평등법", article: "제19조제3항", rule };
   const html = renderToStaticMarkup(<details><summary>{t("exit.refusal.details")}</summary><ProtectedPeriods periods={[period]} disclose={false} /></details>);
   expect(html.match(/<summary>/g)).toHaveLength(1);
   expect(html).toContain("제19조제3항");
   expect(html).toContain(rule.article);
-  expect(html).toContain(rule.provenance);
+  expect(html).not.toContain(rule.provenance);
 });
 const guardProps: GuardProps = {
   c: { effective_exit_date: "2026-11-06", exit_reason_code: "DISCIPLINARY_DISMISSAL", protected_periods: [] } as unknown as GuardProps["c"],
