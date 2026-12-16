@@ -130,7 +130,7 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
           { key: "state", label: t("uiSetupRail.col.state"), value: picked.waiting ?? t(`uiSetupRail.state.${picked.step.state}`) },
           { key: "status", label: t("uiSetupRail.col.detail"), value: picked.status && picked.status !== picked.waiting ? picked.status : "—" },
           ...(picked.why ? [{ key: "why", label: t("uiSetupRail.fact.why"), value: picked.why }] : []),
-          { key: "owner", label: t("uiSetupRail.col.owner"), value: picked.owner },
+          { key: "owner", label: t("uiSetupRail.col.owner"), value: picked.ownerFact },
         ]} />,
       } : null}
       statusSegments={[
