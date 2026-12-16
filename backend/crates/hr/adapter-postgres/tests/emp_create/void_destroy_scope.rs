@@ -17,6 +17,9 @@ use crate::void::{delete_body, register, version};
 /// One sentinel per handled column; the destroy must leave none of them.
 const SENTINEL: &str = "ZZSENTINEL";
 
+/// The text a destroyed value is replaced with (as the destroyed name reads).
+const GONE: &str = "(\u{D30C}\u{AE30}\u{B428})";
+
 const SEED: &str = r#"
 SET LOCAL session_replication_role = replica;
 INSERT INTO employee_addresses (org_id, id, employee_id, source, road_addr_part1, si_nm, detail, as_printed, created_by)
@@ -60,7 +63,7 @@ VALUES ('{O}', gen_random_uuid(), '{E}', '2026-09-02', 'ABSENT', '{U}', 'ZZSENTI
 INSERT INTO attendance_declared_overtime_approvals (org_id, employee_id, work_date, entry_id, minutes, approver_employee_id, reason, recorded_by, idempotency_key, request_fingerprint)
 VALUES ('{O}', '{E}', '2026-09-02', gen_random_uuid(), 30, '{E}', 'ZZSENTINEL declared', '{U}', 'idempotency-key-0001', repeat('a', 64));
 INSERT INTO payroll_run_exceptions (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, status, resolved_reason, resolved_by, resolved_at)
-VALUES ('{O}', gen_random_uuid(), '{E}', '(파기됨)', 'PRORATION', 'warn', '-', 'HELD', 'ZZSENTINEL held', '{U}', now());
+VALUES ('{O}', gen_random_uuid(), '{E}', 'Synthetic Person', 'PRORATION', 'warn', '-', 'HELD', 'ZZSENTINEL held', '{U}', now());
 "#;
 
 struct Seeded {
@@ -159,7 +162,7 @@ async fn a_setup_delete_destroys_every_personal_side_record_and_the_free_text_of
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(line, ("(파기됨)".into(), Some("SETUP_ENTRY".into())));
+    assert_eq!(line, (GONE.into(), Some("SETUP_ENTRY".into())));
     // Every photo upload of the person is queued, after the presign lifetime.
     let queued: Vec<(Uuid, bool)> = sqlx::query_as(
         "SELECT upload_id, next_attempt_at > now() + interval '5 minutes' \

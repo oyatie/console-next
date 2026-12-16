@@ -2,7 +2,7 @@
 import type { enSetupStartOver } from "../en/setup-start-over";
 export const koSetupStartOver: Record<keyof typeof enSetupStartOver, string> = {
   "setupStartOver.open": "시작부터 다시",
-  "setupStartOver.title": "설정을 시작부터 다시 할까요?",
+  "setupStartOver.title": "설정을 시작부터 다시 하시겠습니까?",
   "setupStartOver.runs": "가져오기 {count, number}건을 되돌립니다",
   "setupStartOver.people": "직원 {count, number}명의 등록을 취소합니다",
   "setupStartOver.structure": "법인 {entities, number}개, 사업장 {workplaces, number}개, 부서 {departments, number}개를 삭제합니다",

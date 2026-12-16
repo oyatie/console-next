@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Start over (시작부터 다시) during setup: the tenant goes back to an empty setup in one job.
+//! Start over during setup: the tenant goes back to an empty setup in one job.
 //! Every applied import is rolled back, newest first; every sign-in account linked to a person is
 //! unlinked (it keeps its own person and its grants); every person left has their registration
 //! cancelled as a setup delete does, merged records first; every legal entity is voided with its

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Start over during setup: one job takes the tenant back to an empty setup. The same roster then
 //! plans exactly as it did the first time, its legal entities and workplaces included; a
-//! 사업자등록번호 entered by hand can be entered again; a linked sign-in account stays with its
+//! business registration number entered by hand can be entered again; a linked sign-in account stays with its
 //! grants, unlinked. Refused after go-live, while an import applies or a rollback waits, and while
 //! a start over runs, when every setup write is refused too. People and companies are synthetic.
 
@@ -145,7 +145,7 @@ async fn starting_over_empties_setup_and_the_same_roster_plans_as_the_first_time
             .collect::<Vec<_>>()
     };
     assert_eq!(shape(&again), shape(&first));
-    // The 사업자등록번호 entered by hand can be entered again.
+    // The business registration number entered by hand can be entered again.
     entity(&i, HAND, "Hand Site").await;
 }
 

@@ -6,7 +6,7 @@
 -- Rollback: restore employment_heads_guard() as 0313 wrote it (drop the rule 5 branch).
 SET LOCAL lock_timeout = '2s';
 
--- Rule 5: while the tenant sets up, a 법인 removal that moves its people to another 법인 re-points their open
+-- Rule 5: while the tenant sets up, a legal entity's removal that moves its people to another one re-points their open
 -- employments there; before go-live that is a correction of where they were employed, not a group transfer.
 -- A closed employment and any employment after go-live keep their legal entity.
 CREATE OR REPLACE FUNCTION employment_heads_guard()
