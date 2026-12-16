@@ -30,6 +30,16 @@
   display: none;
 }
 
+/* The page's tab names the slice under it (entities, changes), so the slice's own heading is read, not drawn. */
+.consoleFrame [data-pattern] header[data-band] h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .headSlot {
   display: flex;
   flex-wrap: wrap;
