@@ -50,10 +50,12 @@ const NOTE_MAX = 1000;
 export function FixChange({ c, field, act, onClose, onDone, onCorrect }: { c: Card; field: FixField; act: Act; onClose: () => void; onDone: (message: string) => void; onCorrect: () => void }) {
   const today = todayKst();
   const [to, setTo] = useState<string | null>(null);
-  // In setup a change applies today unless another day is picked; after go-live nothing is preselected.
-  const [when, setWhen] = useState<"today" | "next" | "typed" | null>(c.setup ? "today" : null);
+  const [chosenWhen, setWhen] = useState<"today" | "next" | "typed" | null>(null);
+  // In setup a change applies today unless another day is picked; after go-live nothing is preselected. Derived, so a
+  // phase read that lands after the sheet opened still gives the default.
+  const when = chosenWhen ?? (c.setup ? "today" : null);
   const [typed, setTyped] = useState("");
-  const [why, setWhy] = useState<string | null>(null);
+  const [picked, setWhy] = useState<string | null>(null);
   const [end, setEnd] = useState("");
   const [typedTo, setTypedTo] = useState("");
   const [also, setAlso] = useState<"both" | "only" | null>(null);
@@ -72,6 +74,8 @@ export function FixChange({ c, field, act, onClose, onDone, onCorrect }: { c: Ca
   const demotion = act === "PROMOTE" && isDemotion(catalog.find((x) => x.id === nowId), catalog.find((x) => x.id === to));
   // In setup no promotion reason is asked (a demotion keeps its own): the server records the setup reason.
   const reasons = demotion ? allReasons.filter((x) => x.value === DEMOTION_REASON) : c.setup ? [] : allReasons;
+  // Only a reason the sheet still offers is sent: one picked for an earlier target the list no longer holds is dropped.
+  const why = reasons.some((x) => x.value === picked) ? picked : null;
   const options = act === "EMPLOYMENT_TYPE_CHANGE"
     ? TYPES.filter((x) => x !== c.d.employment?.employment_type).map((x) => ({ value: x, label: label(EMPLOYMENT_TYPE, x) }))
     : [];
