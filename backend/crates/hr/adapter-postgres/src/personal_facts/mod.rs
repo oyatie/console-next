@@ -26,8 +26,9 @@ pub mod read;
 pub(crate) mod store;
 
 use console_hr_domain::personal::{
-    EmergencyContactInput, PERSONAL_FIELDS, normalize_emergency_contacts, normalize_name_en,
-    normalize_name_hanja, normalize_nationality,
+    EmergencyContactInput, PERSONAL_DATE_FIELDS, PERSONAL_FIELDS, normalize_coded,
+    normalize_emergency_contacts, normalize_name_en, normalize_name_hanja, normalize_nationality,
+    normalize_qualifications, normalize_residence_status,
 };
 use console_hr_domain::profile::facts::normalize_email;
 use console_hr_domain::text::parse_yyyy_mm_dd;
@@ -47,6 +48,9 @@ pub fn is_personal_field(field: &str) -> bool {
 pub fn normalize(field: &str, value: &Value) -> Result<Option<String>, HrError> {
     if field == "emergency_contacts" {
         return emergency_contacts(value);
+    }
+    if field == "qualifications" {
+        return qualifications(value);
     }
     if field == "bank_account_registered" {
         return match value {
@@ -87,14 +91,18 @@ pub fn normalize(field: &str, value: &Value) -> Result<Option<String>, HrError> 
                 .map(|id| Some(id.to_string()))
                 .map_err(|_| HrError::validation("changes.photo must be a photo upload id")),
         },
-        "group_service_start_date" => match text.trim() {
-            "" => Ok(None),
-            raw => parse_yyyy_mm_dd(raw)
-                .map(|day| Some(day.to_string()))
-                .map_err(|_| {
-                    HrError::validation("group_service_start_date must be a YYYY-MM-DD date")
-                }),
-        },
+        "residence_status" => normalize_residence_status(text).map_err(kernel),
+        "leave_settlement_basis" | "work_arrangement" => {
+            normalize_coded(field, text).map_err(kernel)
+        }
+        date if date == "group_service_start_date" || PERSONAL_DATE_FIELDS.contains(&date) => {
+            match text.trim() {
+                "" => Ok(None),
+                raw => parse_yyyy_mm_dd(raw)
+                    .map(|day| Some(day.to_string()))
+                    .map_err(|_| HrError::validation(format!("{date} must be a YYYY-MM-DD date"))),
+            }
+        }
         other => Err(HrError::validation(format!(
             "{other} is not a personal item"
         ))),
@@ -136,6 +144,26 @@ fn emergency_contacts(value: &Value) -> Result<Option<String>, HrError> {
         .map_err(|_| HrError::validation("changes.emergency_contacts could not be stored"))
 }
 
+/// The qualification names as a JSON list; a list or its JSON text (a filed
+/// request), or one name; an empty list clears the item.
+fn qualifications(value: &Value) -> Result<Option<String>, HrError> {
+    let names: Vec<String> = match value {
+        Value::Null => return Ok(None),
+        Value::String(text) if text.trim_start().starts_with('[') => serde_json::from_str(text)
+            .map_err(|_| HrError::validation("changes.qualifications must be a list of names"))?,
+        Value::String(text) => vec![text.clone()],
+        other => serde_json::from_value(other.clone())
+            .map_err(|_| HrError::validation("changes.qualifications must be a list of names"))?,
+    };
+    let names = normalize_qualifications(names).map_err(HrError::from_kernel)?;
+    if names.is_empty() {
+        return Ok(None);
+    }
+    serde_json::to_string(&names)
+        .map(Some)
+        .map_err(|_| HrError::validation("changes.qualifications could not be stored"))
+}
+
 fn shape() -> HrError {
     HrError::validation(
         "changes.emergency_contacts must be a list of {name, relation, phone} (relation: SPOUSE, PARENT, CHILD, SIBLING, RELATIVE or OTHER)",
@@ -148,7 +176,9 @@ fn shape() -> HrError {
 pub fn ledger_value(field: &str, stored: Option<&str>) -> Value {
     match (field, stored) {
         (_, None) => Value::Null,
-        ("emergency_contacts", Some(json)) => serde_json::from_str(json).unwrap_or(Value::Null),
+        ("emergency_contacts" | "qualifications", Some(json)) => {
+            serde_json::from_str(json).unwrap_or(Value::Null)
+        }
         ("bank_account_registered", Some("true")) => serde_json::json!(true),
         ("bank_account_registered", Some("false")) => serde_json::json!(false),
         (_, Some(text)) => Value::String(text.to_owned()),
@@ -190,6 +220,30 @@ mod tests {
         );
         assert_eq!(norm("emergency_contacts", json!([])), None);
         assert_eq!(norm("photo", Value::Null), None);
+        assert_eq!(norm("residence_status", json!("e-9")), Some("E-9".into()));
+        assert_eq!(
+            norm("first_hire_date", json!("2015-03-02")),
+            Some("2015-03-02".into())
+        );
+        assert_eq!(
+            norm("leave_settlement_basis", json!("fiscal_year")),
+            Some("FISCAL_YEAR".into())
+        );
+        let names = norm(
+            "qualifications",
+            json!([" 전기기사", "전기기사", "지게차운전기능사"]),
+        )
+        .unwrap();
+        assert_eq!(
+            ledger_value("qualifications", Some(&names)),
+            json!(["전기기사", "지게차운전기능사"])
+        );
+        assert_eq!(
+            norm("qualifications", Value::String(names.clone())),
+            Some(names),
+            "a filed request's stored text is accepted again"
+        );
+        assert_eq!(norm("qualifications", json!([])), None);
     }
 
     #[test]
@@ -209,6 +263,10 @@ mod tests {
             ("personal_email", json!("nobody")),
             ("photo", json!("not-an-id")),
             ("group_service_start_date", json!("2019/01/02")),
+            ("severance_interim_date", json!("2019.01.02")),
+            ("residence_status", json!("visa")),
+            ("work_arrangement", json!("NIGHTS")),
+            ("qualifications", json!({"name": "x"})),
             (
                 "emergency_contacts",
                 json!([{ "name": "이", "relation": "FRIEND", "phone": "010", "contact_notified": true }]),

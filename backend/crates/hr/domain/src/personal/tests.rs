@@ -108,3 +108,76 @@ fn notice_confirmation_is_required_only_for_new_or_changed_contacts() {
     );
     assert!(validate_emergency_contacts(&[], &[]).is_ok());
 }
+
+#[test]
+fn residence_status_reads_the_top_level_status_however_a_roster_writes_it() {
+    for (raw, code) in [
+        ("E-9", "E-9"),
+        ("e9", "E-9"),
+        (" E-7-1 ", "E-7"),
+        ("비전문취업(E-9)", "E-9"),
+        ("F-4", "F-4"),
+        ("D-10", "D-10"),
+    ] {
+        assert_eq!(
+            normalize_residence_status(raw).unwrap().as_deref(),
+            Some(code),
+            "{raw}"
+        );
+    }
+    assert_eq!(normalize_residence_status("  ").unwrap(), None);
+    for bad in ["비전문취업", "E", "E-0", "9-E", "EE-9"] {
+        assert!(normalize_residence_status(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn coded_items_take_their_code_or_label_and_nothing_else() {
+    assert_eq!(
+        normalize_coded("leave_settlement_basis", " fiscal_year ").unwrap(),
+        Some("FISCAL_YEAR".into())
+    );
+    assert_eq!(
+        normalize_coded("work_arrangement", "rotation").unwrap(),
+        Some("ROTATION".into())
+    );
+    assert_eq!(normalize_coded("work_arrangement", "").unwrap(), None);
+    assert!(normalize_coded("work_arrangement", "NIGHTS").is_err());
+    assert!(normalize_coded("leave_settlement_basis", "WEEKLY").is_err());
+    assert!(
+        normalize_coded("nationality", "KR").is_err(),
+        "not a coded item"
+    );
+}
+
+#[test]
+fn qualifications_are_a_short_list_of_distinct_names() {
+    let names =
+        |raw: &[&str]| normalize_qualifications(raw.iter().map(|s| (*s).to_owned()).collect());
+    assert_eq!(
+        names(&[" 지게차운전기능사 ", "", "전기기사", "지게차운전기능사"]).unwrap(),
+        vec!["지게차운전기능사".to_owned(), "전기기사".to_owned()],
+        "trimmed, blanks dropped, duplicates once"
+    );
+    assert!(names(&[]).unwrap().is_empty());
+    assert!(names(&[&"가".repeat(101)]).is_err());
+    let many: Vec<String> = (0..21).map(|n| format!("Q{n}")).collect();
+    assert!(normalize_qualifications(many).is_err());
+}
+
+#[test]
+fn a_first_hire_date_is_on_or_before_the_hire_date_and_a_status_needs_a_foreign_nationality() {
+    assert!(validate_first_hire(date!(2015 - 03 - 02), Some(date!(2021 - 01 - 04))).is_ok());
+    assert!(validate_first_hire(date!(2021 - 01 - 04), Some(date!(2021 - 01 - 04))).is_ok());
+    assert!(validate_first_hire(date!(2022 - 01 - 01), Some(date!(2021 - 01 - 04))).is_err());
+    assert!(validate_first_hire(date!(1899 - 12 - 31), None).is_err());
+    assert_eq!(
+        validate_residence_nationality(Some("KR")).unwrap_err().code,
+        Some("residence_status_not_applicable")
+    );
+    assert_eq!(
+        validate_residence_nationality(None).unwrap_err().code,
+        Some("residence_status_nationality_required")
+    );
+    assert!(validate_residence_nationality(Some("VN")).is_ok());
+}

@@ -4,6 +4,7 @@
 //! employee field ends here: the PATCH, an applied PROFILE_CORRECTION and the
 //! facts PATCH.
 
+use console_hr_domain::personal::{validate_first_hire, validate_residence_nationality};
 use console_hr_domain::profile::facts::validate_probation_end;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_ontology_canonical_adapter_postgres::employee_correction::{
@@ -20,6 +21,7 @@ use super::head::LockedEmployee;
 use super::profile::{self, PROFILE_FIELDS};
 use super::refusal;
 use crate::HrError;
+use crate::lifecycle::title_reason::coded;
 use crate::{personal_facts, register_facts};
 
 /// A normalized `(field, value)`; `None` clears the field.
@@ -82,6 +84,20 @@ pub(crate) async fn check_against_record(
     };
     let photo = value_of(fields, "photo").flatten();
     personal_facts::store::check_in_tx(tx, org, employee_id, hire, group, photo).await?;
+    let first = match value_of(fields, "first_hire_date") {
+        Some(first) => first,
+        None if value_of(fields, "hire_date").is_some() => head.personal.stored("first_hire_date"),
+        None => None,
+    };
+    if let Some(first) = day(first) {
+        validate_first_hire(first, hire).map_err(coded)?;
+    }
+    // A residence status needs the nationality in force to be a foreign one; recorded together is fine.
+    if let Some(Some(_)) = value_of(fields, "residence_status") {
+        let nationality =
+            value_of(fields, "nationality").unwrap_or_else(|| head.personal.stored("nationality"));
+        validate_residence_nationality(nationality).map_err(coded)?;
+    }
     if let Some(Some(exit)) = value_of(fields, "exit_date") {
         if head.employment_status != "EXITED" {
             return Err(refusal(

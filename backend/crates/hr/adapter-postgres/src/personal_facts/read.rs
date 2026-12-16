@@ -58,6 +58,25 @@ pub struct PersonalFactsResponse {
     pub photo: Option<PersonalPhoto>,
     /// Group hire date (service start date), `YYYY-MM-DD`.
     pub group_service_start_date: Option<String>,
+    /// Residence status code (`E-9`); null = not entered.
+    pub residence_status: Option<String>,
+    /// Residence statuses in force, for the editor.
+    pub residence_statuses: Vec<ResidenceStatusOption>,
+    pub first_hire_date: Option<String>,
+    pub leave_base_date: Option<String>,
+    /// `HIRE_DATE` or `FISCAL_YEAR`.
+    pub leave_settlement_basis: Option<String>,
+    pub work_arrangement: Option<String>,
+    /// Qualification names; null = not entered.
+    pub qualifications: Option<Vec<String>>,
+    pub severance_interim_date: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ResidenceStatusOption {
+    pub code: String,
+    pub label_ko: String,
+    pub label_en: String,
 }
 
 #[derive(sqlx::FromRow, Serialize)]
@@ -110,6 +129,12 @@ impl HrService {
                      ORDER BY code",
                 ).fetch_all(tx.as_mut()).await?.into_iter()
                     .map(|(code, label_ko, label_en, search_terms)| CountryOption { code, label_ko, label_en, search_terms }).collect();
+                let residence_statuses = sqlx::query_as::<_, (String, String, String)>(
+                    "SELECT code, label_ko, label_en FROM residence_status_versions \
+                     WHERE valid_from <= CURRENT_DATE AND (valid_to IS NULL OR CURRENT_DATE < valid_to) \
+                     ORDER BY code",
+                ).fetch_all(tx.as_mut()).await?.into_iter()
+                    .map(|(code, label_ko, label_en)| ResidenceStatusOption { code, label_ko, label_en }).collect();
                 let photo = match row.photo.as_deref().map(Uuid::parse_str) {
                     Some(Ok(upload_id)) => {
                         let found = sqlx::query(
@@ -167,6 +192,17 @@ impl HrService {
                     },
                     photo,
                     group_service_start_date: row.group_service_start_date,
+                    residence_status: row.residence_status,
+                    residence_statuses,
+                    first_hire_date: row.first_hire_date,
+                    leave_base_date: row.leave_base_date,
+                    leave_settlement_basis: row.leave_settlement_basis,
+                    work_arrangement: row.work_arrangement,
+                    qualifications: row
+                        .qualifications
+                        .as_deref()
+                        .and_then(|json| serde_json::from_str(json).ok()),
+                    severance_interim_date: row.severance_interim_date,
                 };
                 Ok((response, vec![event]))
             })

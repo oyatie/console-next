@@ -11757,7 +11757,10 @@ paths:
         when none is recorded and otherwise takes the high-risk path, and is
         never after the hire date (422). `photo` is the id of a confirmed upload of
         this employee (409 `photo_upload_unconfirmed`, 404
-        `photo_upload_not_found`). Read them with GET
+        `photo_upload_not_found`). Roster facts `residence_status`,
+        `first_hire_date`, `leave_base_date`, `leave_settlement_basis`,
+        `work_arrangement`, `qualifications` and `severance_interim_date` apply at
+        once and may be cleared. Read them with GET
         /employees/{id}/personal-facts.
       security:
       - bearerAuth: []
@@ -46113,6 +46116,37 @@ components:
               description: Group hire date (service start date); on or before the hire date.
               type: [string, 'null']
               format: date
+            residence_status:
+              description: 'Residence status code (E-9). A roster form such as e9, E-7-1 or a label with the code in brackets is read as its top-level code; checked against the official catalog on the server date (422 residence_status_unknown). Needs a recorded foreign nationality (422 residence_status_nationality_required, residence_status_not_applicable). Null clears it.'
+              type: [string, 'null']
+              maxLength: 100
+            first_hire_date:
+              description: First hire date, on or before the hire date. Informational; it never starts continuous service.
+              type: [string, 'null']
+              format: date
+            leave_base_date:
+              description: The date the company counts annual leave from.
+              type: [string, 'null']
+              format: date
+            leave_settlement_basis:
+              description: Annual-leave settlement basis.
+              type: [string, 'null']
+              enum: [HIRE_DATE, FISCAL_YEAR, null]
+            work_arrangement:
+              description: Working-time arrangement.
+              type: [string, 'null']
+              enum: [WEEKLY, STAGGERED, ROTATION, FLEXIBLE, SELECTIVE, DEEMED, DISCRETIONARY, null]
+            qualifications:
+              description: Qualification names, the whole list (at most 20, each at most 100 characters); duplicates are kept once. [] or null clears it.
+              type: [array, 'null']
+              maxItems: 20
+              items:
+                type: string
+                maxLength: 100
+            severance_interim_date:
+              description: Severance interim-settlement date.
+              type: [string, 'null']
+              format: date
         reason_code:
           type: string
           minLength: 1
@@ -52065,7 +52099,9 @@ components:
             contract dates were recorded.
     EmployeePersonalFacts:
       type: object
-      required: [employee_id, updated_at, name_hanja, name_en, nationality, personal_email, emergency_contacts, photo, group_service_start_date]
+      required: [employee_id, updated_at, name_hanja, name_en, nationality, personal_email, emergency_contacts, photo, group_service_start_date,
+        residence_status, residence_statuses, first_hire_date, leave_base_date, leave_settlement_basis, work_arrangement, qualifications,
+        severance_interim_date]
       properties:
         employee_id:
           $ref: '#/components/schemas/Uuid'
@@ -52120,6 +52156,47 @@ components:
               search_terms:
                 type: string
                 description: Alternate country names and codes for search, owned by the catalog.
+        residence_status:
+          type: [string, 'null']
+          pattern: '^[A-Z]-[1-9][0-9]*$'
+          description: Residence status (체류자격) code of the official catalog; null when not entered.
+        residence_statuses:
+          type: array
+          description: Residence statuses in force in the official catalog, for the editor.
+          items:
+            type: object
+            required: [code, label_ko, label_en]
+            properties:
+              code:
+                type: string
+              label_ko:
+                type: string
+              label_en:
+                type: string
+        first_hire_date:
+          type: [string, 'null']
+          format: date
+          description: First hire date; informational, never the hire date or the continuous-service start.
+        leave_base_date:
+          type: [string, 'null']
+          format: date
+          description: The date the company counts annual leave from.
+        leave_settlement_basis:
+          type: [string, 'null']
+          x-extensible-enum: [HIRE_DATE, FISCAL_YEAR]
+        work_arrangement:
+          type: [string, 'null']
+          x-extensible-enum: [WEEKLY, STAGGERED, ROTATION, FLEXIBLE, SELECTIVE, DEEMED, DISCRETIONARY]
+          description: Working-time arrangement, the kinds the attendance patterns name.
+        qualifications:
+          type: [array, 'null']
+          items:
+            type: string
+          description: Qualification names; null when none is entered.
+        severance_interim_date:
+          type: [string, 'null']
+          format: date
+          description: Severance interim-settlement date.
     EmployeePhotoUpload:
       type: object
       required: [upload_id, employee_id, content_type, byte_size, confirmed]
