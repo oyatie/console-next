@@ -89,6 +89,8 @@ export const enCommon = {
   "common.failed.code.batch_already_undone": "This change was already undone.",
   "common.failed.code.org_setup_batch_not_found": "The change to undo wasn’t found. Reload the page.",
   "common.failed.code.phase_not_setup": "Operations have started, so this can’t change directly. Draft an org change instead.",
+  "common.failed.code.setup_resetting": "The organisation is starting over. Try again once it has finished.",
+  "common.failed.code.recording_busy": "An import is recording numbers right now, so nothing was saved. Try again in a few seconds.",
   "common.failed.code.org_setup_date_future": "Not saved: setup changes apply at once, so the date can’t be after today. Choose today or an earlier day.",
   "common.failed.code.org_setup_date_before_parent": "Not saved: the date is before the parent department or workplace began. Choose a day on or after it began.",
   "common.failed.code.org_setup_date_before_current": "Not saved: the date is before this department’s current record. Choose a day on or after that record.",

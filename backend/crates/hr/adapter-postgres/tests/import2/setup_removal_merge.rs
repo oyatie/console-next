@@ -158,5 +158,13 @@ async fn a_voided_persons_stale_placement_is_retired_not_moved(pool: PgPool) {
             ))
             .await;
         assert_eq!(written, 0);
+        // The removal's audit counts the retired placement apart from the people.
+        let retired = i
+            .count(
+                "SELECT (after_snap->>'retired_placements')::bigint FROM audit_events \
+                  WHERE org_id = $1 AND action = 'org.setup_removal'",
+            )
+            .await;
+        assert_eq!(retired, 1);
     }
 }

@@ -138,6 +138,11 @@ pub fn spawn(
                         Ok(resumed) => tracing::info!(resumed, "import rollback jobs resumed"),
                         Err(error) => tracing::warn!(code=error.code, "import rollback resume failed"),
                     }
+                    match rollbacks.resume_setup_resets().await {
+                        Ok(0) => {},
+                        Ok(resumed) => tracing::info!(resumed, "start-over jobs resumed"),
+                        Err(error) => tracing::warn!(code=error.code, "start-over resume failed"),
+                    }
                     // CAP-04: a bulk job of appointments whose driver died is finished
                     // from what committed.
                     match console_hr_adapter_postgres::HrService::new(pool.clone()).finish_stale_bulk_lifecycle_jobs().await {
@@ -166,6 +171,16 @@ pub fn spawn(
                                     "erased tenant S3 outbox pass complete"
                                 ),
                                 Err(error) => tracing::warn!(%error, "erased tenant S3 outbox drain failed"),
+                            }
+                            // A destroyed person's photo objects, after the destroy committed.
+                            let (store, bucket) = (&targets.store, &targets.primary_bucket);
+                            match console_hr_adapter_postgres::HrService::new(pool.clone())
+                                .drain_photo_purges(|key| store.purge_object(bucket.clone(), key))
+                                .await
+                            {
+                                Ok(stats) if stats.purged == 0 && stats.retried == 0 => {}
+                                Ok(stats) => tracing::info!(purged = stats.purged, retried = stats.retried, "destroyed people's photos purged"),
+                                Err(error) => tracing::warn!(code = error.code, "photo purge run failed"),
                             }
                             #[cfg(feature = "workorder")]
                             if let Some(evidence) = &targets.evidence {

@@ -126,6 +126,7 @@ import { koOrgUnit } from "./ko/org-unit";
 import { koBulkMove } from "./ko/bulk-move";
 import { koPlacement } from "./ko/placement";
 import { koSetup } from "./ko/setup";
+import { koSetupStartOver } from "./ko/setup-start-over";
 import { koReason } from "./ko/reason";
 import { koProfile } from "./ko/profile";
 import { koIdentity } from "./ko/identity";
@@ -260,6 +261,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koBulkMove,
   ...koPlacement,
   ...koSetup,
+  ...koSetupStartOver,
   ...koReason,
   ...koProfile,
   ...koIdentity,

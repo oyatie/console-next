@@ -11569,6 +11569,23 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/setup-start-over",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../orgchange/rest/openapi/paths/api__v1__employees__setup-start-over.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../orgchange/rest/openapi/paths/api__v1__employees__setup-start-over.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/employees/{id}",
         operations: &[
             Operation {
@@ -13438,6 +13455,18 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "SetupRemovalRequest",
         body: include_str!("../../orgchange/rest/openapi/schemas/SetupRemovalRequest.yaml"),
+    },
+    NamedYaml {
+        name: "SetupStartOverCounts",
+        body: include_str!("../../orgchange/rest/openapi/schemas/SetupStartOverCounts.yaml"),
+    },
+    NamedYaml {
+        name: "SetupStartOverJob",
+        body: include_str!("../../orgchange/rest/openapi/schemas/SetupStartOverJob.yaml"),
+    },
+    NamedYaml {
+        name: "SetupStartOverView",
+        body: include_str!("../../orgchange/rest/openapi/schemas/SetupStartOverView.yaml"),
     },
     NamedYaml {
         name: "SignOffEmployeeImportRequest",

@@ -8,15 +8,14 @@ test("nobody there: the removal goes at once", () => {
   expect(removalReady(NO_REMOVAL, { people: 0, former_in_register: 0 })).toBe(true);
 });
 
-test("people there: a move needs its workplace, a cancel the kept register of former people still in its period", () => {
+test("people there: a move needs its workplace, a cancel asks nothing about the register of former people", () => {
   expect(removalReady(NO_REMOVAL, three)).toBe(false);
   expect(removalReady(NO_REMOVAL, undefined)).toBe(false);
   expect(removalReady({ ...NO_REMOVAL, way: "move" }, three)).toBe(false);
   expect(removalReady({ ...NO_REMOVAL, way: "move", to: "wp-2" }, three)).toBe(true);
-  expect(removalReady({ ...NO_REMOVAL, way: "cancel" }, three)).toBe(false);
-  expect(removalReady({ ...NO_REMOVAL, way: "cancel", kept: true }, three)).toBe(true);
+  expect(removalReady({ ...NO_REMOVAL, way: "cancel" }, three)).toBe(true);
   expect(removalBody({ ...NO_REMOVAL, way: "move", to: "wp-2" }, three)).toEqual({ people: 3, move_to_workplace_id: "wp-2" });
-  expect(removalBody({ ...NO_REMOVAL, way: "cancel", kept: true }, three)).toEqual({ people: 3, cancel_registrations: true, register_kept: true });
+  expect(removalBody({ ...NO_REMOVAL, way: "cancel" }, three)).toEqual({ people: 3, cancel_registrations: true, register_kept: true });
 });
 
 test("a record held only by its people is deleted in setup and closed after go-live", () => {

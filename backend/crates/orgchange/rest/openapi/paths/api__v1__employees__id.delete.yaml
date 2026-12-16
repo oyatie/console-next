@@ -11,11 +11,10 @@ description: >-
   correction ledger's values, the person's name history) is destroyed,
   and the ids, dates and void facts stay as the tombstone listed by
   GET /api/v1/employees/voided. Scheduled personnel orders are cancelled and the
-  legal entity · workplace assignment is withdrawn. An EXITED person within the
-  worker register period (exit date + retention.labor.employee_register years,
-  Labor Standards Act §42, Enforcement Decree §22②1) needs register_kept = true (409
-  exited_register_confirmation_required). Audited as
-  employee.setup_delete with ids, employee number and the reason only.
+  legal entity · workplace assignment is withdrawn. Before go-live the company's own
+  register is the register of record, so an EXITED person within the worker register
+  period goes without a question. Audited as employee.setup_delete with ids, employee
+  number, the reason, and the register basis (setup_phase, inside_register_period).
 security:
 - bearerAuth: []
 parameters:
@@ -42,7 +41,7 @@ responses:
   '404':
     $ref: '#/components/responses/NotFound'
   '409':
-    description: phase_not_setup, exited_register_confirmation_required, or a stale expected_updated_at.
+    description: phase_not_setup, account_linked, employee_merged_into, or a stale expected_updated_at.
     content:
       application/json:
         schema:

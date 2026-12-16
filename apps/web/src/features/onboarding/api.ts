@@ -16,6 +16,13 @@ export const termsQuery = { ...get("/api/v1/onboarding/terms"), staleTime: 0, re
 /** Setup changes the checklist and entities; go-live also changes lifecycle deadlines and inbox work. */
 export const SETUP_READS: PathPrefix[] = ["/api/v1/onboarding", "/api/v1/users/me", "/api/v1/legal-entities", "/api/v1/org-structure", "/api/v1/org-units", "/api/v1/employment-assignments", "/api/v1/lifecycle-case-templates", "/api/v1/lifecycle-cases", "/api/v1/employees", "/api/v1/statutory", "/api/v1/me/action-inbox"];
 
+/** What starting over would remove now, and the latest start-over job: read only while its dialog is open. */
+export const startOverQuery = get("/api/v1/employees/setup-start-over");
+export type StartOverCounts = components["schemas"]["SetupStartOverCounts"];
+export type StartOverJob = components["schemas"]["SetupStartOverJob"];
+/** Queues the start over (setup only); the dialog follows the job through `startOverQuery`. */
+export const startOver = () => unwrap(api.POST("/api/v1/employees/setup-start-over"));
+
 export const skipStep = (step: "org" | "employees" | "roles" | "overtime") => unwrap(api.POST("/api/v1/onboarding/steps/{step}/skip", { params: { path: { step } } }));
 
 export type SetupStepOwner = components["schemas"]["SetupStepOwner"];

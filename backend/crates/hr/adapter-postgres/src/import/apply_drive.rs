@@ -74,6 +74,7 @@ impl HrService {
                 // The tenant's recording lock first, so a setup removal that checked for an apply
                 // is ordered against this one's start.
                 crate::import::identities::lock_recording(tx, org_uuid).await?;
+                crate::setup_reset::refuse_resetting(tx).await?;
                 import_apply::require(tx, org, *principal.user_id.as_uuid())
                     .await
                     .map_err(HrError::from_kernel)?;

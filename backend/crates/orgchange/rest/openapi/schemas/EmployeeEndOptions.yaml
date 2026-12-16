@@ -37,6 +37,8 @@ properties:
     description: Recorded first day, shown when the operator attests a mistaken historical registration.
   register_confirmation_required:
     type: boolean
+    deprecated: true
+    description: Always false. Before go-live the company's own register is the register of record, so the setup delete asks nothing about it.
   exit:
     $ref: '#/components/schemas/EndOffer'
   open_exit_case_id:

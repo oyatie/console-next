@@ -5420,9 +5420,33 @@ export interface paths {
         put?: never;
         /**
          * Remove a department, workplace or legal entity with its people during SETUP
-         * @description Before go-live only (409 phase_not_setup), and not while an import is applying (409 import_applying). Org-wide employee_directory_manage. One transaction; nothing is written when any step is refused. people must equal the count GET /api/v1/employees/setup-removals gives now (409 removal_people_changed). Refused while a transfer is scheduled into a department the removal ends (409 org_unit_scheduled_moves). Everyone not exited in a department the removal ends keeps their workplace and loses the department, the old department's name kept for the unplaced queue. A department (with those under it) is then dissolved as a setup batch, which can be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open workplace outside the removed place; their placements are corrected, periods kept) or have their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id} does; with people there, exactly one of the two is required (422 removal_choice_required). The workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
+         * @description Before go-live only (409 phase_not_setup), and not while an import is applying (409 import_applying). Org-wide employee_directory_manage. One transaction; nothing is written when any step is refused. people must equal the count GET /api/v1/employees/setup-removals gives now (409 removal_people_changed). Refused while a transfer is scheduled into a department the removal ends (409 org_unit_scheduled_moves). Everyone not exited in a department the removal ends keeps their workplace and loses the department, the old department's name kept for the unplaced queue. A department (with those under it) is then dissolved as a setup batch, which can be undone. A workplace's or legal entity's people either move to move_to_workplace_id (an open workplace outside the removed place; their placements are corrected, periods kept) or have their registrations cancelled (cancel_registrations), each as DELETE /api/v1/employees/{id} does; with people there, exactly one of the two is required (422 removal_choice_required). Out of a workplace they move only within its legal entity (409 removal_needs_group_transfer); out of a legal entity they move to another legal entity's workplace, and their open employments and company go there too, closed employments keeping the removed entity. The workplace or legal entity is then voided with its own units. Audited as org.setup_removal.
          */
         post: operations["setupRemovePlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/setup-start-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What starting over during SETUP would remove, and the latest start-over job
+         * @description Before go-live only (409 phase_not_setup). Needs every door the removal touches: org-wide employee_directory_manage and org_unit_manage, tenant-wide legal_entity_manage, and the setup import rollback. counts is what starting over would remove now: applied imports rolled back, people whose registrations are cancelled, and legal entities, workplaces and departments voided. job is the latest start over, with its progress while it is queued.
+         */
+        get: operations["setupStartOverRead"];
+        put?: never;
+        /**
+         * Start over during SETUP
+         * @description Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over names. Takes no body: the one dialog that shows the counts is the confirmation. Queues one job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow that with the GET. The job runs in one transaction: every applied import is rolled back newest first, every sign-in account linked to a person is unlinked (it keeps its account, grants and a person of its own), every person left has their registration cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its workplaces and registrations, every department left is dissolved, and the import's remembered columns and values are forgotten. The tenant, accounts, grants and terms stay. A refused step ends the job as failed with nothing changed. While the job is queued, setup writes and go-live are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the rollbacks, deletes and voids it runs.
+         */
+        post: operations["setupStartOver"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5465,7 +5489,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a mistaken registration during SETUP (MR-26)
-         * @description Before go-live only (409 phase_not_setup after it; use POST /api/v1/employees/{id}/void). Org-wide employee_directory_manage. The record is voided and tombstoned in the same transaction: it leaves every read (lists, facets, export, org chart, detail 404), its employee number is freed, its personal data (name, contact, birth date, pay, the correction ledger's values, the person's name history) is destroyed, and the ids, dates and void facts stay as the tombstone listed by GET /api/v1/employees/voided. Scheduled personnel orders are cancelled and the legal entity · workplace assignment is withdrawn. An EXITED person within the worker register period (exit date + retention.labor.employee_register years, Labor Standards Act §42, Enforcement Decree §22②1) needs register_kept = true (409 exited_register_confirmation_required). Audited as employee.setup_delete with ids, employee number and the reason only.
+         * @description Before go-live only (409 phase_not_setup after it; use POST /api/v1/employees/{id}/void). Org-wide employee_directory_manage. The record is voided and tombstoned in the same transaction: it leaves every read (lists, facets, export, org chart, detail 404), its employee number is freed, its personal data (name, contact, birth date, pay, the correction ledger's values, the person's name history) is destroyed, and the ids, dates and void facts stay as the tombstone listed by GET /api/v1/employees/voided. Scheduled personnel orders are cancelled and the legal entity · workplace assignment is withdrawn. Before go-live the company's own register is the register of record, so an EXITED person within the worker register period goes without a question. Audited as employee.setup_delete with ids, employee number, the reason, and the register basis (setup_phase, inside_register_period).
          */
         delete: operations["setupDeleteEmployee"];
         options?: never;
@@ -22743,6 +22767,10 @@ export interface components {
              * @description Recorded first day, shown when the operator attests a mistaken historical registration.
              */
             recorded_hire_date?: string;
+            /**
+             * @deprecated
+             * @description Always false. Before go-live the company's own register is the register of record, so the setup delete asks nothing about it.
+             */
             register_confirmation_required: boolean;
             exit: components["schemas"]["EndOffer"];
             /** Format: uuid */
@@ -33202,10 +33230,10 @@ export interface components {
             /** @description Optional; a setup delete asks no reason and records SETUP_DELETE. */
             reason_code?: string;
             /**
-             * @description An EXITED person within the worker register period — the tenant keeps its original register.
-             * @default false
+             * @deprecated
+             * @description Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.
              */
-            register_kept: boolean;
+            register_kept?: boolean;
         };
         SetupFacts: {
             phase_is_setup: boolean;
@@ -33372,8 +33400,49 @@ export interface components {
             move_to_workplace_id?: components["schemas"]["Uuid"];
             /** @description Cancel the registrations of the people placed there instead of moving them. */
             cancel_registrations?: boolean;
-            /** @description The tenant keeps the original register of the former people still inside its period. */
+            /**
+             * @deprecated
+             * @description Ignored. Before go-live the company's own register is the register of record, so nothing is asked about it.
+             */
             register_kept?: boolean;
+        };
+        SetupStartOverCounts: {
+            /**
+             * Format: int64
+             * @description Applied imports rolled back.
+             */
+            runs: number;
+            /**
+             * Format: int64
+             * @description People whose registrations are cancelled.
+             */
+            people: number;
+            /** Format: int64 */
+            legal_entities: number;
+            /** Format: int64 */
+            workplaces: number;
+            /** Format: int64 */
+            departments: number;
+        };
+        SetupStartOverJob: {
+            id: components["schemas"]["Uuid"];
+            /** @description queued (running or waiting), done or failed. */
+            state: string;
+            counts: components["schemas"]["SetupStartOverCounts"];
+            progress: components["schemas"]["SetupStartOverCounts"];
+            /** @description The refusal a failed job stopped on. */
+            error: {
+                status: number;
+                code: string;
+            } | null;
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+        };
+        SetupStartOverView: {
+            counts: components["schemas"]["SetupStartOverCounts"];
+            job: components["schemas"]["SetupStartOverJob"] | null;
         };
         SetupStep: {
             key: string;
@@ -46444,7 +46513,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description phase_not_setup, import_applying, removal_people_changed, org_unit_scheduled_moves, exited_register_confirmation_required, stale_revision, record_in_use or site_is_a_workplace. */
+            /** @description phase_not_setup, import_applying, import_rollback_queued, removal_people_changed, org_unit_scheduled_moves, removal_person_placed_elsewhere, entity_removal_person_transferred, removal_needs_group_transfer, removal_placement_unmapped, account_linked, employee_merged_into, stale_revision, record_in_use or site_is_a_workplace. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46454,6 +46523,77 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+        };
+    };
+    setupStartOverRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What starting over removes, and the latest job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStartOverView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description phase_not_setup. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setupStartOver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job, done or failed, or still queued after ten seconds. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStartOverJob"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description phase_not_setup, import_applying (an import applies or holds the recording lock), import_rollback_queued, or setup_resetting (another start over runs). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description import_apply_busy, every job driver is taken; retry shortly. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     listVoidedEmployees: {
@@ -46528,7 +46668,7 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description phase_not_setup, exited_register_confirmation_required, or a stale expected_updated_at. */
+            /** @description phase_not_setup, account_linked, employee_merged_into, or a stale expected_updated_at. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -48186,7 +48326,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description rrn_vault_unavailable. */
+            /** @description rrn_vault_unavailable, or recording_busy (an import holds the tenant's recording lock; nothing written, retry after the Retry-After seconds). */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -33,7 +33,9 @@ use uuid::Uuid;
 use crate::HrApiError;
 
 mod setup_removal;
-use setup_removal::{setup_removal_people, setup_remove_place};
+use setup_removal::{
+    setup_removal_people, setup_remove_place, setup_reset_view, start_setup_reset,
+};
 
 pub const EMPLOYEE_CORRECTION_PATH: &str = "/api/v1/employees/{id}";
 pub const EMPLOYEE_CORRECTIONS_PATH: &str = "/api/v1/employees/{id}/corrections";
@@ -50,9 +52,12 @@ pub const EMPLOYEE_END_OPTIONS_PATH: &str = "/api/v1/employees/{id}/end-options"
 pub const SETUP_REMOVALS_PATH: &str = "/api/v1/employees/setup-removals";
 /// The setup delete of many people at once (POST).
 pub const SETUP_DELETES_PATH: &str = "/api/v1/employees/setup-deletes";
+/// Start over during setup: what it removes and the latest job (GET), and the job (POST).
+pub const SETUP_START_OVER_PATH: &str = "/api/v1/employees/setup-start-over";
 pub const CORRECTIONS_ROUTE_PATHS: &[&str] = &[
     SETUP_REMOVALS_PATH,
     SETUP_DELETES_PATH,
+    SETUP_START_OVER_PATH,
     EMPLOYEE_CORRECTION_PATH,
     EMPLOYEE_CORRECTIONS_PATH,
     IDENTITY_RESOLUTION_PATH,
@@ -92,6 +97,10 @@ pub fn setup_router(hr: HrService) -> Router {
             get(setup_removal_people).post(setup_remove_place),
         )
         .route(SETUP_DELETES_PATH, post(bulk_setup_delete))
+        .route(
+            SETUP_START_OVER_PATH,
+            get(setup_reset_view).post(start_setup_reset),
+        )
         .with_state(hr)
 }
 

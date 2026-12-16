@@ -1,7 +1,7 @@
 //! Read-only end options return the permitted action and refusal code.
 //! Writes revalidate the decision in their own transaction.
 
-use console_hr_domain::registration_void::{VoidFacts, check_setup_delete, void_basis};
+use console_hr_domain::registration_void::{VoidFacts, void_basis};
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use console_settings_domain::SettingKey;
@@ -46,8 +46,8 @@ pub struct EmployeeEndOptions {
     pub void_basis: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recorded_hire_date: Option<String>,
-    /// The SETUP delete of an EXITED person inside the register period needs
-    /// "original register kept" confirmed.
+    /// Always false, and kept for older clients: before go-live the company's own register is
+    /// the register of record, so the setup delete asks nothing about it.
     pub register_confirmation_required: bool,
     /// Exit: report an exit case.
     pub exit: EndOffer,
@@ -95,12 +95,7 @@ impl HrService {
                 let locked = lock(tx, org, employee_id).await?;
                 let today = today_kst(tx).await?;
                 let (cancel, register, basis) = if setup {
-                    let years =
-                        int_setting(tx, org, SettingKey::RetentionLaborEmployeeRegister).await?;
-                    let years = i32::try_from(years)
-                        .map_err(|_| HrError::internal("retention setting is out of range"))?;
-                    let needs = check_setup_delete(locked.exit_on(), today, years, false).is_err();
-                    (None, needs, None)
+                    (None, false, None)
                 } else {
                     let window = int_setting(tx, org, SettingKey::PeopleVoidWindow).await?;
                     let facts = VoidFacts {

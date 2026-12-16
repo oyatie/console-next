@@ -22,6 +22,34 @@ use crate::requests::ChangeRequestResponse;
 
 const CANCEL_REASON: &str = "등록 취소 (registration voided)";
 
+/// Someone signs in as this person: voiding would end the record their account stands on, and the
+/// retention purge would later destroy it. Refused, naming the unlink as the way out. The caller
+/// holds the person's row: a link being written holds a key share on it, so this read waits for it.
+///
+/// # Errors
+/// 409 `account_linked`, or database faults.
+pub(crate) async fn refuse_linked_account(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee_id: Uuid,
+) -> Result<(), HrError> {
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE org_id = $1 AND employee_id = $2)",
+    )
+    .bind(org)
+    .bind(employee_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if linked {
+        return Err(crate::rrn::govern::refused(
+            http::StatusCode::CONFLICT,
+            "account_linked",
+            "a sign-in account is linked to this person; unlink it before deleting the record",
+        ));
+    }
+    Ok(())
+}
+
 /// Cancels every SCHEDULED personnel order (a PRE_HIRE's ONBOARD, so the
 /// runner never brings the person back on the hire date), supersedes the
 /// legal entity · workplace assignment, then marks the record. `destroy`
@@ -34,6 +62,7 @@ pub(crate) async fn void_in_tx(
     mark: &VoidMark<'_>,
     destroy: Option<bool>,
 ) -> Result<OffsetDateTime, HrError> {
+    refuse_linked_account(tx, org, employee_id).await?;
     let scheduled: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM employee_lifecycle_events \
          WHERE org_id = $1 AND employee_id = $2 AND state = 'SCHEDULED' ORDER BY effective_date",

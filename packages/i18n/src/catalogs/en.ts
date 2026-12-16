@@ -120,6 +120,7 @@ import { enOrgUnit } from "./en/org-unit";
 import { enBulkMove } from "./en/bulk-move";
 import { enPlacement } from "./en/placement";
 import { enSetup } from "./en/setup";
+import { enSetupStartOver } from "./en/setup-start-over";
 import { enReason } from "./en/reason";
 import { enProfile } from "./en/profile";
 import { enIdentity } from "./en/identity";
@@ -257,6 +258,7 @@ export const en = {
   ...enBulkMove,
   ...enPlacement,
   ...enSetup,
+  ...enSetupStartOver,
   ...enReason,
   ...enProfile,
   ...enIdentity,
