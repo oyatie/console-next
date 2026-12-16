@@ -191,8 +191,6 @@ export const enPeople = {
   "people.index.label": "Name index",
   "people.index.total": "{total, number} people",
   "people.col.seq": "#",
-  "people.col.grade": "Title",
-  "people.col.role": "Position",
   "people.col.missing": "Missing",
   "people.tools.columns": "Columns",
   "people.foot.typeCount": "{label} {count, number}",
