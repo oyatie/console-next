@@ -98,7 +98,8 @@ export function StructurePage({ proposal, panel, sheets }: {
   const erase = s?.phase === "SETUP" && canEdit ? (id: string) => {
     const n = s.byId.get(id);
     if (!n || n.kind !== "dept") return;
-    select(new Set());
+    // As the delete sheet did: the department's parent is chosen in its place.
+    select(new Set(n.parentId ? [n.parentId] : []));
     cmd.apply({ ops: [{ op: "DISSOLVE", org_unit_id: n.id, expected_version: n.version ?? 1 }], message: t("structure.receipt.deleted", { name: n.name }) });
   } : undefined;
   return (
