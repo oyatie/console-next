@@ -67,8 +67,7 @@ pub struct EmployeeResponse {
     /// The grade in effect, from the classification catalog; absent when none is recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grade_label: Option<String>,
-    /// The job title in effect, from the catalog; the free-text `position` only on a record with no structured
-    /// classification at all. Absent when none.
+    /// The job title in effect: its catalog entry, else the free-text `position`. Absent when neither is recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub job_title_label: Option<String>,
     /// The position kind in effect, from the catalog; absent when none is recorded.

@@ -376,20 +376,21 @@ async fn list_rows_carry_grade_title_and_position_kind_each_from_its_own_entry(p
     let lead = catalog_entry(&pool, t.org, "POSITION", "Team lead", by).await;
     let full = employee(&pool, t.org, "Kim", "C-1", "ACTIVE").await;
     let lead_only = employee(&pool, t.org, "Lee", "C-2", "ACTIVE").await;
-    let legacy = employee(&pool, t.org, "Park", "C-3", "ACTIVE").await;
+    let typed = employee(&pool, t.org, "Park", "C-3", "ACTIVE").await;
+    // The catalog title wins over a stale text twin.
     classify(
         &pool,
         full,
         Some(grade),
         Some(title),
         Some(lead),
-        Some("Manager · Team lead"),
+        Some("Staff"),
     )
     .await;
-    // Only a position kind; the free-text twin still names it, as an older write left it.
-    classify(&pool, lead_only, None, None, Some(lead), Some("Team lead")).await;
-    // No structured classification: the free text is all there is.
-    classify(&pool, legacy, None, None, None, Some("Staff")).await;
+    // A position kind and nothing else: no job title, not the position kind under it.
+    classify(&pool, lead_only, None, None, Some(lead), None).await;
+    // An imported or free-text-promoted title has only its text, beside a catalog position kind.
+    classify(&pool, typed, None, None, Some(lead), Some(" Senior ")).await;
 
     let page =
         t.hr.list_employees(principal(t.org, hr_user), query(json!({})))
@@ -407,7 +408,16 @@ async fn list_rows_carry_grade_title_and_position_kind_each_from_its_own_entry(p
         labels(full),
         (Some("Grade 3"), Some("Manager"), Some("Team lead"))
     );
-    // A position kind alone never shows as the job title.
     assert_eq!(labels(lead_only), (None, None, Some("Team lead")));
-    assert_eq!(labels(legacy), (None, Some("Staff"), None));
+    assert_eq!(labels(typed), (None, Some("Senior"), Some("Team lead")));
+
+    let detail =
+        t.hr.employee_detail(principal(t.org, hr_user), lead_only)
+            .await
+            .unwrap();
+    assert_eq!(detail.employee.job_title_label, None);
+    assert_eq!(
+        detail.employee.position_kind_label.as_deref(),
+        Some("Team lead")
+    );
 }

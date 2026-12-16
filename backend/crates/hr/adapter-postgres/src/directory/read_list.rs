@@ -94,16 +94,15 @@ pub const EMPLOYEE_ROW_SELECT: &str = concat!(
     crate::classification_labels_sql!()
 );
 
-/// The grade, job title and position kind in effect, each from its own catalog entry. The free-text `position`
-/// stands in for the job title only on a record with no structured classification at all (a legacy or imported row),
-/// so a position kind alone never shows as a job title.
+/// The grade, job title and position kind in effect, each from its own catalog entry. The free-text `position` is the
+/// job title's text twin (an import or a free-text promotion writes only it), so it stands in when no catalog title is
+/// set, as the profile read does; a position kind never shows as the job title.
 #[macro_export]
 macro_rules! classification_labels_sql {
     () => {
         "(SELECT t.label FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.grade_id) AS grade_label, \
-         CASE WHEN e.job_title_id IS NULL AND e.grade_id IS NULL AND e.position_kind_id IS NULL \
-              THEN NULLIF(btrim(e.position), '') \
-              ELSE (SELECT t.label FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.job_title_id) END AS job_title_label, \
+         COALESCE((SELECT NULLIF(btrim(t.label), '') FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.job_title_id), \
+                  NULLIF(btrim(e.position), '')) AS job_title_label, \
          (SELECT t.label FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.position_kind_id) AS position_kind_label"
     };
 }
