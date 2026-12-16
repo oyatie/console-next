@@ -139,6 +139,18 @@ async fn verified_exit_component_submits_once_and_preserves_its_actual_disbursem
         ("DONE_OBSERVED".into(), "payroll_disbursements".into())
     );
 
+    // A paid settlement run is settled on its own statement and issues no wage statement.
+    let issued = with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
+        &runtime,
+        org,
+        move |tx| {
+            Box::pin(async move { Ok(lifecycle::load_payslip_issuance_in_tx(tx, run).await.err()) })
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(issued, Some(LifecycleError::InvalidState(_))));
+
     // Severance goes to the bank on the package as computed (never certified here) while its figure is unchanged.
     sqlx::query("INSERT INTO employee_exit_settlement_packages(org_id,exit_case_id,employee_id,severance_pay_won) VALUES($1,$2,$3,7000)")
         .bind(org.as_uuid()).bind(case).bind(employee).execute(&pool).await.unwrap();

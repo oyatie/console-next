@@ -157,6 +157,16 @@ pub async fn load_payslip_issuance_in_tx(
     if run.status != "PAID" {
         return Err(invalid_state("issue payslips for", &run.status));
     }
+    let kind: String = sqlx::query_scalar("SELECT kind FROM payroll_draft_runs WHERE id = $1")
+        .bind(run_id)
+        .fetch_one(tx.as_mut())
+        .await?;
+    // Severance and final pay are settled on their own statement, never as a wage statement.
+    if kind == "EXIT_SETTLEMENT" {
+        return Err(LifecycleError::InvalidState(
+            "an exit settlement run issues no payslip".to_owned(),
+        ));
+    }
     let rows = sqlx::query(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
