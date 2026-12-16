@@ -111,6 +111,8 @@ test("BL-016: setup and seven-day operating bands persist across routes in a key
   await expectStatus(enrolled, 201, "second passkey registration");
   await expect(backup).toHaveAttribute("data-state", "done");
   await keyboardActivate((await openStep(admin, "employees")).getByRole("button", { name: "직원은 나중에" }));
+  // One skip at a time: the next is offered once the first has landed (its step reads done).
+  await expect(setupRail(admin).locator('[data-step][data-id="employees"]')).toHaveAttribute("data-state", "done");
   await keyboardActivate((await openStep(admin, "roles")).getByRole("button", { name: "담당자는 나중에" }));
   await expect(setupRail(admin)).toContainText("운영 시작 후에도 운영 계정 혼자 처리합니다");
   await admin.screenshot({ path: info.outputPath("setup-band.png"), fullPage: true });
