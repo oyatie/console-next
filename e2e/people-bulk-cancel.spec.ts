@@ -5,7 +5,8 @@ import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { SETUP_DELETES_PER_REQUEST } from "../apps/web/src/features/people/api/bulk-cancel";
 import { expectAccessible } from "./a11y";
 import { clearShifts } from "./stability";
-import { apiOf, bearerOf } from "./helpers/api";
+import { bearerOf } from "./helpers/api";
+import { importRows } from "./helpers/roster-import";
 import { go, registerEmployee } from "./flows";
 import { SETUP_DEPARTMENT, tenantInSetup } from "./setup-flows";
 
@@ -48,31 +49,22 @@ test("in setup, select-all cancels 1,029 registrations in sequential requests wi
   const bearer = bearerOf(admin);
   await go(admin, "/account");
   await expect.poll(bearer, { timeout: 15_000 }).not.toBe("");
-  const api = apiOf(admin, bearer);
-  const unit = ((await (await api("/org-units")).json()).items as { id: string; name: string }[]).find((u) => u.name === SETUP_DEPARTMENT)!;
-  const entity = (await (await api("/legal-entities")).json()).items[0];
-  const workplace = entity.workplaces[0];
+  // The roster comes in as an import, as the owner's does: one apply per batch, not a request per person.
   const total = 1029;
-  // A few creates at a time: a wider burst outruns the server's small connection pool and is shed with 503.
-  const burst = 4;
-  for (let at = 0; at < total; at += burst) {
-    await Promise.all(Array.from({ length: Math.min(burst, total - at) }, async (_, i) => {
-      const created = await api("/employees", "POST", {
-        name: `Synthetic Person ${at + i + 1}`, hire_date: "2024-03-04", org_unit_id: unit.id, idempotency_key: crypto.randomUUID(),
-        legal_entity_id: entity.id, workplace_id: workplace.id, home_branch_id: workplace.default_branch_id,
-      });
-      expect(created.status(), await created.text()).toBe(201);
-    }));
-  }
+  const rows = Array.from({ length: total }, (_, i) => [`BC-${String(i + 1).padStart(4, "0")}`, `Synthetic Person ${i + 1}`, SETUP_DEPARTMENT, "Staff", "2024-03-04"]);
+  await importRows(admin, bearer(), "Bulk Cancel All Example", rows);
   // The people arrived through the API, behind the page: the navigation's checklist read gives the menu the next setup
   // step's destination, once. What the screen does from here is measured.
   const checklist = admin.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/onboarding/checklist");
   await go(admin, "/people");
   await checklist;
-  await expect(admin.getByRole("row").first()).toBeVisible();
+  // The roster's own grid (other open tabs stay mounted, hidden, with grids of their own) and its header's checkbox.
+  const pickAll = admin.getByRole("grid", { name: t("people.table"), exact: true }).filter({ visible: true })
+    .getByRole("row").first().locator("label", { has: admin.getByRole("checkbox") });
+  await expect(pickAll).toBeVisible();
   await admin.waitForTimeout(500);
   await admin.evaluate(clearShifts);
-  await admin.getByRole("row").first().locator("label", { has: admin.getByRole("checkbox") }).click();
+  await pickAll.click();
   await admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }), exact: true }).click();
   // Each request's answer, by how many people it answered (the transport re-wraps the request, so its body is not observable).
   const answered: Promise<number>[] = [];
