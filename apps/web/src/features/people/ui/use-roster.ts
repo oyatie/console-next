@@ -94,7 +94,7 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
  * because the caller drops the exclusions afterwards and the filter may have grown since select-all was offered.
  */
 export function useMatching(query: object, total: number | undefined, on: boolean, open: number) {
-  // Keyed by the dialog's open: each open reads afresh, with no earlier answer (cached, or kept after a failed or paused
-  // read) to fall back on.
-  return useQuery({ ...read("/api/v1/employees", (context) => allMatchingEmployees(query, context?.signal), { query, all: true, open }), enabled: on && total !== undefined });
+  // Keyed by the dialog's open (unique across mounts): each open reads afresh, with no earlier answer (cached, or kept
+  // after a failed or paused read) to fall back on. An open's list is dropped once nothing watches it.
+  return useQuery({ ...read("/api/v1/employees", (context) => allMatchingEmployees(query, context?.signal), { query, all: true, open }), enabled: on && total !== undefined, gcTime: 0 });
 }
