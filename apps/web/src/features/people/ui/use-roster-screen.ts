@@ -201,7 +201,7 @@ export function useRosterScreen() {
   if (jump && jump === q && !r.loading) {
     setJump(null);
     const target = enterTarget(r.rows, jump, r.total);
-    setHit(target && { id: target.id });
+    setHit(target ? { id: target.id } : undefined);
   }
   // Each Enter is its own object, so the same person opened twice navigates twice and a re-render never does.
   const opened = useRef<object>(undefined);
