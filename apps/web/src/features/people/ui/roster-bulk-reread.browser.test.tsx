@@ -28,16 +28,13 @@ beforeAll(async () => {
         import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
         import { configure } from '@console/api'; import { loadCatalog } from '@console/i18n';
         import { RosterBulk } from '/apps/web/src/features/people/ui/roster-bulk';
-        import { checklistRef } from '/apps/web/src/reference/entity/api';
-        import { myAccessQuery } from '/apps/web/src/reference/authz/api';
         import { STALE_TIME_MS } from '/apps/web/src/lib/freshness';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false, refetchOnWindowFocus:false, staleTime:STALE_TIME_MS}} });
-        client.setQueryData(checklistRef.queryKey, { phase:'SETUP', steps:[], done:0, total:0 });
-        client.setQueryData(myAccessQuery.queryKey, { is_ops:false, entries:[{ grant_id:'g', role_name_ko:'held', domain:'hr_basic', level:'edit', enforcement:'ENFORCED', scope:{kind:'TENANT'} }] });
-        window.rereadFilter = () => client.invalidateQueries({ queryKey:['/api/v1/employees'] });
+        // Every shown read is read again, as after a live change.
+        window.rereadFilter = () => client.invalidateQueries();
         const everyone = { kind:'all', excluded:new Set() };
         const root = createRootRoute();
         // window.remount: the selection bar mounts afresh, as when a selection empties and is made again.
@@ -60,6 +57,9 @@ beforeAll(async () => {
   await server.listen();
   browser = await browserEngine().launch();
   page = await browser.newPage();
+  // A tenant in setup, and a reader holding employee_directory_manage over the whole tenant.
+  await page.route("**/api/v1/onboarding/checklist", route => route.fulfill({ json: { phase: "SETUP", steps: [], done: 0, total: 0 } }));
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: false, entries: [{ grant_id: "g", role_name_ko: "held", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] } }));
   await page.route("**/api/v1/employees?**", async route => {
     reads++;
     await route.fulfill(await answer());

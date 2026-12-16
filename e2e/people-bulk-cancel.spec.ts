@@ -65,15 +65,21 @@ test("in setup, select-all cancels 1,029 registrations in sequential requests wi
   await go(admin, "/people");
   await admin.getByRole("row").first().locator("label", { has: admin.getByRole("checkbox") }).click();
   await admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }), exact: true }).click();
-  const sent: number[] = [];
-  admin.on("request", (r) => { if (new URL(r.url()).pathname === "/api/v1/employees/setup-deletes" && r.method() === "POST") sent.push((r.postDataJSON() as { employee_ids: string[] }).employee_ids.length); });
+  // Each request's answer, by how many people it answered (the transport re-wraps the request, so its body is not observable).
+  const answered: Promise<number>[] = [];
+  admin.on("response", (r) => {
+    if (new URL(r.url()).pathname === "/api/v1/employees/setup-deletes" && r.request().method() === "POST") {
+      answered.push(r.json().then((body: { results: unknown[] }) => body.results.length, () => -r.status()));
+    }
+  });
   await admin.getByRole("button", { name: t("crud.bulkCancel.open", { count: total }), exact: true }).click();
   const dialog = admin.getByRole("dialog", { name: t("crud.bulkCancel.title", { count: total }), exact: true });
   await expect(dialog).toContainText(t("crud.bulkCancel.consequence", { count: total }));
   await dialog.getByRole("button", { name: commitLabel({ kind: "registration", mode: "cancel", count: total }), exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 300_000 });
   await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: total, refused: 0 }) })).toBeVisible();
-  expect(sent.reduce((a, b) => a + b, 0)).toBe(total);
-  expect(sent).toHaveLength(Math.ceil(total / SETUP_DELETES_PER_REQUEST));
+  const sizes = await Promise.all(answered);
+  expect(sizes).toHaveLength(Math.ceil(total / SETUP_DELETES_PER_REQUEST));
+  expect(sizes.reduce((a, b) => a + b, 0)).toBe(total);
   await expectAccessible(admin, "roster after a select-all registration cancel");
 });

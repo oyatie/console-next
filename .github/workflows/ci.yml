@@ -164,6 +164,11 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-chromium-${{ steps.playwright.outputs.version }}
+      - &drop-microsoft-apt
+        name: Drop the runner's unused Microsoft apt source
+        if: ${{ !cancelled() }}
+        # The runner image's Microsoft apt source is unused and its outages fail apt-get update.
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - &playwright-install
         name: Chromium headless shell for browser-backed tests
         run: |
@@ -282,6 +287,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - *playwright-version
       - *playwright-cache
+      - *drop-microsoft-apt
       - *playwright-install
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -664,6 +670,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: {node-version-file: .node-version, cache: npm}
+      - *drop-microsoft-apt
       - name: Served Home probe prerequisites
         run: |
           npm ci --no-audit --no-fund
@@ -688,6 +695,7 @@ jobs:
           path: test-results
           if-no-files-found: error
 
+      - *drop-microsoft-apt
       - name: WebKit for focused PR coverage
         if: ${{ !cancelled() }}
         run: npx playwright install --with-deps webkit
@@ -718,6 +726,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+      - *drop-microsoft-apt
       - name: Firefox for D7 solo journey
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         run: npx playwright install --with-deps firefox
