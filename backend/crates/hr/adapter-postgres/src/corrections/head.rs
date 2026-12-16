@@ -148,10 +148,12 @@ async fn load_employee(
 }
 
 impl LockedEmployee {
-    /// Import restores only its six scalar/profile fields; other fact sections are never consulted.
+    /// Import restores its six scalar/profile fields and the roster facts it recorded
+    /// (`facts`: the register and personal rows as they stand); nothing else is consulted.
     pub(crate) fn for_import_rollback(
         row: &sqlx::postgres::PgRow,
         fields: &[String],
+        (register, personal): (RegisterRow, PersonalRow),
     ) -> Result<Self, HrError> {
         if fields.iter().any(|field| {
             ![
@@ -163,10 +165,11 @@ impl LockedEmployee {
                 "employment_type",
             ]
             .contains(&field.as_str())
+                && !console_hr_domain::import::facts::FACT_TARGETS.contains(&field.as_str())
         }) {
             return Err(HrError::internal("unsupported import inverse field"));
         }
-        from_row(row, Default::default(), Default::default())
+        from_row(row, register, personal)
     }
 }
 

@@ -39,6 +39,13 @@ describe("sheet mapping", () => {
     expect(draftProblem({ ...d, header_row: null, skip: true })).toBeNull();
   });
 
+  it("takes qualifications from several columns (one per certificate) without calling it a duplicate", () => {
+    const four: ImportSheet = { ...unread, header_candidates: [{ row: 3, cells: [{ column: "A", label: "Name" }, { column: "B", label: "Qualification 1" }, { column: "C", label: "Qualification 2" }] }] };
+    const d = withTarget(withTarget(withTarget(draftOf(four), "A", "name"), "B", "qualifications"), "C", "qualifications");
+    expect(draftProblem(d)).toBeNull();
+    expect(sheetMapping(d)).toEqual({ header_row: 3, columns: { A: "name", B: "qualifications", C: "qualifications" } });
+  });
+
   it("moving the header row starts its columns over from that row's labels", () => {
     const d = withHeaderRow(unread, withTarget(draftOf(unread), "B", "name"), 1);
     expect(d.columns).toEqual([{ column: "A", label: "2026년 인사 명부", target: null }]);

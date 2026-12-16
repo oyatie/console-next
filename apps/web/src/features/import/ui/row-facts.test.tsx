@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { beforeAll, expect, test } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
+import type { ImportRow } from "../domain/contract";
+import { RowDetail } from "./row-detail";
+
+beforeAll(() => loadCatalog("ko"));
+
+test("the dry run lists the roster facts a new person comes in with, worded", () => {
+  const r = {
+    sheet: "Roster", row: 2, name: "Synthetic employee", outcome: "insert",
+    new_person: { status: "ACTIVE" },
+    facts: [
+      { field: "nationality", to: "VN" }, { field: "residence_status", to: "E-9" }, { field: "first_hire_date", to: "2015-03-02" },
+      { field: "work_arrangement", to: "ROTATION" }, { field: "qualifications", to: JSON.stringify(["Forklift operator", "Electrician"]) },
+    ],
+    facts_unread: ["leave_base_date"],
+  } as unknown as ImportRow;
+  const html = renderToStaticMarkup(<RowDetail r={r} />);
+  const line = (field: string, after: string) => t("import.rows.change", { field: t(`import.target.${field}` as never), before: t("import.rows.blank"), after });
+  expect(html).toContain(line("nationality", "VN"));
+  expect(html).toContain(line("residence_status", "E-9"));
+  expect(html).toContain(line("first_hire_date", fmtDate("2015-03-02")));
+  expect(html).toContain(line("work_arrangement", t("attendancePatterns.kind.ROTATION")));
+  expect(html).toContain(line("qualifications", "Forklift operator, Electrician"));
+  expect(html).toContain(t("import.rows.factUnread", { field: t("import.target.leave_base_date") }));
+});
+
+test("a person on file's changed fact reads in words too", () => {
+  const r = { sheet: "Roster", row: 3, name: "Synthetic employee", outcome: "update", facts: [{ field: "leave_settlement_basis", from: null, to: "FISCAL_YEAR" }] } as unknown as ImportRow;
+  expect(renderToStaticMarkup(<RowDetail r={r} />)).toContain(t("import.rows.change", { field: t("import.target.leave_settlement_basis"), before: t("import.rows.blank"), after: t("rosterFacts.leaveBasis.FISCAL_YEAR") }));
+});
+
+test("an imported home address reads as its road address, not its stored form", () => {
+  const stored = JSON.stringify({ road_addr_part1: "Seoul Gangnam-gu Teheran-ro 1", sgg_nm: "Gangnam-gu", si_nm: "Seoul", source: "MANUAL_UNVERIFIED" });
+  const r = { sheet: "Roster", row: 2, name: "Synthetic employee", outcome: "insert", new_person: { status: "ACTIVE" }, facts: [{ field: "address", to: stored }] } as unknown as ImportRow;
+  const html = renderToStaticMarkup(<RowDetail r={r} />);
+  expect(html).toContain(t("import.rows.change", { field: t("import.target.address"), before: t("import.rows.blank"), after: "Seoul Gangnam-gu Teheran-ro 1" }));
+  expect(html).not.toContain("MANUAL_UNVERIFIED");
+});

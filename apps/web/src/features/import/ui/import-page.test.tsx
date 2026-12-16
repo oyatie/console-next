@@ -80,7 +80,7 @@ test.each([0, 1, 2])("a failed cached reference %s does not replace a completed 
   expect(html).toContain('id="import-done"');
   expect(html).toContain(recordedRun.source_filename);
   expect(html).toContain(t("import.done.title"));
-  expect(html).not.toContain(t("import.reference.required"));
+  expect(html).not.toContain(t("importReference.required"));
   expect(html).not.toContain(t("common.loadFailed.title"));
 });
 
@@ -89,7 +89,7 @@ test("a refused reference gives file selection a permission reason", async () =>
   const description = html.match(/<button[^>]*aria-describedby="([^"]+)"[^>]*>파일 선택<\/button>/)?.[1];
   expect(description).toBeDefined();
   expect(html).toContain(`<span id="${description}">${t("common.denied.reason")}</span>`);
-  expect(html).not.toContain(t("import.reference.required"));
+  expect(html).not.toContain(t("importReference.required"));
 });
 
 test("successfully loaded empty references allow upload and recent runs", async () => {

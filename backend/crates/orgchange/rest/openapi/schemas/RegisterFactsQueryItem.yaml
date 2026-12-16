@@ -24,3 +24,29 @@ properties:
     type: [string, 'null']
   birth_date:
     type: [string, 'null']
+  nationality:
+    type: [string, 'null']
+  residence_status:
+    type: [string, 'null']
+  first_hire_date:
+    type: [string, 'null']
+    format: date
+  leave_base_date:
+    type: [string, 'null']
+    format: date
+  leave_settlement_basis:
+    type: [string, 'null']
+    x-extensible-enum: [HIRE_DATE, FISCAL_YEAR]
+  work_arrangement:
+    type: [string, 'null']
+    x-extensible-enum: [WEEKLY, STAGGERED, ROTATION, FLEXIBLE, SELECTIVE, DEEMED, DISCRETIONARY]
+  qualifications:
+    type: [array, 'null']
+    items:
+      type: string
+  severance_interim_date:
+    type: [string, 'null']
+    format: date
+  personal_email:
+    type: [string, 'null']
+    description: The reveal mask when recorded; only POST /api/v1/employees/{id}/reveal returns the email.

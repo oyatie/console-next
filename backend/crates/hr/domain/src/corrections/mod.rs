@@ -32,7 +32,7 @@ const PLACEMENT_VIA_ASSIGNMENT: &str = "the 법인, 사업장 and 부서 change 
 
 /// Every scalar field of the employee record and its route. One table: the
 /// PATCH, a filed PROFILE_CORRECTION and the facts PATCH all read it.
-pub const CORRECTABLE_FIELDS: [(&str, CorrectionRoute); 36] = [
+pub const CORRECTABLE_FIELDS: [(&str, CorrectionRoute); 43] = [
     ("name", CorrectionRoute::Low),
     ("phone", CorrectionRoute::Low),
     ("job", CorrectionRoute::Low),
@@ -91,6 +91,15 @@ pub const CORRECTABLE_FIELDS: [(&str, CorrectionRoute); 36] = [
     ("photo", CorrectionRoute::Low),
     ("group_service_start_date", CorrectionRoute::High),
     ("bank_account_registered", CorrectionRoute::Low),
+    // Roster facts with no calculation behind them yet: the first hire date
+    // is informational, never the continuous-service start.
+    ("residence_status", CorrectionRoute::Low),
+    ("first_hire_date", CorrectionRoute::Low),
+    ("leave_base_date", CorrectionRoute::Low),
+    ("leave_settlement_basis", CorrectionRoute::Low),
+    ("work_arrangement", CorrectionRoute::Low),
+    ("qualifications", CorrectionRoute::Low),
+    ("severance_interim_date", CorrectionRoute::Low),
 ];
 
 /// The route of one PATCH / PROFILE_CORRECTION field. An unknown field is a

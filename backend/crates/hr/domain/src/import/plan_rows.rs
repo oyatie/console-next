@@ -37,16 +37,9 @@ use super::plan_cells_id::{
 use super::plan_group;
 use super::plan_identity::{Identity, candidate, identify};
 use super::plan_numbers;
-use super::plan_people::existing;
+use super::plan_people::{existing, refused};
 use super::plan_place;
 use super::plan_status;
-
-pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static str) -> PlannedRow {
-    row.outcome = "refused";
-    row.refusal_code = Some(code);
-    row.refusal_field = Some(field);
-    row
-}
 
 /// The plan of every row, in file order.
 #[must_use]
@@ -65,7 +58,7 @@ pub fn plan_rows(
         if let Some(number) = row.employee_number.as_deref() {
             *numbers.entry(number).or_default() += 1;
         }
-        if let Some(hash) = identity_hash(row) {
+        if let Some(hash) = row.identity_hash() {
             *identity_numbers.entry(hash).or_default() += 1;
         }
     }
@@ -82,7 +75,8 @@ pub fn plan_rows(
                 .employee_number
                 .as_deref()
                 .is_some_and(|number| numbers.get(number).copied().unwrap_or(0) > 1);
-            let rrn_twice = identity_hash(row)
+            let rrn_twice = row
+                .identity_hash()
                 .and_then(|hash| identity_numbers.get(hash))
                 .is_some_and(|n| *n > 1);
             let dup_pre_hire = is_pre_hire_not_issued_candidate(row, facts, decisions)
@@ -120,12 +114,6 @@ pub fn plan_rows(
     planned
 }
 
-/// The key two rows of one file share when they carry one registration number
-/// (one run seals every row with the same key version).
-fn identity_hash(row: &ImportRow) -> Option<&[u8]> {
-    row.rrn_hmac_v2.as_deref().or(row.rrn_hmac.as_deref())
-}
-
 fn plan_row(
     row: &ImportRow,
     (twice, rrn_twice, dup_pre_hire): (bool, bool, bool),
@@ -151,6 +139,8 @@ fn plan_row(
         candidates: Vec::new(),
         exclusion_code: None,
         matched_by: None,
+        facts: Vec::new(),
+        facts_unread: row.facts_unread.clone(),
     };
     if let Some(excluded) = decisions.exclusions.get(&row.source_key) {
         return PlannedRow {
@@ -302,6 +292,7 @@ fn new_person(
     };
     // Read within the employer once it is confirmed: not unknown yet, so not asked about.
     let waiting = plan_place::awaits_employer(row, decisions);
+    let (first, held) = super::facts::first_records(row, hire);
     PlannedRow {
         new_person: Some(NewPerson {
             employee_number: row.employee_number.clone(),
@@ -340,6 +331,8 @@ fn new_person(
             probation_end_date,
             id_type,
         }),
+        facts: first,
+        facts_unread: held,
         unit_name: unresolved.filter(|_| !left && !waiting),
         workplace_name: workplace_name.filter(|_| !waiting),
         deferred: unmapped.into_iter().collect(),

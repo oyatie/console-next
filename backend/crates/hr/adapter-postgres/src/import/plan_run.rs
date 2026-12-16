@@ -2,10 +2,12 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
+use console_hr_domain::import::facts::read_facts;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::setup_org::SetupOrg;
+use console_hr_domain::profile::mask::RevealField;
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -13,6 +15,7 @@ use crate::HrError;
 use crate::clock::today_kst;
 use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
+use crate::import::fact_catalogs::fact_catalogs;
 use crate::import::identities;
 use crate::import::plan_facts::{
     former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
@@ -48,6 +51,11 @@ pub async fn plan_run(
         .iter()
         .map(|row| import_row(row, (&hashes, &phones)))
         .collect();
+    let catalogs = fact_catalogs(tx).await?;
+    for (row, source) in rows.iter_mut().zip(&stored) {
+        (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
+        crate::import::fact_catalogs::finish_facts(&mut row.facts, &mut row.facts_unread);
+    }
     let setup = in_setup(tx, org_uuid).await?;
     if setup {
         super::setup_create::formal_names(&stored, &mut rows);
@@ -85,6 +93,14 @@ pub async fn plan_run(
             SetupOrg::default(),
         )
     };
+    let mut plan = plan;
+    // A recorded value the reveal governs (personal email, home address) leaves the plan only as
+    // its mask; the rollback takes the value back from the ledger.
+    for fact in plan.iter_mut().flat_map(|row| row.facts.iter_mut()) {
+        if let (Some(reveal), Some(from)) = (RevealField::from_column(&fact.field), &fact.from) {
+            fact.from = Some(reveal.masked(from));
+        }
+    }
     Ok(RunPlan {
         stored,
         rows,

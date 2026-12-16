@@ -2,7 +2,7 @@
 // Mirrors backend `classification.rs` and `pii.rs` restricted-header rules so column mapping filters disallowed targets client-side.
 import rules from "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json" with { type: "json" };
 
-type RestrictedKind = "rrn" | "phone" | "unmapped";
+type RestrictedKind = "rrn" | "phone" | "unmapped" | (string & {});
 
 function normalizeHeaderLabel(raw: string): string {
   return raw.replace(/\s+/g, "");
@@ -19,6 +19,10 @@ const phoneKeys = new Set(rules.phoneAliases.map(importHeaderMatchKey));
 // Our own form's labels, with or without its required mark (backend `form_target_for_header`); a test keeps them equal to the form.
 const formKeys = new Map(Object.entries(rules.formLabels).flatMap(([target, labels]) => labels.map((l) => [importHeaderMatchKey(l), target as "rrn" | "phone"] as const)));
 const dobKeys = new Set(rules.canonicalDobAliases.map(importHeaderMatchKey));
+// A field's own label that holds a restricted word (a home address, the severance interim-settlement date) is that
+// field's header: never dropped, and mapped to that field only.
+const ownLabelTargets = new Map(Object.entries(rules.fieldLabels).map(([target, label]) => [importHeaderMatchKey(label), target]));
+const ownLabelKeys = new Set(ownLabelTargets.keys());
 const worksiteAddressKeys = new Set(rules.locationWorksiteAddressAliases.map(importHeaderMatchKey));
 
 export function isPii2RestrictedHeader(header: string): boolean {
@@ -56,12 +60,15 @@ export function allowedRestrictedTarget(header: string): "rrn" | "phone" | null 
 export function isDroppedEmployeeImportHeader(header: string): boolean {
   const key = importHeaderMatchKey(header);
   if (allowedRestrictedTarget(header) !== null) return true;
-  if (dobKeys.has(key) || worksiteAddressKeys.has(key)) return false;
+  if (dobKeys.has(key) || worksiteAddressKeys.has(key) || ownLabelKeys.has(key)) return false;
   return isRestrictedEmployeeImportHeader(header);
 }
 
 export function restrictedKind(header: string): RestrictedKind | null {
-  if (!isDroppedEmployeeImportHeader(header)) return null;
+  if (!isDroppedEmployeeImportHeader(header)) {
+    const own = ownLabelTargets.get(importHeaderMatchKey(header));
+    return own && isRestrictedEmployeeImportHeader(header) ? own : null;
+  }
   return allowedRestrictedTarget(header) ?? "unmapped";
 }
 

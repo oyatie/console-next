@@ -63,6 +63,7 @@ function makeHealth(status: "PREVIEWED" | "FAILED" | "APPLIED"): PeopleDataHealt
     bank_account: { registered: 2055, missing: 1 },
     identity_review: { needs_review: 1 },
     failed_actions: { count: 1 },
+    foreign_worker: { nationality_missing: 1, residence_missing: 1 },
     drilldown_items: [
       {
         employee_id: "00000000-0000-4000-8000-000000000001",

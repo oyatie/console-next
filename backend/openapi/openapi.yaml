@@ -11887,7 +11887,10 @@ paths:
         when none is recorded and otherwise takes the high-risk path, and is
         never after the hire date (422). `photo` is the id of a confirmed upload of
         this employee (409 `photo_upload_unconfirmed`, 404
-        `photo_upload_not_found`). Read them with GET
+        `photo_upload_not_found`). Roster facts `residence_status`,
+        `first_hire_date`, `leave_base_date`, `leave_settlement_basis`,
+        `work_arrangement`, `qualifications` and `severance_interim_date` apply at
+        once and may be cleared. Read them with GET
         /employees/{id}/personal-facts.
       security:
       - bearerAuth: []
@@ -19356,6 +19359,8 @@ paths:
           - identity_review
           - failed_action
           - register_incomplete
+          - nationality_missing
+          - residence_missing
         description: Filter drilldown items to employees missing the specified category.
       - name: limit
         in: query
@@ -46284,6 +46289,37 @@ components:
               description: Group hire date (service start date); on or before the hire date.
               type: [string, 'null']
               format: date
+            residence_status:
+              description: 'Residence status code (E-9). A roster form such as e9, E-7-1 or a label with the code in brackets is read as its top-level code; checked against the official catalog on the server date (422 residence_status_unknown). Needs a recorded foreign nationality (422 residence_status_nationality_required, residence_status_not_applicable). Null clears it.'
+              type: [string, 'null']
+              maxLength: 100
+            first_hire_date:
+              description: First hire date, on or before the hire date. Informational; it never starts continuous service.
+              type: [string, 'null']
+              format: date
+            leave_base_date:
+              description: The date the company counts annual leave from.
+              type: [string, 'null']
+              format: date
+            leave_settlement_basis:
+              description: Annual-leave settlement basis.
+              type: [string, 'null']
+              enum: [HIRE_DATE, FISCAL_YEAR, null]
+            work_arrangement:
+              description: Working-time arrangement.
+              type: [string, 'null']
+              enum: [WEEKLY, STAGGERED, ROTATION, FLEXIBLE, SELECTIVE, DEEMED, DISCRETIONARY, null]
+            qualifications:
+              description: Qualification names, the whole list (at most 20, each at most 100 characters); duplicates are kept once. [] or null clears it.
+              type: [array, 'null']
+              maxItems: 20
+              items:
+                type: string
+                maxLength: 100
+            severance_interim_date:
+              description: Severance interim-settlement date.
+              type: [string, 'null']
+              format: date
         reason_code:
           type: string
           minLength: 1
@@ -50743,6 +50779,31 @@ components:
                 type: [string, 'null']
               to:
                 type: string
+        facts:
+          type: array
+          description: insert or update — the roster facts this row records (a new person's first values, or an existing
+            person's changed ones), each written with a correction ledger row and undone by the import's rollback.
+          items:
+            type: object
+            required: [field, to]
+            properties:
+              field:
+                type: string
+                x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
+                  work_arrangement, qualifications, register_note, severance_interim_date, personal_email, address]
+              from:
+                type: [string, 'null']
+                description: The recorded value; a personal email or home address only as its mask.
+              to:
+                type: string
+                description: The stored form; qualifications is a JSON list of names, an address its checked JSON.
+        facts_unread:
+          type: array
+          description: Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence
+            status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the
+            row still imports.
+          items:
+            type: string
         deferred:
           type: array
           description: Differences import never writes for an existing person, with the flow that does them.
@@ -52294,6 +52355,47 @@ components:
               search_terms:
                 type: string
                 description: Alternate country names and codes for search, owned by the catalog.
+        residence_status:
+          type: [string, 'null']
+          pattern: '^[A-Z]-[1-9][0-9]*$'
+          description: Residence status code of the official catalog; null when not entered.
+        residence_statuses:
+          type: array
+          description: Residence statuses in force in the official catalog, for the editor.
+          items:
+            type: object
+            required: [code, label_ko, label_en]
+            properties:
+              code:
+                type: string
+              label_ko:
+                type: string
+              label_en:
+                type: string
+        first_hire_date:
+          type: [string, 'null']
+          format: date
+          description: First hire date; informational, never the hire date or the continuous-service start.
+        leave_base_date:
+          type: [string, 'null']
+          format: date
+          description: The date the company counts annual leave from.
+        leave_settlement_basis:
+          type: [string, 'null']
+          x-extensible-enum: [HIRE_DATE, FISCAL_YEAR]
+        work_arrangement:
+          type: [string, 'null']
+          x-extensible-enum: [WEEKLY, STAGGERED, ROTATION, FLEXIBLE, SELECTIVE, DEEMED, DISCRETIONARY]
+          description: Working-time arrangement, the kinds the attendance patterns name.
+        qualifications:
+          type: [array, 'null']
+          items:
+            type: string
+          description: Qualification names; null when none is entered.
+        severance_interim_date:
+          type: [string, 'null']
+          format: date
+          description: Severance interim-settlement date.
     EmployeePhotoUpload:
       type: object
       required: [upload_id, employee_id, content_type, byte_size, confirmed]
@@ -64795,6 +64897,18 @@ components:
             count:
               type: integer
               format: int64
+        foreign_worker:
+          type: object
+          description: Foreign registration types with no nationality, and foreign nationals with no residence status.
+            Only for a caller who manages the records; absent otherwise, and the two drilldown categories list nobody.
+          required: [nationality_missing, residence_missing]
+          properties:
+            nationality_missing:
+              type: integer
+              format: int64
+            residence_missing:
+              type: integer
+              format: int64
         drilldown_items:
           type: array
           items:
@@ -68749,6 +68863,32 @@ components:
           type: [string, 'null']
         birth_date:
           type: [string, 'null']
+        nationality:
+          type: [string, 'null']
+        residence_status:
+          type: [string, 'null']
+        first_hire_date:
+          type: [string, 'null']
+          format: date
+        leave_base_date:
+          type: [string, 'null']
+          format: date
+        leave_settlement_basis:
+          type: [string, 'null']
+          x-extensible-enum: [HIRE_DATE, FISCAL_YEAR]
+        work_arrangement:
+          type: [string, 'null']
+          x-extensible-enum: [WEEKLY, STAGGERED, ROTATION, FLEXIBLE, SELECTIVE, DEEMED, DISCRETIONARY]
+        qualifications:
+          type: [array, 'null']
+          items:
+            type: string
+        severance_interim_date:
+          type: [string, 'null']
+          format: date
+        personal_email:
+          type: [string, 'null']
+          description: The reveal mask when recorded; only POST /api/v1/employees/{id}/reveal returns the email.
     RegisterFactsQueryRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

@@ -9,8 +9,8 @@
 //! name two different people are a conflict for the operator, not a merge.
 
 use super::plan::{Candidate, ImportRow, OnFile, PlanFacts, PlannedRow};
+use super::plan_people::refused;
 use super::plan_people::unresolved;
-use super::plan_rows::refused;
 
 /// What the planner does with a row's identity.
 pub(super) enum Identity<'a> {

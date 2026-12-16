@@ -4,7 +4,7 @@ import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
-import { employmentTypeLabel, fieldLabel, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel, shown } from "../present";
+import { employmentTypeLabel, factText, fieldLabel, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -12,8 +12,12 @@ import s from "./import.module.css";
  * a person on file and which flow does it instead, the leave a new person comes in on, and names that placed nobody.
  */
 export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?: ReactNode; toCreate?: boolean }) {
-  const value = (field: string, v?: string | null) => (field === "employment_type" && v ? employmentTypeLabel(v) : shown(v));
+  const value = (field: string, v?: string | null) => (field === "employment_type" && v ? employmentTypeLabel(v) : factText(field, v));
   const leave = r.new_person?.leave;
+  // The roster facts the row records (nationality, visa status, dates, codes, qualifications), and the ones whose cell
+  // the import could not read, which stay empty for a later fill.
+  const facts = r.facts ?? [];
+  const unread = r.facts_unread ?? [];
   return (
     <section className={s.detail} aria-label={t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })}>
       <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(r.outcome)}</h3>
@@ -24,6 +28,12 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
       {(r.diff?.length ?? 0) > 0 && (
         <ul className={s.lines}>
           {r.diff!.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: value(c.field, c.from), after: value(c.field, c.to) })}</li>)}
+        </ul>
+      )}
+      {facts.length + unread.length > 0 && (
+        <ul className={s.lines}>
+          {facts.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: factText(c.field, c.from), after: factText(c.field, c.to) })}</li>)}
+          {unread.map((field) => <li key={field} className={s.held}>{t("import.rows.factUnread", { field: fieldLabel(field) })}</li>)}
         </ul>
       )}
       {(r.deferred?.length ?? 0) > 0 && (

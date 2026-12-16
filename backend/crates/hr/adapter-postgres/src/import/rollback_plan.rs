@@ -172,12 +172,45 @@ pub(super) async fn load(
                 });
             }
         }
+        // Roster facts the run recorded go back to what the plan saw before them.
+        let recorded_facts: Vec<&Value> = if inserted {
+            Vec::new()
+        } else {
+            let key = source.as_deref();
+            (key.and_then(|key| planned.get(key).copied()).into_iter())
+                .flat_map(|r| r["facts"].as_array().into_iter().flatten())
+                .collect()
+        };
+        let facts_now = if recorded_facts.is_empty() {
+            None
+        } else {
+            Some((
+                crate::register_facts::store::load_in_tx(tx, org, id).await?,
+                crate::personal_facts::store::load_in_tx(tx, org, id).await?,
+            ))
+        };
+        if let Some(rows) = &facts_now {
+            let who = (org, run, id, number.as_deref());
+            let since = live["updated_at"].as_str().unwrap_or_default();
+            let (inverse_facts, held) = crate::import::rollback_facts::inverse(
+                tx,
+                who,
+                rows,
+                &recorded_facts,
+                (setup, since),
+            )
+            .await?;
+            fields.extend(inverse_facts);
+            blockers.extend(held);
+        }
         if lock && !inserted && !fields.is_empty() {
+            let (register, personal) = facts_now.unwrap_or_default();
             locked_heads.insert(
                 id,
                 crate::corrections::LockedEmployee::for_import_rollback(
                     head,
                     &fields.iter().map(|f| f.field.clone()).collect::<Vec<_>>(),
+                    (register, personal),
                 )?,
             );
         }

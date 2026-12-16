@@ -5496,7 +5496,7 @@ export interface paths {
         head?: never;
         /**
          * Correct employee master data
-         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile is 409 `employee_profile_missing` for profile fields other than `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Read them with GET /employees/{id}/personal-facts.
+         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile is 409 `employee_profile_missing` for profile fields other than `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
          */
         patch: operations["correctEmployee"];
         trace?: never;
@@ -21130,6 +21130,35 @@ export interface components {
                  * @description Group hire date (service start date); on or before the hire date.
                  */
                 group_service_start_date?: string | null;
+                /** @description Residence status code (E-9). A roster form such as e9, E-7-1 or a label with the code in brackets is read as its top-level code; checked against the official catalog on the server date (422 residence_status_unknown). Needs a recorded foreign nationality (422 residence_status_nationality_required, residence_status_not_applicable). Null clears it. */
+                residence_status?: string | null;
+                /**
+                 * Format: date
+                 * @description First hire date, on or before the hire date. Informational; it never starts continuous service.
+                 */
+                first_hire_date?: string | null;
+                /**
+                 * Format: date
+                 * @description The date the company counts annual leave from.
+                 */
+                leave_base_date?: string | null;
+                /**
+                 * @description Annual-leave settlement basis.
+                 * @enum {string|null}
+                 */
+                leave_settlement_basis?: "HIRE_DATE" | "FISCAL_YEAR" | null;
+                /**
+                 * @description Working-time arrangement.
+                 * @enum {string|null}
+                 */
+                work_arrangement?: "WEEKLY" | "STAGGERED" | "ROTATION" | "FLEXIBLE" | "SELECTIVE" | "DEEMED" | "DISCRETIONARY" | null;
+                /** @description Qualification names, the whole list (at most 20, each at most 100 characters); duplicates are kept once. [] or null clears it. */
+                qualifications?: string[] | null;
+                /**
+                 * Format: date
+                 * @description Severance interim-settlement date.
+                 */
+                severance_interim_date?: string | null;
             };
             /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
             reason_code?: string;
@@ -23280,6 +23309,16 @@ export interface components {
                 from?: string | null;
                 to: string;
             }[];
+            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
+            facts?: {
+                field: string;
+                /** @description The recorded value; a personal email or home address only as its mask. */
+                from?: string | null;
+                /** @description The stored form; qualifications is a JSON list of names, an address its checked JSON. */
+                to: string;
+            }[];
+            /** @description Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
+            facts_unread?: string[];
             /** @description Differences import never writes for an existing person, with the flow that does them. */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
@@ -23985,6 +24024,34 @@ export interface components {
                 /** @description Alternate country names and codes for search, owned by the catalog. */
                 search_terms?: string;
             }[];
+            /** @description Residence status code of the official catalog; null when not entered. */
+            residence_status?: string | null;
+            /** @description Residence statuses in force in the official catalog, for the editor. */
+            residence_statuses?: {
+                code: string;
+                label_ko: string;
+                label_en: string;
+            }[];
+            /**
+             * Format: date
+             * @description First hire date; informational, never the hire date or the continuous-service start.
+             */
+            first_hire_date?: string | null;
+            /**
+             * Format: date
+             * @description The date the company counts annual leave from.
+             */
+            leave_base_date?: string | null;
+            leave_settlement_basis?: string | null;
+            /** @description Working-time arrangement, the kinds the attendance patterns name. */
+            work_arrangement?: string | null;
+            /** @description Qualification names; null when none is entered. */
+            qualifications?: string[] | null;
+            /**
+             * Format: date
+             * @description Severance interim-settlement date.
+             */
+            severance_interim_date?: string | null;
         };
         EmployeePhotoUpload: {
             upload_id: components["schemas"]["Uuid"];
@@ -30332,6 +30399,13 @@ export interface components {
                 /** Format: int64 */
                 count: number;
             };
+            /** @description Foreign registration types with no nationality, and foreign nationals with no residence status. Only for a caller who manages the records; absent otherwise, and the two drilldown categories list nobody. */
+            foreign_worker?: {
+                /** Format: int64 */
+                nationality_missing: number;
+                /** Format: int64 */
+                residence_missing: number;
+            };
             drilldown_items: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string;
@@ -32109,6 +32183,19 @@ export interface components {
             exit_reason_label: string | null;
             register_note: string | null;
             birth_date: string | null;
+            nationality?: string | null;
+            residence_status?: string | null;
+            /** Format: date */
+            first_hire_date?: string | null;
+            /** Format: date */
+            leave_base_date?: string | null;
+            leave_settlement_basis?: string | null;
+            work_arrangement?: string | null;
+            qualifications?: string[] | null;
+            /** Format: date */
+            severance_interim_date?: string | null;
+            /** @description The reveal mask when recorded; only POST /api/v1/employees/{id}/reveal returns the email. */
+            personal_email?: string | null;
         };
         RegisterFactsQueryRequest: {
             ids?: components["schemas"]["Uuid"][] | null;
@@ -54013,7 +54100,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Filter drilldown items to employees missing the specified category. */
-                category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete";
+                category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
             };

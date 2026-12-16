@@ -77,6 +77,13 @@ pub struct FailedActionsHealth {
     pub count: i64,
 }
 
+/// Foreign workers' nationality and residence status, counted where they apply.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ForeignWorkerHealth {
+    pub nationality_missing: i64,
+    pub residence_missing: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DataHealthDrilldownItem {
     pub employee_id: Uuid,
@@ -110,6 +117,9 @@ pub struct PeopleDataHealthResponse {
     pub bank_account: BankAccountHealth,
     pub identity_review: IdentityReviewHealth,
     pub failed_actions: FailedActionsHealth,
+    /// Only for a manager of the records (personal facts).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foreign_worker: Option<ForeignWorkerHealth>,
     pub drilldown_items: Vec<DataHealthDrilldownItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_import: Option<LatestImportRunHealth>,

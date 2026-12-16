@@ -89,6 +89,9 @@ pub fn import_row(
         rrn_validation_error: text(&fields.rrn_validation_error)
             .filter(|_| !staged.is_some_and(|h| h.step_up_recorded)),
         file_place: stored.source_metadata["place_source"] == "file",
+        // Read against the reference catalogs by the run's plan.
+        facts: BTreeMap::new(),
+        facts_unread: Vec::new(),
     }
 }
 
@@ -117,6 +120,7 @@ struct PersonRow {
     rrn_hmac_v2: Option<Vec<u8>>,
     aliases: Vec<String>,
     id_type: Option<String>,
+    facts: Option<sqlx::types::Json<BTreeMap<String, serde_json::Value>>>,
 }
 
 /// The people the rows may be: every holder of an employee number in the file
@@ -173,7 +177,22 @@ pub async fn people_for_rows(
                 p.employment_type, r.rrn_hmac, r.rrn_hmac_v2, ea.workplace_id, \
                 ARRAY(SELECT c.from_number FROM employee_number_changes c \
                       WHERE c.org_id = e.org_id AND c.employee_id = e.id \
-                        AND c.undone_at IS NULL AND c.from_number IS NOT NULL) AS aliases \
+                        AND c.undone_at IS NULL AND c.from_number IS NOT NULL) AS aliases, \
+                (SELECT jsonb_strip_nulls(jsonb_build_object( \
+                    'nationality', pf.nationality, 'residence_status', pf.residence_status, \
+                    'first_hire_date', pf.first_hire_date, 'leave_base_date', pf.leave_base_date, \
+                    'leave_settlement_basis', pf.leave_settlement_basis, \
+                    'work_arrangement', pf.work_arrangement, 'qualifications', pf.qualifications, \
+                    'severance_interim_date', pf.severance_interim_date, \
+                    'personal_email', pf.personal_email, \
+                    'address', (SELECT to_jsonb(a) - '{org_id,id,employee_id,created_by,created_at}'::text[] \
+                                FROM employee_register_facts rf JOIN employee_addresses a \
+                                  ON a.org_id = rf.org_id AND a.id = rf.address_id \
+                                WHERE rf.org_id = e.org_id AND rf.employee_id = e.id), \
+                    'register_note', (SELECT rf.register_note FROM employee_register_facts rf \
+                                      WHERE rf.org_id = e.org_id AND rf.employee_id = e.id))) \
+                 FROM (SELECT 1) one LEFT JOIN employee_personal_facts pf \
+                   ON pf.org_id = e.org_id AND pf.employee_id = e.id) AS facts \
          FROM person_employees_current e \
          LEFT JOIN employee_employment_profiles p ON p.org_id = e.org_id AND p.employee_id = e.id \
          LEFT JOIN employee_rrn r ON r.org_id = e.org_id AND r.employee_id = e.id \
@@ -235,6 +254,7 @@ pub async fn people_for_rows(
                 rrn_hmac_v2: p.rrn_hmac_v2,
                 aliases: p.aliases,
                 id_type: p.id_type,
+                facts: super::fact_catalogs::stored_facts(p.facts.map(|f| f.0)),
             })
         })
         .collect()

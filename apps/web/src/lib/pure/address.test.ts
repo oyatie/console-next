@@ -6,3 +6,8 @@ test("a typed address gives its province and district, or null without a distric
   expect(manualAddress("경기도 수원시 영통구 광교로 1")?.sgg_nm).toBe("수원시 영통구");
   expect(manualAddress("평택 1공장")).toBeNull();
 });
+
+test("a romanized address reads its district the same way", () => {
+  expect(manualAddress("Seoul Gangnam-gu Teheran-ro 1")).toEqual({ source: "MANUAL_UNVERIFIED", road_addr_part1: "Seoul Gangnam-gu Teheran-ro 1", si_nm: "Seoul", sgg_nm: "Gangnam-gu" });
+  expect(manualAddress("Seoul Teheran-ro 1")).toBeNull();
+});

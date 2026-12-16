@@ -10,7 +10,7 @@ use console_hr_domain::personal::{
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use http::StatusCode;
 use serde_json::{Value, json};
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
@@ -21,74 +21,7 @@ use crate::corrections::refusal;
 /// (`DECISIONS.md` §2026-10-20; never a consent checkbox).
 pub const EMERGENCY_CONTACT_BASIS: &str = "VITAL_INTEREST_PENDING_COUNSEL";
 
-/// The items of one employee in their stored text form (the form
-/// [`super::normalize`] returns).
-#[derive(Debug, Default)]
-pub struct PersonalRow {
-    pub name_hanja: Option<String>,
-    pub name_en: Option<String>,
-    pub nationality: Option<String>,
-    pub personal_email: Option<String>,
-    pub emergency_contacts: Option<String>,
-    pub photo: Option<String>,
-    pub group_service_start_date: Option<String>,
-    pub bank_account_registered: Option<String>,
-}
-
-impl PersonalRow {
-    /// The stored value of an item, `None` when not entered.
-    #[must_use]
-    pub fn stored(&self, field: &str) -> Option<&str> {
-        match field {
-            "name_hanja" => self.name_hanja.as_deref(),
-            "name_en" => self.name_en.as_deref(),
-            "nationality" => self.nationality.as_deref(),
-            "personal_email" => self.personal_email.as_deref(),
-            "emergency_contacts" => self.emergency_contacts.as_deref(),
-            "photo" => self.photo.as_deref(),
-            "group_service_start_date" => self.group_service_start_date.as_deref(),
-            "bank_account_registered" => self.bank_account_registered.as_deref(),
-            _ => None,
-        }
-    }
-}
-
-const LOAD: &str = "SELECT f.name_hanja, f.name_en, f.nationality, f.personal_email, \
-     f.photo_upload_id::text AS photo, to_char(f.group_service_start_date, 'YYYY-MM-DD') AS group_start, \
-     f.bank_account_registered::text AS bank_account_registered, \
-     (SELECT jsonb_agg(jsonb_build_object( \
-        'name', c.name, 'relation', c.relation, 'phone', c.phone_e164, \
-        'contact_notified', c.contact_notified) \
-        ORDER BY c.seq)::text \
-      FROM employee_emergency_contacts c \
-      WHERE c.org_id = f.org_id AND c.employee_id = f.employee_id AND c.voided_at IS NULL) AS contacts \
-     FROM employee_personal_facts f WHERE f.org_id = $1 AND f.employee_id = $2";
-
-/// The stored items; all `None` when nothing was recorded yet.
-pub async fn load_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    employee_id: Uuid,
-) -> Result<PersonalRow, HrError> {
-    let Some(row) = sqlx::query(LOAD)
-        .bind(org)
-        .bind(employee_id)
-        .fetch_optional(tx.as_mut())
-        .await?
-    else {
-        return Ok(PersonalRow::default());
-    };
-    Ok(PersonalRow {
-        name_hanja: row.try_get("name_hanja")?,
-        name_en: row.try_get("name_en")?,
-        nationality: row.try_get("nationality")?,
-        personal_email: row.try_get("personal_email")?,
-        emergency_contacts: row.try_get("contacts")?,
-        photo: row.try_get("photo")?,
-        group_service_start_date: row.try_get("group_start")?,
-        bank_account_registered: row.try_get("bank_account_registered")?,
-    })
-}
+pub use super::row::{PersonalRow, load_in_tx};
 
 /// The checks a value cannot pass on its own, run before it is applied or
 /// filed: the group hire date in force (`group`, new or stored) on or before
@@ -177,6 +110,13 @@ pub(crate) async fn write_in_tx(
             "photo" => set!("photo_upload_id = $3::uuid"),
             "group_service_start_date" => set!("group_service_start_date = $3::date"),
             "bank_account_registered" => set!("bank_account_registered = ($3 = 'true')"),
+            "residence_status" => set!("residence_status = $3"),
+            "first_hire_date" => set!("first_hire_date = $3::date"),
+            "leave_base_date" => set!("leave_base_date = $3::date"),
+            "leave_settlement_basis" => set!("leave_settlement_basis = $3"),
+            "work_arrangement" => set!("work_arrangement = $3"),
+            "qualifications" => set!("qualifications = $3::jsonb"),
+            "severance_interim_date" => set!("severance_interim_date = $3::date"),
             other => {
                 return Err(HrError::validation(format!(
                     "{other} is not a personal item"

@@ -161,10 +161,10 @@ export function ImportConsole() {
         {references.data === undefined && (
           <DisabledReason
             control={(p) => <Button {...p} variant="primary">{t("uiFileDrop.pick")}</Button>}
-            reason={t(queryView(references) === "denied" ? "common.denied.reason" : "import.reference.required")}
+            reason={t(queryView(references) === "denied" ? "common.denied.reason" : "importReference.required")}
           />
         )}
-        <QueryState q={references} layout="form" own={() => t("import.reference.failed", { name: failedName })}>
+        <QueryState q={references} layout="form" own={() => t("importReference.failed", { name: failedName })}>
           {() => (
             <>
               {/* Three ways in, asked once: a file, a pasted list, or the sheet right here. The form to fill in sits with the file pick. */}
