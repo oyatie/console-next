@@ -152,6 +152,24 @@ test("pressing one bulk command leaves the other buttons' words as they were whi
   await dom(sheetOf(TOTAL)).toBeHidden();
 }, 60_000);
 
+// Its own press reads the select-all before the workspace opens: its words stay 대상 확인 중 until the bar goes with the
+// move, so they never come back late and move what follows them.
+test("the bulk assignment button keeps its busy words until its select-all moves to the workspace", async () => {
+  let release = () => {};
+  answer = () => new Promise(done => (release = () => done(everyone(TOTAL))));
+  await open();
+  const navigations = () => page.evaluate(() => (window as unknown as { navigations: number }).navigations);
+  const assign = page.getByRole("button", { name: t("people.bulk.open", { count: TOTAL }), exact: true });
+  await dom(assign).toBeVisible();
+  const before = await navigations();
+  await assign.click();
+  const busy = page.getByRole("button", { name: t("roster.bulk.resolving"), exact: true });
+  await dom(busy).toBeVisible();
+  release();
+  await expect.poll(navigations).toBe(before + 1);
+  await dom(busy).toBeVisible();
+}, 60_000);
+
 // A select-all opens the bulk grid with one move per open. The workspace used to be opened from an effect that ran on
 // every render, so each render while the move was pending started the move again.
 test("a select-all opens the bulk grid with one navigation", async () => {
