@@ -62,7 +62,6 @@ export function OvertimeConsoleView() {
         title: t("attendance.title"),
         titleId: "attendance-overtime-title",
         meta: phaseLine,
-        asOf: board.data ? dateText(board.data.week_start) : undefined,
       }}
       filters={
         <div className={s.filterPair}>
