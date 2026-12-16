@@ -30334,7 +30334,7 @@ export interface components {
                 count: number;
             };
             /** @description Foreign registration types with no nationality, and foreign nationals with no residence status. */
-            foreign_worker: {
+            foreign_worker?: {
                 /** Format: int64 */
                 nationality_missing: number;
                 /** Format: int64 */
