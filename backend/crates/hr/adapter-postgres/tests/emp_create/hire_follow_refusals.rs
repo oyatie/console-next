@@ -282,11 +282,27 @@ async fn a_missing_hire_date_is_filled_in_from_the_first_placement(pool: PgPool)
     .execute(&pool)
     .await
     .unwrap();
-    correct_hire(
-        &f,
-        &pool,
+    // Filling a missing hire date lands at once (no second person); a refusal would answer the filing.
+    let updated_at: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT updated_at FROM employees WHERE id = $1")
+            .bind(employee)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let body = serde_json::from_value(json!({
+        "expected_updated_at": updated_at
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap(),
+        "changes": {"hire_date": (today - Duration::days(40)).to_string()},
+        "reason_code": "DATA_ENTRY_ERROR",
+    }))
+    .unwrap();
+    f.hr.correct_employee(
+        f.principal.clone(),
+        &console_platform_test_support::soft_passkey::passkey_service(),
         employee,
-        &(today - Duration::days(40)).to_string(),
+        body,
+        super::hire_follow::SECOND,
     )
     .await
     .unwrap();
