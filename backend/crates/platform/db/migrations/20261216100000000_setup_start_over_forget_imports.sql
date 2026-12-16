@@ -163,4 +163,3 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-ALTER FUNCTION leave_api.employee_import_run_writer_guard() OWNER TO console_leave_definer;
