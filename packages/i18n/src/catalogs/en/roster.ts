@@ -5,7 +5,7 @@ export const enRoster = {
   "roster.page.exits": "Exits in progress",
   "roster.unplaced.place": "Place people",
   "roster.review.register": "Needs review",
-  "roster.review.register.title": "Missing statutory register facts",
+  "roster.review.register.title": "Missing employee register facts",
 
   "roster.count.failed": "Could not load the count",
   "roster.group.status": "Status",

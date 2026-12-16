@@ -44,7 +44,7 @@ export const enDataHealth = {
   "dataHealth.field.bank_account_missing": "Missing bank account",
   "dataHealth.field.identity_review": "Identity verification",
   "dataHealth.field.failed_action": "Failed lifecycle action",
-  "dataHealth.field.register_incomplete": "Incomplete statutory register",
+  "dataHealth.field.register_incomplete": "Incomplete employee register",
   "dataHealth.worklist.title": "Actionable drilldown (de-identified)",
   "dataHealth.worklist.col.employee": "ID number",
   "dataHealth.worklist.col.status": "Status",
