@@ -120,9 +120,8 @@ function useColumns(
       header: t("people.col.name"),
       cell: (e) => <bdi className={s.nm} title={e.name}>{e.name}</bdi>,
       rowHeader: true,
-      // A share of the room, as the company and placement have: a fixed width clipped longer names beside empty columns.
-      width: "0.8fr",
-      minWidth: 68,
+      width: 68,
+      minWidth: 60,
     };
     const numCol: LongColumn<Employee> = {
       id: "number",
