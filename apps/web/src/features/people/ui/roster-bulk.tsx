@@ -10,6 +10,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { bulkSelection } from "./use-bulk-selection";
 import { chunk } from "../../../lib/chunk-guard";
 import { checklistRef } from "../../../reference/entity/api";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
+import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import type { BulkCancelRefusal } from "../api/bulk-cancel";
 import { BULK_MAX, useMatching } from "./use-roster";
 import s from "./roster.module.css";
@@ -45,6 +48,9 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
   const [sheet, setSheet] = useState<Map<string, string> | null>(null);
   // Registration cancel exists only before go-live; the server refuses it after (phase_not_setup).
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
+  // The server lets only an org-wide employee manager send it; the roster has already read this access.
+  const access = useQuery({ ...myAccessQuery, refetchOnMount: false }).data;
+  const cancel = setup && !!access && accessRefusal(access, operationAccess["POST /api/v1/employees/setup-deletes"]) === null;
   const matching = useMatching(query, total, resolving && sel.kind === "all");
   const excluded = sel.kind === "all" ? sel.excluded : null;
   const resolved = resolving && excluded && matching.data ? new Map(matching.data.items.filter((e) => !excluded.has(e.id)).map((e) => [e.id, e.name])) : null;
@@ -83,7 +89,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone }: {
         <DisabledReason layout="inline" reason={t("roster.bulk.tooMany", { max: BULK_MAX })} control={(d) => <Button variant="primary" {...d}>{t("people.bulk.open", { count })}</Button>} />
       ) : (
         <>
-          {setup && <Button id="crud-roster-bulk-cancel" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("cancel")}>{t("crud.bulkCancel.open", { count })}</Button>}
+          {cancel && <Button id="crud-roster-bulk-cancel" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("cancel")}>{t("crud.bulkCancel.open", { count })}</Button>}
           <Button id="crud-roster-bulk-exit" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("exit")}>{t("crud.bulkExit.open", { count })}</Button>
           <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>
           <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/grid")}>{t("bulkGrid.open", { count })}</Button>
