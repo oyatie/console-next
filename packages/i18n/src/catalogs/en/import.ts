@@ -215,6 +215,7 @@ export const enImport = {
   "import.refusal.leave_type_unmapped": "The leave type could not be read",
   "import.refusal.leave_return_required": "Childcare and maternity leave need an expected return date",
   "import.error.import_rrn_unavailable": "The registration numbers of this file could not be encrypted, so none were kept. Read the file again once encryption is available.",
+  "import.error.dry_run_from_setup": "This dry run left rows out during setup, and operations have started since. Run the dry run again and give each row left out its reason.",
   "import.error.apply_in_progress": "This import is being applied now. The result appears here when it ends; no need to press again.",
   "import.error.import_apply_busy": "Many imports are being applied. Nothing was written · you can apply again in 15 seconds.",
   "import.error.import_row_limit": "Over the current employees one apply takes. Former employees do not count · split the current rows · follows the “import rows per apply” setting.",

@@ -227,6 +227,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.refusal.leave_type_unmapped": "휴직 유형을 읽지 못했습니다",
   "import.refusal.leave_return_required": "육아휴직·출산전후휴가는 복직 예정일이 있어야 합니다",
   "import.error.import_rrn_unavailable": "이 파일의 등록번호를 암호화하지 못해 하나도 보관하지 않았습니다. 암호화가 가능해지면 파일을 다시 읽으십시오.",
+  "import.error.dry_run_from_setup": "설정 단계에 행을 제외한 모의 반영이고, 그 뒤 운영이 시작되었습니다. 모의 반영을 다시 실행하고 제외할 행마다 사유를 선택하십시오.",
   "import.error.apply_in_progress": "이 가져오기를 지금 반영하는 중입니다. 끝나면 결과가 이 화면에 나옵니다 · 다시 누르지 않아도 됩니다.",
   "import.error.import_apply_busy": "지금 반영하는 가져오기가 많습니다. 아무것도 쓰지 않았습니다 · 15초 뒤에 다시 반영할 수 있습니다.",
   "import.error.import_row_limit": "한 번에 반영할 수 있는 재직자 수를 넘었습니다. 퇴직자는 세지 않습니다 · 재직자 행을 나누어 올리십시오 · 설정의 「가져오기 한 번 최대 행」을 따릅니다.",
