@@ -245,7 +245,17 @@ impl HrService {
                 }
                 // The tenant's recording lock before the person's row, as an import's settle chunk
                 // takes them: the row is later upgraded to FOR UPDATE, so the other order deadlocks.
-                crate::import::identities::lock_recording(tx, *org.as_uuid()).await?;
+                // An apply holds it for its whole transaction, longer than a request may wait: the
+                // form is then told to retry (503 `recording_busy`), nothing written.
+                if !crate::import::identities::lock_recording_within(tx, *org.as_uuid(), "2s")
+                    .await?
+                {
+                    return Err(govern::refused(
+                        http::StatusCode::SERVICE_UNAVAILABLE,
+                        "recording_busy",
+                        "an import is recording numbers now; retry in a few seconds",
+                    ));
+                }
                 super::writable_subject(tx, *org.as_uuid(), employee, correction.is_some()).await?;
                 let who = (*org.as_uuid(), actor, employee);
                 let recorded_at = match &correction {

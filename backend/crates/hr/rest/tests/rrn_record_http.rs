@@ -25,6 +25,8 @@ use std::{
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "rrn_record_http/busy.rs"]
+mod busy;
 #[path = "rrn_record_http/correction.rs"]
 mod correction;
 #[path = "rrn_record_http/emergency_contacts.rs"]
