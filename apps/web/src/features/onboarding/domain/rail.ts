@@ -1,21 +1,9 @@
-// Server checklist → rail groups, and the server's remedy codes → where the fix lives (design §6.2).
-// Pure: the server decides each step's state, group and remedy; this only groups them and resolves links.
-import type { Checklist, ChecklistStep, GoLiveItem } from "@console/api/pending";
-
-/** The steps of each group, in the server's order; a group with no steps is left out, nothing is invented. */
-export function grouped(c: Checklist) {
-  const out: { key: ChecklistStep["group"]; steps: ChecklistStep[] }[] = [];
-  for (const s of c.steps) {
-    const last = out.at(-1);
-    const g = last?.key === s.group ? last : undefined;
-    if (g) g.steps.push(s);
-    else out.push({ key: s.group, steps: [s] });
-  }
-  return out;
-}
+// The server's remedy codes → where the fix lives (design §6.2).
+// Pure: the server decides each step's state, group and remedy; this only resolves links.
+import type { ChecklistStep, GoLiveItem } from "@console/api/pending";
 
 /** Done, or done with something to look at. */
-export const finished = (s: ChecklistStep) => s.state === "done" || s.state === "attention";
+export const finished = (s: Pick<ChecklistStep, "state">) => s.state === "done" || s.state === "attention";
 
 export type Fix = { to: "/settings/overtime" | "/org" | "/org/entities" | "/org/entities/new" | "/setup/go-live" | "/org/changes" | "/people" | "/people/new" | "/people/unplaced" | "/access/roles/new" | "/access/grants"; search?: { view: "accounts" } | { review: "department" } };
 const ENTITIES: Fix = { to: "/org/entities" };

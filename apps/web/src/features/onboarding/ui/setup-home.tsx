@@ -16,6 +16,7 @@ import { Worklist } from "../../../ui/patterns/worklist";
 import { Table, type Column } from "../../../ui/table";
 import { currentStep } from "../../../ui/setup-rail/current-step";
 import { SETUP_READS, skipStep } from "../api";
+import { finished } from "../domain/rail";
 import { onboardingError } from "../present";
 import { SheetDownload } from "./setup-bulk";
 import { useStepParts, type StepParts } from "./setup-steps";
@@ -24,7 +25,6 @@ import s from "./setup-home.module.css";
 /** What Home hands the setup arrangement: its read, its heading, and any inbox rows that are not setup steps. */
 type SetupSlots = { q: ReadState; title: ReactNode; titleId: string; rows?: ReactNode };
 
-const finished = (x: { state: string }) => x.state === "done" || x.state === "attention";
 const STATE_ICON = { todo: Circle, done: Check, attention: AlertTriangle, blocked: Ban } as const;
 function StateIcon({ state }: { state: StepParts["step"]["state"] }) {
   const Icon = STATE_ICON[state as keyof typeof STATE_ICON] ?? Circle;

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Checklist, ChecklistStep } from "@console/api/pending";
-import { finished, fixFor, grouped, recordFix } from "./rail";
+import { finished, fixFor, recordFix } from "./rail";
 
 test("legacy company-text mapping opens the existing placement flow", () => {
   expect(fixFor("map_company_names")).toEqual({ to: "/people/unplaced" });
@@ -12,9 +12,8 @@ test("a retired company writer's refusal opens the legal entity records", () => 
 
 const step = (key: ChecklistStep["key"], group: ChecklistStep["group"], state: ChecklistStep["state"] = "todo"): ChecklistStep => ({ key, group, state, action: "x", skippable: false, can_act: true, needs: "org::edit", paths: ["one", "paste", "import"], counts: { entities: 0, workplaces: 0, units: 0, people: 0, unplaced: 0, entity_unknown: 0 } });
 
-test("the server's steps are grouped in its order, and nothing is invented", () => {
+test("a step done with something to look at is finished; a blocked one is not", () => {
   const c: Checklist = { phase: "SETUP", go_live_at: null, summary: { people: 0, placed: 0, unplaced: 0, entity_unknown: 0, progress: 25 }, done: 1, total: 4, steps: [step("entity", "company", "attention"), step("org", "operations"), step("employees", "people", "blocked"), step("golive", "people")] };
-  expect(grouped(c).map((g) => [g.key, g.steps.map((s) => s.key)])).toEqual([["company", ["entity"]], ["operations", ["org"]], ["people", ["employees", "golive"]]]);
   expect(finished(c.steps[0]!)).toBe(true);
   expect(finished(c.steps[2]!)).toBe(false);
 });
@@ -47,13 +46,6 @@ test("company-49: the contact store that does not exist has no fix and no link",
   expect(fixFor("security_contact_store_pending")).toBeUndefined();
   // The second passkey is added in place, never a link away.
   expect(fixFor("add_passkey")).toBeUndefined();
-});
-
-test("roles remain after employees even when the operations group occurs earlier", () => {
-  const c: Checklist = { phase: "SETUP", go_live_at: null, done: 0, total: 4,
-    summary: { people: 0, placed: 0, unplaced: 0, entity_unknown: 0, progress: 0 },
-    steps: [step("org", "operations"), step("employees", "people"), step("roles", "operations"), step("golive", "people")] };
-  expect(grouped(c).flatMap((g) => g.steps.map((s) => s.key))).toEqual(["org", "employees", "roles", "golive"]);
 });
 
 test("the old entity remedy remains accepted alongside registration and placement", () => {

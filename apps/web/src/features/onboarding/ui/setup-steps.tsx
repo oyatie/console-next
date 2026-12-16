@@ -13,7 +13,7 @@ import { Chip } from "../../../ui/chip";
 import { entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { goLivePreviewQuery, setupAccountsQuery, type SetupStepOwner } from "../api";
-import { fixFor, recordFix } from "../domain/rail";
+import { finished, fixFor, recordFix } from "../domain/rail";
 import { FixLink } from "./fix-link";
 import { AddPasskey } from "./add-passkey";
 import { SecurityContact } from "./security-contact";
@@ -26,7 +26,6 @@ const COUNTED: Partial<Record<string, [MessageId, keyof ChecklistStep["counts"]]
   entity: ["setup.count.entity", "entities"], workplace: ["setup.count.workplace", "workplaces"],
   org: ["setup.count.org", "units"], employees: ["setup.count.employees", "people"],
 };
-const isFinished = (s: Pick<ChecklistStep, "state">) => s.state === "done" || s.state === "attention";
 
 /** One step as Home draws it: its row and, when open, its pane. Every value is the server's; nothing is guessed. */
 export type StepParts = {
@@ -113,13 +112,13 @@ export function useStepParts(c: Checklist, formDownload?: ReactNode) {
       ?? people
       ?? (s.remedy ? codeText(`setup.remedy.${s.remedy}`, t("setup.fix.open"), { count: s.count ?? 0 }) : undefined)
       ?? (s.key === "org" && s.skippable && s.state === "todo" ? t(direct ? "setup.org.placementDirect" : "setup.org.placementDept") : undefined)
-      ?? (counted && isFinished(s) && s.counts[counted[1]] > 0 ? t(counted[0], { count: s.counts[counted[1]] }) : undefined);
+      ?? (counted && finished(s) && s.counts[counted[1]] > 0 ? t(counted[0], { count: s.counts[counted[1]] }) : undefined);
     const perm = codeText(`setup.permission.${s.needs}`, s.needs);
     const assigned = (s as ChecklistStep & { owner?: SetupStepOwner | null }).owner;
     // Colour only for what needs a person: an unfinished step this viewer cannot do names who can; a finished one is quiet.
     const owner = s.can_act
       ? (ownersOn ? <StepOwnerControl stepKey={s.key} perm={perm} owner={assigned} accounts={accounts} canAssign /> : perm)
-      : isFinished(s) ? <span className="muted"><Lock size={12} aria-hidden /> {perm}</span>
+      : finished(s) ? <span className="muted"><Lock size={12} aria-hidden /> {perm}</span>
       : <Chip tone="warn"><Lock size={12} aria-hidden /> {t("setup.permissionNeeded", { permission: perm })}</Chip>;
     const acts = s.can_act && !waiting;
     const action = ({ primary, sm }: { primary: boolean; sm: boolean }) => !acts || s.state === "done" ? null
