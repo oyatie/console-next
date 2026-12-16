@@ -140,7 +140,7 @@ test("a live echo that re-reads the menu while the command's own re-read is in f
       requestAnimationFrame(frame);
     }));
     await page.getByRole("button", { name: "Complete setup" }).click();
-    expect(await firstResultPaint).toContain("근태");
+    expect(await firstResultPaint).toContain(t("shell.link.attendance"));
     expect(echoed).toBe(true);
     expect(errors).toEqual([]);
   } finally { await browser.close(); await server.close(); }
