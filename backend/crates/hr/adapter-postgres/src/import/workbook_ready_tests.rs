@@ -191,6 +191,15 @@ fn a_registration_number_header_holding_personal_numbers_is_not_read_as_the_busi
         let mapping = json!({"sheets": {"Synthetic": {"header_row": 1, "columns": {"A": "name", "B": "company_brn"}}}});
         let parsed = read(&[roster], &BTreeMap::new(), mapping, Some(&NoVault));
         assert_eq!(parsed.rows.len(), 2);
+        // Each row says a value of the column was dropped, never what it was.
+        for row in &parsed.rows {
+            assert_eq!(
+                row.source_metadata["dropped_restricted_columns"]
+                    .as_array()
+                    .map(Vec::len),
+                Some(1)
+            );
+        }
         let kept = staged(&parsed);
         assert!(
             !kept.contains(&citizen[7..]) && !kept.contains(&alien[7..]),

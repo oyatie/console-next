@@ -74,6 +74,10 @@ fn unconfirmed_suggestions_never_read_cells_or_call_the_vault() {
     .unwrap();
     // A person's mapping of the sheet, of its name alone, confirms it: the catalogue then reads an
     // ordinary column, and only a restricted one it named still waits.
+    let confirmed =
+        parse_workbook(&ctx, std::slice::from_ref(&ordinary), &memory, &partly).unwrap();
+    assert_eq!(confirmed.shown[0]["status"], "mapped");
+    assert_eq!((confirmed.rows.len(), confirmed.identities.len()), (1, 0));
     for (sheet, mappings) in [
         (sheet, vec![WorkbookMappingRequest::default(), partly]),
         (ordinary, vec![WorkbookMappingRequest::default()]),
