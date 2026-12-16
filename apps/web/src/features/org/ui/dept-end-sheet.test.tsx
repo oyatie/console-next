@@ -7,7 +7,7 @@ import type { Node, Place } from "../../../reference/org/domain/structure";
 import { DeptEndSheet } from "./dept-end-sheet";
 
 // The end-options read answers `end`; the setup-removal read (the one sent with `enabled`) answers `people` once enabled.
-const state = vi.hoisted(() => ({ end: {} as unknown, people: undefined as unknown, blocked: undefined as unknown }));
+const state = vi.hoisted(() => ({ end: {} as unknown, people: undefined as unknown, blocked: undefined as unknown, loading: undefined as unknown }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (q: { enabled?: boolean }) => {
     const data = "enabled" in q ? (q.enabled ? state.people : undefined) : state.end;
@@ -22,8 +22,9 @@ vi.mock("../../../lib/react/query-state", () => ({
   QueryState: ({ q, children }: { q: { data: unknown }; children: (d: unknown) => ReactNode }) => (q.data === undefined ? null : children(q.data)),
 }));
 vi.mock("../../../ui/composer/composer", () => ({
-  Composer: ({ children, consequence, blocked }: { children: ReactNode; consequence: ReactNode; blocked?: unknown }) => {
+  Composer: ({ children, consequence, blocked, loading }: { children: ReactNode; consequence: ReactNode; blocked?: unknown; loading?: boolean }) => {
     state.blocked = blocked;
+    state.loading = loading;
     return <section>{children}<footer>{consequence}</footer></section>;
   },
 }));
@@ -74,6 +75,20 @@ test("a department whose sub-department holds people asks nothing until it knows
   const html = render(true, parentOfSubs);
   expect(html).not.toContain(t("orgUnit.delete.cascade"));
   expect(html).not.toContain(t("crud.refused.org_unit_has_members", { count: 1 }));
+  // Neither the effect line nor the commit names a reason meanwhile: it waits, and says nothing it may take back.
+  expect(html).toContain('<span id="crud-unit-consequence"></span>');
+  expect(state.blocked).toBeUndefined();
+  expect(state.loading).toBe(true);
+});
+
+test("a department with people of its own says nothing about ending it until it knows whom the removal moves", () => {
+  state.end = crowded("SETUP");
+  state.people = undefined;
+  const html = render(true);
+  expect(html).not.toContain(t("crud.unit.noneConsequence"));
+  expect(html).toContain('<span id="crud-unit-consequence"></span>');
+  expect(state.blocked).toBeUndefined();
+  expect(state.loading).toBe(true);
 });
 
 test("in setup its sub-departments can end with it: their people keep their workplace and wait in Unplaced", () => {

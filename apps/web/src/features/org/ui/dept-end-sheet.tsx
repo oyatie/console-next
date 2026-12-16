@@ -82,7 +82,9 @@ export function DeptEndSheet({ place: initialPlace, setup, onClose, onDone, onPr
   const refusal = crowded && staying?.scheduled_in ? "org_unit_scheduled_moves" : o?.dissolve.refusal;
   const run = { erase, dissolve, raise, unplace };
   const deleting = plan === "erase" || plan === "raise" || (ask && !children);
-  const consequence = !o
+  // Until the reads its ways depend on answer, the sheet names no effect and no reason: it would take them back.
+  const settling = !o || (crowded && stayingQ.isPending);
+  const consequence = settling
     ? null
     : plan === "raise"
       ? t("orgUnit.delete.consequenceRaise", { name: d.name, sub: subs.map((c) => c.name).join("·"), parent: place.parent!.name })
@@ -107,7 +109,8 @@ export function DeptEndSheet({ place: initialPlace, setup, onClose, onDone, onPr
       action={{ kind: deleting ? "orgDelete" : "orgDissolve", mode: deleting ? "remove" : "apply", count: 1 }}
       tone="danger"
       onSubmit={() => { if (o?.can_manage && plan) run[plan].mutate(Number(o.version)); }}
-      blocked={!o?.can_manage || !plan ? { reason: consequence ?? t("crud.noPermission") } : undefined}
+      loading={settling}
+      blocked={settling ? undefined : !o?.can_manage || !plan ? { reason: consequence ?? t("crud.noPermission") } : undefined}
 
     >
       {/* A crowded department's ways depend on whom its removal moves: none is drawn while that read is out. A failed one
