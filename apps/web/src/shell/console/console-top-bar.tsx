@@ -117,6 +117,12 @@ export function ConsoleTopBar({
     "served_notification_center",
     notificationsBellEnabled && !platform && !held,
   );
+  const scopeHold = (
+    <div className={s.scopeChip}>
+      {t("shell.scope.allEntities")}
+      <ChevronDown size={12} aria-hidden="true" />
+    </div>
+  );
   return (
     <header className={s.top} data-surface="chrome" aria-busy={restoring || undefined}>
       {!restoring ? (
@@ -131,23 +137,11 @@ export function ConsoleTopBar({
 
           {!platform ? (
             scopeSwitcherEnabled ? (
-              held ? (
-                <div className={s.scopeChip}>
-                  {t("shell.scope.allEntities")}
-                  <ChevronDown size={12} aria-hidden="true" />
-                </div>
-              ) : (
-                <Suspense
-                  fallback={
-                    <div className={s.scopeChip}>
-                      {t("shell.scope.allEntities")}
-                      <ChevronDown size={12} aria-hidden="true" />
-                    </div>
-                  }
-                >
-                  <ConsoleScopeSwitcher />
-                </Suspense>
-              )
+              // One element for the switcher's place: its stand-in holds the switcher's box while the reader's read or the
+              // switcher's code is out, so the switcher draws in its place and nothing beside it moves.
+              <div className={s.scopeSlot}>
+                {held ? scopeHold : <Suspense fallback={scopeHold}><ConsoleScopeSwitcher /></Suspense>}
+              </div>
             ) : (
               <div className={s.scopeChip}><bdi className={s.scopeName}>{scopeLabel ?? t("shell.scope.allEntities")}</bdi></div>
             )
