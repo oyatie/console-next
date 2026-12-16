@@ -4,6 +4,7 @@ import { apiAs, faultNext, soloTenant } from "./chaos";
 import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
 import { setupCompany } from "./setup-flows";
+import { clearShifts } from "./stability";
 
 // Two administrators on one record, and a session that ends while a change is being typed: a save made against
 // what is no longer the newest revision is refused, says so, loses nothing typed, and the next try starts from what
@@ -37,8 +38,10 @@ test("two administrators change one 법인 and one 사업장: the later save is 
   const b = await firstSignIn(browser, await inviteAccount(a, "박관리", "full"));
   await setupCompany(a, "동시변경", "본사");
   const entityPage = new URL(a.url()).pathname;
-  // B sat on Home while A set the company up: Home's setup rail took those changes without moving its rows, so B's
-  // checks count from B's own arrival on Home. B gets to the 법인 page as a person does, through the menu and the list.
+  // B's checks judge the 법인 page from its arrival on. While A set the company up, B's Home opened each next step as A
+  // finished the one before, which moves the rows below it; that is not this test's subject. B gets to the 법인 page as
+  // a person does, through the menu and the entity list.
+  await b.evaluate(clearShifts);
   await b.getByRole("navigation", { name: "주 메뉴", exact: true }).getByRole("link", { name: "조직", exact: true }).click();
   await b.getByRole("navigation", { name: "조직 구조 보기", exact: true }).getByRole("link", { name: "법인·사업장", exact: true }).click();
   await b.getByRole("grid", { name: "법인 목록" }).getByRole("row", { name: /동시변경/ }).click();
@@ -75,7 +78,7 @@ test("a session that ends mid-edit records nothing, re-auths in place and keeps 
   const read = apiAs(admin);
   await setupCompany(admin, "세션만료", "본사");
   const id = new URL(admin.url()).pathname.split("/").pop()!;
-  const { edit } = await change(admin, "entity", "대표전화", "02-333-0003");
+  const { edit, save } = await change(admin, "entity", "대표전화", "02-333-0003");
   const mainPhone = async () => {
     const revisions = await read<{ items: { changes: { field: string }[] }[] }>(`/api/v1/legal-entities/${id}/revisions`);
     return revisions.items.filter((r) => r.changes.some((c) => c.field === "main_phone")).length;
@@ -83,7 +86,7 @@ test("a session that ends mid-edit records nothing, re-auths in place and keeps 
   // The access token expires and the refresh is refused: the server's answer to a session that has ended.
   await admin.route(/\/api\/v1\/auth\/token\/refresh$/, (r) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: { code: "unauthorized", message: "세션이 끝났습니다" } }) }));
   await admin.route(/\/api\/v1\/legal-entities\/[^/]+$/, (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 401, body: "" }) : r.fallback()));
-  await edit.getByRole("button", { name: "변경 기록" }).click();
+  await edit.getByRole("button", { name: save }).click();
   const dialog = admin.getByRole("dialog", { name: "다시 로그인" });
   await expect(dialog).toContainText("작성 중인 내용은 이 화면에 그대로 있으니");
   expect(await mainPhone()).toBe(0);
