@@ -135,6 +135,23 @@ test("a select-all opened again uses only a read made for that open", async () =
   expect(await page.getByRole("dialog").count()).toBe(0);
 }, 60_000);
 
+// The bar's other buttons keep their words while a select-all is read for the one pressed: a label that changed back
+// when the read landed would move every button after it, 선택 해제 included, long after the press.
+test("pressing one bulk command leaves the other buttons' words as they were while the filter is read", async () => {
+  let release = () => {};
+  answer = () => new Promise(done => (release = () => done(everyone(TOTAL))));
+  await open();
+  const assign = page.getByRole("button", { name: t("people.bulk.open", { count: TOTAL }), exact: true });
+  await dom(assign).toBeVisible();
+  await cancelButton().click();
+  await expect.poll(() => reads).toBe(1);
+  await dom(assign).toBeVisible();
+  release();
+  await dom(sheetOf(TOTAL)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dom(sheetOf(TOTAL)).toBeHidden();
+}, 60_000);
+
 // A select-all opens the bulk grid with one move per open. The workspace used to be opened from an effect that ran on
 // every render, so each render while the move was pending started the move again.
 test("a select-all opens the bulk grid with one navigation", async () => {
