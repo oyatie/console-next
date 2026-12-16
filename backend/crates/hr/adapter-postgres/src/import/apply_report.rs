@@ -53,7 +53,8 @@ pub async fn final_report(
             source_key: row["source_key"].as_str().unwrap_or_default().to_owned(),
             employee_number: row["employee_number"].as_str().map(str::to_owned),
             outcome: row["outcome"].as_str().unwrap_or_default().to_owned(),
-            reason_code: row["reason"].as_str().map(str::to_owned),
+            // The planned row carries its refusal as `refusal_code`: the held row names why it was held.
+            reason_code: row["refusal_code"].as_str().map(str::to_owned),
         })
         .collect();
     Ok(report)

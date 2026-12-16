@@ -238,12 +238,18 @@ fn an_rrn_column_is_sealed_apart_or_dropped_and_never_in_the_raw_row() {
             .as_deref(),
         Some("1001")
     );
-    let reasons: Vec<_> = sealed
-        .notes
-        .iter()
-        .map(|n| (n.reason, n.cell.clone()))
-        .collect();
-    assert_eq!(reasons, [("rrn_invalid", Some("B3".into()))]);
+    // The unreadable number is no note of its own: its row is refused as rrn_invalid, and that
+    // refusal is the one review item, with the cell.
+    assert!(sealed.notes.is_empty(), "{:?}", sealed.notes);
+    assert_eq!(
+        sealed.rows[1]
+            .canonical
+            .as_ref()
+            .unwrap()
+            .rrn_validation_error
+            .as_deref(),
+        Some("rrn_invalid")
+    );
     for row in &sealed.rows {
         assert!(!row.raw_row.to_string().contains("1234567"));
         assert!(!row.source_metadata.to_string().contains("1234567"));
@@ -312,3 +318,6 @@ fn an_unrecognised_sheet_is_reported_and_keeps_no_cell_until_mapped() {
     let error = parse_workbook(&ctx, &[], &BTreeMap::new(), &unknown).unwrap_err();
     assert_eq!(error.code, "mapping_unknown_sheet");
 }
+
+#[path = "sheet_rrn_tests.rs"]
+mod rrn;
