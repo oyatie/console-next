@@ -29,8 +29,6 @@
 .key { display: inline-flex; align-items: center; gap: var(--space-1); }
 .steel { composes: muted from global; }
 .warnText { composes: t-warn from global; }
-.missingMark { display: inline-flex; align-items: center; gap: var(--space-half); color: var(--steel); font-size: var(--text-xs); white-space: nowrap; }
-.missingMark > svg { color: var(--warn-tx); }
 .nm { composes: t-medium from global; }
 .notes { gap: var(--space-2); padding: var(--space-2) var(--space-5) 0; }
 .changed { display: inline-flex; margin-inline-start: var(--space-3); }

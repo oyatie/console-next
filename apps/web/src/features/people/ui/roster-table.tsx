@@ -53,8 +53,8 @@ function MissingBadge({ e }: { e: Employee }) {
   const labelText = missingLabel(e);
   if (!labelText) return null;
   return (
-    <bdi className={s.missingMark}>
-      <AlertTriangle size={11} aria-hidden="true" /> {labelText}
+    <bdi className={`${s.steel} t-xs`}>
+      <AlertTriangle size={11} aria-hidden="true" className="t-warn" /> {labelText}
     </bdi>
   );
 }
