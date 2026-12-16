@@ -63,7 +63,8 @@ test("import an org sheet: columns, exact-only values, preview with an error row
   const next = page.getByRole("button", { name: "다음: 미리보기" });
   await expect(next).toHaveAttribute("aria-disabled", "true");
   await expect(answer(page, LEGAL, LEGAL)).toBeChecked();
-  await expect(page.getByText(t("orgBulk.import.problem.unknown.entity"))).toHaveCount(0);
+  // The legal name is answered; only the short spelling, which names no legal entity exactly, says so.
+  await expect(page.getByText(t("orgBulk.import.problem.unknown.entity"))).toHaveCount(1);
   await expect(answer(page, PLANT, t("orgBulk.import.pick.create", { value: PLANT, entity: LEGAL }))).toBeChecked();
   await expect(page.getByText("이름이 같은 사업장이 없습니다 · 띄어쓰기만 다른 사업장이 있습니다: 서울 본사")).toBeVisible();
   await expectAccessible(page, "org import values");
