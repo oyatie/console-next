@@ -39,6 +39,10 @@ beforeAll(() => {
   `, { mode: 0o700 });
   writeFileSync(fixture, `
     const fs = require('node:fs');
+    // Every stub, and every process a stub starts, exits once the test process is gone: a killed or crashed test
+    // process never runs the fixture's afterEach, and a stub that ignores SIGTERM would otherwise live on for days.
+    const owner = Number(process.env.BACKEND_FIXTURE_OWNER);
+    if (owner) setInterval(() => { try { process.kill(owner, 0); } catch { process.exit(0); } }, 250).unref();
     if (process.env.RECORD_WRITE_PROBE === '1') {
       const record = require('node:path').join(process.env.E2E_CACHE_DIR, 'backend.json');
       const write = fs.writeFileSync;
@@ -98,6 +102,7 @@ export function env(file: string, port = 0) {
     PATH: `${path.join(dir, "bin")}:${process.env.PATH}`,
     NODE_OPTIONS: `--require=${JSON.stringify(fixture)}`,
     CONSOLE_REPO: dir,
+    BACKEND_FIXTURE_OWNER: String(process.pid),
     CONSOLE_APP_BIN: bin,
     CONSOLE_DEV_BACKEND_PORT: String(port),
     CONSOLE_DEV_S3_PORT: "1",
