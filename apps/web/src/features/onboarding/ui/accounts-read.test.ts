@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, vi } from "vitest";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { invalidatePaths, invalidateWhere } from "../../lib/query";
-import { setupAccountsQuery } from "./api";
+import { invalidatePaths, invalidateWhere } from "../../../lib/query";
+import { setupAccountsQuery } from "../api";
 
 test("the live stream never re-reads Home's account list, whose every read records an access; a command's re-read does", async () => {
   const qc = new QueryClient();
