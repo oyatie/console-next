@@ -32,7 +32,8 @@ const route = getRouteApi("/app/people");
  */
 let memory: { key: string; q: string; top: number; row: string | null; sel?: { by: string | undefined; picked: Selection }; entry?: string } | null = null;
 const listened = new WeakSet<HTMLElement>();
-const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch });
+// A write with no entry (made while the router's location is already another page's) keeps the entry it had.
+const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch, entry: patch.entry ?? memory?.entry });
 
 /** URL, reads, commands and restoration shared by the roster screen. */
 export function useRosterScreen() {
@@ -53,7 +54,10 @@ export function useRosterScreen() {
   const selectedUnit = openUnit ? unitItems.find((u) => u.id === openUnit) : undefined;
   const sort = parseOrder(search.sort);
   const key = JSON.stringify([status, review, inProbation, addressMissing, unit ?? null, ids, sort]);
-  const entry = useLocation({ select: (l) => l.state.__TSR_key });
+  // The router moves its location to a page being opened before the roster leaves the screen: only the roster's own
+  // location names its history entry.
+  const path = route.useMatch({ select: (m) => m.pathname });
+  const entry = useLocation({ select: (l) => (l.pathname === path ? l.state.__TSR_key : undefined) });
   const [back] = useState(() => (memory?.key === key && memory.entry === entry ? memory : null));
   const [q, setQ] = useState(back?.q ?? "");
   const [jump, setJump] = useState<string | null>(null);
