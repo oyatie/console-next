@@ -201,6 +201,17 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
         f.insurance_numbers_pending,
         "enter_insurance_numbers",
     );
+    // An opening date nobody entered never holds go-live: the earliest placement opens the
+    // workplace until someone enters the real date. Counted from its records, not from the facts.
+    let unentered = records
+        .get("workplace_opening_not_entered")
+        .map_or(0, Vec::len);
+    warn(
+        unentered > 0,
+        "workplace_opening_not_entered",
+        i64::try_from(unentered).unwrap_or(i64::MAX),
+        "complete_workplace",
+    );
     warn(
         f.org_changes_in_approval > 0,
         "org_changes_waiting_for_approval",

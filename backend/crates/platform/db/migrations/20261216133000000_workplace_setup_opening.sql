@@ -11,10 +11,14 @@
 --   - entity_workplace_opens_on also counts the earliest live placement recorded during setup
 --     (before go-live), so a workplace never has people before it opens, and a rolled-back import
 --     takes that opening back with it;
---   - entity_workplace_opened_on_basis tells the workplace screen what its opening date rests on.
--- shortcut: an opening date a person typed as the very day the record was saved reads as not
--- entered; a column recording who gave the date would tell them apart, worth adding if that case
--- is ever reported.
+--   - entity_workplace_opened_on_basis tells the workplace screen what its opening date rests on,
+--     before and after go-live, until a person enters one.
+-- A workplace saved in setup with a blank opening date now records none (its first record in the
+-- draft shape); one saved before this release recorded the day it was saved, which still reads as
+-- not entered.
+-- shortcut: an opening date a person typed during setup as the very day the record was saved reads
+-- as not entered; a column recording who gave the date would tell them apart, worth adding if that
+-- case is ever reported.
 -- Rollback: restore the preceding entity_workplace_opens_on, then drop entity_workplace_opened_on_basis,
 -- entity_workplace_admits_from, entity_workplace_entered_opening, entity_legal_entity_opens_on and the
 -- two indexes. No stored data changes.
@@ -70,15 +74,21 @@ LANGUAGE sql STABLE PARALLEL SAFE AS $$
 $$;
 
 -- The opening date a person entered for the workplace: its latest opening date (a correction may
--- set one before its first record), else its first record. None for a draft's placeholder or for the
--- day the record was saved, which the add sheet sent for a blank one.
+-- set one before its first record). None for a draft, for a record with no opening date, or for a
+-- workplace saved during setup whose date is the day it was saved, which the add sheet sent for a
+-- blank one before this release.
 CREATE FUNCTION entity_workplace_entered_opening(workplace UUID) RETURNS DATE
 LANGUAGE sql STABLE PARALLEL SAFE AS $$
-    SELECT CASE WHEN NOT w.needs_confirmation THEN NULLIF(
-        (SELECT COALESCE((array_agg(r.opened_on ORDER BY r.version DESC))[1], min(r.effective_from))
-         FROM workplace_revisions r WHERE r.org_id = w.org_id AND r.workplace_id = w.id),
-        (w.created_at AT TIME ZONE 'Asia/Seoul')::date) END
-    FROM workplaces w WHERE w.id = workplace
+    SELECT CASE
+        WHEN w.needs_confirmation OR o.opened IS NULL THEN NULL
+        WHEN o.opened = (w.created_at AT TIME ZONE 'Asia/Seoul')::date
+             AND w.created_at < (SELECT COALESCE(p.go_live_at, CASE WHEN p.phase = 'SETUP' THEN 'infinity'::timestamptz END)
+                                 FROM tenant_phase p WHERE p.org_id = w.org_id) THEN NULL
+        ELSE o.opened END
+    FROM workplaces w
+    CROSS JOIN LATERAL (SELECT (array_agg(r.opened_on ORDER BY r.version DESC))[1] AS opened
+                        FROM workplace_revisions r WHERE r.org_id = w.org_id AND r.workplace_id = w.id) o
+    WHERE w.id = workplace
 $$;
 
 CREATE FUNCTION entity_workplace_admits_from(workplace UUID) RETURNS DATE
@@ -95,19 +105,19 @@ LANGUAGE sql STABLE PARALLEL SAFE AS $$
     WHERE w.id = workplace
 $$;
 
--- What the workplace's opening date rests on: ENTERED (the date on record; always after go-live),
--- EARLIEST_PLACEMENT (during setup nobody entered one and its earliest placement opens it) or
--- NOT_ENTERED (during setup nobody entered one and nobody is placed before the date on record).
+-- What the workplace's opening date rests on: ENTERED (a person entered it), EARLIEST_PLACEMENT
+-- (nobody did, and its earliest placement opens it) or NOT_ENTERED (nobody did, and nobody is
+-- placed before the date on record). Unchanged by go-live: it stays until a person enters one.
 CREATE FUNCTION entity_workplace_opened_on_basis(workplace UUID) RETURNS TEXT
 LANGUAGE sql STABLE PARALLEL SAFE AS $$
     SELECT CASE
-        WHEN p.phase IS DISTINCT FROM 'SETUP' OR entity_workplace_entered_opening(w.id) IS NOT NULL THEN 'ENTERED'
+        WHEN entity_workplace_entered_opening(w.id) IS NOT NULL THEN 'ENTERED'
         WHEN EXISTS (SELECT 1 FROM employment_assignments a
                      WHERE a.org_id = w.org_id AND a.workplace_id = w.id AND a.cause IN ('SETUP_BIND', 'TRANSFER', 'GROUP_TRANSFER', 'CORRECTION')
                        AND a.superseded_at IS NULL AND a.valid_from = entity_workplace_opens_on(w.id))
             THEN 'EARLIEST_PLACEMENT'
         ELSE 'NOT_ENTERED' END
-    FROM workplaces w LEFT JOIN tenant_phase p ON p.org_id = w.org_id
+    FROM workplaces w
     WHERE w.id = workplace
 $$;
 
