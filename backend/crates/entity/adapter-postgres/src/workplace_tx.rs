@@ -16,6 +16,8 @@ use crate::workplace_kind::usable_kind;
 use crate::workplace_revision::{insert_insurance, insert_revision};
 use crate::{Admitted, PgEntityError, RevisionMeta, Tx, audit, today_kst};
 
+#[path = "workplace_tx/opening.rs"]
+mod opening;
 #[path = "workplace_tx/registration_answer.rs"]
 mod registration;
 use registration::resolved_reason;
@@ -45,12 +47,9 @@ pub(crate) async fn create_workplace_in_tx(
     let reason = resolved_reason(&cmd.input, None, references)?;
     // During setup a blank opening date is recorded as not entered (go-live does not ask for it):
     // the workplace is checked as if it had one, and its first record takes the draft shape.
-    let unentered = admitted.phase == TenantPhase::Setup && blank(cmd.input.opened_on.as_deref());
-    let checked = if unentered {
-        opened_today(&cmd.input, today)
-    } else {
-        cmd.input.clone()
-    };
+    let unentered =
+        admitted.phase == TenantPhase::Setup && opening::blank(cmd.input.opened_on.as_deref());
+    let checked = opening::checked(&cmd.input, unentered, today);
     let mut draft = validate_workplace_resolved(&checked, ctx, today, reason.as_ref())?;
     if unentered {
         draft.opened_on = None;
@@ -187,13 +186,9 @@ pub(crate) async fn revise_workplace_in_tx(
     .await?;
     // A confirmed workplace whose opening date nobody entered is revised without one, in any phase,
     // until a person enters it: it is checked as if it had one and keeps the draft shape.
-    let unentered = opening_missing && !pending && blank(input.opened_on.as_deref());
+    let unentered = opening_missing && !pending && opening::blank(input.opened_on.as_deref());
     let drafting = !unentered && incomplete && (admitted.phase == TenantPhase::Setup || pending);
-    let checked = if unentered {
-        opened_today(&input, today)
-    } else {
-        input.clone()
-    };
+    let checked = opening::checked(&input, unentered, today);
     let (mut draft, complete) =
         match validate_workplace_resolved(&checked, ctx, today, resolved_reason.as_ref()) {
             Ok(draft) => (draft, !unentered),
@@ -315,20 +310,4 @@ pub(crate) async fn revise_workplace_in_tx(
         observe_answer(draft.registration_answer);
     }
     Ok((entity, events))
-}
-
-/// An opening date left out or blank.
-fn blank(opened_on: Option<&str>) -> bool {
-    opened_on.is_none_or(|d| d.trim().is_empty())
-}
-
-/// The input checked as if it opened today, for a workplace whose opening date nobody entered.
-fn opened_today(
-    input: &console_entity_domain::workplace::WorkplaceInput,
-    today: time::Date,
-) -> console_entity_domain::workplace::WorkplaceInput {
-    console_entity_domain::workplace::WorkplaceInput {
-        opened_on: Some(today.to_string()),
-        ..input.clone()
-    }
 }

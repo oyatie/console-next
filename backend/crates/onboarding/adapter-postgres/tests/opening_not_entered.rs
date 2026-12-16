@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! A workplace whose opening date nobody entered is a go-live warning that lists it, never a
 //! blocker: someone can enter the real date later.
