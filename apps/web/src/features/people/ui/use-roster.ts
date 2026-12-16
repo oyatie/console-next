@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { components, paths } from "@console/api/schema";
 import { cursorPages, get } from "../../../lib/query";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
@@ -14,45 +14,8 @@ type FacetQuery = NonNullable<paths["/api/v1/employees/facets"]["get"]["paramete
 export const PAGE = 100;
 /** `bulk.max_lines`: the bulk lifecycle command takes up to this many employees. */
 export const BULK_MAX = MAX_LINES;
-/** Rows read ahead in the background while the page is idle, so scrolling meets loaded rows; past this, rows load on approach. */
+/** Rows read ahead in the background while the page is idle (lib/react/idle-prefetch), so scrolling meets loaded rows; past this, rows load on approach. */
 export const PREFETCH_ROWS = 2000;
-
-/** Whether an idle moment reads the next page: more to read, no read in flight or settling, and under PREFETCH_ROWS. */
-export const idlePrefetch = (s: { loaded: number; hasNext: boolean; fetching: boolean; settling: boolean }) =>
-  s.hasNext && !s.fetching && !s.settling && s.loaded < PREFETCH_ROWS;
-
-/** Runs `run` in the browser's next idle moment (a short timer where there is no idle callback); returns its cancel. */
-export function scheduleIdle(run: () => void): () => void {
-  if (typeof requestIdleCallback === "function") {
-    const id = requestIdleCallback(run);
-    return () => cancelIdleCallback(id);
-  }
-  const id = setTimeout(run, 200);
-  return () => clearTimeout(id);
-}
-
-/**
- * Reads the roster ahead one page per idle moment (idlePrefetch). Every loaded page is re-read when a command
- * invalidates the list, so the cap also bounds that cost: at most PREFETCH_ROWS / PAGE reads. A read ahead still in
- * flight when people are picked (`holding`) is cancelled, so its rows never land under that press and move the
- * selection bar. Returns whether its own read is in flight: the "loading more" pill is for a reader who reached the end.
- */
-export function useIdlePrefetch(list: { hasNextPage: boolean; isFetching: boolean; fetchNextPage: () => Promise<unknown> }, listKey: QueryKey, loaded: number, settling: boolean, holding: boolean) {
-  const client = useQueryClient();
-  const [ahead, setAhead] = useState(false);
-  const go = idlePrefetch({ loaded, hasNext: list.hasNextPage, fetching: list.isFetching, settling: settling || holding });
-  const { fetchNextPage } = list;
-  useEffect(() => (go ? scheduleIdle(() => {
-    setAhead(true);
-    void fetchNextPage().finally(() => setAhead(false));
-  }) : undefined), [go, fetchNextPage]);
-  // Only a hold cancels: a filter change has a new key, whose first read must never be cancelled here.
-  const cancelAhead = holding && ahead;
-  useEffect(() => {
-    if (cancelAhead) void client.cancelQueries({ queryKey: listKey });
-  }, [cancelAhead, client, listKey]);
-  return ahead;
-}
 
 const NONE: Employee[] = [];
 const employees = (query: object) => get("/api/v1/employees", { params: { query } });

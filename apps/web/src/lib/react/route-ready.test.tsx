@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
-import { holdsReady, RouteFrame } from "./route-ready";
+import { RouteFrame } from "./route-ready";
+import { holdsReady } from "./route-reads";
 import { readyHref } from "./route-href";
 vi.mock("./announce", () => ({ useRoutePresentation: vi.fn(), bindAnnouncer: vi.fn() }));
 vi.mock("../../ui/announcer", () => ({ Announcer: () => null }));

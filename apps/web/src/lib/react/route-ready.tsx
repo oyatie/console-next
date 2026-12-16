@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useSyncExternalStore, type ReactNode } from "react";
-import { notifyManager, useQueryClient, type Query } from "@tanstack/react-query";
+import { notifyManager, useQueryClient } from "@tanstack/react-query";
+import { holdsReady } from "./route-reads";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { chunk } from "../chunk-guard";
 import { Announcer } from "../../ui/announcer";
 import { bindAnnouncer, useRoutePresentation } from "./announce";
-
-/**
- * Whether a read holds the screen's ready marker: any read still owed an answer (a paused one too: useIsFetching
- * counts only requests on the wire), but not a list's next page, which a list reads as it is scrolled or ahead of it.
- */
-export const holdsReady = (q: Pick<Query, "state">) => q.state.fetchStatus !== "idle" && !(q.state.fetchMeta as { fetchMore?: unknown } | null | undefined)?.fetchMore;
 
 /**
  * Shared per-route ready marker: content rendered for this history entry and the screen's active reads settled.

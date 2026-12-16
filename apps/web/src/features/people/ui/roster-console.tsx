@@ -43,7 +43,8 @@ import { RosterSavedViews } from "./roster-saved-views";
 import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
 import { RosterTable } from "./roster-table";
-import { BULK_MAX, useIdlePrefetch } from "./use-roster";
+import { BULK_MAX, PREFETCH_ROWS } from "./use-roster";
+import { useIdlePrefetch } from "../../../lib/react/idle-prefetch";
 import type { useRosterScreen } from "./use-roster-screen";
 import s from "./roster.module.css";
 
@@ -95,7 +96,7 @@ export function RosterConsole({
   // not while the register export stands in for the list, nor while people are picked: rows landing under a selection
   // would change what its bar offers and move its buttons under the pointer.
   const picking = sel.kind === "all" || sel.ids.size > 0;
-  const readingAhead = useIdlePrefetch(r.list, r.listKey, r.rows.length, r.loading || search.export === "register", picking);
+  const readingAhead = useIdlePrefetch(r.list, r.listKey, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking });
 
   if (search.export === "register") {
     return (

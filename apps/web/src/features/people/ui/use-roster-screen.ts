@@ -18,8 +18,7 @@ import { useRoster } from "./use-roster";
 import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
 import type { EmpType } from "./roster-console-data";
-import { bulkReceipt, type BulkBatch } from "../api/bulk-receipt";
-import { session } from "@console/api";
+import { bulkReceipt, signedInAccount, type BulkBatch } from "../api/bulk-receipt";
 
 const route = getRouteApi("/app/people");
 
@@ -60,9 +59,9 @@ export function useRosterScreen() {
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
   // The people picked by hand come back with the filters, for the same account, unless a bulk command has just
   // recorded them. A select-all is not kept: the letter, types and date it was taken under are not in the key.
-  const [sel, setPicked] = useState<Selection>(() => (back?.sel && back.sel.by === session.claims?.sub && !bulkReceipt.peek() ? back.sel.picked : NO_SELECTION));
+  const [sel, setPicked] = useState<Selection>(() => (back?.sel && back.sel.by === signedInAccount() && !bulkReceipt.peek() ? back.sel.picked : NO_SELECTION));
   const setSel = (next: Selection) => {
-    remember(key, q, { sel: next.kind === "ids" && next.ids.size > 0 ? { by: session.claims?.sub, picked: next } : undefined });
+    remember(key, q, { sel: next.kind === "ids" && next.ids.size > 0 ? { by: signedInAccount(), picked: next } : undefined });
     setPicked(next);
   };
   // Taken once the roster has mounted: a render thrown away before then must still find it.

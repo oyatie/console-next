@@ -15,3 +15,6 @@ export const bulkReceipt = {
   peek: () => (handed?.by === session.claims?.sub ? handed : null),
   clear: () => void (handed = null),
 };
+
+/** The signed-in account, which a kept roster pick belongs to (use-roster-screen). */
+export const signedInAccount = () => session.claims?.sub;
