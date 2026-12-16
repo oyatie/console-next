@@ -290,8 +290,6 @@ export const enImport = {
   "import.rows.sexRecorded": "Sex: {sex}",
   "import.rows.preHireBadge": "Starting soon · secondary ID key required",
   "import.aside.guide": "Import guide",
-  "import.aside.restrictedRule": "Pay and bank account columns are never stored.",
-  "import.aside.dateRule": "Dates require a 4-digit year (YYYY-MM-DD).",
   "import.aside.healthLink": "Check current register completeness",
   "import.dry.inspector": "Selected item & row",
   "import.dry.pickToResolve": "Select a review item or row on the left to inspect details and resolve.",

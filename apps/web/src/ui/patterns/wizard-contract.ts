@@ -23,7 +23,7 @@ export type WizardPatternProps = PatternBaseProps & {
   consequence?: ReactNode;
   /** Optional validation or submission notice rendered inside `ActionBar`. */
   notice?: ReactNode;
-  /** Primary progression and back/save actions rendered inside `ActionBar`. */
+  /** Primary progression and back/save actions rendered inside `ActionBar`; with no actions, consequence or notice there is no bar. */
   actions: ReactNode;
   /** Pin `ActionBar` to the bottom of the scroll viewport (`true` by default). */
   stickyActions?: boolean;

@@ -57,41 +57,35 @@ test("in both catalogs the row save's name starts with the word it shows", async
   }
 });
 
-// The Ctrl cap and the English word are the widest; the actions column is tightest at the table's least width, which 900 px reaches.
+// The Console page registers from its action bar, so the entry row holds fields only; at the table's least width,
+// which 900 px reaches, each still fits its cell and stays above the least target size.
 const FIT_CASES = [1440, 992, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
-test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with either cap ($at)", async ({ width, at }) => {
+test.each(FIT_CASES)("at $width px the entry row's controls fit their cells ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
-  const measure = async (platform: string) => {
-    await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?${at}&platform=${platform}`);
-    // The one button in a table row with a key cap is the entry row's save, in either catalog.
-    const save = page.locator("tr button:has(kbd)");
-    await save.locator("kbd").waitFor();
-    await page.evaluate(() => document.fonts.ready);
-    return save.evaluate(button => {
-      const row = button.closest("tr")!;
-      let frame = row.parentElement!;
-      while (getComputedStyle(frame).overflowX !== "auto") frame = frame.parentElement!;
-      const inside = (inner: Element, outer: Element) => {
-        const [a, b] = [inner.getBoundingClientRect(), outer.getBoundingClientRect()];
-        return a.left >= b.left - 0.5 && a.right <= b.right + 0.5;
-      };
-      const outside = [...row.querySelectorAll("td")].flatMap(td => [...td.querySelectorAll("input, select, button, kbd")]
-        .filter(control => !inside(control, td) || control.matches("kbd") && (!inside(control, control.closest("button")!) || control.scrollWidth > control.clientWidth))
-        .map(control => control.outerHTML.slice(0, 80)));
-      // 24 px is the least target size (WCAG 2.5.8); a field squeezed under it shows no text at all.
-      const narrow = [...row.querySelectorAll<HTMLElement>("input, select, button")].filter(control => control.offsetParent && control.getBoundingClientRect().width < 24).map(control => control.outerHTML.slice(0, 80));
-      return { cap: button.querySelector("kbd")!.textContent, outside, narrow, scroll: frame.scrollWidth - frame.clientWidth };
-    });
-  };
-  const mac = await measure("MacIntel");
-  const windows = await measure("Win32");
-  expect([mac.cap, windows.cap]).toEqual(["⌘↵", "Ctrl+↵"]);
-  expect(mac.outside).toEqual([]);
-  expect(windows.outside).toEqual([]);
-  expect([...mac.narrow, ...windows.narrow]).toEqual([]);
+  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?${at}&platform=Win32`);
+  const name = page.locator('tr [data-run="name"]');
+  await name.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const measured = await name.evaluate(input => {
+    const row = input.closest("tr")!;
+    let frame = row.parentElement!;
+    while (getComputedStyle(frame).overflowX !== "auto") frame = frame.parentElement!;
+    const inside = (inner: Element, outer: Element) => {
+      const [a, b] = [inner.getBoundingClientRect(), outer.getBoundingClientRect()];
+      return a.left >= b.left - 0.5 && a.right <= b.right + 0.5;
+    };
+    const outside = [...row.querySelectorAll("td")].flatMap(td => [...td.querySelectorAll("input, select, button")]
+      .filter(control => !inside(control, td))
+      .map(control => control.outerHTML.slice(0, 80)));
+    // 24 px is the least target size (WCAG 2.5.8); a field squeezed under it shows no text at all.
+    const narrow = [...row.querySelectorAll<HTMLElement>("input, select, button")].filter(control => control.offsetParent && control.getBoundingClientRect().width < 24).map(control => control.outerHTML.slice(0, 80));
+    return { saves: row.querySelectorAll("button:has(kbd)").length, outside, narrow, scroll: frame.scrollWidth - frame.clientWidth };
+  });
+  expect(measured.saves).toBe(0);
+  expect(measured.outside).toEqual([]);
+  expect(measured.narrow).toEqual([]);
   // At 900 px the frame is narrower than the table, so the columns are at their tightest.
-  if (width === 900) expect(mac.scroll).toBeGreaterThan(0);
-  expect(windows.scroll, `sideways scroll ${windows.scroll} px with Ctrl, ${mac.scroll} px with ⌘`).toBeLessThanOrEqual(mac.scroll);
+  if (width === 900) expect(measured.scroll).toBeGreaterThan(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 }, 30_000);
 
@@ -161,9 +155,20 @@ test.each(SYSTEMS)("Console look: on $platform the run page shows $next to regis
   await page.locator('[data-run="name"]').fill("Hong Gildong");
   await page.getByLabel(t("register.run.cell", { n: 1, field: t("register.run.col.hire") }), { exact: true }).fill("2026-11-19");
   await page.keyboard.press("Control+Enter");
+  // Finish sits once, in the action bar beside register; the head no longer repeats it.
   const finish = page.getByRole("button", { name: t("register.run.finish"), exact: true });
-  await element(finish).toHaveCount(2);
-  for (const button of await finish.all()) await element(button.locator("kbd")).toHaveText(close);
+  await element(finish).toHaveCount(1);
+  await element(finish.locator("kbd")).toHaveText(close);
+});
+
+// The run's head leads to the other ways to register, this one current (the board's mode switch).
+test("Console look: the run head links the four ways to register, this one current", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=run&look=console&platform=MacIntel`);
+  const modes = page.getByRole("navigation", { name: t("register.mode.label"), exact: true });
+  await element(modes.getByRole("link")).toHaveCount(4);
+  await element(modes.getByRole("link", { name: t("register.mode.run"), exact: true })).toHaveAttribute("aria-current", "page");
+  await element(modes.getByRole("link", { name: t("register.mode.paste"), exact: true })).toHaveAttribute("href", "/people/import?mode=paste");
+  await element(modes.getByRole("link", { name: t("register.mode.one"), exact: true })).not.toHaveAttribute("aria-current", "page");
 });
 
 // The Control caps are wider than the Command ones; each stays inside its button and the page does not scroll sideways.

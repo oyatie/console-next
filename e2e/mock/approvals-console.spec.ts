@@ -195,9 +195,9 @@ for (const width of [1440, 390]) {
         await expect(worklist.locator(".card")).toHaveCount(0);
         await expect(table.getByRole("list", { name: t("approvals.preview.route"), exact: true })).toHaveCount(0);
         await expect(table.locator(`tbody tr[data-id="AP-2026-0419"]`)).toContainText(t("approvals.source.leave"));
-        const kpiStrip = worklist.locator(`dl[aria-label="${t("approvals.console.kpiLabel")}"]`);
-        await expect(kpiStrip).toBeVisible();
-        await expect(kpiStrip.getByRole("button")).toHaveCount(6);
+        // The type filter is the head's one-pick list; the board draws no summary tiles over the queue.
+        const typeFilter = worklist.getByRole("button", { name: new RegExp(t("approvals.filters.source")) });
+        await expect(typeFilter).toBeVisible();
 
         // The lazy phone bars can arrive after the queue draws, so wait before measuring or capturing it.
         const bottomBar = shellBottomBar(page, width);
@@ -273,12 +273,14 @@ for (const width of [1440, 390]) {
         await expect(targetRow).toBeFocused();
 
         if (width === 1440) {
-          await kpiStrip.getByRole("button", { name: t("approvals.source.leave"), exact: true }).click();
+          await typeFilter.click();
+          await page.getByRole("option", { name: new RegExp(`^${t("approvals.source.leave")}`) }).click();
           await expect(table.locator("tbody tr[data-id]")).toHaveCount(1);
           await expect(table.locator('tbody tr[data-id="AP-2026-0419"]')).toBeVisible();
           await expect(sidePane).toBeVisible();
           await expect(sidePane).toContainText("AP-2026-0419");
-          await kpiStrip.getByRole("button", { name: t("approvals.console.all"), exact: true }).click();
+          await typeFilter.click();
+          await page.getByRole("option", { name: t("approvals.filters.allSources"), exact: true }).click();
           await expect(table.locator("tbody tr[data-id]")).toHaveCount(6);
           await expect(sidePane).toContainText(saeonUniverse.approval.documentNumber);
         }
@@ -711,7 +713,7 @@ test("Console /approvals/$approvalId DocQueueStepper avoids multi-query concaten
   }
 });
 
-test("Console /approvals KPI tile transitions work from category source -> needs-check -> all", async ({ page }) => {
+test("Console /approvals filter transitions work from category source -> needs-check -> all", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { fixture } = await setupConsoleApprovals(page, "light");
   await mockRoute(page, "get", "/api/v1/approvals", request => {
@@ -737,21 +739,23 @@ test("Console /approvals KPI tile transitions work from category source -> needs
     await page.goto("/approvals");
     const worklist = page.locator('[data-pattern="worklist"]');
     const table = worklist.getByRole("grid", { name: t("approvals.list"), exact: true });
-    const kpiStrip = worklist.locator(`dl[aria-label="${t("approvals.console.kpiLabel")}"]`);
+    const typeFilter = worklist.getByRole("button", { name: new RegExp(t("approvals.filters.source")) });
     await expect(table.locator("tbody tr[data-id]")).toHaveCount(6);
 
-    await kpiStrip.getByRole("button", { name: t("approvals.source.leave"), exact: true }).click();
+    await typeFilter.click();
+    await page.getByRole("option", { name: new RegExp(`^${t("approvals.source.leave")}`) }).click();
     await expect(table.locator("tbody tr[data-id]")).toHaveCount(1);
     await expect(table.locator('tbody tr[data-id="AP-2026-0419"]')).toBeVisible();
 
-    const needsCheckBtn = kpiStrip.getByRole("button", { name: t("approvals.console.needsCheck"), exact: true });
+    // The needs-check chip carries its count after its name; picking it clears the type, as the tile did.
+    const needsCheckBtn = worklist.getByRole("button", { name: new RegExp(`^${t("approvals.console.needsCheck")}`) });
     await needsCheckBtn.click();
     await expect(needsCheckBtn).toHaveAttribute("aria-pressed", "true");
     await expect(table.locator("tbody tr[data-id]")).toHaveCount(2);
     await expect(table.locator('tbody tr[data-id="AP-2026-0419"]')).toBeVisible();
     await expect(table.locator('tbody tr[data-id="AP-2026-0420"]')).toBeVisible();
 
-    await kpiStrip.getByRole("button", { name: t("approvals.console.all"), exact: true }).click();
+    await needsCheckBtn.click();
     await expect(needsCheckBtn).toHaveAttribute("aria-pressed", "false");
     await expect(table.locator("tbody tr[data-id]")).toHaveCount(6);
     expect(fixture.unexpected).toEqual([]);

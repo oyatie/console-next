@@ -278,7 +278,7 @@ export function PunchImportSheet({
             label={t("attendance.punchImport.title")}
             items={[
               { key: "parsed", label: t("attendance.punchImport.parsedRows"), value: active.parsed_rows },
-              { key: "matched", label: t("attendance.punchImport.matchedCells"), value: active.imported_cells + active.unchanged_cells, tone: "ok" },
+              { key: "matched", label: t("attendance.punchImport.matchedCells"), value: active.imported_cells + active.unchanged_cells },
               { key: "saved", label: t("attendance.punchImport.savedCells"), value: active.imported_cells, tone: active.imported_cells > 0 ? "ok" : undefined },
               { key: "skipped", label: t("attendance.punchImport.skippedRows"), value: active.error_count, tone: active.error_count > 0 ? "warn" : undefined },
             ]}

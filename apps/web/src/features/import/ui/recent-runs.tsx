@@ -12,14 +12,13 @@ import { IMPORT_RUN_STATUS } from "../../../lib/labels";
 export function RecentRuns() {
   // Re-read on open: a run applied or rolled back since the last visit must show its new state.
   const runs = useQuery({ ...runsQuery, refetchOnMount: "always" });
+  // No applied import yet: nothing to reopen, so the section is not drawn.
+  if (runs.data?.items.length === 0) return null;
   return (
     <section className="card" aria-labelledby="import-runs">
       <div className="section-head"><h2 id="import-runs" className="toolbar__title">{t("importRollback.runs.title")}</h2></div>
       <QueryState q={runs}>
-        {(d) =>
-          d.items.length === 0 ? (
-            <p className="muted">{t("import.rows.none")}</p>
-          ) : (
+        {(d) => (
             <Table
               label={t("importRollback.runs.title")}
               rows={d.items}
@@ -31,8 +30,7 @@ export function RecentRuns() {
                 { header: t("importRollback.runs.col.counts"), cell: (r) => r.apply_summary ? t("import.summary", { inserted: r.apply_summary.inserted, updated: r.apply_summary.updated, skipped: r.apply_summary.skipped }) : "—", fit: true, wide: true },
               ]}
             />
-          )
-        }
+        )}
       </QueryState>
     </section>
   );

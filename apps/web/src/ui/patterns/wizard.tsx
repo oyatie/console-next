@@ -64,9 +64,11 @@ export function WizardPattern({
               )
             ) : null}
           </div>
-          <div className={s.actionWrap}>
-            <ActionBar consequence={consequence} notice={notice} actions={actions} sticky={stickyActions} />
-          </div>
+          {shownSlot(actions) || shownSlot(consequence) || shownSlot(notice) ? (
+            <div className={s.actionWrap}>
+              <ActionBar consequence={consequence} notice={notice} actions={actions} sticky={stickyActions} />
+            </div>
+          ) : null}
         </div>
       )}
     </PatternShell>

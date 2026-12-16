@@ -57,6 +57,22 @@
   .tools { flex-basis: 100%; order: 3; }
 }
 .sub { margin: 0; color: var(--steel); font-size: var(--text-sm); }
+/* The crumbs lead the title's row: the ancestors, then a chevron into the title. The current place repeats the title,
+   so it is read, not drawn. Crumbs held unseen through a read keep their room, chevron included. */
+.lead { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.leadSep { flex: none; color: var(--faint); }
+.lead:has(> [inert]) > .leadSep { visibility: hidden; }
+.lead .sep:has(+ .crumb > .current) { display: none; }
+.lead .crumb:has(> .current) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A phone keeps the whole trail on its own line above the title, as before. */
+@media (--phone) {
+  .lead { flex-basis: 100%; }
+  .leadSep { display: none; }
+  .lead .sep:has(+ .crumb > .current) { display: inline-flex; }
+  .lead .crumb:has(> .current) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+}
+/* A page that states its own phase beside its title does not repeat the shell's setup line under it. */
+.head:has(> .row .phase) [data-phase-band="setup"] { display: none; }
 .crumbs { min-width: 0; font-size: var(--text-sm); color: var(--steel); }
 .trail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .crumb { display: inline-flex; align-items: center; min-width: 0; }

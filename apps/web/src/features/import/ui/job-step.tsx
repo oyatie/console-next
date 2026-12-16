@@ -1,12 +1,10 @@
 import { useEffect } from "react";
-import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
-import { buttonClass } from "../../../ui/button/button-class";
 import { applyJobQuery } from "../api";
 import type { ApplyJob, ImportReport } from "../domain/contract";
 import { keepJob, share } from "../domain/job";
@@ -59,10 +57,6 @@ export function JobStep({ runId, onDone, onFailed }: { runId: string; onDone: (r
           <p className="muted num" role="progressbar" aria-label={t("importJob.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             {t("importJob.rows", { done: fmtNumber(job?.done ?? 0), total: fmtNumber(job?.total ?? 0) })}
           </p>
-          <p className="muted">{t("importJob.leave")}</p>
-          <div className="form__actions">
-            <Link to="/people" search={{}} className={buttonClass("ghost")}>{t("importJob.toRoster")}</Link>
-          </div>
         </>
       )}
     </Card>

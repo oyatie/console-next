@@ -5,7 +5,6 @@ export const enImportJob = {
   "importJob.state.applying": "Adding people to the roster",
   "importJob.state.settling": "Recording placements and employment details",
   "importJob.rows": "{done} / {total} rows",
-  "importJob.leave": "You can leave this screen: the server finishes the apply. Come back to the import to pick it up here.",
   "importJob.toRoster": "To the roster (the apply continues)",
   "importJob.failed": "The apply stopped",
   "importJob.back": "Back to the dry run",

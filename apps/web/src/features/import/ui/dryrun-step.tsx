@@ -232,7 +232,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
           label={t("import.triage.label")}
           items={[
             { key: "all", label: t("import.triage.all"), value: fmtNumber(counts.all), active: triage === "all", onPress: () => setTriage("all") },
-            { key: "valid", label: t("import.triage.valid"), value: fmtNumber(counts.valid), tone: "ok", active: triage === "valid", onPress: () => setTriage("valid") },
+            { key: "valid", label: t("import.triage.valid"), value: fmtNumber(counts.valid), active: triage === "valid", onPress: () => setTriage("valid") },
             { key: "warn", label: t("import.triage.warn"), value: fmtNumber(counts.warn), tone: "warn", active: triage === "warn", onPress: () => setTriage("warn") },
             // Before go-live a row nobody settled is left out and the rest apply: nothing blocks, so it never says so.
             { key: "blocker", label: t(counts.blocker > 0 && dry.review.blocking === 0 ? "import.triage.held" : "import.triage.blocker"), value: fmtNumber(counts.blocker), tone: "danger", active: triage === "blocker", onPress: () => setTriage("blocker") },

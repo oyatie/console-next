@@ -57,3 +57,8 @@ test("EntitySummaryStrip renders all-entity and per-entity summary chips with ac
   );
   expect(filteredHtml).toContain(`aria-pressed="true"`);
 });
+
+test("EntitySummaryStrip draws nothing for a single entity, which the scope picker already names", () => {
+  const one = treeData.nodes.filter(n => n.kind === "LEGAL_ENTITY").slice(0, 1);
+  expect(renderToStaticMarkup(<EntitySummaryStrip entities={one} onSelect={() => {}} />)).toBe("");
+});

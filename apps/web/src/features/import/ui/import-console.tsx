@@ -188,10 +188,6 @@ export function ImportConsole() {
       <Card titleId="import-aside-guide" title={t("import.aside.guide")}>
         <WorklistPadded>
           <div className={s.guide}>
-            <ul className={s.guideList}>
-              <li>{t("import.aside.restrictedRule")}</li>
-              <li>{t("import.aside.dateRule")}</li>
-            </ul>
             <Link to="/people/data-health" className={buttonClass("secondary")}>{t("import.aside.healthLink")}</Link>
             <Link to="/people/records/import" className={buttonClass("ghost")}>{t("empRec.import.link")}</Link>
           </div>
@@ -199,7 +195,8 @@ export function ImportConsole() {
       </Card>
     ),
     asideLabel: t("import.aside.guide"),
-    actions: <Link to="/people" search={{}} className={buttonClass("secondary")}>{t("importJob.toRoster")}</Link>,
+    // The head's close leaves for the people list; nothing is applying yet, so the foot has nothing to add.
+    actions: null,
     stickyActions: false,
   });
 }

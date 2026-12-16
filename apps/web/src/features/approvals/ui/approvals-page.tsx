@@ -14,9 +14,8 @@ import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
 import { modulesQuery } from "../../../reference/onboarding/api";
 import { APPROVAL_SUBMISSION_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
-import { Button } from "../../../ui/button/button";
+import { Button, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { StatRow, type StatRowItem } from "../../../ui/key-value/key-value";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { SelectField } from "../../../ui/select/select-field";
@@ -139,43 +138,13 @@ export function ApprovalsPage() {
   const handleSelect = (id: string) => { setDismissedKey(null); select(id); };
   const handleClose = () => { setDismissedKey(filterKey); select(undefined); };
   const refusedCount = items.filter(item => Boolean(item.decision_refusal)).length;
-  const showStats = Boolean(first && (first.counts[box] > 0 || items.length > 0 || filtered || first.sources.length > 0));
-  const statItems: StatRowItem[] = showStats && first
-    ? [
-        {
-          key: "all",
-          label: t("approvals.console.all"),
-          value: fmtNumber(first.counts[box]),
-          active: !source && !blockedOnly,
-          onPress: () => { setBlockedKey(null); setDismissedKey(null); set({ source: undefined, ...CLOSED }); },
-        },
-        ...first.sources.map(src => ({
-          key: `src-${src.key}`,
-          label: src.label,
-          value: fmtNumber(src.count),
-          active: !blockedOnly && source === src.key,
-          onPress: () => { setBlockedKey(null); setDismissedKey(null); set({ source: source === src.key ? undefined : src.key, ...CLOSED }); },
-        })),
-        ...(refusedCount > 0
-          ? [{
-              key: "needs-check",
-              label: t("approvals.console.needsCheck"),
-              value: fmtNumber(refusedCount),
-              tone: "warn" as const,
-              active: blockedOnly,
-              onPress: () => {
-                const nextBaseFilterKey = `${box}|${urlQuery}|`;
-                setDismissedKey(null);
-                setBlockedKey(prev => (prev === baseFilterKey ? null : nextBaseFilterKey));
-                if (source) set({ source: undefined, ...CLOSED });
-                else select(undefined);
-              },
-            }]
-          : first.sources.length <= 1 && items.length > 0
-            ? [{ key: "actionable", label: t("approvals.console.actionable"), value: fmtNumber(items.length), tone: "ok" as const }]
-            : []),
-      ]
-    : [];
+  // The rows the server refuses to decide here, as a filter of their own beside the type.
+  const toggleNeedsCheck = () => {
+    setDismissedKey(null);
+    setBlockedKey(prev => (prev === baseFilterKey ? null : `${box}|${urlQuery}|`));
+    if (source) set({ source: undefined, ...CLOSED });
+    else select(undefined);
+  };
 
   return (
     <Worklist
@@ -183,12 +152,15 @@ export function ApprovalsPage() {
       viewportLock
       tabs={tabs}
       head={{ title: t("approvals.title"), titleId: "approvals-title", actions: <NewApprovalLink /> }}
-      find={<div ref={findBox} data-list-find=""><WorklistSearchField label={t("approvals.filters.search")} value={query} onChange={setQuery} /></div>}
+      // The needs-check chip and reset come after the search, so neither arriving moves the type or the search.
+      find={<>
+        <div ref={findBox} data-list-find=""><WorklistSearchField label={t("approvals.filters.search")} value={query} onChange={setQuery} /></div>
+        {(refusedCount > 0 || blockedOnly) && <ToggleButton look="chip" size="sm" pressed={blockedOnly} count={fmtNumber(refusedCount)} countTone="warn" onClick={toggleNeedsCheck}>{t("approvals.console.needsCheck")}</ToggleButton>}
+        {filtered && <Button variant="ghost" size="sm" onClick={reset}>{t("approvals.filters.reset")}</Button>}
+      </>}
       filters={<div ref={filters} className={s.consoleFilters} role="group" aria-label={t("approvals.filters.label")}>
         <SelectField hideLabel label={t("approvals.filters.source")} placeholder={t("approvals.filters.allSources")} options={sourceOptions} value={source ?? ALL_SOURCES} onChange={id => { setBlockedKey(null); setDismissedKey(null); set({ source: id === ALL_SOURCES ? undefined : id, ...CLOSED }); }} />
-        {filtered && <Button variant="ghost" size="sm" onClick={reset}>{t("approvals.filters.reset")}</Button>}
       </div>}
-      stats={statItems.length > 0 ? <StatRow items={statItems} label={t("approvals.console.kpiLabel")} phoneCols={statItems.length >= 6 ? 3 : undefined} /> : undefined}
       list={() => (
         <div className={s.consoleListWrap}>
           {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} /> : null}

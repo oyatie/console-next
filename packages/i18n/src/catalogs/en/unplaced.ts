@@ -1,5 +1,4 @@
 export const enUnplaced = {
-  "unplaced.crumbTodo": "To-dos",
   "unplaced.title": "Place unplaced people",
   "unplaced.phaseSetup": "Setup · a selection applies at once",
   "unplaced.phaseOp": "In operation · placing is recorded as a transfer on the chosen date",
@@ -7,7 +6,6 @@ export const enUnplaced = {
   "unplaced.reasons": "Workplace missing · Place {workplaces, number} people · Department missing · Assign {departments, number} people",
   "unplaced.col.reason": "To do",
   "unplaced.sumPart": "{name} {n, number}",
-  "unplaced.back": "Back to the list",
   "unplaced.noEntity": "No company",
   "unplaced.tabs": "Company",
   "unplaced.groups": "By source value · {n, number}",
