@@ -21,21 +21,15 @@ pub(super) async fn admit(
     org: Uuid,
     class: WriteClass,
 ) -> Result<&'static str, HrError> {
-    let phase: Option<(String, bool)> = sqlx::query_as(
-        "SELECT phase, setup_resetting() FROM tenant_phase WHERE org_id = $1 FOR SHARE",
-    )
-    .bind(org)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    if phase.as_ref().is_some_and(|(_, resetting)| *resetting) {
-        return Err(crate::setup_reset::resetting());
-    }
-    admit_write(
-        TenantPhase::from_db(phase.as_ref().map(|(p, _)| p.as_str())),
-        class,
-    )
-    .map(|mode| mode.as_str())
-    .map_err(coded)
+    let phase: Option<String> =
+        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
+            .bind(org)
+            .fetch_optional(tx.as_mut())
+            .await?;
+    crate::setup_reset::resetting_now(tx).await?;
+    admit_write(TenantPhase::from_db(phase.as_deref()), class)
+        .map(|mode| mode.as_str())
+        .map_err(coded)
 }
 
 /// The locked record a void reads.

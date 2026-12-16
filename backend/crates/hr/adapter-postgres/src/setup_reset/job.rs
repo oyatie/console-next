@@ -53,6 +53,8 @@ impl HrService {
                 if !mine {
                     return Ok(((), Vec::new()));
                 }
+                // The job outlasts the serving role's statement and transaction caps, as an apply does.
+                crate::import::apply_drive_helpers::lift_serving_cap(tx).await?;
                 crate::import::identities::lock_recording(tx, org_uuid).await?;
                 let stored: Option<(Value, Value)> = sqlx::query_as(
                     "SELECT principal, counts FROM setup_resets \
@@ -109,7 +111,7 @@ impl HrService {
                 progress(&pool, org, id, done).await;
                 for person in people {
                     let (_, event) =
-                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, None).await?;
+                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, true)).await?;
                     events.push(event);
                     done.people += 1;
                     if done.people % 50 == 0 {
@@ -137,15 +139,19 @@ impl HrService {
                     .bind(org_uuid)
                     .execute(tx.as_mut())
                     .await?;
-                sqlx::query(
+                // Still queued: a failure recorded meanwhile ends the job, and this one rolls back.
+                let ended_now = sqlx::query(
                     "UPDATE setup_resets SET state = 'done', progress = $3, finished_at = now() \
-                      WHERE org_id = $1 AND id = $2",
+                      WHERE org_id = $1 AND id = $2 AND state = 'queued'",
                 )
                 .bind(org_uuid)
                 .bind(id)
                 .bind(json!(done))
                 .execute(tx.as_mut())
                 .await?;
+                if ended_now.rows_affected() != 1 {
+                    return Err(HrError::internal("the start-over job ended while it ran"));
+                }
                 events.push(ended(
                     org,
                     Some(*principal.user_id.as_uuid()),
@@ -162,6 +168,12 @@ impl HrService {
             let stopped = json!({"status": error.status.as_u16(), "code": error.code});
             with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
                 Box::pin(async move {
+                    // The job's lock first: a driver that took the job over meanwhile finishes it
+                    // before this decides it failed.
+                    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+                        .bind(format!("setup_reset:{id}"))
+                        .execute(tx.as_mut())
+                        .await?;
                     let failed: Option<Uuid> = sqlx::query_scalar(
                         "UPDATE setup_resets SET state = 'failed', error = $3, finished_at = now() \
                           WHERE org_id = $1 AND id = $2 AND state = 'queued' RETURNING requested_by",

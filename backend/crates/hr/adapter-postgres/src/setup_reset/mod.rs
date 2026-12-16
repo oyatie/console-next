@@ -47,11 +47,27 @@ pub(crate) fn resetting() -> HrError {
     )
 }
 
-/// Refuses a setup write while the tenant starts over (any transaction but the job's own).
+/// Refuses a setup write while the tenant starts over (any transaction but the job's own). The
+/// phase row is locked first and the job read in a statement of its own: a statement that waited
+/// on the request's lock keeps the snapshot it took before waiting, and would miss the job.
 ///
 /// # Errors
 /// 409 `setup_resetting`, or database faults.
 pub(crate) async fn refuse_resetting(tx: &mut Transaction<'_, Postgres>) -> Result<(), HrError> {
+    sqlx::query(
+        "SELECT 1 FROM tenant_phase \
+          WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::uuid FOR SHARE",
+    )
+    .execute(tx.as_mut())
+    .await?;
+    resetting_now(tx).await
+}
+
+/// The job check alone, for a caller that has just locked the phase row itself.
+///
+/// # Errors
+/// 409 `setup_resetting`, or database faults.
+pub(crate) async fn resetting_now(tx: &mut Transaction<'_, Postgres>) -> Result<(), HrError> {
     let on: bool = sqlx::query_scalar("SELECT setup_resetting()")
         .fetch_one(tx.as_mut())
         .await?;
@@ -235,7 +251,7 @@ impl HrService {
         let started = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 // A job running holds the recording lock: say so, rather than name an import.
-                refuse_resetting(tx).await?;
+                resetting_now(tx).await?;
                 // The recording lock first, as an apply, a rollback and a removal take it.
                 if !crate::import::identities::lock_recording_within(tx, org_uuid, "2s").await? {
                     return Err(refused(
@@ -244,18 +260,18 @@ impl HrService {
                         "an import is applying or rolling back; start over once it has finished",
                     ));
                 }
-                // FOR UPDATE: setup writes in flight (they read the phase FOR SHARE) finish first;
-                // every later one sees the queued job and is refused.
-                let phase: Option<(String, bool)> = sqlx::query_as(
-                    "SELECT phase, setup_resetting() FROM tenant_phase WHERE org_id = $1 FOR UPDATE",
+                // FOR UPDATE: setup writes in flight (they lock the phase row FOR SHARE) finish
+                // first; every later one sees the queued job and is refused. The job is read after
+                // the wait, in a statement of its own.
+                let phase: Option<String> = sqlx::query_scalar(
+                    "SELECT phase FROM tenant_phase WHERE org_id = $1 FOR UPDATE",
                 )
                 .bind(org_uuid)
                 .fetch_optional(tx.as_mut())
                 .await?;
-                match phase {
-                    Some((_, true)) => return Err(resetting()),
-                    Some((phase, false)) if phase == "SETUP" => {}
-                    _ => return Err(not_setup()),
+                resetting_now(tx).await?;
+                if phase.as_deref() != Some("SETUP") {
+                    return Err(not_setup());
                 }
                 if let Some(code) = crate::setup_removal::people::busy(tx, org_uuid).await? {
                     return Err(refused(

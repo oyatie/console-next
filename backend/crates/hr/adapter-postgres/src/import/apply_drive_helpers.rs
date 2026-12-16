@@ -14,7 +14,7 @@ use crate::{HrError, HrService};
 /// statements take ten minutes instead of the serving role's caps. Postgres keeps a running
 /// transaction's timer when the cap is only raised, so that cap is turned off and on again,
 /// which starts the new timer here.
-pub(super) async fn lift_serving_cap(
+pub(crate) async fn lift_serving_cap(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
 ) -> Result<(), HrError> {
     sqlx::raw_sql(

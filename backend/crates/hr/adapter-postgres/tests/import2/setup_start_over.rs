@@ -47,6 +47,10 @@ async fn starting_over_empties_setup_and_the_same_roster_plans_as_the_first_time
     i.apply(run, &first.dry_run_digest).await.unwrap();
     // A legal entity, its registration and workplace entered by hand.
     entity(&i, HAND, "Hand Site").await;
+    // Two records resolved as one person: the pair goes by its own path, the merged one first.
+    let (merged, ..) = i.person("Synthetic Person 2").await;
+    let (kept, ..) = i.person("Synthetic Person 3").await;
+    crate::setup_removal_merge::merge(&i, merged, kept).await;
     // A colleague signs in as one of the imported people.
     let (person, ..) = i.person("Synthetic Person 1").await;
     let account = Uuid::new_v4();

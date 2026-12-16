@@ -3,7 +3,7 @@
 
 pub mod apply;
 pub mod apply_drive;
-mod apply_drive_helpers;
+pub(crate) mod apply_drive_helpers;
 pub mod apply_job;
 mod apply_progress;
 pub mod apply_resume;

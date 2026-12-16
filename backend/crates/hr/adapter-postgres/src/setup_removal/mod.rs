@@ -255,7 +255,7 @@ impl HrService {
                         done_inside = people::inside_register(tx, org, &touched).await?;
                         for person in touched.iter().filter(|p| p.placed) {
                             let (_, event) =
-                                setup_delete_in_tx(tx, &principal, person.id, SETUP_DELETE, None)
+                                setup_delete_in_tx(tx, &principal, person.id, SETUP_DELETE, (None, false))
                                     .await?;
                             events.push(event);
                             done.cancelled += 1;

@@ -45,19 +45,14 @@ pub(crate) async fn in_setup(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: Uuid,
 ) -> Result<bool, HrError> {
-    let phase: Option<(String, bool)> = sqlx::query_as(
-        "SELECT phase, setup_resetting() FROM tenant_phase WHERE org_id = $1 FOR SHARE",
-    )
-    .bind(org)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    if phase.as_ref().is_some_and(|(_, resetting)| *resetting) {
-        return Err(crate::setup_reset::resetting());
-    }
-    Ok(
-        console_kernel_core::TenantPhase::from_db(phase.as_ref().map(|(p, _)| p.as_str()))
-            == console_kernel_core::TenantPhase::Setup,
-    )
+    let phase: Option<String> =
+        sqlx::query_scalar("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR SHARE")
+            .bind(org)
+            .fetch_optional(tx.as_mut())
+            .await?;
+    crate::setup_reset::resetting_now(tx).await?;
+    Ok(console_kernel_core::TenantPhase::from_db(phase.as_deref())
+        == console_kernel_core::TenantPhase::Setup)
 }
 
 /// The reason the server records for an edit sent without one during SETUP (owner: setup asks
