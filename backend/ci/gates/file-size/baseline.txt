@@ -7,10 +7,10 @@ app/src/hr/attendance_import_resolve.rs	328
 app/src/objects.rs	2007
 app/src/office.rs	885
 app/src/privacy/decide.rs	306
-app/src/workbench.rs	650
+app/src/workbench.rs	646
 app/src/workflow_object_context.rs	434
 app/src/workflow_studio.rs	7013
-app/tests/action_inbox_api.rs	877
+app/tests/action_inbox_api.rs	870
 app/tests/attendance_persona_api.rs	415
 app/tests/audit_api.rs	684
 app/tests/auth_rest.rs	4429

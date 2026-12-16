@@ -19,11 +19,14 @@ use console_platform_authz::Principal;
 use time::OffsetDateTime;
 use uuid::Uuid;
 use workbench::{
-    ActionInboxItem, ActionInboxPage, CalendarItem, CalendarPage, EffectiveScope, SOURCE_TIMEOUT,
-    ScopeFailure, ScopeFuture, SourceEnvelope, SourceFailure, SourceFuture, TodoItem, TodoPage,
-    WorkbenchLimits, WorkbenchRange, WorkbenchReadContext, WorkbenchReaders, WorkbenchSourceRef,
-    WorkbenchTarget, WorkbenchUrgency, compose, preflight_explicit_branch,
+    ActionInboxItem, ActionInboxPage, CalendarItem, CalendarPage, EffectiveScope, ScopeFailure,
+    ScopeFuture, SourceEnvelope, SourceFailure, SourceFuture, TodoItem, TodoPage, WorkbenchLimits,
+    WorkbenchRange, WorkbenchReadContext, WorkbenchReaders, WorkbenchSourceRef, WorkbenchTarget,
+    WorkbenchUrgency, compose, preflight_explicit_branch,
 };
+
+/// The deadline the app state builds for each source (its unit test pins the same 750 ms).
+const SOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(750);
 
 #[derive(Clone)]
 struct Readers {

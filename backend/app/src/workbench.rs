@@ -25,16 +25,14 @@ use uuid::Uuid;
 
 #[path = "workbench/source.rs"]
 mod source;
-use source::bounded_source;
 pub use source::{SourceFailure, SourceFuture};
+use source::{bounded_scope, bounded_source};
 
 pub const ME_WORKBENCH_PATH: &str = "/api/v1/me/workbench";
 pub const WORKBENCH_TIMEZONE: &str = console_orgchange_domain::PLATFORM_TIMEZONE;
 const DEFAULT_LIMIT: usize = 50;
 const MAX_LIMIT: usize = 100;
 const MAX_RANGE: Duration = Duration::days(31);
-/// The production deadline for each source read; [`WorkbenchState`] carries the one in force.
-pub(crate) const SOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(750);
 
 pub type ScopeFuture<'a> =
     Pin<Box<dyn Future<Output = Result<BranchScope, ScopeFailure>> + Send + 'a>>;
@@ -398,18 +396,6 @@ pub async fn compose(
         todos,
         calendar,
     })
-}
-
-async fn bounded_scope(
-    future: ScopeFuture<'_>,
-    deadline: std::time::Duration,
-) -> Result<BranchScope, ScopeFailure> {
-    match tokio::time::timeout(deadline, future).await {
-        Ok(result) => result,
-        Err(_) => Err(ScopeFailure::Unavailable {
-            code: "source_scope_timeout",
-        }),
-    }
 }
 
 /// An explicit branch is legal only if it survives *every* source's native

@@ -11,7 +11,7 @@
 //!     query under `with_org_conn`).
 
 use axum::body::{Body, to_bytes};
-use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
+use console_app::build_router;
 use console_kernel_core::{BranchId, OrgId, SupportTicketId, UserId, WorkOrderId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
 use http::{Request, StatusCode, header};
@@ -947,19 +947,9 @@ async fn runtime_role_pool(owner_pool: &PgPool) -> PgPool {
         .unwrap()
 }
 
-fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_app::AppError> {
-    let config = AppConfig::from_pairs([
-        ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
-        ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
-        ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
-        ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
-        ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
-    ])?;
-    // The workbench reads here assert content, not speed: a generous source deadline keeps a busy
-    // machine from reading as a source timeout. `workbench_api` proves the 750 ms deadline.
-    Ok(AppState::new(config, DatabaseDependency::Postgres(pool))?
-        .with_workbench_source_timeout(std::time::Duration::from_secs(20)))
-}
+#[path = "action_inbox/app_state.rs"]
+mod router_state;
+use router_state::app_state;
 
 #[path = "action_inbox/sources.rs"]
 mod sources;

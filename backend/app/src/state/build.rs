@@ -116,8 +116,7 @@ impl AppState {
             nts,
             draining: Arc::default(),
             rrn_vault_ready,
-            #[cfg(feature = "workspace")]
-            workbench_source_timeout: crate::workbench::SOURCE_TIMEOUT,
+            workbench_source_timeout: crate::config::WORKBENCH_SOURCE_TIMEOUT,
         })
     }
 
@@ -139,7 +138,6 @@ impl AppState {
 
     /// Replace the workbench source deadline. Integration suites that assert what the sources
     /// return set a generous one, so real I/O on a busy machine cannot read as a source timeout.
-    #[cfg(feature = "workspace")]
     #[must_use]
     pub fn with_workbench_source_timeout(mut self, deadline: std::time::Duration) -> Self {
         self.workbench_source_timeout = deadline;
@@ -308,7 +306,7 @@ impl AppState {
     }
 }
 
-#[cfg(all(test, feature = "workspace"))]
+#[cfg(test)]
 mod tests {
     use crate::config::AppConfig;
     use crate::state::AppState;

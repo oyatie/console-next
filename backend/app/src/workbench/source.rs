@@ -3,6 +3,10 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
+use console_kernel_core::BranchScope;
+
+use super::{ScopeFailure, ScopeFuture};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceFailure {
     /// Ordinary source-read denial: the aggregate remains a partial 200 when
@@ -26,6 +30,18 @@ pub(super) async fn bounded_source<T>(
         Ok(result) => result,
         Err(_) => Err(SourceFailure::Unavailable {
             code: "source_timeout",
+        }),
+    }
+}
+
+pub(super) async fn bounded_scope(
+    future: ScopeFuture<'_>,
+    deadline: Duration,
+) -> Result<BranchScope, ScopeFailure> {
+    match tokio::time::timeout(deadline, future).await {
+        Ok(result) => result,
+        Err(_) => Err(ScopeFailure::Unavailable {
+            code: "source_scope_timeout",
         }),
     }
 }
