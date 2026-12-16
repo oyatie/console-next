@@ -136,7 +136,7 @@ test("a select-all opened again uses only a read made for that open", async () =
 }, 60_000);
 
 // The bar's other buttons keep their words while a select-all is read for the one pressed: a label that changed back
-// when the read landed would move every button after it, 선택 해제 included, long after the press.
+// when the read landed would move every button after it, the clear-selection button included, long after the press.
 test("pressing one bulk command leaves the other buttons' words as they were while the filter is read", async () => {
   let release = () => {};
   answer = () => new Promise(done => (release = () => done(everyone(TOTAL))));
@@ -152,7 +152,7 @@ test("pressing one bulk command leaves the other buttons' words as they were whi
   await dom(sheetOf(TOTAL)).toBeHidden();
 }, 60_000);
 
-// Its own press reads the select-all before the workspace opens: its words stay 대상 확인 중 until the bar goes with the
+// Its own press reads the select-all before the workspace opens: its busy words stay until the bar goes with the
 // move, so they never come back late and move what follows them.
 test("the bulk assignment button keeps its busy words until its select-all moves to the workspace", async () => {
   let release = () => {};

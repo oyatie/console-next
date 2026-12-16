@@ -55,9 +55,9 @@ test.each([
 
 test.each([
   { view: undefined, find: "", picked: 1, drawn: true },
-  { view: "outline", find: "영업", picked: 3, drawn: true },
+  { view: "outline", find: "Sales", picked: 3, drawn: true },
   { view: "list", find: "", picked: 0, drawn: false },
-  { view: "chart", find: "영업", picked: 0, drawn: false },
+  { view: "chart", find: "Sales", picked: 0, drawn: false },
   { view: "chart", find: "", picked: 2, drawn: false },
 ])("the $view view with find \"$find\" and $picked picked draws the receipt: $drawn", ({ view, find, picked, drawn }) => {
   expect(drawsReceipt(view, find, picked)).toBe(drawn);

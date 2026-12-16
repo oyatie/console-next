@@ -157,7 +157,7 @@ async fn after_go_live_a_legal_entity_without_its_number_is_refused(pool: PgPool
         .call(
             "POST",
             "/api/v1/legal-entities",
-            Some(corporation("주식회사 다라", None, false)),
+            Some(corporation("Dara Holdings", None, false)),
         )
         .await;
     assert_eq!(
