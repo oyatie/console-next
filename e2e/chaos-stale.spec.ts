@@ -12,14 +12,15 @@ import { clearShifts } from "./stability";
 // the other person saved.
 
 /**
- * Opens the change of one fact for today and types it: the 법인's own on its record (the 고치기 sheet), or a
+ * Opens the fix of one fact and types it: the 법인's own on its record (the 고치기 sheet), or a
  * workplace's in its panel (the fact's own 수정). Returns the sheet and the names of its save and close buttons.
  */
 async function change(page: Page, scope: "entity" | "workplace", field: string, value: string) {
   if (scope === "entity") {
-    const edit = await reviseFact(page, field, "rev");
+    // Every tenant here stays in setup, where a fix is a correction with no date.
+    const edit = await reviseFact(page, field, "setup");
     await edit.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
-    return { edit, save: "변경 기록", back: "내 값 버리고 닫기", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
+    return { edit, save: "정정 기록", back: "내 값 버리고 닫기", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
   }
   await page.getByRole("complementary", { name: "본사" }).getByRole("button", { name: `${field} 수정` }).click();
   const edit = page.getByRole("dialog", { name: `${field} 수정` });
@@ -75,7 +76,7 @@ test("a session that ends mid-edit records nothing, re-auths in place and keeps 
   const read = apiAs(admin);
   await setupCompany(admin, "세션만료", "본사");
   const id = new URL(admin.url()).pathname.split("/").pop()!;
-  const { edit } = await change(admin, "entity", "대표전화", "02-333-0003");
+  const { edit, save } = await change(admin, "entity", "대표전화", "02-333-0003");
   const mainPhone = async () => {
     const revisions = await read<{ items: { changes: { field: string }[] }[] }>(`/api/v1/legal-entities/${id}/revisions`);
     return revisions.items.filter((r) => r.changes.some((c) => c.field === "main_phone")).length;
@@ -83,7 +84,7 @@ test("a session that ends mid-edit records nothing, re-auths in place and keeps 
   // The access token expires and the refresh is refused: the server's answer to a session that has ended.
   await admin.route(/\/api\/v1\/auth\/token\/refresh$/, (r) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: { code: "unauthorized", message: "세션이 끝났습니다" } }) }));
   await admin.route(/\/api\/v1\/legal-entities\/[^/]+$/, (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 401, body: "" }) : r.fallback()));
-  await edit.getByRole("button", { name: "변경 기록" }).click();
+  await edit.getByRole("button", { name: save }).click();
   const dialog = admin.getByRole("dialog", { name: "다시 로그인" });
   await expect(dialog).toContainText("작성 중인 내용은 이 화면에 그대로 있으니");
   expect(await mainPhone()).toBe(0);

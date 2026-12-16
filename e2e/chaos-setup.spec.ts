@@ -98,17 +98,17 @@ test("edits on a bad connection: a failed 법인 or 사업장 change keeps the d
   await registerEntity(admin, "혼돈변경");
   const entityPage = new URL(admin.url()).pathname;
 
-  // 법인 대표전화 변경: a 500, then the answer is lost; the retry replays the one revision.
-  const edit = await reviseFact(admin, "대표전화", "rev");
+  // 법인 대표전화 정정 (in setup a fix is a correction): a 500, then the answer is lost; the retry replays the one revision.
+  const edit = await reviseFact(admin, "대표전화", "setup");
   const phoneBox = edit.getByRole("textbox", { name: /^대표전화/ });
   await phoneBox.fill("02-555-0101");
   const revisions = sent(admin, /\/api\/v1\/legal-entities\/[^/]+$/, "PUT");
   const phone = held(edit);
   await faultNext(admin, /\/api\/v1\/legal-entities\/[^/]+$/, "500", "PUT");
-  await edit.getByRole("button", { name: "변경 기록" }).click();
+  await edit.getByRole("button", { name: "정정 기록" }).click();
   await expect(phone.notice).toContainText(statusError(500));
   await expect(phoneBox).toHaveValue("02-555-0101");
-  await expect(edit.getByRole("button", { name: "변경 기록" })).toBeDisabled();
+  await expect(edit.getByRole("button", { name: "정정 기록" })).toBeDisabled();
   await expectAccessible(admin, "entity edit: a save the server failed");
   await faultNext(admin, /\/api\/v1\/legal-entities\/[^/]+$/, "lost", "PUT");
   await phone.finish.click();
