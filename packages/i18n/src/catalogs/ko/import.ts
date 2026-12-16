@@ -295,8 +295,6 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.rows.sexRecorded": "성별: {sex}",
   "import.rows.preHireBadge": "입사 예정 · 보조 식별 키 필요",
   "import.aside.guide": "가져오기 안내",
-  "import.aside.restrictedRule": "급여·계좌·개인 주소 열은 저장하지 않고 자동으로 제외합니다.",
-  "import.aside.dateRule": "날짜는 4자리 연도(YYYY-MM-DD)만 허용합니다.",
   "import.aside.healthLink": "현재 근로자 명부 누락 현황 보기",
   "import.dry.inspector": "선택 항목 검토",
   "import.dry.pickToResolve": "확인 필요 항목이나 행을 선택하면 상세 내용과 조치 방법이 열립니다.",

@@ -6,7 +6,6 @@ export const koImportJob: Record<keyof typeof enImportJob, string> = {
   "importJob.state.applying": "직원을 명부에 넣는 중입니다",
   "importJob.state.settling": "배치와 고용 정보를 기록하는 중입니다",
   "importJob.rows": "{done}행 / {total}행",
-  "importJob.leave": "이 화면을 떠나도 반영은 서버에서 끝까지 이어집니다. 가져오기로 돌아오면 여기서 이어 봅니다.",
   "importJob.toRoster": "직원 목록으로 (반영은 계속됩니다)",
   "importJob.failed": "반영하지 못했습니다",
   "importJob.back": "모의 반영으로 돌아가기",
