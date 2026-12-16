@@ -129,6 +129,11 @@ test("an employees-only setup grant keeps other steps readable with who can do t
   expect(rows[1]).toContain("미배치 18 · 법인 미정 3");
 });
 
+test("the status bar counts locked steps only when there are some", () => {
+  expect(t("setup.status.remaining", { count: 7, locked: 0 })).toBe("남은 7단계");
+  expect(t("setup.status.remaining", { count: 3, locked: 2 })).toBe("남은 3단계 중 잠김 2");
+});
+
 test("a role's prepared effect and skip consequence accompany its actions", () => {
   const html = render(checklist([step("roles", true, "access::edit", { skippable: true })]));
   expect(html).toContain("역할 추가");

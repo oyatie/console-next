@@ -296,7 +296,7 @@ export const koSetup: Record<keyof typeof enSetup, string> = {
   "setup.pane.bulk": "여러 건을 한 번에",
   "setup.progress.step": "{n, number} {step} · {state}",
   "setup.status.selected": "선택 {n, number} {step}",
-  "setup.status.remaining": "남은 {count, number}단계 중 잠김 {locked, number}",
+  "setup.status.remaining": "{locked, plural, =0 {남은 {count, number}단계} other {남은 {count, number}단계 중 잠김 {locked, number}}}",
   "setup.count.entity": "법인 {count, number}곳",
   "setup.count.workplace": "사업장 {count, number}곳",
   "setup.count.org": "부서 {count, number}개",

@@ -294,7 +294,7 @@ export const enSetup = {
   "setup.pane.bulk": "In bulk",
   "setup.progress.step": "{n, number} {step} · {state}",
   "setup.status.selected": "Selected {n, number} {step}",
-  "setup.status.remaining": "{count, number} left · {locked, number} locked",
+  "setup.status.remaining": "{locked, plural, =0 {{count, number} left} other {{count, number} left · {locked, number} locked}}",
   "setup.count.entity": "{count, plural, one {# legal entity} other {# legal entities}}",
   "setup.count.workplace": "{count, plural, one {# workplace} other {# workplaces}}",
   "setup.count.org": "{count, plural, one {# department} other {# departments}}",

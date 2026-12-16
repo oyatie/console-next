@@ -139,10 +139,8 @@ The page head's own stylesheet:
 | `--fw-strong` | `font-weight` |
 | `--ink` | `color` |
 | `--lh-tight` | `line-height` |
-| `--ok-solid` | `background` |
-| `--primary` | `background` |
-| `--space-1` | `border-radius`, `gap` |
-| `--space-2` | `gap`, `height`, `width` |
+| `--space-1` | `gap` |
+| `--space-2` | `gap` |
 | `--space-3` | `gap`, `padding` |
 | `--space-4` | `padding` |
 | `--space-6` | `padding` |
