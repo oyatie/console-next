@@ -1,7 +1,9 @@
-// Org sheet import, values step (S7, A's rule): a file value maps to a legal entity or workplace only when its
-// name is exactly the same (nameKey). Everything else is a required pick with nothing preselected: an ambiguous
-// value (several workplaces of that name and no entity to tell them apart), a near miss (only the spacing
-// differs), or an unknown value (create, pick another, or leave its rows out). Pure.
+// Org sheet import, values step: a workplace value maps to a workplace only when its name is exactly the same
+// (nameKey). A legal entity value named by exactly one legal entity, drafted or certified, takes it as the default
+// answer, and a new workplace under a known legal entity defaults to being added; the person changes either by picking
+// another answer. Everything else is a required pick with nothing preselected: an ambiguous value (several records of
+// that name), a near miss (only the spacing differs), or an unknown value (create, pick another, or leave its rows
+// out). Pure.
 import type { OrgStructureNodeServed as Node } from "@console/api/pending";
 import type { LegalEntity } from "@console/api/pending";
 import { identityProblems, primaryCertificate } from "../../../reference/entity/domain/names";
@@ -25,12 +27,18 @@ export type ValueItem = {
   problem?: Problem;
   /** ambiguous / nearMiss: the records it might mean, for the pick. */
   candidates: { id: string; name: string; entity: string }[];
+  /** The answer taken until the person picks another. */
+  fallback?: Pick;
 };
 
 const squash = (s: string) => s.replace(/\s+/g, "");
 const sites = (ents: Node[]) => ents.flatMap((e) => e.children.filter((w) => w.kind === "WORKPLACE").map((w) => ({ id: w.id, name: w.name, entity: e.name, entityId: e.id })));
 
-/** The legal entity values, each matched by exact name or left to pick. */
+// A legal entity drafted by its name in setup has no certificate yet; one whose name reads as a person's, or is held
+// for review, is never matched.
+export const matchable = (e: LegalEntity) => !identityProblems(e).some((p) => p.endsWith("_is_person") || p === "legal_name_review");
+
+/** The legal entity values: one exact match is the default answer, none or several are asked. */
 const entityKey = (r: SheetRow) => `e:${r.entity}${r.brn ? ` [${r.brn}]` : ""}`;
 export function entityValues(rows: SheetRow[], ents: Node[], records: readonly LegalEntity[] = []): ValueItem[] {
   const groups = new Map<string, SheetRow[]>();
@@ -39,10 +47,11 @@ export function entityValues(rows: SheetRow[], ents: Node[], records: readonly L
     const row = grouped[0]!;
     const candidates = ents.filter((n) => {
       const record = records.find((candidate) => candidate.id === n.id);
-      if (!record || record.needs_confirmation || identityProblems(record).length) return false;
+      if (!record || !matchable(record)) return false;
       return row.brn ? primaryCertificate(record)?.brn?.value === row.brn : [record.current?.name, record.current?.display_name, record.current?.english_name].some((label) => label && nameKey(label) === row.entity);
     }).map((e) => ({ id: e.id, name: e.name, entity: e.name }));
-    return { key, column: "entity", value: row.entity, brn: row.brn, entityId: null, rows: grouped.length, sources: grouped.flatMap((r) => r.entitySource ? [r.entitySource] : []), candidates, problem: candidates.length > 1 ? "ambiguous" : "unknown" };
+    const settled = candidates.length === 1 ? { fallback: { to: "id", id: candidates[0]!.id } as const } : { problem: candidates.length ? "ambiguous" as const : "unknown" as const };
+    return { key, column: "entity", value: row.entity, brn: row.brn, entityId: null, rows: grouped.length, sources: grouped.flatMap((r) => r.entitySource ? [r.entitySource] : []), candidates, ...settled };
   });
 }
 
@@ -75,11 +84,17 @@ export function workplaceValues(rows: SheetRow[], ents: Node[], entityOf: (r: Sh
     if (exact.length === 1) item.match = exact[0]!.id;
     else if (exact.length > 1) Object.assign(item, { problem: "ambiguous", candidates: exact });
     else if (near.length) Object.assign(item, { problem: "nearMiss", candidates: near });
-    else Object.assign(item, { problem: ent ? "unknown" : "noEntity" });
+    // A row whose legal entity is still to be answered waits for that answer before its new workplace is asked.
+    else if (!ent && (r.entity || r.brn)) continue;
+    else Object.assign(item, ent ? { problem: "unknown", fallback: { to: "create" } } : { problem: "noEntity" });
     groups.set(key, item);
   }
   return [...groups.values()];
 }
+
+/** The person's picks over each value's default answer. */
+export const withDefaults = (items: ValueItem[], picks: Record<string, Pick>): Record<string, Pick> =>
+  ({ ...Object.fromEntries(items.flatMap((i) => (i.fallback ? [[i.key, i.fallback]] : []))), ...picks });
 
 /** The picks still open: every problem without a pick (a create is only open to a value whose entity is known). */
 export const openPicks = (items: ValueItem[], picks: Record<string, Pick>) =>

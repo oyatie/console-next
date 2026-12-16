@@ -31,5 +31,7 @@ it("registration number decides the proposed match before a conflicting label", 
   const row = { line: 4, entity: "another label", brn: "0000000000", workplace: "본사", path: [], parent: "", code: "", head: "" };
   expect(entityValues([row], ents, [e])[0]?.candidates.map((c) => c.id)).toEqual(["entity"]);
   expect(entityValues([{ ...row, brn: "0000000053", entity: "GANATECH" }], ents, [e])[0]?.candidates).toEqual([]);
-  expect(entityValues([row], ents, [{ ...e, needs_confirmation: true }])[0]?.candidates).toEqual([]);
+  // A legal entity still awaiting confirmation is proposed too; one whose name is held for review is not.
+  expect(entityValues([row], ents, [{ ...e, needs_confirmation: true }])[0]?.candidates.map((c) => c.id)).toEqual(["entity"]);
+  expect(entityValues([row], ents, [{ ...e, identity_problems: [{ field: "name", code: "legal_name_review" }] } as LegalEntity])[0]?.candidates).toEqual([]);
 });

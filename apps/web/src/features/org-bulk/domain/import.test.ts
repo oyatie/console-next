@@ -171,9 +171,11 @@ describe("a department cell holding a path, as the org sheet's download writes i
   it("leaves a row the person left out alone, path or not", () => {
     const all = [...rows, skipped];
     const eAll = entityValues(all, demo);
-    const iAll = [...eAll, ...workplaceValues(all, demo, (r) => rowEntity(r, demo, {}, eAll))];
+    // Its new workplace is asked once its legal entity is answered.
+    const ePicks = { [eAll[0]!.key]: { to: "id", id: "E9" } as const };
+    const iAll = [...eAll, ...workplaceValues(all, demo, (r) => rowEntity(r, demo, ePicks, eAll))];
     const annex = iAll.find((i) => i.column === "workplace" && i.value === "Annex")!;
-    const q = importPlan(all, demo, iAll, { [annex.key]: { to: "skip" } });
+    const q = importPlan(all, demo, iAll, { ...ePicks, [annex.key]: { to: "skip" } });
     expect(q.errors.map((e) => e.line)).toEqual([2, 3]);
     expect(q.lines.skipped).toBe(1);
   });
