@@ -63,7 +63,7 @@ export function employees(count: number, long = false): S["Employee"][] {
   return Array.from({ length: count }, (_, i) => ({
     id: id(100 + i), company: long ? LONG_NAME : "화면 검증 회사", name: long ? LONG_NAME : `검증직원 ${i + 1}`,
     employee_number: `UI-${String(i + 1).padStart(4, "0")}`, org_unit_id: null, legal_entity_id: null, workplace_id: long ? id(4) : null,
-    org_unit: long ? LONG_NAME : null, position: long ? LONG_NAME : "담당",
+    org_unit: long ? LONG_NAME : null, position: long ? LONG_NAME : "담당", job_title_label: long ? LONG_NAME : "담당",
     status: "ACTIVE", hire_date: "2026-01-01", employment_type: "REGULAR", home_branch_review_required: true,
     identity_resolution_strategy: "employee_number", identity_resolution_confidence: "high", identity_review_required: false,
     identity_name_only_merge: false, next_event: null, failed_event: null, created_at: AT, updated_at: AT,
