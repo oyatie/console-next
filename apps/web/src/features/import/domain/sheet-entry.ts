@@ -3,7 +3,7 @@
 // (its own codes and rules, never stricter, so the sheet never blocks a row the server would take), the upload the
 // existing import pipeline reads, and the tab's draft, which never holds a registration number. Pure.
 import type { components } from "@console/api/schema";
-import { daysIn, numberText, parseRrn, rrnProblem } from "../../../lib/pure/rrn";
+import { daysIn, halfWidth, numberText, parseRrn, rrnProblem } from "../../../lib/pure/rrn";
 import { tsvCell } from "../../../lib/pure/sheet-text";
 import { pasteBlock } from "../../../ui/sheet-grid/paste";
 import { maskedRrn } from "../../people/domain/card";
