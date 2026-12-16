@@ -11652,7 +11652,9 @@ paths:
         keeps its account, grants and a person of its own), every person left has their registration
         cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its
         workplaces and registrations, every department left is dissolved, and the import's remembered
-        columns and values are forgotten. The tenant, accounts, grants and terms stay. A refused step
+        columns and values are forgotten, as is the roster the imports staged: every import row keeps
+        its place and loses its cells, staged registration numbers and phones go, every run's dry run is
+        cleared, and every run not applied is failed. The tenant, accounts, grants and terms stay. A refused step
         ends the job as failed with nothing changed. While the job is queued, setup writes and go-live
         are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the
         rollbacks, deletes and voids it runs.

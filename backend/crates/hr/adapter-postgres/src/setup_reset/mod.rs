@@ -4,7 +4,9 @@
 //! unlinked (it keeps its own person and its grants); every person left has their registration
 //! cancelled as a setup delete does, merged records first; every legal entity is voided with its
 //! workplaces, registrations and units, and every department left is dissolved; the numbers the
-//! voided records still hold are freed and the import's remembered columns and values forgotten. The tenant, its accounts, grants and terms stay.
+//! voided records still hold are freed and the import's remembered columns and values forgotten,
+//! as is the roster the imports staged (every run not applied is failed). The tenant, its
+//! accounts, grants and terms stay.
 //!
 //! The request only queues the job (one at a time per tenant); while it is queued every setup
 //! write is refused (`setup_resetting`), and go-live too. The job runs in one transaction under

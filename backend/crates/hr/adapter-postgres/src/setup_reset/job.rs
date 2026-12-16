@@ -162,6 +162,11 @@ impl HrService {
                     .bind(org_uuid)
                     .execute(tx.as_mut())
                     .await?;
+                // The roster the imports staged: rows emptied in place, staged numbers and phones
+                // gone, runs not applied failed. Last: the rollbacks above read the runs' plans.
+                sqlx::query("SELECT setup_reset_forget_imports()")
+                    .execute(tx.as_mut())
+                    .await?;
                 // Still queued: a failure recorded meanwhile ends the job, and this one rolls back.
                 let ended_now = sqlx::query(
                     "UPDATE setup_resets SET state = 'done', progress = $3, finished_at = now() \
