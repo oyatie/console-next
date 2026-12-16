@@ -745,6 +745,9 @@
   "people-reads.spec.ts": {
    "aeAfXFnwBxjo": 45.2
   },
+  "people-roster-continuous.spec.ts": {
+   "qKsfEAeJDPm7": 60
+  },
   "people-rrn-record.spec.ts": {
    "zCHpcPfq9nzn": 30.9
   },
@@ -2538,6 +2541,9 @@
   },
   "people-reads.spec.ts": {
    "aeAfXFnwBxjo": 62.6
+  },
+  "people-roster-continuous.spec.ts": {
+   "qKsfEAeJDPm7": 60
   },
   "people-rrn-record.spec.ts": {
    "zCHpcPfq9nzn": 37
