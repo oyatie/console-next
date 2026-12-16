@@ -3,6 +3,7 @@ import { expectAccessible } from "./a11y";
 import { apiAs, faultNext, soloTenant } from "./chaos";
 import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
+import { reviseFact } from "./helpers/entity";
 import { setupCompany } from "./setup-flows";
 import { clearShifts } from "./stability";
 
@@ -16,10 +17,8 @@ import { clearShifts } from "./stability";
  */
 async function change(page: Page, scope: "entity" | "workplace", field: string, value: string) {
   if (scope === "entity") {
-    // In setup a 법인 fact is fixed as entered: the sheet opens on the correction, with no change-or-correct choice.
-    await page.getByRole("button", { name: `${field} 수정`, exact: true }).click();
-    const edit = page.getByRole("dialog", { name: `${field} 수정` });
-    await expect(edit.getByRole("radiogroup", { name: /무엇을 기록합니까/ })).toHaveCount(0);
+    // Every tenant here stays in setup, where a fix is a correction with no change-or-correct choice.
+    const edit = await reviseFact(page, field, "setup");
     await edit.getByRole("textbox", { name: new RegExp(`^${field}`) }).fill(value);
     return { edit, save: "정정 기록", back: "내 값 버리고 닫기", input: edit.getByRole("textbox", { name: new RegExp(`^${field}`) }) };
   }
