@@ -116,6 +116,16 @@ test("Enter never opens a row the previous search left on screen while the new o
   expect(enterTarget).not.toHaveBeenCalled();
 });
 
+test("Enter is spent once its search lands: a filter that later leaves one match opens no one", () => {
+  state.roster = { rows: [{ id: "a", name: "Kim A" }, { id: "b", name: "Kim B" }], total: 2, loading: false };
+  let step = 0;
+  renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => {
+    if (step === 0) { step = 1; screen.find("Kim"); }
+    else if (step === 1) { step = 2; state.roster = { rows: [{ id: "a", name: "Kim A" }], total: 1, loading: false }; screen.setAsOf("2026-01-01"); }
+  }} />);
+  expect(enterTarget).toHaveBeenCalledTimes(1);
+});
+
 test("a search comes back only on a return to the same history entry, never on a new visit", () => {
   let acted = false;
   renderToStaticMarkup(<Fixture onRead={() => undefined} act={screen => { if (!acted) { acted = true; screen.find("Kim", false); } }} />);

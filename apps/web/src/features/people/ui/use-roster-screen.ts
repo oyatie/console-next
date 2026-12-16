@@ -194,11 +194,17 @@ export function useRosterScreen() {
     void navigate({ to: "/people/$id", params: { id } });
   };
 
-  // Enter on a search opens its one match, or the one person whose employee number it is exactly.
-  const hit = jump && jump === q && !r.loading ? enterTarget(r.rows, jump, r.total) : null;
-  const hitId = hit?.id;
+  // Enter on a search opens its one match, or the one person whose employee number it is exactly. It is spent once the
+  // search lands, so a filter that later leaves one match opens no one unasked.
+  const [hitId, setHitId] = useState<string>();
+  if (jump && jump === q && !r.loading) {
+    setJump(null);
+    setHitId(enterTarget(r.rows, jump, r.total)?.id);
+  }
   useEffect(() => {
-    if (hitId) void navigate({ to: "/people/$id", params: { id: hitId } });
+    if (!hitId) return;
+    setHitId(undefined);
+    void navigate({ to: "/people/$id", params: { id: hitId } });
   }, [hitId, navigate]);
 
   // Back from a record: the same scroll position, focus on the row the user left from.
