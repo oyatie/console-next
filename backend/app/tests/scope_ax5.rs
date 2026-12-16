@@ -28,6 +28,8 @@ mod attendance;
 mod entity_reads;
 #[path = "scope_ax5/entity_writes.rs"]
 mod entity_writes;
+#[path = "scope_ax5/exits.rs"]
+mod exits;
 #[path = "scope_ax5/export.rs"]
 mod export;
 #[path = "support/go_live.rs"]
