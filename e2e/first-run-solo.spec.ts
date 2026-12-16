@@ -190,7 +190,9 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
   await test.step("J6 Start operations", async () => {
     // 7. Go-live: the terms are accepted in place, the sole-approver fact is confirmed, and the passkey signs it.
     await go(admin, "/");
-    await c.click(rail.getByRole("link", { name: "이용약관 동의" }));
+    // The go-live step's pane lists what still holds it, each with its fix: one click opens it, one fixes the terms.
+    await c.click(rail.locator('[data-step][data-id="golive"] td').first());
+    await c.click(admin.getByRole("complementary", { name: t("setup.pane.label"), exact: true }).getByRole("link", { name: "이용약관 동의", exact: true }));
     await expect(admin.getByRole("heading", { name: "운영 시작", level: 1 })).toBeVisible();
     const firstHomePaint = admin.evaluate(navName => new Promise<{ href: string; label: string; inline: boolean }[]>(resolve => {
       const frame = () => {
