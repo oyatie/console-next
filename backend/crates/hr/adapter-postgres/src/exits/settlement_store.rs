@@ -3,7 +3,7 @@
 use console_hr_application::contract::employee_terms_on;
 use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::text::parse_yyyy_mm_dd;
-use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
+use console_kernel_core::{AuditAction, AuditEvent, KernelError, OrgId, TraceContext};
 use console_payroll_domain::severance_window::completes_service_years;
 use serde_json::json;
 use sqlx::Postgres;
@@ -215,6 +215,42 @@ pub async fn upsert_exit_settlement_package(
     }
 
     Ok(package_id)
+}
+
+/// Refuses figures computed from inputs that have since changed (or before their inputs were kept for
+/// this check), so they are computed again before anyone files or pays them.
+/// # Errors
+/// A failed read, or a conflict when the inputs changed or were never kept.
+pub async fn require_current_inputs(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    context: &ExitCaseContext,
+    package_id: Uuid,
+    computed_from: Option<&str>,
+) -> Result<(), HrError> {
+    let now = inputs_fingerprint(tx, org_uuid, context, package_id).await?;
+    if computed_from == Some(now.as_str()) {
+        Ok(())
+    } else {
+        Err(stale_inputs(computed_from))
+    }
+}
+
+/// The refusal for figures whose inputs changed (`settlement_inputs_changed`) or were never kept
+/// (`settlement_inputs_unverified`).
+#[must_use]
+pub fn stale_inputs(computed_from: Option<&str>) -> HrError {
+    HrError::from_kernel(if computed_from.is_none() {
+        KernelError::conflict(
+            "the settlement was computed before its inputs were kept for this check; compute it again, then submit",
+        )
+        .with_code("settlement_inputs_unverified")
+    } else {
+        KernelError::conflict(
+            "the contract or wage figures changed after the settlement was computed; compute it again, then submit",
+        )
+        .with_code("settlement_inputs_changed")
+    })
 }
 
 /// What a package's figures were computed from, besides the statutory register: the service dates, the

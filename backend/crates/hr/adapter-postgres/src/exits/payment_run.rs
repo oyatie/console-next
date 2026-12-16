@@ -57,6 +57,42 @@ pub(super) async fn validate_active_window(
     Ok(())
 }
 
+/// At bank submission of a severance run: refuses when the package's inputs (service dates, wage
+/// figures, the contract in force on the exit date) changed after its figures were computed.
+/// Any other run passes.
+/// # Errors
+/// A failed read, or the stale-inputs conflict.
+pub async fn require_current_severance_inputs(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    run: Uuid,
+) -> Result<(), HrError> {
+    let case: Option<Uuid> = sqlx::query_scalar(
+        "SELECT case_id FROM payroll_exit_payment_statements WHERE org_id=$1 AND run_id=$2 \
+         AND component='SEVERANCE_PAY' AND superseded_at IS NULL",
+    )
+    .bind(org)
+    .bind(run)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let Some(case) = case else {
+        return Ok(());
+    };
+    let context = load_exit_case_context(tx, org, case, false).await?;
+    let package = super::queries::load_exit_case_by_id(tx, org, case)
+        .await?
+        .settlement_package
+        .ok_or_else(|| KernelError::conflict("severance requires a current package"))?;
+    super::settlement_store::require_current_inputs(
+        tx,
+        org,
+        &context,
+        package.id,
+        package.statutory_basis["inputs_fingerprint"].as_str(),
+    )
+    .await
+}
+
 pub async fn authorize_statement_subject(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -115,6 +151,14 @@ pub async fn verify_statement(
                     "severance requires a current package with matching gross entitlement",
                 )
             })?;
+        super::settlement_store::require_current_inputs(
+            tx,
+            *org.as_uuid(),
+            context,
+            current.id,
+            current.statutory_basis["inputs_fingerprint"].as_str(),
+        )
+        .await?;
         Some(current.package_digest)
     } else {
         None

@@ -185,7 +185,7 @@ pub async fn review_statement(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
 ) -> Result<Option<Value>, PgPayrollError> {
-    Ok(sqlx::query_scalar("SELECT statement || jsonb_build_object('case_id',case_id,'verified_by',verified_by,'certified_package_digest',package_digest) FROM payroll_exit_payment_statements WHERE run_id=$1")
+    Ok(sqlx::query_scalar("SELECT statement || jsonb_build_object('case_id',case_id,'verified_by',verified_by,'package_digest',package_digest) FROM payroll_exit_payment_statements WHERE run_id=$1")
         .bind(run).fetch_optional(tx.as_mut()).await?)
 }
 
