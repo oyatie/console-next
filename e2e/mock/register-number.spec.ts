@@ -125,8 +125,10 @@ test("someone without the tenant-wide directory grant is not offered the number,
   await mockLifecycleSheets(page, lifecycleSheetScreens[0]);
   const grant = (feature: string, orgWide: boolean) => ({ feature, permission: "allow" as const, branch_scope: { kind: "all" as const }, org_wide: orgWide, scoped: !orgWide });
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz, capabilities: [...authz.capabilities, grant("excel_download", true), grant("employee_directory_manage", false)] } });
-  // The roster offers registration from the effective access read, as the other registration specs answer it.
-  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: user.id, is_ops: true, phase: "OPERATING", as_of: AT, entries: [] } });
+  // The effective access read holds the directory edit grant over one legal entity only, as the server Cedar-checks it.
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: user.id, is_ops: false, phase: "OPERATING", as_of: AT, entries: [{
+    level: "edit", domain: "hr_basic", enforcement: "ENFORCED", role_name_ko: "HR", role_id: user.id, grant_id: user.id, valid_from: AT, caveats: [],
+    scope: { kind: "LEGAL_ENTITY", node_id: user.id, node_name: "Synthetic Entity", include_descendants: true } }] } });
   await page.goto("/people");
   // The roster's export is switched on by the same grants answer, so once it shows the sheet reads that answer from the start.
   await expect(page.getByRole("main").getByRole("button", { name: t("roster.export"), exact: true })).toBeVisible();

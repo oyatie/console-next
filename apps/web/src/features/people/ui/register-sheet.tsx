@@ -12,7 +12,6 @@ import { useKeys } from "../../../lib/react/use-keys";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
-import { useCan } from "../../../reference/authz/ui/use-can";
 import { entityName } from "../../../reference/entity/domain/names";
 import { unitsQuery } from "../../../reference/org/api";
 import { Composer } from "../../../ui/composer/composer";
@@ -69,8 +68,9 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire }: RegisterSheet
   const place = resolvePlace(options.find((o) => o.unit.id === d.unitId), entities, d.workplaceId);
   const beforeOpening = Boolean(d.hire && place?.opensOn && d.hire < place.opensOn);
   // The registration number stays out of the draft (and so out of the command's input), as the card's own entry keeps it.
-  // Recording one takes the tenant-wide directory grant the server checks; without it the field is left out.
-  const canRecord = useCan()("employee_directory_manage", "tenant");
+  // Recording one takes the tenant-wide directory grant (hr_basic edit, as Cedar maps it) the server checks; without it
+  // the field is left out.
+  const canRecord = tenantWide;
   const [numberShown, setNumberShown] = useState("");
   const digits = useRef("");
   const halted = useRef<unknown>(undefined);
