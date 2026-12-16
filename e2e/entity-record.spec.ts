@@ -38,7 +38,8 @@ test("the record: 변경 from a date, 정정 of the period in force, 정정만, 
     await expect(admin.getByRole("tablist", { name: "법인 정보 보기" }).getByRole("tab", { name: new RegExp(`^${tab}(?:\\s|$)`) })).toBeVisible();
   await expectAccessible(admin, "S3 entity record");
 
-  // 식별번호 정정 in setup: 변경 is shown disabled with why; the number alone, then 번호 정정 (no reason or evidence in setup).
+  // An identifier fix in setup: the change choice is shown disabled with why; the number alone, then its correction (no
+  // reason or evidence in setup).
   const c = clickCounter();
   await c.click(admin.getByRole("button", { name: t("uiRecordActions.of", { field: t("entityRecord.field.brn"), verb: t("uiRecordVerbs.verb.correct") }), exact: true }));
   const brn = sheet(admin, "사업자등록번호 정정");
@@ -51,7 +52,7 @@ test("the record: 변경 from a date, 정정 of the period in force, 정정만, 
   await c.click(brn.getByRole("button", { name: "번호 정정" }));
   // A sheet closes once the record has been read again, which takes what it takes on a loaded server.
   await expect(brn).toBeHidden({ timeout: 15_000 });
-  expect(c.done("BRN typo in setup (the number, then 번호 정정)")).toBeLessThanOrEqual(2);
+  expect(c.done("BRN typo in setup (the number, then its correction)")).toBeLessThanOrEqual(2);
   await expect(admin.getByText(brnDisplay(REGISTRATION_FIXTURES.second.brn)).first()).toBeVisible();
 
   // Only an operating tenant dates a legal entity change (setup fixes a fact as entered), so the steps below go live first:

@@ -97,7 +97,7 @@ test("a 사업장 records 휴업 with its expected end, then 재개, and moves o
   await startOperations(a);
   await go(a, record);
   await a.getByRole("tab", { name: /^사업장 \d/ }).click();
-  // 이전: the address row's 수정 opens the address, dated, with the people placed there named.
+  // A move: the address row's edit opens the address, dated, with the people placed there named.
   await panel.getByRole("button", { name: "소재지 수정" }).click();
   const move = dialog(a, "서울 본사 소재지");
   await expect(move.getByRole("button", { name: "기록" })).toHaveAttribute("aria-disabled", "true");

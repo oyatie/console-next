@@ -145,7 +145,7 @@ test("a reissue cannot hide a scheduled 본점 move", { tag: ["@org", "@regressi
   const record = new URL(a.url()).pathname;
   await a.getByRole("link", { name: "사업장 추가" }).first().click();
   await registerWorkplace(a, "새온정밀", "서울 본사");
-  // Only an operating tenant schedules a 법인 change (setup fixes a fact as entered), so it goes live first.
+  // Only an operating tenant schedules a legal entity change (setup fixes a fact as entered), so it goes live first.
   await go(a, "/org");
   await addDepartments(a, "서울 본사", [SETUP_DEPARTMENT]);
   await startOperations(a);
