@@ -116,6 +116,12 @@ async fn zz_change_set_commit_time_per_line(pool: PgPool) {
 #[ignore = "timing measurement"]
 async fn zz_bulk_lifecycle_time_per_person(pool: PgPool) {
     let f = fixture(pool.clone()).await;
+    crate::lifecycle_grant::grant(
+        &pool,
+        *f.principal.org_id.as_uuid(),
+        *f.principal.user_id.as_uuid(),
+    )
+    .await;
     let ids = hires(&f, 600).await;
     let people = &ids[..500];
     let body = serde_json::from_value(json!({
@@ -157,9 +163,10 @@ async fn zz_bulk_exit_report_time_per_person(pool: PgPool) {
             .await
             .unwrap();
     let took = started.elapsed();
-    let ok = out["items"]
+    let ok = out["results"]
         .as_array()
         .map_or(0, |items| items.iter().filter(|i| i["ok"] == true).count());
+    eprintln!("EXIT_BULK_FIRST {}", out["results"][0]);
     eprintln!(
         "EXIT_BULK_TIMING people=500 ok={ok} took_ms={} per_person_ms={:.2}",
         took.as_millis(),

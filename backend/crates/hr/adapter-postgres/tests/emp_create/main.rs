@@ -10,6 +10,9 @@ mod hire_follow_assignment;
 mod hire_follow_reads;
 mod hire_follow_refusals;
 mod hire_follow_transfer;
+#[allow(dead_code)]
+#[path = "../support/lifecycle_grant.rs"]
+mod lifecycle_grant;
 mod minimum;
 mod register;
 mod register_inbox;
