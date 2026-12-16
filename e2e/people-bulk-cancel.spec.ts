@@ -42,7 +42,11 @@ test("in setup, three picked people have their registrations cancelled at once a
 test("in setup, select-all cancels 1,029 registrations in sequential requests with one receipt", { tag: ["@hr"] }, async ({ browser }) => {
   test.setTimeout(600_000);
   const { admin } = await tenantInSetup(browser, "bulkcancelall", "Bulk Cancel All Example", false, "Bulk Cancel All Workplace", "none");
-  const api = apiOf(admin, bearerOf(admin));
+  // The bearer is the one the page sends: read one from a page load before the first call.
+  const bearer = bearerOf(admin);
+  await go(admin, "/people");
+  await expect.poll(bearer, { timeout: 15_000 }).not.toBe("");
+  const api = apiOf(admin, bearer);
   const unit = ((await (await api("/org-units")).json()).items as { id: string; name: string }[]).find((u) => u.name === SETUP_DEPARTMENT)!;
   const entity = (await (await api("/legal-entities")).json()).items[0];
   const workplace = entity.workplaces[0];

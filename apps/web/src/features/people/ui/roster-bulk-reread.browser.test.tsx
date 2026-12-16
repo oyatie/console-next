@@ -8,6 +8,10 @@ import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-tes
 
 let server: ViteDevServer, browser: Browser, page: Page;
 const TOTAL = 600;
+const personAt = (i: number) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, name: `Person ${i}` });
+const everyone = (count: number) => ({ json: { items: Array.from({ length: count }, (_, i) => personAt(i)), next_cursor: null, total: count } });
+// How the next read of the filter answers, and how many reads have been made since the page loaded.
+let answer: () => Promise<{ status?: number; json: unknown }>, reads = 0;
 
 beforeAll(async () => {
   await loadCatalog("ko");
@@ -19,23 +23,30 @@ beforeAll(async () => {
       name: "roster-bulk-reread-test",
       resolveId: id => id === "/roster-bulk-reread-test.js" ? "\0roster-bulk-reread-test" : undefined,
       load: id => id === "\0roster-bulk-reread-test" ? `
-        import { createElement as h } from 'react'; import { createRoot } from 'react-dom/client';
+        import { createElement as h, useState } from 'react'; import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
         import { configure } from '@console/api'; import { loadCatalog } from '@console/i18n';
         import { RosterBulk } from '/apps/web/src/features/people/ui/roster-bulk';
         import { checklistRef } from '/apps/web/src/reference/entity/api';
         import { myAccessQuery } from '/apps/web/src/reference/authz/api';
+        import { STALE_TIME_MS } from '/apps/web/src/lib/freshness';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
-        const client = new QueryClient({ defaultOptions:{queries:{retry:false, refetchOnWindowFocus:false}} });
+        const client = new QueryClient({ defaultOptions:{queries:{retry:false, refetchOnWindowFocus:false, staleTime:STALE_TIME_MS}} });
         client.setQueryData(checklistRef.queryKey, { phase:'SETUP', steps:[], done:0, total:0 });
         client.setQueryData(myAccessQuery.queryKey, { is_ops:false, entries:[{ grant_id:'g', role_name_ko:'held', domain:'hr_basic', level:'edit', enforcement:'ENFORCED', scope:{kind:'TENANT'} }] });
         window.rereadFilter = () => client.invalidateQueries({ queryKey:['/api/v1/employees'] });
         const everyone = { kind:'all', excluded:new Set() };
         const root = createRootRoute();
-        const people = createRoute({ getParentRoute:()=>root, path:'people', component:() => h('main',null,h(RosterBulk,{ sel:everyone, rows:[], total:${TOTAL}, query:{}, onClear:()=>{} })) });
+        // window.remount: the selection bar mounts afresh, as when a selection empties and is made again.
+        function Bar() {
+          const [mount, setMount] = useState(0);
+          window.remount = () => setMount(n => n + 1);
+          return h('main',null,h(RosterBulk,{ key:mount, sel:everyone, rows:[], total:${TOTAL}, query:{}, onClear:()=>{} }));
+        }
+        const people = createRoute({ getParentRoute:()=>root, path:'people', component:Bar });
         const router = createRouter({ routeTree:root.addChildren([people]), history:createMemoryHistory({ initialEntries:['/people'] }) });
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
@@ -49,26 +60,68 @@ beforeAll(async () => {
   await server.listen();
   browser = await browserEngine().launch();
   page = await browser.newPage();
-  let reads = 0;
-  const people = Array.from({ length: TOTAL }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, name: `Person ${i}` }));
   await page.route("**/api/v1/employees?**", async route => {
-    // The second read of the filter answers late, so the sheet is open while it runs.
-    if (reads++ > 0) await new Promise(done => setTimeout(done, 1500));
-    await route.fulfill({ json: { items: people, next_cursor: null, total: TOTAL } });
+    reads++;
+    await route.fulfill(await answer());
   });
 }, 60_000);
+const open = async () => {
+  reads = 0;
+  await page.goto(`${server.resolvedUrls!.local[0]!}roster-bulk-reread-test?run`);
+};
+const cancelButton = () => page.getByRole("button", { name: t("crud.bulkCancel.open", { count: TOTAL }), exact: true });
+const sheetOf = (count: number) => page.getByRole("dialog", { name: t("crud.bulkCancel.title", { count }), exact: true });
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 // A select-all's sheet keeps the people it opened with: a later re-read of the filter (a focus, another tab's change) must
 // not close the open sheet and drop what was in it.
 test("an open bulk cancel sheet stays open while the filter is read again", async () => {
-  const url = server.resolvedUrls!.local[0]!;
-  await page.goto(`${url}roster-bulk-reread-test?run`);
-  await page.getByRole("button", { name: t("crud.bulkCancel.open", { count: TOTAL }), exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: t("crud.bulkCancel.title", { count: TOTAL }), exact: true });
+  let release = () => {};
+  answer = async () => everyone(TOTAL);
+  await open();
+  await cancelButton().click();
+  const sheet = sheetOf(TOTAL);
   await dom(sheet).toBeVisible();
-  // The re-read is left running (it answers 1.5 s later); the sheet is checked once, while it runs.
+  // The re-read is held until the sheet has been checked while it runs.
+  answer = () => new Promise(done => (release = () => done(everyone(TOTAL + 5))));
   await page.evaluate(() => void (window as unknown as { rereadFilter: () => Promise<void> }).rereadFilter());
-  await page.waitForTimeout(500);
+  await expect.poll(() => reads).toBe(2);
   expect(await sheet.isVisible()).toBe(true);
+  const landed = page.waitForResponse(response => response.url().includes("/api/v1/employees?"));
+  release();
+  await landed;
+  await page.waitForTimeout(300);
+  expect(await sheet.isVisible()).toBe(true);
+  expect(await sheetOf(TOTAL + 5).count()).toBe(0);
+}, 60_000);
+
+// Each open reads the filter afresh: neither a list cached by an earlier open nor one kept after a failed re-read becomes
+// the people a sheet cancels.
+test("a select-all opened again uses only a read made for that open", async () => {
+  answer = async () => everyone(TOTAL);
+  await open();
+  await cancelButton().click();
+  await dom(sheetOf(TOTAL)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dom(sheetOf(TOTAL)).toBeHidden();
+  // Within the read's fresh time the filter has grown: the next open shows the grown list, not the cached one.
+  answer = async () => everyone(TOTAL + 5);
+  await cancelButton().click();
+  await dom(sheetOf(TOTAL + 5)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dom(sheetOf(TOTAL + 5)).toBeHidden();
+  // The selection bar mounts afresh and the filter has grown again: the next open reads it, not the earlier mount's list.
+  answer = async () => everyone(TOTAL + 7);
+  await page.evaluate(() => (window as unknown as { remount: () => void }).remount());
+  await cancelButton().click();
+  await dom(sheetOf(TOTAL + 7)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dom(sheetOf(TOTAL + 7)).toBeHidden();
+  // The next read fails: no sheet opens on the list read before it.
+  answer = async () => ({ status: 500, json: { code: "internal", message: "failed" } });
+  const before = reads;
+  await page.getByRole("button", { name: t("crud.bulkCancel.open", { count: TOTAL }), exact: true }).click();
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await page.waitForTimeout(300);
+  expect(await page.getByRole("dialog").count()).toBe(0);
 }, 60_000);

@@ -24,5 +24,5 @@ export async function allMatchingEmployees(query: object, signal?: AbortSignal, 
   return { items };
 }
 
-/** A select-all's people from a read made for this open: an earlier open's cached list is not used while it is read again. */
+/** A select-all's people once its read has settled: an earlier answer is not used while the filter is read again. */
 export const freshMatching = <T>(q: { data?: T; isFetching: boolean }) => (q.isFetching ? undefined : q.data);

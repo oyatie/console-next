@@ -28,6 +28,9 @@ const inSheet = (act: Act): act is "exit" | "cancel" => act === "exit" || act ==
  * one) for the selected people (never more than one command takes), and drop picked people the current list no longer shows. A select-all-matching selection becomes ids
  * (one read of the filter, exclusions dropped) when the dialog opens, so its count and names are seen before commit.
  */
+/** Every select-all open in this page, so a remounted selection bar never reuses an earlier open's read. */
+let opens = 0;
+
 export function RosterBulk({ sel, rows, total, query, onClear, onDone, setup = false }: {
   sel: Selection;
   rows: Employee[];
@@ -46,8 +49,9 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone, setup = f
   // The same picked set opens the bulk appointment workspace or the bulk exit sheet.
   const [mode, setMode] = useState<Act>("/people/bulk");
   const [sheet, setSheet] = useState<Map<string, string> | null>(null);
+  const [opened, setOpened] = useState(0);
   const cancel = useSetupCancel();
-  const matching = useMatching(query, total, resolving && sel.kind === "all");
+  const matching = useMatching(query, total, resolving && sel.kind === "all", opened);
   const excluded = sel.kind === "all" ? sel.excluded : null;
   const fresh = freshMatching(matching);
   const resolved = resolving && excluded && fresh ? new Map(fresh.items.filter((e) => !excluded.has(e.id)).map((e) => [e.id, e.name])) : null;
@@ -65,7 +69,10 @@ export function RosterBulk({ sel, rows, total, query, onClear, onDone, setup = f
   const open = (m: Map<string, string>, act: Act) => (inSheet(act) ? setSheet(m) : toWorkspace(m, act));
   const openDialog = (act: Act = "/people/bulk") => {
     setMode(act);
-    if (sel.kind === "all") return setResolving(true);
+    if (sel.kind === "all") {
+      setOpened(++opens);
+      return setResolving(true);
+    }
     open(new Map([...sel.ids].map((id) => [id, names.current.get(id) ?? ""])), act);
   };
   useEffect(() => {
