@@ -420,6 +420,11 @@ jobs:
         run: |
           mkdir -p "$HOME/.cargo/registry/index" "$HOME/.cargo/registry/cache" "$HOME/.cargo/git/db" "$GITHUB_WORKSPACE/backend/target"
           touch "$RUNNER_TEMP/rust-cache-start"
+      # GNU ld, the system default on aarch64 Linux, links the hundreds of test binaries slowly; the toolchain ships LLD with a
+      # gcc-compatible ld.lld wrapper. Every job sharing the Rust cache sets the same flags, so cached units stay fresh.
+      - &rust-lld
+        name: Link with the toolchain's LLD
+        run: echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld -C link-arg=-B$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld" >> "$GITHUB_ENV"
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked --features console-platform-storage/test-seaweedfs -- -D warnings
       # Pull requests do not run the database tests, and only these features build them; lint them here so one that no longer compiles cannot merge.
@@ -471,6 +476,7 @@ jobs:
       - *rust-cache
       - *rust-cache-report
       - *cache-mark
+      - *rust-lld
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -512,6 +518,7 @@ jobs:
       - *rust-cache
       - *rust-cache-report
       - *cache-mark
+      - *rust-lld
       - name: Release backend for Home probe
         run: cargo build --release --locked -p console-app --features e2e-test-support
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -551,6 +558,7 @@ jobs:
       - *rust-cache
       - *rust-cache-report
       - *cache-mark
+      - *rust-lld
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: {node-version-file: .node-version}
       - name: Install pinned Rust test runner
