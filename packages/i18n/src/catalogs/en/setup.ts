@@ -205,6 +205,7 @@ export const enSetup = {
   "setup.golive.assign.run": "{count, plural, one {Place # person} other {Place # people}}",
   "setup.golive.assign.done": "{count, plural, one {# person placed} other {# people placed}}.",
   "setup.golive.details.person": "Person",
+  "setup.golive.people.show": "Show {count, plural, one {# person} other {# people}}",
   "setup.skip.roles": "Invite people later",
   "setup.skip.rolesConsequence": "The ops account will continue handling work alone after operations start",
   "setup.remedy.roles_skipped": "The ops account will continue handling work alone after operations start",
