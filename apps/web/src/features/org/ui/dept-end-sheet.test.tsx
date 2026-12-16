@@ -19,7 +19,7 @@ vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: f
 vi.mock("../../../lib/react/command-error", () => ({ CommandError: () => null }));
 // Draws its body only once every read it is given has answered, as the real one does.
 vi.mock("../../../lib/react/query-state", () => ({
-  QueryState: ({ q, children }: { q: { data: unknown }; children: (d: unknown) => ReactNode }) => (q.data === undefined ? <p>loading</p> : children(q.data)),
+  QueryState: ({ q, children }: { q: { data: unknown }; children: (d: unknown) => ReactNode }) => (q.data === undefined ? null : children(q.data)),
 }));
 vi.mock("../../../ui/composer/composer", () => ({
   Composer: ({ children, consequence, blocked }: { children: ReactNode; consequence: ReactNode; blocked?: unknown }) => {
