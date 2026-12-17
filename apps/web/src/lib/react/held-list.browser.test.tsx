@@ -42,13 +42,25 @@ beforeAll(async () => {
         window.reads = 0;
         const people = Array.from({ length: 120 }, (_, i) => ({ id: 'p' + i, name: 'Person ' + i }));
         function List() {
-          const list = useInfiniteQuery(cursorRead('/people', {}, async cursor => {
+          const read = cursorRead('/people', {}, async cursor => {
             window.reads++;
             await new Promise(done => setTimeout(done, 50));
             const from = Number(cursor ?? 0);
             return { items: people.slice(from, from + 40), next_cursor: from + 40 < 120 ? String(from + 40) : null };
-          }));
+          });
+          const list = useInfiniteQuery(read);
           const [sel, setSel] = React.useState(NO_SELECTION);
+          const pick = next => {
+            // Publish the next page before React renders the selection made against the previous page.
+            if (window.landOnPick) {
+              window.landOnPick = false;
+              client.setQueryData(read.queryKey, data => ({
+                pages: [...data.pages, { items: people.slice(40, 80), next_cursor: '80' }],
+                pageParams: [...data.pageParams, '40'],
+              }));
+            }
+            setSel(next);
+          };
           const rows = React.useMemo(() => (list.data?.pages ?? []).flatMap(p => p.items), [list.data]);
           const picking = sel.kind === 'all' || sel.ids.size > 0;
           const held = useHeldList(list, rows, picking);
@@ -56,7 +68,7 @@ beforeAll(async () => {
           return h(LongTable, { label: 'People', rows: held.rows, rowId: r => r.id, total: 120, countUnit: 'person',
             columns: [{ id: 'name', header: 'Name', cell: r => r.name, rowHeader: true }],
             hasMore: held.hasMore, loadingMore: list.isFetchingNextPage, onLoadMore: held.loadMore, empty: null,
-            selection: sel, onSelectionChange: setSel, selectionActions: null });
+            selection: sel, onSelectionChange: pick, selectionActions: null });
         }
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client }, h('div', { style: { height: '600px', display: 'flex', flexDirection: 'column' } }, h(List))));
@@ -85,6 +97,18 @@ test("with a person picked, reaching the end reads the next page once and shows 
   // Nothing more is read while the end of the new page stays out of reach.
   await page.waitForTimeout(500);
   expect(await reads()).toBe(before + 1);
+});
+
+test("a page landing in the same render as a header pick does not take away the whole-filter offer", async () => {
+  await open();
+  await page.evaluate(() => { (window as unknown as { landOnPick: boolean }).landOnPick = true; });
+  await page.getByRole("grid").getByRole("row").first().locator("label", { has: page.getByRole("checkbox") }).click();
+  await dom(page.getByRole("status").filter({ hasText: t("uiLongTable.selection.ids", { count: 40, unit: "person" }) })).toBeVisible();
+  await dom(page.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total: 120, unit: "person" }) })).toBeVisible();
+  const before = await reads();
+  await page.getByRole("grid").evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await dom(page.getByRole("rowheader", { name: "Person 40", exact: true })).toBeVisible();
+  expect(await reads()).toBe(before);
 });
 
 test("with every shown row picked, a page read ahead unasked waits, so the offer of the whole filter stays", async () => {
