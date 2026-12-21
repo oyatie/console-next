@@ -176,6 +176,7 @@ export function LongTable<R>(p: {
   const loaded = p.rows.map(p.rowId);
   const indices = new Map(p.rows.map((r, i) => [p.rowId(r), p.rowIndex?.(r) ?? i + 1]));
   const sel = p.selection;
+  const unpickable = new Set(p.unselectable);
   const selected = sel ? shownKeys(sel, loaded) : NONE;
   const toggleLabel = t("uiLongTable.selection.toggleAll", { count: loaded.length, unit: p.countUnit ?? "item" });
   const titleId = (r: R) => `${captionId}-${encodeURIComponent(p.rowId(r))}-title`;
@@ -264,7 +265,7 @@ export function LongTable<R>(p: {
           // switch React Aria from uncontrolled to controlled.
           selectedKeys={selected === "all" ? selected : new Set([...selected].map(rowKey))}
           // A select-all reaches the rows that can be picked; React Aria answers it as "all" whatever is disabled.
-          onSelectionChange={(keys) => sel && p.onSelectionChange?.(applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), p.unselectable?.length ? loaded.filter(id => !p.unselectable!.includes(id)) : loaded))}
+          onSelectionChange={(keys) => sel && p.onSelectionChange?.(applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), p.unselectable?.length ? loaded.filter(id => !unpickable.has(id)) : loaded))}
           onRowAction={p.onRowAction && ((k) => p.onRowAction?.(rowId(k)))}
           // Esc never drops a selection that took many clicks to build; the caller's Esc (closing a panel) runs.
           {...({ escapeKeyBehavior: "none" } as object)}
