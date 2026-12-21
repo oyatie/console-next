@@ -898,7 +898,7 @@ export interface paths {
         };
         /**
          * Read submitted messages for one tenant
-         * @description Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+         * @description Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before. Each read is audited to the customer.
          */
         get: operations["listVendorRequests"];
         put?: never;
@@ -907,7 +907,11 @@ export interface paths {
          * @description Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
          */
         post: operations["answerPlatformRequest"];
-        delete?: never;
+        /**
+         * Remove the text of a customer's request
+         * @description For an erasure request or text that should not have been shared. Replaces every message of the conversation with a fixed placeholder and marks it redacted; receipts, order and the audit trail stay. Repeating it changes nothing.
+         */
+        delete: operations["redactPlatformRequest"];
         options?: never;
         head?: never;
         patch?: never;
@@ -921,8 +925,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Find active customers awaiting a response
-         * @description Platform support operators can page through outstanding receipts in queue order. Follow-up messages keep the original position until a response or resolution. Read a conversation separately with the selected organization and request identifiers.
+         * Find customers awaiting a response
+         * @description Platform support operators can page through outstanding receipts. Every customer's longest-waiting conversation comes first, oldest first, before any customer's second, so one customer cannot push the others back. Follow-up messages keep the original wait until a response or resolution. Suspended customers stay listed; archived ones do not. Read a conversation separately with the selected organization and request identifiers.
          */
         get: operations["listWaitingPlatformRequests"];
         put?: never;
@@ -15675,7 +15679,11 @@ export interface paths {
          * @description Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
          */
         post: operations["sendPlatformRequest"];
-        delete?: never;
+        /**
+         * Remove the text of one of my requests
+         * @description Replaces every message of the conversation with a fixed placeholder and marks it redacted. Receipts, order and the audit trail stay, and the conversation can continue. Repeating it changes nothing.
+         */
+        delete: operations["redactMyPlatformRequest"];
         options?: never;
         head?: never;
         patch?: never;
@@ -31552,10 +31560,13 @@ export interface components {
             category: "SUPPORT" | "FEATURE";
             /** @enum {string} */
             action: "OPEN" | "REPLY" | "RESOLVE" | "REOPEN";
+            /** @description The text as sent, or a fixed placeholder once redacted. */
             message: string;
             vendor: boolean;
             /** Format: date-time */
             created_at: string;
+            /** @description The conversation's text was removed; show that instead of message. */
+            redacted: boolean;
         };
         /** @description An original message is visible only to its requester and authorized vendor staff. To open, choose a fresh UUID for both id and request_id and set expected_revision to zero. For a follow-up, send a fresh id with the previous request_id, category and current revision. Repeat an identical message with the same id on an uncertain result. This never grants support access. */
         PlatformRequestMessage: {
@@ -31581,6 +31592,11 @@ export interface components {
             /** Format: uuid */
             request_id: string;
             revision: number;
+        };
+        PlatformRequestRedaction: {
+            /** Format: uuid */
+            request_id: string;
+            redacted: number;
         };
         PlatformTenantHealth: {
             id: components["schemas"]["Uuid"];
@@ -38494,10 +38510,68 @@ export interface operations {
             };
         };
     };
+    redactPlatformRequest: {
+        parameters: {
+            query: {
+                org_id: string;
+                request_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages whose text was removed by this call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestRedaction"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listWaitingPlatformRequests: {
         parameters: {
             query?: {
-                /** @description Continue from the position returned on the previous page. */
+                /** @description Continue from the cursor returned on the previous page. */
                 after?: string;
             };
             header?: never;
@@ -70480,6 +70554,70 @@ export interface operations {
             };
             /** @description Invalid message */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many new requests from this account in a day (too_many_requests); continue an open one */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redactMyPlatformRequest: {
+        parameters: {
+            query: {
+                request_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages whose text was removed by this call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestRedaction"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request unavailable */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

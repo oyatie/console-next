@@ -38,4 +38,9 @@ export const koCases: Record<keyof typeof enCases, string> = {
   "cases.category": "요청 유형",
   "cases.message": "내용",
   "cases.placeholder": "발생한 문제나 필요한 기능을 설명하십시오. 지원 참조 번호가 있다면 함께 입력하십시오.",
+  "cases.redact": "내용 삭제",
+  "cases.redactConfirm": "이 대화에 있는 모든 메시지의 내용을 삭제하시겠습니까? 삭제한 내용은 복구할 수 없으며, 요청과 그 기록은 남습니다.",
+  "cases.keep": "내용 유지",
+  "cases.redacted": "삭제된 내용",
+  "cases.tooMany": "이 계정으로 오늘 보낸 새 요청이 많습니다. 진행 중인 요청을 이어서 작성하거나 내일 다시 시도하십시오.",
 } as const;

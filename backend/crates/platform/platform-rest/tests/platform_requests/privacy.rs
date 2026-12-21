@@ -102,6 +102,23 @@ async fn a_requester_or_staff_can_remove_a_conversations_text(owner: PgPool) {
             .0,
         StatusCode::OK
     );
+    // Even the runtime role cannot mark text removed while keeping it.
+    let mut tx = h.rt.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org',$1,true)")
+        .bind(h.org.to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let kept = sqlx::query("UPDATE platform_request_events SET redacted_at=now() WHERE org_id=$1 AND redacted_at IS NULL")
+        .bind(h.org)
+        .execute(tx.as_mut())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        kept.as_database_error().unwrap().code().as_deref(),
+        Some("23514")
+    );
+    tx.rollback().await.unwrap();
     let staff = format!("{customer}&request_id={id}");
     assert_eq!(
         h.send("DELETE", &staff, Value::Null, &h.a.token).await.1["redacted"],
