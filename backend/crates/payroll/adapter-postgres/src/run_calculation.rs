@@ -55,8 +55,9 @@ pub async fn calculate_run_with_options_in_tx(
     let lines = sqlx::query(
         "SELECT l.id, employee_id, employee_display_name, gross_pay_source_present, \
                 nts_tax_row_status, \
-                ROUND(overtime_hours * 10)::bigint AS overtime_tenths, \
-                ROUND(overtime_hours * 60)::bigint AS overtime_minutes, \
+                ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
+                COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
+                ARRAY(SELECT b FROM jsonb_array_elements_text(l.blockers) b WHERE b = 'SOURCE_TIME_UNREADABLE') AS carried_blockers, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
@@ -100,7 +101,8 @@ pub async fn calculate_run_with_options_in_tx(
             .and_then(|c| c.monthly_base_won)
             .is_some();
 
-        let mut blockers: Vec<String> = Vec::new();
+        // An hour or day cell the roster could not read keeps the line out until its source is fixed.
+        let mut blockers: Vec<String> = row.try_get("carried_blockers")?;
         if !gross_present && verified.is_none() && !has_contract_base {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }
@@ -127,13 +129,15 @@ pub async fn calculate_run_with_options_in_tx(
             .is_some_and(|source| source.get("reconciliation").is_some());
 
         let mut amounts: Option<SourceAmounts> = None;
-        let mut wage_source_kind: &'static str = "IMPORT";
+        // Never "IMPORT": that is the column's default, which readers show as unrecorded
+        // because rows written before the column existed, or by an older release, carry it.
+        let mut wage_source_kind: &'static str = "IMPORT_LEDGER";
         if blockers.is_empty() {
             let source_result: Result<(Vec<Value>, &'static str), &'static str> =
                 if let Some(figures) = verified {
                     Ok((vec![json!({ "payroll": figures })], "WAGE_SOURCE_OVERRIDE"))
                 } else if import_row_ids.is_empty() {
-                    Ok((Vec::new(), "IMPORT"))
+                    Ok((Vec::new(), "IMPORT_LEDGER"))
                 } else {
                     let raw_rows: Vec<Value> = sqlx::query_scalar(
                         "SELECT canonical_row FROM data_import_rows WHERE id = ANY($1)",
