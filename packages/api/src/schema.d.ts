@@ -12841,10 +12841,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read professional payroll review and the current calculation revision. */
+        /**
+         * Read professional payroll review and the current calculation revision.
+         * @deprecated
+         * @description No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
+         */
         get: operations["readProfessionalPayrollValidation"];
         put?: never;
-        /** Record a run-bound proposal or its independent professional evidence check. */
+        /**
+         * Record a run-bound proposal or its independent professional evidence check.
+         * @deprecated
+         * @description No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
+         */
         post: operations["recordProfessionalPayrollValidation"];
         delete?: never;
         options?: never;
