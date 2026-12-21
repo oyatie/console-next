@@ -53,6 +53,7 @@ export const operationAccess = {
   "POST /api/v1/employees/setup-deletes": {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"]},
   "GET /api/v1/employees/{id}/bank-account": {"domain":"bank","level":"view"},
   "PUT /api/v1/employees/{id}/bank-account": {"domain":"bank","level":"edit"},
+  "POST /api/v1/employees/{id}/bank-account/confirm": {"domain":"bank","level":"edit"},
   "GET /api/v1/employees/{id}/unit-position": {"domain":"hr_basic","level":"view"},
   "GET /api/v1/entity-setup/batches": {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "GET /api/v1/hr/certificates": {"domain":"hr_basic","level":"edit"},
