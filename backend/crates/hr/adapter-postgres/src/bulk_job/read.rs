@@ -254,7 +254,9 @@ impl HrService {
                 };
                 let row = sqlx::query(sqlx::AssertSqlSafe(format!(
                     "UPDATE employee_bulk_jobs SET state = $3, stopped_by = $4, \
-                       finished_at = CASE WHEN $3 = 'cancelled' THEN now() END \
+                       finished_at = CASE WHEN $3 = 'cancelled' THEN now() END, \
+                       params = CASE WHEN $3 = 'cancelled' THEN '{{}}' ELSE params END, \
+                       principal = CASE WHEN $3 = 'cancelled' THEN '{{}}' ELSE principal END \
                       WHERE org_id = $1 AND id = $2 RETURNING {JOB_COLUMNS}"
                 )))
                 .bind(org.as_uuid())

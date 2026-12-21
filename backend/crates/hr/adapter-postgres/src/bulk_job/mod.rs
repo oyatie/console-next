@@ -132,6 +132,9 @@ pub struct EmployeeBulkJob {
 
 const JOB_COLUMNS: &str = "id, act, state, total, done, refused, failed, error, created_at, started_at, \
      finished_at, requested_by, stopped_by";
+/// What an ended job forgets: what it applied (a note about the people) and the grants it acted with. Replay keys on
+/// the request fingerprint, and nothing drives an ended job.
+const FORGET: &str = "params = '{}', principal = '{}'";
 
 fn job_from_row(row: &sqlx::postgres::PgRow) -> Result<EmployeeBulkJob, HrError> {
     let (total, done, refused, failed): (i32, i32, i32, i32) = (
