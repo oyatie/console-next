@@ -130,7 +130,7 @@ mod tests {
         );
         Universe {
             org,
-            layers: Vec::new(),
+            layers: Default::default(),
             patterns: HashMap::new(),
             public: HashMap::new(),
             contractual: Vec::new(),

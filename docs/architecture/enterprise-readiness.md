@@ -319,6 +319,33 @@ over 21 scheduled days at 480 minutes per day. The summary also reported 21 sche
 days. The detector remains in place. Uncalled and inconclusive operations still need
 coverage before any claim of complete isolation.
 
+### Attendance schedule lookup on December 22
+
+The month close and the grid evaluate employee days using the same schedule rules.
+The [lookup](../../backend/crates/attendance/adapter-postgres/src/schedule/universe/index.rs)
+indexes the active rules by scope type and ID for the lifetime of the tenant read.
+Every lookup uses the placement on the day in question. It preserves department
+depth, source order, the exclusive end date and the existing tie break. A repeated
+department in the bounded ancestry walk contributes once at the closest depth.
+
+The [comparison](../../backend/crates/attendance/adapter-postgres/src/schedule/universe/index/tests.rs)
+loads 50,000 person rules, 550 workplace rules, 50 legal entity rules, two department
+rules and one crew rule. At 51 employee IDs it compares both an original and a
+changed placement with a linear scan. All 102 comparisons matched. Across five local
+unoptimized runs the median index build took 29.41 ms and the median for 102 lookups
+was 0.66 ms. The scan took a median 51.60 ms for those lookups. A short read can
+spend more on construction than it saves. Other tests were running on the host.
+
+The existing 2,000-person issue pagination test took 2.09 s during a concurrent
+release build and missed its 2 s limit. On an isolated rerun it took 1.04 s with
+the same assertion. Neither result establishes the end-to-end page-load target.
+
+From `backend` run
+`cargo test --locked -p console-attendance-adapter-postgres --lib schedule::universe::index::tests -- --nocapture`.
+This checks rule selection in memory. It excludes SQL, day evaluation, network
+and rendering. Re-measure the original 2,891 ms close-board journey and collect
+page-load percentiles on the release candidate.
+
 ### Policy Studio follow-up on December 21
 
 The [condition editor](../../apps/web/src/features/access/ui/policy-conditions.tsx)
