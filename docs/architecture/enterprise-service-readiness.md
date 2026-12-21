@@ -63,6 +63,7 @@ Run from a clean checkout with locked JavaScript dependencies installed.
 
 ```sh
 node scripts/tenant-reference/build.mjs
+node scripts/check-enterprise-surfaces.mjs --preview .cache/tenant-reference
 node_modules/.bin/vitest run --configLoader native scripts/enterprise-surfaces.test.ts
 node scripts/check-enterprise-surfaces.mjs
 ```

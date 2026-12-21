@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { load } from "js-yaml";
@@ -46,6 +47,9 @@ test("the public preview contains only reviewed GET operations, with valid local
   const out = mkdtempSync(join(tmpdir(), "tenant-reference-"));
   try {
     build(out);
+    const preview = spawnSync(process.execPath, ["scripts/check-enterprise-surfaces.mjs", "--preview", out], { encoding: "utf8" });
+    expect(preview.status, preview.stderr || preview.stdout).toBe(0);
+    expect(JSON.parse(preview.stdout).results).toHaveLength(3);
     const contract = readFileSync(join(out, "api/openapi.json"), "utf8");
     const spec = JSON.parse(contract);
     expect(Object.keys(spec.paths)).toHaveLength(4);

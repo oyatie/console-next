@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Anonymous, read-only checks. Test the release externally, never from the build job.
 import { headings } from "./tenant-reference/guides.mjs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const consoleOrigin = "https://console.cosskorea.com";
@@ -49,8 +51,8 @@ const checks = [
       ? undefined : "missing tenant contract"],
 ];
 
-export async function checkSurfaces(request = fetch, now = Date.now()) {
-  return Promise.all(checks.map(async ([host, path, type, check]) => {
+export async function checkSurfaces(request = fetch, now = Date.now(), targets = checks) {
+  return Promise.all(targets.map(async ([host, path, type, check]) => {
     const url = "https://" + host + ".cosskorea.com" + path;
     const active = path === "/active.json";
     try {
@@ -75,7 +77,15 @@ export async function checkSurfaces(request = fetch, now = Date.now()) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const results = await checkSurfaces();
+  const [, , mode, root] = process.argv;
+  if (mode && (mode !== "--preview" || !root)) throw Error("Expected --preview <artifact directory>");
+  // Reuse the exact public page and contract assertions before promotion.
+  const results = mode ? await checkSurfaces(async url => {
+    const { hostname, pathname } = new URL(url);
+    const name = pathname === "/" ? "index.html" : pathname.slice(1);
+    const body = await readFile(join(root, hostname.split(".")[0], name));
+    return new Response(body, { headers: { "Content-Type": name.endsWith(".json") ? "application/json" : "text/html" } });
+  }, Date.now(), checks.filter(([host]) => host === "api" || host === "docs")) : await checkSurfaces();
   console.log(JSON.stringify({ at: new Date().toISOString(), results }, null, 2));
   if (results.some(result => result.issue)) process.exitCode = 1;
 }
