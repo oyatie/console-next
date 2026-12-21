@@ -4,7 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ListRecordProps } from "../../../ui/patterns/list-record-contract";
-import { entitiesRef } from "../../../reference/entity/api";
+import { checklistRef, entitiesRef } from "../../../reference/entity/api";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { jobsQuery } from "../../../reference/bulk-job/api";
 import { employeeViewsQuery } from "../api/roster";
 import { NO_SELECTION } from "../../../ui/long-table/selection";
 import { RosterConsole } from "./roster-console";
@@ -20,7 +22,10 @@ vi.mock("@tanstack/react-router", async original => ({
 // Only the head's slots: the list's own read state never gates what is drawn here (the page's read failure is told once,
 // while the head keeps its controls and their reads).
 vi.mock("../../../ui/patterns/list-record", () => ({
-  ListRecord: ({ head, find, tools, rail, list, foot }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><section>{list}</section><footer>{foot}</footer></>,
+  ListRecord: ({ head, find, tools, rail, notes, list, foot }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><div>{notes}</div><section>{list}</section><footer>{foot}</footer></>,
+}));
+vi.mock("../../../reference/bulk-job/ui/bulk-job-strip", () => ({
+  BulkJobStrip: ({ of, offered }: { of: { act: string }; offered: boolean }) => <i data-strip={of.act} data-offered={String(offered)} />,
 }));
 vi.mock("./roster-table", () => ({ RosterTable: () => <div role="grid" /> }));
 const searchField = vi.hoisted(() => ({ props: {} as { onChange?: (value: string) => void; onKeyDown?: (event: unknown) => void } }));
@@ -111,4 +116,37 @@ test("footer employment-type totals come from server facets instead of the curre
   expect(footer).toContain("210");
   expect(footer).toContain("95");
   expect(footer).toContain("45");
+});
+
+type Phase = "SETUP" | "OPERATING";
+/** The roster with an org-wide employee manager's access in `phase`, the caller's cancel jobs as listed, and `people` on the roster. */
+async function rosterWith(phase: Phase, jobs: { state: string }[], people: number, manage = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
+  await client.fetchQuery({ ...checklistRef, queryFn: async () => ({ phase, steps: [], done: 0, total: 0 }) as never });
+  await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, phase, entries: [{ grant_id: "grant", role_name_ko: "held", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }) as never });
+  await client.fetchQuery({ ...jobsQuery("setup_delete"), queryFn: async () => ({ items: jobs.map((job, i) => ({ id: `job-${i}`, act: "setup_delete", total: 3, done: 0, refused: 0, failed: 0, pending: 3, created_at: "2026-12-01T00:00:00Z", started_at: null, finished_at: null, ...job })) }) as never });
+  const s = screen(false);
+  Object.assign(s.r, { total: people, status: { totals: { all: people } } });
+  return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsole manage={manage} screen={s} /></QueryClientProvider>);
+}
+
+// The caller's own cancel running: the list stays where it is (its rows leave as each batch lands) and the job's line
+// shows its progress, for three people or fifty thousand; nothing swaps the roster for a placeholder.
+test("a running cancel keeps the roster's list in place", async () => {
+  const html = await rosterWith("SETUP", [{ state: "running" }], 3);
+  expect(html).toContain('role="grid"');
+  expect(html).not.toContain('aria-busy="true"');
+  expect(html).toContain('data-strip="setup_delete" data-offered="true"');
+});
+
+// An earlier cancel does not stop an empty roster in setup from opening on the first-run panel (import or register).
+test("an empty roster in setup opens on the first-run panel even after an earlier cancel", async () => {
+  expect(await rosterWith("SETUP", [{ state: "done" }], 0)).toContain(t("roster.first.title"));
+  expect(await rosterWith("SETUP", [{ state: "running" }], 0)).not.toContain(t("roster.first.title"));
+});
+
+// Bulk exit jobs are read for those who may send them: a reader of the roster is never sent to a refused jobs read.
+test("only a roster manager is offered the exit job line", async () => {
+  expect(await rosterWith("OPERATING", [], 3, true)).toContain('data-strip="exit_report" data-offered="true"');
+  expect(await rosterWith("OPERATING", [], 3, false)).toContain('data-strip="exit_report" data-offered="false"');
 });
