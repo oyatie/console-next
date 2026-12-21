@@ -183,8 +183,7 @@ async fn employee_create_is_idempotent_unique_and_tenant_scoped(pool: PgPool) {
         assert_eq!(response.json["employment"]["base_pay"], expected);
     }
     for (employee_number, key, base_pay) in [
-        ("PEOPLE-SCALE", "pay-scale", "1.001"),
-        ("PEOPLE-MINOR", "pay-minor", "3000000.50"),
+        ("PEOPLE-SCALE", "pay-scale", "3000000.50"),
         ("PEOPLE-RANGE", "pay-range", "1000000000000"),
         ("PEOPLE-CANON", "pay-canon", "01.00"),
         ("PEOPLE-EXP", "pay-exp", "1e2"),

@@ -206,10 +206,10 @@ mod tests {
     #[test]
     fn base_pay_is_whole_won() {
         use super::normalize_employee_base_pay as pay;
-        assert_eq!(pay("3000000".into()).unwrap(), "3000000.00");
-        assert_eq!(pay("3000000.0".into()).unwrap(), "3000000.00");
-        assert_eq!(pay("3000000.00".into()).unwrap(), "3000000.00");
-        for fractional in ["3000000.50", "3000000.05", "0.5"] {
+        assert_eq!(pay("3000000".into()).ok().as_deref(), Some("3000000.00"));
+        assert_eq!(pay("3000000.0".into()).ok().as_deref(), Some("3000000.00"));
+        assert_eq!(pay("3000000.00".into()).ok().as_deref(), Some("3000000.00"));
+        for fractional in ["3000000.50", "3000000.05", "0.5", "1.001"] {
             assert!(pay(fractional.into()).is_err(), "{fractional}");
         }
     }

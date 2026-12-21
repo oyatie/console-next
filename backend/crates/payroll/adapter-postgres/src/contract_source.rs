@@ -26,9 +26,9 @@ pub struct ActiveContractTerms {
 pub type ContractTermsFallback = ActiveContractTerms;
 
 /// Converts contractual pay terms into the monthly base in whole won: `MONTHLY`
-/// directly, `ANNUAL` as the exact twelfth floored once to the won (the payable
-/// amount's single rounding; no statute sets a unit). Other units need hours or
-/// days the contract alone does not give.
+/// directly, `ANNUAL` as ⌊A / 12⌋ (the remainder is paid once a contract year, see
+/// [`annual_remainder_won`]). Other units need hours or days the contract alone
+/// does not give.
 #[must_use]
 pub fn monthly_base_from_contract(pay_unit: &str, wage_won: i64) -> Option<i64> {
     if wage_won <= 0 {
@@ -38,6 +38,38 @@ pub fn monthly_base_from_contract(pay_unit: &str, wage_won: i64) -> Option<i64> 
         "MONTHLY" => Some(wage_won),
         "ANNUAL" => Some(wage_won / 12),
         _ => None,
+    }
+}
+
+/// The won an annual salary leaves over its twelve ⌊A / 12⌋ payments (A mod 12), paid
+/// in the period holding the last day of a contract year, so each year totals A
+/// exactly; 0 in any other period.
+#[must_use]
+pub fn annual_remainder_won(
+    annual_won: i64,
+    contract_start: Date,
+    period_start: Date,
+    period_end: Date,
+) -> i64 {
+    let year_end = |years: i32| {
+        let year = contract_start.year().checked_add(years)?;
+        // A contract started on 29 February runs to 28 February in other years.
+        contract_start
+            .replace_year(year)
+            .or_else(|_| Date::from_calendar_date(year, time::Month::March, 1))
+            .ok()?
+            .previous_day()
+    };
+    let closes = (1..=period_end
+        .year()
+        .saturating_sub(contract_start.year())
+        .saturating_add(1))
+        .filter_map(year_end)
+        .any(|end| period_start <= end && end <= period_end);
+    if closes && annual_won > 0 {
+        annual_won % 12
+    } else {
+        0
     }
 }
 
@@ -134,7 +166,13 @@ pub async fn active_contract_terms_in_tx(
         && employed_whole_period_in_tx(tx, employee_id, period_start, period_end).await?;
     let pay_unit: String = row.try_get("pay_unit")?;
     let wage_won: i64 = row.try_get("wage_won")?;
-    let monthly_base_won = monthly_base_from_contract(&pay_unit, wage_won);
+    let remainder = if pay_unit == "ANNUAL" {
+        annual_remainder_won(wage_won, start_date, period_start, period_end)
+    } else {
+        0
+    };
+    let monthly_base_won = monthly_base_from_contract(&pay_unit, wage_won)
+        .and_then(|base| base.checked_add(remainder));
     Ok(Some(ActiveContractTerms {
         contract_id: row.try_get("id")?,
         pay_unit,
