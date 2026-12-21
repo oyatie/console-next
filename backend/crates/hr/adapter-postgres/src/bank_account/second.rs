@@ -71,8 +71,8 @@ impl HrService {
     /// # Errors
     /// 403 `out_of_scope` without the Bank edit grant at the person's place; 401 without a fresh
     /// passkey bound to the person's account; 429 over the hourly cap; 409 `bank_account_changed`
-    /// when the account is not the one confirmed; 422 `bank_account_missing` with none on file;
-    /// 409 `bank_account_confirm_by_employee` when the employee has an account to confirm it with;
+    /// when the account on file, or none, is not the one confirmed; 409
+    /// `bank_account_confirm_by_employee` when the employee has an account to confirm it with;
     /// 403 `bank_account_second_person_required` for the person who entered it, on any of their
     /// accounts; 403 `bank_account_identity_unbound` when either account is not linked to its
     /// person, so the two cannot be told apart.

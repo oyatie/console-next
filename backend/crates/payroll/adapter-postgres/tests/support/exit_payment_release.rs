@@ -259,7 +259,7 @@ async fn a_reviewed_destination_confirms_a_leavers_account_for_the_file(pool: Pg
     let excluded = async || {
         let held = batch(&f, run).await;
         assert_eq!(held.transfer_count, 0, "{:?}", held.excluded);
-        held.excluded[0].reason.clone()
+        held.excluded[0].reason
     };
     let (account, review) = (
         "UPDATE employee_bank_accounts SET recorded_at = recorded_at + $3::interval \
