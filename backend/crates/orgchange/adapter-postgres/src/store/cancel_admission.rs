@@ -15,7 +15,7 @@ pub(super) async fn admit(
 ) -> Result<(), PgOrgChangeError> {
     // Every unit the change touches, as the apply doors judge it.
     let holds = |feature| {
-        super::apply_reach::reaches(
+        super::apply_reach::covers(
             access,
             org,
             actor,

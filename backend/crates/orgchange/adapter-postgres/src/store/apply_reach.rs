@@ -3,19 +3,39 @@
 //! they need the actor's authority at each of those units, not only somewhere in the tenant.
 use crate::*;
 use console_platform_authz::{
-    Feature,
+    Feature, PermissionLevel, Role,
     access::{NodeKind, NodeRef},
     cedar_pbac::{
         actions::org_change_draft,
         visible::{DecisionFacts, EmployeePlacement, load_facts},
     },
+    permission_for,
 };
+use std::str::FromStr;
+
+/// Whether `feature` reaches every unit the change touches, for the apply doors and Home.
+/// A built-in role holding the feature reaches every unit; otherwise [`covers`] decides.
+pub(super) fn reaches(
+    access: &DecisionFacts,
+    org: OrgId,
+    actor: UserId,
+    feature: Feature,
+    target: &OrgChangeTarget,
+    proposal: &[OrgProposalOp],
+) -> bool {
+    let by_role = access
+        .roles()
+        .iter()
+        .filter_map(|role| Role::from_str(role).ok())
+        .any(|role| permission_for(role, feature) == PermissionLevel::Allow);
+    by_role || covers(access, org, actor, feature, target, proposal)
+}
 
 /// Whether `feature` reaches the change's target and every unit its proposal names: the
 /// nodes the read rule judges, a unit judged where it is placed, or was last placed once
 /// dissolved. A grant over the whole tenant reaches every unit; built-in roles keep the
-/// role compatibility the draft decision gives them.
-pub(super) fn reaches(
+/// role compatibility the draft decision gives them, as cancelling has always judged.
+pub(super) fn covers(
     access: &DecisionFacts,
     org: OrgId,
     actor: UserId,
