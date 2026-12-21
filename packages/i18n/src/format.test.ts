@@ -1,9 +1,15 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "./index";
-import { fmtDate, fmtDateInput, fmtDateShortWeekday, fmtDateTime, fmtDateTimeShort, fmtKrw, fmtMonth, fmtRecordTime, fmtWeekday, parseTimestamp } from "./format";
+import { fmtDate, fmtDateInput, fmtDateShortWeekday, fmtDateTime, fmtDateTimeShort, fmtKrw, fmtMonth, fmtNumber, fmtRecordTime, fmtWeekday, parseTimestamp } from "./format";
 
 beforeAll(() => loadCatalog("ko"));
 afterEach(() => i18n.set("ko"));
+
+test.each(["ko", "en"] as const)("formats counts and decimals in %s without formatting a date first", locale => {
+  i18n.set(locale);
+  expect(fmtNumber(1234)).toBe("1,234");
+  expect(fmtNumber(-1234.5)).toBe("-1,234.5");
+});
 
 test("parses RFC 3339 and rejects anything else", () => {
   expect(parseTimestamp("2026-09-30T05:45:53Z")?.toISOString()).toBe("2026-09-30T05:45:53.000Z");
