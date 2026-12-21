@@ -9,7 +9,6 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
-import { ExternalLink } from "../../../ui/external-link";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
@@ -151,14 +150,8 @@ export function PayrollReferenceConsole() {
                   card: "action",
                   header: t("payroll.reference.citation"),
                   width: "2fr",
-                  cell: rate =>
-                    cited(rate) ? (
-                      <ExternalLink href={rate.source_url}>
-                        {rate.instrument_ko} · {rate.article_ko} · {rate.promulgation_ko}
-                      </ExternalLink>
-                    ) : (
-                      <bdi>{t("payroll.reference.held")}</bdi>
-                    ),
+                  // The statute's name is enough here; its article, number and dates are in the rate's pane.
+                  cell: rate => <bdi>{cited(rate) ? rate.instrument_ko : t("payroll.reference.held")}</bdi>,
                 },
               ]}
             />
@@ -214,17 +207,17 @@ export function PayrollReferenceConsole() {
                       {
                         key: "status",
                         label: t("payroll.reference.statusLabel"),
+                        // The register's provenance is research notes, so a provisional rate is marked, not explained.
                         value: (
-                          <Chip tone={rateTone(selectedRate)}>
-                            {t(`payroll.reference.${cited(selectedRate) ? selectedRate.status : "HELD"}`)}
-                          </Chip>
+                          <>
+                            <Chip tone={rateTone(selectedRate)}>
+                              {t(`payroll.reference.${cited(selectedRate) ? selectedRate.status : "HELD"}`)}
+                            </Chip>
+                            {selectedRate.provisional && <> <Chip tone="warn">{t("payroll.reference.provisional")}</Chip></>}
+                          </>
                         ),
                       },
                       { key: "value", label: t("payroll.reference.value"), value: rateValue(selectedRate) },
-                      // A rate carried forward before its decree: the register says on what basis.
-                      ...(selectedRate.provisional
-                        ? [{ key: "provisional", label: t("payroll.reference.provisional"), value: <bdi>{selectedRate.provenance_ko}</bdi> }]
-                        : []),
                       {
                         key: "period",
                         label: t("payroll.reference.periodLabel"),
@@ -240,9 +233,9 @@ export function PayrollReferenceConsole() {
                   <RecordSection id="rate-citation" title={t("payroll.reference.citation")}>
                     {cited(selectedRate) ? (
                       <div className={s.sectionStack}>
-                        <ExternalLink href={selectedRate.source_url}>
+                        <bdi>
                           {selectedRate.instrument_ko} · {selectedRate.article_ko} · {selectedRate.promulgation_ko}
-                        </ExternalLink>
+                        </bdi>
                         <bdi className="muted">{t("payroll.reference.enforced", { date: fmtDate(selectedRate.enforced_on) })}</bdi>
                         <bdi className="muted">{t("payroll.reference.retrieved", { date: fmtDate(selectedRate.retrieved_on) })}</bdi>
                       </div>

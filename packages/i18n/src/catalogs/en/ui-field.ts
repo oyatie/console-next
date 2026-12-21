@@ -8,6 +8,7 @@ export const enUiField = {
   "uiField.rangeOverflow": "Enter a value at or below the maximum.",
   "uiField.stepMismatch": "Enter a value matching the allowed step.",
   "uiField.badInput": "Enter a valid value.",
+  "uiField.moneyFraction": "KRW has no unit below one won. Enter whole won.",
   "uiField.example": "e.g. {example}",
   "uiField.derived": "Auto",
   "uiField.overridden": "Edited",

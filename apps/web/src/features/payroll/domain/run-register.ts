@@ -120,8 +120,18 @@ function findEffectiveRate(
   return matches.find(item => item.status === "ACTIVE") ?? matches[0];
 }
 
-function formatRatePct(percent: number): string {
-  return String(Math.round(percent * 1000) / 1000);
+/** `num/den` as an exact percent ("7.19" for 719/10000), or null when it has no finite decimal: never rounded. */
+export function exactPercent(num: number, den: number): string | null {
+  if (!Number.isSafeInteger(num) || !Number.isSafeInteger(den) || num < 0 || den <= 0) return null;
+  const d = BigInt(den);
+  let n = BigInt(num) * 100n, places = 0;
+  // A denominator with a factor other than 2 or 5 never divides: stop once no statutory precision could need more.
+  while (n % d !== 0n) {
+    if (++places > 18) return null;
+    n *= 10n;
+  }
+  const digits = (n / d).toString().padStart(places + 1, "0");
+  return places ? `${digits.slice(0, -places)}.${digits.slice(-places)}` : digits;
 }
 
 /** Derives the statutory rate/basis note metadata for a deduction row without hardcoding locale prose. */
@@ -147,12 +157,12 @@ export function deductionRateBasis(
   if (!item || item.status === "HELD" || item.rate_num == null || item.rate_den == null || item.rate_den <= 0) {
     return null;
   }
-  const rawPct = (item.rate_num / item.rate_den) * 100;
   if (code === "LONG_TERM_CARE" && item.basis === "HEALTH_INSURANCE_PREMIUM") {
-    return { kind: "healthInsurance", rate: formatRatePct(rawPct) };
+    const rate = exactPercent(item.rate_num, item.rate_den);
+    return rate === null ? null : { kind: "healthInsurance", rate };
   }
-  const employeePct = item.bearer === "HALF_EACH" ? rawPct / 2 : rawPct;
-  return { kind: "taxable", rate: formatRatePct(employeePct) };
+  const rate = exactPercent(item.rate_num, item.bearer === "HALF_EACH" ? item.rate_den * 2 : item.rate_den);
+  return rate === null ? null : { kind: "taxable", rate };
 }
 
 export function shortMonthDay(isoDate: string | null | undefined): string {

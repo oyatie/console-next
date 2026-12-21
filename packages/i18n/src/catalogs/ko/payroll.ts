@@ -163,6 +163,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.employee.noDeductionsReason": "계약 임금과 확인 필요 사항을 검토하십시오.",
   "payroll.employee.blocker": "확인 필요 · {code}",
   "payroll.employee.won": "{amount}원",
+  "payroll.employee.wonFloor": "{amount}원 (원 미만 버림)",
   "payroll.employee.record": "계약 임금 등록",
   "payroll.employee.hours": "월 소정근로시간",
   "payroll.employee.appendOnly": "기존 계약은 유지됩니다. 새 적용일의 계약 임금을 추가합니다.",

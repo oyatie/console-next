@@ -11,6 +11,7 @@ export const koUiField: Record<keyof typeof enUiField, string> = {
   "uiField.rangeOverflow": "최댓값 이하로 입력하십시오.",
   "uiField.stepMismatch": "허용된 간격에 맞게 입력하십시오.",
   "uiField.badInput": "올바른 값을 입력하십시오.",
+  "uiField.moneyFraction": "원 미만 단위는 없습니다. 원 단위로 입력하십시오.",
   "uiField.example": "예: {example}",
   "uiField.derived": "자동",
   "uiField.overridden": "직접 수정",

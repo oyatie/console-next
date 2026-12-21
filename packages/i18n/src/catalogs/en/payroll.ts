@@ -162,6 +162,7 @@ export const enPayroll = {
   "payroll.employee.noDeductionsReason": "Review the contract wage and unresolved items.",
   "payroll.employee.blocker": "Needs review · {code}",
   "payroll.employee.won": "KRW {amount}",
+  "payroll.employee.wonFloor": "KRW {amount} (fraction of a won dropped)",
   "payroll.employee.record": "Record contract wage",
   "payroll.employee.hours": "Monthly standard hours",
   "payroll.employee.appendOnly": "Existing contracts remain. This adds a wage effective on the specified date.",

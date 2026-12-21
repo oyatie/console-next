@@ -11,6 +11,7 @@ import { Dialog } from "../../../ui/dialog";
 import { Button, Form } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MoneyField } from "../../../ui/number-field/number-field";
+import { validationProblem } from "../../../ui/number-field/number-format";
 import { DateField } from "../../../ui/date/date-field";
 import { isDate } from "../../../ui/date/days";
 import { SelectField } from "../../../ui/select/select-field";
@@ -41,6 +42,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
   const validDate = isDate(date) && date >= (task.opens_on ?? task.effective_date) && date <= today;
   const loss = task.loss_options.find((o) => o.code === code);
   const needsCode = ["LOSE", "AGE60"].includes(task.kind) && task.loss_options.length > 0;
+  const amountProblem = validationProblem(remuneration, { variant: "money", min: 0 });
   const validAmount = !task.basis?.remuneration_required || (remuneration !== "" && Number.isSafeInteger(Number(remuneration)) && Number(remuneration) >= 0);
   const valid = !factsInvalid && (action === "ASSESS" || action === "NOT_APPLICABLE" ? (action === "ASSESS" || (reason !== null && detail.trim() !== "")) : action === "COMPLETE" && validDate && validAmount && (!needsCode || loss) && (!loss?.requires_detail || detail.trim()));
   const run = useCommand({
@@ -78,7 +80,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
         {action === "COMPLETE" && <>
         <DateField label={t("statutory.completedOn")} required value={date} onChange={setDate} today={today} min={task.opens_on ?? task.effective_date} max={today}
           minReason={t("statutory.requiredDate")} maxReason={t("statutory.requiredDate")} presets={[{ label: t("statutory.today"), date: today }]} error={tried && !validDate ? t("statutory.requiredDate") : undefined} />
-        {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <MoneyField {...p} min={0} value={remuneration} onChange={setRemuneration} />}</Field>}
+        {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={amountProblem ? t(`uiField.${amountProblem}`) : tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <MoneyField {...p} min={0} value={remuneration} onChange={setRemuneration} />}</Field>}
         <Field label={t("statutory.receiptNumber")} required={false}>{(p) => <TextInput {...p} value={number} onChange={(e) => setNumber(e.target.value)} maxLength={100} />}</Field>
         {needsCode && <SelectField label={t("statutory.lossCode")} placeholder={t("statutory.pickCode")} value={code} onChange={setCode}
           options={task.loss_options.map((o) => ({ id: o.code, label: [o.code, o.label].filter(Boolean).join(" · ") }))}
