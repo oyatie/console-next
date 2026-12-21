@@ -64,9 +64,12 @@ fn conflict() -> PlatformError {
     )
 }
 
-async fn arm(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<(), PlatformError> {
+async fn arm(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: Uuid,
+) -> Result<(), PlatformError> {
     sqlx::query("SELECT set_config('app.current_org',$1,true)")
-        .bind(OrgId::platform().to_string())
+        .bind(org.to_string())
         .execute(tx.as_mut())
         .await
         .map_err(|_| conflict())?;
@@ -80,15 +83,28 @@ async fn preview(
 ) -> Result<Json<Value>, PlatformError> {
     authority(&p, org)?;
     let mut tx = state.pool.begin().await.map_err(|_| conflict())?;
-    arm(&mut tx).await?;
+    // Organizations are visible only under their own tenant policy.
+    arm(&mut tx, org).await?;
+    sqlx::query("SELECT 1 FROM organizations WHERE id=$1 AND status='ACTIVE'")
+        .bind(org)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(|_| conflict())?;
+    arm(&mut tx, *OrgId::platform().as_uuid()).await?;
     let counts: Value = sqlx::query_scalar(
         "SELECT jsonb_build_object('missing_events',missing_events,
         'material_refs',missing_events,'preview_lines',preview_lines,'review_hash',review_hash,'approved',approved_at IS NOT NULL,
         'applied',applied_at IS NOT NULL,'invalidated_lines',invalidated_lines)
-        FROM clock_recovery_requests WHERE target_org_id=$1 AND id=$2",
+        FROM clock_recovery_requests r WHERE target_org_id=$1 AND id=$2 AND employee_id IS NOT NULL
+          AND EXISTS (SELECT FROM clock_recovery_grants g
+            JOIN auth_webauthn_credentials c ON c.id=g.credential_row_id AND c.org_id=g.org_id AND c.user_id=g.user_id
+            WHERE g.user_id=$3 AND g.expires_at>clock_timestamp())
+          AND opened_at>clock_timestamp()-interval '24 hours'
+          AND (approved_at IS NULL OR applied_at IS NOT NULL OR approved_at>clock_timestamp()-interval '15 minutes')",
     )
     .bind(org)
     .bind(id)
+    .bind(p.user_id.as_uuid())
     .fetch_one(tx.as_mut())
     .await
     .map_err(|_| conflict())?;
@@ -170,7 +186,7 @@ async fn decide(
         Some(step_up),
     )
     .await?;
-    arm(&mut tx).await?;
+    arm(&mut tx, *OrgId::platform().as_uuid()).await?;
     let result = if let Some((employee, date)) = scope {
         sqlx::query("INSERT INTO clock_recovery_requests(id,target_org_id,requested_by,open_assertion,employee_id,work_date)
             VALUES($1,$2,$3,$4,$5,$6)").bind(id).bind(org).bind(p.user_id.as_uuid()).bind(proof).bind(employee).bind(date)

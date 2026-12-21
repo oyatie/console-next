@@ -106,7 +106,7 @@ const EXEMPT: &[(&str, &str)] = &[
     ("attendance_exceptions", "codes, minutes and dates"),
     (
         "clock_recovery_requests",
-        "platform audit identifiers, work date, bound proofs, digest and counts only, no attendance payload or free text",
+        "employee and work date cleared by erase_clock_recovery_scope on destruction or tenant deletion, aggregate audit evidence retained",
     ),
     (
         "employee_contract_wages",

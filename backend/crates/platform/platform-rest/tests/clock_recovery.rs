@@ -21,9 +21,30 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
     let org = h.onboard("clock-recovery").await;
     let (a, mut ak, at) = recovery::operator(&h).await;
     let (b, mut bk, bt) = recovery::operator(&h).await;
+    let (other_admin, mut untrusted, no_grant) = recovery::operator(&h).await;
     let (_, _, tenant) = recovery::tenant(&h, org).await;
+    let grant = "INSERT INTO clock_recovery_grants(person_ref,user_id,credential_row_id,expires_at)
+        SELECT gen_random_uuid(),user_id,id,now()+interval '1 hour' FROM auth_webauthn_credentials WHERE user_id=$1";
+    for operator in [a, b] {
+        assert_eq!(
+            sqlx::query(grant)
+                .bind(operator.as_uuid())
+                .execute(&h.owner)
+                .await
+                .unwrap()
+                .rows_affected(),
+            1
+        );
+    }
     let rid = Uuid::new_v4();
-    let employee = Uuid::new_v4();
+    let employee: Uuid = sqlx::query_scalar(
+        "INSERT INTO employees(org_id, company, name, source_filename, source_sheet, source_row, source_key, employment_status)
+         VALUES ($1,'Fixture','Fixture','test','test',1,'clock-test','ACTIVE') RETURNING id",
+    )
+    .bind(org)
+    .fetch_one(&h.owner)
+    .await
+    .unwrap();
     let uri = format!("/api/platform/orgs/{org}/clock-recovery/{rid}");
     let binding = |action: &str| {
         Sha256::digest(format!("clock_recovery:{org}:{rid}:{action}"))
@@ -68,8 +89,34 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
         json!({"missing_events":2,"material_refs":2,"preview_lines":1,"review_hash":reviewed,
                               "approved":false,"applied":false,"invalidated_lines":null})
     );
+    assert!(
+        !h.send_as("GET", &uri, Value::Null, &no_grant)
+            .await
+            .0
+            .is_success()
+    );
     let approval_uri = format!("{uri}/approve");
     let approve = binding(&format!("approve:{reviewed}"));
+    // Even a valid passkey from another newly enrolled SUPER_ADMIN cannot approve.
+    let unsigned = operator_proof::proof(
+        &h.owner,
+        *other_admin.as_uuid(),
+        &mut untrusted,
+        rid,
+        approve.clone(),
+    )
+    .await;
+    assert!(
+        !h.send_as(
+            "POST",
+            &approval_uri,
+            json!({"review_hash": reviewed, "step_up": unsigned}),
+            &no_grant
+        )
+        .await
+        .0
+        .is_success()
+    );
     let own = operator_proof::proof(&h.owner, *a.as_uuid(), &mut ak, rid, approve.clone()).await;
     let decision = |hash: &str, proof: &Value| json!({"review_hash":hash,"step_up":proof});
     assert!(
@@ -111,4 +158,11 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
             .await
             .unwrap();
     assert_eq!(approved, *b.as_uuid());
+    sqlx::query("DELETE FROM clock_recovery_grants WHERE user_id=$1")
+        .bind(b.as_uuid())
+        .execute(&h.owner)
+        .await
+        .unwrap();
+    assert!(sqlx::query("UPDATE clock_recovery_requests SET applied_at=now(), invalidated_lines=preview_lines WHERE id=$1")
+        .bind(rid).execute(&h.owner).await.is_err());
 }
