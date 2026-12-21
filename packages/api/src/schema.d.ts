@@ -10903,7 +10903,7 @@ export interface paths {
         head?: never;
         /**
          * Update immediate self-service profile fields (phone, emergency_contacts, the salary account)
-         * @description Updates the caller's immediate-apply self-service fields (phone, emergency_contacts and the salary bank account) on their own linked employee record. A salary account change needs a fresh passkey (step_up) and is capped per hour. Address and the boolean account status require approval via POST /api/v1/me/profile/change-requests.
+         * @description Updates the caller's immediate-apply self-service fields (phone, emergency_contacts and the salary bank account) on their own linked employee record. A salary account change needs a fresh passkey (step_up) and is capped per hour. Address requires approval via POST /api/v1/me/profile/change-requests; bank_account_registered is no longer filed there (422 bank_account_registered_retired) and follows the salary account.
          */
         patch: operations["updateMyProfile"];
         trace?: never;
@@ -22282,7 +22282,10 @@ export interface components {
             config: components["schemas"]["FinancialConfigSnapshot"];
         };
         CreateSelfChangeRequest: {
-            /** @enum {string} */
+            /**
+             * @description bank_account_registered is retired: a request for it is refused with 422 bank_account_registered_retired. The salary account itself is entered or confirmed through PATCH /api/v1/me/profile, and the flag follows it.
+             * @enum {string}
+             */
             field: "address" | "bank_account_registered";
             address?: components["schemas"]["KrAddress"] | null;
             bank_account_registered?: boolean | null;
@@ -64814,6 +64817,8 @@ export interface operations {
         parameters: {
             query: {
                 format?: "json" | "csv" | "xlsx";
+                /** @description Once the run's file was submitted to the bank (SUBMITTED_TO_BANK or PAID), a CSV or xlsx is refused with 409 bank_transfer_already_submitted, since a second file could pay twice. duplicate=true serves a reference copy, audited as one, and leaves the file recorded for the submission unchanged. */
+                duplicate?: boolean;
                 export_purpose: string;
             };
             header?: never;
