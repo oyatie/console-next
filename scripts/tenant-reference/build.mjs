@@ -115,8 +115,9 @@ function guide(ko) {
   return page(lang, "operator-guide", escape(labels.title), escape(labels.lead),
     `<a lang="${alternate}" href="${ko ? "en" : "index"}.html">${escape(headings[alternate].language)}</a>`,
     guides.map(([key, path, kr, en]) => {
-      const [title, action, verify] = ko ? kr : en;
-      return [key, title, `<p>${escape(action)}</p><p>${escape(verify)}</p>
+      const [title, introduction, ...body] = ko ? kr : en;
+      const steps = body.slice(0, -1).map(step => `<li>${escape(step)}</li>`).join("");
+      return [key, title, `<p>${escape(introduction)}</p>${steps && `<ol>${steps}</ol>`}<p>${escape(body.at(-1))}</p>
         <a href="https://console.cosskorea.com${path}">${escape(labels.open)} ↗</a>`];
     }));
 }

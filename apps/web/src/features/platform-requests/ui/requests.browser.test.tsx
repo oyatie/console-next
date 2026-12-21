@@ -39,6 +39,12 @@ test.each(["ko", "en"] as const)("a tenant can find transfer guidance without pu
     await expect(search).toBeVisible();
     await search.fill("no-match-913");
     await expect(page.getByRole("button", { name: title })).toHaveCount(0);
+    await search.fill("observer");
+    const review = catalog.guides.find(([key]) => key === "policy-review")!;
+    const copy = review[locale === "ko" ? 2 : 3] as string[];
+    await page.getByRole("button", { name: copy[0]!, exact: true }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: "observer" })).toHaveText(copy[4]!);
+    await expect(page.getByText(copy.at(-1)!, { exact: true })).toBeVisible();
     await search.fill(query.normalize("NFD"));
     await page.getByRole("button", { name: title }).click();
     await expect(page.getByText(text, { exact: false })).toBeVisible();
@@ -50,6 +56,7 @@ test.each(["ko", "en"] as const)("a tenant can find transfer guidance without pu
     for (const read of reads) {
       expect(read).toMatch(/^GET /);
       expect(decodeURIComponent(read).normalize()).not.toContain(query);
+      expect(decodeURIComponent(read)).not.toContain("observer");
     }
   } finally {
     i18n.set("ko");

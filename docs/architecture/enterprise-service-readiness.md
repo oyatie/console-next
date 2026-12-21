@@ -10,7 +10,7 @@ A missing result stays open. This extends the [workforce qualification](enterpri
 
 The 06:54, 08:16, 10:00 and 13:00 UTC checks used anonymous HTTPS reads. Each found nine problems
 among twelve checks. Google Public DNS also returned NXDOMAIN for both missing names.
-At 14:03 UTC the expanded probe found fourteen problems among seventeen checks. Both
+At 14:03 and 14:46 UTC the expanded probe found fourteen problems among seventeen checks. Both
 sites still failed DNS resolution on each of four public paths. On Status, the history
 was stale, active evidence was missing or expired, the two Korean feeds had the wrong
 media types and both English feeds returned 404. The three successful checks were
@@ -43,7 +43,11 @@ requests** to open the existing private conversation screen. The search term sta
 the request. Support sessions cannot submit requests on the tenant's behalf.
 
 The guide covers selected tasks, including how to interpret missing dates after a transfer
-and how to reconcile a scoped register. It does not replace the full customer manual.
+and how to reconcile a scoped register. Search for `review.work_orders` to follow
+the policy author and independent reviewer procedures in a test tenant. The example
+checks two roles and explains when to reload and repeat a comparison. Switching
+languages in the Docs preview keeps the selected topic when visible and leaves the
+search text behind. The guide does not replace the full customer manual.
 Release the public preview only after checking permissions and examples against the deployed
 build. Keep the guide available to signed-in operators during a Docs outage.
 

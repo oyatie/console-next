@@ -49,6 +49,50 @@
       ]
     ],
     [
+      "policy-author",
+      "/access/policies",
+      [
+        "접근 정책 초안 작성과 검토 요청",
+        "회사 전체의 접근 권한을 편집할 수 있는 계정과 별도의 검토자가 필요합니다. 아래 예시는 시험용 회사에서만 연습하세요.",
+        "접근 정책 관리에서 정책 초안 작성을 선택하세요. 초안 키에 review.work_orders를 입력하고 목적을 알 수 있는 이름을 지정하세요.",
+        "허용(permit), 조회(view), 자원 유형 work_order를 선택하거나 입력하세요. 조건을 추가하고 ‘필요한 역할’을 선택하고 비교 값에 dispatch를 입력하세요. 조건이 여러 개면 모두 충족해야 합니다.",
+        "초안 생성 후 규칙 검증을 선택하세요. 오류가 있으면 조건을 수정하고 규칙 저장 후 다시 검증하세요. 읽기 전용 조건은 임의로 삭제하지 마세요.",
+        "검토 요청을 선택하고 정책 초안 목록에서 검토 대기 상태를 확인하세요. 검토자에게 초안 키와 허용 및 거부가 예상되는 사례를 알려 주세요.",
+        "초안을 만들거나 수정하거나 검토를 요청한 사람은 이전 버전에만 참여했더라도 승인하거나 반려할 수 없습니다. 다른 관리자가 본인 계정으로 검토해야 합니다."
+      ],
+      [
+        "Write a conditional access policy and request review",
+        "You need tenant-wide access editing rights and a separate reviewer. Practice this example only in a test tenant.",
+        "Open Cedar policies and choose New draft. Enter review.work_orders as the draft key and give the draft a descriptive title.",
+        "Choose permit and view. Enter work_order as the resource type. Add a Required role condition with the value dispatch. Every condition on the draft must match.",
+        "Choose Create draft, then Validate. Resolve errors, choose Save blocks and validate again. Keep any read-only conditions intact.",
+        "Choose Submit for review. Check the pending state under Drafts. Give the reviewer the draft key and examples you expect to allow and deny.",
+        "Anyone who created, edited or submitted any revision is excluded from approval and rejection. Have a different administrator review the draft from their own account."
+      ]
+    ],
+    [
+      "policy-review",
+      "/access/policies",
+      [
+        "다른 관리자의 접근 정책 초안 검토",
+        "회사 전체의 접근 권한을 편집할 수 있고 이 초안의 작성, 수정, 검토 요청에 참여하지 않은 계정으로 로그인하세요.",
+        "접근 정책 관리의 정책 초안에서 키를 확인하고 편집기를 여세요. 회사, 동작, 자원 유형과 모든 조건이 요청과 일치하는지 확인하세요.",
+        "예시 초안 review.work_orders의 모의 실행에서 시험용 계정 ID와 자원 ID order-1을 입력하세요. 예시 역할에 dispatch를 입력하고 모의 실행을 선택하세요.",
+        "현재 정책과 저장한 초안 포함의 판정을 비교하세요. 다른 정책이 없는 시험 환경이라면 거부에서 허용으로 바뀝니다. 역할을 observer로 바꾸고 다시 실행하면 둘 다 거부되어야 합니다.",
+        "판정 사유를 확인하세요. 결과가 예상과 다르거나 평가에 실패하면 승인을 보류하세요. 버전이 달라졌다면 필요한 메모를 보존하고 초안을 다시 불러온 후 두 사례를 모두 재검토하세요.",
+        "검토 의견에 근거를 적고 승인 또는 반려하세요. 확인 창이 나타나면 대상을 다시 확인하세요. 승인해도 실제 권한은 바뀌지 않습니다. 예시 판정만으로 회사 전체에 미치는 영향을 확인할 수 없습니다."
+      ],
+      [
+        "Review another administrator’s access policy",
+        "Sign in with tenant-wide access editing rights. You cannot review a draft if you created, edited or submitted it at any point.",
+        "Open Cedar policies, then Drafts. Check the key and open the editor. Confirm the tenant, action, resource type and all conditions against the request.",
+        "For the review.work_orders example, enter a synthetic account ID and the resource ID order-1 under Simulate. Enter dispatch in Sample roles and choose Simulate.",
+        "Compare “Current policies” and “With saved draft”. In a test tenant with no other applicable policies, expect deny to become allow. Replace dispatch with observer and run again. Expect deny in both results.",
+        "Check the reasons. Pause if the result differs or evaluation fails. If the version changed, keep any notes you need, reload the draft and repeat both comparisons.",
+        "Record your reasoning in Review note and approve or reject. Check the target if prompted. Approval leaves live access unchanged. These examples cannot establish the effect on every user in the tenant."
+      ]
+    ],
+    [
       "department-chart",
       "/org",
       [

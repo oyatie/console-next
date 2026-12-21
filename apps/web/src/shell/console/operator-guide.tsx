@@ -6,7 +6,7 @@ import { Button } from "../../ui/button/button";
 import { SearchField } from "../../ui/search/search-field";
 import { Sheet } from "../../ui/sheet/sheet";
 
-type Copy = [title: string, action: string, verify: string];
+type Copy = [title: string, introduction: string, ...instructions: string[], outcome: string];
 const topics = catalog.guides as [key: string, path: string, ko: Copy, en: Copy][];
 const normalize = (text: string) => text.trim().normalize().toLowerCase();
 
@@ -26,11 +26,16 @@ export function OperatorGuide({ onClose, onAsk }: { onClose: () => void; onAsk?:
       {results.length === 0 && <div role="status">{labels.empty}</div>}
       {results.map(topic => {
         const key = topic[0];
-        const [title, action, verify] = topic[lang];
+        const [title, introduction, ...body] = topic[lang];
+        const steps = body.slice(0, -1);
         const open = expanded === key;
         return <section key={key} className="form">
           <Button aria-expanded={open} onClick={() => setExpanded(open ? undefined : key)}>{title}</Button>
-          {open && <><p>{action}</p><p>{verify}</p></>}
+          {open && <>
+            <p>{introduction}</p>
+            {steps.length > 0 && <ol>{steps.map(step => <li key={step}>{step}</li>)}</ol>}
+            <p>{body.at(-1)}</p>
+          </>}
         </section>;
       })}
     </div>
