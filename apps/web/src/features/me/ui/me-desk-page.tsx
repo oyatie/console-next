@@ -36,6 +36,8 @@ export type MeDeskSearch = { view?: MeDeskView };
 
 const route = getRouteApi("/app/me/desk");
 const VIEWS: readonly MeDeskView[] = ["overview", "attendance", "requests", "documents"];
+/** The leave ledger's fixed-scale days exactly as stored, less the scale's trailing zeros (9.500000 reads 9.5). */
+const storedDays = (days: string) => (days.includes(".") ? days.replace(/0+$/, "").replace(/\.$/, "") : days);
 /** The overview shows each list's newest rows, as many as its held box takes; its link opens the whole list. */
 const PREVIEW_ROWS = 4;
 
@@ -73,7 +75,7 @@ export function MeDeskPage() {
           key: "leave",
           label: t("me.desk.stat.leave"),
           value: leave.data?.balance?.remaining_units != null
-            ? t("me.desk.stat.leaveValue", { days: leave.data.balance.remaining_units })
+            ? t("me.desk.stat.leaveValue", { days: storedDays(leave.data.balance.remaining_units) })
             : "—",
         },
         {
@@ -164,12 +166,15 @@ export function MeDeskPage() {
     (view === "overview" && tailKnown && (payslips.isError || (payslips.data?.items.length ?? 0) > 0));
   const preview = view === "overview";
   const shown = <T,>(rows: readonly T[]) => (preview ? rows.slice(0, PREVIEW_ROWS) : [...rows]);
+  // A preview that leaves rows out says how many there are; the section's own link opens them all.
+  const more = (total = 0) => (preview && total > PREVIEW_ROWS ? t("me.desk.previewCount", { shown: PREVIEW_ROWS, total }) : undefined);
 
   const requestsSection = (
     <div className={s.panelSections}>
       <RecordSection
         id="me-desk-leave"
         title={t("me.desk.leave.title")}
+        meta={more(leave.data?.requests.items.length)}
         tools={<Link to="/leave" className={buttonClass("primary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.leave")}</Link>}
       >
         <div className={s.reserve}><QueryState q={leave} compact>
@@ -199,6 +204,7 @@ export function MeDeskPage() {
         <RecordSection
           id="me-desk-changes"
           title={t("me.desk.requests.title")}
+          meta={more(changes.data?.items.length)}
           tools={<Link to="/people/requests" search={{ lane: "filed" }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.requests")}</Link>}
         >
           <div className={s.reserve}><QueryState q={changes} compact>
@@ -231,6 +237,7 @@ export function MeDeskPage() {
     <RecordSection
       id="me-desk-payslips"
       title={t("me.desk.payslips.title")}
+      meta={more(payslips.data?.items.length)}
       tools={<Link to="/payslips" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("shell.title.payslip")}</Link>}
     >
       <div className={s.reserve}><QueryState q={payslips} compact>

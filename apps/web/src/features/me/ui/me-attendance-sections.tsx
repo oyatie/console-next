@@ -120,6 +120,8 @@ export function MeAttendanceSections({
   preview?: number;
 }) {
   const shown = <T,>(rows: readonly T[]) => rows.slice(0, preview ?? rows.length);
+  // A preview that leaves rows out says how many there are; the full lists are on the attendance screen.
+  const more = (total = 0) => (preview && total > preview ? t("me.desk.previewCount", { shown: preview, total }) : undefined);
   const access = useQuery(myAccessQuery);
   const [receipt, setReceipt] = useState<string | null>(null);
   // Web clock-in waits for mobile check-in; its records and API stay as they are.
@@ -186,6 +188,7 @@ export function MeAttendanceSections({
       <RecordSection
         id="me-att-records"
         title={t("me.attendance.records.title")}
+        meta={more(recordsQuery.data?.items.length)}
         tools={
           canPunch ? (
             <div className={s.sectionTools}>
@@ -225,7 +228,7 @@ export function MeAttendanceSections({
         </div>
       </RecordSection>
 
-      <RecordSection id="me-att-exceptions" title={t("me.attendance.exceptions.title")}>
+      <RecordSection id="me-att-exceptions" title={t("me.attendance.exceptions.title")} meta={more(exceptionsQuery?.data?.items.length ?? exceptions.length)}>
         <div className={s.reserve}>{exceptionsQuery ? (
           <QueryState q={exceptionsQuery} compact>
             {data => (

@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   experience: "console" as "console" | "baseline",
   enabled: {} as Record<string, unknown>,
   pending: [] as string[],
+  leaveDays: "9.500000",
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -158,7 +159,7 @@ vi.mock("@tanstack/react-query", async original => {
         return {
           isPending: false,
           error: null,
-          data: { balance: { remaining_units: "9.500000" }, requests: { items: [] } },
+          data: { balance: { remaining_units: state.leaveDays }, requests: { items: [] } },
           refetch: vi.fn(),
         };
       }
@@ -187,6 +188,7 @@ beforeEach(() => {
   state.experience = "console";
   state.enabled = {};
   state.pending = [];
+  state.leaveDays = "9.500000";
 });
 
 const attendanceReads = () => Object.entries(state.enabled).filter(([path]) => path.includes("attendance"));
@@ -307,6 +309,9 @@ test("the desk draws every panel whose read has landed while a slow profile and 
   expect(html).toContain(t("me.desk.leave.title"));
   expect(html).toContain(t("account.selfEdit.phone"));
   expect(html).not.toContain(t("me.desk.payslips.title"));
-  // The ledger's fixed-scale days string reads as days, not as its six stored decimals.
-  expect(html).toContain(`>${t("me.desk.stat.leaveValue", { days: 9.5 })}<`);
+  // The ledger's fixed-scale days read as stored, less the scale's trailing zeros, and never pass through a float
+  // (which would turn the second into ...998) or a rounding formatter (which would cut it to three places).
+  expect(html).toContain(`>${t("me.desk.stat.leaveValue", { days: "9.5" })}<`);
+  state.leaveDays = "9999999999.999999";
+  expect(render(<MeDeskPage />)).toContain(`>${t("me.desk.stat.leaveValue", { days: "9999999999.999999" })}<`);
 });
