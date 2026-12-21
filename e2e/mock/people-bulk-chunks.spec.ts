@@ -100,7 +100,7 @@ test("a bulk job's receipt lists every refused person a page at a time, and all 
   const finished = { ...job, state: "done" as const, started_at: job.created_at, finished_at: new Date().toISOString(), done: 1080, refused: 120, pending: 0 };
   await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", (req) =>
     ({ status: 200, json: { items: new URL(req.url()).searchParams.get("act") === "exit_report" ? [finished] : [] } }));
-  const refused = Array.from({ length: 120 }, (_, i) => ({ employee_id: id(8710_000 + i), name: `Refused Person ${i + 1}`, state: "refused" as const, code: "out_of_scope", processed_at: finished.finished_at }));
+  const refused = Array.from({ length: 120 }, (_, i) => ({ employee_id: id(8710_000 + i), name: `Refused Person ${i + 1}`, employee_number: `R-${i + 1}`, state: "refused" as const, code: "out_of_scope", processed_at: finished.finished_at }));
   const pages: string[] = [];
   await mockRoute(page, "get", "/api/v1/employees/bulk-jobs/{job_id}/items", (req) => {
     const query = new URL(req.url()).searchParams;
@@ -123,14 +123,15 @@ test("a bulk job's receipt lists every refused person a page at a time, and all 
     await expect(list.getByText("Refused Person 120", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: anyCount(t("crud.bulkJob.refusedMore", { shown: 999999, total: 120 })) })).toHaveCount(0);
     expect(pages).toEqual(["first", refused[49]!.employee_id, refused[99]!.employee_id]);
-    // The whole list as one file beside the pages: every refused person and why, read at the server's largest page.
+    // The whole list as one file beside the pages: every refused person by employee number and name, and why, read at
+    // the server's largest page.
     const saved = page.waitForEvent("download");
     await page.getByRole("button", { name: t("crud.bulkJob.refusedCsv", { count: 120 }), exact: true }).click();
     const stream = await (await saved).createReadStream();
     const lines = Buffer.concat(await stream.toArray()).toString("utf8").replace(/^\uFEFF/, "").trim().split("\r\n");
     expect(lines).toHaveLength(121);
-    expect(lines[0]).toBe(`${t("people.col.name")},${t("crud.bulkJob.refusedWhy")}`);
-    expect(lines.at(-1)).toBe(`Refused Person 120,${t("crud.bulkExit.refusal.out_of_scope")}`);
+    expect(lines[0]).toBe(`${t("people.col.number")},${t("people.col.name")},${t("crud.bulkJob.refusedWhy")}`);
+    expect(lines.at(-1)).toBe(`R-120,Refused Person 120,${t("crud.bulkExit.refusal.out_of_scope")}`);
     await expectAxe(page, "bulk job receipt with every refused person listed");
     expect(fixture.unexpected).toEqual([]);
   } finally {

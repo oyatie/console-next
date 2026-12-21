@@ -177,3 +177,36 @@ for (const width of [1440, 390] as const) {
     }
   });
 }
+
+// The desk's attendance view shows full lists, as tall as their rows: with the records read still on its way, the
+// sections under it are not drawn yet, so when it lands they appear below it and nothing already drawn moves.
+test("the desk's attendance view draws the sections under a late records read once it lands, moving nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture } = await setupSelfService(page);
+  let release!: () => void;
+  const held = new Promise<void>(done => { release = done; });
+  const [record] = saeonOwnAttendanceRecords();
+  const records = Array.from({ length: 12 }, (_, i) => ({ ...record!, id: id(8830 + i) }));
+  await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", async () => {
+    await held;
+    return { status: 200, json: { items: records, total: records.length, limit: 50, offset: 0 } };
+  });
+  try {
+    await page.goto("/me/desk?view=attendance");
+    const main = page.getByRole("main");
+    const recordsHeading = page.locator("#me-att-records-h");
+    await expect(recordsHeading).toBeVisible();
+    await expect(page.locator("#me-att-exceptions-h")).toHaveCount(0);
+    await expect(page.locator("#me-att-schedule-h")).toHaveCount(0);
+    const before = (await recordsHeading.boundingBox())!.y;
+    release();
+    await expect(main.getByRole("grid", { name: t("me.attendance.records.title"), exact: true }).getByRole("row")).toHaveCount(13);
+    await expect(page.locator("#me-att-exceptions-h")).toBeVisible();
+    await expect(page.locator("#me-att-schedule-h")).toBeVisible();
+    expect((await recordsHeading.boundingBox())!.y).toBe(before);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    release();
+    fixture.release();
+  }
+});
