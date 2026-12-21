@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { PolicyNoCodeBlocks } from "../api/policy";
+import type { components } from "@console/api/schema";
+
+type PolicyNoCodeBlocks = components["schemas"]["PolicyNoCodeBlocks"];
 
 export type Conditions = NonNullable<PolicyNoCodeBlocks["conditions"]>;
 export type Condition = Conditions[number];
