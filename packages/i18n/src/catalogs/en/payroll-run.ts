@@ -28,7 +28,7 @@ export const enPayrollRun = {
   "payrollRun.cta.scheduleDisbursement": "Schedule disbursement",
   "payrollRun.cta.attestDisbursement": "Confirm disbursement",
   "payrollRun.cta.issuePayslips": "Issue payslips",
-  "payrollRun.cta.viewDelivery": "Issue status",
+  "payrollRun.cta.viewDelivery": "Payslip issue status",
   "payrollRun.tool.preflight": "Preflight",
   "payrollRun.tool.exceptions": "Exceptions",
   "payrollRun.tool.delivery": "Payment & payslip issue",
