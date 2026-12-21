@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, unwrap, type components } from "@console/api";
+import { api, assertPasskey, unwrap, type components } from "@console/api";
 import { get } from "../../lib/query";
 import { COMMAND_NOT_APPLIED } from "../../lib/react/command";
 
@@ -31,10 +31,13 @@ export function submit(org: string | undefined, draft: Draft, id: string) {
     : unwrap(api.POST(queue, { headers, body, params: { query: { org_id: org } } }));
 }
 
-export function redact(org: string | undefined, request_id: string) {
-  return org === undefined
-    ? unwrap(api.DELETE(personal, { params: { query: { request_id } } }))
-    : unwrap(api.DELETE(queue, { params: { query: { org_id: org, request_id } } }));
+export type RedactionReason = components["schemas"]["PlatformRequestStaffRedaction"]["reason_code"];
+
+/** A requester removes their own text; staff also confirm with their passkey and state why. */
+export async function redact(org: string | undefined, request_id: string, reason_code: RedactionReason) {
+  if (org === undefined) return unwrap(api.DELETE(personal, { params: { query: { request_id } } }));
+  const body = { step_up: await assertPasskey(), reason_code };
+  return unwrap(api.DELETE(queue, { params: { query: { org_id: org, request_id } }, body }));
 }
 
 export async function verify(org: string | undefined, draft: Draft, id: string) {

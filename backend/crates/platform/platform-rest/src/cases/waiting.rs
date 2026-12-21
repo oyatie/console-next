@@ -51,7 +51,8 @@ pub(super) async fn list(
     support_store::require_support(Action::Cases, p.user_id, platform, platform, facts)?;
     support::arm(&mut tx, platform).await?;
     // Fair order: every customer's longest-waiting conversation, oldest first, before any
-    // customer's second, so one customer's many requests cannot push the others back.
+    // customer's second, so one customer's many requests cannot push the others back. A
+    // conversation waiting longer than a day joins the first turn, so no wait grows unbounded.
     // shortcut: an answer between pages can move a later row of the same customer ahead of the
     // cursor until the next refresh; a stable per-customer turn needs a stored rank.
     let (turn, since, position) =
@@ -59,7 +60,8 @@ pub(super) async fn list(
     let mut rows: Vec<(i64, i64, i64, Value)> = sqlx::query_as(
         "WITH queue AS (
            SELECT w.position, w.customer_id, w.request_id, w.waiting_since,
-             row_number() OVER (PARTITION BY w.customer_id ORDER BY w.waiting_since, w.position) AS turn,
+             CASE WHEN w.waiting_since <= now() - interval '24 hours' THEN 1
+               ELSE row_number() OVER (PARTITION BY w.customer_id ORDER BY w.waiting_since, w.position) END AS turn,
              (extract(epoch FROM w.waiting_since) * 1000000)::bigint AS since
            FROM platform_request_waiting w
            JOIN platform_list_organizations() o ON o.id=w.customer_id

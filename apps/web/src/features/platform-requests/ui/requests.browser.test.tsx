@@ -14,7 +14,7 @@ import { configure, session } from '@console/api';
 import { loadCatalog } from '@console/i18n';
 import { ConsoleAccountMenu } from '/apps/web/src/shell/console/console-account-menu.tsx';
 import '/apps/web/src/app.css';
-configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
+configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => ({ id: 'staff-key', type: 'public-key' }), create: async () => null } });
 const claims = { sub: 'sender', org: 'tenant', platform: location.search.includes('operator'), roles: [], read_only: false };
 session.set({ access_token: 'local.' + btoa(JSON.stringify(claims)) + '.test', privacy_consent_accepted: true });
 await loadCatalog('ko');
@@ -191,4 +191,42 @@ test("a requester removes a conversation's text after confirming, and a flood is
   await page.locator("textarea").fill("One more question");
   await button(t("cases.reply")).click();
   await expect(page.getByText(t("cases.tooMany"))).toBeVisible();
+}, 60_000);
+
+test("staff remove a customer's text only with a reason and a passkey assertion", async () => {
+  const { page } = h;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const org = { id: "customer-id", name: "Customer", slug: "customer", status: "ACTIVE" };
+  await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
+  await page.route("**/api/platform/requests/waiting*", route => route.fulfill({ json: { items: [], after: null } }));
+  await page.route("**/api/v1/auth/passkey/login/start", route => route.fulfill({
+    json: { ceremony_id: "ceremony", challenge: { publicKey: { challenge: "c2lnbg", allowCredentials: [] } }, expires_at: "2999-01-01T00:00:00Z" },
+  }));
+  let events: RequestEvent[] = [{
+    id: "shared", request_id: "shared", category: "SUPPORT", action: "OPEN", vendor: false,
+    message: "Here is my colleague's number", revision: 1, created_at: now, redacted: false,
+  }];
+  const removals: unknown[] = [];
+  await page.route(url => url.pathname === "/api/platform/requests", route => {
+    const req = route.request();
+    if (req.method() === "DELETE") {
+      removals.push(req.postDataJSON());
+      events = events.map(item => ({ ...item, message: "[redacted]", redacted: true }));
+      return route.fulfill({ json: { request_id: "shared", redacted: 1 } });
+    }
+    return route.fulfill({ json: { items: events, before: null } });
+  });
+  await openBrowserTestPage(page, h.url + "?operator", page.locator("#account"));
+  await page.locator("#account").click();
+  await page.getByRole("button", { name: t("cases.queue") }).click();
+  await selectTrigger(page, t("tenants.support.selectOrg")).click();
+  await page.getByRole("option", { name: "Customer (customer)" }).click();
+  await page.getByRole("button", { name: t("cases.view") }).click();
+  await page.getByRole("button", { name: t("cases.redact"), exact: true }).click();
+  const commit = page.getByRole("button", { name: t("composer.verb.remove") });
+  await expect(commit).toHaveAttribute("aria-disabled", "true");
+  await page.locator("select").selectOption("SHARED_IN_ERROR");
+  await commit.click();
+  await expect(page.getByText(t("cases.redacted"))).toBeVisible();
+  expect(removals).toEqual([{ step_up: { ceremony_id: "ceremony", credential: { id: "staff-key", type: "public-key" } }, reason_code: "SHARED_IN_ERROR" }]);
 }, 60_000);

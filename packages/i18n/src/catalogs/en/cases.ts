@@ -41,5 +41,9 @@ export const enCases = {
   "cases.redactConfirm": "Remove the text of every message in this conversation? It cannot be restored; the request and its record stay.",
   "cases.keep": "Keep text",
   "cases.redacted": "Text removed",
-  "cases.tooMany": "This account has sent many new requests today. Continue an open request or try again tomorrow.",
+  "cases.tooMany": "This account has sent many requests today. Continue tomorrow, or wait for a reply.",
+  "cases.redactReason": "Reason",
+  "cases.redactReasonPick": "Choose a reason",
+  "cases.redactReason.ERASURE_REQUEST": "The person or the customer asked for erasure",
+  "cases.redactReason.SHARED_IN_ERROR": "Personal data was shared by mistake",
 } as const;

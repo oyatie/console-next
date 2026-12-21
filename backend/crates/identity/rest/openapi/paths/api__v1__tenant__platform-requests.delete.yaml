@@ -4,7 +4,7 @@ tags:
 operationId: redactMyPlatformRequest
 summary: Remove the text of one of my requests
 description: >
-  Replaces every message of the conversation with a fixed placeholder and marks it redacted.
+  Replaces every message of the conversation, staff replies included, with a fixed placeholder and marks it redacted.
   Receipts, order and the audit trail stay, and the conversation can continue. Repeating it changes nothing.
 security:
   - bearerAuth: []

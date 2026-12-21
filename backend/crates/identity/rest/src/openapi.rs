@@ -2223,6 +2223,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/PlatformRequestRedaction.yaml"),
     },
     NamedYaml {
+        name: "PlatformRequestStaffRedaction",
+        body: include_str!("../openapi/schemas/PlatformRequestStaffRedaction.yaml"),
+    },
+    NamedYaml {
         name: "PlatformTenantHealth",
         body: include_str!("../openapi/schemas/PlatformTenantHealth.yaml"),
     },

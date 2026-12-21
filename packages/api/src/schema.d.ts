@@ -909,7 +909,7 @@ export interface paths {
         post: operations["answerPlatformRequest"];
         /**
          * Remove the text of a customer's request
-         * @description For an erasure request or text that should not have been shared. Replaces every message of the conversation with a fixed placeholder and marks it redacted; receipts, order and the audit trail stay. Repeating it changes nothing.
+         * @description For an erasure request or text that should not have been shared. Replaces every message of the conversation, the customer's and staff's, with a fixed placeholder and marks it redacted; receipts, order and the audit trail stay. It cannot be undone, so it needs a fresh assertion of the caller's passkey and a reason, which the customer's audit trail records. Repeating it changes nothing.
          */
         delete: operations["redactPlatformRequest"];
         options?: never;
@@ -926,7 +926,7 @@ export interface paths {
         };
         /**
          * Find customers awaiting a response
-         * @description Platform support operators can page through outstanding receipts. Every customer's longest-waiting conversation comes first, oldest first, before any customer's second, so one customer cannot push the others back. Follow-up messages keep the original wait until a response or resolution. Suspended customers stay listed; archived ones do not. Read a conversation separately with the selected organization and request identifiers.
+         * @description Platform support operators can page through outstanding receipts. Every customer's longest-waiting conversation comes first, oldest first, before any customer's second, so one customer cannot push the others back; a conversation waiting more than 24 hours joins the first turn, ordered by its wait. Follow-up messages keep the original wait until a response or resolution. Suspended customers stay listed; archived ones do not. Read a conversation separately with the selected organization and request identifiers.
          */
         get: operations["listWaitingPlatformRequests"];
         put?: never;
@@ -15684,7 +15684,7 @@ export interface paths {
         post: operations["sendPlatformRequest"];
         /**
          * Remove the text of one of my requests
-         * @description Replaces every message of the conversation with a fixed placeholder and marks it redacted. Receipts, order and the audit trail stay, and the conversation can continue. Repeating it changes nothing.
+         * @description Replaces every message of the conversation, staff replies included, with a fixed placeholder and marks it redacted. Receipts, order and the audit trail stay, and the conversation can continue. Repeating it changes nothing.
          */
         delete: operations["redactMyPlatformRequest"];
         options?: never;
@@ -31663,6 +31663,14 @@ export interface components {
             request_id: string;
             redacted: number;
         };
+        PlatformRequestStaffRedaction: {
+            step_up: components["schemas"]["PasskeyStepUpAssertion"];
+            /**
+             * @description ERASURE_REQUEST = the person or the customer asked for it; SHARED_IN_ERROR = personal data shared by mistake.
+             * @enum {string}
+             */
+            reason_code: "ERASURE_REQUEST" | "SHARED_IN_ERROR";
+        };
         PlatformTenantHealth: {
             id: components["schemas"]["Uuid"];
             slug: string;
@@ -38594,7 +38602,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRequestStaffRedaction"];
+            };
+        };
         responses: {
             /** @description Messages whose text was removed by this call */
             200: {
@@ -38612,7 +38624,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Authentication required */
+            /** @description Authentication required, or the passkey step-up is missing or failed */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -38628,6 +38640,13 @@ export interface operations {
             };
             /** @description Request unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or unknown reason */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -70633,7 +70652,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Too many new requests from this account in a day (too_many_requests); continue an open one */
+            /** @description Too many new requests (10) or messages (200) from this account in a day (too_many_requests) */
             429: {
                 headers: {
                     [name: string]: unknown;

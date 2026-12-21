@@ -12,7 +12,7 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
 import { SelectField } from "../../../ui/select/select-field";
 import { Composer } from "../../../ui/composer/composer";
-import { customers, conversation, personal, queue, redact, submit, verify, waitingForReply, type Draft, type RequestEvent } from "../api";
+import { customers, conversation, personal, queue, redact, submit, verify, waitingForReply, type Draft, type RedactionReason, type RequestEvent } from "../api";
 import s from "./requests.module.css";
 
 type Category = Draft["category"];
@@ -96,6 +96,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
   const [pages, setPages] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<string>();
   const [redacting, setRedacting] = useState(false);
+  const [reason, setReason] = useState<RedactionReason>();
   const history = useQuery({
     ...conversation(org?.id, thread, pages.at(-1)),
     gcTime: 0, enabled: !creating, refetchOnMount: "always",
@@ -119,10 +120,10 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
     },
   });
   const removal = useCommand({
-    run: (request: string) => redact(org?.id, request),
+    run: (request: string) => redact(org?.id, request, reason ?? "ERASURE_REQUEST"),
     invalidates: [org ? queue : personal],
     settle: true,
-    onSuccess: () => setRedacting(false),
+    onSuccess: () => { setRedacting(false); setReason(undefined); },
   });
   const busy = save.isPending || removal.isPending;
   const removable = !!thread && !pages.length && !!history.data?.items.some(event => !event.redacted);
@@ -140,12 +141,18 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
     setPages([]);
     setThread(requestId);
     setRedacting(false);
+    setReason(undefined);
     save.reset();
     removal.reset();
   }
   const canCompose = creating || (latest && (!closed || !org));
   const mode = redacting ? "remove" : creating ? "caseSubmit" : closed ? "caseReopen" : resolving ? "caseResolve" : "caseReply";
   const respond = canCompose ? () => send(creating ? "OPEN" : closed ? "REOPEN" : resolving ? "RESOLVE" : "REPLY") : undefined;
+  // Staff name a reason before the passkey prompt; a requester removes their own text.
+  const removeText = () => {
+    if (!thread || busy || (org && !reason)) return false;
+    removal.mutate(thread);
+  };
   return (
     <Composer open onClose={onClose} dirty={dirty} pending={save.isSending || removal.isSending} locked={save.isChecking || removal.isChecking}
       title={org ? t("cases.queue") : t("cases.title")} kicker={org?.name}
@@ -155,9 +162,9 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
       error={redacting ? removal.error : save.error}
       action={{ kind: "platformRequest", mode }}
       tone={redacting ? "danger" : undefined}
-      incomplete={redacting ? busy : !ready}
-      onSubmit={redacting && thread ? () => removal.mutate(thread) : respond}
-      secondary={redacting ? <Button disabled={busy} onClick={() => setRedacting(false)}>{t("cases.keep")}</Button> : <>
+      incomplete={redacting ? busy || (!!org && !reason) : !ready}
+      onSubmit={redacting ? removeText : respond}
+      secondary={redacting ? <Button disabled={busy} onClick={() => { setRedacting(false); setReason(undefined); }}>{t("cases.keep")}</Button> : <>
         {change && <Button disabled={busy || dirty} onClick={change}>{t("cases.waiting")}</Button>}
         {(creating || thread) && <Button disabled={dirty || busy} onClick={() => open()}>{t("cases.list")}</Button>}
         {!org && !creating && !thread && <Button variant="primary" onClick={() => setCreating(true)}>{t("cases.create")}</Button>}
@@ -188,6 +195,13 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
           <SelectInput {...props} disabled={busy} value={category} onChange={e => setCategory(e.target.value as Category)}>
             <option value="SUPPORT">{categoryName("SUPPORT")}</option>
             <option value="FEATURE">{categoryName("FEATURE")}</option>
+          </SelectInput>}
+        </Field>}
+        {redacting && org && <Field required label={t("cases.redactReason")}>{props =>
+          <SelectInput {...props} disabled={busy} value={reason ?? ""} onChange={e => setReason(e.target.value as RedactionReason)}>
+            <option value="" disabled>{t("cases.redactReasonPick")}</option>
+            <option value="ERASURE_REQUEST">{t("cases.redactReason.ERASURE_REQUEST")}</option>
+            <option value="SHARED_IN_ERROR">{t("cases.redactReason.SHARED_IN_ERROR")}</option>
           </SelectInput>}
         </Field>}
         {latest && !closed && !redacting && <Field required label={t("cases.action")}>{props =>
