@@ -37,6 +37,21 @@ test("payroll attendance close requires a successful preflight and offers retry"
   } finally { fixture.release(); }
 });
 
+test("the close sheet says in words what a check's coded note means", async ({ page }) => {
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  await mockRunSheets(page, { status: "READY_FOR_REVIEW", exportGrant: true });
+  const check = { key: "attendance_material", label_ko: "Attendance material", ok: true, warn: true, note: "snapshot_pending:2026-10", blocking_refs: [] };
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/close-preflight", () => ({ status: 200, json: { checks: [check], can_close: true } }));
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    const name = t("payrollRun.cta.closeAttendance");
+    await page.getByRole("button", { name, exact: true }).click();
+    const row = page.getByRole("dialog", { name }).locator("dt", { hasText: check.label_ko }).locator("xpath=following-sibling::dd[1]");
+    await expect(row.getByText(t("payrollRun.preflight.snapshotPending", { months: "2026-10" }), { exact: true })).toBeVisible();
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
 test("record a retro adjustment for an employee found through the run's search", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await mockScreen(page, payrollScreens[0], "populated");
