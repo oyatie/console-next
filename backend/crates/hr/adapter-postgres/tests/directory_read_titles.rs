@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The grade, job title and position kind a directory row and detail carry, each from its own
 //! catalog entry.
+
+mod support;
+
 use serde_json::json;
 use sqlx::PgPool;
+use support::{employee, principal, query, tenant, user};
 use uuid::Uuid;
-
-use super::support::{employee, principal, query, tenant, user};
 
 async fn catalog_entry(pool: &PgPool, org: Uuid, kind: &str, label: &str, by: Uuid) -> Uuid {
     sqlx::query_scalar("INSERT INTO job_titles (org_id, kind, label, created_by) VALUES ($1, $2, $3, $4) RETURNING id")

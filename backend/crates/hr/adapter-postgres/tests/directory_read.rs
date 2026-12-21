@@ -4,7 +4,6 @@
 //! every list and detail read writes (INF-02, GOV-PEO-1 self-read capture).
 
 mod support;
-mod titles;
 
 use console_kernel_core::{BranchScope, OrgId};
 use console_platform_authz::{Principal, Role};
