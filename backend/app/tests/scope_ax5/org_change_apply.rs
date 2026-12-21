@@ -5,7 +5,7 @@
 //! request beyond them, one stored request this release cannot read hides only itself,
 //! and the change list summarises only the page it returns.
 use super::org_change_home::{approved, home, org_lines, org_rows, set};
-use super::org_change_nodes::stored_change;
+use super::org_change_nodes::{door, stored_change};
 use super::*;
 
 /// An approved change by ops that targets legal entity A itself, in `status`.
@@ -251,6 +251,15 @@ async fn one_unreadable_stored_request_hides_only_itself(pool: PgPool) {
     let (status, list) = w.ops.call("GET", "/api/v1/org-changes", None).await;
     assert_eq!(status, StatusCode::OK, "{list}");
     assert!(!list.to_string().contains(&unreadable), "{list}");
+    // Cancelling it is answered as cancelling a missing request is.
+    let reason = || Some(json!({ "reason": "Plan changed" }));
+    let missing = Uuid::new_v4().to_string();
+    let cancel = door(&reader, "POST", &unreadable, "/cancel", reason()).await;
+    assert_eq!(
+        cancel,
+        door(&reader, "POST", &missing, "/cancel", reason()).await
+    );
+    assert_eq!(cancel[0], 404, "{cancel}");
 }
 
 /// Counts the audit rows the runtime role reads, so a test can see how many requests a

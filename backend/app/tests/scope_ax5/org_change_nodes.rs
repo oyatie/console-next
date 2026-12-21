@@ -59,7 +59,13 @@ pub(super) async fn department(w: &World, name: &str, parent: &str) -> String {
 }
 
 /// `ctx`'s answer at one door, without per-request correlation fields.
-async fn door(ctx: &Ctx, method: &str, id: &str, tail: &str, body: Option<Value>) -> Value {
+pub(super) async fn door(
+    ctx: &Ctx,
+    method: &str,
+    id: &str,
+    tail: &str,
+    body: Option<Value>,
+) -> Value {
     let uri = format!("/api/v1/org-changes/{id}{tail}");
     let (status, answer) = ctx.call(method, &uri, body).await;
     json!([status.as_u16(), world::opaque(answer)])

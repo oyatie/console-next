@@ -235,3 +235,81 @@ async fn a_workplace_org_holder_cannot_list_read_or_apply_another_workplaces_cha
         })
     );
 }
+
+/// Holds the runtime role's reads of org-change requests at an advisory lock the test
+/// takes, so a request can change between a read's scope check and the rows it returns.
+async fn hold_request_reads(pool: &PgPool) {
+    for sql in [
+        "CREATE FUNCTION hold_read() RETURNS boolean LANGUAGE plpgsql VOLATILE \
+         AS 'BEGIN PERFORM pg_advisory_xact_lock_shared(4242); RETURN true; END'",
+        "CREATE POLICY hold_reads ON org_change_requests AS RESTRICTIVE FOR SELECT \
+         TO console_rt USING (hold_read())",
+    ] {
+        sqlx::query(sql).execute(pool).await.unwrap();
+    }
+}
+
+/// `ctx`'s answer at `uri` when request `id` is moved to unit `outside` while the read
+/// waits after its first look at the requests.
+async fn raced(w: &World, ctx: &Ctx, uri: &str, id: &str, outside: &str) -> (StatusCode, Value) {
+    let mut gate = w.pool.acquire().await.unwrap();
+    let lock = "SELECT pg_advisory_lock(4242)";
+    sqlx::query(lock).execute(&mut *gate).await.unwrap();
+    let change = async {
+        let waiting = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' \
+            AND objid = 4242 AND NOT granted \
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
+        let mut polls = 0;
+        while sqlx::query_scalar::<_, i64>(waiting)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap()
+            == 0
+        {
+            polls += 1;
+            assert!(polls < 500, "the read never reached the requests");
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        sqlx::query(
+            "UPDATE org_change_requests SET target_ref = $2, proposal = jsonb_build_array( \
+             jsonb_build_object('op', 'RENAME_ORG_UNIT', 'orgUnitId', $2, 'name', 'Moved')) \
+             WHERE id = $1::uuid",
+        )
+        .bind(id)
+        .bind(outside)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+        let unlock = "SELECT pg_advisory_unlock(4242)";
+        sqlx::query(unlock).execute(&mut *gate).await.unwrap();
+    };
+    tokio::join!(ctx.call("GET", uri, None), change).0
+}
+
+/// A scoped read answers with the request it judged: one moved beyond the grant between
+/// the scope check and the data comes back as it was when judged, in detail and in the list.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_scoped_read_returns_the_request_it_judged(pool: PgPool) {
+    let mut w = world::world_with_lines(pool, org_lines()).await;
+    let (x, b) = (w.dept_x.clone(), w.dept_b.clone());
+    let first = approved(&w, &x, "Inside due", 0).await;
+    let wp_a = w.wp_a.clone();
+    let reader = w.holder("WORKPLACE", Some(&wp_a)).await;
+    hold_request_reads(&w.pool).await;
+
+    let uri = format!("/api/v1/org-changes/{first}");
+    let (status, detail) = raced(&w, &reader, &uri, &first, &b).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["target"]["ref"], x.as_str(), "{detail}");
+
+    let second = approved(&w, &x, "Inside later", 0).await;
+    let (status, list) = raced(&w, &reader, "/api/v1/org-changes", &second, &b).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let targets: Vec<&Value> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| &item["target"]["ref"])
+        .collect();
+    assert_eq!(targets, [&json!(x)], "{list}");
+}
