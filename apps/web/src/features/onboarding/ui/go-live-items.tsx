@@ -23,6 +23,8 @@ import { AssignEntity } from "./go-live-assign";
 import s from "./go-live.module.css";
 
 const itemText = (x: GoLiveItem) => codeText(`setup.golive.item.${x.code}`, x.code, { count: x.count ?? 0 });
+/** What a blocker cleared in place now says: what is true, never the problem it had. */
+const clearedText = (x: GoLiveItem) => codeText(`setup.golive.cleared.${x.code}`, t("setup.golive.cleared.other"));
 const hasEmployeeRecords = (x: GoLiveItem) => x.records.length > 0 && x.records.every((r) => r.kind === "employee");
 
 /** The people a line counts, closed by default: the line's count says how many, and a large import is hundreds of names. */
@@ -98,7 +100,7 @@ export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
                 </BlockedPanel>
               ) : (
-                <Banner tone="ok" title={itemText(x)} actions={<Chip tone="ok">{t("setup.golive.resolved")}</Chip>} />
+                <Banner tone="ok" title={clearedText(x)} actions={<Chip tone="ok">{t("setup.golive.resolved")}</Chip>} />
               )}
             </div>
           );

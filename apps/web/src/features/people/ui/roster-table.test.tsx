@@ -10,6 +10,7 @@ import { RosterTable } from "./roster-table";
 type Employee = components["schemas"]["Employee"] & { custom_fields?: Record<string, string> };
 
 const toggleState = vi.hoisted(() => ({ customFields: false }));
+const entityState = vi.hoisted(() => ({ current: undefined as { name: string; display_name?: string } | undefined }));
 
 vi.mock("../../../lib/release-toggles", () => ({
   useReleaseToggle: (name: string) => (name === "hr-custom-fields" ? toggleState.customFields : false),
@@ -19,7 +20,7 @@ vi.mock("@tanstack/react-query", () => ({
     if (JSON.stringify(options).includes("/roster-fields")) {
       return { data: { items: [{ id: "cf-1", label: "Badge", active: true }] } };
     }
-    return { data: { items: [{ id: "entity", workplaces: [{ id: "workplace", current: { name: "본사" } }] }] } };
+    return { data: { items: [{ id: "entity", current: entityState.current, workplaces: [{ id: "workplace", current: { name: "본사" } }] }] } };
   }),
 }));
 vi.mock("../../../ui/long-table/long-table", () => ({ LongTable: vi.fn(({ rows, columns }: Parameters<typeof LongTable<Employee>>[0]) => <>{rows.map((e) => <div key={e.id}>{columns.find((c) => c.id === "unit")?.cell(e)}</div>)}</>) }));
@@ -27,6 +28,7 @@ vi.mock("../../../ui/long-table/long-table", () => ({ LongTable: vi.fn(({ rows, 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   toggleState.customFields = false;
+  entityState.current = undefined;
   vi.mocked(useQuery).mockClear();
   vi.mocked(LongTable).mockClear();
 });
@@ -142,4 +144,13 @@ test("with the record open beside the list, the entity and grade give way so the
   expect(ids).not.toContain("entity");
   expect(ids).not.toContain("grade");
   expect(ids).toEqual(expect.arrayContaining(["name", "number", "unit", "position", "role", "type", "hired", "status"]));
+});
+
+test("a legal entity's name too long for its column ends in an ellipsis and keeps the whole name in its tooltip", () => {
+  entityState.current = { name: "Journey Holdings Incorporated", display_name: "Journey" };
+  const e = { id: "x", name: "A", legal_entity_id: "entity" } as Employee;
+  const cell = cellOf(consoleColumns([e]), "entity", e);
+  // One text item, so the cell's ellipsis rule applies to it (the long-table cell styles its bdi child).
+  expect(cell.startsWith("<bdi")).toBe(true);
+  expect(/title="([^"]*)"/.exec(cell)?.[1]).toBe(text(cell));
 });

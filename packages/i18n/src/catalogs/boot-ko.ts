@@ -77,7 +77,7 @@ export const bootKo: Record<BootMessageId, string> = {
   "shell.link.settings": "설정",
   "shell.settings.basics": "기본 설정",
   "shell.settings.domain": "로그인 도메인",
-  "shell.settings.titles": "직위·직책",
+  "shell.settings.titles": "직급·직위·직책",
   "common.denied.alternatives": "{requirements} 중 하나",
   "shell.link.org": "조직",
   "shell.jumpLabel": "검색·이동",
