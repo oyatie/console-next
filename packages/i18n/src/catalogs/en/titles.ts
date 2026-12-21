@@ -9,6 +9,8 @@ export const enTitles = {
   "titles.col.state": "Status",
   "titles.col.actions": "Actions",
   "titles.unranked": "Unranked",
+  "titles.active": "In use",
+  "titles.inactive": "Not in use",
   "titles.none.title": "No entries yet",
   "titles.none.read": "While the list is empty, promotions type the title.",
   "titles.add": "Add to a list",

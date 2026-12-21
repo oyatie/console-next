@@ -11,6 +11,8 @@ export const koTitles: Record<keyof typeof enTitles, string> = {
   "titles.col.state": "상태",
   "titles.col.actions": "작업",
   "titles.unranked": "서열 없음",
+  "titles.active": "사용 중",
+  "titles.inactive": "사용 안 함",
   "titles.none.title": "등록된 항목이 없습니다",
   "titles.none.read": "목록이 비어 있는 동안 승진은 직위를 직접 입력합니다.",
   "titles.add": "목록에 추가",
