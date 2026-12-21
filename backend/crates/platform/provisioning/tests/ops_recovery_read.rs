@@ -51,6 +51,51 @@ async fn the_member_notice_counts_only_the_viewers_own_account(pool: PgPool) {
     assert_eq!(ops.active_accounts, tenant.active_accounts);
 }
 
+/// An account manager over the whole tenant who is not its ops holder reads the tenant's count
+/// through the grant, not their own account's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_tenant_wide_account_manager_counts_every_account(pool: PgPool) {
+    let h = Harness::new(pool, true, true).await;
+    let org = *h.org.as_uuid();
+    let manager =
+        console_platform_test_support::seed_active_user(&h.owner, org, "MEMBER", "accounts").await;
+    let (role, maker) = (Uuid::new_v4(), *h.ops.as_uuid());
+    for sql in [
+        "INSERT INTO access_roles(org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'Accounts','ACTIVE',1,$4)",
+        "INSERT INTO access_role_versions(org_id,role_id,version,name_ko,status,change_mode,created_by) \
+           VALUES ($1,$2,1,'Accounts','ACTIVE','SETUP',$4)",
+        "INSERT INTO access_role_lines(org_id,role_id,version,domain,levels) VALUES ($1,$2,1,'access','{view,edit}')",
+        "INSERT INTO access_grants(org_id,account_id,role_id,scope_kind,valid_from,effective_in_setup,change_mode, \
+           reason_code,granted_by) VALUES ($1,$3,$2,'TENANT',now()-interval '1 day',true,'SETUP','TEST',$4)",
+    ] {
+        sqlx::query(sql)
+            .bind(org)
+            .bind(role)
+            .bind(manager.as_uuid())
+            .bind(maker)
+            .execute(&h.owner)
+            .await
+            .unwrap();
+    }
+    let now = OffsetDateTime::now_utc();
+    let tenant =
+        h.p.read_ops_recovery(&h.runtime, h.org, false, now)
+            .await
+            .unwrap();
+    let viewer = console_platform_authz::Principal::new(
+        manager,
+        h.org,
+        Default::default(),
+        console_kernel_core::BranchScope::All,
+    );
+    let read =
+        h.p.read_member_recovery(&h.runtime, &viewer, now)
+            .await
+            .unwrap();
+    assert!(tenant.active_accounts > 1);
+    assert_eq!(read.active_accounts, tenant.active_accounts);
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn ops_recovery_events_and_actor_names_follow_each_committed_step(pool: PgPool) {
     let h = Harness::new(pool, true, true).await;
