@@ -2,7 +2,7 @@
 import { api, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { get } from "../../lib/query";
+import { cursorRead, get } from "../../lib/query";
 import { refusalText } from "../crud/present";
 
 export type BulkJob = components["schemas"]["EmployeeBulkJob"];
@@ -56,9 +56,12 @@ export async function untilEnded(job: BulkJob, seen: (job: BulkJob) => void, wai
   return job;
 }
 
-/** Everyone a job refused, with why (a page of the server's largest). */
-export const refusedQuery = (id: string) =>
-  get("/api/v1/employees/bulk-jobs/{job_id}/items", { params: { path: { job_id: id }, query: { state: "refused", limit: 500 } } });
+const REFUSED_PAGE = 50;
+const REFUSED = "/api/v1/employees/bulk-jobs/{job_id}/items";
+/** Everyone a job refused, with why, a page at a time in the server's order; keyed by the job, so two jobs never share pages. */
+export const refusedPages = (id: string) =>
+  cursorRead(REFUSED, { job_id: id, state: "refused", limit: REFUSED_PAGE }, (cursor, signal) =>
+    unwrap(api.GET(REFUSED, { params: { path: { job_id: id }, query: { state: "refused", limit: REFUSED_PAGE, cursor } }, signal })));
 
 /** Finishes the batch in hand and stops (a job not started yet is cancelled). */
 export const stopJob = (id: string) => unwrap(api.POST("/api/v1/employees/bulk-jobs/{job_id}/stop", { params: { path: { job_id: id } } }));

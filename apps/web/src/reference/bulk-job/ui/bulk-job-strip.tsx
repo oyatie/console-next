@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useReducer, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Receipt } from "../../../ui/receipt/receipt";
-import { JOB_WORDS, jobActive, jobsQuery, jobText, refusedQuery, stopJob, type JobAct } from "../api";
+import { JOB_WORDS, jobActive, jobsQuery, jobText, refusedPages, stopJob, type JobAct } from "../api";
 import { BulkJobRefused } from "./bulk-job-refused";
 
 /** Receipts put away in this tab; a reload shows the last one again until it is a day old. */
@@ -24,7 +24,7 @@ export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: 
   const job = jobs.data?.items[0];
   const active = !!job && jobActive(job);
   const shown = !!job && !dismissed.has(job.id) && (active || openedAt - Date.parse(job.finished_at ?? job.created_at) < DAY_MS);
-  const refused = useQuery({ ...refusedQuery(job?.id ?? ""), enabled: shown && !active && job.refused > 0, retry: false });
+  const refused = useInfiniteQuery({ ...refusedPages(job?.id ?? ""), enabled: shown && !active && job.refused > 0, retry: false });
   const stop = useCommand({ run: (id: string) => stopJob(id), invalidates: ["/api/v1/employees/bulk-jobs"] });
   if (!shown) return null;
   if (active) {
@@ -37,11 +37,17 @@ export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: 
       </div>
     );
   }
-  const people = (refused.data?.items ?? []).map((item) => ({ id: item.employee_id, name: item.name ?? "", code: item.code, message: item.message }));
+  const people = (refused.data?.pages ?? []).flatMap((page) => page.items).map((item) => ({ id: item.employee_id, name: item.name ?? "", code: item.code, message: item.message }));
   return (
     <div className={className}>
       <Receipt state="recorded" message={jobText(job, of.copy)} actions={<Button variant="ghost" onClick={() => (dismissed.add(job.id), redraw())}>{t("uiReceipt.dismiss")}</Button>} />
-      {people.length ? <BulkJobRefused refused={people} copy={of.copy} /> : null}
+      {people.length ? <BulkJobRefused refused={people} total={job.refused} copy={of.copy} /> : null}
+      {refused.hasNextPage ? (
+        <Button variant="ghost" aria-disabled={refused.isFetchingNextPage || undefined} onClick={() => { if (!refused.isFetchingNextPage) void refused.fetchNextPage(); }}>
+          {t("crud.bulkJob.refusedMore", { shown: people.length, total: job.refused })}
+        </Button>
+      ) : null}
+      {refused.error ? <CommandError read error={refused.error} /> : null}
     </div>
   );
 }

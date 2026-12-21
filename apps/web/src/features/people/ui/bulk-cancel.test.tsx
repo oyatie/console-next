@@ -6,7 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { checklistRef } from "../../../reference/entity/api";
 import { myAccessQuery, type AccessEffective } from "../../../reference/authz/api";
 import { refusalText } from "../../../reference/crud/present";
-import { CANCEL_JOBS, jobsQuery, jobText, refusedQuery } from "../../../reference/bulk-job/api";
+import { CANCEL_JOBS, jobsQuery, jobText, refusedPages } from "../../../reference/bulk-job/api";
 import { cancelRefusalText } from "../api/bulk-cancel";
 import { allMatchingEmployees, freshMatching } from "../api/matching";
 import { BulkJobStrip } from "../../../reference/bulk-job/ui/bulk-job-strip";
@@ -63,11 +63,11 @@ const job = (state: Job["state"], counts: Partial<Job> = {}): Job => ({
 
 
 /** The roster's job line with the caller's jobs as the server lists them, in setup, for an org-wide employee manager. */
-async function strip(jobs: Job[], client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } }), refused: unknown[] = []) {
+async function strip(jobs: Job[], client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } }), refused: unknown[] = [], next: string | null = null) {
   await client.fetchQuery({ ...checklistRef, queryFn: async () => ({ phase: "SETUP", steps: [], done: 0, total: 0 }) as never });
   await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, entries: [{ grant_id: "grant", role_name_ko: "held", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }) as AccessEffective });
   await client.fetchQuery({ ...jobsQuery("setup_delete"), queryFn: async () => ({ items: jobs }) as never });
-  if (jobs[0]) await client.fetchQuery({ ...refusedQuery(jobs[0].id), queryFn: async () => ({ items: refused, next_cursor: null }) as never });
+  if (jobs[0]) await client.fetchInfiniteQuery({ ...refusedPages(jobs[0].id), queryFn: async () => ({ items: refused, next_cursor: next }) as never });
   return { client, html: renderToStaticMarkup(<QueryClientProvider client={client}><BulkJobStrip of={CANCEL_JOBS} offered /></QueryClientProvider>) };
 }
 
@@ -104,6 +104,19 @@ test("a finished job's receipt counts the cancelled and lists each refused perso
   expect(html).toContain(t("crud.bulkCancel.refusal.not_found"));
   expect(html).toContain("the server&#x27;s own words");
   expect(html).toContain(`>${t("uiReceipt.dismiss")}</button>`);
+});
+
+// A select-all of 50,000 can leave thousands refused: the receipt names the whole count, lists the first page and
+// offers the next, rather than stopping at one page with nothing to say more exist.
+test("a receipt with more refused people than one page counts them all and offers the next page", async () => {
+  const done = job("done", { done: 47_000, refused: 3_000, pending: 0, total: 50_000 });
+  const page = [{ employee_id: "b", name: "Blair Park", state: "refused", code: "out_of_scope", processed_at: null }];
+  const { html } = await strip([done], undefined, page, "b");
+  expect(html).toContain(`aria-label="${t("crud.bulkCancel.refused", { count: 3_000 })}"`);
+  expect(html).toContain("Blair Park");
+  expect(html).toContain(`>${t("crud.bulkJob.refusedMore", { shown: 1, total: 3_000 })}</button>`);
+  const last = await strip([done], undefined, page, null);
+  expect(last.html).not.toContain(t("crud.bulkJob.refusedMore", { shown: 1, total: 3_000 }));
 });
 
 // A refusal of the whole request reads as its way out in the dialog; the shared end-refusal copy is not widened.
