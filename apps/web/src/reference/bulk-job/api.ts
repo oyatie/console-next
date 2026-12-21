@@ -76,6 +76,22 @@ export async function allRefused(id: string) {
   return items;
 }
 
+/**
+ * The refused list's file rows: employee number, name and why for each person the reader may see, then one line per
+ * reason counting those whose name is not shown (outside the reader's grants, or no longer on file).
+ */
+export function refusedCsvRows(items: readonly components["schemas"]["EmployeeBulkJobItem"][], copy: JobAct["copy"]) {
+  const why = (item: (typeof items)[number]) => jobRefusalText(copy, item.code) ?? item.message ?? t("crud.refused.unknown");
+  const unnamed = new Map<string, number>();
+  const rows: string[][] = [];
+  for (const item of items) {
+    if (item.name) rows.push([item.employee_number ?? "", item.name, why(item)]);
+    else unnamed.set(why(item), (unnamed.get(why(item)) ?? 0) + 1);
+  }
+  for (const [reason, count] of unnamed) rows.push(["", t("crud.bulkJob.csvUnnamed", { count }), reason]);
+  return rows;
+}
+
 /** Finishes the batch in hand and stops (a job not started yet is cancelled). */
 export const stopJob = (id: string) => unwrap(api.POST("/api/v1/employees/bulk-jobs/{job_id}/stop", { params: { path: { job_id: id } } }));
 

@@ -123,6 +123,7 @@ export const enCrud = {
   "crud.bulkCancel.consequence": "{count, plural, one {# person leaves} other {# people leave}} the roster and the structure, and their personal data is destroyed · this cannot be undone · audited",
   "crud.bulkCancel.done": "Cancelled {ok, plural, one {# registration} other {# registrations}} · {refused, number} refused",
   "crud.bulkJob.refusedMore": "Show more · {shown, number} of {total, number} shown",
+  "crud.bulkJob.csvUnnamed": "{count, plural, one {# person} other {# people}} whose name is not shown",
   "crud.bulkJob.refusedCsv": "Download all {count, number} as CSV",
   "crud.bulkJob.refusedWhy": "Why",
   "crud.bulkCancel.refused": "Not cancelled · {count, number}",

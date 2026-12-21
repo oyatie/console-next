@@ -23031,6 +23031,8 @@ export interface components {
             employee_id: components["schemas"]["Uuid"];
             /** @description The person's current name, for a reader of the whole roster while the record stands. */
             name?: string;
+            /** @description The person's employee number, for the same readers as name, so two people of one name can be told apart. */
+            employee_number?: string;
             state: string;
             /** @description The refusal a single act gives this person (refused), or the failure code (failed). */
             code?: string;

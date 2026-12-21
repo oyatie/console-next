@@ -123,6 +123,7 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.bulkCancel.consequence": "{count, number}명이 명단과 조직에서 빠지고 개인정보가 파기됩니다 · 되돌릴 수 없습니다 · 감사 기록에 남습니다",
   "crud.bulkCancel.done": "등록 취소 {ok, number}명 · 거절 {refused, number}명",
   "crud.bulkJob.refusedMore": "더 보기 · {total, number}명 중 {shown, number}명 표시",
+  "crud.bulkJob.csvUnnamed": "이름이 표시되지 않는 {count, number}명",
   "crud.bulkJob.refusedCsv": "{count, number}명 전체 CSV 내려받기",
   "crud.bulkJob.refusedWhy": "사유",
   "crud.bulkCancel.refused": "취소하지 않은 사람 {count, number}명",

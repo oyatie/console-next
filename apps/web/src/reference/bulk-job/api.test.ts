@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, vi } from "vitest";
 import { api } from "@console/api";
-import { allRefused, untilEnded, type BulkJob } from "./api";
+import { loadCatalog, t } from "@console/i18n";
+import { allRefused, jobRefusalText, refusedCsvRows, untilEnded, type BulkJob } from "./api";
 
 const job = (state: BulkJob["state"], done: number): BulkJob => ({
   id: "job-1", act: "exit_report", state, total: 300, done, refused: 0, failed: 0, pending: 300 - done,
@@ -43,4 +44,24 @@ test("every refused person is read page by page on the server's cursor", async (
     expect(all.at(-1)?.name).toBe("Person 1200");
     expect(asked).toEqual([undefined, "p499", "p999"]);
   } finally { get.mockRestore(); }
+});
+
+// The file names each refused person the reader may see by employee number and name; those it may not see (or whose
+// record is gone) are counted, one line per reason, rather than written as blank rows.
+test("the refused list's rows carry the employee number, and people without a shown name are counted by reason", async () => {
+  await loadCatalog("en");
+  const item = (id: string, code: string, name?: string, employee_number?: string) => ({ employee_id: id, name, employee_number, state: "refused", code, processed_at: null });
+  const rows = refusedCsvRows([
+    item("a", "exit_case_open", "Kim Minjun", "E-001"),
+    item("b", "exit_case_open", "Kim Minjun", "E-002"),
+    item("c", "out_of_scope"),
+    item("d", "out_of_scope"),
+    item("e", "not_found"),
+  ], "crud.bulkExit");
+  expect(rows).toEqual([
+    ["E-001", "Kim Minjun", jobRefusalText("crud.bulkExit", "exit_case_open")],
+    ["E-002", "Kim Minjun", jobRefusalText("crud.bulkExit", "exit_case_open")],
+    ["", t("crud.bulkJob.csvUnnamed", { count: 2 }), jobRefusalText("crud.bulkExit", "out_of_scope")],
+    ["", t("crud.bulkJob.csvUnnamed", { count: 1 }), jobRefusalText("crud.bulkExit", "not_found")],
+  ]);
 });

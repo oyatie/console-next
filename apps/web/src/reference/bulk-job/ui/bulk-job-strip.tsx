@@ -7,7 +7,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { downloadCsv } from "../../../lib/csv-download";
-import { allRefused, JOB_WORDS, jobActive, jobRefusalText, jobsQuery, jobText, refusedPages, stopJob, type JobAct } from "../api";
+import { allRefused, JOB_WORDS, jobActive, jobsQuery, jobText, refusedCsvRows, refusedPages, stopJob, type JobAct } from "../api";
 import { BulkJobRefused } from "./bulk-job-refused";
 
 /** Receipts put away in this tab; a reload shows the last one again until it is a day old. */
@@ -33,8 +33,8 @@ export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: 
     setFile({ busy: true });
     try {
       const people = await allRefused(id);
-      downloadCsv(`${of.act}-refused-${id.slice(0, 8)}.csv`, [t("people.col.name"), t("crud.bulkJob.refusedWhy")],
-        people.map((item) => [item.name ?? "", jobRefusalText(of.copy, item.code) ?? item.message ?? t("crud.refused.unknown")]));
+      downloadCsv(`${of.act}-refused-${id.slice(0, 8)}.csv`, [t("people.col.number"), t("people.col.name"), t("crud.bulkJob.refusedWhy")],
+        refusedCsvRows(people, of.copy));
       setFile({ busy: false });
     } catch (error) {
       setFile({ busy: false, error });
