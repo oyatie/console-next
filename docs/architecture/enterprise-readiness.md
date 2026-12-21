@@ -173,8 +173,9 @@ tenant operator or has tenant-wide account management authority.
 **Both live scope audits are manual pre-activation audits, not CI gates.** No CI job runs them,
 so their results block neither a merge nor a production promotion. Owner: Jason Lee. They need the
 1,000-person persona world on a served stack, and their required-view check still fails on in-scope
-refusals that disclose nothing. Run them on the release revision before scoped grants are switched
-on for a tenant; the database workflow's HTTP scope suites are the automatic gate. The December 17 sweeps exercised
+refusals that disclose nothing. Run them by hand on the release revision of a change to scoped
+reads. Nothing enforces that run and no setting holds scoped grants back, so the database workflow's
+HTTP scope suites are the only automatic gate. The December 17 sweeps exercised
 the corrected register and roster probes. The department's sibling employee belongs to
 the same workplace. The foreign register now uses another populated workplace and
 branch in the same entity. Compound CSV filters use the employee's actual assignment.

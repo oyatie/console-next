@@ -47,8 +47,9 @@ No CI job runs the persona suites, so none of their results blocks a merge or a 
 - **Why it is manual:** the sweep needs the 1,000-person world on a served stack, which no CI job builds, and its
   required-view check still fails on in-scope refusals (a department reader's payroll detail and attendance month),
   which restrict too much but disclose nothing. Wiring it into a required job today would only make it red.
-- **When it runs:** on the release revision, before scoped grants are switched on for a tenant. A leak found then
-  stops that switch until it is fixed.
+- **When it runs:** by hand, on the release revision of a change to scoped reads. Nothing enforces that run, and
+  no setting holds scoped grants back: tenants can grant a workplace or department scope at any time. A leak it
+  finds is a release bug, fixed with an HTTP scope test that pins it.
 - **What gates automatically:** the database workflow's HTTP scope suites (`scope_ax5`, the approvals and org-change
   tests and the payroll register tests) assert out-of-scope refusals, counts and names on every `dev` push.
 
