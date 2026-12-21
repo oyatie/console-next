@@ -12,6 +12,7 @@ import { O0State } from "../ui/o0-state";
 import { PageHead } from "../ui/page-head";
 import { getStaleClientTag, isLiveDisconnected } from "../ui/stale-tag";
 import { StatRow } from "../ui/stat-row";
+import { StaleCount } from "./now-sections";
 import s from "./running-screen.module.css";
 
 function evidenceTone(state: OpsSource["state"]): BadgeTone {
@@ -69,6 +70,7 @@ export function SourcesScreen() {
   for (const src of sources) counts[src.state] += 1;
   const disconnected = isLiveDisconnected(live.status);
   const staleTag = getStaleClientTag(live.status, live.disconnectedAgeS);
+  const count = (n: number) => (disconnected ? <StaleCount n={n} tag={staleTag} /> : formatCount(n));
 
   const cols: readonly TableColumn<OpsSource>[] = [
     { id: "name", header: COPY.sources.cols.name, mobileSlot: "title", render: (r) => r.name },
@@ -112,16 +114,14 @@ export function SourcesScreen() {
   return (
     <div className={s.page}>
       <PageHead title={COPY.sources.title} />
-      {disconnected ? <Badge tone="unknown">{staleTag}</Badge> : (
-        <StatRow
-          items={[
-            { id: "v", label: COPY.now.verifiedLabel, value: formatCount(counts.Verified), tone: counts.Verified > 0 ? "ok" : "default" },
-            { id: "m", label: COPY.now.monitoringLabel, value: formatCount(counts.Monitoring), tone: counts.Monitoring > 0 ? "primary" : "default" },
-            { id: "s", label: COPY.now.staleLabel, value: formatCount(counts.Stale), tone: counts.Stale > 0 ? "warn" : "default" },
-            { id: "u", label: COPY.now.unknownLabel, value: formatCount(counts.Unknown), tone: counts.Unknown > 0 ? "danger" : "default" },
-          ]}
-        />
-      )}
+      <StatRow
+        items={[
+          { id: "v", label: COPY.now.verifiedLabel, value: count(counts.Verified), tone: !disconnected && counts.Verified > 0 ? "ok" : "default" },
+          { id: "m", label: COPY.now.monitoringLabel, value: count(counts.Monitoring), tone: !disconnected && counts.Monitoring > 0 ? "primary" : "default" },
+          { id: "s", label: COPY.now.staleLabel, value: count(counts.Stale), tone: !disconnected && counts.Stale > 0 ? "warn" : "default" },
+          { id: "u", label: COPY.now.unknownLabel, value: formatCount(counts.Unknown), tone: counts.Unknown > 0 ? "danger" : "default" },
+        ]}
+      />
       {sources.length > 0 ? (
         <CompactTable caption={COPY.sources.title} rows={sources} rowKey={(r) => r.name} columns={cols} />
       ) : (
