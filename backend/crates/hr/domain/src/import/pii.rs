@@ -8,8 +8,19 @@
 /// gender digit one of that century's (3/4 citizen, 7/8 foreign resident).
 /// Anything else (a long numeric employee number, a 1900s gender digit) is kept.
 pub fn is_stripped_zero_rrn(text: &str) -> bool {
+    stripped_zero_rrn(text, 11)
+}
+
+/// [`is_stripped_zero_rrn`], or the 10 digits a 2000-01..2000-09 birth keeps once Excel strips
+/// its three zeros. Only free text refuses the 10-digit form: elsewhere the same shape is as
+/// often an employee number (2024000123) or a stripped mobile number (1013456789).
+pub fn may_be_stripped_zero_rrn(text: &str) -> bool {
+    stripped_zero_rrn(text, 10)
+}
+
+fn stripped_zero_rrn(text: &str, shortest: usize) -> bool {
     let whole = text.strip_suffix(".0").unwrap_or(text);
-    if !matches!(whole.len(), 11 | 12)
+    if !(shortest..=12).contains(&whole.len())
         || whole.starts_with('0')
         || !whole.bytes().all(|b| b.is_ascii_digit())
     {
