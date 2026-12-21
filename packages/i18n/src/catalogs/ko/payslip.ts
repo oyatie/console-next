@@ -15,6 +15,8 @@ export const koPayslip: Record<keyof typeof enPayslip, string> = {
   "payslip.deductions": "공제",
   "payslip.deductionsEmpty": "공제 항목이 없습니다",
   "payslip.unitWon": "원",
+  "payslip.item.premium": "가산수당",
+  "payslip.item.allowance": "기타 수당",
   "payslip.item.basePay": "기본급",
   "payslip.item.overtimePay": "연장수당",
   "payslip.item.overtimeHours": "승인 {hours}시간",

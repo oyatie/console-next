@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
-    json!({
+    let mut payload = json!({
         "run_id": run_id,
         "line_id": line.line_id,
         "attribution_month": run.attribution_month,
@@ -38,7 +38,11 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "tax_table_version": line.tax_table_version,
         "provisional_rate_codes": line.provisional_rate_codes,
         "calculation_version": line.version,
-    })
+    });
+    if let Some(items) = &line.earning_items {
+        payload["earning_items"] = json!(items);
+    }
+    payload
 }
 
 #[cfg(test)]
@@ -76,6 +80,7 @@ mod tests {
             position: None,
             recipient_user_id: Uuid::nil(),
             version: 1,
+            earning_items: None,
             base_pay_won: Some(3_000_000),
             overtime_pay_won: Some(0),
             meal_allowance_won: Some(200_000),
@@ -108,5 +113,28 @@ mod tests {
         .map(|key| payload[key].as_i64().unwrap())
         .sum();
         assert_eq!(items, payload["gross_won"].as_i64().unwrap());
+        assert!(payload.get("earning_items").is_none());
+        let mut line = line;
+        use console_payroll_domain::earnings::{Bucket, StatementItem};
+        line.earning_items = Some(vec![
+            StatementItem {
+                bucket: Bucket::Base,
+                codes: vec!["regular".into()],
+                amount_won: 3_000_000,
+            },
+            StatementItem {
+                bucket: Bucket::Meal,
+                codes: vec!["meal".into()],
+                amount_won: 200_000,
+            },
+        ]);
+        let payload = build(Uuid::nil(), &run, &line);
+        assert_eq!(
+            payload["earning_items"],
+            json!([
+                {"bucket":"BASE","codes":["regular"],"amount_won":3000000},
+                {"bucket":"MEAL","codes":["meal"],"amount_won":200000}
+            ])
+        );
     }
 }

@@ -35,7 +35,20 @@ type PresentedStatItem = {
 };
 
 export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[] {
-  return buildEarningLines(payload).map(line => {
+  const labels = {
+    BASE: "payslip.item.basePay", PREMIUM: "payslip.item.premium",
+    MEAL: "payslip.item.mealAllowance", ALLOWANCE: "payslip.item.allowance",
+  } as const;
+  return buildEarningLines(payload).map((line, index) => {
+    if (line.kind === "issued") {
+      return {
+        key: "issued-" + index,
+        label: t(labels[line.bucket]),
+        detail: line.codes.join(" · "),
+        amount: fmtNumber(line.amountWon),
+        numericValue: line.amountWon,
+      };
+    }
     if (line.kind === "base") {
       return {
         key: "base",

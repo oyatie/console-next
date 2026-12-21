@@ -67,3 +67,36 @@ impl WageFigures {
         Ok((figures, gross, premium))
     }
 }
+
+/// Recreate the display items from the same locked source as the calculation.
+/// Fail closed on a missing version or any discrepancy with the saved figures.
+pub(in crate::lifecycle) fn statement(
+    source: Option<&Value>,
+) -> Result<Option<Vec<console_payroll_domain::earnings::StatementItem>>, LifecycleError> {
+    let Some(source) = source else {
+        return Ok(None);
+    };
+    if source.get("earnings").is_none() && source.get("earnings_version").is_none() {
+        return Ok(None);
+    }
+    let invalid =
+        || LifecycleError::Validation("the earning source needs a new verified revision".into());
+    if source["earnings_version"].as_i64() != Some(1) {
+        return Err(invalid());
+    }
+    let earnings: console_payroll_domain::earnings::Earnings =
+        serde_json::from_value(source["earnings"].clone()).map_err(|_| invalid())?;
+    let (totals, items) = earnings.statement()?;
+    for (key, amount) in [
+        ("base_pay_won", totals.base_pay_won),
+        ("overtime_pay_won", totals.overtime_pay_won),
+        ("meal_allowance_won", totals.meal_allowance_won),
+        ("allowance_won", totals.allowance_won),
+        ("monthly_gross_pay_won", totals.monthly_gross_pay_won),
+    ] {
+        if source[key].as_i64() != Some(amount) {
+            return Err(invalid());
+        }
+    }
+    Ok(Some(items))
+}

@@ -4,6 +4,8 @@
 use console_kernel_core::KernelError;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+mod statement;
+pub use statement::StatementItem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

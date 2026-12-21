@@ -13,6 +13,8 @@ export const enPayslip = {
   "payslip.deductions": "Deductions",
   "payslip.deductionsEmpty": "No deductions recorded",
   "payslip.unitWon": "KRW",
+  "payslip.item.premium": "Premium pay",
+  "payslip.item.allowance": "Other allowance",
   "payslip.item.basePay": "Base pay",
   "payslip.item.overtimePay": "Overtime pay",
   "payslip.item.overtimeHours": "{hours}h approved",

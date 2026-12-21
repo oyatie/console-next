@@ -30,3 +30,26 @@ test("the payslip names the retro item and a settlement refund in the reader's l
   expect(settlement.amount).toBe(fmtNumber(-2_950));
   expect(deductions.reduce((sum, row) => sum + row.numericValue, 0)).toBe(payload.totalDeductionsWon);
 });
+
+test("issued items stay together after subtotal rounding and include a separate signed adjustment", () => {
+  const items = [
+    { bucket: "BASE", codes: ["monthly"], amount_won: 1000 },
+    { bucket: "PREMIUM", codes: ["night", "special"], amount_won: 30 },
+    { bucket: "ALLOWANCE", codes: ["position"], amount_won: 50 },
+  ];
+  const rows = (earning_items: unknown) => presentEarningRows(parsePayslipPayload({
+    gross_won: 1075, retro_adjustment_won: -5, total_deductions_won: 75, net_won: 1000,
+    base_pay_won: 1000, overtime_pay_won: 30, meal_allowance_won: 0, earning_items,
+  })!);
+  expect(rows(items).map(line => [line.detail, line.numericValue])).toEqual([
+    ["monthly", 1000], ["night · special", 30], ["position", 50], [undefined, -5],
+  ]);
+  for (const malformed of [
+    null, [], [null], items.slice(0, 2), [...items, { bucket: "BASE", codes: ["monthly"], amount_won: 0 }],
+    ...[{ bucket: "OTHER" }, { bucket: "MEAL" }, { codes: ["night"] }, { codes: [] }, { codes: [""] },
+      { amount_won: 50.5 }, { amount_won: 51 }, { amount_won: -50 }].map(patch =>
+      [items[0], items[1], { ...items[2], ...patch }]),
+  ]) {
+    expect(rows(malformed)).toEqual([expect.objectContaining({ key: "gross", numericValue: 1075 })]);
+  }
+});

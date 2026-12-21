@@ -436,6 +436,16 @@ scope, items, rounding, adjustments and deductions before submitting a revised
 source. Keep the original worksheet and review record under tenant custody.
 A revision cannot silently drop existing itemization or comparison amounts.
 
+The calculation stores employee-facing codes and amounts on the calculated
+revision. Issuance uses that snapshot even when a source is later superseded.
+The on-screen and print views show each whole-won item separately. When only a
+bucket settles to whole won or rounding changes its total, employees see the
+group of codes and one amount. Never assign the rounding difference to an
+arbitrary item. Retroactive adjustments appear separately. Source references,
+review metadata, formula inputs and expected totals stay out of the employee
+payload. Existing statements retain their original breakdown.
+
+Apply the nullable column migration before upgrading calculation and issuance.
 Upgrade all calculation writers before using itemized inputs. Older writers reject
 the new fields and cannot enforce stored control amounts during recalculation.
 Pause affected calculations during rollback until compatible writers return.

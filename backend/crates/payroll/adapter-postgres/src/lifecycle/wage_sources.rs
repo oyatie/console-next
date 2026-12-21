@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 mod earnings;
+pub(super) use earnings::statement;
 mod register;
 use super::{LifecycleError, invalid_state, run_head};
 use console_payroll_domain::earned_withholding::{MonthlyWithholdingFacts, earned_withholding};

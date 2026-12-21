@@ -131,3 +131,34 @@ fn rejects_ambiguous_invalid_or_out_of_range_inputs() {
         assert!(calculate(vec![bad], Exact).is_err());
     }
 }
+
+#[test]
+fn issued_items_reconcile_without_allocating_rounding_differences() {
+    let statement = Earnings {
+        subtotal_rounding: Rounding::NearestWon,
+        items: vec![
+            item("A", Bucket::Base, 12000, 1_500_000, 10000),
+            item("B", Bucket::Allowance, 1000, 1_000_000, 10000),
+            item("night", Bucket::Premium, 5, 1_000_000, 5000),
+            item("special", Bucket::Premium, 5, 1_000_000, 5000),
+            item("C", Bucket::Allowance, 700, 1_000_000, 10000),
+        ],
+    }
+    .statement()
+    .unwrap()
+    .1;
+    assert_eq!(statement.len(), 4);
+    assert_eq!(statement[0].amount_won, 18000);
+    assert_eq!(statement[1].codes, ["night", "special"]);
+    assert_eq!(statement[1].amount_won, 5);
+    assert_eq!(statement[2].codes, ["B"]);
+    assert_eq!(statement[3].codes, ["C"]);
+    let rounded = Earnings {
+        subtotal_rounding: Rounding::UpTen,
+        items: vec![item("fixed", Bucket::Allowance, 12, 1_000_000, 10000)],
+    }
+    .statement()
+    .unwrap()
+    .1;
+    assert_eq!(rounded[0].amount_won, 20);
+}

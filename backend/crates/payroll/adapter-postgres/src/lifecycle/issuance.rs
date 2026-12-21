@@ -30,6 +30,7 @@ pub struct IssuanceLine {
     pub position: Option<String>,
     pub recipient_user_id: Uuid,
     pub version: i32,
+    pub earning_items: Option<Vec<console_payroll_domain::earnings::StatementItem>>,
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
@@ -221,7 +222,7 @@ pub async fn load_payslip_issuance_in_tx(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
                 c.gross_won, c.deductions, c.total_deductions_won, c.net_won, c.tax_table_version, \
-                c.provisional_rate_codes, plc.retro_adjustment_won, \
+                c.provisional_rate_codes, plc.retro_adjustment_won, plc.earning_items, \
                 l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
                 COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit, \
                 COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position, \
@@ -266,6 +267,11 @@ pub async fn load_payslip_issuance_in_tx(
                     position: row.try_get("position")?,
                     recipient_user_id: row.try_get("recipient_user_id")?,
                     version: row.try_get("version")?,
+                    earning_items: row
+                        .try_get::<Option<
+                            sqlx::types::Json<Vec<console_payroll_domain::earnings::StatementItem>>,
+                        >, _>("earning_items")?
+                        .map(|items| items.0),
                     base_pay_won: row.try_get("base_pay_won")?,
                     overtime_pay_won: row.try_get("overtime_pay_won")?,
                     meal_allowance_won: row.try_get("meal_allowance_won")?,

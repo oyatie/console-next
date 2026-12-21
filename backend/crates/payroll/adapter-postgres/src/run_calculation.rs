@@ -84,6 +84,7 @@ pub async fn calculate_run_with_options_in_tx(
         let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
         let verified: Option<Value> = row.try_get("wage_source")?;
         let register = wage_sources::ExpectedRegister::from_source(verified.as_ref())?;
+        let earning_items = wage_sources::statement(verified.as_ref())?;
 
         let contract_terms = if options.use_contract_fallback {
             match employee_id {
@@ -263,6 +264,7 @@ pub async fn calculate_run_with_options_in_tx(
                         &computed.calc.tax_table_version,
                         breakdown,
                         employer,
+                        earning_items.map(sqlx::types::Json),
                         computed.folded.retro_adjustment_won,
                         wage_source_kind,
                         &provisional_rate_codes,
