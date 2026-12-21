@@ -7,6 +7,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.settlement_inputs_changed": "정산을 계산한 뒤 계약이나 임금 자료가 바뀌었습니다. 다시 계산한 뒤 제출하십시오.",
   "common.failed.code.settlement_inputs_unverified": "이 정산 금액은 입력값 확인 기능이 생기기 전에 계산되었습니다. 다시 계산하십시오.",
   "common.failed.code.retro_source_period_other_year": "다른 해의 소급분은 그해 급여에 속합니다. 그해 급여에 기록하십시오. 급여 등록에서 귀속월이 그해인 정정 급여를 등록하고 소급분을 그 급여에 입력하십시오.",
+  "common.failed.code.bank_transfer_file_changed": "은행에 제출한 이체 파일이 이 급여의 승인된 실지급액과 일치하지 않아 지급 완료로 확인할 수 없습니다. 은행이 지급한 내역을 내려받은 파일과 대조하십시오.",
   "common.failed.code.contract_terms_date_lost": "계약 이력에서 대체 계약의 적용일이 대체되는 계약보다 앞서 있습니다. 계약 이력을 정정한 뒤 다시 계산하십시오.",
   "common.failed.code.contract_schedule_invalid": "계약의 근무 일정이 한 주에 맞지 않거나 주휴 등 유급시간이 주 소정근로시간을 넘습니다. 1일 소정근로시간, 주 소정근로일수, 주휴 등 유급시간을 정정한 뒤 다시 시도하십시오.",
   "common.failed.code.membership_changed": "급여 그룹이 변경됐습니다. 직원을 다시 선택해 배정을 확인하십시오.",
