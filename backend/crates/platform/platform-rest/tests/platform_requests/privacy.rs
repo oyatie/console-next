@@ -102,23 +102,51 @@ async fn a_requester_or_staff_can_remove_a_conversations_text(owner: PgPool) {
             .0,
         StatusCode::OK
     );
-    // Even the runtime role cannot mark text removed while keeping it.
-    let mut tx = h.rt.begin().await.unwrap();
-    sqlx::query("SELECT set_config('app.current_org',$1,true)")
-        .bind(h.org.to_string())
-        .execute(tx.as_mut())
-        .await
-        .unwrap();
+    // The runtime role cannot rewrite a message, and only the tombstone can carry the mark.
+    for (sql, code) in [
+        (
+            "UPDATE platform_request_events SET message='Edited' WHERE org_id=$1 AND redacted_at IS NULL",
+            "42501",
+        ),
+        (
+            "SELECT platform_request_redact(gen_random_uuid(), gen_random_uuid(), NULL, NULL) FROM (SELECT $1::uuid) o",
+            "42501",
+        ),
+    ] {
+        let mut tx = h.rt.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.current_org',$1,true)")
+            .bind(h.org.to_string())
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        let refused = sqlx::query(sql)
+            .bind(h.org)
+            .execute(tx.as_mut())
+            .await
+            .unwrap_err();
+        assert_eq!(
+            refused.as_database_error().unwrap().code().as_deref(),
+            Some(code),
+            "{sql}"
+        );
+        tx.rollback().await.unwrap();
+    }
     let kept = sqlx::query("UPDATE platform_request_events SET redacted_at=now() WHERE org_id=$1 AND redacted_at IS NULL")
         .bind(h.org)
-        .execute(tx.as_mut())
+        .execute(&h.owner)
         .await
         .unwrap_err();
     assert_eq!(
         kept.as_database_error().unwrap().code().as_deref(),
         Some("23514")
     );
-    tx.rollback().await.unwrap();
+    // The pending half that narrows the function to the runtime role keeps the route working.
+    sqlx::raw_sql(include_str!(
+        "../../../db/pending/20261221200100000_platform_request_redaction.contract.sql"
+    ))
+    .execute(&h.owner)
+    .await
+    .unwrap();
     let staff = format!("{customer}&request_id={id}");
     assert_eq!(
         h.send("DELETE", &staff, Value::Null, &h.a.token).await.1["redacted"],

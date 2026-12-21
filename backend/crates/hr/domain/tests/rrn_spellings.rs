@@ -162,8 +162,10 @@ fn ten_digit_stripped_rrns_are_never_staged_as_free_text() {
             assert_eq!(read_staged(target, cell), None, "{target} {cell:?}");
         }
     }
-    // A note that is a number of another shape is kept.
+    // A note that is a number of another shape is kept, and so is a contact's stripped mobile.
     assert!(read_staged("register_note", "1012345678").is_some());
+    let contact = read_staged("emergency_contacts", "Avery/1013456789").unwrap();
+    assert!(contact.contains("+821013456789"), "{contact}");
     assert!(!is_rrn_value("1013456789"));
     assert!(!is_rrn_value("2024000123"));
     assert_eq!(import_phone("1013456789").as_deref(), Some("+821013456789"));

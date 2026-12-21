@@ -4,8 +4,6 @@
 use super::*;
 use serde_json::json;
 
-const TOMBSTONE: &str = "[redacted]";
-
 pub(super) async fn conversation(
     state: &PlatformRestState,
     viewer: Viewer,
@@ -27,18 +25,15 @@ pub(super) async fn conversation(
     if !known {
         return Err(SupportError::Refused("not_found").into());
     }
-    let removed = sqlx::query(
-        "UPDATE platform_request_events SET message=$3, redacted_at=clock_timestamp(), redacted_by=$4
-         WHERE org_id=$1 AND request_id=$2 AND redacted_at IS NULL",
-    )
-    .bind(org)
-    .bind(request)
-    .bind(TOMBSTONE)
-    .bind(viewer.actor.as_uuid())
-    .execute(tx.as_mut())
-    .await
-    .map_err(SupportError::from)?
-    .rows_affected();
+    // The events stay append-only for the runtime role; the function makes the one change.
+    let removed: i32 = sqlx::query_scalar("SELECT platform_request_redact($1,$2,$3,$4)")
+        .bind(org)
+        .bind(request)
+        .bind(viewer.requester())
+        .bind(viewer.actor.as_uuid())
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(SupportError::from)?;
     // Repeating it changes nothing and records nothing.
     if removed > 0 {
         let snapshot = json!({ "messages": removed });
