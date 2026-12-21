@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import yaml from "js-yaml";
 import { dockerfileStages } from "./quality/tooling-inventory.mjs";
 import { REQUIRED_SECURITY_JOBS } from "./check-workflow-hardening.mjs";
-import { holdReason, nodePatch, review } from "../.github/dependabot-queue.mjs";
+import { holdReason, nodePatch, review, stillEligible } from "../.github/dependabot-queue.mjs";
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 const workflow = yaml.load(read(".github/workflows/ci.yml"));
@@ -300,11 +300,23 @@ test("Dependabot reviews trusted dev only and manual runs never obtain a queue t
   assert.ok(Object.values(review.permissions).every(p => p === "read"));
   assert.equal(enqueue.needs, "review");
   assert.match(enqueue.if, /github\.event_name == 'schedule'/);
+  assert.match(enqueue.if, /github\.run_attempt == '1'/);
   assert.match(enqueue.if, /vars\.DEPENDABOT_QUEUE_ENABLED == 'true'/);
   assert.match(enqueue.if, /needs\.review\.outputs\.id != ''/);
-  assert.deepEqual(enqueue.permissions, { "id-token": "write" });
-  assert.ok(!enqueue.steps.some(step => step.uses?.startsWith("actions/checkout@")));
+  assert.deepEqual(enqueue.permissions, { ...review.permissions, "id-token": "write" });
+  const checkout = enqueue.steps.filter(step => step.uses?.startsWith("actions/checkout@"));
+  assert.deepEqual(checkout.map(step => step.with), [{
+    ref: "${{ github.sha }}", "persist-credentials": false, "sparse-checkout-cone-mode": false,
+    "sparse-checkout": "/.github/dependabot-queue.mjs\n/.github/release-admission-policy.json\n",
+  }]);
+  const fresh = enqueue.steps.find(step => step.id === "fresh");
+  assert.match(fresh.with.script, /return stillEligible\(github, context\.sha, process\.env\.PR_ID, process\.env\.HEAD_OID\)/);
+  const app = enqueue.steps.find(step => step.id === "app");
   const submit = enqueue.steps.at(-1);
+  assert.ok(enqueue.steps.indexOf(fresh) < enqueue.steps.indexOf(app));
+  assert.equal(app.if, "steps.fresh.outputs.result == 'true'");
+  assert.equal(submit.if, app.if);
+  assert.deepEqual(fresh.env, submit.env);
   assert.equal(submit.env.HEAD_OID, "${{ needs.review.outputs.head }}");
   assert.match(submit.with.script, /enqueuePullRequest\(/);
   assert.match(submit.with.script, /expectedHeadOid: process\.env\.HEAD_OID/);
@@ -320,14 +332,14 @@ test("only a signed, current Dependabot head with complete green checks can ente
     statusCheckRollup: { state: "SUCCESS", contexts: { totalCount: 2, nodes: checks } },
   };
   const pr = {
-    author: { __typename: "Bot", login: "dependabot" }, baseRefOid: "base", headRefOid: "head",
+    id: "reviewed", author: { __typename: "Bot", login: "dependabot" }, baseRefOid: "base", headRefOid: "head",
     headRefName: "dependabot/npm_and_yarn/dev/types/node-26.6.8", headRepository: { nameWithOwner: "oyatie/console-next" },
     commits: { totalCount: 1, nodes: [{ commit }] }, mergeStateStatus: "CLEAN", isDraft: false, isInMergeQueue: false,
     files: { totalCount: 2, nodes: ["package.json", "package-lock.json"].map(path => ({ path, changeType: "MODIFIED" })) },
   };
   assert.equal(holdReason(pr, "base"), null);
   const pageInfo = { hasNextPage: true };
-  const pullRequests = { pageInfo, nodes: [pr, { ...pr, isDraft: true, headRefOid: "draft" }] };
+  const pullRequests = { pageInfo, nodes: [pr, { ...pr, id: "other", isDraft: true, headRefOid: "draft" }] };
   const requested = [];
   const github = {
     graphql: async () => ({ repository: { pullRequests } }),
@@ -338,6 +350,16 @@ test("only a signed, current Dependabot head with complete green checks can ente
   };
   await assert.rejects(review(github, "base"), /Incomplete dev PR list/);
   pageInfo.hasNextPage = false;
+  const recheck = (id = "reviewed", head = "head") => stillEligible(github, "base", id, head);
+  assert.equal(await recheck(), true);
+  assert.equal(await recheck("closed"), false);
+  assert.equal(await recheck("reviewed", "old"), false);
+  pr.baseRefOid = "new";
+  assert.equal(await recheck(), false);
+  pr.baseRefOid = "base";
+  commit.statusCheckRollup.state = "FAILURE";
+  assert.equal(await recheck(), false);
+  commit.statusCheckRollup.state = "SUCCESS";
   const rows = await review(github, "base");
   assert.deepEqual(requested, [["package.json", "head"], ["package-lock.json", "head"]]);
   assert.deepEqual(rows.map(row => row.reason), ["Outside the Node declarations patch policy", "Needs review"]);

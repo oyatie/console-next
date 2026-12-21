@@ -368,7 +368,7 @@ test("shard targets respect Cargo's resolved required features", async () => {
   assert.throws(() => buildTargets(metadata, 1, 2), /ambiguous feature-gated test target/);
 });
 
-test("PR fan-out stays below the runner allowance across workflows", () => {
+test("ordinary PRs including Dependabot Cargo updates stay below the runner allowance across workflows", () => {
   const shards = ci.jobs["backend-tests"].strategy.matrix.shard;
   const timings = JSON.parse(readFileSync(new URL("../e2e/mock/timings.json", import.meta.url)));
   assert.ok(shards.length <= 2);
@@ -379,7 +379,10 @@ test("PR fan-out stays below the runner allowance across workflows", () => {
     const ancestors = name => [workflow.jobs[name].needs ?? []].flat().flatMap(n => [n, ...ancestors(n)]);
     const nodes = [];
     for (const [name, job] of Object.entries(workflow.jobs)) {
-      if (job.if?.includes("github.ref == 'refs/heads/dev'") || /^github.event_name == 'push'/.test(job.if ?? "")) continue;
+      if (file === "platform.yml" && job.if) {
+        const active = new Function("github", "always", "cancelled", `return ${job.if}`);
+        if (!active({ event_name: "pull_request" }, () => true, () => false)) continue;
+      } else if (/^github.event_name == 'push'/.test(job.if ?? "")) continue;
       const matrix = job.strategy?.matrix;
       const width = values => typeof values === "string"
         ? new Function("github", "fromJSON", `return ${values.slice(3, -2)}`)({ event_name: "pull_request" }, JSON.parse).length : values.length;
@@ -396,8 +399,10 @@ test("PR fan-out stays below the runner allowance across workflows", () => {
     return widest;
   };
   // Count reusable workflows inside their callers, including all parallel database shards.
-  const concurrent = peak("ci.yml") + peak("codeql.yml") + peak("platform.yml");
+  const concurrent = peak("ci.yml") + peak("codeql.yml") + peak("platform.yml") + peak("api-compat.yml");
   assert.ok(concurrent <= 20, `${concurrent} concurrent PR jobs exceeds the runner allowance`);
+  // PRs editing the database harness have a separate path-triggered workflow in addition to ordinary CI.
+  assert.ok(peak("db-tests.yml") <= 4, "the standalone database harness must stay within its four workers");
 });
 
 test("push consumers import queue reports and caches without promoting backend binaries", () => {

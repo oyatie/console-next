@@ -69,13 +69,24 @@ const query = `query($owner:String!, $repo:String!) {
   }
 }`;
 
-export async function review(github, base) {
+async function openPulls(github) {
   const [owner, repo] = policy.repository.split("/");
   const { repository } = await github.graphql(query, { owner, repo });
   if (repository.pullRequests.pageInfo.hasNextPage) throw new Error("Incomplete dev PR list");
+  return repository.pullRequests.nodes;
+}
+
+// The reviewed bytes are immutable at this head. The target, checks, reviews and queue can change.
+export async function stillEligible(github, base, id, head) {
+  const pr = (await openPulls(github)).find(p => p.id === id);
+  return Boolean(pr && pr.headRefOid === head && holdReason(pr, base) === null);
+}
+
+export async function review(github, base) {
+  const [owner, repo] = policy.repository.split("/");
   const trusted = files.map(file => JSON.parse(readFileSync(file, "utf8")));
   const rows = [];
-  for (const pr of repository.pullRequests.nodes) {
+  for (const pr of await openPulls(github)) {
     if (pr.author?.login !== "dependabot") continue;
     let reason = holdReason(pr, base);
     if (!reason) {

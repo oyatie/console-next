@@ -56,18 +56,42 @@ jobs:
   enqueue:
     name: Submit the reviewed patch to the protected merge queue
     needs: review
-    # Manual runs and the default configuration are report-only.
+    # A partial rerun can inherit the review outputs of an earlier attempt.
     if: >-
-      github.event_name == 'schedule' && needs.review.outputs.id != '' &&
+      github.event_name == 'schedule' && github.run_attempt == '1' && needs.review.outputs.id != '' &&
       vars.DEPENDABOT_QUEUE_ENABLED == 'true' && vars.DEPENDABOT_QUEUE_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
       id-token: write
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with: {egress-policy: audit}
+      # Read just the policy from the scheduled dev commit. No PR checkout or package install.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/dependabot-queue.mjs
+            /.github/release-admission-policy.json
+      - name: Recheck the reviewed PR after waiting for a runner
+        id: fresh
+        env:
+          PR_ID: ${{ needs.review.outputs.id }}
+          HEAD_OID: ${{ needs.review.outputs.head }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { stillEligible } = await import(process.env.GITHUB_WORKSPACE + '/.github/dependabot-queue.mjs');
+            return stillEligible(github, context.sha, process.env.PR_ID, process.env.HEAD_OID);
       - name: Request a short-lived token for this repository
+        if: steps.fresh.outputs.result == 'true'
         id: app
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
@@ -75,6 +99,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Enqueue only the checked commit
+        if: steps.fresh.outputs.result == 'true'
         env:
           PR_ID: ${{ needs.review.outputs.id }}
           HEAD_OID: ${{ needs.review.outputs.head }}

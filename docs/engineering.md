@@ -70,7 +70,8 @@ enabling submissions. Only a single GitHub-signed Dependabot commit on the curre
 root npm files must exactly match a patch upgrade of `@types/node` with no other changes, and all checks must
 have settled successfully. Other updates stay in manual review.
 
-Manual runs always report only. To opt in after reviewing the reports, use a private organization GitHub App
+Manual runs and reruns always report only. An eligible scheduled run checks the PR, base, head and checks
+again before requesting an App token. To opt in after reviewing the reports, use a private organization GitHub App
 installed only on this repository, with Contents and Pull requests write access and no ruleset bypass.
 [Configure workload federation](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps)
 for the `schedule` event on `oyatie/console-next`, `.github/workflows/dependabot-queue.yml`, branch `dev` only.
