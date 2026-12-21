@@ -69,9 +69,7 @@ test("the head drawn while the person is read keeps its rows when the read is re
     await openBrowserTestPage(page, card.url("console"), page.getByRole("heading", { level: 1, name: t("empCard.denied.crumb") }));
     const before = await boxes(page);
     held.resolve();
-    await element(page.locator("main header").locator("..")).toBeVisible();
-    await page.waitForResponse(response => /\/api\/v1\/employees\/[^/]+$/.test(new URL(response.url()).pathname) && response.status() === 403);
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await element(page.getByText(t("common.denied.title.plain"), { exact: true })).toBeVisible();
     const after = await boxes(page);
     expect({ title: after.title, bottom: after.bottom }).toEqual({ title: before.title, bottom: before.bottom });
   } finally {
