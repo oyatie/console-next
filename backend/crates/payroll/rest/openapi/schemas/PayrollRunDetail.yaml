@@ -54,6 +54,11 @@ properties:
     anyOf:
     - $ref: '#/components/schemas/PayrollDisbursement'
     - type: 'null'
+  bank_transfer:
+    description: Present once the run is approved, for a reader of the whole run.
+    anyOf:
+    - $ref: '#/components/schemas/PayrollBankTransferSummary'
+    - type: 'null'
   payslip_delivery:
     anyOf:
     - $ref: '#/components/schemas/PayrollPayslipDeliverySummary'

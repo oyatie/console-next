@@ -72,7 +72,7 @@ async fn a_withdrawn_adjustment_for_someone_the_close_dropped_lets_the_run_submi
         &app,
         &token,
         run,
-        json!({ "employee_id": leaver, "source_period": "2026-10", "reason": "October back pay", "delta_base_won": 100_000 }),
+        json!({ "employee_id": leaver, "source_period": "2026-10", "source_period_end": "2026-10", "reason": "October back pay", "delta_base_won": 100_000 }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{original}");

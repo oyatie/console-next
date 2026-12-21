@@ -96,6 +96,7 @@ export function RunRetroSheet({
 
   const [kind, setKind] = useState<RetroKind>("RETRO");
   const [sourcePeriod, setSourcePeriod] = useState(detail.run.attribution_month ?? "");
+  const [sourcePeriodEnd, setSourcePeriodEnd] = useState("");
   const [reason, setReason] = useState("");
   const [deltaBase, setDeltaBase] = useState("0");
   const [deltaOvertime, setDeltaOvertime] = useState("0");
@@ -108,6 +109,7 @@ export function RunRetroSheet({
     employeeId: employee?.id ?? "",
     kind,
     sourcePeriod,
+    sourcePeriodEnd,
     reason,
     base: deltaBase,
     overtime: deltaOvertime,
@@ -172,7 +174,7 @@ export function RunRetroSheet({
                   columns={[
                     { header: t("payroll.retro.col.employee"), card: "title", rowHeader: true, cell: (row) => personLabel(row) },
                     { header: t("payroll.retro.kind"), card: "fact", cell: (row) => codeLabel(`payroll.retro.kind.${row.adjustment_kind}`) },
-                    { header: t("payroll.retro.col.period"), card: "fact", cell: (row) => row.source_period },
+                    { header: t("payroll.retro.col.period"), card: "fact", cell: (row) => row.source_period_end && row.source_period_end !== row.source_period ? `${row.source_period} – ${row.source_period_end}` : row.source_period },
                     { header: t("payroll.retro.col.reason"), card: "fact", cell: (row) => row.reason },
                     { header: t("payroll.retro.col.delta"), card: "status", cell: (row) => <bdi className="num">{fmtWon(row.total_gross_delta_won)}</bdi> },
                     {
@@ -242,6 +244,13 @@ export function RunRetroSheet({
                 <TextInput {...control} value={sourcePeriod} placeholder="2026-09" maxLength={7} onChange={(e) => setSourcePeriod(e.target.value)} />
               )}
             </Field>
+            {kind === "RETRO" && !withdrawing && (
+              <Field label={t("payroll.retro.sourcePeriodEnd")} required>
+                {(control) => (
+                  <TextInput {...control} value={sourcePeriodEnd} placeholder="2026-09" maxLength={7} onChange={(e) => setSourcePeriodEnd(e.target.value)} />
+                )}
+              </Field>
+            )}
             <Field label={t("payroll.retro.reason")} required>
               {(control) => (
                 <TextInput {...control} value={reason} placeholder={t("payroll.retro.reasonPlaceholder")} maxLength={240} onChange={(e) => setReason(e.target.value)} />

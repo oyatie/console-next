@@ -93,6 +93,7 @@ pub(super) fn row_to_retro(
         employee_display_name: row.try_get("employee_display_name")?,
         employee_number: row.try_get("employee_number")?,
         source_period: row.try_get("source_period")?,
+        source_period_end: row.try_get("source_period_end")?,
         reason: row.try_get("reason")?,
         delta_base_won,
         delta_overtime_won,

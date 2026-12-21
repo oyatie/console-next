@@ -15,6 +15,7 @@ fn disbursement_from_row(row: &sqlx::postgres::PgRow) -> Result<Disbursement, Li
         reason: row.try_get("reason")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
+        outstanding_won: row.try_get("outstanding_won")?,
     })
 }
 
@@ -24,7 +25,7 @@ pub async fn get_disbursement_in_tx(
 ) -> Result<Option<Disbursement>, LifecycleError> {
     let row = sqlx::query(
         "SELECT id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                created_at, updated_at \
+                created_at, updated_at, outstanding_won \
          FROM payroll_disbursements WHERE run_id = $1",
     )
     .bind(run_id)
@@ -51,7 +52,7 @@ pub async fn schedule_disbursement_in_tx(
          SELECT r.org_id, r.id, $2 FROM payroll_draft_runs r WHERE r.id = $1 \
          ON CONFLICT (run_id) DO NOTHING \
          RETURNING id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                   created_at, updated_at",
+                   created_at, updated_at, outstanding_won",
     )
     .bind(run_id)
     .bind(scheduled_at)
@@ -72,11 +73,11 @@ pub async fn schedule_disbursement_in_tx(
     disbursement_from_row(&row)
 }
 
-/// What a bank submission records, and the PAID check against it: the file attested paid
-/// must be the file submitted, line by line and won by won. A run submitted by a release
-/// that recorded no file is checked against nothing. The approved net the file leaves
-/// unpaid (lines excluded for a missing bank account, an open exception and the like) is
-/// recorded as outstanding, never counted as paid.
+/// What a bank submission records, and the PAID check against it. The file that reaches
+/// the bank is the one last downloaded for it, so a submission records that file; a run
+/// whose file was never downloaded records the file as it stands. PAID attests that file,
+/// line by line and won by won, and records the approved net it leaves unpaid (lines left
+/// out for a missing bank account, an open exception and the like) as outstanding.
 async fn transfer_file_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -88,7 +89,12 @@ async fn transfer_file_in_tx(
     let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
     let record = batch.transfer_record();
     if new_status == "SUBMITTED_TO_BANK" {
-        return Ok((Some(record), None));
+        let downloaded: Option<serde_json::Value> =
+            sqlx::query_scalar("SELECT bank_transfer_file FROM payroll_draft_runs WHERE id = $1")
+                .bind(run_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+        return Ok((Some(downloaded.unwrap_or(record)), None));
     }
     let submitted: Option<serde_json::Value> = sqlx::query_scalar(
         "SELECT submitted_transfer FROM payroll_disbursements WHERE run_id = $1",
@@ -97,10 +103,12 @@ async fn transfer_file_in_tx(
     .fetch_one(tx.as_mut())
     .await?;
     if submitted.is_some_and(|file| file != record) {
-        return Err(LifecycleError::InvalidState(
-            "the bank transfer file changed after it was submitted to the bank; submit the \
-             current file again before attesting it paid"
-                .to_owned(),
+        return Err(LifecycleError::Refused(
+            console_kernel_core::KernelError::conflict(
+                "the bank transfer file submitted to the bank does not match this run's \
+                 approved net pay; it cannot be attested paid",
+            )
+            .with_code("bank_transfer_file_changed"),
         ));
     }
     let outstanding = i64::try_from(batch.outstanding_won())
@@ -120,7 +128,7 @@ pub async fn attest_disbursement_in_tx(
     };
     let row = sqlx::query(
         "SELECT id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                created_at, updated_at \
+                created_at, updated_at, outstanding_won \
          FROM payroll_disbursements WHERE run_id = $1 FOR UPDATE",
     )
     .bind(run_id)
@@ -174,7 +182,7 @@ pub async fn attest_disbursement_in_tx(
              outstanding_won = COALESCE($6, outstanding_won) \
          WHERE run_id = $1 \
          RETURNING id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                   created_at, updated_at",
+                   created_at, updated_at, outstanding_won",
     )
     .bind(run_id)
     .bind(new_status)

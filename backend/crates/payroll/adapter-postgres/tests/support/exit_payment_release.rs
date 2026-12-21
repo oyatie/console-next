@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A final-pay run's release: the authority that decides it and the file attested paid.
 use super::*;
+use console_payroll_adapter_postgres::{PgPayrollError, exports};
 use serde_json::json;
 
 async fn attest(
@@ -24,26 +25,28 @@ async fn attest(
     .await
 }
 
-/// Final pay approved, scheduled and submitted to the bank, whose file then loses the
-/// person's bank account attestation.
-async fn submitted_then_changed(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
+/// Final pay approved and scheduled for the bank.
+async fn scheduled(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
     let f = leaver(pool, slug, None).await;
     let (run, _) = submit_final_pay(&f, 4900).await.unwrap();
     let reviewer = *f.reviewer.as_uuid();
-    with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
-        &f.runtime,
-        f.org,
-        move |tx| {
-            Box::pin(async move {
-                lifecycle::decide_run_in_tx(tx, run, reviewer, "APPROVE", None).await?;
-                lifecycle::schedule_disbursement_in_tx(tx, run, datetime!(2026-11-04 01:00 UTC))
-                    .await?;
-                Ok(())
-            })
-        },
-    )
+    with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            lifecycle::decide_run_in_tx(tx, run, reviewer, "APPROVE", None).await?;
+            lifecycle::schedule_disbursement_in_tx(tx, run, datetime!(2026-11-04 01:00 UTC))
+                .await?;
+            Ok(())
+        })
+    })
     .await
     .unwrap();
+    (f, run)
+}
+
+/// Final pay submitted to the bank, whose file then loses the person's bank account
+/// attestation.
+async fn submitted_then_changed(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
+    let (f, run) = scheduled(pool, slug).await;
     attest(&f, run, "SUBMITTED_TO_BANK").await.unwrap();
     account(pool, run, false).await;
     (f, run)
@@ -69,16 +72,46 @@ async fn recorded(pool: &PgPool, run: Uuid) -> (Option<serde_json::Value>, Optio
     .unwrap()
 }
 
-/// PAID attests the file that went to the bank: when the file changes after submission (a
-/// line loses its bank account attestation), PAID is refused until the current file is
-/// submitted; the attested file records what it left unpaid.
+/// The file that reaches the bank is the one downloaded for it. A submission records that
+/// file, not the file worked out again, so pay that changed after the download is never
+/// attested paid; the refusal names the mismatch and advises nothing. The run detail shows
+/// whom the file leaves unpaid before anyone attests it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn paid_attests_only_the_transfer_file_submitted_to_the_bank(pool: PgPool) {
-    let (f, run) = submitted_then_changed(&pool, "exit-paid-file").await;
-    assert!(
-        attest(&f, run, "PAID").await.is_err(),
-        "the file changed after submission"
+async fn paid_attests_the_transfer_file_downloaded_for_the_bank(pool: PgPool) {
+    let (f, run) = scheduled(&pool, "exit-paid-file").await;
+    with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            let batch = exports::load_bank_transfer_batch_in_tx(tx, run).await?;
+            Ok(exports::record_bank_transfer_file_in_tx(tx, &batch).await?)
+        })
+    })
+    .await
+    .unwrap();
+    account(&pool, run, false).await;
+    let unpaid = with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            let detail =
+                console_payroll_adapter_postgres::get_run_in_tx(tx, run, None, None).await?;
+            Ok(detail.and_then(|d| d.bank_transfer))
+        })
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        (unpaid.outstanding_won, unpaid.unpaid[0].reason),
+        (4900, "MISSING_BANK_ACCOUNT_ATTESTATION")
     );
+    attest(&f, run, "SUBMITTED_TO_BANK").await.unwrap();
+    let PgPayrollError::Domain(refused) = attest(&f, run, "PAID").await.unwrap_err() else {
+        panic!("a domain refusal");
+    };
+    assert_eq!(
+        refused.code,
+        Some("bank_transfer_file_changed"),
+        "{refused:?}"
+    );
+    assert!(!refused.message.contains("FAILED") && !refused.message.contains("submit the"));
     account(&pool, run, true).await;
     attest(&f, run, "PAID").await.unwrap();
     let (file, outstanding) = recorded(&pool, run).await;
@@ -89,10 +122,11 @@ async fn paid_attests_only_the_transfer_file_submitted_to_the_bank(pool: PgPool)
     assert_eq!(outstanding, Some(0));
 }
 
-/// The way back from a changed file: the submission is attested FAILED, rescheduled and the
-/// current file submitted, which is then attested paid, recording the net it left unpaid.
+/// A file the bank refused: the submission is attested FAILED, rescheduled and the current
+/// file submitted, which is then attested paid, recording the net it left unpaid. That
+/// person's payslip is held: it never states pay the bank file did not make.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_changed_file_is_failed_rescheduled_and_resubmitted_before_paid(pool: PgPool) {
+async fn a_refused_file_is_rescheduled_and_resubmitted_and_its_unpaid_payslip_held(pool: PgPool) {
     let (f, run) = submitted_then_changed(&pool, "exit-resubmit").await;
     assert!(attest(&f, run, "PAID").await.is_err());
     for status in ["FAILED", "SCHEDULED", "SUBMITTED_TO_BANK", "PAID"] {
@@ -105,6 +139,12 @@ async fn a_changed_file_is_failed_rescheduled_and_resubmitted_before_paid(pool: 
         Some(4900),
         "the unpaid net is recorded, not counted as paid"
     );
+    let held = with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move { Ok(lifecycle::unpaid_payslip_recipients_in_tx(tx, run).await?) })
+    })
+    .await
+    .unwrap();
+    assert_eq!(held.len(), 1, "{held:?}");
 }
 
 /// A scoped approver decides a run only while every line of it is within their reach: once

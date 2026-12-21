@@ -22063,6 +22063,8 @@ export interface components {
              */
             adjustment_kind: "RETRO" | "PROVISIONAL_SETTLEMENT";
             source_period: string;
+            /** @description The last month retro pay covers, from source_period, in the run's year. Required for RETRO, which withholds pay for several months apart from one month's wage. A withdrawal covers its original's months and may leave it out. */
+            source_period_end?: string | null;
             reason: string;
             /**
              * Format: int64
@@ -28494,10 +28496,46 @@ export interface components {
             /** @enum {string} */
             calculation_status: "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "APPROVED" | "ISSUED" | "VOID";
             work_days?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read regular_minutes.
+             */
             regular_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read overtime_minutes.
+             */
             overtime_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read night_minutes.
+             */
             night_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read holiday_minutes.
+             */
             holiday_hours?: number | null;
+            /**
+             * Format: int64
+             * @description Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            regular_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            overtime_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            night_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            holiday_minutes?: number | null;
             leave_used?: number | null;
             leave_remaining?: number | null;
             gross_pay_source_present: boolean;
@@ -30229,10 +30267,46 @@ export interface components {
             position?: string | null;
             work_days?: number | null;
             paid_holiday_days?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read regular_minutes.
+             */
             regular_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read overtime_minutes.
+             */
             overtime_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read night_minutes.
+             */
             night_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read holiday_minutes.
+             */
             holiday_hours?: number | null;
+            /**
+             * Format: int64
+             * @description Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            regular_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            overtime_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            night_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            holiday_minutes?: number | null;
             leave_used?: number | null;
             leave_remaining?: number | null;
             gross_pay_source_present: boolean;
@@ -30243,6 +30317,8 @@ export interface components {
             /** @enum {string} */
             calculation_status: "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "APPROVED" | "ISSUED" | "VOID";
             blockers: unknown[];
+            /** @description Source cells that could not be read, as SOURCE_TIME_UNREADABLE:<field>. They never hold the line. */
+            notices?: string[];
             /** @description Current verified payroll input revision. Use zero for the first input. */
             wage_source_revision?: number | null;
             overtime_reconciled?: boolean;
@@ -30616,6 +30692,8 @@ export interface components {
             employee_display_name: string;
             employee_number?: string | null;
             source_period: string;
+            /** @description The last month covered; null is the one month source_period. */
+            source_period_end?: string | null;
             reason: string;
             /** Format: int64 */
             delta_base_won: number;

@@ -699,6 +699,8 @@ async fn seed_verified_import_row(pool: &PgPool, org: OrgId) -> Uuid {
     .unwrap()
 }
 
+/// A line paid through the bank file: its person's account is confirmed, so the payslip that
+/// states the pay is issued once the run is paid.
 async fn seed_calculable_line(
     pool: &PgPool,
     org: OrgId,
@@ -710,8 +712,8 @@ async fn seed_calculable_line(
         "INSERT INTO payroll_draft_lines \
          (org_id, run_id, employee_id, employee_source_key, employee_display_name, \
           employee_company, attendance_source_row_count, overtime_hours, \
-          gross_pay_source_present, nts_tax_row_status, source_data_import_row_ids) \
-         VALUES ($1, $2, $3, $4, 'Alice', 'SAE', 1, 2.5, true, 'VERIFIED_SOURCE_ROW', $5)",
+          gross_pay_source_present, nts_tax_row_status, source_data_import_row_ids, bank_account_registered) \
+         VALUES ($1, $2, $3, $4, 'Alice', 'SAE', 1, 2.5, true, 'VERIFIED_SOURCE_ROW', $5, true)",
     )
     .bind(*org.as_uuid())
     .bind(run)

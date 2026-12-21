@@ -75,7 +75,8 @@ pub fn annual_remainder_won(
 
 /// Whether the person was employed, and on no leave of absence, on every day of
 /// `[period_start, period_end]`: assignments cover the whole period, no exit's last
-/// day falls inside it before its end, and no leave of absence is in effect in it. A contract
+/// day falls inside it before its end, and no leave of absence of the current
+/// employment is in effect in it. A contract
 /// never ends at an exit, so without this a leaver would be paid a full month.
 async fn employed_whole_period_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -97,22 +98,31 @@ async fn employed_whole_period_in_tx(
                  WHERE c.employee_id = $1 AND c.status NOT IN ('CANCELLED', 'REJECTED')
                    AND c.effective_exit_date >= $2 AND c.effective_exit_date < $3)
            AND NOT EXISTS (
-                 -- A leave in effect from its start until the first return after it; an
-                 -- unreadable date counts as in effect.
+                 -- A leave in effect from its start until the first return or termination
+                 -- after it, or the day after an exit that ended that employment, so an
+                 -- earlier employment's leave never holds a rehire. An unreadable date
+                 -- counts as in effect.
                  SELECT 1 FROM employee_lifecycle_events l
                  WHERE l.employee_id = $1 AND l.event_type = 'LEAVE_OF_ABSENCE' AND l.state = 'APPLIED'
                    AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v
                                    WHERE v.org_id = l.org_id AND v.voids_event_id = l.id AND v.state = 'APPLIED')
                    AND COALESCE(entity_try_iso_date(l.effective_date), '-infinity'::date) <= $3
-                   AND COALESCE((
+                   AND LEAST(COALESCE((
                          SELECT min(entity_try_iso_date(r.effective_date))
                          FROM employee_lifecycle_events r
                          WHERE r.org_id = l.org_id AND r.employee_id = l.employee_id
-                           AND r.event_type = 'RETURN_FROM_LEAVE' AND r.state = 'APPLIED'
+                           AND r.event_type IN ('RETURN_FROM_LEAVE', 'TERMINATE') AND r.state = 'APPLIED'
                            AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v
                                            WHERE v.org_id = r.org_id AND v.voids_event_id = r.id AND v.state = 'APPLIED')
+                           AND NOT EXISTS (SELECT 1 FROM employee_exit_cases x
+                                           WHERE x.org_id = r.org_id AND x.exit_lifecycle_event_id = r.id
+                                             AND x.status IN ('CANCELLED', 'REJECTED'))
                            AND entity_try_iso_date(r.effective_date) > entity_try_iso_date(l.effective_date)
-                       ), 'infinity'::date) > $2)
+                       ), 'infinity'::date), COALESCE((
+                         SELECT min(c.effective_exit_date) + 1 FROM employee_exit_cases c
+                         WHERE c.employee_id = l.employee_id AND c.status NOT IN ('CANCELLED', 'REJECTED')
+                           AND c.effective_exit_date >= entity_try_iso_date(l.effective_date)
+                       ), 'infinity'::date)) > $2)
         "#,
     )
     .bind(employee_id)

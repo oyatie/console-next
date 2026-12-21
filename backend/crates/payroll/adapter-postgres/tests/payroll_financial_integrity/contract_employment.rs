@@ -88,7 +88,19 @@ async fn contract_base_needs_the_whole_period_employed_and_converts_annual_pay(p
     for emp in [full, on_leave, annual, rehired] {
         employed_all_june(&pool, &ctx, emp).await;
     }
-    // A rehire's exit from an earlier employment says nothing about June.
+    // A rehire's exit from an earlier employment says nothing about June, nor does a leave of
+    // that employment that the exit ended with no return recorded.
+    sqlx::query(
+        "INSERT INTO employee_lifecycle_events (org_id, employee_id, event_type, from_status, to_status, \
+         effective_date, leave_type, comment, created_by, state) \
+         VALUES ($1, $2, 'LEAVE_OF_ABSENCE', 'ACTIVE', 'ON_LEAVE', '2024-01-15', 'PERSONAL', 'leave', $3, 'APPLIED')",
+    )
+    .bind(ctx.org.as_uuid())
+    .bind(rehired)
+    .bind(ctx.actor)
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO employee_exit_cases (org_id, employee_id, effective_exit_date, site_manager_note, reported_by, status) \
          VALUES ($1, $2, '2024-03-31', 'earlier exit', $3, 'HQ_CONFIRMED')",

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtNumber } from "@console/i18n/format";
 import type { PayrollLineSummary, PayrollRunDetail } from "../domain/run-register";
 import { RunRegisterTable } from "./run-console-columns";
 import { RunPayslipPreview } from "./run-console-preview";
@@ -77,7 +78,6 @@ test("a line whose settlement refund outruns its deductions names that blocker i
 
 test("a line left out for its pay source says what to fix and offers where to fix it", () => {
   for (const [code, label] of [
-    ["SOURCE_TIME_UNREADABLE", "payroll.employee.sourceTimeUnreadable"],
     ["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "payroll.employee.retroSpansMonths"],
     ["CONTRACT_TERMS_REQUIRES_PRORATION", "payroll.employee.contractProration"],
   ] as const) {
@@ -97,4 +97,28 @@ test("a line left out for its pay source says what to fix and offers where to fi
     // A reader who cannot calculate gets the reason without the action.
     expect(render()).not.toContain(t("payroll.run.recordVerifiedPay"));
   }
+});
+
+test("an unreadable time cell is a note on a paid line, never a hold or a pay action", () => {
+  const noted = { ...line("l5", "Han Echo", false), notices: ["SOURCE_TIME_UNREADABLE:regular_hours", "SOURCE_TIME_UNREADABLE:leave_used"] } as unknown as PayrollLineSummary;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunPayslipPreview detail={detail} line={noted} onRecordPay={() => undefined} />
+    </QueryClientProvider>,
+  );
+  expect(html.split(t("payroll.employee.sourceTimeUnreadable")).length).toBe(2);
+  expect(html).not.toContain("SOURCE_TIME_UNREADABLE");
+  expect(html).not.toContain(t("payroll.run.recordVerifiedPay"));
+  expect(html).toContain(fmtNumber(noted.net_won!));
+});
+
+test("the line preview states overtime in hours and minutes, never a rounded hour count", () => {
+  const overtime = { ...line("l6", "Lee Foxtrot", false), overtime_pay_won: 100_000, overtime_hours: 1.33, overtime_minutes: 80 } as unknown as PayrollLineSummary;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunPayslipPreview detail={detail} line={overtime} />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain(t("format.hoursMinutes", { hours: 1, minutes: 20 }));
+  expect(html).not.toContain("1.33");
 });

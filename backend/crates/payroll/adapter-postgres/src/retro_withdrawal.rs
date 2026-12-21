@@ -19,7 +19,7 @@ pub(super) async fn plan_in_tx(
     typed: RetroDelta,
 ) -> Result<Planned, LifecycleError> {
     let Some(row) = sqlx::query(
-        "SELECT employee_id, adjustment_kind, source_period, delta_base_won, delta_overtime_won, \
+        "SELECT employee_id, adjustment_kind, source_period, source_period_end, delta_base_won, delta_overtime_won, \
                 delta_other_taxable_won, delta_nontaxable_won, withdraws_adjustment_id, \
                 source_run_id, settled_codes, \
                 EXISTS (SELECT 1 FROM payroll_retro_adjustments w \
@@ -51,9 +51,15 @@ pub(super) async fn plan_in_tx(
     let employee_id: Uuid = row.try_get("employee_id")?;
     let adjustment_kind: String = row.try_get("adjustment_kind")?;
     let source_period: String = row.try_get("source_period")?;
+    // The reversal covers the original's months; naming them is optional.
+    let source_period_end: Option<String> = row.try_get("source_period_end")?;
     if employee_id != input.employee_id
         || adjustment_kind != input.adjustment_kind.as_str()
         || source_period != input.source_period.trim()
+        || input
+            .source_period_end
+            .as_deref()
+            .is_some_and(|end| end.trim() != source_period_end.as_deref().unwrap_or(&source_period))
         || typed != RetroDelta::default()
         || input.source_run_id.is_some()
     {
@@ -71,6 +77,7 @@ pub(super) async fn plan_in_tx(
         employee_id,
         adjustment_kind,
         source_period,
+        source_period_end,
         delta: RetroDelta {
             delta_base_won: negate("delta_base_won")?,
             delta_overtime_won: negate("delta_overtime_won")?,

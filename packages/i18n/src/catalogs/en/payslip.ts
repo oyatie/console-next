@@ -16,6 +16,7 @@ export const enPayslip = {
   "payslip.item.basePay": "Base pay",
   "payslip.item.overtimePay": "Overtime pay",
   "payslip.item.overtimeHours": "{hours}h approved",
+  "payslip.item.overtimeTime": "{time} approved",
   "payslip.item.mealAllowance": "Meal allowance",
   "payslip.item.taxExempt": "Tax-exempt",
   "payslip.item.provisional": "Provisional",

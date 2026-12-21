@@ -145,8 +145,9 @@ WITH scope AS (
         CASE WHEN ir.reads_typed THEN ir.typed->>'leave_remaining' ELSE ir.raw_row->>'잔여연차' END AS leave_remaining_text
     FROM import_rows ir
 ), row_metrics AS (
-    -- Exact minutes and six-decimal days; a non-blank cell that is not one is
-    -- unreadable and reported, never dropped from the sum (see payroll_cell_*).
+    -- Exact minutes and six-decimal days, leave balances signed; a non-blank cell
+    -- that is not one is unreadable: noted on the line, never rounded, and its sum
+    -- is unknown (see payroll_cell_*).
     SELECT
         rv.*,
         payroll_cell_days(rv.work_days_text) AS work_days_value,
@@ -154,8 +155,8 @@ WITH scope AS (
         payroll_cell_minutes(rv.overtime_hours_text) AS overtime_minutes_value,
         payroll_cell_minutes(rv.night_hours_text) AS night_minutes_value,
         payroll_cell_minutes(rv.holiday_hours_text) AS holiday_minutes_value,
-        payroll_cell_days(rv.leave_used_text) AS leave_used_value,
-        payroll_cell_days(rv.leave_remaining_text) AS leave_remaining_value
+        payroll_cell_signed_days(rv.leave_used_text) AS leave_used_value,
+        payroll_cell_signed_days(rv.leave_remaining_text) AS leave_remaining_value
     FROM row_values rv
 ), row_checks AS (
     SELECT rm.*,
@@ -196,8 +197,11 @@ WITH scope AS (
         CASE WHEN bool_or(rm.holiday_bad) THEN NULL ELSE COALESCE(sum(rm.holiday_minutes_value), 0) END AS holiday_minutes,
         CASE WHEN bool_or(rm.leave_used_bad) THEN NULL ELSE COALESCE(max(rm.leave_used_value), eb.leave_used) END AS leave_used,
         CASE WHEN bool_or(rm.leave_remaining_bad) THEN NULL ELSE COALESCE(max(rm.leave_remaining_value), eb.leave_remaining) END AS leave_remaining,
-        COALESCE(bool_or(rm.work_days_bad OR rm.regular_bad OR rm.overtime_bad OR rm.night_bad
-                         OR rm.holiday_bad OR rm.leave_used_bad OR rm.leave_remaining_bad), FALSE) AS time_unreadable,
+        to_jsonb(ARRAY(SELECT 'SOURCE_TIME_UNREADABLE:' || f FROM unnest(
+            ARRAY['work_days', 'regular_hours', 'overtime_hours', 'night_hours', 'holiday_hours', 'leave_used', 'leave_remaining'],
+            ARRAY[bool_or(rm.work_days_bad), bool_or(rm.regular_bad), bool_or(rm.overtime_bad), bool_or(rm.night_bad),
+                  bool_or(rm.holiday_bad), bool_or(rm.leave_used_bad), bool_or(rm.leave_remaining_bad)]
+        ) AS c(f, bad) WHERE bad)) AS notices,
         bool_or(COALESCE(rm.has_gross_pay_source, FALSE)) AS gross_pay_source_present,
         bool_or(COALESCE(rm.has_net_pay_source, FALSE)) AS net_pay_source_present,
         COALESCE(array_agg(rm.id ORDER BY rm.source_filename, rm.source_sheet, rm.source_row)
@@ -219,7 +223,7 @@ INSERT INTO payroll_draft_lines (
     overtime_minutes, night_minutes, holiday_minutes, leave_used_exact, leave_remaining_exact,
     gross_pay_source_present,
     net_pay_source_present, bank_account_registered, nts_tax_row_status, calculation_status, blockers,
-    source_data_import_row_ids
+    notices, source_data_import_row_ids
 )
 SELECT
     em.org_id, $2, em.employee_id, em.employee_source_key, em.employee_display_name,
@@ -237,8 +241,8 @@ SELECT
         'Payroll calculation remains blocked until an official NTS row and professional validation are attached',
         'HR must review source rows, leave balances, employment status, and statutory insurance applicability before approval',
         'Wage-statement issuance requires approved payroll run, passkey step-up, and immutable audit evidence'
-    ) || CASE WHEN em.time_unreadable THEN '["SOURCE_TIME_UNREADABLE"]'::jsonb ELSE '[]'::jsonb END,
-    em.source_data_import_row_ids
+    ),
+    em.notices, em.source_data_import_row_ids
 FROM employee_metrics em
 CROSS JOIN scope s
 WHERE CASE WHEN s.pay_group_id IS NULL
@@ -270,6 +274,7 @@ ON CONFLICT (org_id, run_id, employee_source_key) DO UPDATE SET
     nts_tax_row_status = 'REQUIRED_NOT_SUPPLIED',
     calculation_status = 'BLOCKED_LEGAL_GATE',
     blockers = EXCLUDED.blockers,
+    notices = EXCLUDED.notices,
     source_data_import_row_ids = EXCLUDED.source_data_import_row_ids
 RETURNING id
 ), retracted AS (

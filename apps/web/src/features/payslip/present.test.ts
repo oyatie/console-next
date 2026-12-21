@@ -30,3 +30,13 @@ test("the payslip names the retro item and a settlement refund in the reader's l
   expect(settlement.amount).toBe(fmtNumber(-2_950));
   expect(deductions.reduce((sum, row) => sum + row.numericValue, 0)).toBe(payload.totalDeductionsWon);
 });
+
+test("the payslip states overtime in hours and minutes, never a rounded hour count", () => {
+  const payload = parsePayslipPayload({
+    gross_won: 3_100_000, total_deductions_won: 0, net_won: 3_100_000,
+    base_pay_won: 3_000_000, overtime_pay_won: 100_000, overtime_hours: 1.33, overtime_minutes: 80, deductions: [],
+  })!;
+  const overtime = presentEarningRows(payload).find((row) => row.key === "overtime")!;
+  expect(overtime.detail).toBe(t("payslip.item.overtimeTime", { time: t("format.hoursMinutes", { hours: 1, minutes: 20 }) }));
+  expect(overtime.detail).not.toContain("1.33");
+});

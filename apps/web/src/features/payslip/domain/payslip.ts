@@ -42,6 +42,8 @@ export type PayslipPayload = {
   workDays: number | null;
   paidHolidayDays: number | null;
   overtimeHours: number | null;
+  /** Exact overtime in whole minutes; null on payslips issued before it was stated. */
+  overtimeMinutes: number | null;
   leaveUsed: number | null;
   basePayWon: number | null;
   overtimePayWon: number | null;
@@ -58,7 +60,7 @@ export type PayslipPayload = {
 
 type EarningLine =
   | { kind: "base"; amountWon: number }
-  | { kind: "overtime"; amountWon: number; overtimeHours: number | null }
+  | { kind: "overtime"; amountWon: number; overtimeHours: number | null; overtimeMinutes?: number | null }
   | { kind: "meal"; amountWon: number }
   | { kind: "retro"; amountWon: number }
   | { kind: "other"; amountWon: number }
@@ -188,6 +190,7 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     workDays: asNonNegativeNumber(obj.work_days),
     paidHolidayDays: asNonNegativeNumber(obj.paid_holiday_days),
     overtimeHours: asNonNegativeNumber(obj.overtime_hours),
+    overtimeMinutes: asNonNegativeInt(obj.overtime_minutes),
     leaveUsed: asNonNegativeNumber(obj.leave_used),
     basePayWon: asNonNegativeInt(obj.base_pay_won),
     overtimePayWon: asNonNegativeInt(obj.overtime_pay_won),
@@ -217,7 +220,12 @@ export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
     payload.overtimePayWon !== null &&
     (payload.overtimePayWon > 0 || (payload.overtimeHours !== null && payload.overtimeHours > 0))
   ) {
-    lines.push({ kind: "overtime", amountWon: payload.overtimePayWon, overtimeHours: payload.overtimeHours });
+    lines.push({
+      kind: "overtime",
+      amountWon: payload.overtimePayWon,
+      overtimeHours: payload.overtimeHours,
+      ...(payload.overtimeMinutes !== null ? { overtimeMinutes: payload.overtimeMinutes } : {}),
+    });
   }
   if (payload.mealAllowanceWon !== null) {
     lines.push({ kind: "meal", amountWon: payload.mealAllowanceWon });

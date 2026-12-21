@@ -57,7 +57,7 @@ pub async fn calculate_run_with_options_in_tx(
                 nts_tax_row_status, \
                 ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
                 COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
-                ARRAY(SELECT b FROM jsonb_array_elements_text(l.blockers) b WHERE b = 'SOURCE_TIME_UNREADABLE') AS carried_blockers, \
+                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false)) AS overtime_review, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
@@ -101,11 +101,7 @@ pub async fn calculate_run_with_options_in_tx(
             .and_then(|c| c.monthly_base_won)
             .is_some();
 
-        // An hour or day cell the roster could not read keeps the line out until its source is
-        // fixed: before close by importing it again, after close by recording the person's
-        // verified pay for the run, which takes the unreadable import's place.
-        let mut blockers: Vec<String> = row.try_get("carried_blockers")?;
-        blockers.retain(|_| verified.is_none());
+        let mut blockers: Vec<String> = Vec::new();
         if !gross_present && verified.is_none() && !has_contract_base {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }
@@ -291,7 +287,8 @@ pub async fn calculate_run_with_options_in_tx(
             write_line_blockers(tx, line_id, &blockers).await?;
         }
 
-        if overtime_tenths.unwrap_or(0) > 0 || overtime_minutes.unwrap_or(0) > 0 || flat_overtime {
+        // An overtime cell nobody could read still opens the review, its hours unknown.
+        if row.try_get::<bool, _>("overtime_review")? || flat_overtime {
             exceptions_created += record_overtime_exception_in_tx(
                 tx,
                 line_id,
