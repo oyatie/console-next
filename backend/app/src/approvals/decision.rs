@@ -299,16 +299,11 @@ async fn admit(
                 Decision::Return => "RETURN",
             };
             let sole_holder = loaded.sole_holder.is_some();
-            if sole_holder && body.decision != Decision::Approve {
-                return Err(KernelError::conflict("the only holder may only approve")
-                    .with_code("approval_decision_unavailable"));
-            }
-            if sole_holder && !body.sole_holder_acknowledged {
-                return Err(KernelError::validation(
-                    "sole_holder_acknowledged: approving as the only holder is acknowledged",
-                )
-                .with_code("acknowledge_sole_holder")
-                .with_field("sole_holder_acknowledged"));
+            if sole_holder {
+                step::admit_sole_holder(
+                    body.decision == Decision::Approve,
+                    body.sole_holder_acknowledged,
+                )?;
             }
             Ok(Admitted::PayrollRun {
                 run_id,

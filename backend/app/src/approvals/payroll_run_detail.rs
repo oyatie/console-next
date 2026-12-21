@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Payroll approval document builder, detail snapshot, and tenant policy resolution.
 use super::document::{Loaded, OPINION_MAX};
+use super::payroll_run_offer::{sole_holder_consent, sole_holder_offer};
 use super::sources::ProjectedItem;
 use super::*;
 use console_kernel_core::OrgId;
@@ -199,40 +200,6 @@ async fn load_version_in_tx(
     .await
     .map_err(db)
     .map(|opt| opt.unwrap_or_else(|| fallback_revision.to_string()))
-}
-
-#[cfg(feature = "payroll")]
-async fn sole_holder_consent(
-    tx: &mut Tx<'_>,
-    p: &Principal,
-    run_id: Uuid,
-    version: &str,
-) -> Result<Option<Value>, KernelError> {
-    super::payroll_run_sole_holder::consent(tx, p, run_id, version).await
-}
-
-#[cfg(not(feature = "payroll"))]
-async fn sole_holder_consent(
-    _tx: &mut Tx<'_>,
-    _p: &Principal,
-    _run_id: Uuid,
-    _version: &str,
-) -> Result<Option<Value>, KernelError> {
-    Ok(None)
-}
-
-/// Approval only, on a passkey bound to the consent and an acknowledgement.
-fn sole_holder_offer(consent: &Value) -> Value {
-    let days = consent["payload"]["review_days"].as_i64().unwrap_or(0);
-    json!({
-        "kind": "approve",
-        "step_up_required": true,
-        "sole_holder": {
-            "payload_hash": consent["payload_hash"],
-            "notice_count": consent["payload"]["notice_count"],
-            "review_due_at": (OffsetDateTime::now_utc() + time::Duration::days(days)).date().to_string(),
-        },
-    })
 }
 
 #[cfg(not(feature = "payroll"))]

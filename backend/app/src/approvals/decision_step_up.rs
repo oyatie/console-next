@@ -104,3 +104,19 @@ pub(super) fn sole_holder_step_up(
         })?;
     Ok((passkeys, step_up))
 }
+
+/// The only holder may only approve, and only once they acknowledge what it records.
+pub(super) fn admit_sole_holder(approve: bool, acknowledged: bool) -> Result<(), KernelError> {
+    if !approve {
+        return Err(KernelError::conflict("the only holder may only approve")
+            .with_code("approval_decision_unavailable"));
+    }
+    if !acknowledged {
+        return Err(KernelError::validation(
+            "sole_holder_acknowledged: approving as the only holder is acknowledged",
+        )
+        .with_code("acknowledge_sole_holder")
+        .with_field("sole_holder_acknowledged"));
+    }
+    Ok(())
+}
