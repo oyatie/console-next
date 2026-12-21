@@ -19844,11 +19844,45 @@ export interface components {
             team?: string | null;
             /** Format: date */
             week_start: string;
+            /**
+             * Format: int64
+             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             */
+            current_minutes: number;
+            /**
+             * Format: int64
+             * @description Projected time this week in whole minutes, rounded down from seconds.
+             */
+            projected_minutes: number;
+            /**
+             * Format: int64
+             * @description Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included.
+             */
+            recognized_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Sum of worked minutes outside the schedule, regardless of approval. Null under the same conditions as recognized_minutes.
+             */
+            overtime_minutes?: number | null;
+            /**
+             * @deprecated
+             * @description current_minutes in hours; use current_minutes.
+             */
             current_hours: number;
+            /**
+             * @deprecated
+             * @description projected_minutes in hours; use projected_minutes.
+             */
             projected_hours: number;
-            /** @description Sum of grid-recognized worked minutes in hours, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included. */
+            /**
+             * @deprecated
+             * @description recognized_minutes in hours; use recognized_minutes.
+             */
             recognized_hours?: number | null;
-            /** @description Sum of worked minutes outside the schedule in hours, regardless of approval. Null under the same conditions as recognized_hours. */
+            /**
+             * @deprecated
+             * @description overtime_minutes in hours; use overtime_minutes.
+             */
             overtime_hours?: number | null;
             /**
              * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
@@ -29697,7 +29731,25 @@ export interface components {
         OwnAttendanceWeek52: {
             /** Format: date */
             week_start: string;
+            /**
+             * Format: int64
+             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             */
+            current_minutes: number;
+            /**
+             * Format: int64
+             * @description Projected time this week in whole minutes, rounded down from seconds.
+             */
+            projected_minutes: number;
+            /**
+             * @deprecated
+             * @description current_minutes in hours; use current_minutes.
+             */
             current_hours: number;
+            /**
+             * @deprecated
+             * @description projected_minutes in hours; use projected_minutes.
+             */
             projected_hours: number;
             /**
              * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
@@ -30799,8 +30851,16 @@ export interface components {
             hire_date?: string | null;
             department?: string | null;
             position?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Days worked in hundredths, rounded half up. work_days_micro is exact.
+             */
             work_days_hundredths?: number | null;
+            /**
+             * Format: int64
+             * @description Days worked in millionths of a day, exact.
+             */
+            work_days_micro?: number | null;
             /** Format: int64 */
             regular_minutes?: number | null;
             /** Format: int64 */
@@ -33293,6 +33353,15 @@ export interface components {
             action: string;
             reason: string;
             linked_work_ref?: string | null;
+            /**
+             * Format: int32
+             * @description Approved overtime in whole minutes.
+             */
+            ot_minutes?: number | null;
+            /**
+             * @deprecated
+             * @description Approved overtime in hours, taken only when it makes whole minutes; use ot_minutes.
+             */
             ot_hours?: number | null;
         };
         ResolveEmployeeIdentityRequest: {
