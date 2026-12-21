@@ -29,6 +29,7 @@ mod overtime_source;
 mod punch_import;
 mod reach;
 mod recognition_reads;
+mod recognition_rule;
 mod save;
 mod scheduled_leave;
 mod security;

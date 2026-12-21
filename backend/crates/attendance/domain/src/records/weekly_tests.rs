@@ -133,3 +133,25 @@ fn every_week_keeps_its_minutes_and_its_night_and_holds_no_more_regular_than_the
         }
     }
 }
+
+#[test]
+fn a_thirty_hour_part_time_week_worked_for_thirty_five_hours_has_five_hours_of_overtime() {
+    // A part-time contract's weekly scheduled minutes are its limit: 7 hours on 5 days.
+    let mut week = [day(420, 0); 5];
+    reclassify_week(&mut week, 1800);
+    let overtime: u32 = week.iter().map(|d| d[OVERTIME]).sum();
+    assert_eq!((overtime, week[4][0], week[3][0]), (300, 120, 420));
+}
+
+#[test]
+fn one_day_against_a_daily_limit_moves_its_excess_night_first() {
+    // A part-time contract's 6 daily hours: a 7-hour day with 30 night minutes.
+    let mut one = [day(390, 30)];
+    reclassify_week(&mut one, 360);
+    assert_eq!(one[0], {
+        let mut b = day(360, 0);
+        b[OVERTIME | NIGHT] = 30;
+        b[OVERTIME] = 30;
+        b
+    });
+}
