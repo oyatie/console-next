@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ApiError } from "@console/api";
@@ -17,9 +17,7 @@ import { ReadReference } from "./read-reference";
 import css from "./denied.module.css";
 import type { AccessRequirement } from "../../reference/authz/domain/access";
 
-const DeniedRequestForm = lazy(() =>
-  chunk(import("./denied-request-form")).then((m) => ({ default: m.DeniedRequestForm })),
-);
+type RequestForm = (typeof import("./denied-request-form"))["DeniedRequestForm"];
 
 /** What this account holds today: one line per grant (role · scope · until), or that it holds nothing. */
 function Mine() {
@@ -46,14 +44,22 @@ function Mine() {
 }
 
 /** "request access": opens an on-demand form where reason chips and an optional note are submitted to access granters. */
-function RequestAccess({ screen }: { screen: string }) {
+export function RequestAccess({ screen }: { screen: string }) {
   const [open, setOpen] = useState(false);
+  // The form's code is fetched while the refusal shows, so the press draws the form at its full size in its own commit:
+  // drawn after a later fetch, it grew under the reader and pushed what sits below it down the page.
+  const [form, setForm] = useState<{ Form: RequestForm } | { error: unknown }>();
+  useEffect(() => {
+    let live = true;
+    chunk(import("./denied-request-form")).then(
+      (m) => live && setForm({ Form: m.DeniedRequestForm }),
+      (error: unknown) => live && setForm({ error }),
+    );
+    return () => { live = false; };
+  }, []);
   if (!open) return <Button variant="primary" onClick={() => setOpen(true)}>{t("common.denied.request")}</Button>;
-  return (
-    <Suspense fallback={<Skeleton bones={["line", "line"]} />}>
-      <DeniedRequestForm screen={screen} />
-    </Suspense>
-  );
+  if (form && "error" in form) throw form.error;
+  return form ? <form.Form screen={screen} /> : <Skeleton bones={["line", "line"]} />;
 }
 
 /** The reader's grants, their granters and an access request: all tenant reads, which a platform session cannot make. */
