@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { ApiError } from "@console/api";
 import { LinkMyRecord } from "../../people/ui/link-my-record";
 import { useState } from "react";
 import { DateInput } from "../../../ui/date/date-input";
@@ -17,7 +16,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { isDate } from "../../../ui/date/days";
-import { overtimeDecisionsQuery, recordOvertimeDecision, type OvertimeDecisionInput } from "../api";
+import { overtimeDecisionsQuery, recordOvertimeDecision, refusalCode, type OvertimeDecisionInput } from "../api";
 import s from "./attendance-console.module.css";
 
 const actions = ["PRIOR_APPROVED", "PRIOR_REJECTED", "POST_APPROVED", "NOT_WORK", "CANCEL"] as const;
@@ -68,7 +67,7 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
     action={{ kind: "attendanceOvertimeDecision", mode: "record" }} onClose={onClose}
     error={command.error} notice={<>
       <CommandError error={command.error} own={refusalText} />
-      {command.error instanceof ApiError && command.error.code === "overtime_approver_employee_required" && <LinkMyRecord onLinked={() => command.reset()} />}
+      {refusalCode(command.error) === "overtime_approver_employee_required" && <LinkMyRecord onLinked={() => command.reset()} />}
     </>} pending={command.isPending}
     dirty={Boolean(reason || from || to || target || evidence || notice)}
     blocked={invalidDate || !isDate(date) || !decisions.isSuccess || !valid || !reason.trim() || (nonWork && (invalidNotice || !entryId || !evidence.trim() || !isDate(notice) || notice < date)) ? { reason: t("attendance.overtime.decision.required") } : undefined}
