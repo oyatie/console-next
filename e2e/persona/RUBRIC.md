@@ -43,7 +43,7 @@ auditors' template. The specs fill the measured columns, and the auditors fill t
 
 No CI job runs the persona suites, so none of their results blocks a merge or a production promotion.
 
-- **Owner:** Jason Lee.
+- **Owner:** the release owner who signs off the release revision.
 - **Why it is manual:** the sweep needs the 1,000-person world on a served stack, which no CI job builds, and its
   required-view check still fails on in-scope refusals (a department reader's payroll detail and attendance month),
   which restrict too much but disclose nothing. Wiring it into a required job today would only make it red.
