@@ -78,7 +78,7 @@ for (const [path, contract] of Object.entries(routeReads)) {
 test("attendance record reads use one Cedar fact snapshot; schedule keeps its projected caller", () => {
   const records = source("attendance/rest/src/records.rs");
   for (const [handler, read] of [["days", "day_board"], ["month", "month_grid"], ["person_month", "person_month"]]) {
-    expect(records).toMatch(new RegExp(`async fn ${handler}[\\s\\S]*?let c = read_scope\\(&p\\)[\\s\\S]*?\\.${read}_with_access\\(&c,[\\s\\S]*?access::load!\\(org, actor\\)`));
+    expect(records).toMatch(new RegExp(`async fn ${handler}[\\s\\S]*?let c = read_scope\\(&p\\)[\\s\\S]*?\\.${read}_with_access\\(&c,[\\s\\S]*?access::load!\\(roster: org, actor\\)`));
   }
   expect(records).not.toContain("caller(&p, READ)");
   expect(source("attendance/rest/src/records_access.rs").match(/load_facts/g)).toHaveLength(1);
