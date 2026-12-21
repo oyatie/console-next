@@ -25,16 +25,25 @@ const served = (selfReceipt: boolean) => ({
   my_actions: { kind: "approve", step_up_required: true, sole_holder: offer(selfReceipt) },
 });
 
+/** What the page sent: the step-up start and the decision, as posted. */
+const sent: { start?: { binding?: Record<string, unknown> }; decision?: Record<string, unknown> } = {};
+
 async function open(selfReceipt: boolean, actions?: object) {
   let decided = false;
+  delete sent.start;
+  delete sent.decision;
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route("**/approval-decision-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Solo approval</title><main id="root"></main><script type="module" src="${fixture}"></script></html>` }));
   await page.route(url => url.pathname === "/api/v1/release-toggles", route => route.fulfill({ json: { enabled: ["approvals"] } }));
   await page.route(url => url.pathname === "/api/v1/approvals/approval-1", route => route.fulfill({ json: decided
     ? { ...served(selfReceipt), status: { key: "APPROVED" }, route: [], my_actions: { kind: "none" } }
     : { ...served(selfReceipt), ...(actions && { my_actions: actions }) } }));
-  await page.route(url => url.pathname === "/api/v1/auth/passkey/step-up/start", route => route.fulfill({ json: { ceremony_id: "ceremony-1", challenge: { publicKey: { challenge: "c2luZ2xl", allowCredentials: [] } } } }));
+  await page.route(url => url.pathname === "/api/v1/auth/passkey/step-up/start", route => {
+    sent.start = route.request().postDataJSON() as typeof sent.start;
+    return route.fulfill({ json: { ceremony_id: "ceremony-1", challenge: { publicKey: { challenge: "c2luZ2xl", allowCredentials: [] } } } });
+  });
   await page.route(url => url.pathname === "/api/v1/approvals/approval-1/decision", async route => {
+    sent.decision = route.request().postDataJSON() as Record<string, unknown>;
     decided = true;
     await route.fulfill({ json: { decision: "APPROVED", status: "APPROVED" } });
   });
@@ -49,6 +58,10 @@ test("after a solo approval the panel keeps its receipt, not a line saying the d
   await element(page.getByRole("status").filter({ hasText: t("approvals.sole.recorded") })).toBeVisible();
   await element(page.getByText(t("approvals.viewer.unavailable"))).toHaveCount(0);
   expect(await page.locator("body").getAttribute("data-announced")).toBe(t("approvals.sole.recorded"));
+  // The passkey binds the offer on the source record, and the decision carries it with the acknowledgement.
+  expect(sent.start?.binding).toMatchObject({ action_kind: "EXCEPTION_DECIDE", object_id: "approval-1", payload_hash: "a".repeat(64) });
+  expect(sent.decision).toMatchObject({ decision: "APPROVE", seen_fingerprint: "sha256:run-1-r1", sole_holder_acknowledged: true });
+  expect(sent.decision?.sole_holder_step_up).toMatchObject({ binding: { action_kind: "EXCEPTION_DECIDE", payload_hash: "a".repeat(64) } });
 });
 
 test("with nobody else to read the notice, the sheet says the copy is the approver's own", async () => {
