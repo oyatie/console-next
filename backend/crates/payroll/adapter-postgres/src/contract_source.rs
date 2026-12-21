@@ -25,8 +25,10 @@ pub struct ActiveContractTerms {
 
 pub type ContractTermsFallback = ActiveContractTerms;
 
-/// Converts exact contractual pay terms into integer monthly won when
-/// unambiguous (`MONTHLY` directly, `ANNUAL` only when divisible by 12).
+/// Converts contractual pay terms into the monthly base in whole won: `MONTHLY`
+/// directly, `ANNUAL` as the exact twelfth floored once to the won (the payable
+/// amount's single rounding; no statute sets a unit). Other units need hours or
+/// days the contract alone does not give.
 #[must_use]
 pub fn monthly_base_from_contract(pay_unit: &str, wage_won: i64) -> Option<i64> {
     if wage_won <= 0 {
@@ -34,15 +36,63 @@ pub fn monthly_base_from_contract(pay_unit: &str, wage_won: i64) -> Option<i64> 
     }
     match pay_unit {
         "MONTHLY" => Some(wage_won),
-        "ANNUAL" if wage_won % 12 == 0 => Some(wage_won / 12),
+        "ANNUAL" => Some(wage_won / 12),
         _ => None,
     }
+}
+
+/// Whether the person was employed, and on no leave of absence, on every day of
+/// `[period_start, period_end]`: assignments cover the whole period, no exit's last
+/// day falls before its end, and no leave of absence is in effect in it. A contract
+/// never ends at an exit, so without this a leaver would be paid a full month.
+async fn employed_whole_period_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    employee_id: Uuid,
+    period_start: Date,
+    period_end: Date,
+) -> Result<bool, LifecycleError> {
+    Ok(sqlx::query_scalar(
+        r#"
+        SELECT COALESCE((
+                 SELECT range_agg(daterange(a.valid_from, a.valid_to))
+                 FROM employment_assignments a
+                 WHERE a.employee_id = $1 AND a.superseded_at IS NULL
+               ) @> daterange($2, $3, '[]'), false)
+           AND NOT EXISTS (
+                 SELECT 1 FROM employee_exit_cases c
+                 WHERE c.employee_id = $1 AND c.status NOT IN ('CANCELLED', 'REJECTED')
+                   AND c.effective_exit_date < $3)
+           AND NOT EXISTS (
+                 -- A leave in effect from its start until the first return after it; an
+                 -- unreadable date counts as in effect.
+                 SELECT 1 FROM employee_lifecycle_events l
+                 WHERE l.employee_id = $1 AND l.event_type = 'LEAVE_OF_ABSENCE' AND l.state = 'APPLIED'
+                   AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v
+                                   WHERE v.org_id = l.org_id AND v.voids_event_id = l.id AND v.state = 'APPLIED')
+                   AND COALESCE(entity_try_iso_date(l.effective_date), '-infinity'::date) <= $3
+                   AND COALESCE((
+                         SELECT min(entity_try_iso_date(r.effective_date))
+                         FROM employee_lifecycle_events r
+                         WHERE r.org_id = l.org_id AND r.employee_id = l.employee_id
+                           AND r.event_type = 'RETURN_FROM_LEAVE' AND r.state = 'APPLIED'
+                           AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v
+                                           WHERE v.org_id = r.org_id AND v.voids_event_id = r.id AND v.state = 'APPLIED')
+                           AND entity_try_iso_date(r.effective_date) > entity_try_iso_date(l.effective_date)
+                       ), 'infinity'::date) > $2)
+        "#,
+    )
+    .bind(employee_id)
+    .bind(period_start)
+    .bind(period_end)
+    .fetch_one(tx.as_mut())
+    .await?)
 }
 
 /// Loads the active non-superseded HR contract in force for `employee_id` over
 /// `[period_start, period_end]`. `covers_full_period` is `true` iff exactly one
 /// active non-superseded contract overlaps the period and spans the entire
-/// `[period_start, period_end]` window.
+/// `[period_start, period_end]` window, and the person was employed and at work
+/// for all of it.
 pub async fn active_contract_terms_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     employee_id: Uuid,
@@ -80,7 +130,8 @@ pub async fn active_contract_terms_in_tx(
     let end_date: Option<Date> = row.try_get("end_date")?;
     let covers_full_period = rows.len() == 1
         && start_date <= period_start
-        && end_date.is_none_or(|end| end >= period_end);
+        && end_date.is_none_or(|end| end >= period_end)
+        && employed_whole_period_in_tx(tx, employee_id, period_start, period_end).await?;
     let pay_unit: String = row.try_get("pay_unit")?;
     let wage_won: i64 = row.try_get("wage_won")?;
     let monthly_base_won = monthly_base_from_contract(&pay_unit, wage_won);

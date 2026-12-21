@@ -84,7 +84,7 @@ fn other_allowance_handles_none_breakdown_exact_identity_and_fail_closed_overflo
 }
 
 #[test]
-fn monthly_and_exact_annual_contracts_convert_without_floats() {
+fn monthly_and_annual_contracts_convert_without_floats() {
     assert_eq!(
         monthly_base_from_contract("MONTHLY", 3_500_000),
         Some(3_500_000)
@@ -93,7 +93,11 @@ fn monthly_and_exact_annual_contracts_convert_without_floats() {
         monthly_base_from_contract("ANNUAL", 48_000_000),
         Some(4_000_000)
     );
-    assert_eq!(monthly_base_from_contract("ANNUAL", 40_000_000), None);
+    // 40,000,000 / 12 = 3,333,333.33…: the exact twelfth, floored once to the won.
+    assert_eq!(
+        monthly_base_from_contract("ANNUAL", 40_000_000),
+        Some(3_333_333)
+    );
     assert_eq!(monthly_base_from_contract("HOURLY", 15_000), None);
 }
 
