@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+x-console-authz: {"permission": "pay:view", "scope": "any"}
 tags:
 - payroll
 operationId: listPayrollRuns
-summary: List payroll draft runs (tenant pay:view, audited read)
+summary: List payroll runs in the caller’s pay register
+description: A scoped reader sees only runs with visible lines. The total uses the same grants as the page. Sensitive pay groups require separate access.
 security:
 - bearerAuth: []
 parameters:
