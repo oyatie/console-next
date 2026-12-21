@@ -9,10 +9,10 @@ import policy from '../../.github/release-admission-policy.json' with {type:'jso
 const day = 24 * 60 * 60 * 1000;
 const minutes = (from, to) => (Date.parse(to) - Date.parse(from)) / 60000;
 const date = time => new Date(time).toISOString().slice(0, 10);
-// Shards, repetitions and other numbered matrix rows of one job share a row.
-const jobName = name => name.replace(/ · (shard |repetition )?\d+(?= ·|$)/g, ' · $1N');
-// Each dependency update run carries its own name.
-const workflowName = run => run.event === 'dynamic' ? 'Dependency updates' : run.name;
+// Shards, repetitions and other numbered matrix rows of one job share a row, as do jobs named for a commit.
+const jobName = name => name.replace(/ · (shard |repetition )?\d+(?= ·|$)/g, ' · $1N').replace(/ · [0-9a-f]{40}(?= ·|$)/g, ' · <commit>');
+// The workflow file, since a run's name can carry the run that woke it.
+const workflowName = run => run.path.split('/').at(-1);
 
 // Every dev run created in the last `days` UTC days with the jobs of all its attempts. `api(route)` answers with every page.
 export function collect(api, repository, days, now) {
