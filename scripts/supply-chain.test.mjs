@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import yaml from "js-yaml";
 import { dockerfileStages } from "./quality/tooling-inventory.mjs";
 import { REQUIRED_SECURITY_JOBS } from "./check-workflow-hardening.mjs";
+import { holdReason, nodePatch, review } from "../.github/dependabot-queue.mjs";
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 const workflow = yaml.load(read(".github/workflows/ci.yml"));
@@ -263,22 +264,127 @@ test("affected paths uses full history, the event base and the checked-out merge
 
 test("ci-ok requires the affected-path aggregate and its regression controls", () => {
   assert.equal(workflow.jobs["ci-ok"].if, "${{ always() }}");
-  assert.deepEqual([...workflow.jobs["ci-ok"].needs].sort(), ["affected", "backend", "backend-cache", "backend-gates", "backend-release", "backend-tests", "dev-artifacts", "home", "release-evidence", "states", "states-plan", "states-timings", "supply-chain", "web", "workflows"]);
+  assert.deepEqual([...workflow.jobs["ci-ok"].needs].sort(), ["affected", "backend", "backend-cache", "backend-gates", "backend-release", "backend-tests", "cargo-db", "dev-artifacts", "home", "release-evidence", "states", "states-plan", "states-timings", "supply-chain", "web", "workflows"]);
   assert.ok(workflow.jobs.web.steps.some(s => s.run?.includes("node --test scripts/ci-backend.test.mjs")));
 });
 
-test("Dependabot groups only minor and patch updates weekly on dev, leaving majors individual", () => {
+test("Dependabot isolates Oxlint and Node declarations and groups breaking changes only for the metrics pair", () => {
   const config = yaml.load(read(".github/dependabot.yml"));
   assert.equal(config.version, 2);
   assert.deepEqual(config.updates.map((u) => u["package-ecosystem"]).sort(), ["cargo", "github-actions", "npm"]);
+  const routine = { patterns: ["*"], "update-types": ["minor", "patch"] };
+  const groups = {
+    "github-actions": [routine],
+    npm: [{ ...routine, "exclude-patterns": ["oxlint", "@types/node"] }],
+    cargo: [
+      { patterns: ["metrics", "metrics-exporter-prometheus"], "update-types": ["major", "minor", "patch"] },
+      routine,
+    ],
+  };
   for (const update of config.updates) {
     assert.equal(update.schedule.interval, "weekly");
     assert.equal(update["target-branch"], "dev");
-    assert.deepEqual(Object.values(update.groups).map((g) => g.patterns), [["*"]]);
-    for (const group of Object.values(update.groups)) assert.deepEqual(group["update-types"], ["minor", "patch"]);
+    // Dependabot uses the first matching group, so the metrics pair must precede the wildcard.
+    assert.deepEqual(Object.values(update.groups), groups[update["package-ecosystem"]]);
     if (update["package-ecosystem"] === "github-actions") assert.equal(update.ignore, undefined);
   }
   assert.deepEqual(config.updates.find((u) => u["package-ecosystem"] === "cargo").directories.sort(), ["/apps/desktop/src-tauri", "/backend", "/backend/fuzz"]);
+});
+
+test("Dependabot reviews trusted dev only and manual runs never obtain a queue token", () => {
+  const config = yaml.load(read(".github/workflows/dependabot-queue.yml"));
+  assert.deepEqual(Object.keys(config.on).sort(), ["schedule", "workflow_dispatch"]);
+  assert.deepEqual(config.permissions, {});
+  const { review, enqueue } = config.jobs;
+  assert.match(review.if, /github\.ref == 'refs\/heads\/dev'/);
+  assert.ok(Object.values(review.permissions).every(p => p === "read"));
+  assert.equal(enqueue.needs, "review");
+  assert.match(enqueue.if, /github\.event_name == 'schedule'/);
+  assert.match(enqueue.if, /vars\.DEPENDABOT_QUEUE_ENABLED == 'true'/);
+  assert.match(enqueue.if, /needs\.review\.outputs\.id != ''/);
+  assert.deepEqual(enqueue.permissions, { "id-token": "write" });
+  assert.ok(!enqueue.steps.some(step => step.uses?.startsWith("actions/checkout@")));
+  const submit = enqueue.steps.at(-1);
+  assert.equal(submit.env.HEAD_OID, "${{ needs.review.outputs.head }}");
+  assert.match(submit.with.script, /enqueuePullRequest\(/);
+  assert.match(submit.with.script, /expectedHeadOid: process\.env\.HEAD_OID/);
+});
+
+test("only a signed, current Dependabot head with complete green checks can enter the queue", async () => {
+  const checks = ["ci-ok", "Code scanning gate"].map(name => ({
+    name, conclusion: "SUCCESS", status: "COMPLETED", checkSuite: { app: { databaseId: 15368 } },
+  }));
+  const commit = {
+    oid: "head", parents: { totalCount: 1, nodes: [{ oid: "base" }] },
+    author: { user: { login: "dependabot[bot]" } }, signature: { isValid: true, wasSignedByGitHub: true },
+    statusCheckRollup: { state: "SUCCESS", contexts: { totalCount: 2, nodes: checks } },
+  };
+  const pr = {
+    author: { __typename: "Bot", login: "dependabot" }, baseRefOid: "base", headRefOid: "head",
+    headRefName: "dependabot/npm_and_yarn/dev/types/node-26.6.8", headRepository: { nameWithOwner: "oyatie/console-next" },
+    commits: { totalCount: 1, nodes: [{ commit }] }, mergeStateStatus: "CLEAN", isDraft: false, isInMergeQueue: false,
+    files: { totalCount: 2, nodes: ["package.json", "package-lock.json"].map(path => ({ path, changeType: "MODIFIED" })) },
+  };
+  assert.equal(holdReason(pr, "base"), null);
+  const pageInfo = { hasNextPage: true };
+  const pullRequests = { pageInfo, nodes: [pr, { ...pr, isDraft: true, headRefOid: "draft" }] };
+  const requested = [];
+  const github = {
+    graphql: async () => ({ repository: { pullRequests } }),
+    rest: { repos: { getContent: async ({ path, ref }) => {
+      requested.push([path, ref]);
+      return { data: { content: Buffer.from(read(path)).toString("base64") } };
+    } } },
+  };
+  await assert.rejects(review(github, "base"), /Incomplete dev PR list/);
+  pageInfo.hasNextPage = false;
+  const rows = await review(github, "base");
+  assert.deepEqual(requested, [["package.json", "head"], ["package-lock.json", "head"]]);
+  assert.deepEqual(rows.map(row => row.reason), ["Outside the Node declarations patch policy", "Needs review"]);
+  for (const change of [
+    { author: { __typename: "User", login: "dependabot" } }, { headRepository: null }, { headRefName: "feature" },
+    { headRefOid: "changed" }, { baseRefOid: "new" }, { isInMergeQueue: true }, { isDraft: true },
+    { mergeStateStatus: "UNSTABLE" }, { commits: { ...pr.commits, totalCount: 2 } },
+    { files: { ...pr.files, totalCount: 3 } }, { reviewDecision: "CHANGES_REQUESTED" }, { reviewDecision: "REVIEW_REQUIRED" },
+  ]) assert.ok(holdReason({ ...pr, ...change }, "base"), JSON.stringify(change));
+  for (const mutate of [
+    c => c.signature.isValid = false, c => c.author.user.login = "someone", c => c.parents.nodes[0].oid = "old",
+    c => c.statusCheckRollup.state = "PENDING", c => c.statusCheckRollup.contexts.totalCount++,
+    c => c.statusCheckRollup.contexts.nodes[0].checkSuite.app.databaseId = 1,
+    c => c.statusCheckRollup.contexts.nodes[0].conclusion = "SKIPPED",
+    c => { const rows = c.statusCheckRollup.contexts; rows.nodes.push({ name: "Database", status: "COMPLETED", conclusion: "FAILURE" }); rows.totalCount++; },
+  ]) {
+    const copy = structuredClone(pr);
+    mutate(copy.commits.nodes[0].commit);
+    assert.ok(holdReason(copy, "base"), String(mutate));
+  }
+});
+
+test("the declaration patch must explain both complete npm files", () => {
+  const version = "26.6.7", name = "@types/node";
+  const files = (pin, checksum) => {
+    const manifest = { devDependencies: { [name]: "^" + pin } };
+    const lock = { packages: {
+      "": structuredClone(manifest),
+      ["node_modules/" + name]: { version: pin, dev: true, integrity: "sha512-" + checksum.repeat(86) + "==",
+        resolved: "https://registry.npmjs.org/@types/node/-/node-" + pin + ".tgz" },
+    } };
+    return [manifest, lock];
+  };
+  const allowed = filesAfter => nodePatch(files("26.6.6", "A"), filesAfter.map(f => JSON.stringify(f, null, 2) + "\n"));
+  assert.ok(allowed(files(version, "B")));
+  for (const v of ["26.6.5", "26.6.6", "26.7.0", "27.0.0", "26.6.7-rc.1"]) assert.equal(allowed(files(v, "B")), false);
+  for (const mutate of [
+    ([pkg]) => pkg.scripts = { install: "other" },
+    ([, lock]) => lock.packages["node_modules/other"] = {},
+    ([, lock]) => lock.packages["node_modules/@types/node"].resolved = "https://example.org/file",
+    ([, lock]) => lock.packages["node_modules/@types/node"].integrity = "invalid",
+    ([, lock]) => lock.packages["node_modules/@types/node"].hasInstallScript = true,
+  ]) {
+    const next = files(version, "B");
+    mutate(next);
+    assert.equal(allowed(next), false, String(mutate));
+  }
 });
 
 for (const ecosystem of ["github-actions", "npm", "cargo"]) {

@@ -129,6 +129,28 @@ test("Home requires a successful same-run backend on every event and affected-pa
   assert.equal(probe.env.CONSOLE_APP_BIN, ".cache/home-backend/console-app");
 });
 
+test("backend Dependabot Cargo PRs call the read-only database suite before merge", () => {
+  const run = ci.jobs["cargo-db"];
+  assert.equal(run.uses, "./.github/workflows/db-tests.yml");
+  assert.deepEqual(run.permissions, { contents: "read", actions: "read" });
+  assert.deepEqual(run.needs, ["affected", "backend", "backend-gates", "backend-tests"]);
+  assert.equal(run.if, "needs.affected.outputs.cargo-db == 'true'");
+  assert.ok(ci.jobs["ci-ok"].needs.includes("cargo-db"));
+  const expression = ci.jobs.affected.outputs["cargo-db"].slice(3, -2);
+  const select = new Script(expression);
+  const applies = (event, login, ref, backend) => select.runInNewContext({
+    github: { event_name: event, event: { pull_request: { user: { login } } }, head_ref: ref },
+    steps: { paths: { outputs: { backend } } },
+    startsWith: (value, prefix) => value.startsWith(prefix),
+  });
+  const bot = "dependabot[bot]", cargo = "dependabot/cargo/backend/dev/metrics";
+  assert.equal(applies("pull_request", bot, cargo, "true"), "true");
+  assert.equal(applies("pull_request", bot, cargo, "false"), "false");
+  assert.equal(applies("pull_request", "other", cargo, "true"), "false");
+  assert.equal(applies("pull_request", bot, "dependabot/github_actions/dev/actions", "true"), "false");
+  for (const event of ["push", "merge_group"]) assert.equal(applies(event, bot, cargo, "true"), "false");
+});
+
 test("ci-ok accepts only exact event/path skips and fails closed on missing classification", () => {
   const job = ci.jobs["ci-ok"], command = job.steps[0].run;
   assert.match(command, /^node <<'JS'\n[\s\S]*\nJS\n$/);
@@ -137,6 +159,7 @@ test("ci-ok accepts only exact event/path skips and fails closed on missing clas
   for (const event of ["pull_request", "merge_group", "push"]) for (const backend of ["true", "false"]) for (const web of ["true", "false"]) {
     const push = event === "push";
     const skips = new Set(push ? ["workflows", "web", "states-plan", "states", ...backendJobs.filter(name => name !== "backend-gates"), "home", "supply-chain"] : ["dev-artifacts"]);
+    skips.add("cargo-db");
     if (!push || web === "false") skips.add("states-timings");
     if (!push || backend === "false") skips.add("backend-cache");
     if (!push || backend === "false" && web === "false") skips.add("release-evidence");
@@ -145,7 +168,7 @@ test("ci-ok accepts only exact event/path skips and fails closed on missing clas
     if (!push && web === "false") ["web", "states-plan", "states"].forEach(name => skips.add(name));
     if (!push && backend === "false" && web === "false") skips.add("home");
     const needs = Object.fromEntries(job.needs.map(name => [name, { result: skips.has(name) ? "skipped" : "success" }]));
-    needs.affected.outputs = { backend, web };
+    needs.affected.outputs = { backend, web, "cargo-db": "false" };
     const env = () => ({ NEEDS: JSON.stringify(needs), GITHUB_EVENT_NAME: event });
     const check = () => gate.runInNewContext({ process: { env: env() }, require: module => {
       assert.equal(module, "node:fs");
@@ -164,10 +187,20 @@ test("ci-ok accepts only exact event/path skips and fails closed on missing clas
       }
       needs[name].result = expected;
     }
-    for (const key of ["backend", "web"]) {
+    if (event === "pull_request" && backend === "true") {
+      needs.affected.outputs["cargo-db"] = "true";
+      for (const status of ["skipped", "cancelled", "failure"]) {
+        needs["cargo-db"].result = status;
+        assert.throws(check, /cargo-db/);
+      }
+      needs["cargo-db"].result = "success";
+      assert.doesNotThrow(check);
+    }
+    for (const key of ["backend", "web", "cargo-db"]) {
+      const original = needs.affected.outputs[key];
       delete needs.affected.outputs[key];
       assert.throws(check, /CI_CLASSIFICATION_MISSING/);
-      needs.affected.outputs[key] = key === "backend" ? backend : web;
+      needs.affected.outputs[key] = original;
     }
   }
 });
@@ -341,10 +374,8 @@ test("PR fan-out stays below the runner allowance across workflows", () => {
   assert.ok(shards.length <= 2);
   assert.ok(timings.budgetSeconds <= 600);
   // Long root jobs can overlap later jobs; count every dependency-independent combination.
-  let concurrent = 0;
-  for (const file of ["ci.yml", "codeql.yml", "platform.yml", "workflows-check.yml"]) {
+  const peak = file => {
     const workflow = yaml.load(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8"));
-    if (!Object.hasOwn(workflow.on, "pull_request")) continue;
     const ancestors = name => [workflow.jobs[name].needs ?? []].flat().flatMap(n => [n, ...ancestors(n)]);
     const nodes = [];
     for (const [name, job] of Object.entries(workflow.jobs)) {
@@ -352,7 +383,8 @@ test("PR fan-out stays below the runner allowance across workflows", () => {
       const matrix = job.strategy?.matrix;
       const width = values => typeof values === "string"
         ? new Function("github", "fromJSON", `return ${values.slice(3, -2)}`)({ event_name: "pull_request" }, JSON.parse).length : values.length;
-      const count = name === "states" ? timings.maxShards : !matrix ? 1 : matrix.include?.length ?? Object.values(matrix).reduce((n, values) => n * width(values), 1);
+      const count = job.uses?.startsWith("./.github/workflows/") ? peak(job.uses.split("/").at(-1))
+        : name === "states" ? timings.maxShards : !matrix ? 1 : matrix.include?.length ?? Object.values(matrix).reduce((n, values) => n * width(values), 1);
       nodes.push({ name, count, ancestors: new Set(ancestors(name)) });
     }
     let widest = 0;
@@ -361,8 +393,10 @@ test("PR fan-out stays below the runner allowance across workflows", () => {
       if (active.every(node => active.every(other => !node.ancestors.has(other.name))))
         widest = Math.max(widest, active.reduce((sum, node) => sum + node.count, 0));
     }
-    concurrent += widest;
-  }
+    return widest;
+  };
+  // Count reusable workflows inside their callers, including all parallel database shards.
+  const concurrent = peak("ci.yml") + peak("codeql.yml") + peak("platform.yml");
   assert.ok(concurrent <= 20, `${concurrent} concurrent PR jobs exceeds the runner allowance`);
 });
 
@@ -629,7 +663,7 @@ test("backend artifacts have one same-run producer and no staleness or promotion
 });
 
 test("a design-system PR runs the repository text gates and passes ci-ok with every backend job skipped", () => {
-  const outputs = { backend: "false", web: "true", docs: "only" };
+  const outputs = { backend: "false", web: "true", docs: "only", "cargo-db": "false" };
   const github = { event_name: "pull_request" };
   const needs = { affected: { result: "success", outputs } };
   const active = (expression, matrix = { shard: 1 }) => new Function("github", "needs", "matrix", "cancelled", `return ${expression.replace(/^\$\{\{\s*|\s*\}\}$/g, "")}`)(github, needs, matrix, () => false);
@@ -646,7 +680,7 @@ test("a design-system PR runs the repository text gates and passes ci-ok with ev
   assert.ok(!textGate["continue-on-error"]);
   const aggregate = ci.jobs["ci-ok"];
   for (const name of aggregate.needs) {
-    needs[name] ??= { result: ["home", "states-timings", "backend-cache", "dev-artifacts", "release-evidence"].includes(name) ? "skipped" : "success" };
+    needs[name] ??= { result: ["home", "states-timings", "backend-cache", "dev-artifacts", "release-evidence", "cargo-db"].includes(name) ? "skipped" : "success" };
   }
   const run = () => spawnSync("bash", ["-e", "-c", aggregate.steps[0].run], {
     encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: github.event_name, NEEDS: JSON.stringify(needs) },

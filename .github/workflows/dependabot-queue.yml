@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+name: Dependabot queue review
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: dependabot-queue-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: Review dependency updates for dev
+    if: github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    outputs:
+      id: ${{ steps.policy.outputs.id }}
+      head: ${{ steps.policy.outputs.head }}
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with: {egress-policy: audit}
+      # Only this scheduled or manually selected dev commit runs. PR files are read as data.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Report eligible patches and reasons for review
+        id: policy
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { review } = await import(process.env.GITHUB_WORKSPACE + '/.github/dependabot-queue.mjs');
+            const rows = await review(github, context.sha);
+            core.info(`Reviewed ${rows.length} open Dependabot PRs for dev`);
+            core.summary.addHeading('Dependabot queue review');
+            if (rows.length) {
+              core.summary.addTable([
+                ['PR', 'Commit', 'Decision'].map(data => ({ data, header: true })),
+                ...rows.map(r => ['#' + r.number, r.head.slice(0, 12), r.reason ?? 'Eligible Node declarations patch']),
+              ]);
+            } else {
+              core.summary.addRaw('No open Dependabot PRs for dev.');
+            }
+            await core.summary.write();
+            const candidate = rows.find(r => !r.reason);
+            if (candidate) {
+              core.setOutput('id', candidate.id);
+              core.setOutput('head', candidate.head);
+            }
+
+  enqueue:
+    name: Submit the reviewed patch to the protected merge queue
+    needs: review
+    # Manual runs and the default configuration are report-only.
+    if: >-
+      github.event_name == 'schedule' && needs.review.outputs.id != '' &&
+      vars.DEPENDABOT_QUEUE_ENABLED == 'true' && vars.DEPENDABOT_QUEUE_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with: {egress-policy: audit}
+      - name: Request a short-lived token for this repository
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DEPENDABOT_QUEUE_CLIENT_ID }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Enqueue only the checked commit
+        env:
+          PR_ID: ${{ needs.review.outputs.id }}
+          HEAD_OID: ${{ needs.review.outputs.head }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ steps.app.outputs.token }}
+          script: |
+            await github.graphql(`mutation($input: EnqueuePullRequestInput!) {
+              enqueuePullRequest(input: $input) { mergeQueueEntry { position } }
+            }`, { input: { pullRequestId: process.env.PR_ID, expectedHeadOid: process.env.HEAD_OID } });
