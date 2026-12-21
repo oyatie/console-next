@@ -26,11 +26,11 @@ const fixtureRoots = [];
 // and source-derived re-export/Option resolution. Any route, body, or accepted enum value change fails
 // until this snapshot is deliberately re-derived.
 const LIVE_CENSUS = Object.freeze({
-  population: 516,
-  resolved: 279,
+  population: 517,
+  resolved: 280,
   skipped: 237,
-  enumCandidates: 130,
-  enumResolved: 115,
+  enumCandidates: 131,
+  enumResolved: 116,
   enumSkipped: 15,
 });
 
@@ -2471,6 +2471,10 @@ describe("live request body census", () => {
         ["action", "PlatformRequestAction"], ["category", "PlatformRequestCategory"],
       ]);
     }
+    const redaction = "DELETE /api/platform/requests";
+    assert.deepEqual(report.resolvedBody.filter(b => b.operation === redaction).map(b => b.body_struct), ["StaffRedaction"]);
+    assert.deepEqual(report.resolvedEnum.filter(e => e.operation === redaction).map(e => [e.wire_field, e.enum_type]),
+      [["reason_code", "RedactionReason"]]);
     assert.deepEqual(report.findings, []);
     assert.deepEqual(report.unresolvedAnchors, []);
     assert.deepEqual(report.unresolvedEnumAnchors, []);
