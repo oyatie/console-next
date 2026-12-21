@@ -60,6 +60,14 @@ test("department views only request visible dates, runs and register lines", asy
       } });
       return route.fulfill({ status: 403, json: {} });
     });
+    const checkLayout = async (visible: ReturnType<typeof page.getByText>) => {
+      for (const width of [1440, 1280, 390]) for (const theme of ["light", "dark"]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+        await expect(visible).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+    };
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(h.url);
     const person = page.getByRole("button", { name: "Kim" });
@@ -70,16 +78,17 @@ test("department views only request visible dates, runs and register lines", asy
     await expect(page.getByText("7:35", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: new RegExp(t("attendanceRecords.back")) }).click();
     await expect(person).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await checkLayout(person);
     await page.goto(h.url + "?pay");
     const link = page.getByRole("link", { name: /2026/ });
     await expect(link).toBeVisible({ timeout: 15000 });
+    await checkLayout(link);
     await link.click();
     await expect(page.getByText(/Kim D011/)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(t("payroll.scope.register"))).toBeVisible();
     await expect(page.getByText(/432,100/).first()).toBeVisible();
     await expect(page.getByText(t("payroll.employee.notComputed")).first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await checkLayout(page.getByText(/Kim D011/));
     expect(seen).toEqual(new Set(["GET /api/v1/access/me", "GET " + month, "GET " + runs, "GET " + runs + "/" + run.id]));
   } finally {
     await h.close();

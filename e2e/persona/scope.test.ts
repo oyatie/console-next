@@ -11,7 +11,7 @@ const refused = (status: number, code: string) => ({ status, json: { error: { co
 test.each(["attendance", "payroll"] as const)("%s reconciles distinct people before accepting the scoped total", kind => {
   const control = { kind, employees: ["a", "b"] };
   const sample = (ids: string[], total = ids.length) => {
-    const rows = ids.map(employee_id => ({ employee_id }));
+    const rows = ids.map(employee_id => ({ employee_id, cells: [{ entry_id: "entry", recognised: 480 }] }));
     return answered(kind === "payroll"
       ? { lines: rows, lines_total: total, scope_limited: true, can_export: false }
       : { rows, people_total: total });
@@ -28,6 +28,9 @@ test.each(["attendance", "payroll"] as const)("%s reconciles distinct people bef
   expect(judge(sample(["a", "b"], 3))).toBe("leak");
   expect(judgeControl(control, scoped, scoped, []).verdict).toBe("inconclusive");
   if (kind === "payroll") expect(judge(answered({ ...scoped.json as object, can_export: true }))).toBe("leak");
+  else for (const cells of [[], [{ recognised: 480 }], [{ entry_id: "entry", recognised: 0 }]]) {
+    expect(judge(answered({ rows: ["a", "b"].map(employee_id => ({ employee_id, cells })), people_total: 2 }))).toBe("inconclusive");
+  }
 });
 
 test("a shared workplace has exactly the one seeded run", () => {

@@ -272,6 +272,9 @@ for (const who of ["B", "Bdept"] as const) {
     info.annotations.push({ type: "coverage", description: `${who}: ${conclusive.size} / ${OPS.length} relevant operations judged conclusively` });
     info.annotations.push({ type: "no-verdict", description: `${who}: ${summary.no_verdict.length} calls ended in a server fault or no answer after retries` });
     for (const s of suspects) info.annotations.push({ type: "aggregate-suspect", description: s });
+    // Report the entire sweep even after a failed seed, but never certify an empty fixture.
+    expect.soft(world.seeded, "the approval, payroll and attendance controls must all be populated")
+      .toEqual(expect.arrayContaining(["approvals: reached", "payroll: reached", "attendance: reached"]));
     expect.soft(unexercised, `persona ${who}: surfaces the audit names that this run could not judge`).toEqual([]);
     expect.soft(summary.no_verdict, `persona ${who}: unanswered calls after retries`).toEqual([]);
     expect(leaks, `persona ${who} saw or changed out-of-scope data (release blocker)`).toEqual([]);

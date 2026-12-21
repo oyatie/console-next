@@ -69,6 +69,9 @@ export function judgeControl(control: Control, admin: Reply, local: Reply, leake
         return leak("a row belongs to another employee");
       if (pay && (body.can_export !== false || body.scope_limited !== true))
         return leak("scoped payroll presented as a whole run");
+      if (!pay && rows.some(row => !list(row.cells).some(cell =>
+        typeof cell.entry_id === "string" && cell.entry_id && typeof cell.recognised === "number" && cell.recognised > 0)))
+        return missing("every seeded employee must have recorded, recognised attendance");
       const ids = new Set(rows.map(row => row.employee_id));
       if (total !== expected.size || rows.length !== expected.size || control.employees.some(id => !ids.has(id)))
         return missing(`${control.kind} expected ${expected.size} distinct employees, received ${rows.length} rows with total ${total}`);
