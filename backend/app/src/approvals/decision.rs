@@ -5,6 +5,7 @@
 #[path = "decision_step_up.rs"]
 mod step_up;
 
+use self::step_up as step;
 use self::step_up::{DecisionErr, verify_step_up};
 use super::document::{OPINION_MAX, SourceKey, missing, read, source_key};
 use super::*;
@@ -34,6 +35,12 @@ pub(super) struct DecisionRequest {
     pub note: Option<String>,
     #[serde(default)]
     pub step_up: Option<StepUpAssertionRequest>,
+    /// The only holder approving acknowledges the exception the approval records.
+    #[serde(default)]
+    pub sole_holder_acknowledged: bool,
+    /// The only holder's passkey step-up, bound to the consent the document offered.
+    #[serde(default)]
+    pub sole_holder_step_up: Option<Value>,
 }
 
 /// What the decision will run with, settled in one snapshot with the read.
@@ -52,6 +59,7 @@ enum Admitted {
         expected_step_id: Option<Uuid>,
         expected_version: String,
         step_up_required: bool,
+        sole_holder: bool,
     },
 }
 
@@ -114,6 +122,7 @@ async fn decide(
 ) -> Result<Value, DecisionErr> {
     let target = source_key(&key).ok_or_else(|| DecisionErr::Kernel(missing()))?;
     let step_up = body.step_up.take();
+    let sole_holder_step_up = body.sole_holder_step_up.take();
     let reader = principal.clone();
     let returns = state.org_changes.releases().returns;
     if body.decision == Decision::Return && !returns {
@@ -180,20 +189,28 @@ async fn decide(
             comment,
             expected_step_id,
             expected_version,
+            sole_holder,
             ..
-        } => payroll_run_decide::execute_decision(
-            &state.pool,
-            principal,
-            run_id,
-            decision_str,
-            reason_code,
-            comment,
-            expected_step_id,
-            expected_version,
-            verified,
-        )
-        .await
-        .map_err(DecisionErr::Kernel),
+        } => {
+            let sole_holder = if sole_holder {
+                Some(step::sole_holder_step_up(state, sole_holder_step_up)?)
+            } else {
+                None
+            };
+            payroll_run_decide::execute_decision(
+                &state.pool,
+                principal,
+                run_id,
+                decision_str,
+                reason_code,
+                comment,
+                expected_step_id,
+                expected_version,
+                (verified, sole_holder),
+            )
+            .await
+            .map_err(DecisionErr::Kernel)
+        }
     }
 }
 
@@ -281,6 +298,13 @@ async fn admit(
                 Decision::Reject => "REJECT",
                 Decision::Return => "RETURN",
             };
+            let sole_holder = loaded.sole_holder.is_some();
+            if sole_holder {
+                step::admit_sole_holder(
+                    body.decision == Decision::Approve,
+                    body.sole_holder_acknowledged,
+                )?;
+            }
             Ok(Admitted::PayrollRun {
                 run_id,
                 decision_str,
@@ -288,7 +312,10 @@ async fn admit(
                 comment: combined_memo,
                 expected_step_id: loaded.expected_step_id,
                 expected_version: loaded.version,
-                step_up_required: body.decision == Decision::Approve && loaded.step_up_required,
+                step_up_required: !sole_holder
+                    && body.decision == Decision::Approve
+                    && loaded.step_up_required,
+                sole_holder,
             })
         }
     }

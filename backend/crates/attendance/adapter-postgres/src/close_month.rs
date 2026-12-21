@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Closing an attendance month: the checks, the payroll lock of an organisation-wide close,
+//! the close row, and the snapshot of what it froze, in one transaction.
+use super::*;
+
+impl PgAttendanceStore {
+    pub async fn close_month(
+        &self,
+        caller: &CallerScope,
+        close: CloseMonth,
+    ) -> Result<MonthCloseRead, AttendanceStoreError> {
+        if !close.attest {
+            return Err(AttendanceStoreError::Application(
+                app::AttendanceApplicationError::MissingAttestation,
+            ));
+        }
+        let branch = close.branch_scope;
+        app::ensure_scope(caller, branch)?;
+        let month = AttendanceDateRange::selected_month_with_buffer(&close.month)
+            .map_err(app::AttendanceApplicationError::from)?
+            .from;
+        let next = month_after(month)?;
+        let last = next - Duration::days(1);
+        let org = OrgId::from_uuid(caller.org_id);
+        let caller = caller.clone();
+        let id = Uuid::new_v4();
+        with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
+            close_month_lock(tx, caller.org_id, month).await?;
+            let checks = close_checks(tx, caller.org_id, month, branch).await?;
+            if !checks.ready() {
+                return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
+            }
+            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks});
+            // A branch close is an attendance evidence snapshot only. It must
+            // never acquire or create the organization-wide payroll period lock.
+            // Organization-wide closes reuse or create that lock atomically.
+            let (lock_id, created_period_lock) = if branch.is_some() {
+                (None, false)
+            } else {
+                // Serialize the payroll period-lock CREATE with the drain's
+                // gated staging write: both take this per-org advisory lock, so
+                // a lock cannot commit between the staging INSERT's snapshot and
+                // its commit (the READ COMMITTED gap the NOT EXISTS alone cannot
+                // close).
+                console_platform_db::lock_period_lock_key(
+                    tx,
+                    console_platform_db::PeriodLockDomain::Payroll,
+                    caller.org_id,
+                )
+                .await?;
+                let existing: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM period_locks WHERE domain='payroll' AND pay_group_id IS NULL AND unlocked_at IS NULL AND period_start = $1 AND period_end = $2 ORDER BY locked_at DESC LIMIT 1",
+                ).bind(month).bind(last).fetch_optional(tx.as_mut()).await?;
+                match existing {
+                    Some(id) => (Some(id), false),
+                    None => {
+                        let overlaps: i64 = sqlx::query_scalar(
+                            "SELECT count(*) FROM period_locks WHERE domain='payroll' AND period_lock_effective(period_locks) AND period_start <= $2 AND period_end >= $1",
+                        ).bind(month).bind(last).fetch_one(tx.as_mut()).await?;
+                        if overlaps != 0 { return Err(AttendanceStoreError::Conflict); }
+                        let id = sqlx::query_scalar(
+                            "INSERT INTO period_locks (org_id,domain,period_start,period_end,reason,locked_by) VALUES ($1,'payroll',$2,$3,$4,$5) RETURNING id",
+                        ).bind(caller.org_id).bind(month).bind(last).bind(format!("attendance close {}", close.month)).bind(caller.user_id).fetch_one(tx.as_mut()).await?;
+                        (Some(id), true)
+                    }
+                }
+            };
+            // The month's rule, read before this close exists: a new close has no snapshot yet.
+            let rule = records::weekly_limit::FirstRuleMonths::load(tx).await?.rule(month);
+            let inserted = sqlx::query_as(
+                "INSERT INTO attendance_month_closes (id,org_id,month,branch_id,checks,attested_by,period_lock_id) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (org_id,month,branch_id) DO NOTHING RETURNING attested_at,closed_at",
+            ).bind(id).bind(caller.org_id).bind(month).bind(branch).bind(&checks_json).bind(caller.user_id).bind(lock_id).fetch_optional(tx.as_mut()).await?;
+            let (attested_at, closed_at) = inserted.ok_or(AttendanceStoreError::Conflict)?;
+            records::snapshot::take(tx, caller.org_id, records::snapshot::CloseRef { id, month, branch }, caller.user_id, rule, false).await?;
+            close_self_approval::record_if_self_prepared(tx, org, caller.user_id, id, month, next, branch).await;
+            let view = MonthCloseRead { id, month, branch_id: branch, checks: checks.read(), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
+            let mut audits = vec![event(&caller,"attendance.close.confirm","attendance_month_close",id,branch,Some(json!({"periodLockId":lock_id})))?];
+            if let Some(audit) = created_period_lock_audit(
+                &caller,
+                created_period_lock,
+                lock_id,
+                month,
+                last,
+            )? {
+                audits.push(audit);
+            }
+            Ok((view, audits))
+        })).await
+    }
+}

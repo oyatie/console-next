@@ -81,6 +81,8 @@ pub struct PayrollLineSummary {
     pub overtime_minutes: Option<i64>,
     pub night_minutes: Option<i64>,
     pub holiday_minutes: Option<i64>,
+    /// Where the line's time came from: `CLOSED_ATTENDANCE`, which wins, or `IMPORT`.
+    pub time_source: String,
     pub leave_used: Option<f64>,
     pub leave_remaining: Option<f64>,
     pub gross_pay_source_present: bool,

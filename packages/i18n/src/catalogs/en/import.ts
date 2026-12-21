@@ -90,6 +90,8 @@ export const enImport = {
   "import.col.sheetRow": "Sheet · Row",
   "import.dryRun": "Run dry run",
   "import.otherFile": "Choose another file",
+  "import.period.label": "Pay period",
+  "import.period.reread": "Read again for this period",
   "import.block.empty": "No row has a name, so there is nothing to import",
   "import.block.skipped": "Only skipped sheets ({names}) are left, so there is nothing to import · import that sheet this time from the sheet list",
 

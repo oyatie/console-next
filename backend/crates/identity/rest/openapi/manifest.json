@@ -525,6 +525,13 @@
     "/api/v1/users/me/employee-link/withdraw": [
       "post"
     ],
+    "/api/v1/users/me/own-record": [
+      "get",
+      "post"
+    ],
+    "/api/v1/users/me/own-record/prepare": [
+      "post"
+    ],
     "/api/v1/users/{id}": [
       "get",
       "patch"
@@ -664,6 +671,8 @@
     "OpsUsageEntry",
     "OtpRedeemRequest",
     "OtpRedeemResponse",
+    "OwnRecordPrepareRequest",
+    "OwnRecordRequest",
     "PasskeyLabelPolicy",
     "PasskeyLabelRequest",
     "PasskeyLoginFinishRequest",

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Single-statement `INSERT … SELECT … ON CONFLICT` for roster materialisation.
 
-pub(super) const MATERIALISE_ROSTER_SQL: &str = r#"
+#[path = "closed_sql.rs"]
+#[macro_use]
+pub(super) mod closed_sql;
+
+pub(super) const MATERIALISE_ROSTER_SQL: &str = concat!(
+    r#"
 WITH scope AS (
     -- Single-group entities cover the whole legal entity; multi-group entities require
     -- every active entity employee overlapping the period to carry a pay-group assignment.
@@ -214,7 +219,9 @@ WITH scope AS (
         eb.org_id, eb.employee_id, eb.employee_source_key,
         eb.employee_display_name, eb.bank_account_registered,
         eb.leave_used, eb.leave_remaining
-), upserted AS (
+"#,
+    closed_attendance_ctes!(),
+    r#"), upserted AS (
 INSERT INTO payroll_draft_lines (
     org_id, run_id, employee_id, employee_source_key, employee_display_name,
     employee_company, payroll_source_row_count, attendance_source_row_count,
@@ -223,16 +230,17 @@ INSERT INTO payroll_draft_lines (
     overtime_minutes, night_minutes, holiday_minutes, leave_used_exact, leave_remaining_exact,
     gross_pay_source_present,
     net_pay_source_present, bank_account_registered, nts_tax_row_status, calculation_status, blockers,
-    notices, source_data_import_row_ids
+    notices, source_data_import_row_ids, holiday_overtime_minutes, attendance_snapshot_ids, time_source
 )
 SELECT
     em.org_id, $2, em.employee_id, em.employee_source_key, em.employee_display_name,
     'UNKNOWN_COMPANY', em.payroll_source_row_count::integer,
     em.attendance_source_row_count::integer,
     0,
-    em.work_days, em.regular_minutes / 60.0, em.overtime_minutes / 60.0, em.night_minutes / 60.0,
-    em.holiday_minutes / 60.0, em.leave_used, em.leave_remaining, em.work_days, em.regular_minutes,
-    em.overtime_minutes, em.night_minutes, em.holiday_minutes, em.leave_used, em.leave_remaining,
+    -- One source of time per line: closed attendance (c, never NULL for a person it holds) wins.
+    t.work_days, t.regular_minutes / 60.0, t.overtime_minutes / 60.0, t.night_minutes / 60.0,
+    t.holiday_minutes / 60.0, em.leave_used, em.leave_remaining, t.work_days, t.regular_minutes,
+    t.overtime_minutes, t.night_minutes, t.holiday_minutes, em.leave_used, em.leave_remaining,
     em.gross_pay_source_present, em.net_pay_source_present,
     em.bank_account_registered,
     'REQUIRED_NOT_SUPPLIED',
@@ -242,9 +250,14 @@ SELECT
         'HR must review source rows, leave balances, employment status, and statutory insurance applicability before approval',
         'Wage-statement issuance requires approved payroll run, passkey step-up, and immutable audit evidence'
     ),
-    em.notices, em.source_data_import_row_ids
+    em.notices, em.source_data_import_row_ids, c.holiday_overtime_minutes, c.snapshot_ids, t.time_source
 FROM employee_metrics em
 CROSS JOIN scope s
+LEFT JOIN closed c ON c.employee_id = em.employee_id
+CROSS JOIN LATERAL (SELECT CASE WHEN c.employee_id IS NULL THEN 'IMPORT' ELSE 'CLOSED_ATTENDANCE' END AS time_source,
+    COALESCE(c.work_days, em.work_days) AS work_days,
+    COALESCE(c.regular_minutes, em.regular_minutes) AS regular_minutes, COALESCE(c.overtime_minutes, em.overtime_minutes) AS overtime_minutes,
+    COALESCE(c.night_minutes, em.night_minutes) AS night_minutes, COALESCE(c.holiday_minutes, em.holiday_minutes) AS holiday_minutes) t
 WHERE CASE WHEN s.pay_group_id IS NULL
            THEN em.payroll_source_row_count > 0 OR em.attendance_source_row_count > 0
            ELSE em.employee_id IN (SELECT employee_id FROM members) END
@@ -275,7 +288,9 @@ ON CONFLICT (org_id, run_id, employee_source_key) DO UPDATE SET
     calculation_status = 'BLOCKED_LEGAL_GATE',
     blockers = EXCLUDED.blockers,
     notices = EXCLUDED.notices,
-    source_data_import_row_ids = EXCLUDED.source_data_import_row_ids
+    source_data_import_row_ids = EXCLUDED.source_data_import_row_ids,
+    holiday_overtime_minutes = EXCLUDED.holiday_overtime_minutes, attendance_snapshot_ids = EXCLUDED.attendance_snapshot_ids,
+    time_source = EXCLUDED.time_source
 RETURNING id
 ), retracted AS (
     UPDATE payroll_draft_lines x
@@ -285,4 +300,5 @@ RETURNING id
       AND x.calculation_status <> 'VOID' AND x.id NOT IN (SELECT id FROM upserted)
 )
 SELECT count(*) FROM upserted
-"#;
+"#
+);

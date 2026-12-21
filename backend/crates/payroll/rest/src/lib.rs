@@ -34,6 +34,7 @@ mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
 mod access;
+mod closed_attendance;
 mod exports;
 mod exports_format;
 mod lifecycle;

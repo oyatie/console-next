@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use console_attendance_application::{calendar::ContractualHoliday, schedule::StoredSpec};
 use console_attendance_domain::schedule::{
-    BreakFloorRow, DayPlan, HolidayFact, HolidayKind, LayerRef, Level, plan_day, winner,
+    BreakFloorRow, DayPlan, HolidayFact, HolidayKind, LayerRef, Level, plan_day, week_start, winner,
 };
 use sqlx::{Postgres, Row, Transaction};
 use time::{Date, OffsetDateTime};
@@ -188,6 +188,18 @@ impl Universe {
             },
         );
         (Some(w.clone()), plan)
+    }
+
+    /// The first day of the week `date` falls in for `p`, as the deciding layer's pattern
+    /// counts its weeks.
+    pub(crate) fn week_start(&self, p: &Person, date: Date) -> Date {
+        let refs = self.layers_for(p);
+        let deciding = winner(&refs, date).and_then(|w| {
+            self.patterns
+                .get(&w.pattern_id)
+                .map(|pat| (w, &pat.spec.pattern))
+        });
+        week_start(deciding, date)
     }
 
     /// A pseudo-person standing for a scope's default (no nearer layer).

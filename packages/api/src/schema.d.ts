@@ -1995,6 +1995,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/{id}/sole-holder-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the review a decision taken alone on a sole-holder exception is due
+         * @description For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found. The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing more and answers the same.
+         */
+        post: operations["reviewSoleHolderApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/batches/import": {
         parameters: {
             query?: never;
@@ -15820,6 +15840,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/own-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the caller may create and link their own person record
+         * @description Cedar checks current server facts. Only an unlinked sole operator is offered the command; anyone else gets the refusal that says why. Writes nothing.
+         */
+        get: operations["getOwnRecordOffer"];
+        put?: never;
+        /**
+         * Create the caller's own person record and link the account to it
+         * @description One command for an unlinked sole operator on no roster. It consumes a one-use passkey assertion bound to the account and the name, registers the person unplaced and hired today, and links the account to that record with the self-attestation receipt and review deadline. The registration, the link and their audit commit together; a refusal leaves no record. Send an Idempotency-Key; a replay returns the same receipt.
+         */
+        post: operations["createOwnRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/own-record/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare creating and linking the caller's own person record
+         * @description Cedar checks current server facts and returns the binding over the authenticated account and the trimmed name. Start the passkey step-up ceremony with this binding when the user confirms. Writes nothing; the command rechecks eligibility in its transaction.
+         */
+        post: operations["prepareOwnRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}": {
         parameters: {
             query?: never;
@@ -18234,6 +18298,12 @@ export interface components {
             note?: string;
             /** @description Fresh passkey step-up assertion; required on APPROVE when step_up_required is true. */
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+            /** @description Approving as the only holder (my_actions.sole_holder) records a governed exception; the approval is refused with 422 acknowledge_sole_holder until this is true. */
+            sole_holder_acknowledged?: boolean;
+            /** @description Approving as the only holder: the passkey step-up envelope bound to my_actions.sole_holder.payload_hash (EXCEPTION_DECIDE on the source record). Missing returns 428 passkey_step_up_required; a ceremony that fails or binds another offer returns 403 step_up_failed or 409 approval_document_changed. */
+            sole_holder_step_up?: {
+                [key: string]: unknown;
+            };
         };
         ApprovalDelegation: {
             id: components["schemas"]["Uuid"];
@@ -18351,6 +18421,20 @@ export interface components {
                     consequence: string;
                     reason_domain: string;
                 };
+                /** @description Offered to the only holder of the decision when nobody else could decide it (they submitted it, or decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to payload_hash. The approval records a governed exception that is due for review at review_due_at, and notice_count people are told. With self_receipt, nobody else can read the notice yet and the one notice is the approver's own copy. */
+                sole_holder?: {
+                    payload_hash: string;
+                    notice_count: number;
+                    /** Format: date */
+                    review_due_at: string;
+                    self_receipt?: boolean;
+                };
+                /** @description With kind none: holders who could decide once their accounts are linked to their person records. The viewer, who could otherwise decide alone, is not offered the sole-holder approval while any is named. */
+                link_requests?: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                }[];
             };
         };
         ApprovalDocumentPage: {
@@ -21353,6 +21437,8 @@ export interface components {
                 /** Format: date */
                 hire_date?: string;
                 phone?: string;
+                /** @description Whether a salary bank account is on file for payroll; no number is taken. Applies at once; the employee is notified and can confirm or correct it from their account. */
+                bank_account_registered?: boolean;
                 /** @enum {string} */
                 employment_type?: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE";
                 /** @description Refused, 409 employee_correction_unavailable (a promotion or transfer). */
@@ -24464,6 +24550,8 @@ export interface components {
              * @description Severance interim-settlement date.
              */
             severance_interim_date?: string | null;
+            /** @description Whether a salary bank account is on file for payroll. HR with directory manage records it on the person (PATCH /api/v1/employees/{id}, field bank_account_registered), and the employee is told and can confirm or correct it from their account; the employee may also file it. No account number is stored. */
+            bank_account_registered?: boolean;
         };
         EmployeePhotoUpload: {
             upload_id: components["schemas"]["Uuid"];
@@ -29829,6 +29917,16 @@ export interface components {
             status: "available" | "not_available";
             projection?: components["schemas"]["OwnAttendanceWeek52"];
         };
+        OwnRecordPrepareRequest: {
+            /** @description The caller's full name for the new record, trimmed. Included in the passkey command binding. */
+            name: string;
+        };
+        /** @description Submit the exact envelope returned by preparation after asserting the challenge. Missing step_up is a typed 428 refusal. */
+        OwnRecordRequest: {
+            /** @description The same name the binding was prepared for. */
+            name: string;
+            step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+        };
         OwnershipTransfer: {
             /** Format: uuid */
             id: string;
@@ -30321,24 +30419,26 @@ export interface components {
             holiday_hours?: number | null;
             /**
              * Format: int64
-             * @description Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             * @description Regular working time in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
              */
             regular_minutes?: number | null;
             /**
              * Format: int64
-             * @description Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             * @description Overtime in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
              */
             overtime_minutes?: number | null;
             /**
              * Format: int64
-             * @description Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             * @description Night work in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
              */
             night_minutes?: number | null;
             /**
              * Format: int64
-             * @description Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             * @description Holiday work in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
              */
             holiday_minutes?: number | null;
+            /** @description Where the line's time came from. Closed attendance wins over imported cells; a line written by an older release reads IMPORT, as does a response without the field. Night overlaps the other categories, and holiday is all holiday work, whatever the source. */
+            time_source?: string;
             leave_used?: number | null;
             leave_remaining?: number | null;
             gross_pay_source_present: boolean;
@@ -41108,6 +41208,39 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    reviewSoleHolderApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical source-prefixed document ID (payroll_run:<uuid>). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review is recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The governed exception reviewed.
+                         */
+                        id: string;
+                        status: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     importAttendancePunchBatch: {
@@ -71262,6 +71395,136 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    getOwnRecordOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller may create and link their own person record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offered: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description account_link.refuse.solo_ineligible */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfBindingError"];
+                };
+            };
+        };
+    };
+    createOwnRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description The person record exists and the account is linked to it. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        employee_id: components["schemas"]["Uuid"];
+                        attestation_id: components["schemas"]["Uuid"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description step_up_failed (invalid, replayed or bound to another name or account), account_link.refuse.solo_ineligible, account_link.refuse.not_own_record, or a missing registration grant. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfBindingError"];
+                };
+            };
+            /** @description The registration conflicts with an existing record. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfBindingError"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            /** @description step_up_required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfBindingError"];
+                };
+            };
+            /** @description Passkey service unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    prepareOwnRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnRecordPrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description Start a passkey step-up ceremony with this exact binding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobilePasskeyStepUpBinding"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description account_link.refuse.solo_ineligible */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfBindingError"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
         };
     };
     getUser: {

@@ -54,6 +54,10 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
       </InlineField>
     );
   };
+  // Whether a salary bank account is on file, as payroll reads it; no number is taken. The employee is told.
+  const bank = t("rosterFacts.bankAccount");
+  const banked = facts?.bank_account_registered ?? false;
+  const bankText = (on: boolean) => t(on ? "rosterFacts.bankAccount.registered" : "rosterFacts.bankAccount.missing");
   const statuses: Option[] = (facts?.residence_statuses ?? []).map((s) => ({ id: s.code, name: `${i18n.locale === "ko" ? s.label_ko : s.label_en} · ${s.code}` }));
   const names = facts?.qualifications ?? [];
   const qualifications = t("rosterFacts.qualifications");
@@ -70,6 +74,16 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
         {names.length ? names.join(", ") : none}
       </InlineField>
       {day("severance_interim_date", t("rosterFacts.severanceInterim"))}
+      <InlineField label={bank} raw={String(banked)} manage={manage && !!facts} sending={sending("bank_account_registered")} conflict={quick.conflictFor(bank)}
+        onSave={(v) => quick.save(bank, { bank_account_registered: v === "true" }, { bank_account_registered: banked })}
+        display={(v) => bankText(v === "true")}
+        editor={(_draft, _set, commit, close) => <>
+          <Button onClick={() => commit("true")}>{bankText(true)}</Button>
+          <Button onClick={() => commit("false")}>{bankText(false)}</Button>
+          <Button variant="ghost" onClick={close}>{t("common.cancel")}</Button>
+        </>}>
+        {bankText(banked)}
+      </InlineField>
     </>
   );
 }

@@ -190,3 +190,49 @@ async fn invalid_profile_values_are_422(pool: PgPool) {
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "{changes}");
     }
 }
+
+/// HR records that a salary bank account is on file: it applies at once, payroll reads the
+/// same flag the employee's own request sets, and the employee's account is told so they can
+/// confirm or correct it. No number is taken.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn hr_records_a_bank_account_on_file_and_the_employee_is_told(pool: PgPool) {
+    let w = world(&pool).await;
+    let employee_account: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (id, org_id, display_name, employee_id, is_active) \
+         VALUES (gen_random_uuid(), $1, 'Synthetic Employee', $2, true) RETURNING id",
+    )
+    .bind(w.org)
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let done = correct(&w, &pool, json!({"bank_account_registered": true}), SECOND)
+        .await
+        .unwrap();
+    assert_eq!(done.applied, vec!["bank_account_registered".to_owned()]);
+    let recorded: (bool, Uuid, Option<Uuid>) = sqlx::query_as(
+        "SELECT f.bank_account_registered, a.attested_by, a.change_request_id \
+         FROM employee_personal_facts f JOIN employee_bank_account_attestations a \
+           ON a.org_id = f.org_id AND a.employee_id = f.employee_id WHERE f.employee_id = $1",
+    )
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, (true, w.hr_one, None));
+    let notices: Vec<(Uuid, String, String, Value)> = sqlx::query_as(
+        "SELECT recipient_user_id, category, body, link FROM notifications WHERE org_id = $1 AND category = 'employee.bank_account'",
+    )
+    .bind(w.org).fetch_all(&pool).await.unwrap();
+    assert_eq!(
+        notices,
+        vec![(
+            employee_account,
+            "employee.bank_account".to_owned(),
+            "employee.bank_account.recorded.v1".to_owned(),
+            json!({"type": "screen", "screen": "account"})
+        )]
+    );
+    let read = w.hr.personal_facts(w.hr(w.hr_one), w.in_a).await.unwrap();
+    assert!(read.bank_account_registered);
+}

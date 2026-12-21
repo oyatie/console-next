@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Payroll approval document builder, detail snapshot, and tenant policy resolution.
 use super::document::{Loaded, OPINION_MAX};
+use super::payroll_run_offer::{Offer, ask_to_link, sole_holder_consent, sole_holder_offer};
 use super::sources::ProjectedItem;
 use super::*;
 use console_kernel_core::OrgId;
@@ -158,7 +159,8 @@ pub(super) fn build_projected_item(
         "title": title,
         "summary": summary,
         "document_no": doc_no,
-        "decision_refusal": (box_name == "pending").then_some(refusal).flatten(),
+        // The requester sees it too: an unlinked submitter who is the only holder links first, then approves alone.
+        "decision_refusal": matches!(box_name, "pending" | "requested").then_some(refusal).flatten(),
         "source": { "key": "payroll", "label": source_label_ko },
         "status": { "key": mapped_status },
         "requester": { "id": submitted_by, "name": submitter_name },
@@ -246,12 +248,23 @@ pub(super) async fn read(
     let offered = document["box"] == "pending"
         && document["decision_refusal"].is_null()
         && document["status"]["key"] == "IN_APPROVAL";
-    let step = route
+    let current = route
         .iter()
         .find(|s| s["state"] == "current")
         .and_then(|s| s["id"].as_str())
-        .and_then(|s| Uuid::parse_str(s).ok())
-        .filter(|_| offered);
+        .and_then(|s| Uuid::parse_str(s).ok());
+    let offer = match current {
+        Some(_) if !offered && document["status"]["key"] == "IN_APPROVAL" => {
+            sole_holder_consent(tx, p, id, &version).await?
+        }
+        _ => None,
+    };
+    let (sole_holder, link_requests) = match offer {
+        Some(Offer::Consent(consent)) => (Some(consent), Vec::new()),
+        Some(Offer::AskToLink(holders)) => (None, holders),
+        None => (None, Vec::new()),
+    };
+    let step = current.filter(|_| offered || sole_holder.is_some());
     let undecided = route
         .iter()
         .filter(|s| s["state"] == "current" || s["state"] == "waiting")
@@ -263,7 +276,9 @@ pub(super) async fn read(
     });
     document["opinion_max"] = json!(if step.is_some() { OPINION_MAX } else { 0 });
     let allow_ret = returns_released && allow_return_in_tx(tx, p.org_id).await?;
-    document["my_actions"] = if step.is_some() {
+    document["my_actions"] = if let Some(consent) = &sole_holder {
+        sole_holder_offer(consent)
+    } else if step.is_some() {
         if allow_ret {
             json!({
                 "kind": "approve",
@@ -278,6 +293,8 @@ pub(super) async fn read(
                 "reject": { "consequence": "request_ends", "reason_domain": ReasonDomain::OrgChangeReject.as_str() },
             })
         }
+    } else if !link_requests.is_empty() {
+        ask_to_link(tx, p.org_id, &link_requests).await?
     } else {
         json!({ "kind": "none" })
     };
@@ -287,6 +304,7 @@ pub(super) async fn read(
         step,
         expected_step_id: step.filter(|_| has_real_steps),
         step_up_required,
+        sole_holder,
     }))
 }
 

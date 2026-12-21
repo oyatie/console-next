@@ -13,6 +13,9 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+#[path = "closed_attendance.rs"]
+mod closed_attendance;
+
 fn lines(keys: &[(&str, &str)]) -> Vec<(String, String)> {
     keys.iter()
         .map(|(key, status)| ((*key).to_owned(), (*status).to_owned()))

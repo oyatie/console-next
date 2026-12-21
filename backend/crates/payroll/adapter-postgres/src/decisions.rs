@@ -15,6 +15,9 @@ pub async fn submit_run_in_tx(
     if open > 0 {
         return Err(LifecycleError::ExceptionsOpen(open));
     }
+    if crate::roster::attendance_changed_in_tx(tx, run_id).await? {
+        return Err(crate::roster::attendance_changed());
+    }
     verify_submit_calculation_parity_in_tx(tx, run_id).await?;
     sqlx::query(
         "UPDATE payroll_draft_runs \
@@ -192,10 +195,11 @@ pub async fn decide_with_verification_in_tx(
 impl RunHead {
     /// Internal run-status finalizer callable only from `approval_steps` once
     /// the final approval step approves or any step rejects/returns.
+    /// `sole_holder`: the recorded exception that lets the submitter approve.
     pub(crate) async fn finalize_decision_in_tx(
         tx: &mut Transaction<'_, Postgres>,
         run_id: Uuid,
-        actor: Uuid,
+        (actor, sole_holder): (Uuid, Option<Uuid>),
         decision: &str,
         reason: Option<&str>,
         verify: Option<overtime::OvertimeChecks>,
@@ -206,18 +210,15 @@ impl RunHead {
         if run.status != "SUBMITTED" {
             return Err(invalid_state("decide", &run.status));
         }
-        if let Some(refusal) =
-            console_platform_authz::cedar_pbac::actions::independent_people::refusal_in_tx(
-                tx.as_mut(),
-                run.submitted_by,
-                actor,
-            )
-            .await
-        {
-            return Err(match refusal {
-                console_platform_authz::cedar_pbac::actions::independent_people::Refusal::IdentityUnbound => LifecycleError::IdentityUnbound,
-                console_platform_authz::cedar_pbac::actions::independent_people::Refusal::SamePerson => LifecycleError::SodViolation,
-            });
+        use console_platform_authz::cedar_pbac::actions::independent_people::{
+            Refusal, refusal_in_tx,
+        };
+        match refusal_in_tx(tx.as_mut(), run.submitted_by, actor).await {
+            Some(Refusal::IdentityUnbound) => return Err(LifecycleError::IdentityUnbound),
+            Some(Refusal::SamePerson) if sole_holder.is_none() || decision != "APPROVE" => {
+                return Err(LifecycleError::SodViolation);
+            }
+            _ => {}
         }
         match decision {
             "APPROVE" => {
@@ -228,12 +229,13 @@ impl RunHead {
                     "UPDATE payroll_draft_runs \
                      SET status = 'APPROVED', decided_by = $2, decided_at = now(), \
                          decision_reason = $3, approved_by = $2, approved_at = now(), \
-                         updated_at = now() \
+                         updated_at = now(), sole_holder_exception_id = $4 \
                      WHERE id = $1",
                 )
                 .bind(run_id)
                 .bind(actor)
                 .bind(reason)
+                .bind(sole_holder)
                 .execute(tx.as_mut())
                 .await?;
                 crate::decisions_self_approval::record_if_self_prepared(tx, &run, actor).await;

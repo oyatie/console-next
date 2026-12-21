@@ -12,5 +12,8 @@ export const koRosterFacts: Record<keyof typeof enRosterFacts, string> = {
   "rosterFacts.qualifications": "자격증",
   "rosterFacts.qualifications.hint": "쉼표로 구분해 입력",
   "rosterFacts.severanceInterim": "퇴직금 중도정산일",
+  "rosterFacts.bankAccount": "급여 계좌",
+  "rosterFacts.bankAccount.registered": "등록됨",
+  "rosterFacts.bankAccount.missing": "미등록",
   "rosterFacts.clear": "{field} 입력 해제",
 };

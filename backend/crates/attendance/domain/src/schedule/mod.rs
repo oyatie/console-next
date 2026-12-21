@@ -11,7 +11,9 @@ mod resolve;
 pub use assign::{AssignRules, LayerReason, check_assign, check_cancel, month_of};
 pub use break_floor::{BreakFloorRow, break_to_add};
 pub use pattern::{DaySpec, Derived, HolidayRule, PatternSpec, Shift, Slot, Window};
-pub use resolve::{DayKind, DayPlan, HolidayFact, HolidayKind, LayerRef, Level, plan_day, winner};
+pub use resolve::{
+    DayKind, DayPlan, HolidayFact, HolidayKind, LayerRef, Level, plan_day, week_start, winner,
+};
 
 /// Why a schedule command is refused. Each code is stable on the wire and has
 /// a ko/en catalog entry in the console.

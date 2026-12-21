@@ -268,6 +268,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.refusal.activity_not_stored": "재택·교육 구분은 아직 저장할 수 없습니다 · 구분을 포함한 원본을 보관합니다",
   "attendanceRecords.refusal.no_shift_to_copy": "이 날은 소정근로가 없어 소정대로 기록할 수 없습니다",
   "attendanceRecords.refusal.future_date": "아직 오지 않은 날은 기록할 수 없습니다 · 외근·출장 예정만 입력할 수 있습니다",
+  "attendanceRecords.refusal.month_closed": "마감된 달의 결정은 저장하지 않습니다 · 변경하려면 기간 잠금 해제를 요청합니다",
   "attendanceRecords.refusal.entry_month_closed": "마감된 달의 값은 저장하지 않습니다 · 변경하려면 기간 잠금 해제를 요청합니다",
   "attendanceRecords.refusal.not_on_roster": "이 날 근태 대상이 아닌 사람입니다 (입사 전 · 퇴직 후 · 다른 사업장)",
   "attendanceRecords.refusal.own_row": "본인 줄은 저장할 수 없습니다 · 다른 담당자가 기록합니다",

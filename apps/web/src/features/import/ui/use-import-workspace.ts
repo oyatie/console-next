@@ -62,7 +62,12 @@ export function useImportWorkspace() {
     run: (m: Mapping) => upload(source!.file, source!.start, source!.end, mappingJson(m)),
     onSuccess: (p: ImportPreview, m) => (setMapping(m), setPreview(p), setDry(null), setExpired(false)),
   });
-  const restart = (row?: number) => (setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset());
+  // Days and hours worked belong to one pay period: the file is read again with the period chosen for it.
+  const reperiod = useCommand({
+    run: (period: { start: string; end: string }) => upload(source!.file, period.start, period.end, mappingJson(mapping)),
+    onSuccess: (p: ImportPreview, period) => (setSource((s) => s && { ...s, ...period }), setPreview(p), setDry(null), setExpired(false)),
+  });
+  const restart = (row?: number) => (setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset(), reperiod.reset());
   const toSheets = () => setDry(null);
   const navigate = useNavigate();
   const onApplied = useCallback((r: ImportReport) => {
@@ -107,6 +112,7 @@ export function useImportWorkspace() {
     step,
     at: AT[step],
     reread,
+    reperiod,
     restart,
     toSheets,
     onApplied,

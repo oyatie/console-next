@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
@@ -7,12 +7,14 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
+import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
 import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import { dryRun, rowLimitOf, runExpired } from "../api";
 import type { ImportColumn, ImportDryRun, ImportPreview } from "../domain/contract";
 import { sheetsToMap, type Mapping } from "../domain/mapping";
 import { type Picks } from "../domain/steps";
+import { lastMonth, monthPeriod, periodMissing } from "../domain/period";
 import { classLabel, fieldLabel, importError, sourceLabel } from "../present";
 import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
 import { ColumnLabel } from "./column-label";
@@ -35,13 +37,15 @@ export type PreviewConsoleParts = {
  * How the server read the workbook: each sheet's header row and columns (set them where it could not tell), what
  * each column becomes, and sample rows; then the dry run. A sheet still to map keeps the dry run closed, with why.
  */
-export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
+export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   preview: ImportPreview;
   picks: Picks;
   mapping: Mapping;
   rereading: boolean;
   remapError?: unknown;
   onRemap: (m: Mapping) => void;
+  /** Reads the file again with the pay period its days and hours worked belong to. */
+  onPeriod?: (period: { start: string; end: string }) => void;
   onDryRun: (d: ImportDryRun) => void;
   onExpired: () => void;
   onRestart: () => void;
@@ -73,8 +77,18 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
       </div>
     </section>
   );
+  const [period, setPeriod] = useState(lastMonth);
+  const periodCard = onPeriod && periodMissing(preview) && (
+    <Card titleId="import-period" title={t("importReview.reason.work_period_missing")}>
+      <div className={s.periodRow}>
+        <PeriodStepper unit="month" variant="boxed" label={t("import.period.label")} value={period.start.slice(0, 7)} onChange={(month) => setPeriod(monthPeriod(month))} />
+        <Button disabled={rereading} onClick={() => onPeriod({ start: period.start, end: period.end })}>{t("import.period.reread")}</Button>
+      </div>
+    </Card>
+  );
   const mainPane = (
     <div className={s.pane}>
+      {periodCard}
       {preview.sample_rows.length > 0 && (
         <Card titleId="import-samples" title={t("import.samples")}>
           {/* A wide sheet's cells wrap inside the pane: nothing scrolls sideways out of the keyboard's reach. */}

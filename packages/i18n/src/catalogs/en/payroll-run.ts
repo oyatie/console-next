@@ -37,6 +37,7 @@ export const enPayrollRun = {
   "payrollRun.closeAttendance.attest": "I confirm attendance records and period lock for this payroll run.",
   "payrollRun.closeAttendance.done": "Closed attendance for this payroll run",
   "payrollRun.calculate.done": "Calculated payroll lines",
+  "payrollRun.calculate.closedHours": "Hours come from the closed attendance. Pay amounts are entered by hand.",
   "payrollRun.submit.done": "Submitted payroll run for approval",
   "payrollRun.decision.approve": "Approve",
   "payrollRun.decision.reject": "Reject",

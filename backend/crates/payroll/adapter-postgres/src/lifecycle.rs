@@ -59,7 +59,7 @@ mod dto;
 pub use dto::RunCalcSummary;
 mod delivery;
 mod employer_source;
-mod issuance;
+pub mod issuance;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;
@@ -173,7 +173,7 @@ pub use error::LifecycleError;
 // ---------------------------------------------------------------------------
 
 mod close;
-pub use close::{close_attendance_in_tx, close_preflight_in_tx};
+pub use close::{close_attendance_in_tx, close_preflight_in_tx, close_preflight_pending_in_tx};
 
 fn json_internal(err: serde_json::Error) -> LifecycleError {
     LifecycleError::Validation(format!("failed to serialize receipt: {err}"))

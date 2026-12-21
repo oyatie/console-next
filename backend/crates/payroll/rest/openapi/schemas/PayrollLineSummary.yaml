@@ -72,29 +72,33 @@ properties:
     - number
     - 'null'
   regular_minutes:
-    description: Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+    description: Regular working time in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
     type:
     - integer
     - 'null'
     format: int64
   overtime_minutes:
-    description: Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+    description: Overtime in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
     type:
     - integer
     - 'null'
     format: int64
   night_minutes:
-    description: Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+    description: Night work in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
     type:
     - integer
     - 'null'
     format: int64
   holiday_minutes:
-    description: Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+    description: Holiday work in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
     type:
     - integer
     - 'null'
     format: int64
+  time_source:
+    description: Where the line's time came from. Closed attendance wins over imported cells; a line written by an older release reads IMPORT, as does a response without the field. Night overlaps the other categories, and holiday is all holiday work, whatever the source.
+    type: string
+    x-extensible-enum: [CLOSED_ATTENDANCE, IMPORT]
   leave_used:
     type:
     - number

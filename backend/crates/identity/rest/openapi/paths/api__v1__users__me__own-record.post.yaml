@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [users]
+operationId: createOwnRecord
+summary: Create the caller's own person record and link the account to it
+description: One command for an unlinked sole operator on no roster. It consumes a one-use passkey assertion bound to the account and the name, registers the person unplaced and hired today, and links the account to that record with the self-attestation receipt and review deadline. The registration, the link and their audit commit together; a refusal leaves no record. Send an Idempotency-Key; a replay returns the same receipt.
+security:
+- bearerAuth: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/OwnRecordRequest'
+responses:
+  '201':
+    description: The person record exists and the account is linked to it.
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [employee_id, attestation_id]
+          properties:
+            employee_id:
+              $ref: '#/components/schemas/Uuid'
+            attestation_id:
+              $ref: '#/components/schemas/Uuid'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: step_up_failed (invalid, replayed or bound to another name or account), account_link.refuse.solo_ineligible, account_link.refuse.not_own_record, or a missing registration grant.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SelfBindingError'
+  '409':
+    description: The registration conflicts with an existing record.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SelfBindingError'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '428':
+    description: step_up_required
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SelfBindingError'
+  '503':
+    description: Passkey service unavailable.

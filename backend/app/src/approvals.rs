@@ -22,17 +22,24 @@ mod org_change;
 mod payroll_run;
 mod payroll_run_decide;
 mod payroll_run_detail;
+mod payroll_run_offer;
+#[cfg(feature = "payroll")]
+pub(crate) mod payroll_run_review;
+#[cfg(feature = "payroll")]
+mod payroll_run_sole_holder;
 mod sources;
 
 pub const APPROVALS_PATH: &str = "/api/v1/approvals";
 pub const BULK_DECISION_PATH: &str = "/api/v1/approvals/bulk-decision";
 pub const APPROVAL_PATH: &str = "/api/v1/approvals/{id}";
 pub const DECISION_PATH: &str = "/api/v1/approvals/{id}/decision";
+pub const SOLE_HOLDER_REVIEW_PATH: &str = "/api/v1/approvals/{id}/sole-holder-review";
 pub const ROUTE_PATHS: &[&str] = &[
     APPROVALS_PATH,
     BULK_DECISION_PATH,
     APPROVAL_PATH,
     DECISION_PATH,
+    SOLE_HOLDER_REVIEW_PATH,
 ];
 
 #[derive(Clone)]
@@ -68,6 +75,7 @@ pub fn router(
             .route(BULK_DECISION_PATH, post(bulk::post))
             .route(APPROVAL_PATH, get(document::get))
             .route(DECISION_PATH, post(decision::post))
+            .route(SOLE_HOLDER_REVIEW_PATH, post(sole_holder_review))
             .route_layer(axum::middleware::from_fn(
                 move |request: axum::extract::Request, next: axum::middleware::Next| async move {
                     if !released {
@@ -86,6 +94,14 @@ pub fn router(
         verifier,
         pool,
     )
+}
+
+#[cfg(feature = "payroll")]
+use payroll_run_review::acknowledge as sole_holder_review;
+
+#[cfg(not(feature = "payroll"))]
+async fn sole_holder_review() -> Result<Json<Value>, InboxError> {
+    Err(document::missing().into())
 }
 
 async fn list(

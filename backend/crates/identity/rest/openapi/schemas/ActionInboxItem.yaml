@@ -63,6 +63,7 @@ properties:
     - grant_notice
     - account_security
     - account_binding_review
+    - payroll_sole_holder_review
     - setup_entity
     - setup_workplace
     - setup_org

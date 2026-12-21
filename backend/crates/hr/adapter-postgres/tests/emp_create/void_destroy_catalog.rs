@@ -98,6 +98,10 @@ const EXEMPT: &[(&str, &str)] = &[
         "annual_leave_obligations",
         "dates and day counts of a kept leave record",
     ),
+    (
+        "attendance_close_snapshot_days",
+        "minutes by category, dates and codes",
+    ),
     ("attendance_crew_members", "ids and dates"),
     (
         "attendance_direct_import_events",

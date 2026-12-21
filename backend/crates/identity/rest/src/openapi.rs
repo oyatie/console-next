@@ -1537,6 +1537,28 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/users/me/own-record",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__v1__users__me__own-record.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__v1__users__me__own-record.post.yaml"),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v1/users/me/own-record/prepare",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__users__me__own-record__prepare.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/users/{id}",
         operations: &[
             Operation {
@@ -2101,6 +2123,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "OtpRedeemResponse",
         body: include_str!("../openapi/schemas/OtpRedeemResponse.yaml"),
+    },
+    NamedYaml {
+        name: "OwnRecordPrepareRequest",
+        body: include_str!("../openapi/schemas/OwnRecordPrepareRequest.yaml"),
+    },
+    NamedYaml {
+        name: "OwnRecordRequest",
+        body: include_str!("../openapi/schemas/OwnRecordRequest.yaml"),
     },
     NamedYaml {
         name: "PasskeyLabelPolicy",

@@ -38,6 +38,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.closeAttendance.attest": "이 급여 기간의 근태 기록과 마감 기준을 모두 확인했음을 확약합니다.",
   "payrollRun.closeAttendance.done": "급여 근태 마감을 완료했습니다",
   "payrollRun.calculate.done": "급여 계산을 완료했습니다",
+  "payrollRun.calculate.closedHours": "근로시간은 마감된 근태에서 가져오며, 지급액은 직접 입력합니다.",
   "payrollRun.submit.done": "급여 결재를 상신했습니다",
   "payrollRun.decision.approve": "승인",
   "payrollRun.decision.reject": "반려",

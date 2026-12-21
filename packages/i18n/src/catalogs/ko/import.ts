@@ -98,6 +98,8 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.col.sheetRow": "시트·행",
   "import.dryRun": "모의 반영 실행",
   "import.otherFile": "다른 파일 선택",
+  "import.period.label": "급여 기간",
+  "import.period.reread": "이 기간으로 다시 읽기",
   "import.block.empty": "성명이 있는 행이 없어 가져올 것이 없습니다",
   "import.block.skipped": "건너뛴 시트({names})만 남아 가져올 행이 없습니다 · 시트 목록에서 그 시트를 이번에는 가져오십시오",
 

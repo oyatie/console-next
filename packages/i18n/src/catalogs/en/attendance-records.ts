@@ -265,6 +265,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.refusal.activity_not_stored": "Remote work and training tags cannot be stored yet · keep the source with its tag",
   "attendanceRecords.refusal.no_shift_to_copy": "There is no scheduled work on this day to copy",
   "attendanceRecords.refusal.future_date": "A day still to come cannot be recorded · only outside work or a trip can be planned",
+  "attendanceRecords.refusal.month_closed": "A decision in a closed month is not saved · to change it, request a period unlock",
   "attendanceRecords.refusal.entry_month_closed": "Values in a closed month are not saved · to change them, request a period unlock",
   "attendanceRecords.refusal.not_on_roster": "Not in attendance on this day (before hire, after exit, another workplace)",
   "attendanceRecords.refusal.own_row": "You cannot save your own row · another HR worker records it",

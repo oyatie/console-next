@@ -18,6 +18,7 @@ import {
   ApprovalRunWorklistDecisionFooter,
 } from "./inbox-action-approval";
 import { SelfBindingReview } from "../features/people/ui/self-binding-review";
+import { SoleHolderReview } from "../features/approvals/ui/sole-holder-review";
 import { UnlockReview } from "../features/periods/ui/unlock-review";
 import { DueCell } from "../ui/due-cell/due-cell";
 
@@ -30,6 +31,7 @@ export const inboxAction: RowAction = (item, focusAfter = "inbox-title") => {
     return <InboxCommand id={link.id} command={item.context.command} canDecide={item.can_decide} focusAfter={focusAfter} />;
   }
   if (link?.kind === "period_lock" && item.context?.unlock?.exceptionId) return <UnlockReview lockId={link.id} exceptionId={item.context.unlock.exceptionId} />;
+  if (item.kind === "payroll_sole_holder_review" && link?.kind === "pay_run") return <SoleHolderReview documentId={`payroll_run:${link.id}`} />;
   return null;
 };
 

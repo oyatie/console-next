@@ -4913,6 +4913,34 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorBody'}
+  /api/v1/approvals/{id}/sole-holder-review:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [org]
+      operationId: reviewSoleHolderApproval
+      summary: Record the review a decision taken alone on a sole-holder exception is due
+      security: [{bearerAuth: []}]
+      description: >-
+        For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver
+        may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found.
+        The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing
+        more and answers the same.
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID (payroll_run:<uuid>).}
+      responses:
+        '200':
+          description: The review is recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: {type: string, format: uuid, description: The governed exception reviewed.}
+                  status: {type: string, x-extensible-enum: [REVIEWED]}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /api/v1/attendance/batches/import:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -36195,6 +36223,119 @@ paths:
                 $ref: '#/components/schemas/SelfBindingError'
         '503':
           description: Passkey service unavailable.
+  /api/v1/users/me/own-record:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: getOwnRecordOffer
+      summary: Whether the caller may create and link their own person record
+      description: Cedar checks current server facts. Only an unlinked sole operator is offered the command; anyone else gets the refusal that says why. Writes nothing.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The caller may create and link their own person record.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [offered]
+                properties:
+                  offered:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: account_link.refuse.solo_ineligible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: createOwnRecord
+      summary: Create the caller's own person record and link the account to it
+      description: One command for an unlinked sole operator on no roster. It consumes a one-use passkey assertion bound to the account and the name, registers the person unplaced and hired today, and links the account to that record with the self-attestation receipt and review deadline. The registration, the link and their audit commit together; a refusal leaves no record. Send an Idempotency-Key; a replay returns the same receipt.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnRecordRequest'
+      responses:
+        '201':
+          description: The person record exists and the account is linked to it.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [employee_id, attestation_id]
+                properties:
+                  employee_id:
+                    $ref: '#/components/schemas/Uuid'
+                  attestation_id:
+                    $ref: '#/components/schemas/Uuid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: step_up_failed (invalid, replayed or bound to another name or account), account_link.refuse.solo_ineligible, account_link.refuse.not_own_record, or a missing registration grant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+        '409':
+          description: The registration conflicts with an existing record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '428':
+          description: step_up_required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+        '503':
+          description: Passkey service unavailable.
+  /api/v1/users/me/own-record/prepare:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: prepareOwnRecord
+      summary: Prepare creating and linking the caller's own person record
+      description: Cedar checks current server facts and returns the binding over the authenticated account and the trimmed name. Start the passkey step-up ceremony with this binding when the user confirms. Writes nothing; the command rechecks eligibility in its transaction.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnRecordPrepareRequest'
+      responses:
+        '200':
+          description: Start a passkey step-up ceremony with this exact binding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobilePasskeyStepUpBinding'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: account_link.refuse.solo_ineligible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/users/{id}:
     get:
       tags:
@@ -41502,6 +41643,7 @@ components:
           - grant_notice
           - account_security
           - account_binding_review
+          - payroll_sole_holder_review
           - setup_entity
           - setup_workplace
           - setup_org
@@ -42376,6 +42518,18 @@ components:
         step_up:
           $ref: '#/components/schemas/PasskeyStepUpAssertion'
           description: Fresh passkey step-up assertion; required on APPROVE when step_up_required is true.
+        sole_holder_acknowledged:
+          type: boolean
+          description: >-
+            Approving as the only holder (my_actions.sole_holder) records a governed exception; the approval is refused with
+            422 acknowledge_sole_holder until this is true.
+        sole_holder_step_up:
+          type: object
+          additionalProperties: true
+          description: >-
+            Approving as the only holder: the passkey step-up envelope bound to my_actions.sole_holder.payload_hash
+            (EXCEPTION_DECIDE on the source record). Missing returns 428 passkey_step_up_required; a ceremony that fails or
+            binds another offer returns 403 step_up_failed or 409 approval_document_changed.
     ApprovalDelegation:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -42583,6 +42737,31 @@ components:
                 properties:
                   consequence: {type: string, x-extensible-enum: [back_to_drafter]}
                   reason_domain: {type: string}
+              sole_holder:
+                type: object
+                description: >-
+                  Offered to the only holder of the decision when nobody else could decide it (they submitted it, or
+                  decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to
+                  payload_hash. The approval records a governed exception that is due for review at review_due_at, and
+                  notice_count people are told. With self_receipt, nobody else can read the notice yet and the one
+                  notice is the approver's own copy.
+                required: [payload_hash, notice_count, review_due_at]
+                properties:
+                  payload_hash: {type: string}
+                  notice_count: {type: integer, minimum: 0}
+                  review_due_at: {type: string, format: date}
+                  self_receipt: {type: boolean}
+              link_requests:
+                type: array
+                description: >-
+                  With kind none: holders who could decide once their accounts are linked to their person records. The
+                  viewer, who could otherwise decide alone, is not offered the sole-holder approval while any is named.
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: {type: string, format: uuid}
+                    name: {type: string}
     ApprovalDocumentPage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -47002,6 +47181,11 @@ components:
               format: date
             phone:
               type: string
+            bank_account_registered:
+              type: boolean
+              description: >-
+                Whether a salary bank account is on file for payroll; no number is taken. Applies at once; the employee is
+                notified and can confirm or correct it from their account.
             employment_type:
               type: string
               enum: [REGULAR, CONTRACT, PART_TIME, INTERN, DAILY, EXECUTIVE, DISPATCHED_IN, OUTSOURCED_ON_SITE, FREELANCE]
@@ -53443,6 +53627,12 @@ components:
           type: [string, 'null']
           format: date
           description: Severance interim-settlement date.
+        bank_account_registered:
+          type: boolean
+          description: >-
+            Whether a salary bank account is on file for payroll. HR with directory manage records it on the person
+            (PATCH /api/v1/employees/{id}, field bank_account_registered), and the employee is told and can confirm or correct
+            it from their account; the employee may also file it. No account number is stored.
     EmployeePhotoUpload:
       type: object
       required: [upload_id, employee_id, content_type, byte_size, confirmed]
@@ -64111,6 +64301,27 @@ components:
       properties:
         status: { type: string, enum: [available, not_available] }
         projection: { $ref: '#/components/schemas/OwnAttendanceWeek52' }
+    OwnRecordPrepareRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: The caller's full name for the new record, trimmed. Included in the passkey command binding.
+    OwnRecordRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: The same name the binding was prepared for.
+        step_up:
+          $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+      description: Submit the exact envelope returned by preparation after asserting the challenge. Missing step_up is a typed 428 refusal.
     OwnershipTransfer:
       type: object
       required:
@@ -65097,29 +65308,33 @@ components:
           - number
           - 'null'
         regular_minutes:
-          description: Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          description: Regular working time in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
           type:
           - integer
           - 'null'
           format: int64
         overtime_minutes:
-          description: Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          description: Overtime in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
           type:
           - integer
           - 'null'
           format: int64
         night_minutes:
-          description: Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          description: Night work in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
           type:
           - integer
           - 'null'
           format: int64
         holiday_minutes:
-          description: Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          description: Holiday work in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
           type:
           - integer
           - 'null'
           format: int64
+        time_source:
+          description: Where the line's time came from. Closed attendance wins over imported cells; a line written by an older release reads IMPORT, as does a response without the field. Night overlaps the other categories, and holiday is all holiday work, whatever the source.
+          type: string
+          x-extensible-enum: [CLOSED_ATTENDANCE, IMPORT]
         leave_used:
           type:
           - number
