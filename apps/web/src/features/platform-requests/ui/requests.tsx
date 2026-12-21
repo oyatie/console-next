@@ -147,12 +147,12 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
   const mode = redacting ? "remove" : creating ? "caseSubmit" : closed ? "caseReopen" : resolving ? "caseResolve" : "caseReply";
   const respond = canCompose ? () => send(creating ? "OPEN" : closed ? "REOPEN" : resolving ? "RESOLVE" : "REPLY") : undefined;
   return (
-    <Composer open onClose={onClose} dirty={dirty} pending={save.isSending} locked={save.isChecking}
+    <Composer open onClose={onClose} dirty={dirty} pending={save.isSending || removal.isSending} locked={save.isChecking || removal.isChecking}
       title={org ? t("cases.queue") : t("cases.title")} kicker={org?.name}
       consequence={redacting ? t("cases.redactConfirm") : org ? t("cases.vendorNote") : t("cases.disclosure")}
       notice={<><CommandError error={save.error} own={tooMany} /><CommandError error={removal.error} />
         {receipt && <div role="status">{t("cases.received")} <bdi>{receipt}</bdi></div>}</>}
-      error={save.error}
+      error={redacting ? removal.error : save.error}
       action={{ kind: "platformRequest", mode }}
       tone={redacting ? "danger" : undefined}
       incomplete={redacting ? busy : !ready}
