@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::bulk_job::{ACT, by_ids, consistent, fixture, submit};
+use crate::bulk_job::{ACT, by_ids, consistent, fixture, forgotten, submit};
 use crate::registration_hires::hires;
 use crate::void::{register, visible};
 
@@ -90,6 +90,10 @@ async fn a_stop_finishes_the_batch_and_leaves_the_rest_as_they_were(pool: PgPool
     .unwrap();
     assert_eq!(ended["stopped_by"], json!(manager));
     assert_eq!(ended["not_reached"], json!(150 - batch));
+    assert!(
+        forgotten(&pool, job.id).await,
+        "a stopped job forgets its params"
+    );
 
     // Stopped before it started: cancelled, nobody touched.
     let (queued, _) = submit(&f, "bulk-job-cancel-queued", by_ids(&people[..3]))
@@ -97,6 +101,10 @@ async fn a_stop_finishes_the_batch_and_leaves_the_rest_as_they_were(pool: PgPool
         .unwrap();
     let cancelled = f.hr.stop_bulk_job(&f.principal, queued.id).await.unwrap();
     assert_eq!((cancelled.state.as_str(), cancelled.done), ("cancelled", 0));
+    assert!(
+        forgotten(&pool, queued.id).await,
+        "a cancelled job forgets its params"
+    );
     assert_eq!(
         f.hr.bulk_job_step(f.principal.org_id, ACT).await.unwrap(),
         BulkJobStep::Idle

@@ -47,6 +47,17 @@ pub(crate) async fn count(pool: &PgPool, sql: &str, job: Uuid) -> i64 {
         .unwrap()
 }
 
+/// An ended job keeps its counts and outcome, never what it applied (a note about the people) or whom it acted as.
+pub(crate) async fn forgotten(pool: &PgPool, job: Uuid) -> bool {
+    sqlx::query_scalar(
+        "SELECT params = '{}'::jsonb AND principal = '{}'::jsonb FROM employee_bulk_jobs WHERE id = $1",
+    )
+    .bind(job)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
 /// The fixture with the submitter's live grant: a job re-reads it before every batch.
 pub(crate) async fn fixture(pool: PgPool) -> Fixture {
     let f = crate::fixture::fixture(pool.clone()).await;

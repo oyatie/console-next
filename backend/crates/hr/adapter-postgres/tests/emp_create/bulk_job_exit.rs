@@ -178,6 +178,8 @@ async fn an_exit_job_reports_1029_people_in_batches_that_each_fit_a_ten_second_t
     )
     .await;
     assert_eq!(job_events, 1, "the job's own event, once, when it ends");
+    // The site manager's note about the people leaving goes with the job's end; the counts stay.
+    assert!(crate::bulk_job::forgotten(&pool, job.id).await);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
