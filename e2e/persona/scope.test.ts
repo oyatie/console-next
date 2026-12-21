@@ -18,7 +18,13 @@ test("the department chart requires the seeded unit, confined ancestors and reco
   const verdict = (local: ReturnType<typeof answered>) => judgeControl(control, full, local, []).verdict;
   expect(verdict(tree(10, team))).toBe("pass");
   expect(verdict(answered({ entities: [] }))).toBe("inconclusive");
-  expect(verdict(tree(20, team))).toBe("inconclusive");
+  // A parent total above the scoped roster counts people outside the grant.
+  expect(verdict(tree(20, team))).toBe("leak");
+  expect(verdict(tree(10, { ...team, direct_headcount: 12 }))).toBe("leak");
+  expect(verdict(tree(10, { ...team, dispatched_headcount: 11 }))).toBe("leak");
+  expect(verdict(tree(5, team))).toBe("inconclusive");
+  const named = answered({ entities: [{ id: "co", name: "Group", headcount: 10, children: [{ id: "wp", headcount: 10, children: [team] }] }] });
+  expect(verdict(named)).toBe("leak");
   expect(verdict(tree(10, team, { id: "other" }))).toBe("leak");
   expect(verdict(tree(10, { ...team, head: { name: "Outside" } }))).toBe("leak");
 });

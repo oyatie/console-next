@@ -246,6 +246,13 @@ async fn department_chart_hides_siblings_and_recomputes_parent_totals(pool: PgPo
         assert!(row["head"].is_null() && row["heads"].is_null());
         assert!(row["scheduled_by"].is_null());
     }
+    // An ancestor outside the grant is drawn without its name, as the org reads omit it.
+    assert_eq!(
+        (&company["name"], &site["name"]),
+        (&json!(""), &json!("")),
+        "{chart}"
+    );
+    assert_ne!(team["name"], "", "{chart}");
     assert_eq!(chart["unplaced"], json!([]));
     assert!(chart["entity_unknown_headcount"].is_null());
     for hidden in [&w.dept_y, &w.dept_b, &w.le_b, &w.a2, &w.b1] {
@@ -272,4 +279,26 @@ async fn department_chart_hides_siblings_and_recomputes_parent_totals(pool: PgPo
         "{body}"
     );
     assert!(!body.to_string().contains(&department));
+}
+
+// A narrower custom grant never takes the whole chart from a built-in role that reads it all.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_built_in_role_with_a_department_grant_still_reads_the_whole_chart(pool: PgPool) {
+    let mut w = world::world_with_lines(pool, org_reader_lines()).await;
+    let user = crate::support::add_user(&w.pool, w.org, world::ADMIN).await;
+    let role = w.role("Department lead", org_reader_lines()).await;
+    let department = w.dept_x.clone();
+    w.grant(user, &role, "DEPARTMENT", Some(&department)).await;
+    let admin = crate::support::ctx(&w.pool, w.org, user, world::ADMIN, None).await;
+    let path = "/api/v1/org-structure";
+    let (status, chart) = admin.call("GET", path, None).await;
+    assert_eq!(status, StatusCode::OK, "{chart}");
+    assert_eq!(chart["entities"].as_array().unwrap().len(), 2, "{chart}");
+    for shown in [&w.dept_y, &w.dept_b, &w.le_b] {
+        assert!(chart.to_string().contains(shown), "{chart}");
+    }
+    let (status, dated) = admin
+        .call("GET", &format!("{path}?as_of=2025-01-01"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{dated}");
 }

@@ -8,7 +8,8 @@ use console_entity_application::{AsOfQuery, OrgStructure, Target};
 use console_entity_domain::Refusal;
 use console_kernel_core::KernelError;
 use console_platform_authz::{
-    Feature, Principal, access::NodeKind, cedar_pbac::visible::load_facts,
+    Feature, PermissionLevel, Principal, access::NodeKind, cedar_pbac::visible::load_facts,
+    permission_for,
 };
 use console_platform_db::with_org_snapshot;
 
@@ -19,8 +20,15 @@ pub(crate) async fn read(
 ) -> Result<(Principal, OrgStructure), RestError> {
     let principal = auth::principal(state, headers).await?;
     let feature = Feature::OrgChangeRead;
+    // The org reads' rule: a built-in role that reads org changes reads the whole chart, so a
+    // narrower custom grant never takes it away.
+    let by_role = principal
+        .roles
+        .iter()
+        .any(|role| permission_for(*role, feature) == PermissionLevel::Allow);
     let confined = !principal.is_tenant_ops
         && principal.support.is_none()
+        && !by_role
         && principal.scopes_for(feature).next().is_some()
         && principal
             .scopes_for(feature)
