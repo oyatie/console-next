@@ -40,6 +40,9 @@ pub struct BulkJobItem {
     /// The person's current name for a reader who sees the whole roster; absent once their record is gone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The person's employee number, for the same readers as `name`: what tells two people of one name apart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
     pub state: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
@@ -98,7 +101,7 @@ async fn visible_job(
     }
 }
 
-/// Clears the name of each person the reader's live grants do not let them read.
+/// Clears the name and employee number of each person the reader's live grants do not let them read.
 async fn unname_unreadable(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -113,6 +116,7 @@ async fn unname_unreadable(
     for item in items.iter_mut() {
         if !people.readable(&facts, principal.org_id, item.employee_id)? {
             item.name = None;
+            item.employee_number = None;
         }
     }
     Ok(())
@@ -194,7 +198,7 @@ impl HrService {
                 Box::pin(async move {
                     visible_job(tx, &principal, id, false).await?;
                     let mut items: Vec<BulkJobItem> = sqlx::query_as(
-                        "SELECT i.employee_id, e.name, i.state, i.code, i.message, i.processed_at \
+                        "SELECT i.employee_id, e.name, e.employee_number, i.state, i.code, i.message, i.processed_at \
                            FROM employee_bulk_job_items i \
                            LEFT JOIN person_employees_current e ON e.org_id = i.org_id AND e.id = i.employee_id \
                           WHERE i.org_id = $1 AND i.job_id = $2 AND ($3::text IS NULL OR i.state = $3) \
