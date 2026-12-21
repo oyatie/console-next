@@ -62,18 +62,33 @@ test("the wage ledger cites no law, marks provisional rows and leaves an uncalcu
   expect(park).toContain(t("payroll.run.BLOCKED_LEGAL_GATE"));
 });
 
-test("the printed wage ledger itemizes each pay and deduction item, and the items add up to gross and total deductions", () => {
-  const html = wageLedgerPrintHtml({ ...report, rows: [{ ...calculated, other_allowance_won: 50_000, gross_won: 3_550_000, provisional_settlement_won: -2_950, total_deductions_won: 397_050 }, blocked] });
+test("the printed wage ledger itemizes each pay and deduction item, each under its own header, in order", () => {
+  // Every item a distinct amount, so a missing or swapped column cannot pass on another column's value.
+  const itemized: PayrollWageLedgerRow = {
+    ...calculated, base_pay_won: 3_200_000, overtime_pay_won: 200_000, meal_allowance_won: 100_000, retro_adjustment_won: 25_000,
+    other_allowance_won: 50_000, gross_won: 3_575_000, national_pension_won: 150_000, health_insurance_won: 110_000,
+    long_term_care_won: 12_000, employment_insurance_won: 30_000, income_tax_won: 98_000, local_income_tax_won: 9_800,
+    provisional_settlement_won: -2_950, other_deductions_won: 7_000, total_deductions_won: 413_850, net_won: 3_161_150,
+  };
+  const html = wageLedgerPrintHtml({ ...report, rows: [itemized, blocked] });
   expect(html).not.toMatch(/Art\. ?\d|§ ?\d|Labor Standards Act/);
-  const kim = rowOf(html, "Kim Calculated");
-  const pay = [3_200_000, 200_000, 100_000, 50_000];
-  const deductions = [150_000, 100_000, 12_000, 30_000, 98_000, 10_000, -2_950];
-  for (const amount of [...pay, ...deductions, 3_550_000, 397_050]) expect(kim).toContain(won(amount));
-  expect(pay.reduce((a, b) => a + b, 0)).toBe(3_550_000);
-  expect(deductions.reduce((a, b) => a + b, 0)).toBe(397_050);
-  for (const header of [t("payroll.run.col.basePay"), t("enum.insurer.NPS"), t("payroll.run.col.localIncomeTax"), t("payslip.deduction.PROVISIONAL_SETTLEMENT")]) {
-    expect(html).toContain(header);
-  }
+  const text = (cell: string) => cell.replace(/<[^>]+>/g, "").trim();
+  const headers = [...html.matchAll(/<th scope="col">(.*?)<\/th>/g)].map(([, cell]) => text(cell!));
+  const cells = [...rowOf(html, "Kim Calculated").matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, cell]) => text(cell!));
+  const items: [string, number][] = [
+    [t("payroll.run.col.basePay"), 3_200_000], [t("payroll.run.col.overtimePay"), 200_000], [t("payroll.run.col.mealAllowance"), 100_000],
+    [t("payroll.run.retroAdjustment"), 25_000], [t("payslip.item.otherAllowance"), 50_000], [t("payroll.exports.ledger.gross"), 3_575_000],
+    [t("enum.insurer.NPS"), 150_000], [t("enum.insurer.NHIS"), 110_000], [t("payroll.run.col.longTermCare"), 12_000],
+    [t("enum.insurer.EI"), 30_000], [t("payroll.run.col.incomeTax"), 98_000], [t("payroll.run.col.localIncomeTax"), 9_800],
+    [t("payslip.deduction.PROVISIONAL_SETTLEMENT"), -2_950], [t("payroll.exports.ledger.otherDeductions"), 7_000],
+    [t("payroll.exports.ledger.deductions"), 413_850],
+  ];
+  // The item columns sit together between the hours and net pay, pay items then gross, deduction items then the total.
+  const first = headers.indexOf(t("payroll.run.col.basePay"));
+  expect(first).toBe(headers.indexOf(t("payroll.exports.ledger.hours")) + 1);
+  expect(headers.slice(first, first + items.length)).toEqual(items.map(([header]) => header));
+  expect(headers[first + items.length]).toBe(t("payroll.exports.ledger.net"));
+  expect(cells.slice(first, first + items.length)).toEqual(items.map(([, amount]) => text(won(amount))));
   // The uncalculated line prints blanks, never zero amounts.
   expect(rowOf(html, "Park Blocked")).not.toContain(won(0));
 });
