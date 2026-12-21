@@ -170,7 +170,7 @@ The audit records retain the underlying attribution. The recovery notice also ex
 the active account count. Its member view now limits the count unless the caller is the
 tenant operator or has tenant-wide account management authority.
 
-**Both live scope audits remain release blockers.** The December 17 sweeps exercised
+**Both scope audits blocked the December 17 revision.** Those sweeps exercised
 the corrected register and roster probes. The department's sibling employee belongs to
 the same workplace. The foreign register now uses another populated workplace and
 branch in the same entity. Compound CSV filters use the employee's actual assignment.
@@ -269,11 +269,55 @@ result, 181 were outside the exercised set and 137 remained inconclusive. The sw
 zero disclosures, unanswered requests or aggregate discrepancies. It still **failed** two
 required reads. A mobile-width route fixture also passed on Chromium, Firefox and WebKit.
 
-**Release blockers** include payroll detail and monthly attendance. Both still refused
-the department operator with 403. Verify both current and historical ownership before adding
-a department filter. A payroll line may have a department copied from the current record when
-earlier movement history is missing. Resolve that ambiguity before including the line in a
-department total. Recheck the entire workforce sweep after each authorization change.
+### Department records and recovery on December 21
+
+The [dated assignment migration](../../backend/crates/platform/db/migrations/20261221183000000_dated_department_access.sql)
+resolves department ownership from the effective employment history. The department must
+belong to the authorized workplace. A department grant needs the employee's current
+placement and the record owner on the attendance date or at payroll period end. An
+unverified department on a copied payroll line cannot establish that history. Overlapping
+workplace and department grants count a permitted line once. Whole-run actions retain
+their own checks.
+
+The [attendance view](../../apps/web/src/features/attendance/ui/scoped-month.tsx) displays
+the dates returned by the grid. A full person-month still requires access on every date.
+The [register](../../apps/web/src/features/payroll/ui/scoped-register.tsx) uses authorized
+subtotals across all pages. Neither view requires setup data. The mounted browser fixture
+checked 390, 1280 and 1440 pixels in both themes on Chromium, Firefox and WebKit. The
+initial bundle measured 140.8 KB gzip against the existing 145.211 KB budget. The static
+inventory at this follow-up covered 206 screens and 5,940 text blocks.
+
+Four attendance database tests and three payroll HTTP tests covered transfer, rescission,
+revocation, missing history and visibility of a mixed run. A separate dump and transactional
+restore to PostgreSQL 18 preserved 1,000 synthetic employees. Under the runtime role the
+restored register returned ten distinct department employees, twenty for their workplace
+and twenty for the union. Mismatched workplace, absent grants and a different tenant
+returned zero. This exercise covered the synthetic roster and payroll data. It did not
+rehearse a production traffic switch.
+
+The first repeat of both roles returned 200 on each previously blocked view, 404 on
+the other entity's payroll run and 403 on another person's attendance. A timed-out
+attendance write left that seed incomplete. The revised audit requires every seed stage
+to finish, checks recorded minutes for every local employee and keeps the original
+idempotency key on retries. It also distinguishes a sibling department at the shared
+workplace from another populated workplace in the same entity.
+
+Both roles passed the stricter repeat on the 1,000-person fixture. The attendance
+seed contained 21,000 entries. The workplace and department each received 200 on the
+permitted attendance month, payroll list and register, 404 on the other entity's run
+and 403 on the out-of-scope person's month.
+
+| Scope | Conclusive out of 545 | Not called | Inconclusive | Recorded leaks |
+| --- | ---: | ---: | ---: | ---: |
+| Workplace, 20 people | 246 | 181 | 118 | 0 |
+| Department, 10 people | 227 | 181 | 137 | 0 |
+
+Every required surface ran. Each exercised check had a verdict. The aggregate detector
+raised 41 and 21 warnings respectively. All were attendance measurements compared with
+headcount. Each employee had 10,080 planned minutes and 10,080 recognized minutes
+over 21 scheduled days at 480 minutes per day. The summary also reported 21 scheduled
+days. The detector remains in place. Uncalled and inconclusive operations still need
+coverage before any claim of complete isolation.
 
 ### Original release checks
 

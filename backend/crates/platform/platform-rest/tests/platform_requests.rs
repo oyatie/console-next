@@ -74,12 +74,15 @@ async fn requests_are_personal_idempotent_and_reopenable(owner: PgPool) {
         ),
         "{a:?} {b:?}"
     );
-    assert_eq!(
-        h.send("POST", &queue, message(id, 2, "RESOLVE"), &h.a.token)
-            .await
-            .0,
-        StatusCode::OK
-    );
+    let resolution = message(id, 2, "RESOLVE");
+    for _ in 0..2 {
+        assert_eq!(
+            h.send("POST", &queue, resolution.clone(), &h.a.token)
+                .await
+                .0,
+            StatusCode::OK
+        );
+    }
     assert_eq!(
         h.send("POST", MINE, message(id, 3, "REPLY"), &h.reader)
             .await
@@ -117,6 +120,29 @@ async fn requests_are_personal_idempotent_and_reopenable(owner: PgPool) {
     .unwrap();
     assert_eq!(audit.len(), 4);
     assert!(!json!(audit).to_string().contains("printable"));
+    // The winning reply and one resolution each notify only the original requester.
+    // Neither replay, the losing write, opening the case nor reopening it creates a notice.
+    let notices: Vec<(bool, String, Value)> = sqlx::query_as(
+        "SELECT n.recipient_user_id=e.requester_id,n.body,n.link
+         FROM notifications n LEFT JOIN platform_request_events e
+           ON e.org_id=n.org_id AND n.dedup_key='platform.request.update:'||e.id::text
+          AND e.request_id=$2 AND e.vendor
+         WHERE n.org_id=$1 AND n.category='platform.request.update'",
+    )
+    .bind(h.org)
+    .bind(id)
+    .fetch_all(&h.owner)
+    .await
+    .unwrap();
+    assert_eq!(notices.len(), 2);
+    for (is_requester, text, link) in notices {
+        assert!(is_requester);
+        assert_eq!(link, json!({"type":"screen","screen":"account"}));
+        assert_eq!(
+            text,
+            "Open Help and feature requests in your account menu to see an update."
+        );
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

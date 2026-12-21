@@ -78,7 +78,17 @@ and writer in service. The [upgrade test](../../backend/crates/platform/platform
 checks earlier events and continued writes. The [erasure test](../../backend/crates/platform/platform-rest/tests/erase_after_support_session.rs)
 confirms removal of the derived row after approved tenant deletion.
 
-Before general release add in-app notifications, assignment, service levels,
+A platform reply or resolution creates a generic in-app notification in the same transaction
+as the case event for an active requester. The notice points to the account menu. No message,
+receipt number or staff identity is copied. The tenant needs the notification UI enabled to
+see it, and normal mute rules still apply. The private request history stays available without
+that UI. Opening a case, a requester reply, reopening and idempotent replays produce no notice.
+The operator worklist still requires refresh. No email or external ticket is created.
+The served test followed the operator guide to the request form and checked the real
+notification inbox after resolution. It received one unread account link without either
+message. PostgreSQL tests also verified competing replies and an idempotent replay.
+
+Before general release add assignment, service levels,
 escalation, a retention and redaction policy and feature disposition.
 Define a separate outage procedure for users who cannot sign in. Keep case content inside
 Console and use public Status for communications during a service interruption.

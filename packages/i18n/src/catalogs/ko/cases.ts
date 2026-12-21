@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enCases } from "../en/cases";
 export const koCases: Record<keyof typeof enCases, string> = {
+  "cases.notice": "요청에 새 소식이 있습니다. 계정 메뉴에서 도움 요청 및 기능 제안을 열어 확인하십시오.",
   "cases.guide": "운영자 가이드",
   "cases.title": "도움 요청 및 기능 제안",
   "cases.queue": "고객 요청",

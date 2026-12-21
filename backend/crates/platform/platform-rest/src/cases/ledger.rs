@@ -151,6 +151,25 @@ pub(super) async fn write(
     .rows_affected();
     if inserted == 1 {
         audit(&mut tx, &viewer, &body, revision).await?;
+        if viewer.vendor {
+            // The case owner comes from the authorized predecessor. Keep private content,
+            // receipt IDs and support staff identities out of the notification stream.
+            sqlx::query(
+                "INSERT INTO notifications
+                   (org_id,recipient_user_id,category,body,link,dedup_key)
+                 SELECT org_id,id,'platform.request.update',
+                   'Open Help and feature requests in your account menu to see an update.',
+                   jsonb_build_object('type','screen','screen','account'),
+                   'platform.request.update:' || $3::uuid::text
+                 FROM users WHERE org_id=$1 AND id=$2 AND is_active",
+            )
+            .bind(org)
+            .bind(requester)
+            .bind(body.id)
+            .execute(tx.as_mut())
+            .await
+            .map_err(SupportError::from)?;
+        }
     } else {
         let same: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM platform_request_events WHERE org_id=$1 AND id=$2

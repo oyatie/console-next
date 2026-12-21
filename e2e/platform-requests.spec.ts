@@ -3,12 +3,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { go, unique, vendorPage } from "./flows";
 import { accountEntry } from "./shell";
-import { openTenant } from "./helpers/tenant";
+import { openTenantWithSlug } from "./helpers/tenant";
+import { apiOf, bearerOf } from "./helpers/api";
+import { psql } from "./idle-fixture";
 
 test.beforeAll(() => loadCatalog("ko"));
 
 async function inbox(page: Page, vendor = false) {
   await accountEntry(page).click();
+  if (!vendor) await page.getByRole("button", { name: t("cases.guide"), exact: true }).click();
   const name = t(vendor ? "cases.queue" : "cases.title");
   await page.getByRole("button", { name, exact: true }).click();
   const dialog = page.getByRole("dialog", { name });
@@ -18,7 +21,11 @@ async function inbox(page: Page, vendor = false) {
 
 test("an operator can ask Console support, receive a resolution, reopen and suggest a feature", async ({ browser }) => {
   const customer = unique("Request customer");
-  const tenant = await openTenant(browser, "request-customer", customer);
+  const { tenant, slug } = await openTenantWithSlug(browser, "request-customer", customer);
+  psql(slug, `INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref)
+    VALUES (current_setting('app.current_org')::uuid, 'notifications', true, 'request-notices')
+    ON CONFLICT DO NOTHING;`);
+  const token = bearerOf(tenant);
   const vendor = await vendorPage(browser);
   await go(tenant, "/account");
   const mine = await inbox(tenant);
@@ -39,6 +46,14 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   await queue.locator("textarea").fill("Use the language selector in your account menu.");
   await queue.getByRole("button", { name: t("cases.resolve") }).click();
   await expect(queue.getByText(t("cases.received"))).toBeVisible();
+  await expect.poll(token).not.toBe("");
+  const response = await apiOf(tenant, token)("/me/notifications?unread=true");
+  expect(response.status()).toBe(200);
+  const alerts = (await response.json()).items.filter((row: { category: string }) => row.category === "platform.request.update");
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0].link).toEqual({ type: "screen", screen: "account" });
+  expect(JSON.stringify(alerts)).not.toContain("Use the language selector");
+  expect(JSON.stringify(alerts)).not.toContain("Where do I change");
 
   await queue.getByRole("button", { name: t("cases.waiting") }).click();
   await expect(queue.getByText(t("cases.waiting"), { exact: true })).toBeVisible();

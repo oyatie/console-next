@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enCases = {
+  "cases.notice": "Your request has an update. Open Help and feature requests in the account menu.",
   "cases.guide": "Operator guide",
   "cases.title": "Help and feature requests",
   "cases.queue": "Customer requests",

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { categoryLabel, notificationText } from "../present";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
@@ -18,7 +19,7 @@ import { NotificationSources } from "./sources";
 
 function policyTarget(policy: Policy) {
   if (policy.scope === "all") return t("notificationCenter.everything");
-  if (policy.scope === "category") return policy.category;
+  if (policy.scope === "category") return policy.category && categoryLabel(policy.category);
   const link = policy.link;
   return link?.type === "screen" ? link.screen : link && t("notificationCenter.object", { kind: link.kind, id: link.id });
 }
@@ -47,12 +48,12 @@ export function NotificationCenter() {
     filters={<Check checked={unread} count={count.data?.unread} onChange={checked => { setUnread(checked); setCursors([]); select(undefined); }}>{t("notificationCenter.onlyUnread")}</Check>}
     list={<LongTable rows={rows} rowId={r => r.id} total={rows.length} label={t("notificationCenter.title")} activeRowId={selected} onRowAction={select}
       hasMore={false} onLoadMore={() => {}} empty={<EmptyState title={t(unread ? "notificationCenter.noUnread" : "notificationCenter.empty")} reason={null} />} columns={[
-        { id:"text",header:t("notificationCenter.message"),rowHeader:true,card:"title",cell:r=>r.text },
-        { id:"category",header:t("notificationCenter.category"),card:"fact",cell:r=>r.category },
+        { id:"text",header:t("notificationCenter.message"),rowHeader:true,card:"title",cell:notificationText },
+        { id:"category",header:t("notificationCenter.category"),card:"fact",cell:r=>categoryLabel(r.category) },
         { id:"state",header:t("notificationCenter.state"),card:"status",cell:r=>t(r.unread ? "notificationCenter.unread" : "notificationCenter.read") },
         { id:"sent",header:t("notificationCenter.sent"),card:"fact",cell:r=>fmtDateTime(r.created_at) },
       ]} />}
-    record={row && { id:row.id,title:row.text,label:t("notificationCenter.message"),onClose:()=>select(undefined),children:<>
+    record={row && { id:row.id,title:notificationText(row),label:t("notificationCenter.message"),onClose:()=>select(undefined),children:<>
       <dl><dt>{t("notificationCenter.sent")}</dt><dd>{fmtDateTime(row.created_at)}</dd>
         <dt>{t("notificationCenter.state")}</dt><dd>{t(row.unread ? "notificationCenter.unread" : "notificationCenter.read")}</dd>
         {row.read_at && <><dt>{t("notificationCenter.readAt")}</dt><dd>{fmtDateTime(row.read_at)}</dd></>}
@@ -72,7 +73,7 @@ export function NotificationCenter() {
           {!policies.data?.items.length && <p>{t("notificationCenter.noPolicies")}</p>}
           <Button disabled={pending || policies.data?.items.some(p=>p.scope==="all")} onClick={()=>act({kind:"mute",policy:{scope:"all"}})}>{t("notificationCenter.muteAll")}</Button>
           {row && <><Button disabled={pending || policies.data?.items.some(p=>p.scope==="category" && p.category===row.category)}
-            onClick={()=>act({kind:"mute",policy:{scope:"category",category:row.category}})}>{t("notificationCenter.muteCategory",{category:row.category})}</Button>
+            onClick={()=>act({kind:"mute",policy:{scope:"category",category:row.category}})}>{t("notificationCenter.muteCategory",{category:categoryLabel(row.category)})}</Button>
             <Button disabled={pending || policies.data?.items.some(p=>p.scope==="object" && p.link?.type===row.link.type &&
               (p.link.type==="screen" ? row.link.type==="screen" && p.link.screen===row.link.screen : row.link.type==="object" && p.link.id===row.link.id && p.link.kind===row.link.kind))}
               onClick={()=>act({kind:"mute",policy:{scope:"object",link:row.link}})}>{t("notificationCenter.muteSource")}</Button></>}
