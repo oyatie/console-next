@@ -19,14 +19,8 @@ use uuid::Uuid;
 
 pub(crate) fn routes(router: Router<PlatformRestState>) -> Router<PlatformRestState> {
     router
-        .route(
-            "/api/platform/orgs/{id}/clock-recovery/{rid}",
-            get(preview).post(open),
-        )
-        .route(
-            "/api/platform/orgs/{id}/clock-recovery/{rid}/approve",
-            post(approve),
-        )
+        .route(crate::PLATFORM_CLOCK_RECOVERY_PATH, get(preview).post(open))
+        .route(crate::PLATFORM_CLOCK_RECOVERY_APPROVE_PATH, post(approve))
 }
 
 #[derive(Deserialize)]
