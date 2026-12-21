@@ -104,6 +104,10 @@ pub const PLATFORM_ROUTE_OPERATIONS: &[PlatformRouteOperation] = &[
         path: crate::cases::WAITING,
     },
     PlatformRouteOperation {
+        method: "PUT",
+        path: crate::cases::WAITING,
+    },
+    PlatformRouteOperation {
         method: "GET",
         path: crate::cases::PLATFORM,
     },
