@@ -15,6 +15,9 @@ pub async fn submit_run_in_tx(
     if open > 0 {
         return Err(LifecycleError::ExceptionsOpen(open));
     }
+    if crate::roster::attendance_changed_in_tx(tx, run_id).await? {
+        return Err(crate::roster::attendance_changed());
+    }
     verify_submit_calculation_parity_in_tx(tx, run_id).await?;
     sqlx::query(
         "UPDATE payroll_draft_runs \

@@ -4,6 +4,7 @@
 #[path = "closed_sql.rs"]
 #[macro_use]
 mod closed_sql;
+pub(super) use closed_sql::{ATTENDANCE_CHANGED_SQL, REFRESH_CLOSED_TIME_SQL};
 
 pub(super) const MATERIALISE_ROSTER_SQL: &str = concat!(
     r#"

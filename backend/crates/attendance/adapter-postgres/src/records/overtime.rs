@@ -22,6 +22,26 @@ use crate::schedule::{
     ScheduleStoreError as Error, audit, claim_key, codes, fingerprint, lock_months,
 };
 
+/// A closed month is frozen: a decision into it waits until the month is reopened.
+pub(crate) async fn refuse_closed_month(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Person,
+    date: Date,
+) -> Result<(), Error> {
+    let org = load_org(tx).await?;
+    let branch = p
+        .workplace_id
+        .and_then(|w| org.workplaces.get(&w))
+        .and_then(|w| w.branch_id);
+    if crate::schedule::closed_months(tx, &[branch])
+        .await?
+        .contains(&(date.year(), u8::from(date.month())))
+    {
+        return Err(Error::Conflict(codes::MONTH_CLOSED));
+    }
+    Ok(())
+}
+
 pub(crate) async fn person(
     tx: &mut Transaction<'_, Postgres>,
     employee: Uuid,
@@ -240,6 +260,7 @@ impl PgAttendanceStore {
             lock_months(tx,caller.org_id,[cmd.work_date]).await?;
             let access = load_access(tx).await?;
             let p = person(tx,employee,cmd.work_date,&access).await?;
+            refuse_closed_month(tx,&p,cmd.work_date).await?;
             let actor = own_employee(tx,caller.user_id).await?.ok_or(Error::Invalid("overtime_approver_employee_required"))?;
             if actor == employee { return Err(Error::Forbidden); }
             if let Some((id,stored)) = sqlx::query_as::<_,(Uuid,String)>("SELECT id,request_fingerprint FROM attendance_overtime_approvals WHERE org_id=$1 AND idempotency_key=$2")

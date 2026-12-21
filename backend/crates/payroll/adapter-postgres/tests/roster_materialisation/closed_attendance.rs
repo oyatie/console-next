@@ -11,6 +11,8 @@ use time::Date;
 use time::macros::date;
 use uuid::Uuid;
 
+#[path = "closed_attendance_close.rs"]
+mod close;
 #[path = "closed_attendance_source.rs"]
 mod source;
 

@@ -17,9 +17,10 @@ const PREFLIGHT_REF_CAP: i64 = 50;
 
 /// The run's live lines with no attendance material: no imported attendance rows, and some
 /// day of the attendance period (the variable period, else the run period) within the
-/// person's employment that no current close snapshot holds.
+/// person's employment that no current close snapshot holds, outside the months `$pending`
+/// names (closed months whose snapshot the close itself takes).
 macro_rules! missing_attendance_sql {
-    () => {
+    ($pending:literal) => { concat!(
         "SELECT l.id, l.employee_company, l.employee_display_name \
     FROM payroll_draft_lines l \
     JOIN payroll_draft_runs r ON r.org_id = l.org_id AND r.id = l.run_id \
@@ -30,16 +31,21 @@ macro_rules! missing_attendance_sql {
             GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start - 366)), \
             LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end + 366)), \
             interval '1 day') d \
-          WHERE NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
+          WHERE date_trunc('month', d)::date <> ALL(", $pending, "::date[]) \
+            AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
             JOIN attendance_close_snapshots s ON s.org_id = sd.org_id AND s.id = sd.snapshot_id \
             WHERE s.superseded_at IS NULL AND sd.org_id = l.org_id \
-              AND sd.employee_id = l.employee_id AND sd.work_date = d::date))"
+              AND sd.employee_id = l.employee_id AND sd.work_date = d::date))")
     };
 }
-const MISSING_COUNT_SQL: &str = concat!("SELECT COUNT(*) FROM (", missing_attendance_sql!(), ") m");
+const MISSING_COUNT_SQL: &str = concat!(
+    "SELECT COUNT(*) FROM (",
+    missing_attendance_sql!("$2"),
+    ") m"
+);
 const MISSING_REFS_SQL: &str = concat!(
     "SELECT m.id FROM (",
-    missing_attendance_sql!(),
+    missing_attendance_sql!("$4"),
     ") m WHERE m.id = ANY($3) ORDER BY m.employee_company, m.employee_display_name LIMIT $2"
 );
 
@@ -50,6 +56,16 @@ const MISSING_REFS_SQL: &str = concat!(
 pub async fn close_preflight_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
+) -> Result<Option<ClosePreflight>, LifecycleError> {
+    close_preflight_pending_in_tx(tx, run_id, &[]).await
+}
+
+/// The verdict a read gives: `pending` are closed months with no current snapshot, which the
+/// close takes; their days count as held, and the attendance check names them.
+pub async fn close_preflight_pending_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    pending: &[time::Date],
 ) -> Result<Option<ClosePreflight>, LifecycleError> {
     // Locked before `saved` is read, so a line committed by a writer it waited on is saved.
     let Some(run) = run_head(tx, run_id, true).await? else {
@@ -65,7 +81,7 @@ pub async fn close_preflight_in_tx(
         .execute(tx.as_mut())
         .await?;
     refresh_in_tx(tx, run_id).await?;
-    let verdict = preflight_for(tx, &run, &saved).await?;
+    let verdict = preflight_for(tx, &run, &saved, pending).await?;
     sqlx::query("ROLLBACK TO SAVEPOINT close_preflight")
         .execute(tx.as_mut())
         .await?;
@@ -91,6 +107,7 @@ async fn preflight_for(
     tx: &mut Transaction<'_, Postgres>,
     run: &RunHead,
     saved: &[Uuid],
+    pending: &[time::Date],
 ) -> Result<ClosePreflight, LifecycleError> {
     // 1. Every roster line must carry attendance material: imported source rows or
     //    direct events, or closed attendance for every day of the run's attendance
@@ -98,12 +115,14 @@ async fn preflight_for(
     //    (fix-links). A VOID line is someone no longer on the roster.
     let missing_total: i64 = sqlx::query_scalar(MISSING_COUNT_SQL)
         .bind(run.id)
+        .bind(pending)
         .fetch_one(tx.as_mut())
         .await?;
     let missing_refs: Vec<Uuid> = sqlx::query_scalar(MISSING_REFS_SQL)
         .bind(run.id)
         .bind(PREFLIGHT_REF_CAP)
         .bind(saved)
+        .bind(pending)
         .fetch_all(tx.as_mut())
         .await?;
     // A run with NO lines had `missing_total == 0` and so passed this check
@@ -129,6 +148,8 @@ async fn preflight_for(
     .bind(run.id)
     .fetch_optional(tx.as_mut())
     .await?;
+    // Every check judges the same days: the attendance period the lines' time comes from.
+    let (first, last) = super::close_lock::attendance_period(tx, run.id).await?;
     let undefined = if let (Some((org_id, le_id)), Some(pg_id)) = (group_ctx, run.pay_group_id) {
         crate::pay_groups::run_preview::entity_roster_ambiguous_in_tx(
             tx,
@@ -142,7 +163,7 @@ async fn preflight_for(
     } else {
         false
     };
-    let attendance = PreflightCheck {
+    let mut attendance = PreflightCheck {
         key: "attendance_material",
         label_ko: "근태 원천 확보",
         ok: !undefined && roster_total > 0 && missing_total == 0,
@@ -162,28 +183,32 @@ async fn preflight_for(
         // No line is the fix while membership itself is unknown.
         blocking_refs: if undefined { Vec::new() } else { missing_refs },
     };
+    if attendance.ok && !pending.is_empty() {
+        let months: Vec<String> = pending
+            .iter()
+            .map(|m| super::close_lock::months_of(*m, *m))
+            .collect();
+        attendance.warn = true;
+        attendance.note = Some(format!("snapshot_pending:{}", months.join(",")));
+    }
 
     // 2. Active payroll period locks (tenant-wide or scoped to this pay group) must cover
-    //    every day of the run period between them: a period that straddles two months is
-    //    covered by the two months' locks.
-    let lock_active: bool = sqlx::query_scalar(
-        "SELECT NOT EXISTS (SELECT 1 FROM generate_series($1::date, $2::date, interval '1 day') d \
-         WHERE NOT EXISTS (SELECT 1 FROM period_locks \
-           WHERE domain = 'payroll' AND period_lock_effective(period_locks) \
-             AND (pay_group_id IS NULL OR pay_group_id = $3) \
-             AND period_start <= d::date AND period_end >= d::date))",
-    )
-    .bind(run.period_start)
-    .bind(run.period_end)
-    .bind(run.pay_group_id)
-    .fetch_one(tx.as_mut())
-    .await?;
+    //    every day of the attendance period between them: a period that straddles two
+    //    months is covered by the two months' locks. Where attendance is closed for every
+    //    line but no lock covers some days (workplace closes make none), a pay-group run's
+    //    close locks them for its pay group.
+    let gap = super::close_lock::uncovered(tx, run.pay_group_id, (first, last)).await?;
+    let locked_at_close = gap.is_some() && run.pay_group_id.is_some() && attendance.ok;
     let period_lock = PreflightCheck {
         key: "period_lock",
         label_ko: "급여 기간 동결",
-        ok: lock_active,
-        warn: false,
-        note: (!lock_active).then(|| "급여 동결창(기간 잠금) 미설정".to_owned()),
+        ok: gap.is_none() || locked_at_close,
+        warn: locked_at_close,
+        note: if locked_at_close {
+            Some("pay_group_lock_at_close".to_owned())
+        } else {
+            gap.map(|_| "급여 동결창(기간 잠금) 미설정".to_owned())
+        },
         blocking_refs: Vec::new(),
     };
 
@@ -194,8 +219,8 @@ async fn preflight_for(
          WHERE status = 'pending' AND start_date <= $1 AND end_date >= $2 \
          ORDER BY start_date LIMIT $3",
     )
-    .bind(run.period_end)
-    .bind(run.period_start)
+    .bind(last)
+    .bind(first)
     .bind(PREFLIGHT_REF_CAP)
     .fetch_all(tx.as_mut())
     .await?;
@@ -211,15 +236,15 @@ async fn preflight_for(
     // 4. Soft warn: unclosed branch attendance months surface for operator acknowledgement without blocking close.
     let unclosed_branches: Vec<Uuid> = sqlx::query_scalar(
         "SELECT b.id FROM branches b \
-         WHERE NOT EXISTS ( \
-             SELECT 1 FROM attendance_month_closes amc \
-             WHERE amc.org_id = b.org_id AND amc.month = date_trunc('month', $1::timestamp)::date \
-               AND (amc.branch_id IS NULL OR amc.branch_id = b.id) \
-         ) \
+         WHERE EXISTS (SELECT 1 FROM generate_series(date_trunc('month', $1::date), $3::date, interval '1 month') m \
+             WHERE NOT EXISTS (SELECT 1 FROM attendance_month_closes amc \
+               WHERE amc.org_id = b.org_id AND amc.month = m::date \
+                 AND (amc.branch_id IS NULL OR amc.branch_id = b.id))) \
          ORDER BY b.id LIMIT $2",
     )
-    .bind(run.period_start)
+    .bind(first)
     .bind(PREFLIGHT_REF_CAP)
+    .bind(last)
     .fetch_all(tx.as_mut())
     .await?;
     let mut checks = vec![attendance, period_lock, leave];
@@ -230,7 +255,11 @@ async fn preflight_for(
             label_ko: "workplace_attendance_close",
             ok: true,
             warn: true,
-            note: Some(format!("unclosed_workplaces:{count}")),
+            // The months named are the attendance period's, the variable month for arrears.
+            note: Some(format!(
+                "unclosed_workplaces:{count}:{}",
+                super::close_lock::months_of(first, last)
+            )),
             blocking_refs: unclosed_branches,
         });
     }
@@ -280,9 +309,12 @@ pub async fn close_attendance_in_tx(
     // FOR UPDATE lock — never read back from a verdict computed earlier
     // (`close_receipt` is the attestation record this close writes, never an
     // input to it). A verdict trusted later is a TOCTOU hole.
-    let preflight = preflight_for(tx, &run, &saved).await?;
+    let preflight = preflight_for(tx, &run, &saved, &[]).await?;
     if !preflight.can_close {
         return Err(LifecycleError::PreflightBlocked(preflight));
+    }
+    if let Some(group) = run.pay_group_id {
+        super::close_lock::lock_uncovered_in_tx(tx, run_id, group, actor).await?;
     }
 
     let receipt = json!({

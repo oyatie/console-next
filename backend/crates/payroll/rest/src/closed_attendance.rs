@@ -43,8 +43,30 @@ async fn ensure_in_tx(
     .map_err(|e| RestError::from_lifecycle(crate::run_calculation::attendance_error(e)))
 }
 
-/// The close verdict as the close would reach it. Its transaction always rolls back: a
-/// read writes no snapshot and no roster.
+/// The months of the run's attendance period whose close has no current snapshot yet: the
+/// close takes those, and a read names them instead.
+async fn pending_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<Vec<Date>, RestError> {
+    let period: Option<(Date, Date)> = sqlx::query_as(
+        "SELECT COALESCE(variable_period_start, period_start), COALESCE(variable_period_end, period_end) \
+         FROM payroll_draft_runs WHERE id = $1",
+    )
+    .bind(run_id)
+    .fetch_optional(tx.as_mut())
+    .await
+    .map_err(|e| RestError::from_lifecycle(e.into()))?;
+    let Some((first, last)) = period else {
+        return Ok(Vec::new());
+    };
+    console_attendance_adapter_postgres::close_snapshots_pending(tx, first, last)
+        .await
+        .map_err(|e| RestError::from_lifecycle(crate::run_calculation::attendance_error(e)))
+}
+
+/// The close verdict as the close would reach it, read without taking a snapshot or a month
+/// lock. Its transaction always rolls back: a read writes no roster.
 pub(crate) async fn preflight(
     pool: &PgPool,
     org: OrgId,
@@ -54,8 +76,8 @@ pub(crate) async fn preflight(
     with_org_rollback::<_, Option<ClosePreflight>, RestError>(pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunRead, run_id).await?;
-            ensure_in_tx(tx, org, actor, run_id).await?;
-            lifecycle::close_preflight_in_tx(tx, run_id)
+            let pending = pending_in_tx(tx, run_id).await?;
+            lifecycle::close_preflight_pending_in_tx(tx, run_id, &pending)
                 .await
                 .map_err(RestError::from_lifecycle)
         })

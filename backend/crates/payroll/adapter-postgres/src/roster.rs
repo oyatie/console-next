@@ -9,7 +9,44 @@ use uuid::Uuid;
 mod placement;
 mod sql;
 pub(crate) use placement::place_lines_in_tx;
-use sql::MATERIALISE_ROSTER_SQL;
+use sql::{ATTENDANCE_CHANGED_SQL, MATERIALISE_ROSTER_SQL, REFRESH_CLOSED_TIME_SQL};
+
+/// Whether a line of the run reads closed attendance that was replaced, or reopened, since.
+pub(crate) async fn attendance_changed_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(ATTENDANCE_CHANGED_SQL)
+        .bind(run_id)
+        .fetch_one(tx.as_mut())
+        .await
+}
+
+/// Takes a calculated run's lines up to the closed attendance as it now stands; `true` when
+/// some line still reads attendance that is no longer closed.
+pub(crate) async fn refresh_closed_time_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query(REFRESH_CLOSED_TIME_SQL)
+        .bind(org_id)
+        .bind(run_id)
+        .execute(tx.as_mut())
+        .await?;
+    attendance_changed_in_tx(tx, run_id).await
+}
+
+/// The refusal while a run reads closed attendance that changed: calculate again once the
+/// month is closed again.
+pub(crate) fn attendance_changed() -> crate::lifecycle::LifecycleError {
+    crate::lifecycle::LifecycleError::Refused(
+        console_kernel_core::KernelError::conflict(
+            "the closed attendance this run read has changed; close the month again and recalculate",
+        )
+        .with_code("attendance_changed"),
+    )
+}
 
 /// Statuses a run may be closed from, and so the only ones whose lines may be
 /// written.

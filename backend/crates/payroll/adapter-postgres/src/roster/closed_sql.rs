@@ -42,3 +42,41 @@ macro_rules! closed_attendance_ctes {
 "#
     };
 }
+
+/// A snapshot a closed line read that is no longer current: replaced by a later generation, or
+/// its month reopened since it was taken. `$1` is the run.
+macro_rules! stale_closed_lines {
+    () => {
+        "SELECT l.id FROM payroll_draft_lines l \
+         CROSS JOIN LATERAL unnest(l.attendance_snapshot_ids) sid \
+         JOIN attendance_close_snapshots s ON s.org_id = l.org_id AND s.id = sid \
+         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' AND l.time_source = 'CLOSED_ATTENDANCE' \
+           AND (s.superseded_at IS NOT NULL OR EXISTS (SELECT 1 FROM period_locks pl \
+             WHERE pl.org_id = s.org_id AND pl.domain = 'payroll' AND pl.pay_group_id IS NULL \
+               AND pl.period_start <= (s.month + interval '1 month' - interval '1 day')::date \
+               AND pl.period_end >= s.month AND pl.unlocked_at > s.taken_at))"
+    };
+}
+
+/// Whether some line of the run reads closed attendance that has changed since.
+pub(in crate::roster) const ATTENDANCE_CHANGED_SQL: &str =
+    concat!("SELECT EXISTS (", stale_closed_lines!(), ")");
+
+/// Rewrites the time of a run's stale closed-attendance lines from the current snapshots,
+/// where those hold the line's whole attendance period; `$1` is the org and `$2` the run.
+pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
+    "WITH stale AS (",
+    "SELECT l.id FROM payroll_draft_lines l CROSS JOIN LATERAL unnest(l.attendance_snapshot_ids) sid \
+     JOIN attendance_close_snapshots s ON s.org_id = l.org_id AND s.id = sid \
+     WHERE l.org_id = $1 AND l.run_id = $2 AND l.calculation_status <> 'VOID' \
+       AND l.time_source = 'CLOSED_ATTENDANCE' AND s.superseded_at IS NOT NULL",
+    closed_attendance_ctes!(),
+    ") UPDATE payroll_draft_lines l SET work_days = c.work_days, work_days_exact = c.work_days, \
+       regular_hours = c.regular_minutes / 60.0, regular_minutes = c.regular_minutes, \
+       overtime_hours = c.overtime_minutes / 60.0, overtime_minutes = c.overtime_minutes, \
+       night_hours = c.night_minutes / 60.0, night_minutes = c.night_minutes, \
+       holiday_hours = c.holiday_minutes / 60.0, holiday_minutes = c.holiday_minutes, \
+       holiday_overtime_minutes = c.holiday_overtime_minutes, attendance_snapshot_ids = c.snapshot_ids, \
+       updated_at = now() \
+     FROM closed c WHERE l.id IN (SELECT id FROM stale) AND l.employee_id = c.employee_id"
+);

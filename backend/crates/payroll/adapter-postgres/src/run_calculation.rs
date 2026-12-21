@@ -35,6 +35,12 @@ pub async fn calculate_run_with_options_in_tx(
         return Err(invalid_state("calculate", &run.status));
     }
     helpers::refuse_year_split(&run)?;
+    // A month reopened and closed again since: the lines take the new close, or wait for it.
+    if crate::roster::attendance_changed_in_tx(tx, run_id).await?
+        && crate::roster::refresh_closed_time_in_tx(tx, run.org_id, run_id).await?
+    {
+        return Err(crate::roster::attendance_changed());
+    }
     // The transient state is real: any concurrent reader inside this
     // transaction window sees CALCULATING.
     sqlx::query(

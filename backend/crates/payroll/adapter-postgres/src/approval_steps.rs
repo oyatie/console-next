@@ -132,6 +132,11 @@ async fn decide_in_tx(
     {
         return Err(LifecycleError::StepUpRequired);
     }
+    if input.decision.trim().eq_ignore_ascii_case("APPROVE")
+        && crate::roster::attendance_changed_in_tx(tx, input.run_id).await?
+    {
+        return Err(crate::roster::attendance_changed());
+    }
     let status: String = run_row.try_get("status")?;
     let submitted_by: Option<Uuid> = run_row.try_get("submitted_by")?;
     let pay_date: Option<Date> = run_row.try_get("pay_date")?;

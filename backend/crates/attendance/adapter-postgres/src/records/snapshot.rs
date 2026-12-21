@@ -174,6 +174,40 @@ pub async fn ensure_close_snapshots(
         crate::close_month_lock(tx, org, month).await?;
         month = (month + Duration::days(31)).replace_day(1).unwrap_or(month);
     }
+    for (close, rule) in stale(tx, first, last).await? {
+        match rule {
+            Some(rule) => drop(take(tx, org, close, actor, rule, true).await?),
+            None => supersede(tx, close.id).await?,
+        }
+    }
+    Ok(())
+}
+
+/// The months of `first..=last` whose close the next payroll close would snapshot: closed,
+/// with no current snapshot. A read names them; it takes no lock and writes nothing.
+pub async fn close_snapshots_pending(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+) -> Result<Vec<Date>, ScheduleStoreError> {
+    let mut months: Vec<Date> = stale(tx, first, last)
+        .await?
+        .into_iter()
+        .filter(|(_, rule)| rule.is_some())
+        .map(|(close, _)| close.month)
+        .collect();
+    months.dedup();
+    Ok(months)
+}
+
+/// Each close of `first..=last`'s months whose snapshot is not current: with the rule to take
+/// it under, or `None` when the month is reopened and its snapshot is only to be retired.
+async fn stale(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+) -> Result<Vec<(CloseRef, Option<&'static str>)>, ScheduleStoreError> {
+    let mut stale = Vec::new();
     let closes: Vec<(Uuid, Date, Option<Uuid>)> = sqlx::query_as(
         "SELECT id, month, branch_id FROM attendance_month_closes \
          WHERE month BETWEEN date_trunc('month', $1::date)::date AND $2 \
@@ -184,12 +218,12 @@ pub async fn ensure_close_snapshots(
     .fetch_all(tx.as_mut())
     .await?;
     if closes.is_empty() {
-        return Ok(());
+        return Ok(stale);
     }
     let states = Closes::load(tx).await?;
     for (id, month, branch) in closes {
         if states.state(month, &[branch]).takes_writes() {
-            supersede(tx, id).await?;
+            stale.push((CloseRef { id, month, branch }, None));
             continue;
         }
         // Current, and taken after the month was last reopened.
@@ -219,7 +253,7 @@ pub async fn ensure_close_snapshots(
         } else {
             RECOGNITION_RULE_VERSION
         };
-        take(tx, org, CloseRef { id, month, branch }, actor, rule, true).await?;
+        stale.push((CloseRef { id, month, branch }, Some(rule)));
     }
-    Ok(())
+    Ok(stale)
 }

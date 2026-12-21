@@ -2,7 +2,9 @@
 //! A month close freezes each person's days in minutes by category, under the weekly limit;
 //! a month closed before snapshots existed is snapshotted later under the rule it closed under.
 
-use console_attendance_adapter_postgres::{GridQuery, ensure_close_snapshots};
+use console_attendance_adapter_postgres::{
+    GridQuery, close_snapshots_pending, ensure_close_snapshots,
+};
 use console_attendance_application::CloseMonth;
 use console_attendance_application::records::CellInput;
 use console_attendance_domain::records::{RECOGNITION_RULE_V2, RECOGNITION_RULE_VERSION};
@@ -96,6 +98,19 @@ async fn ensure(w: &World, first: Date, last: Date) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
+}
+
+/// The months a payroll close would snapshot, as a read names them.
+async fn pending(w: &World, first: Date, last: Date) -> Vec<Date> {
+    let mut tx = w.store.pool().begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org', $1, true)")
+        .bind(w.org.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let months = close_snapshots_pending(&mut tx, first, last).await.unwrap();
+    tx.commit().await.unwrap();
+    months
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -221,11 +236,16 @@ async fn a_month_closed_before_snapshots_keeps_the_first_rule_when_payroll_snaps
         "the first rule has no weekly limit"
     );
 
-    ensure(&w, october, october + Duration::days(30)).await;
+    // A read names the month and takes nothing; payroll's close takes the snapshot.
+    let last = october + Duration::days(30);
+    assert_eq!(pending(&w, october, last).await, [october]);
+    assert_eq!(snapshots(&w, october).await, []);
+    ensure(&w, october, last).await;
     assert_eq!(
         snapshots(&w, october).await,
         [(1, RECOGNITION_RULE_VERSION.to_owned(), true, false)]
     );
+    assert_eq!(pending(&w, october, last).await, []);
     assert_eq!(day(&w, 0, SATURDAY).await, (480, 0));
     let after = october_grid(&w).await;
     let row = after

@@ -48,6 +48,13 @@ impl PgAttendanceStore {
             let branch=row.try_get("branch_id")?;
             app::ensure_scope(&caller,branch)?;
             if row.try_get::<String,_>("status")? != "OPEN" {return Err(Error::Conflict);}
+            // A closed month is frozen: its exceptions are resolved once it is reopened.
+            if let Some(day)=row.try_get::<Option<time::Date>,_>("work_date")? {
+                lock_months(tx,caller.org_id,[day]).await?;
+                if crate::schedule::closed_months(tx,&[branch]).await?.contains(&(day.year(),u8::from(day.month()))) {
+                    return Err(ScheduleStoreError::Conflict(crate::schedule::codes::MONTH_CLOSED).into());
+                }
+            }
             let kind=ExceptionKind::parse(&row.try_get::<String,_>("kind")?).map_err(app::AttendanceApplicationError::from)?;
             command.action.validate_for(kind,command.linked_work_ref.as_deref(),command.overtime_minutes).map_err(app::AttendanceApplicationError::from)?;
             if command.action==ResolutionAction::ApproveOvertime && let Some(start)=row.try_get::<Option<i32>,_>("from_minutes")? {

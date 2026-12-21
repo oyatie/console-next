@@ -252,3 +252,52 @@ async fn bounded_legacy_command_requires_scoped_approval_and_verified_complete_w
     );
     assert_eq!(source.settlement_state, "APPROVED");
 }
+
+/// A closed month is frozen: an overtime decision into it is refused and writes nothing,
+/// until the month is reopened.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_decision_into_a_closed_month_is_refused_and_writes_nothing(pool: PgPool) {
+    let w = world(pool).await;
+    let date = date!(2026 - 10 - 06);
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![cell(&w, 0, date, "9-20")]))
+        .await
+        .unwrap();
+    let lock: Uuid = sqlx::query_scalar(
+        "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason, locked_by) \
+         VALUES ($1, 'payroll', '2026-10-01', '2026-10-31', 'attendance close 2026-10', $2) RETURNING id",
+    )
+    .bind(w.org)
+    .bind(w.admin)
+    .fetch_one(&w.owner)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO attendance_month_closes (org_id, month, checks, attested_by, period_lock_id) VALUES ($1, '2026-10-01', '{}', $2, $3)")
+        .bind(w.org)
+        .bind(w.admin)
+        .bind(lock)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    let refused = w
+        .store
+        .decide_overtime(
+            &w.hr(),
+            w.people[0],
+            &key(),
+            request(date, OvertimeAction::PostApproved, None),
+            allow,
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(ScheduleStoreError::Conflict("month_closed"))),
+        "{refused:?}"
+    );
+    let written: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM attendance_overtime_approvals WHERE org_id = $1")
+            .bind(w.org)
+            .fetch_one(&w.owner)
+            .await
+            .unwrap();
+    assert_eq!(written, 0);
+}
