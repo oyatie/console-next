@@ -9941,7 +9941,7 @@ paths:
         - employees
       operationId: listMyEmployeeBulkJobs
       summary: The caller's bulk jobs
-      description: The caller's own 20 newest bulk jobs, newest first, of one act when act is given, so a screen left while a job ran
+      description: Up to 20 of the caller's bulk jobs, active work first, of one act when act is given, so a screen left while a job ran
         finds it, its progress or its receipt again.
       security:
       - bearerAuth: []
@@ -50836,7 +50836,7 @@ components:
       properties:
         items:
           type: array
-          description: The caller's 20 newest jobs, newest first.
+          description: Up to 20 of the caller's jobs, active jobs first, then newest first.
           items:
             $ref: '#/components/schemas/EmployeeBulkJob'
     EmployeeCareer:

@@ -151,4 +151,25 @@ async fn a_department_managers_exit_job_reaches_their_department_and_they_follow
             .as_u16(),
         404
     );
+
+    // Once the grants that reached them end, a refusal no longer says why either: its message can carry a date or
+    // another private fact about the person.
+    sqlx::query(
+        "UPDATE access_grants SET valid_to = now() - interval '1 minute' WHERE account_id = $1 AND valid_to IS NULL",
+    )
+    .bind(me.user_id.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let refused =
+        serde_json::from_value::<BulkJobItemsQuery>(json!({ "state": "refused" })).unwrap();
+    let after = f.hr.bulk_job_items(&me, job.id, refused).await.unwrap();
+    assert_eq!(after.items.len(), 2);
+    for item in after.items {
+        assert!(
+            item.name.is_none() && item.employee_number.is_none() && item.message.is_none(),
+            "{item:?}"
+        );
+        assert_eq!(item.code.as_deref(), Some("out_of_scope"));
+    }
 }

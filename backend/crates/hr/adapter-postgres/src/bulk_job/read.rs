@@ -16,7 +16,7 @@ use crate::lifecycle::action_refusals::require_tenant_permissions;
 use crate::{HrError, HrService};
 use console_platform_authz::cedar_pbac::visible::load_facts;
 
-/// `GET /employees/bulk-jobs`: the caller's own jobs, newest first.
+/// `GET /employees/bulk-jobs`: the caller's own jobs, a job at work first.
 #[derive(Debug, Serialize)]
 pub struct BulkJobList {
     pub items: Vec<EmployeeBulkJob>,
@@ -101,7 +101,8 @@ async fn visible_job(
     }
 }
 
-/// Clears the name and employee number of each person the reader's live grants do not let them read.
+/// Clears the name, employee number and outcome text of each person the reader's live grants do not let them read:
+/// a refusal or failure keeps only the code `out_of_scope`, since its own code and message can tell of the record.
 async fn unname_unreadable(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -117,6 +118,9 @@ async fn unname_unreadable(
         if !people.readable(&facts, principal.org_id, item.employee_id)? {
             item.name = None;
             item.employee_number = None;
+            item.message = None;
+            item.code = matches!(item.state.as_str(), "refused" | "failed")
+                .then(|| "out_of_scope".to_owned());
         }
     }
     Ok(())
@@ -139,7 +143,8 @@ impl HrService {
         .await
     }
 
-    /// `GET /employees/bulk-jobs?act=`: the caller's 20 newest jobs, of one act when named.
+    /// `GET /employees/bulk-jobs?act=`: the caller's 20 jobs, of one act when named: a running or stopping job
+    /// first, then a queued one, then the newest, so the job a screen features is always in the page.
     ///
     /// # Errors
     /// 422 for an unknown act.
@@ -158,7 +163,8 @@ impl HrService {
                 Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
                     "SELECT {JOB_COLUMNS} FROM employee_bulk_jobs \
                       WHERE org_id = $1 AND requested_by = $2 AND ($3::text IS NULL OR act = $3) \
-                      ORDER BY created_at DESC LIMIT 20"
+                      ORDER BY state IN ('running', 'stopping') DESC, state = 'queued' DESC, \
+                        created_at DESC, id DESC LIMIT 20"
                 )))
                 .bind(org)
                 .bind(user)
