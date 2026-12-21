@@ -66,14 +66,14 @@ mod issuance;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;
+mod recipients;
 mod release_gate;
 pub mod wage_sources;
 pub(crate) use issuance::register_calc_summary_in_tx;
-pub use issuance::{
-    IssuanceLine, RunHead, UnlinkedPayslipRecipient, latest_calc_summary_in_tx,
-    load_payslip_issuance_in_tx,
-};
-use issuance::{invalid_state, run_head, unlinked_payslip_recipients_in_tx};
+pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_payslip_issuance_in_tx};
+use issuance::{invalid_state, run_head};
+pub use recipients::UnlinkedPayslipRecipient;
+use recipients::unlinked_payslip_recipients_in_tx;
 use release_gate::parse_release_gate;
 pub use release_gate::validate_run_release_gate;
 

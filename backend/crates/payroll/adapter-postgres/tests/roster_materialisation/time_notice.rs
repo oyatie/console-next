@@ -4,10 +4,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::exact_time::{LEAVE_REMAINING, REGULAR};
+use super::exact_time::{LEAVE_REMAINING, OVERTIME, REGULAR};
 use super::seed::{
     PERIOD_END, PERIOD_START, materialise, seed_employee, seed_import, seed_org_and_run,
 };
+use console_payroll_adapter_postgres::get_run_in_tx;
 use console_payroll_adapter_postgres::lifecycle::calculate_run_in_tx;
 use serde_json::json;
 use sqlx::PgPool;
@@ -141,4 +142,33 @@ async fn a_write_of_the_old_column_alone_clears_the_stale_exact_one(pool: PgPool
         .await
         .unwrap();
     assert_eq!(read().await.0, Some(450));
+}
+
+/// The run detail states hours as whole minutes: 1:20 of overtime is 80 minutes, not 1.33 hours.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_run_detail_states_hours_in_minutes(pool: PgPool) {
+    let f = seed_org_and_run(&pool).await;
+    seed_employee(&pool, f.org, "emp-1", "Kim Synthetic").await;
+    let row = json!({ REGULAR: "8:30", OVERTIME: "1:20" });
+    seed_import(
+        &pool,
+        f.org,
+        "APPLIED",
+        "CANDIDATE",
+        (PERIOD_START, PERIOD_END),
+        "emp-1",
+        row,
+    )
+    .await;
+    assert_eq!(materialise(&pool, &f).await, 1);
+    let mut tx = pool.begin().await.unwrap();
+    let detail = get_run_in_tx(&mut tx, f.run, None, None)
+        .await
+        .unwrap()
+        .unwrap();
+    let line = &detail.lines[0];
+    assert_eq!(
+        (line.regular_minutes, line.overtime_minutes),
+        (Some(510), Some(80))
+    );
 }

@@ -17,7 +17,7 @@ use sqlx::PgPool;
 const HEADERS: [&str; 6] = ["\u{ADFC}\u{BB34}\u{C77C}\u{C218}", "\u{ADFC}\u{BB34}\u{C2DC}\u{AC04}", "\u{C5F0}\u{C7A5}\u{C2DC}\u{AC04}", "\u{C2EC}\u{C57C}\u{C2DC}\u{AC04}", "\u{D2B9}\u{ADFC}\u{C2DC}\u{AC04}", "\u{C794}\u{C5EC}\u{C5F0}\u{CC28}"];
 const WORK_DAYS: &str = HEADERS[0];
 pub(crate) const REGULAR: &str = HEADERS[1];
-const OVERTIME: &str = HEADERS[2];
+pub(crate) const OVERTIME: &str = HEADERS[2];
 const NIGHT: &str = HEADERS[3];
 const HOLIDAY: &str = HEADERS[4];
 pub(crate) const LEAVE_REMAINING: &str = HEADERS[5];
