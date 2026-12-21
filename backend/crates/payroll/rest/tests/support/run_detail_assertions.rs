@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+pub(super) const FIXTURE_TAX_TABLE: &str = "NTS-간이세액표-fixture-row-v1";
+
 pub(crate) async fn assert_uncalculated_run_detail(
     rt: &PgPool,
     keys: &super::Keys,
@@ -92,10 +94,22 @@ pub(crate) async fn assert_issued_payslip_payload(pool: &PgPool, run: Uuid, item
     } else {
         assert!(payload.get("earning_items").is_none());
     }
-    assert_eq!(
-        payload["employee_company"],
-        if itemized { "(주)새온정밀" } else { "SAE" }
-    );
+    let company = if itemized {
+        // This fixture has a single entity revision and one registration.
+        sqlx::query_scalar::<_, String>(
+            "SELECT e.name FROM legal_entity_revisions e JOIN business_registrations r
+               USING (org_id,legal_entity_id)
+             JOIN payroll_draft_lines l USING (org_id,legal_entity_id)
+             WHERE l.run_id=$1 AND NOT r.needs_confirmation AND r.voided_at IS NULL",
+        )
+        .bind(run)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    } else {
+        "SAE".into()
+    };
+    assert_eq!(payload["employee_company"], company);
     assert_eq!(payload["overtime_hours"], if itemized { 1.0 } else { 2.5 });
     assert_eq!(payload["gross_won"], 3_000_000);
     assert_eq!(payload["total_deductions_won"], 373_300);
@@ -135,7 +149,7 @@ pub(super) fn itemized_source(employee: Uuid, entry: Uuid, decision: Uuid) -> Va
         }]},
         "payroll":{
             "expected_register":{"gross_won":3000000,"deductions_won":373300,"net_won":2626700},
-            "nts_tax_row":{"table_version":"NTS-간이세액표-fixture-row-v1",
+            "nts_tax_row":{"table_version":FIXTURE_TAX_TABLE,
                 "monthly_income_tax_won":74350,"local_income_tax_won":7430},
             "earnings":{"subtotal_rounding":"EXACT","items":[
                 {"bucket":"BASE","code":"regular","rate_won":15000,"supplement_won":0,
