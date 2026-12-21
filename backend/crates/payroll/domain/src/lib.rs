@@ -30,7 +30,7 @@ pub use withholding_annex::{
 };
 mod severance;
 pub use golden_case::GoldenPayrollCase;
-pub use severance::SeverancePayInput;
+pub use severance::{SeverancePayInput, WonRatio};
 pub mod severance_window;
 
 pub use minimum_wage::*;
@@ -112,7 +112,8 @@ const fn round10(won: i128) -> i128 {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoundingUnit {
-    /// The exact won after integer division — no fraction rule applied.
+    /// 원 미만 절사: the won amount floored by integer division. The default policy where no
+    /// statute sets a unit (employment and industrial accident insurance, severance, notice pay).
     ExactWon,
     Trunc10,
     Round10,
@@ -1411,7 +1412,8 @@ pub fn build_severance_pay_draft(
     // FAIL LOUD: the ordinary-wage floor cannot be applied without the ordinary
     // wage. Reject rather than silently compute severance from the average wage
     // alone, which under-pays the absence→exit population this feature targets.
-    if input.ordinary_daily_wage_won <= 0 {
+    let ordinary = input.ordinary_daily_wage;
+    if ordinary.num <= 0 || ordinary.den <= 0 {
         return Err(KernelError::validation(
             "ordinary daily wage (통상임금) is required and must be positive; severance must never fall back to the average-wage-only figure",
         ));
@@ -1424,51 +1426,28 @@ pub fn build_severance_pay_draft(
             .saturating_sub(input.hire_date.to_julian_day())
             + 1,
     );
-
-    let average_daily_wage_milliwon = checked_i128_to_i64(
-        checked_mul_i128(input.average_wage_total_won, 1_000)?
-            / i128::from(input.average_wage_calendar_days),
-    )?;
-
-    // Ordinary-wage floor (Labor Standards Act Enforcement Decree Article
-    // 2(2)): severance uses the HIGHER of the 1-day average wage and the 1-day
-    // ordinary wage. Decide which governs by cross-multiplying (ordinary_daily >
-    // average_daily  <=>  ordinary_daily * calendar_days > average_wage_total),
-    // so the comparison never loses the fractional part that flooring
-    // `average_daily_wage_milliwon` would drop.
-    let ordinary_governs = checked_mul_i128(
-        input.ordinary_daily_wage_won,
-        input.average_wage_calendar_days,
-    )? > i128::from(input.average_wage_total_won);
-
-    let statutory_daily_wage_milliwon = if ordinary_governs {
-        checked_i128_to_i64(checked_mul_i128(input.ordinary_daily_wage_won, 1_000)?)?
-    } else {
-        average_daily_wage_milliwon
+    let overflow = || KernelError::validation("severance calculation overflow");
+    let average = WonRatio {
+        num: i128::from(input.average_wage_total_won),
+        den: i128::from(input.average_wage_calendar_days),
     };
-
-    // Fold both paths into one formula by choosing the numerator base and its
-    // divisor. Ordinary path uses exact won (divisor 1); average path keeps the
-    // existing high-precision direct form (divisor = calendar_days) so its
-    // rounding is byte-for-byte unchanged when it governs.
-    let (base_won, base_divisor) = if ordinary_governs {
-        (input.ordinary_daily_wage_won, 1_i64)
-    } else {
-        (
-            input.average_wage_total_won,
-            input.average_wage_calendar_days,
-        )
-    };
-
-    let statutory_30_day_wage_won =
-        checked_i128_to_i64(checked_mul_i128(base_won, 30)? / i128::from(base_divisor))?;
-    let severance_pay_won = checked_i128_to_i64(
-        checked_mul_i128(base_won, 30)?
-            .checked_mul(i128::from(service_days))
-            .ok_or_else(|| KernelError::validation("severance calculation overflow"))?
-            / i128::from(base_divisor)
-            / 365,
-    )?;
+    // Ordinary-wage floor (Labor Standards Act Enforcement Decree Article 2(2)):
+    // the HIGHER daily wage governs, decided by cross-multiplying both exact
+    // ratios so neither is rounded first.
+    let ordinary_governs = ordinary.num.checked_mul(average.den).ok_or_else(overflow)?
+        > average.num.checked_mul(ordinary.den).ok_or_else(overflow)?;
+    let governing = if ordinary_governs { ordinary } else { average };
+    // The daily figures are proof and display only, floored; the amounts below
+    // multiply the exact ratio and round once, 원 미만 절사.
+    let average_daily_wage_milliwon = average.times_floor(1_000).ok_or_else(overflow)?;
+    let statutory_daily_wage_milliwon = governing.times_floor(1_000).ok_or_else(overflow)?;
+    let statutory_30_day_wage_won = governing.times_floor(30).ok_or_else(overflow)?;
+    let severance_pay_won = WonRatio {
+        num: governing.num,
+        den: governing.den.checked_mul(365).ok_or_else(overflow)?,
+    }
+    .times_floor(i128::from(service_days) * 30)
+    .ok_or_else(overflow)?;
 
     Ok(Some(SeverancePayDraft {
         hire_date: input.hire_date,
@@ -1479,7 +1458,7 @@ pub fn build_severance_pay_draft(
         average_wage_calendar_days: input.average_wage_calendar_days,
         average_wage_total_won: input.average_wage_total_won,
         average_daily_wage_milliwon,
-        ordinary_daily_wage_won: input.ordinary_daily_wage_won,
+        ordinary_daily_wage_won: ordinary.times_floor(1).ok_or_else(overflow)?,
         statutory_daily_wage_milliwon,
         statutory_30_day_wage_won,
         severance_pay_won,
@@ -1849,6 +1828,31 @@ mod tests {
         );
         assert_eq!(calc.net_won, draft.net_pay_won);
         assert_eq!(calc.tax_table_version, "NTS-간이세액표-fixture-row-v1");
+    }
+
+    /// No statute sets a unit for the employment insurance employee share (the collection act
+    /// and its decree have no fraction article), so the default policy applies: 원 미만 절사.
+    /// 3,333,333 × 9 / 1,000 = 29,999.997 is withheld as 29,999, never rounded to 30,000.
+    #[test]
+    fn the_employment_insurance_share_floors_below_one_won_by_default_policy() {
+        let calc = build_line_calculation(LineCalculationInput {
+            pay_date: date!(2026 - 06 - 27),
+            gross_won: 3_333_333,
+            taxable_won: None,
+            pension_standard_monthly_income_won: None,
+            tax_row: VerifiedNtsTaxRow {
+                table_version: "NTS-simplified-tax-fixture-row-v1".to_owned(),
+                monthly_income_tax_won: 0,
+                local_income_tax_won: 0,
+            },
+        })
+        .unwrap();
+        let share = calc
+            .lines
+            .iter()
+            .find(|l| l.code == DeductionCode::EmploymentInsurance)
+            .map(|l| l.amount_won);
+        assert_eq!(share, Some(29_999));
     }
 
     #[test]
@@ -2481,7 +2485,7 @@ mod tests {
                 average_wage_period_end: date!(2026 - 06 - 30),
                 average_wage_calendar_days: 91,
                 average_wage_total_won: 9_100_000,
-                ordinary_daily_wage_won: 90_000,
+                ordinary_daily_wage: WonRatio::whole(90_000),
             },
             1,
         )
@@ -2512,7 +2516,7 @@ mod tests {
                 average_wage_period_end: date!(2026 - 06 - 30),
                 average_wage_calendar_days: 91,
                 average_wage_total_won: 4_550_000, // depressed window: 50,000/day
-                ordinary_daily_wage_won: 100_000,
+                ordinary_daily_wage: WonRatio::whole(100_000),
             },
             1,
         )
@@ -2545,7 +2549,7 @@ mod tests {
                 average_wage_period_end: date!(2026 - 06 - 30),
                 average_wage_calendar_days: 91,
                 average_wage_total_won: 9_100_000,
-                ordinary_daily_wage_won: 100_000,
+                ordinary_daily_wage: WonRatio::whole(100_000),
             },
             1,
         );
@@ -2560,7 +2564,7 @@ mod tests {
                 average_wage_period_end: date!(2026 - 06 - 30),
                 average_wage_calendar_days: 91,
                 average_wage_total_won: 0,
-                ordinary_daily_wage_won: 100_000,
+                ordinary_daily_wage: WonRatio::whole(100_000),
             },
             1,
         );
@@ -2586,7 +2590,7 @@ mod tests {
                     average_wage_period_end: exit_date,
                     average_wage_calendar_days: 1,
                     average_wage_total_won: 100_000,
-                    ordinary_daily_wage_won: 100_000,
+                    ordinary_daily_wage: WonRatio::whole(100_000),
                 },
                 1,
             )
@@ -2607,7 +2611,7 @@ mod tests {
                     average_wage_period_end: day,
                     average_wage_calendar_days: 0,
                     average_wage_total_won: 0,
-                    ordinary_daily_wage_won: 0,
+                    ordinary_daily_wage: WonRatio::whole(0),
                 },
                 1
             )
@@ -2629,7 +2633,7 @@ mod tests {
                 average_wage_period_end: date!(2026 - 06 - 30),
                 average_wage_calendar_days: 91,
                 average_wage_total_won: 9_100_000,
-                ordinary_daily_wage_won: 0,
+                ordinary_daily_wage: WonRatio::whole(0),
             },
             1,
         );

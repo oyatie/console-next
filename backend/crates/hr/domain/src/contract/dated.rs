@@ -71,19 +71,13 @@ pub struct MonthlyStandardHours {
     pub denominator: i64,
 }
 
-impl MonthlyStandardHours {
-    /// Payroll states monthly standard hours in whole hours, rounded half up (208.57… is 209).
-    #[must_use]
-    pub const fn whole_hours(self) -> i64 {
-        (self.numerator + self.denominator / 2) / self.denominator
-    }
-}
-
-/// The contractual working day an ordinary daily wage is derived from.
+/// The contractual working day an ordinary daily wage is derived from. The monthly standard
+/// hours stay the exact ratio: rounding them (208.57… to 209, 173.8 to 174) would move the daily
+/// wage, notice pay and severance by a rule no statute states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OrdinaryDay {
     pub daily_minutes: i32,
-    pub monthly_standard_hours: i64,
+    pub monthly_standard_hours: MonthlyStandardHours,
 }
 
 /// 근로기준법 시행령 §6②3·4: (weekly scheduled + paid minutes) × 365 / (7 × 12 × 60).
@@ -117,8 +111,7 @@ pub fn ordinary_day(terms: &ContractTerms) -> Result<Option<OrdinaryDay>, Kernel
         )
         .with_code("contract_schedule_incomplete"));
     };
-    let monthly_standard_hours = hours.whole_hours();
-    if monthly_standard_hours < 1 {
+    if hours.numerator < hours.denominator {
         return Err(KernelError::validation(
             "the contract schedule makes less than an hour a month",
         )
@@ -126,7 +119,7 @@ pub fn ordinary_day(terms: &ContractTerms) -> Result<Option<OrdinaryDay>, Kernel
     }
     Ok(Some(OrdinaryDay {
         daily_minutes,
-        monthly_standard_hours,
+        monthly_standard_hours: hours,
     }))
 }
 

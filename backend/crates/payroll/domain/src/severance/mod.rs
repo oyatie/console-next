@@ -21,9 +21,36 @@ pub struct SeverancePayInput {
     /// error rather than a silent average-wage-only fall back — which is exactly
     /// the under-calculation bug that hurts the absence→exit population whose
     /// depressed 3-month window yields an artificially low average wage. The
-    /// caller is responsible for deriving this daily figure from the monthly
-    /// ordinary wage (e.g. via the 209h standard-hours rule); the kernel keeps
-    /// that policy out.
+    /// caller derives this daily figure from the monthly ordinary wage and the
+    /// contract's exact monthly standard hours, and passes it unrounded.
     /// A payable draft rejects a non-positive value in `build_severance_pay_draft`.
-    pub ordinary_daily_wage_won: i64,
+    pub ordinary_daily_wage: WonRatio,
+}
+
+/// An exact won amount `num / den`, carried unrounded until the payable amount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WonRatio {
+    pub num: i128,
+    pub den: i128,
+}
+
+impl WonRatio {
+    #[must_use]
+    pub fn whole(won: i64) -> Self {
+        Self {
+            num: i128::from(won),
+            den: 1,
+        }
+    }
+
+    /// `self × factor`, floored to the whole won (원 미만 절사): the single rounding of a
+    /// payable amount, since no statute sets a unit for severance or notice pay.
+    /// `None` on a non-positive denominator or overflow.
+    #[must_use]
+    pub fn times_floor(self, factor: i128) -> Option<i64> {
+        if self.den <= 0 {
+            return None;
+        }
+        i64::try_from(self.num.checked_mul(factor)?.div_euclid(self.den)).ok()
+    }
 }

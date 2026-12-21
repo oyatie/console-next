@@ -134,7 +134,7 @@ pub(super) async fn notice_pay(
     employee: Uuid,
     exit: &str,
     served_on: Option<&str>,
-    daily_wage: Option<i64>,
+    daily_wage: Option<console_payroll_domain::WonRatio>,
     case_id: Option<Uuid>,
 ) -> Result<NoticePay, HrError> {
     let on = parse_yyyy_mm_dd(exit)?;
@@ -175,10 +175,12 @@ pub(super) async fn notice_pay(
         }
         _ => None,
     };
+    // The exact daily wage times the days, floored once to the won (원 미만 절사): no statute
+    // sets a unit for notice pay, so the payable amount takes the default policy.
     let amount_won = if owed == Some(true) {
         daily_wage
             .zip(required_days)
-            .and_then(|(w, d)| w.checked_mul(d))
+            .and_then(|(w, d)| w.times_floor(i128::from(d)))
     } else {
         None
     };
@@ -213,9 +215,12 @@ pub(super) async fn case_notice_pay(
                 case.employee_id,
                 &case.effective_exit_date,
                 case.dismissal_notice.as_ref().map(|n| n.served_on.as_str()),
-                case.settlement_package
-                    .as_ref()
-                    .and_then(|p| p.ordinary_daily_wage_won),
+                case.settlement_package.as_ref().and_then(|p| {
+                    super::daily_wage::recorded_daily_wage(
+                        &p.statutory_basis["ordinary_daily_wage"],
+                        p.ordinary_daily_wage_won,
+                    )
+                }),
                 Some(case.id),
             )
             .await?,

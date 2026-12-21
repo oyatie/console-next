@@ -181,9 +181,8 @@ fn hours_are_exact_without_defaults_and_allow_explicit_zero_paid_time() {
             denominator: 5040
         }
     );
-    // 208.571428… hours; payroll rounds half up to whole hours.
+    // 208.571428… hours, kept exact: nothing rounds it to 209.
     assert_eq!(ratio.numerator * 100 / ratio.denominator, 20_857);
-    assert_eq!(ratio.whole_hours(), 209);
     for missing in 0..4 {
         let mut absent = terms.clone();
         match missing {
@@ -245,28 +244,33 @@ fn ordinary_day_reads_the_recorded_schedule_and_refuses_a_partial_one() {
         terms.weekly_paid_minutes = paid;
         ordinary_day(&terms)
     };
+    let hours = |minutes: i64| MonthlyStandardHours {
+        numerator: minutes * 365,
+        denominator: 5040,
+    };
+    // 2880 × 365 / 5040 = 208.571… hours, exact.
     let full_time = OrdinaryDay {
         daily_minutes: 480,
-        monthly_standard_hours: 209,
+        monthly_standard_hours: hours(2880),
     };
     assert_eq!(
         day(Some(2400), Some(480), Some(5), Some(480)).unwrap(),
         Some(full_time)
     );
-    // Four 8-hour days and an 8-hour paid weekly holiday: 2400 × 365 / 5040 = 173.8, so 174 hours.
+    // Four 8-hour days and an 8-hour paid weekly holiday: 2400 × 365 / 5040 = 173.809… hours.
     assert_eq!(
         day(Some(1920), Some(480), Some(4), Some(480))
             .unwrap()
             .unwrap()
             .monthly_standard_hours,
-        174
+        hours(2400)
     );
-    // Five 6-hour days with a 6-hour paid weekly holiday: 2160 × 365 / 5040 = 156.4, so 156 hours.
+    // Five 6-hour days with a 6-hour paid weekly holiday: 2160 × 365 / 5040 = 156.428… hours.
     assert_eq!(
         day(Some(1800), Some(360), Some(5), Some(360)).unwrap(),
         Some(OrdinaryDay {
             daily_minutes: 360,
-            monthly_standard_hours: 156
+            monthly_standard_hours: hours(2160)
         })
     );
     // No recorded schedule is not a schedule: the caller decides what to assume and says so.

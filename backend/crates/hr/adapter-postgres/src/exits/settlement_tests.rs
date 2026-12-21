@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used)]
 
-use console_hr_domain::contract::{ContractKind, ContractTerms};
+use console_hr_domain::contract::{ContractKind, ContractTerms, MonthlyStandardHours};
 use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::profile::enums::PayUnit;
+use console_payroll_domain::WonRatio;
 use time::macros::date;
 use uuid::Uuid;
 
@@ -54,35 +55,49 @@ fn schedule(weekly: i32, daily: i32, days: i32, paid: i32) -> ContractTerms {
     }
 }
 
+fn hours(minutes: i64) -> MonthlyStandardHours {
+    MonthlyStandardHours {
+        numerator: minutes * 365,
+        denominator: 5040,
+    }
+}
+
 #[test]
 fn a_five_day_eight_hour_contract_keeps_the_standard_daily_wage() {
-    // 3,000,100 × 8 / 209 = 114,836.36: multiplied before dividing, floored to the won.
+    // 3,000,100 × 480 × 5,040 / (60 × 2,880 × 365) = 115,072.3287…, kept exact; shown as 115,072.
     let wage = ordinary_daily_wage(3_000_100, Some(&schedule(2400, 480, 5, 480))).unwrap();
-    assert_eq!((wage.won, wage.basis), (114_836, "CONTRACT"));
+    assert_eq!((wage.won, wage.basis), (115_072, "CONTRACT"));
+    assert_eq!(
+        wage.exact,
+        WonRatio {
+            num: 3_000_100 * 480 * 5040,
+            den: 60 * 2880 * 365
+        }
+    );
     assert_eq!(
         (wage.daily_minutes, wage.monthly_standard_hours),
-        (480, 209)
+        (480, hours(2880))
     );
 }
 
 #[test]
 fn a_four_day_contract_divides_by_its_own_monthly_hours() {
-    // Four 8-hour days with an 8-hour paid weekly holiday: 174 monthly hours, so
-    // 3,000,000 × 8 / 174 = 137,931. The 40-hour week (÷ 209) gave 114,832, 16.7% less.
+    // Four 8-hour days with an 8-hour paid weekly holiday: 173.809… monthly hours, so
+    // 3,000,000 × 8 / 173.809… = 138,082.19…, never rounded to 174 hours first.
     let wage = ordinary_daily_wage(3_000_000, Some(&schedule(1920, 480, 4, 480))).unwrap();
-    assert_eq!((wage.won, wage.basis), (137_931, "CONTRACT"));
-    assert_eq!(wage.monthly_standard_hours, 174);
+    assert_eq!((wage.won, wage.basis), (138_082, "CONTRACT"));
+    assert_eq!(wage.monthly_standard_hours, hours(2400));
 }
 
 #[test]
 fn a_six_hour_part_time_day_is_six_hours_of_its_hourly_wage() {
-    // Five 6-hour days with a 6-hour paid weekly holiday: 156 monthly hours, so
-    // 1,800,000 × 6 / 156 = 69,230.77.
+    // Five 6-hour days with a 6-hour paid weekly holiday: 156.428… monthly hours, so
+    // 1,800,000 × 6 / 156.428… = 69,041.09….
     let wage = ordinary_daily_wage(1_800_000, Some(&schedule(1800, 360, 5, 360))).unwrap();
-    assert_eq!((wage.won, wage.basis), (69_230, "CONTRACT"));
+    assert_eq!((wage.won, wage.basis), (69_041, "CONTRACT"));
     assert_eq!(
         (wage.daily_minutes, wage.monthly_standard_hours),
-        (360, 156)
+        (360, hours(2160))
     );
 }
 
@@ -94,10 +109,10 @@ fn no_recorded_schedule_assumes_the_standard_week_and_says_so() {
     unrecorded.weekly_paid_minutes = None;
     for terms in [None, Some(&unrecorded)] {
         let wage = ordinary_daily_wage(3_000_100, terms).unwrap();
-        assert_eq!((wage.won, wage.basis), (114_836, "STANDARD_WEEK_ASSUMED"));
+        assert_eq!((wage.won, wage.basis), (115_072, "STANDARD_WEEK_ASSUMED"));
         assert_eq!(
             (wage.daily_minutes, wage.monthly_standard_hours),
-            (480, 209)
+            (480, hours(2880))
         );
     }
 }
@@ -109,4 +124,61 @@ fn a_partly_recorded_schedule_is_refused_rather_than_assumed() {
     let error = ordinary_daily_wage(3_000_000, Some(&partial)).unwrap_err();
     assert_eq!(error.code, "contract_schedule_incomplete");
     assert_eq!(error.status, http::StatusCode::CONFLICT);
+}
+
+/// 3,000,000 a month on a 40-hour week with an 8-hour paid holiday: 2,880 × 365 / 5,040
+/// = 208.571… monthly hours, so the daily wage is 115,068.4931… and is never rounded
+/// before it is multiplied. Ten years of service (3,650 days) pay
+/// ⌊115,068.4931… × 30 × 3,650 / 365⌋ = 34,520,547; flooring the daily wage to the won
+/// and dividing by 209 paid 34,449,600.
+#[test]
+fn severance_multiplies_the_exact_ordinary_daily_wage_and_floors_once() {
+    let context = ExitCaseContext {
+        id: Uuid::new_v4(),
+        employee_id: Uuid::new_v4(),
+        employee_name: "Test Worker".into(),
+        employee_number: None,
+        company: "SAE".into(),
+        org_unit: None,
+        position: None,
+        worksite_name: None,
+        hire_date: Some("2016-11-03".into()),
+        service_start_date: Some("2016-11-03".into()),
+        branch_id: None,
+        branch_name: None,
+        status: "HR_CONFIRMED".into(),
+        hr_confirmed_by: None,
+        effective_exit_date: "2026-10-31".into(),
+        site_manager_note: String::new(),
+    };
+    let input: super::ExitSettlementInput = serde_json::from_value(serde_json::json!({
+        "average_wage_period_start": "2026-08-01",
+        "average_wage_period_end": "2026-10-31",
+        "average_wage_calendar_days": 92,
+        "average_wage_total_won": 9_000_000,
+        "monthly_ordinary_wage_won": 3_000_000
+    }))
+    .unwrap();
+    let terms = schedule(2400, 480, 5, 480);
+    let (_, days, _, _, _, _, _, severance, _, _, ordinary, statutory_daily) =
+        build_settlement_calculation(&context, Some(&input), Some(1), Some(&terms)).unwrap();
+    assert_eq!(days, Some(3650));
+    assert_eq!(severance, Some(34_520_547));
+    // The daily figures are shown floored (won, and 0.001 won), never used in the amount.
+    assert_eq!(ordinary.map(|wage| wage.won), Some(115_068));
+    assert_eq!(statutory_daily, Some(115_068_493));
+}
+
+/// Notice pay is 30 days of the exact daily wage, floored once: 115,068.4931… × 30 =
+/// 3,452,054.79… pays 3,452,054. Flooring the daily wage first paid 115,068 × 30 = 3,452,040.
+#[test]
+fn notice_pay_multiplies_the_exact_daily_wage_and_floors_once() {
+    let wage = ordinary_daily_wage(3_000_000, Some(&schedule(2400, 480, 5, 480))).unwrap();
+    assert_eq!(wage.exact.times_floor(30), Some(3_452_054));
+    let stored = super::super::daily_wage::recorded_daily_wage(&wage.basis_json(), Some(wage.won));
+    assert_eq!(stored, Some(wage.exact));
+    // A package written before the ratio was kept still pays from its floored won figure.
+    let legacy = serde_json::json!({"basis": "CONTRACT", "monthly_standard_hours": 209});
+    let old = super::super::daily_wage::recorded_daily_wage(&legacy, Some(114_832));
+    assert_eq!(old.and_then(|w| w.times_floor(30)), Some(3_444_960));
 }
