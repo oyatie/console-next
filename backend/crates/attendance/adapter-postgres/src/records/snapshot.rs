@@ -5,7 +5,7 @@
 
 use console_attendance_domain::records::{EntryKind, RECOGNITION_RULE_V2};
 use serde_json::{Value, json};
-use sqlx::{Acquire, Postgres, Transaction};
+use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
@@ -50,15 +50,13 @@ fn int(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
-/// Takes the close's next snapshot generation under `rule` and marks the one it replaces.
-pub(crate) async fn take(
+/// Every person's days of the close's month under `rule`, as a snapshot of it holds them.
+async fn evaluate(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     close: CloseRef,
-    actor: Uuid,
     rule: &'static str,
-    backfill: bool,
-) -> Result<Uuid, ScheduleStoreError> {
+) -> Result<Columns, ScheduleStoreError> {
     let first = close.month;
     let last = (first + Duration::days(31)).replace_day(1).unwrap_or(first) - Duration::days(1);
     // The weekly limit counts the days of a week that began in the month before.
@@ -113,6 +111,20 @@ pub(crate) async fn take(
             }
         }
     }
+    Ok(out)
+}
+
+/// Takes the close's next snapshot generation under `rule` and marks the one it replaces.
+pub(crate) async fn take(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    close: CloseRef,
+    actor: Uuid,
+    rule: &'static str,
+    backfill: bool,
+) -> Result<Uuid, ScheduleStoreError> {
+    let first = close.month;
+    let out = evaluate(tx, org, close, rule).await?;
     supersede(tx, close.id).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO attendance_close_snapshots \
@@ -181,57 +193,63 @@ pub async fn ensure_close_snapshots(
         crate::close_month_lock(tx, org, month).await?;
         month = (month + Duration::days(31)).replace_day(1).unwrap_or(month);
     }
-    take_stale(tx, org, (first, last), actor).await.map(drop)
+    take_stale(tx, org, (first, last), actor).await
 }
 
-/// What a read needs to judge closed attendance as the close will: the snapshots the close
-/// would take, taken in the reader's transaction, which the reader rolls back. It takes no
-/// month lock; the close takes them again under its locks. Where a close is taking the same
-/// snapshot, the read waits for it and then reads the close's. Returns the months it took.
+/// What the close of `first..=last`'s months would change in the snapshots, worked out
+/// without writing: the months it would snapshot, the current snapshots it would replace or
+/// retire, and the person-days its new snapshots would hold.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClosePreview {
+    pub months: Vec<Date>,
+    pub retired: Vec<Uuid>,
+    pub employees: Vec<Uuid>,
+    pub dates: Vec<Date>,
+}
+
+/// The snapshots a close would take, read only: no month lock, no snapshot written, so a read
+/// neither waits on a close or an attendance write nor makes one wait.
 pub async fn preview_close_snapshots(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     first: Date,
     last: Date,
-    actor: Uuid,
-) -> Result<Vec<Date>, ScheduleStoreError> {
-    let mut attempt = tx.begin().await?;
-    match take_stale(&mut attempt, org, (first, last), actor).await {
-        Ok(taken) => {
-            attempt.commit().await?;
-            Ok(taken)
+) -> Result<ClosePreview, ScheduleStoreError> {
+    let mut preview = ClosePreview::default();
+    for (close, rule) in stale(tx, first, last).await? {
+        preview.retired.extend(
+            sqlx::query_scalar::<_, Uuid>(
+                "SELECT id FROM attendance_close_snapshots WHERE close_id = $1 AND superseded_at IS NULL",
+            )
+            .bind(close.id)
+            .fetch_all(tx.as_mut())
+            .await?,
+        );
+        if let Some(rule) = rule {
+            let days = evaluate(tx, org, close, rule).await?;
+            preview.employees.extend(days.employee);
+            preview.dates.extend(days.date);
+            preview.months.push(close.month);
         }
-        // A close committed the snapshot this read was taking: the close's is current now.
-        Err(ScheduleStoreError::Sql(sqlx::Error::Database(e)))
-            if matches!(e.code().as_deref(), Some("23505" | "23P01")) =>
-        {
-            attempt.rollback().await?;
-            take_stale(tx, org, (first, last), actor).await
-        }
-        Err(e) => Err(e),
     }
+    preview.months.dedup();
+    Ok(preview)
 }
 
-/// Takes each stale close's next snapshot, or retires the snapshot of a reopened month;
-/// returns the months taken.
+/// Takes each stale close's next snapshot, or retires the snapshot of a reopened month.
 async fn take_stale(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     (first, last): (Date, Date),
     actor: Uuid,
-) -> Result<Vec<Date>, ScheduleStoreError> {
-    let mut taken = Vec::new();
+) -> Result<(), ScheduleStoreError> {
     for (close, rule) in stale(tx, first, last).await? {
         match rule {
-            Some(rule) => {
-                take(tx, org, close, actor, rule, true).await?;
-                taken.push(close.month);
-            }
+            Some(rule) => drop(take(tx, org, close, actor, rule, true).await?),
             None => supersede(tx, close.id).await?,
         }
     }
-    taken.dedup();
-    Ok(taken)
+    Ok(())
 }
 
 /// Each close of `first..=last`'s months whose snapshot is not current: with the rule to take

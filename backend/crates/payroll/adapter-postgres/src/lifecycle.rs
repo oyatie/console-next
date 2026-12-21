@@ -173,7 +173,9 @@ pub use error::LifecycleError;
 // ---------------------------------------------------------------------------
 
 mod close;
-pub use close::{close_attendance_in_tx, close_preflight_in_tx, close_preflight_pending_in_tx};
+pub use close::{
+    PendingSnapshots, close_attendance_in_tx, close_preflight_in_tx, close_preflight_pending_in_tx,
+};
 
 fn json_internal(err: serde_json::Error) -> LifecycleError {
     LifecycleError::Validation(format!("failed to serialize receipt: {err}"))

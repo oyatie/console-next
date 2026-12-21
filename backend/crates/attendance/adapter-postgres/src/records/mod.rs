@@ -32,7 +32,7 @@ pub(crate) mod roster;
 mod save;
 mod save_rules;
 pub(crate) mod snapshot;
-pub use snapshot::{ensure_close_snapshots, preview_close_snapshots};
+pub use snapshot::{ClosePreview, ensure_close_snapshots, preview_close_snapshots};
 pub(crate) mod thresholds;
 pub(crate) mod weekly_limit;
 

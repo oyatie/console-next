@@ -20,22 +20,28 @@ const PREFLIGHT_REF_CAP: i64 = 50;
 
 /// The run's live lines with no attendance material: no imported attendance rows, and some
 /// day of the attendance period (the variable period, else the run period) within the
-/// person's employment that no current close snapshot holds.
+/// person's employment that no current close snapshot holds. A read judges as the close
+/// will: `$2` are the current snapshots the close would replace or retire, and `$3`/`$4` the
+/// person-days its new snapshots would hold.
 macro_rules! missing_attendance_sql {
     () => {
         "SELECT l.id, l.employee_company, l.employee_display_name \
     FROM payroll_draft_lines l \
     JOIN payroll_draft_runs r ON r.org_id = l.org_id AND r.id = l.run_id \
     JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
+    LEFT JOIN (SELECT p.employee_id, array_agg(p.work_date) AS dates \
+               FROM unnest($3::uuid[], $4::date[]) AS p(employee_id, work_date) GROUP BY p.employee_id) pv \
+      ON pv.employee_id = l.employee_id \
     WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' \
       AND l.attendance_source_row_count = 0 AND l.attendance_event_count = 0 \
       AND EXISTS (SELECT 1 FROM generate_series( \
             GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start - 366)), \
             LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end + 366)), \
             interval '1 day') d \
-          WHERE NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
+          WHERE NOT (d::date = ANY(COALESCE(pv.dates, '{}'::date[]))) \
+            AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
             JOIN attendance_close_snapshots s ON s.org_id = sd.org_id AND s.id = sd.snapshot_id \
-            WHERE s.superseded_at IS NULL AND sd.org_id = l.org_id \
+            WHERE s.superseded_at IS NULL AND s.id <> ALL($2::uuid[]) AND sd.org_id = l.org_id \
               AND sd.employee_id = l.employee_id AND sd.work_date = d::date))"
     };
 }
@@ -43,8 +49,19 @@ const MISSING_COUNT_SQL: &str = concat!("SELECT COUNT(*) FROM (", missing_attend
 const MISSING_REFS_SQL: &str = concat!(
     "SELECT m.id FROM (",
     missing_attendance_sql!(),
-    ") m WHERE m.id = ANY($3) ORDER BY m.employee_company, m.employee_display_name LIMIT $2"
+    ") m WHERE m.id = ANY($6) ORDER BY m.employee_company, m.employee_display_name LIMIT $5"
 );
+
+/// What the close would change in the attendance snapshots, worked out by a read without
+/// writing them: the months it would snapshot, the current snapshots it would replace or
+/// retire, and the person-days (`employees[i]` on `dates[i]`) its new snapshots would hold.
+#[derive(Debug, Clone, Default)]
+pub struct PendingSnapshots {
+    pub months: Vec<time::Date>,
+    pub retired: Vec<Uuid>,
+    pub employees: Vec<Uuid>,
+    pub dates: Vec<time::Date>,
+}
 
 /// The three preflight checks derivable from real tables today:
 /// attendance-material coverage per line of a defined roster, an active payroll
@@ -54,15 +71,15 @@ pub async fn close_preflight_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<Option<ClosePreflight>, LifecycleError> {
-    close_preflight_pending_in_tx(tx, run_id, &[]).await
+    close_preflight_pending_in_tx(tx, run_id, &PendingSnapshots::default()).await
 }
 
-/// The verdict a read gives, judged on the snapshots the close would take (`pending`), taken
-/// in the reader's rolled-back transaction: the attendance check names those months.
+/// The verdict a read gives, judged on the snapshots the close would take (`pending`): the
+/// attendance check names those months.
 pub async fn close_preflight_pending_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-    pending: &[time::Date],
+    pending: &PendingSnapshots,
 ) -> Result<Option<ClosePreflight>, LifecycleError> {
     // Locked before `saved` is read, so a line committed by a writer it waited on is saved.
     let Some(run) = run_head(tx, run_id, true).await? else {
@@ -104,7 +121,7 @@ async fn preflight_for(
     tx: &mut Transaction<'_, Postgres>,
     run: &RunHead,
     saved: &[Uuid],
-    pending: &[time::Date],
+    pending: &PendingSnapshots,
 ) -> Result<ClosePreflight, LifecycleError> {
     // 1. Every roster line must carry attendance material: imported source rows or
     //    direct events, or closed attendance for every day of the run's attendance
@@ -112,10 +129,16 @@ async fn preflight_for(
     //    (fix-links). A VOID line is someone no longer on the roster.
     let missing_total: i64 = sqlx::query_scalar(MISSING_COUNT_SQL)
         .bind(run.id)
+        .bind(&pending.retired)
+        .bind(&pending.employees)
+        .bind(&pending.dates)
         .fetch_one(tx.as_mut())
         .await?;
     let missing_refs: Vec<Uuid> = sqlx::query_scalar(MISSING_REFS_SQL)
         .bind(run.id)
+        .bind(&pending.retired)
+        .bind(&pending.employees)
+        .bind(&pending.dates)
         .bind(PREFLIGHT_REF_CAP)
         .bind(saved)
         .fetch_all(tx.as_mut())
@@ -178,8 +201,9 @@ async fn preflight_for(
         // No line is the fix while membership itself is unknown.
         blocking_refs: if undefined { Vec::new() } else { missing_refs },
     };
-    if attendance.ok && !pending.is_empty() {
+    if attendance.ok && !pending.months.is_empty() {
         let months: Vec<String> = pending
+            .months
             .iter()
             .map(|m| close_lock::months_of(*m, *m))
             .collect();
@@ -311,7 +335,7 @@ pub async fn close_attendance_in_tx(
     // FOR UPDATE lock — never read back from a verdict computed earlier
     // (`close_receipt` is the attestation record this close writes, never an
     // input to it). A verdict trusted later is a TOCTOU hole.
-    let preflight = preflight_for(tx, &run, &saved, &[]).await?;
+    let preflight = preflight_for(tx, &run, &saved, &PendingSnapshots::default()).await?;
     if !preflight.can_close {
         return Err(LifecycleError::PreflightBlocked(preflight));
     }

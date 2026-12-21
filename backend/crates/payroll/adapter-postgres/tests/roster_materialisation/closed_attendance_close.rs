@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What a run does with closed attendance after it reads it: overtime the close holds opens
 //! the overtime review and reaches the wage ledger; a month closed again is taken on the next
-//! calculation and refused before then; a read of the close names the months whose snapshot
-//! the close takes; and a close that only workplaces made is locked for the pay group.
+//! calculation and refused before then; a read of the close judges on the snapshots the
+//! close would take and retire; and a close that only workplaces made is locked for the pay
+//! group.
 use super::{closed_days, closed_month};
 use crate::pay_group::{JUNE, member, single_group_run};
 use crate::places::*;
 use console_payroll_adapter_postgres::lifecycle::{
-    calculate_run_in_tx, close_preflight_pending_in_tx,
+    PendingSnapshots, calculate_run_in_tx, close_preflight_pending_in_tx,
 };
 use sqlx::PgPool;
 use time::macros::date;
@@ -206,16 +207,34 @@ async fn a_close_that_only_workplaces_made_is_locked_for_the_pay_group(pool: PgP
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_read_names_the_months_whose_snapshot_the_close_takes(pool: PgPool) {
+async fn a_read_judges_on_the_snapshots_the_close_would_take_and_retire(pool: PgPool) {
     let (f, le, site) = single_group_run(&pool, "REGULAR").await;
     let person = member(&pool, &f, "emp-1", (le, site)).await;
-    // The snapshot a read took in its own transaction, as the close would take it.
     let snapshot = closed_month(&pool, f.org, JUNE.0, JUNE.1).await;
     closed_days(&pool, f.org, snapshot, person, JUNE).await;
     materialise_for(&pool, &f, JUNE).await;
-    for (pending, warned) in [
-        (&[][..], None),
-        (&[JUNE.0][..], Some("snapshot_pending:2026-06")),
+    let june: Vec<time::Date> = (0..30).map(|d| JUNE.0 + time::Duration::days(d)).collect();
+    let current = PendingSnapshots::default();
+    // The close would replace the snapshot with one holding the same days.
+    let replaced = PendingSnapshots {
+        months: vec![JUNE.0],
+        retired: vec![snapshot],
+        employees: vec![person; june.len()],
+        dates: june,
+    };
+    // The month was reopened: the close would retire the snapshot and take none.
+    let retired = PendingSnapshots {
+        retired: vec![snapshot],
+        ..PendingSnapshots::default()
+    };
+    // The snapshot note, when the check names the months the close would snapshot.
+    for (pending, expected) in [
+        (&current, (true, true, false, None)),
+        (
+            &replaced,
+            (true, true, true, Some("snapshot_pending:2026-06")),
+        ),
+        (&retired, (false, false, false, None)),
     ] {
         let mut tx = pool.begin().await.unwrap();
         let verdict = close_preflight_pending_in_tx(&mut tx, f.run, pending)
@@ -229,9 +248,14 @@ async fn a_read_names_the_months_whose_snapshot_the_close_takes(pool: PgPool) {
                 verdict.can_close,
                 attendance.ok,
                 attendance.warn,
-                attendance.note.as_deref()
+                attendance
+                    .note
+                    .as_deref()
+                    .filter(|n| n.starts_with("snapshot_pending"))
             ),
-            (true, true, warned.is_some(), warned)
+            expected,
+            "{pending:?} {:?}",
+            attendance.note
         );
     }
 }

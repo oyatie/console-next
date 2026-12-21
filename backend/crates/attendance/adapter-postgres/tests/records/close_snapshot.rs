@@ -101,7 +101,7 @@ async fn ensure(w: &World, first: Date, last: Date) {
     tx.commit().await.unwrap();
 }
 
-/// The months a payroll close would snapshot, as a read takes them in a transaction it rolls back.
+/// The months a payroll close would snapshot, as a read works them out without writing.
 async fn pending(w: &World, first: Date, last: Date) -> Vec<Date> {
     let mut tx = w.store.pool().begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org', $1, true)")
@@ -109,11 +109,11 @@ async fn pending(w: &World, first: Date, last: Date) -> Vec<Date> {
         .execute(&mut *tx)
         .await
         .unwrap();
-    let months = preview_close_snapshots(&mut tx, w.org, first, last, w.admin)
+    let preview = preview_close_snapshots(&mut tx, w.org, first, last)
         .await
         .unwrap();
     tx.rollback().await.unwrap();
-    months
+    preview.months
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -242,7 +242,7 @@ async fn a_month_closed_before_snapshots_keeps_the_first_rule_when_payroll_snaps
         "the first rule has no weekly limit"
     );
 
-    // A read takes the month's snapshot only in its own transaction; payroll's close keeps one.
+    // A read works out the month's snapshot without taking it; payroll's close takes it.
     let last = october + Duration::days(30);
     assert_eq!(pending(&w, october, last).await, [october]);
     assert_eq!(snapshots(&w, october).await, []);
