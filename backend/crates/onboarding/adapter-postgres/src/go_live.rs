@@ -99,7 +99,9 @@ impl PgOnboardingStore {
                 sqlx::query("UPDATE workplaces SET needs_confirmation = false WHERE needs_confirmation AND voided_at IS NULL AND default_branch_id IS NOT NULL")
                     .execute(tx.as_mut())
                     .await?;
-                sqlx::query("UPDATE legal_entities SET identity_locked_at = now() WHERE identity_locked_at IS NULL AND voided_at IS NULL")
+                // A draft still awaiting confirmation is left unlocked, as a registration with no number is: filling
+                // in a kind or number that was never set is completing it, not correcting it.
+                sqlx::query("UPDATE legal_entities SET identity_locked_at = now() WHERE identity_locked_at IS NULL AND voided_at IS NULL AND NOT needs_confirmation")
                     .execute(tx.as_mut())
                     .await?;
                 sqlx::query("UPDATE business_registrations SET identity_locked_at = now() WHERE identity_locked_at IS NULL AND voided_at IS NULL AND brn IS NOT NULL")

@@ -24,7 +24,7 @@ pub(crate) fn expected_month<'de, D: serde::Deserializer<'de>>(
 }
 
 /// People employed in `[period_start, period_end]`, as a run's roster counts them, with no legal entity in it.
-/// No pay group can hold them, so every run leaves them out until they are placed.
+/// No pay group can hold them, so every pay-group run leaves them out until they are placed.
 pub(crate) async fn people_without_legal_entity_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,

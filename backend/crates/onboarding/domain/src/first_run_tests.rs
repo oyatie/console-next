@@ -207,3 +207,41 @@ fn optional_roles_and_overtime_steps_read_as_attention_until_done() {
         );
     }
 }
+
+/// With no workplace the step opens on the roster import, and it still finishes once people are
+/// registered or deferred: structure is never what holds it.
+#[test]
+fn the_employees_step_finishes_without_a_workplace() {
+    let f = SetupFacts {
+        phase_is_setup: true,
+        employees_step_deferred: true,
+        ..SetupFacts::default()
+    };
+    let step = |f: &SetupFacts| {
+        checklist(f)
+            .steps
+            .into_iter()
+            .find(|s| s.key == "employees")
+            .unwrap()
+    };
+    let deferred = step(&f);
+    assert_eq!(
+        (deferred.state, deferred.action),
+        (crate::StepState::Done, "import_roster")
+    );
+    let registered = step(&SetupFacts {
+        employees_step_deferred: false,
+        employees: 2,
+        entity_unknown_people: 2,
+        ..f
+    });
+    assert_eq!(
+        (registered.state, registered.remedy),
+        (crate::StepState::Attention, Some("place_people"))
+    );
+    let empty = step(&SetupFacts {
+        employees_step_deferred: false,
+        ..f
+    });
+    assert_eq!(empty.state, crate::StepState::Todo);
+}

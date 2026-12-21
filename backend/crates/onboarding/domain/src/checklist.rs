@@ -228,7 +228,8 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
         // The one-person form needs a workplace; a roster import creates the
         // legal entities and workplaces it names, so the step opens on it.
         employees.action = "import_roster";
-    } else if f.employees > 0 || f.employees_starting_later > 0 || f.employees_step_deferred {
+    }
+    if f.employees > 0 || f.employees_starting_later > 0 || f.employees_step_deferred {
         employees.state = Done;
         employees.count = Some(f.employees);
         if f.unmapped_assignments > 0 || f.unplaced_people > 0 || f.entity_unknown_people > 0 {

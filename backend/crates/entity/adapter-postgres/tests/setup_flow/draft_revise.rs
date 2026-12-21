@@ -242,13 +242,14 @@ async fn after_go_live_a_confirmed_workplace_still_needs_its_address(owner: PgPo
     );
 }
 
-/// Go-live no longer waits for a drafted legal entity, and it locks every legal entity's identity:
-/// a draft still missing its kind is completed after go-live through the governed number
-/// correction, which the plain revise refuses and names.
+/// Go-live no longer waits for a drafted legal entity. It locks the identity of what is confirmed,
+/// so a draft still missing its kind is completed after go-live like any draft, by a complete
+/// revise, and a drafted workplace the same way.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn after_go_live_a_drafted_legal_entity_is_completed_through_the_identifier_correction(
+async fn after_go_live_a_drafted_legal_entity_and_workplace_are_completed_like_any_draft(
     owner: PgPool,
 ) {
+    use super::go_live_from_import::revised;
     use console_kernel_core::TraceContext;
     use console_onboarding_adapter_postgres::{OnboardingActor, PgOnboardingStore};
     sqlx::query("TRUNCATE terms_documents CASCADE")
@@ -262,7 +263,7 @@ async fn after_go_live_a_drafted_legal_entity_is_completed_through_the_identifie
         .execute(&owner)
         .await
         .unwrap();
-    let (entity, _) = drafted(&owner, &actor).await[0];
+    let (entity, [_, plant]) = drafted(&owner, &actor).await[0];
     let rt = console_platform_test_support::runtime_role_pool(&owner).await;
     let onboarding = PgOnboardingStore::new(rt);
     let founder = OnboardingActor {
@@ -294,16 +295,10 @@ async fn after_go_live_a_drafted_legal_entity_is_completed_through_the_identifie
     );
     let mut full = corporation("Synthetic 0 Co.", "000211-0006241");
     full.representatives = vec!["Sample Person".into()];
-    let refused = revise_entity(&owner, &store, &actor, entity, full)
+    revise_entity(&owner, &store, &actor, entity, full)
         .await
-        .unwrap_err();
-    assert!(
-        matches!(&refused, PgEntityError::Refused(r)
-            if r.code == "identifier_locked" && r.remedy == Some("request_identifier_correction")),
-        "{refused:?}"
-    );
-    assert!(
-        pending(&owner, ENTITY, entity).await,
-        "a refusal writes nothing"
-    );
+        .unwrap();
+    assert!(!pending(&owner, ENTITY, entity).await);
+    revised(&owner, &store, &actor, plant).await.unwrap();
+    assert!(!pending(&owner, WORKPLACE, plant).await);
 }
