@@ -16,6 +16,18 @@ let locale: Locale = "ko";
 const listeners = new Set<() => void>();
 const cache = new Map<string, IntlMessageFormat>();
 
+export const INTL_LOCALE: Record<Locale, string> = { ko: "ko-KR", en: "en-US" };
+// Counts in the shell should not load or initialize the date and time formatters.
+const numbers = new Map<Locale, Intl.NumberFormat>();
+export function fmtNumber(n: number) {
+  let formatter = numbers.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(INTL_LOCALE[locale]);
+    numbers.set(locale, formatter);
+  }
+  return formatter.format(n);
+}
+
 export const i18n = {
   get locale() {
     return locale;
