@@ -766,10 +766,51 @@ The local Rust advisory database dated 2026-12-15 reported no vulnerabilities am
 both built applications.
 
 Checks ran across successive revisions during integration. Repeat the complete matrix
-on one immutable release revision, including the full browser and security suites. The
-unregistered legacy script `scripts/check-payroll-release-gate.mjs` imports a missing
-`scripts/lib/text-gate.mjs` on the baseline. It did not run successfully. The local
-checks do not certify the remote code-scanning check or deployment.
+on one immutable release revision, including the full browser and security suites.
+The local checks do not certify the remote code-scanning check or deployment.
+
+### Payroll test evidence
+
+The baseline payroll script could not run because its text checker and payroll
+specification were missing. The [replacement](../../scripts/check-payroll-release-gate.mjs)
+checks fresh nextest results. The first backend unit shard must show ten named
+calculation and review cases. The database workflow must show sixteen named cases
+covering import restrictions, payroll approval and isolation, professional review,
+register reconciliation, exports, payment controls and delivery. It checks each
+shard against the same plan and its assigned cases. A missing, skipped, failed
+or duplicated required case fails the check, even if the test also disappeared
+from discovery. Both checks passed on locally generated reports for those cases.
+Repeat on the complete candidate. Database checks run on the database workflow's
+existing triggers and on changes to this script.
+
+From the repository root, use the current run's unit reports and downloaded
+database artifacts. Keep each database shard in its own artifact directory.
+
+```sh
+node scripts/check-payroll-release-gate.mjs --domain backend/target/nextest/ci
+node scripts/check-payroll-release-gate.mjs --database .cache/db-test-results
+```
+
+### Independent payroll comparison
+
+Use the reviewed spreadsheet as an independent calculation reference. Run
+Console from the same approved attendance, pay terms and adjustments. Freeze
+the period, entity, pay group, employee population, rule versions and workbook
+revision. Keep names, account details, workbooks and receipts in controlled
+storage. Record only authorized evidence references in the review.
+
+Compare each earning and deduction, each employee's gross and net, and then
+the group and entity totals. Check when each side rounds fractional amounts,
+including whether it rounds before or after summing. A difference needs an
+explanation and a repeatable test. If a valid local rule cannot be represented,
+record the gap and hold the affected run. Never use a balancing adjustment to
+make the reference match. Repeat after corrections, as in
+[SAP's parallel payroll guidance](https://learning.sap.com/courses/managing-human-capital-management-implementations-with-sap-activate/conducting-parallel-payroll-testing_f024400d-f0e5-4c71-87c8-ccad11133f87).
+
+Passing test reports establish case execution only. Retain the independent
+reviewer's decision and reconcile the actual approved run, issued statements,
+bank confirmations, filing receipts and corrections before signing off a
+production cycle.
 
 ## Remaining release gates
 

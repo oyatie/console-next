@@ -568,6 +568,10 @@ jobs:
           echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
       - run: node scripts/backend-tests.mjs
         working-directory: .
+      - name: Verify payroll calculation and review cases
+        if: ${{ matrix.shard == 1 }}
+        working-directory: .
+        run: node scripts/check-payroll-release-gate.mjs --domain backend/target/nextest/ci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() }}
         with:

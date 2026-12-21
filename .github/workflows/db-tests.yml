@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/db-tests.yml
       - scripts/backend-tests.mjs
+      - scripts/check-payroll-release-gate.mjs
       - scripts/with-test-seaweedfs.sh
       - deploy/dev/postgres-init.sh
       - .config/nextest.toml
@@ -291,6 +292,8 @@ jobs:
           path: .cache/db-test-results
       - name: Reconcile every shard and refresh timings
         run: node scripts/backend-tests.mjs --collect .cache/db-test-results .cache/db-test-timings/timings.json
+      - name: Verify payroll access, reconciliation and delivery cases
+        run: node scripts/check-payroll-release-gate.mjs --database .cache/db-test-results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
         if: ${{ !cancelled() && hashFiles('.cache/db-test-timings/timings.json') != '' }}
         with:
