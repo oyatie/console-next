@@ -44,6 +44,8 @@ fn an_empty_tenant_sees_structure_as_attention_with_fixes_and_nothing_required()
     assert_eq!(states[5], ("employees", StepState::Todo, None));
     assert_eq!(c.steps[5].action, "import_roster");
     assert_eq!(states[4], ("passkey", StepState::Todo, None));
+    // Nothing is done yet: optional steps to look at never count as progress.
+    assert_eq!((c.done, c.summary.progress), (0, 0));
     // Only go-live itself is held, by the terms and the access admin.
     let held: Vec<_> = c
         .steps
@@ -158,10 +160,11 @@ fn regression_governance_07_a_security_contact_that_cannot_be_recorded_is_never_
             .all(|s| s.remedy != Some("security_contact_store_pending"))
     );
     assert_eq!(c.total, c.steps.len());
+    // Progress counts real completion: a step with something to look at is not done.
     let finished = c
         .steps
         .iter()
-        .filter(|s| matches!(s.state, StepState::Done | StepState::Attention))
+        .filter(|s| s.state == StepState::Done)
         .count();
     assert_eq!(c.done, finished);
 

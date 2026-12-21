@@ -74,7 +74,8 @@ export function SetupHome({ c, q, title, titleId, rows, formDownload }: SetupSlo
   // A step's one action is in its row; the pane repeats it only on a phone, where it is shown in place of the rows.
   const phone = useSyncExternalStore(onPhoneChange, isPhone, () => false);
   const primary = phone ? picked?.action({ primary: true, sm: false }) : undefined;
-  const done = c.steps.filter(finished).length;
+  // Progress counts real completion; a step with something to look at is neither done nor left.
+  const done = c.steps.filter((x) => x.state === "done").length;
   const left = c.steps.filter((x) => !finished(x));
   const progress = t("uiSetupRail.progress", { done, total: c.steps.length });
   const rowOf = (key: string) => surface.current?.querySelector<HTMLElement>(`tr[data-id="${CSS.escape(key)}"]`);
