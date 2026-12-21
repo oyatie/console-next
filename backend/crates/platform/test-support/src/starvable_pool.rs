@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Pools that tests starve on purpose to prove what a pool timeout does.
 
 use std::time::Duration;
