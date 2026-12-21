@@ -88,8 +88,9 @@ pub struct WorkplaceContext {
     /// The chosen registration is a business-unit taxation one held by another workplace.
     pub registration_is_unit_taxation_of_other: bool,
     pub creating: bool,
-    /// A draft revise (during setup, or while the workplace awaits confirmation): what is
-    /// sent is checked as always, but the address and the opening date may be left out.
+    /// A draft (created or revised during setup, or revised while the workplace awaits
+    /// confirmation): what is sent is checked as always, but the address and the opening
+    /// date, and on creation the social insurance answer, may be left out.
     pub draft: bool,
 }
 
@@ -213,6 +214,8 @@ pub fn validate_workplace_resolved(
     }
     let insurance = match (&input.insurance, ctx.creating) {
         (Some(setup), true) => validate_insurance_setup(&mut is, setup),
+        // A setup draft not yet told its social insurance records none: go-live asks for it.
+        (None, true) if ctx.draft => Vec::new(),
         (None, true) => {
             is.push("insurance", REQUIRED);
             Vec::new()

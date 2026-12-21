@@ -142,7 +142,8 @@ export function planWorkplace(d: WorkplaceDraft, f: { corp: boolean; registratio
     phone: d.phone ? phoneE164(d.phone) : null,
     email: d.email.trim() || null,
     // A corporation files at its head office by statute (s7(1)3), so only the exception is sent; anyone else says where.
-    withholding_mode: d.independentAccounts ? "OWN_INDEPENDENT_ACCOUNTS" : f.corp ? null : "HEAD_OFFICE",
+    // Unanswered (setup), nothing is sent: the server records it as not entered.
+    withholding_mode: d.independentAccounts === null ? null : d.independentAccounts ? "OWN_INDEPENDENT_ACCOUNTS" : f.corp ? null : "HEAD_OFFICE",
     is_head_office: f.headOffice,
     insurance: { shortcut: d.insurance!, insurers: insurers(d) },
   };

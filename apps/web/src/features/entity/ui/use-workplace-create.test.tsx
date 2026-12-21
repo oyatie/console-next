@@ -49,3 +49,31 @@ test("in setup an address that names no district holds the save; it is never sav
     expect(c.ready).toBe(false);
   } finally { seen.seed = {}; }
 });
+
+// The owner's rule: input is never dropped silently. In setup what was answered is saved with the name, and what was not is
+// left out of the request, so the server records it as not entered.
+test("in setup a workplace answered in part is saved with every answer given, and only the unanswered left out", async () => {
+  seen.seed = { regMode: "LATER", address: { road: "Busan Gangseo-gu Noksan-ro 100", zip: "46752", detail: "", verified: false }, independentAccounts: true };
+  try {
+    const c = hook(true);
+    expect(c.ready).toBe(true);
+    expect(c.notEntered).toMatchObject({ kind: true, insurance: true, openedOn: true, withholding: false, address: false });
+    seen.create.mockClear();
+    await seen.run!(false, "key");
+    const body = seen.create.mock.calls[0]![2] as Record<string, unknown>;
+    expect(body).toMatchObject({ name: "Plant", withholding_mode: "OWN_INDEPENDENT_ACCOUNTS", address: { si_nm: "Busan", sgg_nm: "Gangseo-gu" }, kind_code: null });
+    expect(body).not.toHaveProperty("insurance");
+    expect(body.opened_on).toBeUndefined();
+  } finally { seen.seed = {}; }
+});
+
+test("in setup an unanswered withholding is sent as none, never as filed at the head office", async () => {
+  seen.seed = { regMode: "LATER", address: { road: "Busan Gangseo-gu Noksan-ro 100", zip: "46752", detail: "", verified: false } };
+  try {
+    const c = hook(true);
+    expect(c.notEntered.withholding).toBe(true);
+    seen.create.mockClear();
+    await seen.run!(false, "key");
+    expect(seen.create.mock.calls[0]![2]).toMatchObject({ withholding_mode: null });
+  } finally { seen.seed = {}; }
+});

@@ -50,7 +50,20 @@ pub(crate) async fn create_workplace_in_tx(
     let unentered =
         admitted.phase == TenantPhase::Setup && opening::blank(cmd.input.opened_on.as_deref());
     let checked = opening::checked(&cmd.input, unentered, today);
-    let mut draft = validate_workplace_resolved(&checked, ctx, today, reason.as_ref())?;
+    // During setup a workplace is created with what was answered: an address or social insurance
+    // answer not given yet is recorded as not entered, the workplace awaits confirmation and its
+    // first record takes the draft shape. A value given is checked as always, and after go-live
+    // every answer is required.
+    let (mut draft, complete) =
+        match validate_workplace_resolved(&checked, ctx, today, reason.as_ref()) {
+            Ok(draft) => (draft, true),
+            Err(_) if admitted.phase == TenantPhase::Setup => {
+                let ctx = WorkplaceContext { draft: true, ..ctx };
+                let draft = validate_workplace_resolved(&checked, ctx, today, reason.as_ref())?;
+                (draft, false)
+            }
+            Err(refusal) => return Err(refusal.into()),
+        };
     if unentered {
         draft.opened_on = None;
     }
@@ -60,8 +73,8 @@ pub(crate) async fn create_workplace_in_tx(
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO workplaces (org_id, legal_entity_id, registration_id, sub_serial, default_branch_id, \
            created_change_mode, created_by, kind_code, not_registered_reason_code, not_registered_reason_label, \
-           not_registered_reason_list_key, not_registered_reason_version, is_abstract) \
-         VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
+           not_registered_reason_list_key, not_registered_reason_version, is_abstract, needs_confirmation) \
+         VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
     )
     .bind(entity)
     .bind(draft.registration_id)
@@ -80,6 +93,7 @@ pub(crate) async fn create_workplace_in_tx(
     )
     .bind(draft.not_registered_reason.as_ref().map(|r| r.version.as_str()))
     .bind(draft.is_abstract)
+    .bind(!complete)
     .fetch_one(tx.as_mut())
     .await?;
     // INTEG-3: the first record starts at the opening date (today while none was entered).
@@ -92,7 +106,7 @@ pub(crate) async fn create_workplace_in_tx(
         payload: serde_json::to_value(&draft)?,
     };
     let first = RevisionMeta {
-        admitted: admitted.drafted(!unentered),
+        admitted: admitted.drafted(complete && !unentered),
         payload: meta.payload.clone(),
         reason_code: console_entity_domain::SystemReason::Create.into(),
         ..meta
