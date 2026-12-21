@@ -174,12 +174,18 @@ for (const width of [1440, 390] as const) {
         await expect(stmt.getByRole("button", { name: t("payslip.action.past"), exact: true })).toBeVisible();
 
         const bottomBar = shellBottomBar(page, width);
-        await expect(bottomBar).toBeInViewport({ ratio: 1 });
+        await expect(bottomBar).toBeVisible();
         const barBox = await bottomBar.boundingBox();
         expect(barBox).not.toBeNull();
-        expect(Math.abs(barBox!.y + barBox!.height - height)).toBeLessThanOrEqual(1);
+        // Chromium's intersection rectangle can keep the sticky phone bar's fractional
+        // offset. Allow half a pixel of rounding and still require the exact rendered edge.
+        const ratio = width === 390 ? 1 - 0.5 / barBox!.height : 1;
+        await expect(bottomBar).toBeInViewport({ ratio });
+        expect(Math.round(barBox!.y + barBox!.height)).toBe(height);
 
         if (width === 390) {
+          expect(barBox!.x).toBe(0);
+          expect(barBox!.width).toBe(width);
           const topBar = page.getByRole("banner");
           await expect(topBar).toContainText(t("shell.title.payslip"));
           await expect(topBar).toContainText(`${hero.employee_name} · ${hero.employee_number}`);
