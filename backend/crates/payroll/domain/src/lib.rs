@@ -112,8 +112,8 @@ const fn round10(won: i128) -> i128 {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoundingUnit {
-    /// Floored to the whole won by integer division. The default policy where no
-    /// statute sets a unit (employment and industrial accident insurance, severance, notice pay).
+    /// Floored to the whole won by integer division: the disclosed assumption for a
+    /// deduction no statute gives a unit (employment and industrial accident insurance).
     ExactWon,
     Trunc10,
     Round10,
@@ -1438,15 +1438,15 @@ pub fn build_severance_pay_draft(
         > average.num.checked_mul(ordinary.den).ok_or_else(overflow)?;
     let governing = if ordinary_governs { ordinary } else { average };
     // The daily figures are proof and display only, floored; the amounts below
-    // multiply the exact ratio and floor once to the whole won.
+    // multiply the exact ratio and round up once to the whole won.
     let average_daily_wage_milliwon = average.times_floor(1_000).ok_or_else(overflow)?;
     let statutory_daily_wage_milliwon = governing.times_floor(1_000).ok_or_else(overflow)?;
-    let statutory_30_day_wage_won = governing.times_floor(30).ok_or_else(overflow)?;
+    let statutory_30_day_wage_won = governing.times_ceil(30).ok_or_else(overflow)?;
     let severance_pay_won = WonRatio {
         num: governing.num,
         den: governing.den.checked_mul(365).ok_or_else(overflow)?,
     }
-    .times_floor(i128::from(service_days) * 30)
+    .times_ceil(i128::from(service_days) * 30)
     .ok_or_else(overflow)?;
 
     Ok(Some(SeverancePayDraft {
@@ -2497,7 +2497,8 @@ mod tests {
         // max(average 100,000, ordinary 90,000) => average governs.
         assert_eq!(draft.statutory_daily_wage_milliwon, 100_000_000);
         assert_eq!(draft.statutory_30_day_wage_won, 3_000_000);
-        assert_eq!(draft.severance_pay_won, 7_495_890);
+        // 9,100,000 × 30 × 912 / (91 × 365) = 7,495,890.41…, rounded up once.
+        assert_eq!(draft.severance_pay_won, 7_495_891);
         assert_eq!(draft.source, moel_retirement_pay_source());
     }
 
@@ -2525,13 +2526,14 @@ mod tests {
 
         // Average path would have produced only the depressed figure.
         assert_eq!(draft.average_daily_wage_milliwon, 50_000_000);
-        let average_only_severance = 4_550_000_i128 * 30 * 912 / 91 / 365;
-        assert_eq!(average_only_severance, 3_747_945);
+        let average_only_severance = (4_550_000_i128 * 30 * 912 + 91 * 365 - 1) / (91 * 365);
+        assert_eq!(average_only_severance, 3_747_946);
 
         // Ordinary wage floor governs: max(50,000, 100,000) = 100,000.
         assert_eq!(draft.statutory_daily_wage_milliwon, 100_000_000);
         assert_eq!(draft.statutory_30_day_wage_won, 3_000_000);
-        assert_eq!(draft.severance_pay_won, 7_495_890);
+        // 9,100,000 × 30 × 912 / (91 × 365) = 7,495,890.41…, rounded up once.
+        assert_eq!(draft.severance_pay_won, 7_495_891);
         assert!(
             draft.severance_pay_won > i64::try_from(average_only_severance).unwrap(),
             "ordinary-wage floor must exceed the depressed average-wage figure"

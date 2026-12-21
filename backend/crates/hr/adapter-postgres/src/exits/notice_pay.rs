@@ -175,12 +175,12 @@ pub(super) async fn notice_pay(
         }
         _ => None,
     };
-    // The exact daily wage times the days, floored once to the whole won: no statute
-    // sets a unit for notice pay, so the payable amount takes the default policy.
+    // The exact daily wage times the days, rounded up once to the whole won, so the
+    // statutory amount is never short of its exact value.
     let amount_won = if owed == Some(true) {
         daily_wage
             .zip(required_days)
-            .and_then(|(w, d)| w.times_floor(i128::from(d)))
+            .and_then(|(w, d)| w.times_ceil(i128::from(d)))
     } else {
         None
     };

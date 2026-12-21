@@ -39,17 +39,22 @@ async fn a_recorded_four_day_schedule_sets_the_daily_wage_and_says_where_it_came
     assert_eq!(p["daily_wage_basis"], "STANDARD_WEEK_ASSUMED");
     assert_eq!(
         p["statutory_basis"]["ordinary_daily_wage"],
-        json!({"basis":"STANDARD_WEEK_ASSUMED","daily_minutes":480,"monthly_standard_hours":209})
+        json!({"basis":"STANDARD_WEEK_ASSUMED","daily_minutes":480,
+               "monthly_standard_hours":{"num":209,"den":1},
+               "daily_wage":{"num":"1440000000","den":"12540"}})
     );
     // The employee has already left, so the contract writer refuses the record (a former employee's record
     // changes only by governed correction); the row stands in for one recorded while employed.
     contract(&pool, &w, Some(480)).await;
     let p = draft(&w, id).await.unwrap();
-    // 3,000,000 × 8 / 174: the ordinary floor (137,931 a day) now governs over the 100,000 average.
-    assert_eq!(p["ordinary_daily_wage_won"], 137_931);
-    assert_eq!(p["statutory_daily_wage_milliwon"], 137_931_000);
+    // 3,000,000 × 8 over the exact 2,400 × 365 / 5,040 = 173.8… hours (never rounded to 174):
+    // the ordinary floor (138,082.19… a day) now governs over the 100,000 average.
+    assert_eq!(p["ordinary_daily_wage_won"], 138_082);
+    assert_eq!(p["statutory_daily_wage_milliwon"], 138_082_191);
     assert_eq!(p["daily_wage_basis"], "CONTRACT");
-    let day = json!({"basis":"CONTRACT","daily_minutes":480,"monthly_standard_hours":174});
+    let day = json!({"basis":"CONTRACT","daily_minutes":480,
+                     "monthly_standard_hours":{"num":876_000,"den":5040},
+                     "daily_wage":{"num":"7257600000000","den":"52560000"}});
     assert_eq!(p["statutory_basis"]["ordinary_daily_wage"], day);
     // The filed documents say which working day the daily wage came from, too.
     for document in ["insurance_loss_payload", "approval_payload"] {
@@ -124,17 +129,17 @@ async fn a_contract_change_between_the_computed_figures_and_submit_refuses_the_s
     );
     let first = contract(&pool, &w, Some(480)).await;
     refused("a first working day").await;
-    // Computed again: 3,000,000 × 8 / 174.
+    // Computed again: 3,000,000 × 8 / 173.8….
     assert_eq!(
         draft(&w, id).await.unwrap()["ordinary_daily_wage_won"],
-        137_931
+        138_082
     );
-    // A correction without the paid weekly hours: 1920 × 365 / 5040 = 139 hours.
+    // A correction without the paid weekly hours: 1920 × 365 / 5040 = 139.04… hours.
     correction(&pool, &w, Some(0), Some(first)).await;
     refused("a correction").await;
     assert_eq!(
         draft(&w, id).await.unwrap()["ordinary_daily_wage_won"],
-        172_661
+        172_602
     );
     // Nothing changed since: the figures on screen are the ones filed.
     let submitted = submit().await.unwrap();
@@ -142,7 +147,7 @@ async fn a_contract_change_between_the_computed_figures_and_submit_refuses_the_s
     let filed = &submitted.settlement_package.unwrap().approval_payload;
     assert_eq!(
         filed["ordinary_wage_basis"]["ordinary_daily_wage_won"],
-        172_661
+        172_602
     );
 }
 

@@ -43,8 +43,7 @@ impl WonRatio {
         }
     }
 
-    /// `self × factor`, floored to the whole won: the single rounding of a
-    /// payable amount, since no statute sets a unit for severance or notice pay.
+    /// `self × factor`, floored to the whole won: for figures shown for reading only.
     /// `None` on a non-positive denominator or overflow.
     #[must_use]
     pub fn times_floor(self, factor: i128) -> Option<i64> {
@@ -52,5 +51,20 @@ impl WonRatio {
             return None;
         }
         i64::try_from(self.num.checked_mul(factor)?.div_euclid(self.den)).ok()
+    }
+
+    /// `self × factor`, rounded up to the whole won: the single rounding of an earning
+    /// worked out from a ratio (severance, notice pay), so a statutory entitlement is never
+    /// below its exact value. No statute sets a unit for these; the cost is under one won.
+    /// `None` on a non-positive denominator or overflow.
+    #[must_use]
+    pub fn times_ceil(self, factor: i128) -> Option<i64> {
+        if self.den <= 0 {
+            return None;
+        }
+        let product = self.num.checked_mul(factor)?;
+        let floor = product.div_euclid(self.den);
+        let up = i128::from(product.rem_euclid(self.den) != 0);
+        i64::try_from(floor.checked_add(up)?).ok()
     }
 }

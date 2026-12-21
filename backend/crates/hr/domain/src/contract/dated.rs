@@ -71,9 +71,16 @@ pub struct MonthlyStandardHours {
     pub denominator: i64,
 }
 
+/// The monthly standard hours a 40-hour week with 8 paid weekly-holiday hours takes.
+pub const CONVENTION_209: MonthlyStandardHours = MonthlyStandardHours {
+    numerator: 209,
+    denominator: 1,
+};
+
 /// The contractual working day an ordinary daily wage is derived from. The monthly standard
-/// hours stay the exact ratio: rounding them (208.57… to 209, 173.8 to 174) would move the daily
-/// wage, notice pay and severance by a rule no statute states.
+/// hours are the exact ratio, except for a 40-hour week with 8 paid weekly-holiday hours, which
+/// takes the 209 hours of the Ministry of Employment and Labor's published convention. No other
+/// schedule is rounded (173.8… hours stay 173.8…, never 174).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OrdinaryDay {
     pub daily_minutes: i32,
@@ -110,6 +117,13 @@ pub fn ordinary_day(terms: &ContractTerms) -> Result<Option<OrdinaryDay>, Kernel
             "the contract records its working schedule only in part: daily minutes, scheduled days per week, weekly paid minutes and weekly minutes are all required",
         )
         .with_code("contract_schedule_incomplete"));
+    };
+    // The Ministry of Employment and Labor publishes 209 hours for this week (2,880 × 365 /
+    // 5,040 = 208.57…); every other schedule keeps the exact ratio.
+    let hours = if terms.weekly_minutes == Some(2400) && terms.weekly_paid_minutes == Some(480) {
+        CONVENTION_209
+    } else {
+        hours
     };
     if hours.numerator < hours.denominator {
         return Err(KernelError::validation(

@@ -181,7 +181,7 @@ fn hours_are_exact_without_defaults_and_allow_explicit_zero_paid_time() {
             denominator: 5040
         }
     );
-    // 208.571428… hours, kept exact: nothing rounds it to 209.
+    // 208.571428… hours, kept exact; only the ordinary day applies the 209-hour convention.
     assert_eq!(ratio.numerator * 100 / ratio.denominator, 20_857);
     for missing in 0..4 {
         let mut absent = terms.clone();
@@ -248,10 +248,10 @@ fn ordinary_day_reads_the_recorded_schedule_and_refuses_a_partial_one() {
         numerator: minutes * 365,
         denominator: 5040,
     };
-    // 2880 × 365 / 5040 = 208.571… hours, exact.
+    // 2880 × 365 / 5040 = 208.571… hours: the published 209-hour convention for this week.
     let full_time = OrdinaryDay {
         daily_minutes: 480,
-        monthly_standard_hours: hours(2880),
+        monthly_standard_hours: CONVENTION_209,
     };
     assert_eq!(
         day(Some(2400), Some(480), Some(5), Some(480)).unwrap(),

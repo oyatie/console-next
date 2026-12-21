@@ -2,21 +2,20 @@
 //! The ordinary daily wage behind the severance floor and notice pay, from the contract's own
 //! working day.
 
-use console_hr_domain::contract::{ContractTerms, MonthlyStandardHours, OrdinaryDay, ordinary_day};
+use console_hr_domain::contract::{
+    CONVENTION_209, ContractTerms, MonthlyStandardHours, OrdinaryDay, ordinary_day,
+};
 use console_payroll_domain::WonRatio;
 use serde_json::{Value, json};
 
 use crate::HrError;
 
 /// The 40-hour week (8 hours a day, an 8-hour paid weekly holiday) a contract with no recorded
-/// schedule is assumed to work: 2,880 × 365 / 5,040 = 208.571… monthly hours, exact. The package
-/// names it as an assumption, never as the contract.
+/// schedule is assumed to work, at the 209 monthly hours the Ministry of Employment and Labor
+/// publishes for it. The package names it as an assumption, never as the contract.
 pub const STANDARD_WEEK: OrdinaryDay = OrdinaryDay {
     daily_minutes: 480,
-    monthly_standard_hours: MonthlyStandardHours {
-        numerator: 2880 * 365,
-        denominator: 7 * 12 * 60,
-    },
+    monthly_standard_hours: CONVENTION_209,
 };
 
 /// An ordinary daily wage and the working day it was derived from.
