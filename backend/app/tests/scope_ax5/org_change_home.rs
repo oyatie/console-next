@@ -108,7 +108,7 @@ async fn home_shows_a_workplace_org_holder_only_its_workplace_changes(pool: PgPo
     // Approval over the workplace reaches no change outside it either.
     let approve = w
         .role(
-            "조직 결재",
+            "Org approver",
             json!([{ "domain": "org", "levels": ["approve"] }]),
         )
         .await;

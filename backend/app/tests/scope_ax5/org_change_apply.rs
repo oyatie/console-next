@@ -34,13 +34,13 @@ pub(super) async fn split_holder(w: &mut World) -> Ctx {
     let user = support::add_user(&w.pool, w.org, &[]).await;
     let view = w
         .role(
-            "조직 조회",
+            "Org reader",
             json!([{ "domain": "org", "levels": ["view"] }]),
         )
         .await;
     let edit = w
         .role(
-            "조직 편집",
+            "Org editor",
             json!([{ "domain": "org", "levels": ["edit"] }]),
         )
         .await;
@@ -147,8 +147,8 @@ async fn cancelling_needs_the_grant_at_every_unit_the_change_touches(pool: PgPoo
     let staying = stored_change(&w, "OC-2025-0088", "APPROVED", &x, staying).await;
     let user = support::add_user(&w.pool, w.org, &[]).await;
     let view = json!([{ "domain": "org", "levels": ["view"] }]);
-    let view = w.role("조직 조회", view).await;
-    let edit = w.role("조직 편집", org_lines()).await;
+    let view = w.role("Org reader", view).await;
+    let edit = w.role("Org editor", org_lines()).await;
     let wp_a = w.wp_a.clone();
     w.grant(user, &view, "TENANT", None).await;
     w.grant(user, &edit, "WORKPLACE", Some(&wp_a)).await;
