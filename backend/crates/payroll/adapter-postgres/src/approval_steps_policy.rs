@@ -261,6 +261,26 @@ pub(crate) async fn seed_steps_for_run_in_tx(
     Ok(())
 }
 
+/// An approval waits for a fresh passkey where the tenant asks for one, read in the write
+/// transaction so a setting turned on after the caller's read still holds; and for a
+/// recalculation where the closed attendance the run read has changed since.
+pub(super) async fn refuse_unready_approval_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    input: &super::PayrollStepDecisionInput<'_>,
+) -> Result<(), LifecycleError> {
+    if !input.decision.trim().eq_ignore_ascii_case("APPROVE") {
+        return Ok(());
+    }
+    if !input.step_up_verified && step_up_required_in_tx(tx, org_id).await? {
+        return Err(LifecycleError::StepUpRequired);
+    }
+    if crate::roster::attendance_changed_in_tx(tx, input.run_id).await? {
+        return Err(crate::roster::attendance_changed());
+    }
+    Ok(())
+}
+
 /// Whether the tenant approves payroll runs only with a fresh passkey step-up.
 pub(super) async fn step_up_required_in_tx(
     tx: &mut Transaction<'_, Postgres>,

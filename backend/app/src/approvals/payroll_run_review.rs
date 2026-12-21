@@ -135,7 +135,7 @@ pub(crate) async fn items(
 // console-gate: state-changing-handler
 /// Records the review of the run's sole-holder exception, once; a repeat changes nothing.
 pub(super) async fn acknowledge(
-    State(Approvals { pool, .. }): State<Approvals>,
+    State(state): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Path(key): Path<String>,
 ) -> Result<Json<Value>, InboxError> {
@@ -146,14 +146,14 @@ pub(super) async fn acknowledge(
         return Err(super::document::missing().into());
     };
     let (org, actor) = (principal.org_id, principal.user_id);
-    let response = console_platform_db::with_audits::<_, _, ReviewError>(&pool, org, move |tx| {
+    let response = console_platform_db::with_audits::<_, _, ReviewError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            let record: Option<(Uuid, Uuid, Option<Uuid>)> = sqlx::query_as(concat!(
+            let record: Option<(Uuid, Uuid, Option<Uuid>)> = sqlx::query_as(
                 "SELECT e.id, e.requested_by, u.person_id FROM payroll_draft_runs r \
                  JOIN governed_exceptions e ON e.org_id = r.org_id AND e.id = r.sole_holder_exception_id \
                  JOIN users u ON u.org_id = e.org_id AND u.id = e.requested_by \
                  WHERE r.org_id = $1 AND r.id = $2 AND e.consumed_at IS NOT NULL FOR UPDATE OF e"
-            ))
+            )
             .bind(org.as_uuid())
             .bind(run)
             .fetch_optional(tx.as_mut())

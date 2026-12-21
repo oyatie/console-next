@@ -11,6 +11,9 @@ use super::{
 };
 use crate::roster::{CLOSEABLE, refresh_in_tx};
 
+#[path = "close_lock.rs"]
+mod close_lock;
+
 /// Cap on per-check blocking refs returned by the preflight (the note carries
 /// the full count).
 const PREFLIGHT_REF_CAP: i64 = 50;
@@ -149,7 +152,7 @@ async fn preflight_for(
     .fetch_optional(tx.as_mut())
     .await?;
     // Every check judges the same days: the attendance period the lines' time comes from.
-    let (first, last) = super::close_lock::attendance_period(tx, run.id).await?;
+    let (first, last) = close_lock::attendance_period(tx, run.id).await?;
     let undefined = if let (Some((org_id, le_id)), Some(pg_id)) = (group_ctx, run.pay_group_id) {
         crate::pay_groups::run_preview::entity_roster_ambiguous_in_tx(
             tx,
@@ -186,7 +189,7 @@ async fn preflight_for(
     if attendance.ok && !pending.is_empty() {
         let months: Vec<String> = pending
             .iter()
-            .map(|m| super::close_lock::months_of(*m, *m))
+            .map(|m| close_lock::months_of(*m, *m))
             .collect();
         attendance.warn = true;
         attendance.note = Some(format!("snapshot_pending:{}", months.join(",")));
@@ -197,7 +200,7 @@ async fn preflight_for(
     //    months is covered by the two months' locks. Where attendance is closed for every
     //    line but no lock covers some days (workplace closes make none), a pay-group run's
     //    close locks them for its pay group.
-    let gap = super::close_lock::uncovered(tx, run.pay_group_id, (first, last)).await?;
+    let gap = close_lock::uncovered(tx, run.pay_group_id, (first, last)).await?;
     let locked_at_close = gap.is_some() && run.pay_group_id.is_some() && attendance.ok;
     let period_lock = PreflightCheck {
         key: "period_lock",
@@ -258,7 +261,7 @@ async fn preflight_for(
             // The months named are the attendance period's, the variable month for arrears.
             note: Some(format!(
                 "unclosed_workplaces:{count}:{}",
-                super::close_lock::months_of(first, last)
+                close_lock::months_of(first, last)
             )),
             blocking_refs: unclosed_branches,
         });
@@ -314,7 +317,7 @@ pub async fn close_attendance_in_tx(
         return Err(LifecycleError::PreflightBlocked(preflight));
     }
     if let Some(group) = run.pay_group_id {
-        super::close_lock::lock_uncovered_in_tx(tx, run_id, group, actor).await?;
+        close_lock::lock_uncovered_in_tx(tx, run_id, group, actor).await?;
     }
 
     let receipt = json!({

@@ -9,7 +9,8 @@ use uuid::Uuid;
 mod placement;
 mod sql;
 pub(crate) use placement::place_lines_in_tx;
-use sql::{ATTENDANCE_CHANGED_SQL, MATERIALISE_ROSTER_SQL, REFRESH_CLOSED_TIME_SQL};
+use sql::MATERIALISE_ROSTER_SQL;
+use sql::closed_sql::{ATTENDANCE_CHANGED_SQL, REFRESH_CLOSED_TIME_SQL};
 
 /// Whether a line of the run reads closed attendance that was replaced, or reopened, since.
 pub(crate) async fn attendance_changed_in_tx(
@@ -35,6 +36,21 @@ pub(crate) async fn refresh_closed_time_in_tx(
         .execute(tx.as_mut())
         .await?;
     attendance_changed_in_tx(tx, run_id).await
+}
+
+/// A month reopened and closed again since the run read it: the lines take the new close,
+/// or the calculation waits for it with `attendance_changed`.
+pub(crate) async fn take_changed_attendance_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), crate::lifecycle::LifecycleError> {
+    if attendance_changed_in_tx(tx, run_id).await?
+        && refresh_closed_time_in_tx(tx, org_id, run_id).await?
+    {
+        return Err(attendance_changed());
+    }
+    Ok(())
 }
 
 /// The refusal while a run reads closed attendance that changed: calculate again once the

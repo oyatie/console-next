@@ -128,18 +128,7 @@ async fn decide_in_tx(
         return Err(LifecycleError::NotFound);
     };
     let org_id: Uuid = run_row.try_get("org_id")?;
-    // Read in the write transaction, so a setting turned on after the caller's read still holds.
-    if input.decision.trim().eq_ignore_ascii_case("APPROVE")
-        && !input.step_up_verified
-        && policy::step_up_required_in_tx(tx, org_id).await?
-    {
-        return Err(LifecycleError::StepUpRequired);
-    }
-    if input.decision.trim().eq_ignore_ascii_case("APPROVE")
-        && crate::roster::attendance_changed_in_tx(tx, input.run_id).await?
-    {
-        return Err(crate::roster::attendance_changed());
-    }
+    policy::refuse_unready_approval_in_tx(tx, org_id, &input).await?;
     let status: String = run_row.try_get("status")?;
     let submitted_by: Option<Uuid> = run_row.try_get("submitted_by")?;
     let pay_date: Option<Date> = run_row.try_get("pay_date")?;

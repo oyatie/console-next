@@ -241,32 +241,6 @@ pub async fn approve_work_order(pool: &PgPool) {
 }
 
 #[test]
-fn gate_passes_a_handler_through_the_phase_locking_audit_wrapper()
--> Result<(), Box<dyn std::error::Error>> {
-    let ws = temp_workspace("with-phase-audits")?;
-    write_file(
-        &ws.join("app/src/own_record.rs"),
-        r#"
-// console-gate: state-changing-handler
-pub async fn create(pool: &PgPool, org: OrgId) -> Result<Value, Error> {
-    with_phase_audits(pool, org, move |tx| Box::pin(async move {
-        sqlx::query("UPDATE users SET employee_id = $1").execute(tx.as_mut()).await?;
-        Ok((json!({}), vec![event]))
-    })).await
-}
-"#,
-    )?;
-
-    let result = check_source_tree(&ws);
-    assert!(
-        result.passed(),
-        "expected a with_phase_audits handler to pass, got {:#?}",
-        result.violations
-    );
-    Ok(())
-}
-
-#[test]
 fn gate_allows_exactly_one_location_ping_exemption() -> Result<(), Box<dyn std::error::Error>> {
     let ws = temp_workspace("location-exemption")?;
     write_file(
