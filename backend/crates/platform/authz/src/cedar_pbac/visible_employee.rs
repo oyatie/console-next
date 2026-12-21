@@ -142,6 +142,12 @@ impl DecisionFacts {
         Ok(placements)
     }
 
+    /// Whether this snapshot's tree holds `node`, permitted or not.
+    #[must_use]
+    pub fn knows(&self, node: NodeRef) -> bool {
+        self.paths.contains_key(&node)
+    }
+
     fn current_employee_placement(&self, node: NodeRef) -> bool {
         self.paths
             .get(&node)

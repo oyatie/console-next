@@ -201,12 +201,6 @@ impl DecisionFacts {
         }
     }
 
-    /// Whether this snapshot's tree holds `node`, permitted or not.
-    #[must_use]
-    pub fn knows(&self, node: NodeRef) -> bool {
-        self.paths.contains_key(&node)
-    }
-
     /// Nodes Cedar permits in this snapshot, for scope refusal evidence.
     /// Unknown and dissolved nodes never appear.
     ///
