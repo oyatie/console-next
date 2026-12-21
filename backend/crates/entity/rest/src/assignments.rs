@@ -12,7 +12,9 @@ use uuid::Uuid;
 
 use super::{Result, created};
 use crate::EntityRestState;
-use crate::auth::{Need, actor, placement_writer, tenant_people_writer, whole_tenant, writer};
+use crate::auth::{
+    Need, actor, placement_writer, read_gate, tenant_people_writer, whole_tenant, writer,
+};
 
 pub(crate) async fn bind_assignment(
     State(s): State<EntityRestState>,
@@ -45,9 +47,9 @@ pub(crate) async fn unmapped_companies(
     State(s): State<EntityRestState>,
     h: HeaderMap,
 ) -> Result<Response> {
-    let (a, _) = actor(&s, &h, Need::People, Target::Tenant).await?;
+    let (a, _, gate) = read_gate(&s, &h, Need::People, Target::Tenant).await?;
     // Company texts and their headcounts span the tenant, as the mapping that clears them does.
-    let a = whole_tenant(a)?;
+    let a = whole_tenant(a, &gate.principal, Need::People)?;
     Ok(Json(json!({ "items": s.store.unmapped_companies(&a).await? })).into_response())
 }
 

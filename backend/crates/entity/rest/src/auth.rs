@@ -17,8 +17,8 @@ use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
 use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
 use console_platform_authz::cedar_pbac::facts::evaluate_with_facts;
 use console_platform_authz::{
-    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal, Role,
-    authorize_capability,
+    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, PermissionLevel,
+    Principal, Role, authorize_capability, permission_for,
 };
 use console_platform_db::with_org_conn;
 use uuid::Uuid;
@@ -134,12 +134,7 @@ pub(crate) async fn read_gate(
     target: Target,
 ) -> Result<(Actor, bool, Gate)> {
     let principal = principal(s, headers).await?;
-    let feature = match need {
-        Need::Read => Feature::OrgChangeRead,
-        Need::Structure => Feature::OrgChangeApply,
-        Need::People => Feature::EmployeeDirectoryManage,
-    };
-    authorize_capability(&principal, Action::new(feature))?;
+    authorize_capability(&principal, Action::new(feature(need)))?;
     let actor = scoped(s, &principal).await?;
     // A record outside the reader's reach reads as one that does not exist.
     if !s.store.reaches(&actor, target).await? {
@@ -178,13 +173,31 @@ fn with_key(mut actor: Actor, headers: &HeaderMap) -> Result<Actor> {
 /// workplace or unit, company-text mapping). A caller whose reach stops short of the tenant is
 /// refused before anything is read or written: these doors name no target its scope could hold.
 pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need) -> Result<Actor> {
-    let (actor, _) = actor(s, headers, need, Target::Tenant).await?;
-    with_key(whole_tenant(actor)?, headers)
+    let (actor, _, gate) = read_gate(s, headers, need, Target::Tenant).await?;
+    with_key(whole_tenant(actor, &gate.principal, need)?, headers)
 }
 
-/// `actor` when its reach is the whole tenant; 403 `scope_tenant_wide_only` otherwise.
-pub(crate) fn whole_tenant(actor: Actor) -> Result<Actor> {
-    if actor.scope.granted().is_some() {
+/// The capability a door of `need` checks.
+const fn feature(need: Need) -> Feature {
+    match need {
+        Need::Read => Feature::OrgChangeRead,
+        Need::Structure => Feature::OrgChangeApply,
+        Need::People => Feature::EmployeeDirectoryManage,
+    }
+}
+
+/// `actor` when its reach is the whole tenant and `need`'s own grant does not stop short of it;
+/// 403 `scope_tenant_wide_only` otherwise. The reach spans every grant that reads records, so a
+/// tenant-wide grant in another domain must not open a door that a narrower grant guards.
+pub(crate) fn whole_tenant(actor: Actor, principal: &Principal, need: Need) -> Result<Actor> {
+    let feature = feature(need);
+    let narrower = !principal.is_tenant_ops
+        && !(principal.roles.iter()).any(|r| permission_for(*r, feature) == PermissionLevel::Allow)
+        && principal.scopes_for(feature).next().is_some()
+        && principal
+            .scopes_for(feature)
+            .all(|g| g.kind != NodeKind::Tenant);
+    if actor.scope.granted().is_some() || narrower {
         return Err(KernelError::forbidden(
             "this works on the whole tenant; a grant over all of it is needed",
         )
@@ -194,9 +207,9 @@ pub(crate) fn whole_tenant(actor: Actor) -> Result<Actor> {
     Ok(actor)
 }
 
-/// A placement writer: a caller whose reach stops short of the tenant must hold
-/// `employee_directory_manage` over both the person and the place, decided as registration and
-/// transfers decide them. An unknown person or place reads as one outside the scope.
+/// A placement writer must hold `employee_directory_manage` over both the person and the place,
+/// decided as registration and transfers decide them, whatever other grants widen its reach. An
+/// unknown person or place reads as one outside the scope.
 pub(crate) async fn placement_writer(
     s: &EntityRestState,
     headers: &HeaderMap,
@@ -205,18 +218,16 @@ pub(crate) async fn placement_writer(
     workplace: Option<Uuid>,
 ) -> Result<Actor> {
     let (actor, _, gate) = read_gate(s, headers, Need::People, Target::Tenant).await?;
-    if actor.scope.granted().is_some() {
-        let principal = gate.principal;
-        let feature = Feature::EmployeeDirectoryManage;
-        with_org_conn::<_, _, HrError>(s.store.pool(), actor.org, move |tx| {
-            Box::pin(async move {
-                authorize_hr_person_in(tx, &principal, feature, employee, Tier::Branch).await?;
-                authorize_hr_place(tx, &principal, feature, (entity, workplace, None)).await
-            })
+    let principal = gate.principal;
+    let feature = Feature::EmployeeDirectoryManage;
+    with_org_conn::<_, _, HrError>(s.store.pool(), actor.org, move |tx| {
+        Box::pin(async move {
+            authorize_hr_person_in(tx, &principal, feature, employee, Tier::Branch).await?;
+            authorize_hr_place(tx, &principal, feature, (entity, workplace, None)).await
         })
-        .await
-        .map_err(hr_refusal)?;
-    }
+    })
+    .await
+    .map_err(hr_refusal)?;
     with_key(actor, headers)
 }
 
