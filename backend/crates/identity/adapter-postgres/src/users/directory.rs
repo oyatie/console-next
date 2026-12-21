@@ -4,10 +4,35 @@ use crate::{PgOrgError, PgOrgStore};
 use console_identity_application::{
     DirectoryListQuery, MAX_DIRECTORY_PAGE_LIMIT, UserPage, UserSummary,
 };
-use console_kernel_core::{BranchScope, KernelError};
-use console_platform_db::with_org_conn;
+use console_kernel_core::{BranchScope, KernelError, UserId};
+use console_platform_authz::access::NodeKind;
+use console_platform_authz::cedar_pbac::visible::load_facts;
+use console_platform_authz::{Feature, Principal};
+use console_platform_db::with_org_snapshot;
 use console_platform_request_context::current_org;
 use sqlx::{Postgres, QueryBuilder};
+use uuid::Uuid;
+
+/// A branch filter never lets a reader infer branch membership from a department.
+/// Both arrays come from the same ordered set of Cedar decisions.
+fn push_departments(builder: &mut QueryBuilder<Postgres>, placements: &[(Uuid, Uuid)]) {
+    if placements.is_empty() {
+        return;
+    }
+    let (units, workplaces): (Vec<_>, Vec<_>) = placements.iter().copied().unzip();
+    builder.push(
+        " OR EXISTS (SELECT 1 FROM employees e
+           JOIN employment_assignments a ON (a.org_id, a.employee_id) = (e.org_id, e.id)
+           JOIN workplaces w ON (w.org_id, w.id, w.legal_entity_id) = (a.org_id, a.workplace_id, a.legal_entity_id)
+           JOIN unnest(",
+    ).push_bind(units).push("::uuid[], ").push_bind(workplaces).push(
+        "::uuid[]) AS allowed(unit, site) ON (allowed.unit, allowed.site) = (e.org_unit_id, w.id)
+         WHERE (e.org_id, e.id) = (u.org_id, u.employee_id)
+           AND e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED'
+           AND w.voided_at IS NULL AND a.superseded_at IS NULL
+           AND a.valid_from <= entity_today() AND (a.valid_to IS NULL OR a.valid_to > entity_today()))",
+    );
+}
 
 impl PgOrgStore {
     /// List people visible to a directory reader. Every filter is applied to
@@ -17,6 +42,36 @@ impl PgOrgStore {
         &self,
         scope: &BranchScope,
         query: DirectoryListQuery,
+    ) -> Result<UserPage, PgOrgError> {
+        self.directory_page(scope, query, None).await
+    }
+
+    /// Include only accounts linked to a current employee at an authorized
+    /// department and workplace. Department grants never supply a branch ID.
+    pub async fn list_directory_for_reader(
+        &self,
+        principal: &Principal,
+        scope: &BranchScope,
+        query: DirectoryListQuery,
+    ) -> Result<UserPage, PgOrgError> {
+        if current_org().map_err(KernelError::from)? != principal.org_id {
+            return Err(KernelError::forbidden("directory tenant mismatch").into());
+        }
+        let departments = principal.support.is_none()
+            && query.branch_id.is_none()
+            && !matches!(scope, BranchScope::All)
+            && principal
+                .scopes_for(Feature::EmployeeDirectoryRead)
+                .any(|grant| grant.kind == NodeKind::Department);
+        self.directory_page(scope, query, departments.then_some(principal.user_id))
+            .await
+    }
+
+    async fn directory_page(
+        &self,
+        scope: &BranchScope,
+        query: DirectoryListQuery,
+        reader: Option<UserId>,
     ) -> Result<UserPage, PgOrgError> {
         let limit = query
             .limit
@@ -41,7 +96,9 @@ impl PgOrgStore {
         let roles = query.roles;
         let include_inactive = query.include_inactive;
 
-        let push_filter = move |builder: &mut QueryBuilder<Postgres>| {
+        let push_filter = move |builder: &mut QueryBuilder<Postgres>,
+                                placements: &[(Uuid, Uuid)]| {
+            builder.push("(");
             match &scope {
                 BranchScope::All => {
                     builder.push("TRUE");
@@ -61,6 +118,8 @@ impl PgOrgStore {
                         .push("))");
                 }
             }
+            push_departments(builder, placements);
+            builder.push(")");
             if let Some(search) = &search {
                 let escaped = escape_like(search);
                 let login_part = escape_like(search.split('@').next().unwrap_or(search));
@@ -101,30 +160,46 @@ impl PgOrgStore {
             }
         };
 
-        let mut count_builder =
-            QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM person_accounts_current u WHERE ");
-        push_filter(&mut count_builder);
-
-        let mut page_builder =
-            QueryBuilder::<Postgres>::new("SELECT id FROM person_accounts_current u WHERE ");
-        push_filter(&mut page_builder);
-        // No deployment pins the database collation (neither the CI service nor
-        // deploy/apps/console/base/database.yaml sets one), so an unqualified
-        // ORDER BY display_name pages differently per environment. "und-x-icu"
-        // is the ICU root locale: identical on every server AND still the
-        // human-readable name order a directory needs. Do not swap it for "C",
-        // which is byte order and would file every uppercase and every Hangul
-        // name away from where a reader looks for it.
-        page_builder
-            .push(" ORDER BY u.display_name COLLATE \"und-x-icu\" ASC, u.id ASC LIMIT ")
-            .push_bind(limit)
-            .push(" OFFSET ")
-            .push_bind(offset);
-
         let org = current_org().map_err(KernelError::from)?;
-        let (total, mut items) =
-            with_org_conn::<_, (i64, Vec<UserSummary>), PgOrgError>(&self.pool, org, move |tx| {
+        let (total, mut items) = with_org_snapshot::<_, (i64, Vec<UserSummary>), PgOrgError>(
+            &self.pool,
+            org,
+            move |tx| {
                 Box::pin(async move {
+                    let placements = if let Some(actor) = reader {
+                        load_facts(tx, org, *actor.as_uuid())
+                            .await?
+                            .permitted_department_placements(
+                                Feature::EmployeeDirectoryRead.as_str(),
+                            )
+                            .map_err(|_| {
+                                KernelError::unavailable("directory access decision unavailable")
+                            })?
+                    } else {
+                        Vec::new()
+                    };
+                    let mut count_builder = QueryBuilder::<Postgres>::new(
+                        "SELECT COUNT(*) FROM person_accounts_current u WHERE ",
+                    );
+                    push_filter(&mut count_builder, &placements);
+
+                    let mut page_builder = QueryBuilder::<Postgres>::new(
+                        "SELECT id FROM person_accounts_current u WHERE ",
+                    );
+                    push_filter(&mut page_builder, &placements);
+                    // No deployment pins the database collation (neither the CI service nor
+                    // deploy/apps/console/base/database.yaml sets one), so an unqualified
+                    // ORDER BY display_name pages differently per environment. "und-x-icu"
+                    // is the ICU root locale: identical on every server AND still the
+                    // human-readable name order a directory needs. Do not swap it for "C",
+                    // which is byte order and would file every uppercase and every Hangul
+                    // name away from where a reader looks for it.
+                    page_builder
+                        .push(" ORDER BY u.display_name COLLATE \"und-x-icu\" ASC, u.id ASC LIMIT ")
+                        .push_bind(limit)
+                        .push(" OFFSET ")
+                        .push_bind(offset);
+
                     let total = count_builder
                         .build_query_scalar::<i64>()
                         .fetch_one(tx.as_mut())
@@ -136,8 +211,9 @@ impl PgOrgStore {
                     let items = fetch_directory_users_by_ids_tx(tx, &ids).await?;
                     Ok((total, items))
                 })
-            })
-            .await?;
+            },
+        )
+        .await?;
 
         for user in &mut items {
             user.branch_ids

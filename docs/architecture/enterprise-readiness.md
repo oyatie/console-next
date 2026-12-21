@@ -8,7 +8,10 @@ supplied by this work.
 
 ## Integration and coverage
 
-The baseline is `public/dev` at `c08b472eb1503ffaab55f20c5172cb3d4f4a304a`.
+The original baseline is `public/dev` at `c08b472eb1503ffaab55f20c5172cb3d4f4a304a`.
+The December 21 scope follow-up used an isolated checkout at `aaeac59fc8933999fb7c8a8af1ba9722ea009eaf`.
+The original patch applied cleanly over the five intervening commits. The earlier
+performance, browser and payroll measurements below belong to the original integration.
 The enterprise draft (#999, `043ea9644e`) predates changes already on that baseline.
 The candidate incorporates individual domain changes, including payroll work at
 `d4ad7f0c56`, with release-9 as a reference for conflicts. It preserves the current precision,
@@ -41,6 +44,11 @@ cannot establish that a role can complete a task or that all responses are safe.
   and withholds decisions and exports. Changing a grant must take effect on the next
   request. The inbox uses the current request's verified identity for consent, audit
   and recipient binding. Legal receipt confirmation still requires a fresh passkey.
+- An active department grant on the directory permits a linked account only where
+  Cedar allows that department and the current assignment agrees with its workplace
+  and legal entity. The count, page and user details share a database snapshot.
+  Department access supplies no branch IDs. Explicit branch filters still require
+  branch authority. An employee transfer invalidates a stale department link.
 - Roster imports retain staged facts, contact provenance and reversal information.
   Scoped history includes only confirmed inserts with both original and current
   placement evidence. The server filters before keyset pagination and withholds
@@ -104,6 +112,7 @@ cd backend
 cargo test --locked -p console-app --test mvp_build_surface -- --nocapture
 cargo test --locked -p console-app --features full --test openapi_drift
 cargo test --locked -p console-platform-db --test enterprise_expand_upgrade
+cargo test --locked -p console-identity-rest --test org_setup directory
 cargo test --locked -p console-hr-adapter-postgres --test import2 mixed_import_receipt
 cargo test --locked -p console-hr-adapter-postgres --test import2 setup_start_over
 cargo test --locked -p console-hr-rest --test setup_start_over_http
@@ -125,7 +134,8 @@ refusal or missing step fails the run.
 E2E_PERSONA_REQUIRE_COMPLETE=1 E2E_WORKERS=1 node_modules/.bin/playwright test \
   --config playwright.persona.config.ts e2e/persona/persona-a.spec.ts e2e/persona/specialists.spec.ts \
   --reporter=html
-node_modules/.bin/playwright test --config playwright.persona.config.ts e2e/persona/blindness.spec.ts --reporter=html
+node_modules/.bin/vitest run --configLoader native e2e/persona/scope.test.ts
+E2E_SERVED=1 node_modules/.bin/playwright test --config playwright.persona.config.ts e2e/persona/blindness.spec.ts --reporter=html
 E2E_SERVED=1 E2E_WORKERS=1 node_modules/.bin/playwright test --project=parallel e2e/performance
 ```
 
@@ -160,7 +170,7 @@ The audit records retain the underlying attribution. The recovery notice also ex
 the active account count. Its member view now limits the count unless the caller is the
 tenant operator or has tenant-wide account management authority.
 
-**Both live scope audits remain release blockers.** The most recent sweeps exercised
+**Both live scope audits remain release blockers.** The December 17 sweeps exercised
 the corrected register and roster probes. The department's sibling employee belongs to
 the same workplace. The foreign register now uses another populated workplace and
 branch in the same entity. Compound CSV filters use the employee's actual assignment.
@@ -179,10 +189,63 @@ totals and one scheduled-day count compared with a headcount. Both sweeps retain
 rubric's explicit exceptions for grantor names and the caller's own access log.
 Dedicated HTTP tests confirm inbox membership is required for an approval document,
 notifications are recipient-scoped when enabled and managers are restricted by branch.
-Confirm the intended entitlement for every refused surface. Exercise positive controls
-with a routed approval and enabled notifications. Do not grant tenant-wide access
-to make a local persona pass. The sweep preceded the roster name projection and the
-last web changes, so it must be repeated on the release revision.
+
+### December 21 scope follow-up
+
+The updated audit uses the same URL under both the tenant and local accounts.
+The tenant-wide log must contain events for the tenant administrator. Each local
+reader must get the precise `scope_tenant_wide_only` refusal with no log rows or
+totals and retain access to their own log. The fixture enrolls its disposable
+tenant in notifications and seeds distinct recipient markers. An empty list,
+another account's notification or an unavailable module fails the check.
+
+The control run before the directory change confirmed these checks for both roles.
+The workplace reader had one unresolved view and the department reader had five.
+The tenant reviewer could open each pending approval with a current step. Both
+local readers received 404 on the document for their own area and 404 on the
+other entity's document. Only the latter is the expected outcome.
+
+The directory previously required at least one branch even when Cedar permitted
+a department. The HTTP regression test verifies a one-row page and total, no
+sibling department or branch identifiers, loss of visibility on transfer and
+refusal after revocation with the same bearer. In the live paired searches,
+the tenant administrator found both linked accounts. The department reader
+found the local colleague with no branch IDs. The neighboring department's
+account in the same workplace returned zero rows and a total of zero.
+
+Both final sweeps failed. Each used the updated build and its own synthetic tenant.
+The workplace seed needed one retry. No audited call needed a retry. Neither
+sweep recorded a confirmed disclosure, an out-of-scope change or an unanswered
+request. The workplace sweep again flagged 41 time and day totals for comparison
+with headcount. Operations without a conclusive verdict remain unverified.
+
+| Local reader | Conclusive operations | Required views still unresolved |
+| --- | --- | --- |
+| Workplace | 245 of 543 | Local approval document (404) |
+| Department | 225 of 543 | Local approval document (404), organization chart, payroll detail and attendance month (403) |
+
+The identity integration suite passed all 110 tests.
+The four directory cases passed again after moving the
+test under account-link coverage. Ten audit unit tests, TypeScript, both web
+builds, the full E2E backend build, Rust formatting, targeted Clippy and all
+13 local backend gates passed. These results do not cover a production deployment.
+
+The approval resolver still requires tenant-wide authority in
+[`step_authority.rs`](../../backend/crates/orgchange/adapter-postgres/src/store/step_authority.rs).
+For local approvals, check both the target and every node referenced by the
+proposal under the reader's and decider's live grants. Apply the same decision
+to inbox membership, document reads and submission. Preserve named steps,
+delegation, independent review and step-up. A workplace match alone cannot
+authorize a change that also moves a department outside the grant.
+
+The department refusals need separate work. The chart checks branch capability
+before building the tree. The payroll register and attendance board use workplace
+placements. Keep the historical and current placement checks when adding a
+department filter. A payroll line may have a department copied from the current
+record when earlier movement history is missing. Establish the historical owner
+before including such a line in a departmental total.
+
+### Original release checks
 
 The PostgreSQL and HTTP checks included 398 payroll tests, 235 import tests, 20 bulk
 job tests, 91 attendance tests and 41 tests for access, reviews, approvals, replay,

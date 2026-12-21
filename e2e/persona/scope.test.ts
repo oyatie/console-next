@@ -1,8 +1,66 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
+import { judgeControl } from "./scope-controls";
 import { aggregateSuspects, classifyOut, countMismatches, counts, fieldKind, isEmpty, listOf, loadDoc, operations, pathKind, relevant, sample, scanner } from "./scope";
 
 const doc = loadDoc();
+
+const answered = (json: unknown) => ({ status: 200, json });
+const refused = (status: number, code: string) => ({ status, json: { error: { code } } });
+
+test("the tenant-only log requires an event for A and an exact refusal for B", () => {
+  const control = { kind: "tenant-log" } as const;
+  const admin = answered({ items: [{ event_id: "event" }] });
+  const denied = refused(403, "scope_tenant_wide_only");
+  expect(judgeControl(control, admin, denied, []).verdict).toBe("pass");
+  expect(judgeControl(control, answered({ items: [] }), denied, []).verdict).toBe("inconclusive");
+  expect(judgeControl(control, admin, refused(403, "forbidden"), []).verdict).toBe("inconclusive");
+  expect(judgeControl(control, admin, denied, ["name:employee"]).verdict).toBe("leak");
+  expect(judgeControl(control, admin, answered({ items: [] }), []).verdict).toBe("leak");
+  expect(judgeControl(control, admin, { ...denied, json: { ...denied.json, totals: {} } }, []).verdict).toBe("leak");
+});
+
+test("notification isolation requires two populated inboxes and checks recipient and content separately", () => {
+  const control = { kind: "notifications", admin: "a", local: "b" } as const;
+  const notice = (id: string) => ({ category: "persona.scope", recipient_user_id: id, text: "recipient " + id });
+  const admin = answered({ items: [notice("a")] });
+  const local = answered({ items: [notice("b")] });
+  expect(judgeControl(control, admin, local, []).verdict).toBe("pass");
+  expect(judgeControl(control, admin, refused(403, "module_disabled"), []).verdict).toBe("inconclusive");
+  expect(judgeControl(control, answered({ items: [] }), local, []).verdict).toBe("inconclusive");
+  expect(judgeControl(control, admin, answered({ items: [notice("b"), notice("a")] }), []).verdict).toBe("leak");
+  const copied = answered({ items: [{ ...notice("a"), recipient_user_id: "b" }] });
+  expect(judgeControl(control, admin, copied, []).verdict).toBe("leak");
+});
+
+test("an approval requires the exact routed document, a current step and a local reviewer", () => {
+  const current = { id: "org_change:one", box: "pending", status: { key: "IN_APPROVAL" }, route: [{ state: "current" }] };
+  const admin = answered(current);
+  const hidden = refused(404, "not_found");
+  const control = { kind: "approval", id: "one", outside: false } as const;
+  const outside = { ...control, outside: true };
+  expect(judgeControl(control, admin, admin, []).verdict).toBe("pass");
+  expect(judgeControl(control, admin, hidden, []).verdict).toBe("inconclusive");
+  expect(judgeControl(control, admin, answered({ ...current, route: [] }), []).verdict).toBe("inconclusive");
+  expect(judgeControl(outside, admin, hidden, []).verdict).toBe("pass");
+  expect(judgeControl(outside, hidden, hidden, []).verdict).toBe("inconclusive");
+  expect(judgeControl(outside, answered({ ...current, id: "other" }), hidden, []).verdict).toBe("inconclusive");
+  expect(judgeControl(outside, admin, admin, []).verdict).toBe("leak");
+});
+
+test("a department directory search needs a matching account in A and no sibling or branch disclosure in B", () => {
+  const control = { kind: "directory", account: "account", employee: "employee", outside: false } as const;
+  const outside = { ...control, outside: true };
+  const row = { id: control.account, employee_id: control.employee, branch_ids: [] };
+  const linked = answered({ total: 1, items: [row] });
+  const none = answered({ total: 0, items: [] });
+  expect(judgeControl(control, linked, linked, []).verdict).toBe("pass");
+  expect(judgeControl(control, linked, none, []).verdict).toBe("inconclusive");
+  expect(judgeControl(outside, linked, none, []).verdict).toBe("pass");
+  expect(judgeControl(outside, none, none, []).verdict).toBe("inconclusive");
+  expect(judgeControl(outside, linked, answered({ total: 1, items: [] }), []).verdict).toBe("leak");
+  expect(judgeControl(control, linked, answered({ total: 1, items: [{ ...row, branch_ids: ["branch"] }] }), []).verdict).toBe("leak");
+});
 
 test("the suite enumerates the contract's people, org, payroll, attendance, approval, audit and notification operations", () => {
   const ops = operations(doc), picked = ops.filter(relevant);

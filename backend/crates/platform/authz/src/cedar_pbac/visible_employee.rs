@@ -103,6 +103,31 @@ impl EmployeeVisibility {
 }
 
 impl DecisionFacts {
+    /// A department permit is useful for a linked account only at its current
+    /// workplace. Keep the pair together so a stale department after a transfer
+    /// cannot admit an employee assigned to a different site.
+    ///
+    /// # Errors
+    /// A Cedar failure must abort the read.
+    pub fn permitted_department_placements(
+        &self,
+        action: &str,
+    ) -> Result<Vec<(Uuid, Uuid)>, AccessEngineError> {
+        let mut placements = Vec::new();
+        for (&unit, path) in &self.department_placements {
+            let department = NodeRef {
+                kind: NodeKind::Department,
+                id: unit,
+            };
+            if self.authorize(action, department)?
+                && let Some(site) = path.0.iter().find(|node| node.kind == NodeKind::Workplace)
+            {
+                placements.push((unit, site.id));
+            }
+        }
+        Ok(placements)
+    }
+
     fn current_employee_placement(&self, node: NodeRef) -> bool {
         self.paths
             .get(&node)

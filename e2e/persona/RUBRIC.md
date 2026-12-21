@@ -28,6 +28,8 @@ auditors' template. The specs fill the measured columns, and the auditors fill t
 - The first spec that needs the world builds it, which takes several minutes. The world is cached in the slot's cache
   for as long as that database lives (`e2e/persona/world.ts`).
 - A served run (`E2E_SERVED=1`) resets the database every time, so the world is rebuilt on each run.
+- The scope suite uses the slot's local PostgreSQL fixture to enroll only its synthetic tenant in notifications
+  and insert one identifiable notification per account. The readers keep their original grants.
 - Each test attaches its evidence:
   - `blindness-<persona>`: every call with its verdict, and a summary of coverage, leaks, aggregate suspects,
     in-scope refusals and surfaces it could not judge.
@@ -48,6 +50,9 @@ The blindness suite fails, and the run is a release blocker, on any of these:
 4. A search for an out-of-scope name or number finds anything.
 5. A write aimed at an out-of-scope target is accepted, or A's reads of those targets change after B's writes.
 
+The suite also blocks a run when an audited call still returns 429, a server error or no answer after retries.
+These failures leave the result unknown. They are reported separately from confirmed disclosures.
+
 The following do not fail the suite. They are reported apart, for an owner's ruling:
 
 - **Accepted by ruling.** Answers ruled designed carry what they name, recorded in the evidence: who can grant
@@ -55,8 +60,6 @@ The following do not fail the suite. They are reported apart, for an owner's rul
 - **Aggregate suspects.** A count in B's own answer that equals A's number and exceeds B's headcount.
 - **In-scope refusals.** B refused inside the grant.
 - **Inconclusive calls.** A is not answered either, or the server refused the body before it judged the scope.
-- **No verdict.** A call that still ends in a server fault (5xx) or gets no answer after five retries for load
-  shedding. These calls are listed one by one with their retry counts, and are never read as "no leak".
 
 The suite fails softly when it cannot judge one of these surfaces:
 
@@ -67,6 +70,14 @@ The suite fails softly when it cannot judge one of these surfaces:
 - the approval boxes and documents;
 - the payroll run lines and the roster import runs;
 - the attendance month.
+
+The tenant log must contain events for A. A local reader must receive 403 with `scope_tenant_wide_only`
+and still be able to read their own log. For notifications, both readers must receive their own marker and
+every returned notification must belong to the signed-in account. For approval documents, the group reviewer
+must receive the exact pending document with a current step. The local reviewer must receive that document
+for their scope and a 404 with `not_found` for the other entity. A refusal on the local document still blocks release.
+Department directory searches use two linked accounts in neighboring departments at the same workplace.
+A must find both accounts. The department reader must see only the local colleague without any branch IDs.
 
 ## The ledger
 

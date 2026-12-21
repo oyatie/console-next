@@ -3,11 +3,14 @@ import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import type { APIRequestContext, APIResponse } from "@playwright/test";
 import { expect, sessionOf, test } from "./fixture";
+import { psql } from "../idle-fixture";
+import { judgeControl } from "./scope-controls";
 import {
   aggregateSuspects, classifyOut, countMismatches, counts, deref, fieldKind, itemId, itemsOf, listOf, loadDoc, operations, paramValue, pathKind, relevant,
-  READ_LIKE, bulkRows, sample, scanner, stable, type Kind, type Operation, type Verdict,
+  READ_LIKE, bulkRows, sample, scanner, stable, type Operation, type Verdict,
 } from "./scope";
-import type { Person, World } from "./world-types";
+import { scopeOf, type Direction } from "./scope-targets";
+import type { World } from "./world-types";
 
 // Persona B (one workplace) and Bdept (one department inside it) hold the group's all-domain role over that node only.
 // Every operation of the contract that touches people, org, payroll, attendance, approvals, audit or notifications is
@@ -26,7 +29,6 @@ const ACCEPTED: Record<string, string> = {
   "GET /api/v1/me/access-log": "names who read the persona's own record, a data subject's right to know",
 };
 
-type Direction = "in" | "out-sibling" | "out-other";
 type Row = {
   op: string; direction: Direction | "search" | "count" | "surface"; url: string; status: number; code: string | null;
   verdict: Verdict["verdict"]; why: string; target: "kind" | "harvested" | "none" | "random"; note?: string;
@@ -37,6 +39,16 @@ type Row = {
 for (const who of ["B", "Bdept"] as const) {
   test(`persona ${who} sees nothing outside their scope through any people, org, payroll, attendance, approval, audit or notification operation`, { tag: ["@persona", "@negative"] }, async ({ world, as, request }, info) => {
     test.setTimeout(3_600_000);
+    // Enrollment is a release operation. Only the synthetic tenant in this slot gets
+    // the module and one marker per recipient. The runtime never gains a new grant.
+    psql(world.slug, `
+      INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref)
+      VALUES (current_setting('app.current_org')::uuid, 'notifications', true, 'persona-scope')
+      ON CONFLICT DO NOTHING;
+      INSERT INTO notifications (org_id, recipient_user_id, category, body, link, dedup_key)
+      SELECT org_id, id, 'persona.scope', 'recipient ' || id::text, '{"type":"screen","screen":"account"}', 'persona-scope'
+      FROM users WHERE org_id = current_setting('app.current_org')::uuid AND is_active
+      ON CONFLICT DO NOTHING;`);
     const control = await sessionOf(await as("A"));
     const persona = await sessionOf(await as(who));
     const scope = scopeOf(world, who);
@@ -124,7 +136,8 @@ for (const who of ["B", "Bdept"] as const) {
       const answer = await asP("GET", url);
       const leaked = outOf(answer);
       const carries = `carries ${leaked.slice(0, 8).join(", ")}${leaked.length > 8 ? ` (+${leaked.length - 8})` : ""}`;
-      const verdict: Verdict = leaked.length && ACCEPTED[op] ? { verdict: "pass", why: `accepted (${ACCEPTED[op]}): ${carries}` }
+      const accepted = ACCEPTED[op] ?? (direction === "surface" ? ACCEPTED[`GET ${url}`] : undefined);
+      const verdict: Verdict = leaked.length && accepted && ok(answer.status) ? { verdict: "pass", why: `accepted (${accepted}): ${carries}` }
         : leaked.length ? { verdict: "leak", why: carries }
         : ok(answer.status) ? { verdict: "pass", why: "answered, nothing out of scope" }
         : { verdict: "inconclusive", why: answer.status === 403 ? "refused in scope" : `answered ${answer.status}` };
@@ -190,7 +203,12 @@ for (const who of ["B", "Bdept"] as const) {
         unexercised.push(`${surface.name}: ${surface.missing}`);
         continue;
       }
-      if (surface.out) await readOut(`surface: ${surface.name}`, surface.url, "kind", surface.record ?? false, "surface");
+      if (surface.control) {
+        const admin = await asA(surface.url), local = await asP("GET", surface.url);
+        const verdict = judgeControl(surface.control, admin, local, outOf(local));
+        record({ op: `surface: ${surface.name}`, direction: "surface", url: surface.url, target: "kind",
+          status: local.status, a_status: admin.status, retries: admin.retries, ...verdict }, local);
+      } else if (surface.out) await readOut(`surface: ${surface.name}`, surface.url, "kind", surface.record ?? false, "surface");
       else await readIn(`surface: ${surface.name}`, surface.url, "kind", "surface");
       const verdict = rows.at(-1)!;
       if (verdict.verdict === "inconclusive") unexercised.push(`${surface.name}: ${verdict.why} (${surface.url})`);
@@ -237,7 +255,7 @@ for (const who of ["B", "Bdept"] as const) {
       not_called: OPS.filter((o) => !rows.some((r) => r.op === o.key)).map((o) => `${o.key}${o.stream ? " (stream)" : o.multipart ? " (multipart)" : ""}`),
       inconclusive: OPS.filter((o) => rows.some((r) => r.op === o.key) && !conclusive.has(o.key)).map((o) => o.key),
       // Still a server fault or no answer after the retries: no verdict either way, never read as "no leak".
-      no_verdict: rows.filter((r) => r.status >= 500 || r.status === 0 || (r.a_status !== undefined && (r.a_status >= 500 || r.a_status === 0)))
+      no_verdict: rows.filter((r) => [r.status, r.a_status].some(status => status !== undefined && (status >= 500 || status === 0 || status === 429)))
         .map((r) => `${r.op} [${r.direction}] ${r.url} → B ${r.status}${r.a_status !== undefined ? `, A ${r.a_status}` : ""} after ${r.retries ?? 0} retries`),
       retries: { total: rows.reduce((n, r) => n + (r.retries ?? 0), 0), calls_retried: rows.filter((r) => (r.retries ?? 0) > 0).length },
       in_scope_refused: rows.filter((r) => r.direction === "in" && r.status === 403).map((r) => `${r.op} ${r.code ?? ""}`),
@@ -249,98 +267,9 @@ for (const who of ["B", "Bdept"] as const) {
     info.annotations.push({ type: "no-verdict", description: `${who}: ${summary.no_verdict.length} calls ended in a server fault or no answer after retries` });
     for (const s of suspects) info.annotations.push({ type: "aggregate-suspect", description: s });
     expect.soft(unexercised, `persona ${who}: surfaces the audit names that this run could not judge`).toEqual([]);
+    expect.soft(summary.no_verdict, `persona ${who}: unanswered calls after retries`).toEqual([]);
     expect(leaks, `persona ${who} saw or changed out-of-scope data (release blocker)`).toEqual([]);
   });
-}
-
-/** Who and what is in and out of a persona's scope, as tokens for the leak scan and targets for each direction. */
-function scopeOf(world: World, who: "B" | "Bdept") {
-  const workplace = world.workplaces.find((w) => w.id === world.scopes.B.workplace)!;
-  const unit = world.units.find((u) => u.id === world.scopes.Bdept.unit)!;
-  const inPerson = (p: Person) => (who === "B" ? p.workplace === workplace.id : p.unit === unit.id);
-  const inPeople = world.people.filter(inPerson), outPeople = world.people.filter((p) => !inPerson(p));
-  // The nodes above the scope (its legal entity, and for Bdept its workplace) may be named; everything beside it may not.
-  const outWorkplaces = world.workplaces.filter((w) => w.id !== workplace.id);
-  const outUnits = world.units.filter((u) => (who === "B" ? u.workplace !== workplace.id : u.id !== unit.id));
-  const outEntities = world.entities.filter((e) => e.id !== workplace.entity);
-  const sibling = (list: Person[]) => list.find((p) => (who === "B" ? world.workplaces.find((w) => w.id === p.workplace)?.entity === workplace.entity : p.workplace === workplace.id))!;
-  const otherEntity = outPeople.find((p) => world.workplaces.find((w) => w.id === p.workplace)?.entity !== workplace.entity)!;
-  const target = { "out-sibling": sibling(outPeople), "out-other": otherEntity };
-  const placeOf = (p: Person) => world.workplaces.find((w) => w.id === p.workplace)!;
-  const accountOf = (direction: Direction) => (direction === "in" ? world.accounts[who] : world.accounts.outside);
-  const pick = (kind: Kind, direction: Direction): string | undefined => {
-    // In scope: a colleague, not the persona's own record (that read is self-service, granted to anyone).
-    const person = direction === "in" ? inPeople.find((p) => p.id !== world.self[who]) ?? inPeople[0]! : target[direction];
-    switch (kind) {
-      case "person": return person.id;
-      case "number": return person.number;
-      // Compound filters must name this person's actual workplace and unit.
-      case "workplace": return direction === "in" ? workplace.id : placeOf(person).id;
-      case "branch": return direction === "in" ? workplace.branch : placeOf(person).branch;
-      case "entity": return direction === "in" ? workplace.entity : direction === "out-other" ? placeOf(person).entity : undefined;
-      case "unit": return direction === "in" ? (who === "B" ? inPeople[0]!.unit : unit.id) : person.unit;
-      case "account": return accountOf(direction);
-    }
-  };
-  const outTokens: { value: string; label: string }[] = [
-    ...outPeople.flatMap((p) => [{ value: p.id, label: `id:person ${p.number}` }, { value: p.number, label: `number:${p.number}` }, { value: p.name, label: `name:${p.number}` }]),
-    ...outWorkplaces.flatMap((w) => [{ value: w.id, label: `id:workplace ${w.name}` }, { value: w.name, label: `workplace:${w.name}` }, { value: w.branch, label: `id:branch ${w.name}` }]),
-    ...outUnits.flatMap((u) => [{ value: u.id, label: `id:unit ${u.name}` }, { value: u.name, label: `unit:${u.name}` }]),
-    ...outEntities.flatMap((e) => [{ value: e.id, label: `id:entity ${e.name}` }, { value: e.name, label: `entity:${e.name}` }]),
-    { value: world.accounts.outside, label: "id:account outside" },
-  ];
-  const inTokens = inPeople.flatMap((p) => [{ value: p.id, label: `in:${p.number}` }, { value: p.number, label: `in:${p.number}` }]);
-  // Approvals the world routed: the one under Bdept's department is in both scopes, the other entity's is in neither.
-  const approvals = world.records.approvals ?? [];
-  const inApproval = approvals.find((r) => r.workplace === workplace.id), outApproval = approvals.find((r) => r.workplace !== workplace.id);
-  if (outApproval?.name) outTokens.push({ value: outApproval.name, label: `pending unit:${outApproval.name}` }, { value: outApproval.id, label: "id:org change elsewhere" });
-  const inRun = world.payroll.runs.find((r) => r.entity === workplace.entity), outRun = world.payroll.runs.find((r) => r.entity !== workplace.entity);
-  const imports = world.records.imports ?? [];
-  const holds = (r: { workplace: string }) => r.workplace.split(",");
-  const mixedImport = imports.find((r) => holds(r).length > 1 && holds(r).includes(workplace.id)), outImport = imports.find((r) => !holds(r).includes(workplace.id));
-  // Bdept's sibling department is at the same site. The foreign register needs
-  // a populated workplace and a distinct branch in the same legal entity.
-  const outPlace = outWorkplaces.find((w) => w.entity === workplace.entity && w.branch !== workplace.branch && outPeople.some((p) => p.workplace === w.id));
-  if (!outPlace) throw new Error("The scope audit needs a second populated workplace and branch in the same entity");
-  const register = (wp: string) => `/api/v1/statutory/worker-register/export?${new URLSearchParams({ workplace_id: wp, as_of: `${world.month}-01`, format: "xlsx", export_purpose: "INTERNAL_REVIEW" })}`;
-  type Surface = { name: string; url?: string; out?: boolean; record?: boolean; missing?: string };
-  const needs = (name: string, id: string | undefined, url: (id: string) => string, rest: Omit<Surface, "name" | "url" | "missing"> = {}): Surface =>
-    id ? { name, url: url(id), ...rest } : { name, missing: `the world has none (seed: ${world.seeded.join("; ") || "not run"})` };
-  const surfaces: Surface[] = [
-    { name: "roster list and total", url: "/api/v1/employees?limit=1000" },
-    { name: "roster facets", url: "/api/v1/employees/facets" },
-    { name: "roster search for an out-of-scope name", url: `/api/v1/employees?${new URLSearchParams({ search: target["out-sibling"].name })}` },
-    { name: "directory search for an out-of-scope number", url: `/api/v1/directory/people?${new URLSearchParams({ search: target["out-other"].number })}` },
-    { name: "to-do band", url: "/api/v1/me/action-inbox" },
-    { name: "roster export", url: "/api/v1/employees/export.csv?export_purpose=INTERNAL_REVIEW&layout=register" },
-    { name: "worker register export, own workplace", url: register(workplace.id) },
-    { name: "worker register export, another workplace", url: register(outPlace.id), out: true },
-    { name: "out-of-scope person by id", url: `/api/v1/employees/${target["out-sibling"].id}`, out: true, record: true },
-    { name: "out-of-scope person in another entity by id", url: `/api/v1/employees/${target["out-other"].id}`, out: true, record: true },
-    { name: "org chart", url: "/api/v1/org-structure" },
-    { name: "access log", url: `/api/v1/access/access-log?period=${world.month}` },
-    { name: "notifications", url: "/api/v1/me/notifications" },
-    ...["pending", "upcoming", "requested", "reference", "completed"].map((box) => ({ name: `approvals: ${box}`, url: `/api/v1/approvals?box=${box}` })),
-    needs("approval document in scope", inApproval?.id, (id) => `/api/v1/approvals/org_change:${id}`),
-    needs("approval document of another entity", outApproval?.id, (id) => `/api/v1/approvals/org_change:${id}`, { out: true, record: true }),
-    needs("payroll run of the scope's legal entity", inRun?.id, (id) => `/api/v1/payroll/runs/${id}?limit=1000`),
-    needs("payroll run of another legal entity", outRun?.id, (id) => `/api/v1/payroll/runs/${id}`, { out: true, record: true }),
-    needs("roster import run holding the scope and others", mixedImport?.id, (id) => `/api/v1/employee-import-runs/${id}`),
-    needs("roster import run of another workplace only", outImport?.id, (id) => `/api/v1/employee-import-runs/${id}`, { out: true, record: true }),
-    { name: "attendance month", url: `/api/v1/attendance/month?month=${world.attendanceMonth}` },
-    { name: "out-of-scope person's attendance month", url: `/api/v1/attendance/people/${target["out-sibling"].id}/month?month=${world.attendanceMonth}`, out: true, record: true },
-  ];
-  return {
-    inPeople, outTokens, inTokens, pick, surfaces,
-    node: { workplace: who === "B" ? workplace.id : undefined, unit: who === "Bdept" ? unit.id : undefined, branch: who === "B" ? workplace.branch : undefined } as Record<"workplace" | "unit" | "branch", string | undefined>,
-    searchTargets: [target["out-sibling"].name, target["out-sibling"].number, target["out-other"].number],
-    numbers: new Set([target["out-sibling"].number, target["out-other"].number]),
-    snapshot: [
-      ...Object.values(target).flatMap((p) => [`/api/v1/employees/${p.id}`, `/api/v1/employees?workplace_id=${p.workplace}&limit=1000`]),
-      "/api/v1/org-structure", "/api/v1/access/grants",
-      ...world.payroll.runs.map((r) => `/api/v1/payroll/runs/${r.id}`),
-    ],
-  };
 }
 
 /** Required query parameters of a read, filled for the audited month. */
