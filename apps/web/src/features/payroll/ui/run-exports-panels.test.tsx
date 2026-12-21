@@ -64,14 +64,14 @@ test("the wage ledger names its basis in words, marks provisional rows and leave
 });
 
 test("bank exclusions give each reason the server sends in words", () => {
-  const reasons = ["OPEN_EXCEPTION", "BLOCKED_OR_UNCALCULATED", "MISSING_BANK_ACCOUNT_ATTESTATION", "NON_POSITIVE_NET_PAY"] as const;
+  const reasons = ["OPEN_EXCEPTION", "BLOCKED_OR_UNCALCULATED", "MISSING_BANK_ACCOUNT_ATTESTATION", "NON_POSITIVE_NET_PAY", "MISSING_BANK_ACCOUNT", "UNCONFIRMED_BANK_ACCOUNT"] as const;
   const excluded: PayrollBankTransferExclusion[] = reasons.map((reason, i) => ({ line_id: `x${i}`, employee_id: `e${i}`, employee_name: `Person ${i}`, reason, net_pay_won: null }));
   const html = renderToStaticMarkup(
     <BankTransferPreview
       batch={{
         run_id: runId, attribution_month: "2026-10", pay_date: "2026-11-25", run_status: "APPROVED", currency: "KRW",
         batch_reference: "PAY-2026-10", transfer_count: 1, total_transfer_won: 3_100_000, excluded_count: excluded.length,
-        items: [{ line_id: "l1", employee_id: "e1", employee_name: "Kim", employee_number: "E001", department: "Platform", net_pay_won: 3_100_000, bank_account_registered: true, payment_memo: "2026-10" }],
+        items: [{ line_id: "l1", employee_id: "e1", employee_name: "Kim", employee_number: "E001", department: "Platform", net_pay_won: 3_100_000, bank_account_registered: true, bank_name: "Synthetic Bank", account_last4: "6789", payment_memo: "2026-10" }],
         excluded,
       }}
     />,
@@ -84,4 +84,6 @@ test("bank exclusions give each reason the server sends in words", () => {
   }
   expect(html).toContain(won(3_100_000));
   expect(html).toContain(t("payroll.exports.bank.department"));
+  // The preview names the receiving account by its bank and last four digits only.
+  expect(text).toContain("Synthetic Bank ••••6789");
 });

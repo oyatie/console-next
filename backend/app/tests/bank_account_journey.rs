@@ -106,6 +106,30 @@ async fn calculate(h: &Harness, run: Uuid, net: i64) {
     .unwrap();
 }
 
+/// One request to `app` as `who`, the principal the authenticated layer would attach.
+async fn as_principal(
+    app: axum::Router,
+    who: Principal,
+    method: &str,
+    uri: &str,
+    body: &str,
+) -> (StatusCode, String) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap();
+    let response = app
+        .layer(axum::Extension(who))
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
 async fn raw_get(app: &axum::Router, token: &str, uri: &str) -> (StatusCode, Vec<u8>) {
     let request = Request::builder()
         .method("GET")
@@ -176,20 +200,44 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
             .finish(),
     );
 
-    // HR enters it: the answer is the bank and last four digits, unconfirmed.
-    let entered = hr
-        .record_bank_account(
-            principal(h.org, hr_user, Role::Executive),
-            employee,
-            account(WRITTEN),
-        )
-        .await
-        .unwrap();
-    let masked = entered.account.unwrap();
-    assert_eq!(
-        (masked.account_last4.as_str(), masked.confirmed_at),
-        ("6789", None)
+    // HR enters it over HTTP: the answer is the bank and last four digits, unconfirmed. A body the
+    // framework cannot read (a number sent as a JSON number) is refused without being echoed.
+    let hr_routes = console_hr_rest::identity::router(hr.clone(), Some(vault.clone()), None);
+    let path = format!("/api/v1/employees/{employee}/bank-account");
+    let hr_user_principal = || principal(h.org, hr_user, Role::Executive);
+    let (status, body) = as_principal(
+        hr_routes.clone(),
+        hr_user_principal(),
+        "PUT",
+        &path,
+        &format!(r#"{{"bank_code":"088","bank_name":"Synthetic Bank","account_number":{DIGITS},"holder_name":"Kim Synthetic"}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(
+        body.contains("bank_account_invalid") && !body.contains(DIGITS),
+        "{body}"
     );
+    let entry = json!({"bank_code": "088", "bank_name": "Synthetic Bank", "account_number": WRITTEN, "holder_name": "Kim Synthetic"});
+    let (status, body) = as_principal(
+        hr_routes.clone(),
+        hr_user_principal(),
+        "PUT",
+        &path,
+        &entry.to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entered: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        (
+            entered["account"]["account_last4"].as_str(),
+            entered["account"]["confirmed_at"].as_str()
+        ),
+        (Some("6789"), None),
+        "{body}"
+    );
+    assert!(!body.contains(DIGITS) && !body.contains(WRITTEN), "{body}");
     let told: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM notifications WHERE recipient_user_id = $1 AND body = 'employee.bank_account.entered.v1'",
     )
@@ -216,16 +264,26 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
     assert_eq!(refused.code, "step_up_required");
     assert_eq!(RevealField::BankAccount.as_str(), "BANK_ACCOUNT");
 
-    // The employee confirms it as it stands.
-    let profile = hr
-        .update_me_profile(
-            principal(h.org, me, Role::Member),
-            serde_json::from_value(json!({"bank_account": {"confirm": true}})).unwrap(),
-        )
-        .await
-        .unwrap();
-    let own = profile.bank_account.unwrap();
-    assert!(own.confirmed && own.account_last4 == "6789");
+    // The employee confirms it as it stands, over HTTP.
+    let me_routes = console_hr_rest::me_profile::router(hr.clone(), None);
+    let (status, body) = as_principal(
+        me_routes,
+        principal(h.org, me, Role::Member),
+        "PATCH",
+        "/api/v1/me/profile",
+        r#"{"bank_account": {"confirm": true}}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let own: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        (
+            own["bank_account"]["confirmed"].as_bool(),
+            own["bank_account"]["account_last4"].as_str()
+        ),
+        (Some(true), Some("6789")),
+        "{body}"
+    );
 
     // Payroll requires confirmation, and pays the confirmed account: the preview shows the last
     // four digits, the file the number.
@@ -307,6 +365,19 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
         assert_eq!(error.errors.as_ref().unwrap()[0].field, "account_number");
         assert!(!error.message.contains(bad));
     }
+    // An employee with nothing on file has nothing to confirm.
+    let me = employee_user(&h, employee).await;
+    let refused = hr
+        .update_me_profile(
+            principal(h.org, me, Role::Member),
+            serde_json::from_value(json!({"bank_account": {"confirm": true}})).unwrap(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (refused.status.as_u16(), refused.code),
+        (422, "bank_account_missing")
+    );
     let rows: i64 =
         sqlx::query_scalar("SELECT count(*) FROM employee_bank_accounts WHERE org_id = $1")
             .bind(h.org.as_uuid())

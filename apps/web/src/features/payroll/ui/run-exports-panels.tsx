@@ -2,6 +2,7 @@
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
+import { maskedAccount } from "../../../lib/pure/bank-account";
 import { Chip } from "../../../ui/chip";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { Table } from "../../../ui/table";
@@ -130,7 +131,7 @@ export function BankTransferPreview({ batch }: { batch: PayrollBankTransferBatch
             { header: t("payroll.exports.ledger.employee"), card: "title", rowHeader: true, cell: (row) => formatEmployeeLabel(row.employee_name, row.employee_number) },
             { header: t("payroll.exports.bank.department"), card: "fact", cell: (row) => row.department ?? "—" },
             { header: t("payroll.exports.ledger.net"), card: "status", cell: (row) => <bdi className="num">{fmtWon(row.net_pay_won)}</bdi> },
-            { header: t("payroll.exports.bank.bankRegistered"), card: "fact", cell: (row) => <Chip tone={row.bank_account_registered ? "ok" : "danger"}>{t(row.bank_account_registered ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip> },
+            { header: t("payroll.exports.bank.account"), card: "fact", cell: (row) => row.bank_name && row.account_last4 ? <bdi className="num">{maskedAccount(row.bank_name, row.account_last4)}</bdi> : "—" },
           ]}
         />
       )}

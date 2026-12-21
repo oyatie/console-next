@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The employee's own salary account in 내 정보: what HR entered, shown masked; the employee
+//! The employee's own salary account in their profile: what HR entered, shown masked; the employee
 //! confirms it as it stands or corrects it, which seals the new number and confirms it at once.
 use std::sync::Arc;
 
@@ -108,7 +108,7 @@ pub(crate) async fn apply(
         .rows_affected();
         if confirmed == 0 && store::masked(tx, org, employee).await?.is_none() {
             return Err(HrError::from_kernel(
-                console_kernel_core::KernelError::not_found(
+                console_kernel_core::KernelError::validation(
                     "no salary account is recorded to confirm",
                 )
                 .with_code("bank_account_missing"),

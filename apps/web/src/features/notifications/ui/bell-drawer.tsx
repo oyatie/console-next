@@ -12,6 +12,7 @@ import { Chip } from "../../../ui/chip";
 import {
   changeNotification,
   itemsPath,
+  noticeText,
   notificationsQuery,
   unreadCountPath,
 } from "../api";
@@ -64,7 +65,7 @@ export function BellDrawer({ onClose }: { onClose: () => void }) {
               {unreadRows.map(item => (
                 <li key={item.id} className={m.item}>
                   <div className={m.itemMain}>
-                    <div className={m.itemText}>{item.text}</div>
+                    <div className={m.itemText}>{noticeText(item.text)}</div>
                     <div className={`${m.meta} muted t-xs`}>
                       <Chip>{item.category}</Chip>
                       <time dateTime={item.created_at}>{fmtDateTime(item.created_at)}</time>

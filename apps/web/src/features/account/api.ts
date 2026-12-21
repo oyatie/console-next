@@ -180,6 +180,16 @@ export async function revealMyProfileField(employeeId: string, field: SelfReveal
   return meProfileApi(api).revealField({ field, step_up });
 }
 
+/** Confirms the salary account HR recorded, as it stands. */
+export function confirmMyBankAccount() {
+  return meProfileApi(api).updateProfile({ bank_account: { confirm: true } });
+}
+
+/** Enters or corrects the employee's own salary account; the server seals the number and answers with the mask only. */
+export function updateMyBankAccount(account: { bank_code: string; bank_name: string; account_number: string; holder_name: string }) {
+  return meProfileApi(api).updateProfile({ bank_account: account });
+}
+
 /** Files an approval-gated correction request (`address` or boolean `bank_account_registered`). */
 export function createMyProfileChangeRequest(body: CreateSelfChangeRequest) {
   return meProfileApi(api).createChangeRequest(body);
@@ -204,6 +214,8 @@ export function selfEditError(code: string): string | undefined {
     case "reveal_rate_limited":
       return t("account.selfEdit.error.reveal_rate_limited");
     default: {
+      const bankKey = `identifiers.bank.error.${code}`;
+      if (isMessageId(bankKey)) return t(bankKey);
       const certKey = `empDoc.certificate.error.${code}`;
       return isMessageId(certKey) ? t(certKey) : undefined;
     }

@@ -5625,6 +5625,30 @@ export interface paths {
         patch: operations["correctEmployee"];
         trace?: never;
     };
+    "/api/v1/employees/{id}/bank-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An employee's salary bank account, masked
+         * @description The bank and the last four digits, with who recorded it and whether the employee confirmed it. Needs the Bank view grant at the person's place; a person outside it and no such person are refused alike (403 out_of_scope). Each read leaves an access record. The full number opens only through POST /api/v1/employees/{id}/reveal with field BANK_ACCOUNT.
+         */
+        get: operations["getEmployeeBankAccount"];
+        /**
+         * Enter or replace an employee's salary bank account
+         * @description Needs the Bank edit grant at the person's place. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.
+         */
+        put: operations["recordEmployeeBankAccount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/{id}/contracts": {
         parameters: {
             query?: never;
@@ -12814,7 +12838,7 @@ export interface paths {
         };
         /**
          * Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
-         * @description Returns 403 feature_not_released until payroll exports are released on this deployment.
+         * @description Returns 403 feature_not_released until payroll exports are released on this deployment. Needs bank:export on top of the pay grants. The JSON preview shows each transfer's bank and last four digits. The CSV is the file for the bank (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW), Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written, and every generation is audited without them. A person with no account on file, or with one they have not confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason.
          */
         get: operations["exportPayrollRunBankTransfer"];
         put?: never;
@@ -22972,6 +22996,20 @@ export interface components {
             /** Format: int64 */
             offset: number;
         };
+        EmployeeBankAccountInput: {
+            /** @description The bank's standard three-digit code. */
+            bank_code: string;
+            bank_name: string;
+            /** @description Digits, hyphens and spaces as written; 8 to 16 digits. Sealed before it is stored, never returned. */
+            account_number: string;
+            holder_name: string;
+        };
+        EmployeeBankAccountStatus: {
+            employee_id: components["schemas"]["Uuid"];
+            account: components["schemas"]["MaskedBankAccount"] | null;
+            /** @description The reader holds the Bank edit grant at this person's place. */
+            can_edit: boolean;
+        };
         /** @description A bulk act on people run as a background job. done, refused and failed count the people with an outcome; pending counts the people not reached, still to come while the job runs and left as they were once it stopped or failed. */
         EmployeeBulkJob: {
             id: components["schemas"]["Uuid"];
@@ -23370,8 +23408,11 @@ export interface components {
             };
         };
         EmployeeFieldRevealRequest: {
-            /** @enum {string} */
-            field: "RRN" | "BIRTH_DATE" | "ADDRESS" | "PHONE" | "PERSONAL_EMAIL";
+            /**
+             * @description BANK_ACCOUNT needs the Bank view grant at the person's place instead of directory manage.
+             * @enum {string}
+             */
+            field: "RRN" | "BIRTH_DATE" | "ADDRESS" | "PHONE" | "PERSONAL_EMAIL" | "BANK_ACCOUNT";
             /** @description A reason from rrn_reveal. */
             reason_code: string;
             note?: string;
@@ -28161,6 +28202,21 @@ export interface components {
         MarkMessengerThreadReadRequest: {
             last_read_message_id: components["schemas"]["Uuid"];
         };
+        /** @description A salary bank account as shown without a reveal. The number itself is never in this object. */
+        MaskedBankAccount: {
+            bank_code: string;
+            bank_name: string;
+            account_last4: string;
+            holder_name: string;
+            source: string;
+            /** Format: date-time */
+            recorded_at: string;
+            /**
+             * Format: date-time
+             * @description When the employee confirmed it; null while unconfirmed.
+             */
+            confirmed_at?: string | null;
+        };
         MeAuthzCapability: {
             /** @description Feature key, matching `/api/v1/policy/features`. */
             feature: string;
@@ -28214,6 +28270,8 @@ export interface components {
             emergency_contacts: components["schemas"]["SelfEmergencyContactSummary"][];
             address_masked?: string | null;
             bank_account_registered: boolean;
+            /** @description The salary account as its holder sees it without a reveal; null when none is recorded. */
+            bank_account?: components["schemas"]["SelfBankAccount"] | null;
             open_change_requests: components["schemas"]["SelfChangeRequestSummary"][];
         };
         /** @enum {string} */
@@ -29942,7 +30000,7 @@ export interface components {
             /** Format: uuid */
             employee_id?: string | null;
             employee_name: string;
-            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION or NON_POSITIVE_NET_PAY. */
+            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account on file) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires the employee to confirm the account HR entered, and they have not). */
             reason: string;
             /**
              * Format: int64
@@ -29958,6 +30016,10 @@ export interface components {
             employee_name: string;
             department?: string | null;
             bank_account_registered: boolean;
+            /** @description The receiving account's bank, from the account store. */
+            bank_name?: string;
+            /** @description The receiving account's last four digits; the number itself is only in the CSV file. */
+            account_last4?: string;
             /** Format: int64 */
             net_pay_won: number;
             payment_memo: string;
@@ -33555,6 +33617,24 @@ export interface components {
         SearchResponse: {
             results: components["schemas"]["ObjectHead"][];
         };
+        SelfBankAccount: {
+            bank_code: string;
+            bank_name: string;
+            account_last4: string;
+            holder_name: string;
+            source: string;
+            /** @description The employee confirmed it, or entered it themselves. */
+            confirmed: boolean;
+        };
+        /** @description Either confirm the account HR recorded as it stands (confirm true, nothing else), or replace it with the four account fields, which seals the new number and confirms it at once. Applies immediately; no number is returned. */
+        SelfBankAccountChange: {
+            confirm?: boolean;
+            bank_code?: string;
+            bank_name?: string;
+            /** @description Digits, hyphens and spaces as written; 8 to 16 digits. */
+            account_number?: string;
+            holder_name?: string;
+        };
         SelfBindingError: {
             error: {
                 /** @enum {string} */
@@ -35288,6 +35368,7 @@ export interface components {
         UpdateMeProfileRequest: {
             phone?: string | null;
             emergency_contacts?: components["schemas"]["SelfEmergencyContactInput"][];
+            bank_account?: components["schemas"]["SelfBankAccountChange"];
         };
         UpdateNoticeDraftRequest: {
             expected_updated_at?: components["schemas"]["Timestamp"];
@@ -47801,6 +47882,60 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+        };
+    };
+    getEmployeeBankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The masked account, or null when none is recorded; never cached. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBankAccountStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    recordEmployeeBankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeBankAccountInput"];
+            };
+        };
+        responses: {
+            /** @description The masked account as recorded; never cached. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBankAccountStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     listEmployeeContracts: {

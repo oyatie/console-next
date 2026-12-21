@@ -28,7 +28,7 @@ export const koNotificationCenter = {
   "notificationCenter.muteSource": "이 항목 알림 끄기",
   "notificationCenter.everything": "모든 알림",
   "notificationCenter.object": "{kind} · {id}",
-  "notificationCenter.template.employee.bank_account.entered.v1": "인사 담당자가 급여 계좌를 등록했습니다. 내 정보에서 확인하고, 맞으면 확인을, 다르면 수정을 눌러 주십시오.",
+  "notificationCenter.template.employee.bank_account.entered.v1": "인사 담당자가 급여 계좌를 등록했습니다. 내 정보에서 확인하거나 변경해 주십시오.",
   "notificationCenter.bellLabel": "알림",
   "notificationCenter.bellUnread": "알림, 읽지 않은 알림 {count, number}건",
   "notificationCenter.drawerTitle": "알림",
