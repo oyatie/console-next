@@ -48,24 +48,36 @@ reopened the conversation and filed a feature request. The vendor saw both updat
 Repeat on a deployed test tenant before advertising availability.
 
 The [worklist](../../backend/crates/platform/platform-rest/src/cases/waiting.rs) checks
-live platform listing and support authority before returning at most 25 receipts. The read
-audit records a count. Tenant identities, sender names and message text are excluded from
-the audit payload. Follow-ups preserve the original wait. A vendor response or resolution
-removes the receipt. Reopening starts a new wait. An archived customer disappears from the
-queue and its saved conversation links stop working. Staff still refresh manually.
+live platform listing and support authority before returning at most 25 receipts. Every
+customer's longest-waiting conversation comes first, oldest first, before any customer's
+second, so one customer's many requests cannot push the others back. The worklist read audit
+records a count; tenant identities, sender names and message text are excluded. Every staff
+read of a customer's conversation is audited to that customer, with the conversation and the
+number of events read and no message text. Follow-ups preserve the original wait. A vendor
+response or resolution removes the receipt. Reopening starts a new wait. A suspended customer
+stays in the queue and can still be answered; an archived customer disappears from the queue
+and its saved conversation links stop working. Staff still refresh manually.
 
-Deploy the [event table](../../backend/crates/platform/db/migrations/20261221160000000_platform_request_events.sql)
-before the [worklist migration](../../backend/crates/platform/db/migrations/20261221171000000_platform_request_waiting.sql)
-in separate release steps. The latter installs an insert trigger and backfills outstanding
-receipts. It takes a writer lock. Measure the lock duration on a representative copy before
-scheduling this step. Compare per-customer unanswered counts against the ledger before
-enabling the new screen. If the comparison fails, keep the previous customer selector
-and writer in service. The [upgrade test](../../backend/crates/platform/platform-rest/tests/platform_requests/waiting.rs)
-checks earlier events and continued writes. The [erasure test](../../backend/crates/platform/platform-rest/tests/erase_after_support_session.rs)
-confirms removal of the derived row after approved tenant deletion.
+The [worklist migration](../../backend/crates/platform/db/migrations/20261221200000000_platform_request_waiting.sql)
+is an expand: a new table and the function the request writer calls in its own transaction.
+It ships with the [event table](../../backend/crates/platform/db/migrations/20261221160000000_platform_request_events.sql).
+A writer that recorded requests without the worklist, a release that shipped the event table
+alone, leaves no worklist rows. The [rebuild](../../backend/crates/platform/db/pending/20261221200000000_platform_request_waiting.contract.sql)
+waits in `pending/` for the following release and restores them, oldest wait first. The
+[rebuild test](../../backend/crates/platform/platform-rest/tests/platform_requests/rebuild.rs)
+runs that previous writer and reader on today's schema and checks that the rebuild gives the
+rows the current writer keeps. The [erasure test](../../backend/crates/platform/platform-rest/tests/erase_after_support_session.rs)
+confirms removal of the derived row after approved tenant deletion, and removing an empty
+tenant also removes its requests.
+
+A requester can remove the text of their own conversation, and staff can remove a customer's,
+for an erasure request or a message that shared too much. Every message becomes a fixed
+placeholder; receipts, order and the audit trail stay, and the removal is audited to the
+customer. One account can open at most ten new requests in a day; replies and retries are not
+counted.
 
 Before general release add in-app notifications, assignment, service levels,
-escalation, a retention and redaction policy and feature disposition.
+escalation, a retention period for resolved conversations and feature disposition.
 Define a separate outage procedure for users who cannot sign in. Keep case content inside
 Console and use public Status for communications during a service interruption.
 

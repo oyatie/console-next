@@ -2,10 +2,12 @@
 tags:
   - identity
 operationId: listWaitingPlatformRequests
-summary: Find active customers awaiting a response
+summary: Find customers awaiting a response
 description: >
-  Platform support operators can page through outstanding receipts in queue order.
-  Follow-up messages keep the original position until a response or resolution.
+  Platform support operators can page through outstanding receipts. Every customer's longest-waiting
+  conversation comes first, oldest first, before any customer's second, so one customer cannot push the
+  others back. Follow-up messages keep the original wait until a response or resolution. Suspended
+  customers stay listed; archived ones do not.
   Read a conversation separately with the selected organization and request identifiers.
 security:
   - bearerAuth: []
@@ -13,10 +15,10 @@ parameters:
   - in: query
     name: after
     required: false
-    description: Continue from the position returned on the previous page.
+    description: Continue from the cursor returned on the previous page.
     schema:
       type: string
-      pattern: '^[1-9][0-9]{0,18}$'
+      pattern: '^[1-9][0-9]{0,18}\.[0-9]{1,19}\.[1-9][0-9]{0,18}$'
 responses:
   '200':
     description: Waiting receipts, without messages or requester identities.

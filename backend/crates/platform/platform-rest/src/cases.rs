@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Messages voluntarily shared with the vendor. This grants no tenant access.
 mod ledger;
+mod redact;
 mod waiting;
 
 use crate::{PlatformError, PlatformRestState, support_store};
@@ -28,11 +29,11 @@ pub(super) const WAITING: &str = "/api/platform/requests/waiting";
 pub(super) const PLATFORM: &str = "/api/platform/requests";
 
 pub(super) fn tenant_routes(router: Router<PlatformRestState>) -> Router<PlatformRestState> {
-    router.route(TENANT, get(mine).post(submit))
+    router.route(TENANT, get(mine).post(submit).delete(redact_mine))
 }
 pub(super) fn operator_routes(router: Router<PlatformRestState>) -> Router<PlatformRestState> {
     router
-        .route(PLATFORM, get(queue).post(respond))
+        .route(PLATFORM, get(queue).post(respond).delete(redact_queued))
         .route(WAITING, get(waiting::list))
 }
 
@@ -49,6 +50,19 @@ struct Queue {
     org_id: Uuid,
     request_id: Option<Uuid>,
     before: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Conversation {
+    request_id: Uuid,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QueuedConversation {
+    org_id: Uuid,
+    request_id: Uuid,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -145,7 +159,8 @@ impl Viewer {
         }
         .map_err(|_| PlatformError::forbidden("active account required"))?;
         support_store::require_support(Action::Cases, self.actor, actor_org, self.org, facts)?;
-        support_store::arm_active_customer(&mut tx, self.org).await?;
+        // Staff keep answering a suspended customer; its own accounts need an active one.
+        support_store::arm_customer(&mut tx, self.org, self.vendor).await?;
         Ok(tx)
     }
 
@@ -190,4 +205,18 @@ async fn respond(
     Json(body): Json<Message>,
 ) -> Result<Json<Value>, PlatformError> {
     ledger::write(&state, Viewer::operator(&p, target.org_id)?, body).await
+}
+async fn redact_mine(
+    State(state): State<PlatformRestState>,
+    Extension(p): Extension<Principal>,
+    Query(c): Query<Conversation>,
+) -> Result<Json<Value>, PlatformError> {
+    redact::conversation(&state, Viewer::account(&p)?, c.request_id).await
+}
+async fn redact_queued(
+    State(state): State<PlatformRestState>,
+    Extension(p): Extension<PlatformPrincipal>,
+    Query(c): Query<QueuedConversation>,
+) -> Result<Json<Value>, PlatformError> {
+    redact::conversation(&state, Viewer::operator(&p, c.org_id)?, c.request_id).await
 }

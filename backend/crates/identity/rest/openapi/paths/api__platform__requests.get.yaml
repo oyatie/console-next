@@ -3,7 +3,7 @@ tags:
   - identity
 operationId: listVendorRequests
 summary: Read submitted messages for one tenant
-description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before. Each read is audited to the customer.
 security:
   - bearerAuth: []
 parameters:
