@@ -6,10 +6,10 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { acknowledgeSoleHolderReview } from "../api/review";
 
-/** A second person's review of a payroll run its only approver approved alone; the item stays until one records it. */
-export function SoleHolderReview({ documentId }: { documentId: string }) {
+/** A second person's review of a payroll approval step its only holder approved alone; the item stays until one records it. */
+export function SoleHolderReview({ itemId }: { itemId: string }) {
   const review = useCommand({
-    run: () => acknowledgeSoleHolderReview(documentId),
+    run: () => acknowledgeSoleHolderReview(itemId),
     invalidates: ["/api/v1/me/action-inbox", "/api/v1/approvals"],
     onSuccess: () => focusSoon("inbox-title"),
     announce: () => t("periodLocks.review.done"),

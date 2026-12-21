@@ -2005,8 +2005,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record the review a decision taken alone on a sole-holder exception is due
-         * @description For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found. The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing more and answers the same.
+         * Record the review a payroll approval step decided alone on a sole-holder exception is due
+         * @description For a payroll approval step its only holder approved on a governed exception, named by its inbox item (sole_holder_review:<exception uuid>). Only someone who could decide that step (its grant over the run), as a person other than the approver, may record the review; the approver never may. A caller with no say over the step, an unknown exception or another id answers 404 not_found. The approver answers 403 approvals.refuse.sole_holder_review_own, and an account not linked to its person 403 payroll.refuse.identity_unbound. Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -41344,12 +41344,19 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Canonical source-prefixed document ID (payroll_run:<uuid>). */
+                /** @description The inbox item id: sole_holder_review:<exception uuid>. */
                 id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The reviewer's passkey step-up bound to the exception; not needed once the review is recorded. */
+                    step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+                };
+            };
+        };
         responses: {
             /** @description The review is recorded. */
             200: {
@@ -41370,6 +41377,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description A passkey step-up bound to the exception is required (passkey_step_up_required). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     importAttendancePunchBatch: {
