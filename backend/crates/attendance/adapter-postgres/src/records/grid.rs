@@ -10,7 +10,7 @@ use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
-use time::{Date, Duration, Month};
+use time::{Date, Duration};
 use uuid::Uuid;
 
 use super::day::{add, as_shown, day_read, grid_cell};
@@ -19,29 +19,14 @@ use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
-use super::weekly_limit::{FirstRuleMonths, person_days, week_start};
+use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
 use super::{BoardAccessFuture, BoardReadTarget, RECORDS_PAGE_LIMIT, once_per_target};
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
+use crate::schedule::read::month_range;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes};
-
-pub(crate) fn month_range(month: &str) -> Result<(Date, Date), ScheduleStoreError> {
-    let bad = || ScheduleStoreError::Invalid(codes::MONTH_INVALID);
-    let (y, m) = month.split_once('-').ok_or_else(bad)?;
-    let y: i32 = y.parse().map_err(|_| bad())?;
-    let m = m
-        .parse::<u8>()
-        .ok()
-        .and_then(|m| Month::try_from(m).ok())
-        .ok_or_else(bad)?;
-    let first = Date::from_calendar_date(y, m, 1).map_err(|_| bad())?;
-    let next = (first.replace_day(28).map_err(|_| bad())? + Duration::days(4))
-        .replace_day(1)
-        .map_err(|_| bad())?;
-    Ok((first, next - Duration::days(1)))
-}
 
 #[derive(Debug, Clone, Default)]
 pub struct GridQuery {
@@ -72,7 +57,7 @@ impl PgAttendanceStore {
             move |tx| {
                 Box::pin(async move {
                     let (first, last) = month_range(&q.month)?;
-                    let lead = week_start(first);
+                    let lead = lead(first);
                     let today = today_kst();
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (lead.year(), first.year())).await?;
@@ -142,6 +127,7 @@ impl PgAttendanceStore {
                     .await?;
                     let ids: Vec<Uuid> = page.iter().map(|m| m.id).collect();
                     let mut records = DayRecords::load(tx, caller.org_id, lead, last, &ids).await?;
+                    let part_time = PartTime::load(tx, &ids, lead, last).await?;
                     let closes = Closes::load(tx).await?;
                     let positions = load_positions(tx, &ids).await?;
                     let work_pattern_summary =
@@ -162,6 +148,7 @@ impl PgAttendanceStore {
                                 &mut records,
                                 &settings,
                                 today,
+                                &part_time,
                                 |d| rules.weekly(d),
                             )?
                             .into_iter()
@@ -238,7 +225,7 @@ impl PgAttendanceStore {
                     let mut days = Vec::new();
                     let mut totals = GridTotals::default();
                     let mut branches = Vec::new();
-                    let lead = week_start(first);
+                    let lead = lead(first);
                     let mut records =
                         DayRecords::load(tx, caller.org_id, lead, last, &[employee]).await?;
                     // The week counts every day the person worked, whatever the reader may see.
@@ -249,6 +236,7 @@ impl PgAttendanceStore {
                     let settings =
                         RecordSettings::load(tx, caller.org_id, whole.setting_entities()).await?;
                     let rules = FirstRuleMonths::load(tx).await?;
+                    let part_time = PartTime::load(tx, &[employee], lead, last).await?;
                     for (d, p, e, mut entry) in person_days(
                         &u,
                         &whole,
@@ -257,6 +245,7 @@ impl PgAttendanceStore {
                         &mut records,
                         &settings,
                         today,
+                        &part_time,
                         |d| rules.weekly(d),
                     )? {
                         if d < first || m.on(d).is_none() {

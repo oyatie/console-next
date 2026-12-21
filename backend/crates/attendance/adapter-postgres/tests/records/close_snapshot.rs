@@ -11,6 +11,7 @@ use time::macros::date;
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use super::recognition_rule::weekly_limit_from;
 use super::save::{cell, save, scheduled};
 use super::support::{TestReads, World, key};
 
@@ -18,7 +19,7 @@ const SATURDAY: Date = date!(2026 - 10 - 17);
 
 /// Every scheduled day of October for the two Pyeongtaek people as scheduled, and person 0
 /// also on Saturday the 17th, 09:00-17:00: a 48-hour week with no day past 8 hours.
-async fn record_october(w: &World) {
+pub(super) async fn record_october(w: &World) {
     let grid = w
         .store
         .month_grid(
@@ -103,6 +104,7 @@ async fn a_close_freezes_the_month_and_a_forty_eight_hour_week_pays_its_sixth_da
     owner: sqlx::PgPool,
 ) {
     let w = scheduled(owner).await;
+    weekly_limit_from(&w, date!(2026 - 10 - 01)).await;
     record_october(&w).await;
     let close = CloseMonth {
         month: "2026-10".into(),
@@ -187,6 +189,8 @@ async fn a_month_closed_before_snapshots_keeps_the_first_rule_when_payroll_snaps
     owner: sqlx::PgPool,
 ) {
     let w = scheduled(owner).await;
+    // The weekly limit is in effect for October: the close alone keeps it on the first rule.
+    weekly_limit_from(&w, date!(2026 - 10 - 01)).await;
     record_october(&w).await;
     // Closed by an earlier release: a close row and its lock, no snapshot.
     let october = date!(2026 - 10 - 01);

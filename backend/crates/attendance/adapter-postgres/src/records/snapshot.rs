@@ -3,9 +3,7 @@
 //! evaluated as the grid evaluates them. Payroll reads these rows, never a live recompute,
 //! so a decision made after the close cannot change what was paid.
 
-use console_attendance_domain::records::{
-    EntryKind, RECOGNITION_RULE_V2, RECOGNITION_RULE_VERSION,
-};
+use console_attendance_domain::records::{EntryKind, RECOGNITION_RULE_V2};
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
@@ -14,7 +12,7 @@ use uuid::Uuid;
 use super::decisions::DayRecords;
 use super::roster::load_members;
 use super::thresholds::RecordSettings;
-use super::weekly_limit::{person_days, week_start};
+use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
 use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
@@ -64,7 +62,7 @@ pub(crate) async fn take(
     let first = close.month;
     let last = (first + Duration::days(31)).replace_day(1).unwrap_or(first) - Duration::days(1);
     // The weekly limit counts the days of a week that began in the month before.
-    let lead = week_start(first);
+    let lead = lead(first);
     let model = load_org(tx).await?;
     let u = Universe::load(tx, model, (lead.year(), last.year())).await?;
     let members = load_members(tx, lead, last, None).await?;
@@ -72,13 +70,22 @@ pub(crate) async fn take(
     let settings =
         RecordSettings::load(tx, org, members.iter().flat_map(|m| m.setting_entities())).await?;
     let mut records = DayRecords::load(tx, org, lead, last, &ids).await?;
+    let part_time = PartTime::load(tx, &ids, lead, last).await?;
     let today = today_kst();
     let mut out = Columns::default();
     let weekly = |d: Date| rule == RECOGNITION_RULE_V2 && d >= first;
     for m in &members {
-        for (d, p, e, entry) in
-            person_days(&u, m, lead, last, &mut records, &settings, today, weekly)?
-        {
+        for (d, p, e, entry) in person_days(
+            &u,
+            m,
+            lead,
+            last,
+            &mut records,
+            &settings,
+            today,
+            &part_time,
+            weekly,
+        )? {
             if d < first || close.branch.is_some_and(|b| branch_of(&u, &p) != Some(b)) {
                 continue;
             }
@@ -158,8 +165,8 @@ async fn supersede(tx: &mut Transaction<'_, Postgres>, close: Uuid) -> Result<()
 
 /// Brings the snapshots of every close of `first..=last`'s months up to date before payroll
 /// reads them. A closed month without a current snapshot was closed before snapshots were
-/// taken, or reopened and closed again since: it gets one now, under the rule its first
-/// snapshot used (the first rule when it has none). A month reopened and still open keeps
+/// taken, or reopened and closed again since: it gets one now, under the month's rule
+/// ([`FirstRuleMonths`]). A month reopened and still open keeps
 /// no current snapshot, so payroll cannot read it as closed.
 pub async fn ensure_close_snapshots(
     tx: &mut Transaction<'_, Postgres>,
@@ -187,6 +194,8 @@ pub async fn ensure_close_snapshots(
         return Ok(());
     }
     let states = Closes::load(tx).await?;
+    // Read before any backfill below gives a close its first snapshot.
+    let rules = FirstRuleMonths::load(tx).await?;
     for (id, month, branch) in closes {
         if states.state(month, &[branch]).takes_writes() {
             supersede(tx, id).await?;
@@ -207,18 +216,7 @@ pub async fn ensure_close_snapshots(
         if current {
             continue;
         }
-        let first_rule: Option<String> = sqlx::query_scalar(
-            "SELECT rule_version FROM attendance_close_snapshots \
-             WHERE close_id = $1 ORDER BY generation LIMIT 1",
-        )
-        .bind(id)
-        .fetch_optional(tx.as_mut())
-        .await?;
-        let rule = if first_rule.as_deref() == Some(RECOGNITION_RULE_V2) {
-            RECOGNITION_RULE_V2
-        } else {
-            RECOGNITION_RULE_VERSION
-        };
+        let rule = rules.rule(month);
         take(tx, org, CloseRef { id, month, branch }, actor, rule, true).await?;
     }
     Ok(())
