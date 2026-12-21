@@ -96,12 +96,12 @@ pub struct DraftRecord {
 mod draft_commands;
 mod draft_rows;
 mod simulation;
+pub use self::{draft_rows::DraftDetail, simulation::PolicySimulation};
 pub use draft_commands::{CreateDraftCommand, ReviewDraftCommand, UpdateDraftCommand};
 use draft_rows::{
     DRAFT_SELECT_ALL, blocks_json, draft_for_transition, draft_from_row, draft_row_conn,
     require_version,
 };
-pub use simulation::PolicySimulation;
 
 /// One org-authored object policy, on its way to becoming an enforced catalog
 /// row plus the attachment that binds it to an object-type version.
@@ -152,7 +152,7 @@ fn audit_event(
     ))
 }
 
-/// The audit `target_type` for the four Cedar draft verbs.
+/// The audit `target_type` shared by Cedar draft mutations.
 const DRAFT_TARGET_TYPE: &str = "cedar_policy_draft";
 
 impl PgCedarPolicyStore {
@@ -508,7 +508,7 @@ impl PgCedarPolicyStore {
     }
 
     /// Four-eyes review. Guarded by [`authoring::review_draft`] — the reviewer
-    /// must differ from both the creator and last editor. The draft must be `review_pending`.
+    /// cannot be its creator, an editor or a submitter, even on a previous revision.
     /// Approval yields `approved_for_promotion`, never a live/shadow row.
     pub async fn review_draft(
         &self,
@@ -532,9 +532,9 @@ impl PgCedarPolicyStore {
             Box::pin(async move {
                 let current = draft_for_transition(tx.as_mut(), draft_id).await?;
                 let status = ReviewStatus::from_db_str(&current.review_status)?;
-                if reviewer.as_uuid() == &current.updated_by {
+                if draft_rows::contributed(tx.as_mut(), org, &current, reviewer).await? {
                     return Err(KernelError::forbidden(
-                        "the last editor cannot review this policy draft",
+                        "a contributor cannot review this policy draft",
                     )
                     .into());
                 }

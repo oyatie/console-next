@@ -1,9 +1,68 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::{DraftRecord, PgCedarError};
-use console_kernel_core::KernelError;
+use super::{DRAFT_TARGET_TYPE, DraftRecord, PgCedarError, PgCedarPolicyStore};
+use console_kernel_core::{KernelError, OrgId, UserId};
+use console_platform_db::with_org_snapshot;
+use console_platform_request_context::current_org;
 use sqlx::{PgConnection, Row};
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+/// Keep earlier editors' identities private. This fact belongs only to the
+/// authenticated reader and is never a substitute for the write-side check.
+#[derive(Debug, serde::Serialize)]
+pub struct DraftDetail {
+    #[serde(flatten)]
+    pub draft: DraftRecord,
+    pub current_user_contributed: bool,
+}
+
+impl PgCedarPolicyStore {
+    pub async fn draft_detail(
+        &self,
+        draft_id: Uuid,
+        actor: UserId,
+    ) -> Result<DraftDetail, PgCedarError> {
+        let org = current_org().map_err(KernelError::from)?;
+        with_org_snapshot::<_, _, PgCedarError>(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                let draft = draft_row_conn(tx.as_mut(), draft_id).await?;
+                let current_user_contributed = contributed(tx.as_mut(), org, &draft, actor).await?;
+                Ok(DraftDetail {
+                    draft,
+                    current_user_contributed,
+                })
+            })
+        })
+        .await
+    }
+}
+
+// Edits and submissions append their audit event in the same transaction as
+// the draft mutation. Retain those exclusions across reopenings. Mere reads,
+// automatic validation and prior review decisions do not author policy content.
+pub(super) async fn contributed(
+    conn: &mut PgConnection,
+    org: OrgId,
+    draft: &DraftRecord,
+    actor: UserId,
+) -> Result<bool, PgCedarError> {
+    if [draft.created_by, draft.updated_by].contains(actor.as_uuid()) {
+        return Ok(true);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM audit_events
+             WHERE org_id = $1 AND target_type = $2 AND target_id = $3
+               AND actor = $4 AND action IN ('cedar.draft.update', 'cedar.draft.submit')
+         )",
+    )
+    .bind(*org.as_uuid())
+    .bind(DRAFT_TARGET_TYPE)
+    .bind(draft.id.to_string())
+    .bind(*actor.as_uuid())
+    .fetch_one(conn)
+    .await?)
+}
 
 pub(super) fn require_version(
     current: &DraftRecord,

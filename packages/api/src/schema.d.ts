@@ -65562,6 +65562,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description True when the authenticated user created, edited or submitted this draft on any revision and cannot review it. */
+                        current_user_contributed?: boolean;
+                    } & {
                         [key: string]: unknown;
                     };
                 };

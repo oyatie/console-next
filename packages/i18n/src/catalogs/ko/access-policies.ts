@@ -85,7 +85,7 @@ export const koAccessPolicies: Record<keyof typeof enAccessPolicies, string> = {
   "accessPolicies.sim.current": "현재 정책",
   "accessPolicies.sim.proposed": "저장한 초안 포함",
   "accessPolicies.sim.inconclusive": "이 예시의 결과를 판정할 수 없습니다.",
-  "accessPolicies.draft.selfReviewBlocked": "초안 작성자와 마지막 편집자를 제외한 다른 담당자가 검토해야 합니다.",
+  "accessPolicies.draft.selfReviewBlocked": "이 초안의 작성, 수정 또는 제출에 참여하지 않은 담당자에게 검토를 요청하십시오.",
   "accessPolicies.draft.confirmApproveTitle": "정책 초안을 승격 승인합니까?",
   "accessPolicies.draft.confirmApproveBody": "승인하면 검증된 Cedar 정책 초안이 번들 승격 준비 상태로 전환됩니다.",
   "accessPolicies.draft.confirmRejectTitle": "정책 초안을 반려합니까?",

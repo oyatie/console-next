@@ -352,9 +352,18 @@ the store compares it under a row lock. Older clients that omit the timestamp ke
 their prior behavior. To recover from a conflict, compare the draft with the saved
 version and retain any work you need before discarding local changes and reloading.
 The [runtime-role test](../../backend/crates/platform/authz-rest/tests/cedar_authoring/review.rs)
-checks stale edits and reviews, blocks the creator and last editor from reviewing,
-and verifies one recorded result from concurrent decisions. Approval leaves a draft
-ready for a separate promotion step. It grants no new access by itself.
+checks stale edits and reviews and verifies one recorded result from concurrent
+decisions. Approval leaves a draft ready for a separate promotion step. It grants
+no new access by itself.
+
+Draft review excludes the creator and everyone who successfully edited or submitted
+the draft, including on earlier revisions. Reading a draft, validating the saved
+content or attempting an edit that rolled back does not count as a contribution.
+The detail response adds only the signed-in reader’s contribution flag. The server
+checks the stored author and editor and the tenant’s append-only edit and submission
+events again under the draft lock for both approval and rejection. This also applies
+when an older client omits the timestamp. The database test covers reopening,
+unrelated drafts, cross-tenant reads and competing decisions.
 
 ### Original release checks
 
@@ -387,8 +396,8 @@ checks do not certify the remote code-scanning check or deployment.
    keyboard and Korean input, 44 px touch targets and WCAG 2.2 AA. Measure unassisted
    completion against 95%, mistakes, recovery and elapsed time. Require zero lost
    selections or incorrect commits and layout shift at or below 0.02.
-2. Extend the visual editor to remaining policy types. Verify reviewer independence
-   across all contributors, compare tenant-wide impact on one version, and rehearse
+2. Extend the visual editor to remaining policy types. Exercise review with separate signed-in
+   accounts, compare tenant-wide impact on one version and rehearse
    audited activation and rollback. Verify mixed import and audit records, exports,
    notifications, searches, delegated access and background jobs across transfers
    and revocations. Resolve every disclosure before rollout.

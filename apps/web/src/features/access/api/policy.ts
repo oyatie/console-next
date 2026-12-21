@@ -37,6 +37,7 @@ export type PolicyDraftRecord = {
   reviewer_id: string | null;
   created_by: string;
   updated_by?: string;
+  current_user_contributed?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -110,6 +111,7 @@ export function parseDraftRecord(raw: Record<string, unknown>): PolicyDraftRecor
     reviewer_id: readNullableString(raw, "reviewer_id"),
     created_by: readString(raw, "created_by"),
     updated_by: readString(raw, "updated_by"),
+    current_user_contributed: raw.current_user_contributed === true,
     created_at: readString(raw, "created_at"),
     updated_at: readString(raw, "updated_at"),
   };

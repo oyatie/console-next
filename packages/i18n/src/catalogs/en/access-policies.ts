@@ -83,7 +83,7 @@ export const enAccessPolicies = {
   "accessPolicies.sim.current": "Current policies",
   "accessPolicies.sim.proposed": "With saved draft",
   "accessPolicies.sim.inconclusive": "Could not evaluate this example.",
-  "accessPolicies.draft.selfReviewBlocked": "The reviewer must be someone other than the author or last editor.",
+  "accessPolicies.draft.selfReviewBlocked": "Ask someone who has never created, edited or submitted this draft to review it.",
   "accessPolicies.draft.confirmApproveTitle": "Approve draft for promotion?",
   "accessPolicies.draft.confirmApproveBody": "Approving marks this validated Cedar draft ready for bundle promotion.",
   "accessPolicies.draft.confirmRejectTitle": "Reject policy draft?",

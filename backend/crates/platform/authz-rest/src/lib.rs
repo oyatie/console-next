@@ -21,8 +21,8 @@ use bulk::authorize_bulk;
 
 pub use store::{
     AttachObjectPolicyCommand, CatalogEntry, CreateDraftCommand, DecisionLogEntry, DecisionLogRow,
-    DraftRecord, PgCedarError, PgCedarPolicyStore, PolicySimulation, ReviewDraftCommand,
-    UpdateDraftCommand,
+    DraftDetail, DraftRecord, PgCedarError, PgCedarPolicyStore, PolicySimulation,
+    ReviewDraftCommand, UpdateDraftCommand,
 };
 
 use axum::extract::{Extension, Path, Query, State};
@@ -193,10 +193,10 @@ async fn get_draft(
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, principal, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
-        .get_draft(draft_id)
+        .draft_detail(draft_id, principal.user_id)
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(draft))

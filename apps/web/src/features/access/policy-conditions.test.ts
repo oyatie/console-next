@@ -33,8 +33,12 @@ test("round trip exclusions and readonly attributes without rewriting an operand
   expect(incomplete([initial("legal_hold"), initial("self"), custom])).toBe(false);
 });
 
-test("the creator and latest editor both need an independent reviewer", () => {
+test("an earlier contributor is blocked even when the last editor is someone else", () => {
   const draft = parseDraftRecord({ created_by: "author", updated_by: "editor", review_status: "review_pending", validation_status: "valid" });
   for (const account of ["author", "editor"]) expect(draftActionsState(draft, account).canReview).toBe(false);
   expect(draftActionsState(draft, "reviewer").canReview).toBe(true);
+  const previous = parseDraftRecord({ ...draft, current_user_contributed: true });
+  expect(draftActionsState(previous, "earlier")).toMatchObject({ isSelfReview: true, canReview: false });
+  const stale = parseDraftRecord({ ...draft, current_user_contributed: false });
+  expect(draftActionsState(stale, "editor").canReview).toBe(false);
 });
