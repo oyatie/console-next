@@ -232,7 +232,11 @@ test("a solo hire and exit share their filings and show every administrative leg
   }
   const accessRow = trail.getByRole("listitem").filter({ hasText: "접근 권한 회수" });
   await expect(accessRow).toContainText("시스템 확인 완료");
-  await expectWindow(accessRow, access[0]!);
+  // The exit board adds an item's own dated deadline, including one whose basis awaits the vendor's review: no review
+  // holds a date back from the client any more.
+  const due = access[0]!.due_disposition !== "UNKNOWN" ? access[0]!.due_date : null;
+  if (due) await expect(accessRow.locator(`time[datetime="${due}"]`).last()).toBeVisible();
+  else await expectWindow(accessRow, access[0]!);
   await audit(admin, "exit page with every trail leg");
 });
 
@@ -375,6 +379,8 @@ test(`a workplace appointment ${released ? "records released filings and closes 
   await reasonChip(transfer, "업무 필요").click();
   await reasonBox(transfer).fill("지점 사업장으로 발령");
   const previewFilings = transfer.locator('[data-composer-section="deadlines"] [data-trail-preview-item]');
+  // The trail preview has answered once its other items show; only then does a count of filings mean anything.
+  await expect(transfer.locator("[data-trail-preview-item]").first()).toBeVisible();
   // A draft rule the vendor has not released is not a filing the client must make: none is previewed.
   await expect(previewFilings).toHaveCount(released ? 4 : 0);
   for (const row of await previewFilings.all()) {
