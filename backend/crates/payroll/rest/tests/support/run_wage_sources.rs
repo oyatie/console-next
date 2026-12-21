@@ -124,6 +124,17 @@ async fn verified_sources_are_run_scoped_revisioned_and_atomic(pool: PgPool) {
         .as_object_mut()
         .unwrap()
         .remove("nts_tax_row");
+    let mut meal = declared.clone();
+    meal["payroll"]["base_pay_won"] = json!(2800000);
+    meal["payroll"]["meal_allowance_won"] = json!(200000);
+    assert_eq!(
+        post(batch(vec![meal.clone()])).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(count().await.unwrap(), 2);
+    // The same source with an explicit fully taxable basis is consistent.
+    meal["payroll"]["taxable_won"] = json!(3000000);
+    declared = meal;
     let mut invalid_family = declared.clone();
     invalid_family["payroll"]["resident_monthly_annex"]["family_count"] = json!(0);
     assert_eq!(

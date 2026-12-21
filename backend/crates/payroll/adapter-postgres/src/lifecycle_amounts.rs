@@ -8,6 +8,10 @@ use uuid::Uuid;
 /// Income Tax Act Art. 12(3) non-taxable monthly meal allowance ceiling in KRW.
 pub const MEAL_NONTAXABLE_CAP_WON: i64 = 200_000;
 
+pub(super) fn taxable_basis(gross: i64, taxable: Option<i64>, meal: Option<i64>) -> Option<i64> {
+    taxable.or_else(|| meal.and_then(|n| gross.checked_sub(n.min(MEAL_NONTAXABLE_CAP_WON))))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct SourceAmounts {
     pub(super) gross_won: i64,
@@ -102,9 +106,7 @@ fn extract_source_amounts(canonical_row: &Value) -> Option<Result<SourceAmounts,
     if explicit_taxable_won.is_some_and(|taxable| taxable > gross_won) {
         return Some(Err("SOURCE_AMOUNTS_INVALID"));
     }
-    let taxable_won = explicit_taxable_won.or_else(|| {
-        meal_allowance_won.and_then(|meal| gross_won.checked_sub(meal.min(MEAL_NONTAXABLE_CAP_WON)))
-    });
+    let taxable_won = taxable_basis(gross_won, explicit_taxable_won, meal_allowance_won);
     Some(Ok(SourceAmounts {
         gross_won,
         base_pay_won,
