@@ -891,25 +891,32 @@ test("issue payslips and see who waits for an account link, in the receipt and t
 });
 
 // Moving the register to another month: while that month's run is looked up, the run on screen shows none of its totals
-// and offers none of its actions (nothing reads as the other month's); a month with no run says so; back on the run's
-// own month, its totals and actions return.
-test("another month's register hides this run's totals and actions while it is looked up, and says when it has no run", async ({ page }) => {
+// and offers none of its actions (nothing reads as the other month's); a month that has a run opens that run, with its
+// own totals; a month with none says so; and back on the open run's own month, its totals and actions return.
+test("another month's register hides this run's totals and actions while it is looked up, then opens that month's run or says it has none", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
   let release!: () => void;
   const held = new Promise<void>(done => { release = done; });
   const lookups: (string | null)[] = [];
+  const november = { ...initialDetail.run, id: id(8611), attribution_month: "2026-11", source_label: "2026-11" };
   await mockRoute(page, "get", "/api/v1/payroll/runs", async request => {
-    lookups.push(new URL(request.url()).searchParams.get("attribution_month"));
+    const month = new URL(request.url()).searchParams.get("attribution_month");
+    lookups.push(month);
     await held;
-    return { status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } };
+    const items = month === "2026-11" ? [november] : [];
+    return { status: 200, json: { items, total: items.length, limit: 50, offset: 0 } };
   });
+  const novemberNet = 1_234_567;
+  await page.route(`**/api/v1/payroll/runs/${november.id}*`, route => route.fulfill({
+    json: { ...initialDetail, run: november, calculation: { ...initialDetail.calculation!, total_net_won: novemberNet } },
+  }));
   try {
     await page.goto(`/payroll/runs/${runId}`);
     const root = page.locator('[data-pattern="register-totals"]');
-    const net = fmtNumber(initialDetail.calculation!.total_net_won!);
+    const octoberNet = fmtNumber(initialDetail.calculation!.total_net_won!);
     await expect(root.getByRole("grid", { name: t("payroll.run.registerLabel"), exact: true }).locator("tbody tr[data-id]")).toHaveCount(10);
-    await expect(root.getByText(net).first()).toBeVisible();
+    await expect(root.getByText(octoberNet).first()).toBeVisible();
     const approve = root.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true });
     const exportButton = root.getByRole("button", { name: t("payroll.run.export"), exact: true });
     await expect(approve).toBeVisible();
@@ -917,17 +924,24 @@ test("another month's register hides this run's totals and actions while it is l
 
     await root.getByRole("button", { name: t("attendanceRecords.toolbar.nextMonth"), exact: true }).click();
     await expect.poll(() => lookups).toContain("2026-11");
-    await expect(root.getByText(net)).toHaveCount(0);
+    await expect(root.getByText(octoberNet)).toHaveCount(0);
     await expect(approve).toHaveCount(0);
     await expect(exportButton).toHaveCount(0);
 
     release();
-    await expect(root.getByText(t("payroll.run.emptyPeriod", { month: fmtMonth("2026-11") }))).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/payroll/runs/${november.id}`));
+    await expect(root.getByText(fmtNumber(novemberNet)).first()).toBeVisible();
+    await expect(root.getByText(octoberNet)).toHaveCount(0);
+    await expect(approve).toBeVisible();
+
+    await root.getByRole("button", { name: t("attendanceRecords.toolbar.nextMonth"), exact: true }).click();
+    await expect(root.getByText(t("payroll.run.emptyPeriod", { month: fmtMonth("2026-12") }))).toBeVisible();
+    await expect(root.getByText(fmtNumber(novemberNet))).toHaveCount(0);
     await expect(approve).toHaveCount(0);
 
     await root.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
     await expect(approve).toBeVisible();
-    await expect(root.getByText(net).first()).toBeVisible();
+    await expect(root.getByText(fmtNumber(novemberNet)).first()).toBeVisible();
     expect(fixture.unexpected).toEqual([]);
   } finally {
     release();

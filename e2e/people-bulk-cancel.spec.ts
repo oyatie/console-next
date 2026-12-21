@@ -49,6 +49,7 @@ test("in setup, three picked people have their registrations cancelled at once a
   for (const [i, name] of [...picked, "Stays Here"].entries()) await registerEmployee(admin, { name, number: `BK-00${i + 1}`, hired: "2024-03-04", unit: SETUP_DEPARTMENT });
   await go(admin, "/people");
 
+  await watchHead(admin);
   for (const name of picked) await admin.getByRole("row", { name: new RegExp(name) }).locator("label", { has: admin.getByRole("checkbox") }).click();
   await admin.getByRole("button", { name: t("crud.bulkCancel.open", { count: 3 }), exact: true }).click();
   const dialog = admin.getByRole("dialog", { name: t("crud.bulkCancel.title", { count: 3 }), exact: true });
@@ -64,6 +65,10 @@ test("in setup, three picked people have their registrations cancelled at once a
   await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: 3, refused: 0 }) })).toBeVisible();
   for (const name of picked) await expect(admin.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
   await expect(admin.getByRole("row", { name: /Stays Here/ })).toHaveCount(1);
+  // The list stays in view while the job runs, so the rows under the cancelled ones close up when its batch lands: the
+  // data changing, which the sampler leaves out. The head and filter bar, watched from the first pick, held still.
+  expect(await headMoves(admin), "roster head while three registrations were cancelled").toEqual({ watched: HEAD_CONTROLS, connected: HEAD_CONTROLS, moved: [] });
+  await admin.evaluate(clearShifts);
   await expectAccessible(admin, "roster after a bulk registration cancel");
 });
 

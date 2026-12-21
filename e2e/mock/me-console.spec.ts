@@ -143,7 +143,7 @@ for (const width of [1440, 390] as const) {
     await mockRoute(page, "get", "/api/v1/me/profile", async () => { await held; return { status: 200, json: saeonHeroProfile() }; });
     await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", async () => {
       await held;
-      return { status: 200, json: { items: records, total: records.length, limit: 50, offset: 0 } };
+      return { status: 200, json: { items: records, total: 37, limit: 50, offset: 0 } };
     });
     try {
       await page.goto("/me/desk");
@@ -163,6 +163,8 @@ for (const width of [1440, 390] as const) {
       const before = await tops();
       release();
       await expect(main.getByRole("grid", { name: t("me.attendance.records.title"), exact: true }).getByRole("row")).toHaveCount(5);
+      // The preview shows four of the 37 records the server counts (more than the page it read), and says so.
+      await expect(page.locator("#me-att-records").getByText(t("me.desk.previewCount", { shown: 4, total: 37 }), { exact: true })).toBeVisible();
       await expect(main.getByText(saeonHeroProfile().phone_masked!, { exact: true })).toBeVisible();
       expect(await tops()).toEqual(before);
       await fits(page, `me-desk panels landed ${width}`);
