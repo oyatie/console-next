@@ -45,7 +45,7 @@ export const koPayslip: Record<keyof typeof enPayslip, string> = {
   "payslip.past.empty": "선택할 수 있는 임금명세서가 없습니다.",
   "payslip.past.payDate": "지급일 {date}",
   "payslip.empty.title": "발급된 임금명세서가 없습니다",
-  "payslip.empty.reason": "급여가 교부되면 이곳에서 확인할 수 있습니다.",
+  "payslip.empty.reason": "임금명세서가 교부되면 이곳에서 확인할 수 있습니다.",
   "payslip.monthEmpty.title": "{month} 임금명세서가 없습니다",
   "payslip.monthEmpty.reason": "발급된 달을 선택하거나 지난 명세서에서 확인하십시오.",
   "payslip.monthEmpty.latest": "최근 명세서 열기",

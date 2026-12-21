@@ -7,7 +7,7 @@ import { LIFECYCLE_EVENT, label } from "../../apps/web/src/lib/labels";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
-import { failure, queuedJob } from "./fixtures";
+import { checklist, failure, id, queuedJob } from "./fixtures";
 import { setupConsoleSaeonPeople } from "./people-saeon";
 import { mockRoute } from "./route";
 import { saeonFilterEmployees } from "./saeon";
@@ -84,6 +84,82 @@ for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter 
     expect(sent).toHaveLength(1);
     await fits(page, `bulk exit job running ${width}`);
     await expectAxe(page, `bulk exit job running ${width}`);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+// A finished job that refused more people than one page holds: its receipt names how many it refused in all, lists
+// them a page at a time in the server's order, and offers the next page until everyone is listed.
+test("a bulk job's receipt lists every refused person a page at a time, and all of them as one CSV", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
+  const job = queuedJob("exit_report", 1200);
+  const finished = { ...job, state: "done" as const, started_at: job.created_at, finished_at: new Date().toISOString(), done: 1080, refused: 120, pending: 0 };
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", (req) =>
+    ({ status: 200, json: { items: new URL(req.url()).searchParams.get("act") === "exit_report" ? [finished] : [] } }));
+  const refused = Array.from({ length: 120 }, (_, i) => ({ employee_id: id(8710_000 + i), name: `Refused Person ${i + 1}`, state: "refused" as const, code: "out_of_scope", processed_at: finished.finished_at }));
+  const pages: string[] = [];
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs/{job_id}/items", (req) => {
+    const query = new URL(req.url()).searchParams;
+    const limit = Number(query.get("limit"));
+    const after = query.get("cursor");
+    pages.push(after ?? "first");
+    const from = after ? refused.findIndex((item) => item.employee_id === after) + 1 : 0;
+    const items = refused.slice(from, from + limit);
+    return { status: 200, json: { items, next_cursor: from + limit < refused.length ? items.at(-1)!.employee_id : null } };
+  });
+  try {
+    await page.goto("/people");
+    await expect(page.getByRole("status").filter({ hasText: t("crud.bulkExit.done", { ok: 1080, refused: 120 }) })).toBeVisible();
+    const list = page.getByRole("list", { name: t("crud.bulkExit.refused", { count: 120 }), exact: true });
+    await expect(list.getByRole("listitem")).toHaveCount(50);
+    await page.getByRole("button", { name: t("crud.bulkJob.refusedMore", { shown: 50, total: 120 }), exact: true }).click();
+    await expect(list.getByRole("listitem")).toHaveCount(100);
+    await page.getByRole("button", { name: t("crud.bulkJob.refusedMore", { shown: 100, total: 120 }), exact: true }).click();
+    await expect(list.getByRole("listitem")).toHaveCount(120);
+    await expect(list.getByText("Refused Person 120", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: anyCount(t("crud.bulkJob.refusedMore", { shown: 999999, total: 120 })) })).toHaveCount(0);
+    expect(pages).toEqual(["first", refused[49]!.employee_id, refused[99]!.employee_id]);
+    // The whole list as one file beside the pages: every refused person and why, read at the server's largest page.
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: t("crud.bulkJob.refusedCsv", { count: 120 }), exact: true }).click();
+    const stream = await (await saved).createReadStream();
+    const lines = Buffer.concat(await stream.toArray()).toString("utf8").replace(/^\uFEFF/, "").trim().split("\r\n");
+    expect(lines).toHaveLength(121);
+    expect(lines[0]).toBe(`${t("people.col.name")},${t("crud.bulkJob.refusedWhy")}`);
+    expect(lines.at(-1)).toBe(`Refused Person 120,${t("crud.bulkExit.refusal.out_of_scope")}`);
+    await expectAxe(page, "bulk job receipt with every refused person listed");
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+// In setup, the caller's own registration cancel still running: the roster keeps its rows in view (they leave as
+// each batch lands) and the job's line above them shows its progress and the stop.
+for (const width of [1440, 390] as const) test(`a running registration cancel keeps the roster's rows in view (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
+  await mockRoute(page, "get", "/api/v1/onboarding/checklist", { status: 200, json: { ...checklist, phase: "SETUP", go_live_at: null } });
+  const job = queuedJob("setup_delete", 1029);
+  const running = { ...job, state: "running" as const, started_at: job.created_at, done: 400, pending: 629 };
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", (req) =>
+    ({ status: 200, json: { items: new URL(req.url()).searchParams.get("act") === "setup_delete" ? [running] : [] } }));
+  try {
+    await page.goto("/people");
+    await expect(page.getByRole("status").filter({ hasText: t("crud.bulkCancel.progress", { done: 400, total: 1029 }) })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("crud.bulkCancel.stop"), exact: true })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.locator('[role="row"][data-row-id]').first()).toBeVisible();
+    await expect(main.locator('[aria-busy="true"]')).toHaveCount(0);
+    // The job may be acting on any of them, so none can be picked meanwhile.
+    await expect(main.locator('[role="row"][data-row-id]').first().getByRole("checkbox")).toBeDisabled();
+    await fits(page, `registration cancel running ${width}`);
+    await expectAxe(page, `registration cancel running ${width}`);
     expect(fixture.unexpected).toEqual([]);
   } finally {
     await page.close();

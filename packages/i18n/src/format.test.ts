@@ -87,6 +87,11 @@ test("missing money is 산정 불가, never 0", () => {
   expect(fmtKrw("3000000")).toBe("3,000,000원");
 });
 
+test("money is shown as stored: a decimal string is never turned into a float first", () => {
+  expect(fmtKrw("9007199254740993")).toContain("9,007,199,254,740,993");
+  expect(fmtKrw("-1500")).toContain("-1,500");
+});
+
 test("the period-unlock formatter export remains compatible", () => {
   expect(fmtDateTimeShort).toBe(fmtDateTime);
   expect(fmtDateTimeShort("2026-10-02T07:40:00Z")).toBe("2026. 10. 02. 16:40 KST");

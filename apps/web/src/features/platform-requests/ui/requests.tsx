@@ -53,7 +53,7 @@ function WaitingCustomers({ onClose, select }: Props & { select: (customer: Cust
         const active = rows.filter(served);
         const byId = new Map(active.map(org => [org.id, org]));
         return <div className="form">
-          <div className={s.tools}>
+          <div className="row">
             <strong>{t("cases.waiting")}</strong>
             <Button size="sm" disabled={receipts.isFetching || accounts.isFetching} onClick={refresh}>{t("cases.refresh")}</Button>
           </div>
@@ -72,7 +72,7 @@ function WaitingCustomers({ onClose, select }: Props & { select: (customer: Cust
                 </> : <p>{t("cases.missingCustomer")}</p>}
               </article>;
             })}
-            <div className={s.tools}>
+            <div className="row">
               {pages.length > 0 && <Button onClick={() => setPages(pages.slice(0, -1))}>{t("cases.previous")}</Button>}
               {data.after && <Button onClick={() => setPages([...pages, data.after!])}>{t("cases.next")}</Button>}
             </div>
@@ -165,7 +165,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
     >
       <div className="form">
         {!creating && <>
-          <div className={s.tools}>
+          <div className="row">
             <Button size="sm" disabled={busy || history.isFetching} onClick={() => void history.refetch()}>{t("cases.refresh")}</Button>
             {thread && <bdi className={s.reference}>{thread}</bdi>}
             {removable && !redacting && <Button size="sm" disabled={busy || dirty} onClick={() => setRedacting(true)}>{t("cases.redact")}</Button>}
@@ -178,7 +178,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
               {event.redacted ? <p className="muted">{t("cases.redacted")}</p> : <p dir="auto">{event.message}</p>}
               {!thread && <Button size="sm" onClick={() => open(event.request_id)}>{t("cases.view")}</Button>}
             </article>)}
-            {(pages.length > 0 || data.before) && <div className={s.tools}>
+            {(pages.length > 0 || data.before) && <div className="row">
               {pages.length > 0 && <Button disabled={busy || dirty} onClick={() => setPages(pages.slice(0, -1))}>{t("cases.newer")}</Button>}
               {data.before && <Button disabled={busy || dirty} onClick={() => setPages([...pages, data.before!])}>{t("cases.older")}</Button>}
             </div>}

@@ -5,7 +5,7 @@ import { fmtMinutes } from "@console/i18n/format";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
 import { accountReads } from "./account";
-import { failure, screenAccess } from "./fixtures";
+import { failure, id, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import { saeonHeroProfile, saeonHeroScheduleMonth, saeonHeroToken, saeonHeroUser, saeonMyLeaveOverview } from "./saeon";
 import {
@@ -128,3 +128,52 @@ test("Console /me/attendance handles week52 not_available and unplaced schedule 
     fixture.release();
   }
 });
+
+// An employee opening the desk to clock in: each panel draws as its read lands, in space held for it from the first
+// frame. With the profile and the records still on their way, the leave request link is already there; when they land,
+// no section heading under them moves (a press aimed at one keeps its target).
+for (const width of [1440, 390] as const) {
+  test(`the desk draws each panel as it lands and nothing under a late one moves (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { fixture } = await setupSelfService(page);
+    let release!: () => void;
+    const held = new Promise<void>(done => { release = done; });
+    const [record] = saeonOwnAttendanceRecords();
+    // More records than the overview shows: the preview's rows fill the box held for them, and no more.
+    const records = Array.from({ length: 10 }, (_, i) => ({ ...record!, id: id(8810 + i) }));
+    await mockRoute(page, "get", "/api/v1/me/profile", async () => { await held; return { status: 200, json: saeonHeroProfile() }; });
+    await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", async () => {
+      await held;
+      return { status: 200, json: { items: records, total: 37, limit: 50, offset: 0 } };
+    });
+    try {
+      await page.goto("/me/desk");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: t("me.desk.title"), exact: true })).toBeVisible();
+      const leave = main.getByRole("link", { name: t("me.desk.links.leave"), exact: true });
+      await expect(leave).toBeVisible();
+      await expect(main.getByRole("grid", { name: t("me.desk.leave.title"), exact: true })).toBeVisible();
+      // Every read but the two held has landed; those two are still on their way when the headings are measured.
+      await expect(main.getByRole("grid", { name: t("me.attendance.exceptions.title"), exact: true })).toBeVisible();
+      await expect(page.locator("#me-att-schedule").getByRole("row").first()).toBeVisible();
+      await expect(main.getByRole("grid", { name: t("me.attendance.records.title"), exact: true })).toHaveCount(0);
+      await expect(main.getByText(saeonHeroProfile().phone_masked!, { exact: true })).toHaveCount(0);
+      const headings = ["me-desk-profile", "me-att-records", "me-att-exceptions", "me-att-schedule", "me-desk-leave"]
+        .map(section => page.locator(`#${section}-h`));
+      const tops = () => Promise.all(headings.map(async heading => Math.round((await heading.boundingBox())!.y)));
+      const before = await tops();
+      release();
+      await expect(main.getByRole("grid", { name: t("me.attendance.records.title"), exact: true }).getByRole("row")).toHaveCount(5);
+      // The preview shows four of the 37 records the server counts (more than the page it read), and says so.
+      await expect(page.locator("#me-att-records").getByText(t("me.desk.previewCount", { shown: 4, total: 37 }), { exact: true })).toBeVisible();
+      await expect(main.getByText(saeonHeroProfile().phone_masked!, { exact: true })).toBeVisible();
+      expect(await tops()).toEqual(before);
+      await fits(page, `me-desk panels landed ${width}`);
+      await expectAxe(page, `me-desk panels landed ${width}`);
+      expect(fixture.unexpected).toEqual([]);
+    } finally {
+      release();
+      fixture.release();
+    }
+  });
+}

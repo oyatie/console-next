@@ -92,6 +92,10 @@ export function RosterConsole({
   // BulkJobStrip shares this read. Each committed batch invalidates it over the live stream.
   const cancellations = useQuery({ ...jobsQuery(CANCEL_JOBS.act), enabled: cancelOffered, retry: false });
   const cancelling = cancelOffered && !cancellations.error && cancellations.data?.items.some(jobActive);
+  // A cancel followed on this visit keeps the console's rail and stats when its last batch empties the roster, so
+  // nothing jumps under the reader; the next visit to an empty roster opens on the first-run panel again.
+  const [followedCancel, setFollowedCancel] = useState(false);
+  if (cancelling && !followedCancel) setFollowedCancel(true);
   const { peopleAccess } = route.useRouteContext();
   const canUnplaced = Boolean(access.data && accessRefusal(access.data, peopleAccess.unplaced) === null);
   const entitiesQ = useQuery(entitiesRef);
@@ -118,9 +122,9 @@ export function RosterConsole({
   }
 
   const voided = status === "EXITED" && exitView === "voided";
-  // Keep the rail and scope controls in place when the last batch empties
-  // the roster. During deletion no disappearing row is an actionable target.
-  const firstRun = !cancellations.data?.items.length && !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
+  // Until the jobs read answers, an empty roster may still be one this caller's cancel is emptying.
+  const jobsUnread = cancelOffered && cancellations.isPending;
+  const firstRun = !cancelling && !followedCancel && !jobsUnread && !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
   const toggleEntityExpand = (id: string) => setExpandedEntities(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const activeFilterCount = (unit ? 1 : 0) + (ids.length > 0 ? 1 : 0) + empTypes.size + review.length + (inProbation ? 1 : 0) + (addressMissing ? 1 : 0) + (activeChosung ? 1 : 0);
   const registerMissingCount = r.review.totals.register ?? 0;
@@ -184,12 +188,12 @@ export function RosterConsole({
           {sameName > 1 ? <RecordBannerBand tone="warn"><bdi role="note">{t("roster.sameName", { count: sameName, name: r.rows[0]!.name })}</bdi></RecordBannerBand> : null}
           {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batches.length && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batches.reduce((n, b) => n + b.count, 0) })}</Button> : undefined} /></div> : null}
           <BulkJobStrip of={CANCEL_JOBS} offered={cancelOffered} className={s.notes} />
-          <BulkJobStrip of={EXIT_JOBS} offered={access.data?.phase !== undefined && access.data.phase !== "SETUP"} className={s.notes} />
+          <BulkJobStrip of={EXIT_JOBS} offered={manage && access.data?.phase !== undefined && access.data.phase !== "SETUP"} className={s.notes} />
           {rescinding && batches.length ? <Suspense fallback={null}><BulkRescind batches={batches} onClose={() => setRescinding(false)} onDone={n => { setRescinding(false); setBatches([]); setRecorded(t("bulk.rescind.done", { count: n })); }} /></Suspense> : null}
         </>
       }
       list={
-        voided ? <VoidedList /> : cancelling ? <ReadSkeleton /> : firstRun ? <RosterFirstRun /> : (
+        voided ? <VoidedList /> : firstRun ? <RosterFirstRun /> : (
           <div className={s.tableWrap}>
             <RosterTable
               consoleMode
@@ -210,7 +214,9 @@ export function RosterConsole({
               hasMore={!r.loading && held.hasMore}
               loadingMore={r.list.isFetchingNextPage && !readingAhead}
               onLoadMore={held.loadMore}
-              loading={r.loading}
+              loading={r.loading || jobsUnread}
+              // A running cancel may be acting on any row: none is picked meanwhile (the server refuses one it reached).
+              unselectable={cancelling ? displayedRows.map(row => row.id) : undefined}
               empty={(r.list.error && !r.list.data) ? null : filtered ? <RosterEmpty q={q} narrowed={Boolean(unit || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung)} exited={status === "EXITED"} manage={manage} onReset={customFilters ? reset : undefined} onExited={() => setFilter({ status: "EXITED", review: [], inProbation: false, addressMissing: false, unit: null })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
               onRowAction={onRowAction}
               onRowFocus={onRowFocus}
@@ -234,7 +240,7 @@ export function RosterConsole({
       record={!voided && !firstRun && open ? { id: open, label: t("people.panel"), title: openPerson?.name ?? t("people.panel.cardTitle"), openInTab: openPerson ? { href: `/people/${open}`, label: openPerson.name } : undefined, closeLabel: t("roster.panel.close"), onClose: () => select(undefined), returnFocus: () => rowById(scroller.current, open), children: <Suspense fallback={<ReadSkeleton layout="record" />}><RosterConsolePanel id={open} today={today} unitTriggerRef={unitTrigger} onOpenUnit={selectRelated} /></Suspense> } : null}
       related={!voided && !firstRun && open && openUnit ? { id: openUnit, label: t("roster.panel.unit"), title: selectedUnit?.name ?? t("roster.panel.unit"), meta: selectedUnit ? unitPath(unitItems, selectedUnit) : undefined, actions: <Link className={buttonClass("secondary", { size: "sm" })} to="/org" search={{ sel: openUnit, focus: openUnit }}>{t("roster.panel.openOrg")}</Link>, onClose: () => selectRelated(undefined), returnFocus: () => unitTrigger.current, children: <Suspense fallback={<ReadSkeleton layout="record" />}><RosterUnitPanel unitId={openUnit} units={unitsQ.data?.items ?? unitItems} /></Suspense> } : null}
       foot={
-        !voided && !firstRun && !cancelling && displayedRows.length > 0 ? (
+        !voided && !firstRun && displayedRows.length > 0 ? (
           <ListSummaryFooter
             start={
               <>

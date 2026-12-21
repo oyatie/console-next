@@ -21,6 +21,9 @@ const state = vi.hoisted(() => ({
   meFails: false,
   experience: "console" as "console" | "baseline",
   enabled: {} as Record<string, unknown>,
+  pending: [] as string[],
+  leaveDays: "9.500000",
+  payslips: { items: [] as { id: string; title: string; created_at: string }[], next_cursor: null as string | null },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -43,6 +46,7 @@ vi.mock("@tanstack/react-query", async original => {
       const path = String(first?.[0] ?? "");
       state.enabled[path] = opts.enabled;
       if (opts.enabled === false) return { isPending: false, error: null, data: undefined, refetch: vi.fn() };
+      if (state.pending.some(held => path.includes(held))) return { isPending: true, fetchStatus: "fetching", error: null, data: undefined, refetch: vi.fn() };
       if (path.includes("/api/v1/attendance/me/schedule")) {
         if (state.schedule403) {
           return {
@@ -53,21 +57,8 @@ vi.mock("@tanstack/react-query", async original => {
           };
         }
         return {
-          isPending: false,
-          error: null,
-          data: {
-            month: "2026-11",
-            work_days: 20,
-            days: [
-              {
-                date: "2026-11-16",
-                kind: "WORK",
-                shift: { start: 540, end: 1080 },
-                holiday_name: null,
-              },
-            ],
-          },
-          refetch: vi.fn(),
+          isPending: false, error: null, refetch: vi.fn(),
+          data: { month: "2026-11", work_days: 20, days: [{ date: "2026-11-16", kind: "WORK", shift: { start: 540, end: 1080 }, holiday_name: null }] },
         };
       }
       if (path.includes("/api/v1/attendance/me/week52")) {
@@ -181,7 +172,7 @@ vi.mock("@tanstack/react-query", async original => {
         return {
           isPending: false,
           error: null,
-          data: { balance: { remaining_units: "11.000000" }, requests: { items: [] } },
+          data: { balance: { remaining_units: state.leaveDays }, requests: { items: [] } },
           refetch: vi.fn(),
         };
       }
@@ -189,7 +180,7 @@ vi.mock("@tanstack/react-query", async original => {
         return { isPending: false, error: null, data: { items: [] }, refetch: vi.fn() };
       }
       if (path.includes("/api/v1/me/inbox-docs")) {
-        return { isPending: false, error: null, data: { items: [] }, refetch: vi.fn() };
+        return { isPending: false, error: null, data: state.payslips, refetch: vi.fn() };
       }
       return { isPending: false, error: null, data: undefined, refetch: vi.fn() };
     },
@@ -209,6 +200,9 @@ beforeEach(() => {
   state.meFails = false;
   state.experience = "console";
   state.enabled = {};
+  state.pending = [];
+  state.leaveDays = "9.500000";
+  state.payslips = { items: [], next_cursor: null };
 });
 
 const attendanceReads = () => Object.entries(state.enabled).filter(([path]) => path.includes("attendance"));
@@ -317,4 +311,29 @@ test("a failed users/me is the attendance page's failed read, and no attendance 
   expect(html).not.toContain(t("account.status.unlinked"));
   expect(attendanceReads().length).toBe(4);
   expect(attendanceReads().every(([, enabled]) => enabled === false)).toBe(true);
+});
+
+// A slow read holds back only its own panel: the clock action, the records and the leave request link draw at once,
+// and the profile keeps its rows (its own values still on their way) so nothing under it moves when they land.
+test("the desk draws every panel whose read has landed while a slow profile and payslip read are still on their way", () => {
+  state.pending = ["/api/v1/me/profile", "/api/v1/me/inbox-docs"];
+  const html = render(<MeDeskPage />);
+  expect(html).toContain(`>${t("me.attendance.records.clockOut")}<`);
+  expect(html).toContain(t("me.attendance.records.title"));
+  expect(html).toContain(t("me.desk.leave.title"));
+  expect(html).toContain(t("account.selfEdit.phone"));
+  expect(html).not.toContain(t("me.desk.payslips.title"));
+  // The ledger's fixed-scale days read as stored, less the scale's trailing zeros, and never pass through a float
+  // (which would turn the second into ...998) or a rounding formatter (which would cut it to three places).
+  expect(html).toContain(`>${t("me.desk.stat.leaveValue", { days: "9.5" })}<`);
+  state.leaveDays = "9999999999.999999";
+  expect(render(<MeDeskPage />)).toContain(`>${t("me.desk.stat.leaveValue", { days: "9999999999.999999" })}<`);
+});
+
+// A payslip page read five at a time with more behind its cursor has no total: the preview says more exist, no count.
+test("the desk's payslip preview says more exist when its page has a next cursor, without inventing a total", () => {
+  state.payslips = { items: Array.from({ length: 5 }, (_, i) => ({ id: `doc-${i}`, title: `Payslip ${i}`, created_at: "2026-11-25T00:00:00Z" })), next_cursor: "doc-4" };
+  const html = render(<MeDeskPage />);
+  expect(html).toContain(t("me.desk.previewMore", { shown: 4 }));
+  expect(html).not.toContain(t("me.desk.previewCount", { shown: 4, total: 5 }));
 });

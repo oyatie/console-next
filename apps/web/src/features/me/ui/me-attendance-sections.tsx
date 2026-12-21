@@ -108,14 +108,24 @@ export function MeAttendanceSections({
   exceptionsQuery,
   compactScheduleWeekStart,
   fullScheduleLink,
+  preview,
 }: {
   schedule: UseQueryResult<OwnScheduleCalendar>;
   exceptions: readonly OwnException[];
-  recordsQuery: UseQueryResult<{ items: OwnAttendanceRecord[]; console_clock_out?: boolean }>;
-  exceptionsQuery?: UseQueryResult<{ items: OwnException[] }>;
+  recordsQuery: UseQueryResult<{ items: OwnAttendanceRecord[]; total?: number; console_clock_out?: boolean }>;
+  exceptionsQuery?: UseQueryResult<{ items: OwnException[]; total?: number }>;
   compactScheduleWeekStart?: string;
   fullScheduleLink?: boolean;
+  /** At most this many rows of each list (the desk's overview); the full lists are a link away. */
+  preview?: number;
 }) {
+  const shown = <T,>(rows: readonly T[]) => rows.slice(0, preview ?? rows.length);
+  // A preview that leaves rows out says how many there are, by the read's own total; the full lists are on the
+  // attendance screen.
+  const more = (page?: { items: readonly unknown[]; total?: number }) => {
+    const total = page?.total ?? page?.items.length ?? 0;
+    return preview && total > preview ? t("me.desk.previewCount", { shown: preview, total }) : undefined;
+  };
   const access = useQuery(myAccessQuery);
   const [receipt, setReceipt] = useState<string | null>(null);
   // Web clock-in waits for mobile check-in; its records and API stay as they are.
@@ -182,6 +192,7 @@ export function MeAttendanceSections({
       <RecordSection
         id="me-att-records"
         title={t("me.attendance.records.title")}
+        meta={more(recordsQuery.data)}
         tools={
           canPunch ? (
             <div className={s.sectionTools}>
@@ -204,11 +215,11 @@ export function MeAttendanceSections({
             error={punch.error}
             own={code => (code === "attendance.refuse.missing_grant" || code === "attendance.refuse.console_clock_out_disabled" ? t(code) : undefined)}
           />
-          <QueryState q={recordsQuery} compact>
+          <div className={s.reserve}><QueryState q={recordsQuery} compact>
             {data => (
               <LongTable
                 label={t("me.attendance.records.title")}
-                rows={[...data.items]}
+                rows={shown(data.items)}
                 rowId={r => r.id}
                 hasMore={false}
                 onLoadMore={() => {}}
@@ -217,17 +228,17 @@ export function MeAttendanceSections({
                 columns={recordCols}
               />
             )}
-          </QueryState>
+          </QueryState></div>
         </div>
       </RecordSection>
 
-      <RecordSection id="me-att-exceptions" title={t("me.attendance.exceptions.title")}>
-        {exceptionsQuery ? (
+      <RecordSection id="me-att-exceptions" title={t("me.attendance.exceptions.title")} meta={more(exceptionsQuery?.data ?? { items: exceptions })}>
+        <div className={s.reserve}>{exceptionsQuery ? (
           <QueryState q={exceptionsQuery} compact>
             {data => (
               <LongTable
                 label={t("me.attendance.exceptions.title")}
-                rows={[...data.items]}
+                rows={shown(data.items)}
                 rowId={e => e.id}
                 hasMore={false}
                 onLoadMore={() => {}}
@@ -240,7 +251,7 @@ export function MeAttendanceSections({
         ) : (
           <LongTable
             label={t("me.attendance.exceptions.title")}
-            rows={[...exceptions]}
+            rows={shown(exceptions)}
             rowId={e => e.id}
             hasMore={false}
             onLoadMore={() => {}}
@@ -248,7 +259,7 @@ export function MeAttendanceSections({
             empty={<EmptyState compact title={t("me.attendance.exceptions.empty")} reason={null} />}
             columns={exceptionCols}
           />
-        )}
+        )}</div>
       </RecordSection>
 
       <RecordSection
@@ -262,7 +273,7 @@ export function MeAttendanceSections({
           ) : undefined
         }
       >
-        <QueryState
+        <div className={compactScheduleWeekStart ? s.reserveWeek : s.reserve}><QueryState
           q={schedule}
           compact
           denied={
@@ -289,7 +300,7 @@ export function MeAttendanceSections({
               />
             );
           }}
-        </QueryState>
+        </QueryState></div>
       </RecordSection>
     </div>
   );

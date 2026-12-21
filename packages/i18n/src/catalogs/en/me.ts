@@ -76,6 +76,8 @@ export const enMe = {
   "me.desk.links.privacy": "Privacy rights",
   "me.desk.profile.title": "Employment profile",
   "me.desk.profile.unlinked": "Your account is not linked to an employee record yet. Ask someone who manages accounts to link it to your record.",
+  "me.desk.previewCount": "Newest {shown, number} of {total, number}",
+  "me.desk.previewMore": "Newest {shown, number} · more in the full list",
   "me.desk.leave.title": "Recent leave requests",
   "me.desk.leave.empty": "No leave requests submitted yet.",
   "me.desk.requests.title": "Open profile change requests",

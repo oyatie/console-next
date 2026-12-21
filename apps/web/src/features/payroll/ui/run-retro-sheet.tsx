@@ -140,7 +140,6 @@ export function RunRetroSheet({
       open
       size="lg"
       title={t("payroll.retro.title")}
-      subtitle={t("payroll.retro.subtitle")}
       action={{ kind: "payrollRetro", mode: "record" }}
       consequence={t("payroll.retro.consequence")}
       pending={cmd.isPending}
@@ -159,11 +158,6 @@ export function RunRetroSheet({
     >
       <RegisterSheetStack>
         {savedNotice && <Receipt state="recorded" message={t("payroll.retro.recorded")} />}
-        <Banner tone={editable ? "info" : "warn"}>
-          {t(!editable ? "payroll.retro.lockedStatus"
-            : !withdrawing && kind === "PROVISIONAL_SETTLEMENT" ? "payroll.retro.settlementDerived"
-            : "payroll.retro.recalcHint")}
-        </Banner>
         <QueryState q={retroQuery}>
           {() => (
             <>

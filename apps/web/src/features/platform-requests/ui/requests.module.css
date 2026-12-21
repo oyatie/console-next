@@ -1,17 +1,5 @@
 /* SPDX-License-Identifier: LicenseRef-Proprietary */
-.tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.event {
-  display: grid;
-  gap: var(--space-2);
-  grid-template-columns: minmax(0, 1fr);
-}
-
+/* Customer references and messages keep their line breaks and wrap anywhere rather than widen the sheet. */
 .reference,
 .event p {
   white-space: pre-wrap;
