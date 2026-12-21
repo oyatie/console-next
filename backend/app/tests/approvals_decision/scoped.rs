@@ -196,22 +196,48 @@ async fn a_department_reviewer_never_learns_outside_participants_from_any_door(p
         .await;
     assert_eq!(status, StatusCode::OK, "{full}");
     assert!(full.to_string().contains("Outside drafter"), "{full}");
-    // So does a built-in role alone, which reads every request without a grant.
-    sqlx::query("UPDATE access_grants SET status='REVOKED',revoked_at=now(),revoked_by=account_id WHERE account_id=$1 AND status='ACTIVE'")
-        .bind(maker.as_uuid())
+    // So does a built-in role alone, which reads every request without a grant: here the
+    // drafter of a request the local reviewer commented on.
+    let exec = http::add_user(&pool, org, &["EXECUTIVE"]).await;
+    people::bind_user_to_distinct_person(&pool, exec).await;
+    let theirs = fixtures::document(&pool, org, exec, "OC-2026-0013").await;
+    sqlx::query("UPDATE org_change_requests SET target_kind='ORG_UNIT',target_ref=$2 WHERE id=$1")
+        .bind(theirs)
+        .bind(inside.to_string())
         .execute(&pool)
         .await
         .unwrap();
+    let thread = format!("org_change:{theirs}");
+    sqlx::query(
+        "INSERT INTO audit_events (id,actor,action,target_type,target_id,before_snap,after_snap,trace_id,span_id,occurred_at,org_id) \
+         VALUES (gen_random_uuid(),$1,'org_change.update','org_change_request',$2,'{}','{}','0123456789abcdef0123456789abcdef','0123456789abcdef',now(),$3)",
+    )
+    .bind(actor.as_uuid()).bind(theirs.to_string()).bind(org)
+    .execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO action_inbox_comments (id,org_id,item_id,author_id,body) VALUES (gen_random_uuid(),$1,$2,$3,'Looks right')")
+        .bind(org).bind(&thread).bind(actor.as_uuid()).execute(&pool).await.unwrap();
+    let executive = fixtures::released(
+        &pool,
+        org,
+        exec,
+        &["EXECUTIVE"],
+        None,
+        "approvals,inbox-comments",
+    )
+    .await;
     for door in ["comments", "activity"] {
-        let (status, full) = admin
+        let (status, full) = executive
             .call(
                 "GET",
-                &format!("/api/v1/me/action-inbox/items/{item}/{door}"),
+                &format!("/api/v1/me/action-inbox/items/{thread}/{door}"),
                 None,
             )
             .await;
-        assert_eq!(status, StatusCode::OK, "{full}");
-        assert!(full.to_string().contains("Local reviewer"), "{full}");
+        assert_eq!(status, StatusCode::OK, "{door}: {full}");
+        assert!(
+            full.to_string().contains("Local reviewer"),
+            "{door}: {full}"
+        );
     }
 
     // Deciding a request outside the grant answers exactly as an unknown id does.
