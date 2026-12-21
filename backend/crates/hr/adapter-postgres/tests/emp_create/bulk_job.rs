@@ -229,14 +229,29 @@ async fn a_crash_mid_batch_rolls_back_whole_and_the_resumed_job_cancels_each_per
     let first = consistent(&pool, &f, job.id).await;
     assert_eq!(first, i32::try_from(ACT.batch_size()).unwrap());
 
-    // The process dies part way through the next batch: its transaction never commits.
-    let _ = tokio::time::timeout(
-        Duration::from_millis(300),
-        f.hr.bulk_job_step(f.principal.org_id, ACT),
-    )
-    .await;
-    let after_crash = consistent(&pool, &f, job.id).await;
-    assert!(after_crash >= first, "a committed batch stays");
+    // The next batch dies after every person in it was cancelled in its transaction, as the outcomes are written:
+    // nothing of it commits, and the committed batch stays.
+    for sql in [
+        "CREATE FUNCTION test_crash_mid_batch() RETURNS trigger LANGUAGE plpgsql AS \
+           $$BEGIN RAISE EXCEPTION 'the process died mid-batch'; END$$",
+        "CREATE TRIGGER test_crash_mid_batch BEFORE UPDATE ON employee_bulk_job_items \
+           FOR EACH ROW WHEN (NEW.state <> 'pending') EXECUTE FUNCTION test_crash_mid_batch()",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    let crashed = f.hr.bulk_job_step(f.principal.org_id, ACT).await;
+    assert!(crashed.is_err(), "{crashed:?}");
+    assert_eq!(consistent(&pool, &f, job.id).await, first);
+    let (cancelled, _) = cancel_events(&pool, job.id).await;
+    assert_eq!(
+        cancelled,
+        i64::from(first),
+        "no one of the crashed batch stays cancelled"
+    );
+    sqlx::query("DROP TRIGGER test_crash_mid_batch ON employee_bulk_job_items")
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // The schedule loop finds the job with no heartbeat for a minute and drives it from what committed.
     sqlx::query(
