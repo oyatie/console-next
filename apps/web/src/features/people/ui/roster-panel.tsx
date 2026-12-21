@@ -23,6 +23,7 @@ import { ExitPeek } from "./exit-peek";
 import { StatusChip } from "./roster-table";
 import { useCard } from "./use-card";
 import { Avatar } from "../../../ui/avatar/avatar";
+import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { Banner } from "../../../ui/banner/banner";
 import s from "./roster.module.css";
 import { plannedWhat, relDays } from "../present";
@@ -105,7 +106,7 @@ function Peek({ d, today, unitTriggerRef, onOpenUnit }: { d: Detail; today: stri
         {e.worksite_name && <div><dt className={s.peekTerm}>{t("enum.importTarget.worksite_name")}</dt><dd>{e.worksite_name}</dd></div>}
         {end && <div><dt className={s.peekTerm}>{t("people.field.contractEnd")}</dt><dd className="num">{fmtDate(end)}{e.status !== "EXITED" && <> · {relDays(daysBetween(today, end))}</>}</dd></div>}
         <div><dt className={s.peekTerm}>{t("people.field.basePay")}</dt><dd className="num">{!m ? t("format.notComputable") : m.base_pay === undefined ? t("people.field.restricted") : fmtKrw(m.base_pay)}</dd></div>
-        {e.leave_remaining != null && <div><dt className={s.peekTerm}>{t("people.field.leave")}</dt><dd className="num">{t("people.field.leaveLeft", { days: e.leave_remaining })}</dd></div>}
+        {e.leave_remaining != null && <div><dt className={s.peekTerm}>{t("people.field.leave")}</dt><dd className="num">{t("people.field.leaveLeft", { days: leaveDaysText(e.leave_remaining) ?? e.leave_remaining })}</dd></div>}
       </dl>
       {c.manage && (
         <QueryState q={c.register}>{() => <section aria-labelledby="peek-register">

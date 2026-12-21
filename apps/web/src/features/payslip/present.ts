@@ -64,6 +64,14 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
         numericValue: line.amountWon,
       };
     }
+    if (line.kind === "other") {
+      return {
+        key: "other",
+        label: t("payslip.item.otherAllowance"),
+        amount: fmtNumber(line.amountWon),
+        numericValue: line.amountWon,
+      };
+    }
     if (line.kind === "meal") {
       return {
         key: "meal",

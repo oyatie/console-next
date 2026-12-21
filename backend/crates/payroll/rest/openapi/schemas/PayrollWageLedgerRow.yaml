@@ -36,6 +36,11 @@ properties:
   work_days_hundredths:
     type: [integer, 'null']
     format: int64
+    description: Days worked in hundredths, rounded half up. work_days_micro is exact.
+  work_days_micro:
+    type: [integer, 'null']
+    format: int64
+    description: Days worked in millionths of a day, exact.
   regular_minutes:
     type: [integer, 'null']
     format: int64

@@ -304,4 +304,12 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    // The unattested person's net is recorded as unpaid, never counted as paid.
+    let outstanding: Option<i64> =
+        sqlx::query_scalar("SELECT outstanding_won FROM payroll_disbursements WHERE run_id = $1")
+            .bind(run)
+            .fetch_one(&h.pool)
+            .await
+            .unwrap();
+    assert_eq!(outstanding, Some(500_000));
 }

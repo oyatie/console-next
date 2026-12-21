@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { ApiError } from "../../../reference/authz/api";
 import { MeAttendancePage } from "./me-attendance-page";
 import { MeDeskPage } from "./me-desk-page";
@@ -80,8 +81,7 @@ vi.mock("@tanstack/react-query", async original => {
                   status: "available",
                   week_start: "2026-11-16",
                   projection: {
-                    current_hours: 34,
-                    projected_hours: 40,
+                    current_minutes: 2060, projected_minutes: 2400,
                     limit_hours: 52,
                     tone: "OK",
                   },
@@ -181,7 +181,7 @@ vi.mock("@tanstack/react-query", async original => {
         return {
           isPending: false,
           error: null,
-          data: { balance: { remaining_units: 11 }, requests: { items: [] } },
+          data: { balance: { remaining_units: "11.000000" }, requests: { items: [] } },
           refetch: vi.fn(),
         };
       }
@@ -252,7 +252,7 @@ test("me attendance isolates schedule 403 inline without hiding clock records or
   const html = render(<MeAttendancePage />);
   expect(html).toContain(t("me.attendance.schedule.refusedTitle"));
   expect(html).toContain(t("me.attendance.records.title"));
-  expect(html).toContain(t("me.attendance.week52.hours", { hours: 34 }));
+  expect(html).toContain(fmtMinutes(2060));
 });
 
 test("me attendance hides clock button when attendance write grant is missing", () => {

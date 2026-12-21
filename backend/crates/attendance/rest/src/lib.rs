@@ -19,9 +19,7 @@ use console_attendance_application::{
     ListExceptions, ListSubstitutions, MonthCloseRead, RaiseException, ResolveException,
     SubstitutionCandidateQuery, validate_week52_start,
 };
-use console_attendance_domain::{
-    AttendanceDateRange, ExceptionKind, ResolutionAction, SubstitutionWindow,
-};
+use console_attendance_domain::{AttendanceDateRange, ExceptionKind, SubstitutionWindow};
 use console_kernel_core::{BranchId, BranchScope, KernelError};
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::{Action, Feature, Principal, authorize, authorize_org_wide};
@@ -46,9 +44,11 @@ mod overtime;
 mod punch_import;
 mod punch_parse;
 mod records;
+mod resolve_body;
 mod schedule;
 use auth::{idempotency, principal};
 use error::{AttendanceQuery, RestError};
+use resolve_body::{ResolveBody, parse_resolve_action};
 
 pub const ATTENDANCE_EXCEPTIONS_PATH: &str = "/api/v1/attendance/exceptions";
 pub const ATTENDANCE_EXCEPTION_DETAIL_PATH: &str = "/api/v1/attendance/exceptions/{exception_id}";
@@ -691,25 +691,6 @@ async fn exception_detail(
     Ok(Json(ExceptionDto::from(detail)))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ResolveBody {
-    action: String,
-    reason: String,
-    linked_work_ref: Option<String>,
-    ot_hours: Option<f64>,
-}
-
-fn parse_resolve_action(action: &str) -> Result<ResolutionAction, RestError> {
-    ResolutionAction::parse(action).map_err(|e| {
-        RestError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "validation",
-            e.to_string(),
-        )
-    })
-}
-
 async fn resolve_exception(
     State(state): State<AttendanceRestState>,
     headers: HeaderMap,
@@ -726,6 +707,7 @@ async fn resolve_exception(
             RestError::new(StatusCode::NOT_FOUND, "not_found", "resource was not found")
         })?;
     require_resource_branch(&p, EXCEPTION_MANAGE, resource_branch)?;
+    let overtime_minutes = body.overtime_minutes()?;
     let v = state
         .store
         .resolve_exception_with_access(
@@ -735,7 +717,7 @@ async fn resolve_exception(
                 action: parse_resolve_action(&body.action)?,
                 reason: body.reason,
                 linked_work_ref: body.linked_work_ref,
-                overtime_minutes: body.ot_hours.map(|hours| (hours * 60.0).round() as i32),
+                overtime_minutes,
             },
             records::access::load!(
                 p.org_id,
@@ -1106,6 +1088,7 @@ mod tests {
     use axum::extract::FromRequestParts;
     use console_attendance_adapter_postgres::AttendanceStoreError;
     use console_attendance_application::SubstitutionCandidateRead;
+    use console_attendance_domain::ResolutionAction;
     use console_kernel_core::{OrgId, UserId};
     use console_platform_authz::Role;
     use serde::de::DeserializeOwned;

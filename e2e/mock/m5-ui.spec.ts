@@ -215,6 +215,10 @@ test("Item 23 /attendance close preflight, overtime ack, and import", async ({ p
         items: [{
           employee_id: id(101),
           name: "Lee",
+          current_minutes: 2940,
+          recognized_minutes: 2940,
+          overtime_minutes: 540,
+          projected_minutes: 3180,
           current_hours: 49,
           recognized_hours: 49,
           overtime_hours: 9,

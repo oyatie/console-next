@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 mod placement;
 mod sql;
+pub(crate) use placement::place_lines_in_tx;
 use sql::MATERIALISE_ROSTER_SQL;
 
 /// Statuses a run may be closed from, and so the only ones whose lines may be

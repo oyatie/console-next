@@ -74,3 +74,27 @@ test("a line whose settlement refund outruns its deductions names that blocker i
   expect(html).toContain(t("payroll.employee.settlementExceedsDeductions"));
   expect(html).not.toContain("PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS");
 });
+
+test("a line left out for its pay source says what to fix and offers where to fix it", () => {
+  for (const [code, label] of [
+    ["SOURCE_TIME_UNREADABLE", "payroll.employee.sourceTimeUnreadable"],
+    ["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "payroll.employee.retroSpansMonths"],
+    ["CONTRACT_TERMS_REQUIRES_PRORATION", "payroll.employee.contractProration"],
+  ] as const) {
+    const blocked = {
+      ...line("l4", "Choi Delta", false), base_pay_won: null, gross_won: null, total_deductions_won: null, net_won: null,
+      calculation_status: "BLOCKED_LEGAL_GATE", blockers: [code],
+    } as unknown as PayrollLineSummary;
+    const render = (onRecordPay?: () => void) => renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <RunPayslipPreview detail={detail} line={blocked} onRecordPay={onRecordPay} />
+      </QueryClientProvider>,
+    );
+    const html = render(() => undefined);
+    expect(html).toContain(t(label));
+    expect(html).not.toContain(code);
+    expect(html).toContain(t("payroll.run.recordVerifiedPay"));
+    // A reader who cannot calculate gets the reason without the action.
+    expect(render()).not.toContain(t("payroll.run.recordVerifiedPay"));
+  }
+});

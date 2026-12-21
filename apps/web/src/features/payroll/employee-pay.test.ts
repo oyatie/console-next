@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
-import { loadCatalog, i18n } from "@console/i18n";
+import { isMessageId, loadCatalog, i18n } from "@console/i18n";
 import { deductionCited, contractCited, blockerText, draftBlockers, insuranceCited } from "./present";
 import { draft } from "../../../../../e2e/mock/employee-pay";
 beforeAll(() => loadCatalog("ko"), 60_000);
@@ -93,4 +93,8 @@ test("legacy minimum-wage findings retain typed codes in English", async () => {
     expect(code).toBe("MINIMUM_WAGE_BELOW_FLOOR");
     expect(blockerText(code!)).toBe("Below the minimum wage.");
   } finally { i18n.set("ko"); }
+});
+
+test("the refusal of another year's retro pay says what to change", () => {
+  expect(isMessageId("common.failed.code.retro_source_period_other_year")).toBe(true);
 });

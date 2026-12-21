@@ -166,5 +166,7 @@ async fn retro_invalidates_calculated_run_and_submit_enforces_parity_guards(pool
     .unwrap();
 }
 
+#[path = "retro_spans.rs"]
+mod spans;
 #[path = "retro_withholding.rs"]
 mod withholding;

@@ -35,7 +35,8 @@ async fn calculated_line(h: &Harness, run: Uuid, line: &Line) {
     let calc = build_line_calculation_for_assessment(
         LineCalculationInput {
             pay_date,
-            gross_won: line.gross,
+            // A recovered retro leaves gross under the pre-retro basis the premiums used.
+            gross_won: line.gross.max(line.basis.unwrap_or(line.gross)),
             taxable_won: Some(line.basis.unwrap_or(line.gross)),
             pension_standard_monthly_income_won: line.pension,
             tax_row: VerifiedNtsTaxRow {
@@ -141,6 +142,15 @@ async fn the_statement_recomputes_from_the_calculations_own_inputs(pool: PgPool)
             pension: None,
             settlement: 5_000,
         },
+        // A 300,000 retro recovery lowered gross; the premiums stayed on this month's pay.
+        Line {
+            name: "retro-recovered",
+            gross: 2_700_000,
+            taxable: 2_700_000,
+            basis: Some(3_000_000),
+            pension: None,
+            settlement: 0,
+        },
         // Written before the inputs were recorded.
         Line {
             name: "unrecorded",
@@ -159,7 +169,7 @@ async fn the_statement_recomputes_from_the_calculations_own_inputs(pool: PgPool)
     assert_eq!(status, StatusCode::OK, "{report}");
 
     let items = report["items"].as_array().unwrap();
-    assert_eq!(items.len(), 3, "{report}");
+    assert_eq!(items.len(), 4, "{report}");
     for item in items {
         assert_eq!(item["delta_won"], 0, "no false delta: {item}");
         let codes: Vec<&str> = item["lines"]

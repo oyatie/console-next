@@ -143,3 +143,39 @@ async fn a_scoped_delegators_delegation_counts_only_inside_the_delegators_scope(
         "the authority used is the scoped delegator's"
     );
 }
+
+/// The inbox checks whole-run coverage only for the runs it lists, and still for every one
+/// of them: a scoped holder's decided run stays in their completed box, and a completed run
+/// of another entity never appears there or opens.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_scoped_holders_completed_box_keeps_its_own_runs_only(pool: PgPool) {
+    let (org, maker, holder) = fixtures::setup(&pool).await;
+    pay_view::grant_manage(&pool, OrgId::from_uuid(org), maker, None).await;
+    let (inside, outside) = runs_in_two_entities(&pool, org, *maker.as_uuid()).await;
+    let entity = fixtures::run_entity(&pool, inside).await;
+    pay_view::grant_manage(&pool, OrgId::from_uuid(org), holder, Some(entity)).await;
+    let ctx = fixtures::ctx(&pool, org, holder, &["EXECUTIVE"], None).await;
+    let (status, decided) = fixtures::approve_in_inbox(&ctx, inside).await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    sqlx::query("UPDATE payroll_draft_runs SET status = 'APPROVED' WHERE id = $1")
+        .bind(outside)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = ctx
+        .call(
+            "GET",
+            "/api/v1/approvals?box=completed&source=payroll",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let ids: Vec<&str> = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec![format!("payroll_run:{inside}")], "{body}");
+    expect_outside_unseen(&ctx, outside).await;
+}

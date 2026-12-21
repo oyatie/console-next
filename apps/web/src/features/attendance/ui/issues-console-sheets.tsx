@@ -10,9 +10,9 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { TextInput } from "../../../ui/field/text-input";
-import { NumberField } from "../../../ui/number-field/number-field";
 import { SelectField, type SelectOption } from "../../../ui/select/select-field";
 import { peopleQuery, raiseException, resolveException } from "../api";
+import { overtimeMinutesOf } from "../domain/buckets";
 
 type ExceptionRow = components["schemas"]["AttendanceException"];
 type ExceptionKind = components["schemas"]["RaiseAttendanceExceptionRequest"]["kind"];
@@ -121,10 +121,11 @@ export function ResolveExceptionSheet({
   const action = isOvertime ? "APPROVE_OVERTIME" : "CONFIRM";
   const [reason, setReason] = useState("");
   const [linkedWorkRef, setLinkedWorkRef] = useState("");
-  const [otHours, setOtHours] = useState("1");
+  const [otHours, setOtHours] = useState("1:00");
 
-  const parsedHours = Number(otHours);
-  const validOvertime = !isOvertime || (linkedWorkRef.trim().length > 0 && Number.isFinite(parsedHours) && parsedHours > 0);
+  // Whole minutes ("1:20", "1.5"), never a rounded decimal hour.
+  const otMinutes = overtimeMinutesOf(otHours);
+  const validOvertime = !isOvertime || (linkedWorkRef.trim().length > 0 && otMinutes !== null);
   const blockedReason = !reason.trim()
     ? t("attendance.issues.missingReason")
     : !validOvertime
@@ -137,7 +138,7 @@ export function ResolveExceptionSheet({
         action,
         reason: reason.trim(),
         linked_work_ref: isOvertime ? linkedWorkRef.trim() : null,
-        ot_hours: isOvertime ? parsedHours : null,
+        ot_minutes: isOvertime ? otMinutes : null,
       }),
     invalidates: ["/api/v1/attendance"],
     awaitFirstRead: true,
@@ -168,7 +169,7 @@ export function ResolveExceptionSheet({
             {(props) => <TextInput {...props} value={linkedWorkRef} onChange={(e) => setLinkedWorkRef(e.target.value)} />}
           </Field>
           <Field label={t("attendance.issues.otHours")} required>
-            {(props) => <NumberField {...props} variant="decimal" step={0.5} min={0.5} value={otHours} onChange={setOtHours} />}
+            {(props) => <TextInput {...props} value={otHours} onChange={(e) => setOtHours(e.target.value)} placeholder="1:30" />}
           </Field>
         </>
       )}

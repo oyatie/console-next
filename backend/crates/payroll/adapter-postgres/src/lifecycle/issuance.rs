@@ -226,10 +226,10 @@ pub async fn load_payslip_issuance_in_tx(
                 l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
                 COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit, \
                 COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position, \
-                l.work_days::float8 AS work_days, l.paid_holiday_days::float8 AS paid_holiday_days, \
-                l.regular_hours::float8 AS regular_hours, l.overtime_hours::float8 AS overtime_hours, \
-                l.night_hours::float8 AS night_hours, l.holiday_hours::float8 AS holiday_hours, \
-                l.leave_used::float8 AS leave_used, l.leave_remaining::float8 AS leave_remaining, \
+                COALESCE(l.work_days_exact, l.work_days)::float8 AS work_days, COALESCE(l.paid_holiday_days_exact, l.paid_holiday_days)::float8 AS paid_holiday_days, \
+                COALESCE(ROUND(l.regular_minutes / 60.0, 2), l.regular_hours)::float8 AS regular_hours, COALESCE(ROUND(l.overtime_minutes / 60.0, 2), l.overtime_hours)::float8 AS overtime_hours, \
+                COALESCE(ROUND(l.night_minutes / 60.0, 2), l.night_hours)::float8 AS night_hours, COALESCE(ROUND(l.holiday_minutes / 60.0, 2), l.holiday_hours)::float8 AS holiday_hours, \
+                COALESCE(l.leave_used_exact, l.leave_used)::float8 AS leave_used, COALESCE(l.leave_remaining_exact, l.leave_remaining)::float8 AS leave_remaining, \
                 l.bank_account_registered, u.id AS recipient_user_id \
          FROM payroll_current_line_calculations c \
          LEFT JOIN payroll_line_calculations plc ON plc.id = c.id \

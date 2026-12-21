@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { failure, screenAccess } from "../mock/fixtures";
@@ -121,7 +122,7 @@ for (const screen of meScreens) {
             await fits(page, `${screen.key}/empty/${width}`);
             await expectAxe(page, `${screen.key}/empty/${width}`);
           } else {
-            await expect(main.getByText(t("me.attendance.week52.hours", { hours: 34.5 }), { exact: false })).toBeVisible();
+            await expect(main.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
             await fits(page, `${screen.key}/populated/${width}`);
             await expectAxe(page, `${screen.key}/populated/${width}`);
           }

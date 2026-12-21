@@ -7,7 +7,7 @@ import type { PayrollWageLedgerReport } from "../api";
 import { WageLedgerPreview } from "./run-exports-panels";
 
 /** The wage ledger as a standalone document: every row on paper, nothing of the sheet or the page under it. */
-function wageLedgerPrintHtml(report: PayrollWageLedgerReport): string {
+export function wageLedgerPrintHtml(report: PayrollWageLedgerReport): string {
   const title = `${t("payroll.exports.tab.wageLedger")} · ${fmtMonth(report.attribution_month)}`;
   return `<!doctype html>${renderToStaticMarkup(
     <html lang={i18n.locale}>
@@ -18,7 +18,7 @@ function wageLedgerPrintHtml(report: PayrollWageLedgerReport): string {
       </head>
       <body>
         <div role="heading" aria-level={1} className="print-title">{title}</div>
-        <WageLedgerPreview report={report} />
+        <WageLedgerPreview report={report} itemized />
       </body>
     </html>,
   )}`;

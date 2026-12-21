@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtMinutes } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -70,7 +70,7 @@ export function MeAttendanceStrip({
       key: "current",
       label: t("me.attendance.week52.current"),
       value: available
-        ? t("me.attendance.week52.hours", { hours: available.current_hours })
+        ? fmtMinutes(available.current_minutes)
         : t("me.attendance.week52.notAvailable"),
       tone: available ? WEEK_TONE[available.tone] : "muted",
     },
@@ -78,7 +78,7 @@ export function MeAttendanceStrip({
       key: "projected",
       label: t("me.attendance.week52.projected"),
       value: available
-        ? t("me.attendance.week52.hours", { hours: available.projected_hours })
+        ? fmtMinutes(available.projected_minutes)
         : t("me.attendance.week52.notAvailable"),
       tone: available ? WEEK_TONE[available.tone] : "muted",
     },

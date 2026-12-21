@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtKrw } from "@console/i18n/format";
+import { fmtKrw, fmtMinutes } from "@console/i18n/format";
 import { buildPanelBasicItems, buildPanelSummaryItems } from "./roster-console-panel-data";
 
 type BasicOpts = Parameters<typeof buildPanelBasicItems>[0];
@@ -42,12 +42,18 @@ test("the month summary counts no absence as leave and shows no pay before tax a
       { recognition: { recognised: 0 }, marks: ["ABSENT"] },
       { recognition: { recognised: 0 }, marks: ["ABSENT"] },
     ],
-    totals: { approved: 90 },
+    totals: { approved: 100 },
   } as unknown as SummaryOpts["attMonth"];
   const payDraft = { gross_won: 3_000_000, total_employee_insurance_won: 300_000, remainder_after_insurance_won: 2_700_000 } as unknown as SummaryOpts["payDraft"];
   const items = buildPanelSummaryItems({ e: employee as SummaryOpts["e"], month: "2026-10", monthNum: 10, payDate: "2026-11-25", attMonth, payDraft });
-  expect(items.find(item => item.key === "att")?.value).toBe(t("people.panel.summary.attDetail", { work: 1, ot: 1.5 }));
+  // 100 approved minutes read as 1 h 40 min, not a rounded 1.7 h.
+  expect(items.find(item => item.key === "att")?.value).toBe(t("people.panel.summary.attDetail", { work: 1, ot: fmtMinutes(100) }));
   const pay = String(items.find(item => item.key === "pay")?.value);
   expect(pay).toBe(t("people.panel.summary.payDetail", { gross: fmtKrw("3000000"), ded: fmtKrw("300000") }));
   expect(pay).not.toContain(fmtKrw("2700000"));
+});
+
+test("the month summary shows leave left as the exact days the server holds", () => {
+  const items = buildPanelSummaryItems({ e: { ...employee, leave_remaining: "15.000000" } as SummaryOpts["e"], month: "2026-10", monthNum: 10, payDate: "2026-11-25" });
+  expect(items.find(item => item.key === "leave")?.value).toBe(t("people.field.leaveLeft", { days: "15" }));
 });

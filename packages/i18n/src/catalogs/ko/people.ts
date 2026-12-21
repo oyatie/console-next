@@ -227,7 +227,7 @@ export const koPeople: Record<keyof typeof enPeople, string> = {
   "people.panel.certsCount": "발급 증명서 {count, number}건",
   "people.panel.summary.monthAtt": "{month}월 근태",
   "people.panel.summary.monthPay": "{month}월 급여",
-  "people.panel.summary.attDetail": "근무일 {work, number}일 · 승인 연장 {ot, number}시간",
+  "people.panel.summary.attDetail": "근무일 {work, number}일 · 승인 연장 {ot}",
   "people.panel.summary.payDetail": "지급 {gross} · 4대보험 공제 {ded}",
   "people.panel.account.linked": "계정 연결",
   "people.panel.account.unlinked": "미연결",

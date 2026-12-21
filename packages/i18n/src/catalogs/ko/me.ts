@@ -17,7 +17,6 @@ export const koMe: Record<keyof typeof enMe, string> = {
   "me.attendance.week52.current": "이번 주 근로",
   "me.attendance.week52.projected": "주간 예상",
   "me.attendance.week52.notAvailable": "미제공",
-  "me.attendance.week52.hours": "{hours, number}시간",
   "me.attendance.schedule.days": "소정근로일",
   "me.attendance.schedule.daysValue": "{count, number}일",
   "me.attendance.schedule.unplaced": "미배치",
