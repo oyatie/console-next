@@ -9,6 +9,7 @@ type PolicyDraftLifecycleInput = {
 
 type PolicyDraftGuardInput = PolicyDraftLifecycleInput & {
   created_by: string;
+  updated_by?: string;
 };
 
 export function policyStatusTone(status: string): PolicyChipTone {
@@ -74,7 +75,7 @@ export function draftActionsState(
   if (!draft) {
     return { canSubmit: false, isSelfReview: false, canReview: false, canReopen: false };
   }
-  const isSelfReview = Boolean(currentUserId && draft.created_by && draft.created_by === currentUserId);
+  const isSelfReview = Boolean(currentUserId && (draft.created_by === currentUserId || draft.updated_by === currentUserId));
   const canSubmit = draft.validation_status === "valid"
     && (draft.review_status === "draft" || draft.review_status === "rejected");
   const canReview = draft.review_status === "review_pending" && !isSelfReview;

@@ -36,6 +36,7 @@ export type PolicyDraftRecord = {
   review_status: string;
   reviewer_id: string | null;
   created_by: string;
+  updated_by?: string;
   created_at: string;
   updated_at: string;
 };
@@ -64,6 +65,9 @@ function parseNoCodeCondition(raw: unknown): PolicyNoCodeCondition | null {
   const op = raw.op;
   if (!attr || (op !== "eq" && op !== "ne" && op !== "contains")) return null;
   if (!isRecord(raw.value)) return null;
+  const { kind, value } = raw.value;
+  if (kind === "bool" ? typeof value !== "boolean"
+    : (kind !== "literal" && kind !== "subject_attr") || typeof value !== "string") return null;
   return { attr, op, value: raw.value };
 }
 
@@ -73,9 +77,10 @@ function parseNoCodeBlocks(raw: unknown): PolicyNoCodeBlocks | null {
   const action = readString(raw, "action");
   const resourceType = readString(raw, "resource_type");
   if ((effect !== "permit" && effect !== "forbid") || !action || !resourceType) return null;
-  const conditions = Array.isArray(raw.conditions)
-    ? raw.conditions.map(parseNoCodeCondition).filter((c): c is PolicyNoCodeCondition => c !== null)
-    : [];
+  // Dropping a predicate could widen a permit on the next edit.
+  if (!Array.isArray(raw.conditions)) return null;
+  const conditions = raw.conditions.map(parseNoCodeCondition);
+  if (!conditions.every(item => item !== null)) return null;
   return { effect, action, resource_type: resourceType, conditions };
 }
 
@@ -104,6 +109,7 @@ export function parseDraftRecord(raw: Record<string, unknown>): PolicyDraftRecor
     review_status: readString(raw, "review_status"),
     reviewer_id: readNullableString(raw, "reviewer_id"),
     created_by: readString(raw, "created_by"),
+    updated_by: readString(raw, "updated_by"),
     created_at: readString(raw, "created_at"),
     updated_at: readString(raw, "updated_at"),
   };
@@ -249,7 +255,7 @@ export const reviewPolicyDraft = async (
 export const simulatePolicyDecision = async (body: {
   subject: { user_id: string; org: string; roles: string[]; clearance_keys?: string[] };
   action: string;
-  resource: { resource_type: string; resource_id: string };
+  resource: Omit<components["schemas"]["PolicySimResource"], "org">;
   include_draft_id?: string | null;
 }): Promise<{ outcome: PolicySimulationOutcome }> => {
   const payload: components["schemas"]["PolicySimulateRequest"] = {
@@ -261,11 +267,7 @@ export const simulatePolicyDecision = async (body: {
         clearance_keys: body.subject.clearance_keys ?? [],
       },
       action: body.action,
-      resource: {
-        org: body.subject.org,
-        resource_type: body.resource.resource_type,
-        resource_id: body.resource.resource_id,
-      },
+      resource: { ...body.resource, org: body.subject.org },
     },
     ...(body.include_draft_id ? { include_draft_id: body.include_draft_id } : {}),
   };

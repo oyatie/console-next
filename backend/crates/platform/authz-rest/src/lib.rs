@@ -211,13 +211,7 @@ async fn update_draft(
     let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
-        .update_draft(UpdateDraftCommand {
-            actor: principal.user_id,
-            draft_id,
-            title: body.title,
-            author_note: body.author_note,
-            blocks: body.blocks,
-        })
+        .update_draft(body.into_command(principal.user_id, draft_id))
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(draft))
@@ -263,12 +257,7 @@ async fn review_draft(
     let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
-        .review_draft(ReviewDraftCommand {
-            reviewer: principal.user_id,
-            draft_id,
-            decision: body.decision,
-            note: body.note,
-        })
+        .review_draft(body.into_command(principal.user_id, draft_id))
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(draft))

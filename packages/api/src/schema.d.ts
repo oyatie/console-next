@@ -31718,6 +31718,7 @@ export interface components {
             permission_level: "deny" | "request_only" | "limited" | "allow";
         };
         PolicyReviewRequest: {
+            expected_updated_at?: components["schemas"]["Timestamp"];
             /** @enum {string} */
             decision: "approve" | "reject";
             note?: string;
@@ -31831,6 +31832,7 @@ export interface components {
             include_draft_id?: components["schemas"]["Uuid"];
         };
         PolicyUpdateDraftRequest: {
+            expected_updated_at?: components["schemas"]["Timestamp"];
             title?: string;
             author_note?: string;
             blocks: components["schemas"]["PolicyNoCodeBlocks"];

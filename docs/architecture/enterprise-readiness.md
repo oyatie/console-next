@@ -319,6 +319,35 @@ over 21 scheduled days at 480 minutes per day. The summary also reported 21 sche
 days. The detector remains in place. Uncalled and inconclusive operations still need
 coverage before any claim of complete isolation.
 
+### Policy Studio follow-up on December 21
+
+The [condition editor](../../apps/web/src/features/access/ui/policy-conditions.tsx)
+writes the existing Cedar blocks on both create and edit. Every condition must match.
+Owner and branch comparisons support equality and exclusion. The subject account can
+stand in for an owner ID. Legal hold uses a boolean. Role and clearance checks test
+set membership. A missing optional resource property fails the comparison, including
+an exclusion. A recognized condition outside the visual options remains read-only.
+A malformed condition makes the draft unavailable for editing until the response
+can be read safely.
+
+[Simulation](../../apps/web/src/features/access/ui/policy-simulation.tsx) sends the
+same example to the active set and then compares it with the active set plus the
+saved draft. The tenant comes from the current authorization context. The operator
+supplies sample roles and clearance keys. These are hypothetical inputs. A change
+to the example or draft invalidates the displayed comparison. The reads can observe
+different catalog versions during a concurrent promotion. Recheck after any catalog
+change. One comparison cannot establish the impact across the tenant.
+
+Deploy the API before the web client. The API accepts an optional draft timestamp
+on edits and reviews. Console sends the timestamp it opened for that change, and
+the store compares it under a row lock. Older clients that omit the timestamp keep
+their prior behavior. To recover from a conflict, compare the draft with the saved
+version and retain any work you need before discarding local changes and reloading.
+The [runtime-role test](../../backend/crates/platform/authz-rest/tests/cedar_authoring/review.rs)
+checks stale edits and reviews, blocks the creator and last editor from reviewing,
+and verifies one recorded result from concurrent decisions. Approval leaves a draft
+ready for a separate promotion step. It grants no new access by itself.
+
 ### Original release checks
 
 The PostgreSQL and HTTP checks included 398 payroll tests, 235 import tests, 20 bulk
@@ -350,8 +379,9 @@ checks do not certify the remote code-scanning check or deployment.
    keyboard and Korean input, 44 px touch targets and WCAG 2.2 AA. Measure unassisted
    completion against 95%, mistakes, recovery and elapsed time. Require zero lost
    selections or incorrect commits and layout shift at or below 0.02.
-2. Complete visual policy conditions and exceptions, independent review, simulation,
-   impact comparison and rollback. Verify mixed import and audit records, exports,
+2. Extend the visual editor to remaining policy types. Verify reviewer independence
+   across all contributors, compare tenant-wide impact on one version, and rehearse
+   audited activation and rollback. Verify mixed import and audit records, exports,
    notifications, searches, delegated access and background jobs across transfers
    and revocations. Resolve every disclosure before rollout.
 3. Extend the selection and recovery model to remaining operations and partition

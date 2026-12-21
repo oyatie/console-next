@@ -32,6 +32,8 @@ import {
   type PolicyDraftRecord,
   type PolicyNoCodeBlocks,
 } from "../api/policy";
+import { incomplete, type Conditions } from "../domain/policy-conditions";
+import { PolicyConditions } from "./policy-conditions";
 import { policyStatusTone } from "../domain/policy-lifecycle";
 import { policyStatusLabel } from "../present";
 import { AccessNavTabs } from "./access-head";
@@ -67,18 +69,26 @@ function PoliciesWorkspace() {
   const [action, setAction] = useState<PolicyNoCodeBlocks["action"]>("view");
   const [resourceType, setResourceType] = useState("employee");
 
+  const [conditions, setConditions] = useState<Conditions>([]);
   const createCmd = useCommand({
     run: () =>
       createPolicyDraft({
         draft_key: draftKey.trim(),
         title: title.trim(),
         ...(note.trim() ? { author_note: note.trim() } : {}),
-        blocks: { effect, action, resource_type: resourceType.trim(), conditions: [] },
+        blocks: { effect, action, resource_type: resourceType.trim(), conditions },
       }),
     invalidates: POLICY_READS,
     announce: () => t("accessPolicies.draft.saved"),
     onSuccess: created => {
       setCreateOpen(false);
+      setConditions([]);
+      setTitle("");
+      setNote("");
+      setDraftKey("");
+      setEffect("permit");
+      setAction("view");
+      setResourceType("employee");
       void navigate({ to: "/access/policies/$draftId", params: { draftId: created.id } });
     },
   });
@@ -279,12 +289,13 @@ function PoliciesWorkspace() {
           <Field label={t("accessPolicies.form.resourceType")} required>
             {p => <TextInput {...p} value={resourceType} onChange={e => setResourceType(e.target.value)} />}
           </Field>
+          <PolicyConditions rows={conditions} onChange={setConditions} />
           <Field label={t("accessPolicies.form.note")} required={false}>
             {p => <TextInput {...p} value={note} onChange={e => setNote(e.target.value)} />}
           </Field>
           <div className="form__actions">
             <Button onClick={() => setCreateOpen(false)}>{t("common.cancel")}</Button>
-            <Button variant="primary" disabled={!draftKey.trim() || !title.trim() || !resourceType.trim() || createCmd.isPending} onClick={() => createCmd.mutate(undefined)}>
+            <Button variant="primary" disabled={!draftKey.trim() || !title.trim() || !resourceType.trim() || incomplete(conditions) || createCmd.isPending} onClick={() => createCmd.mutate(undefined)}>
               {t("accessPolicies.form.create")}
             </Button>
           </div>

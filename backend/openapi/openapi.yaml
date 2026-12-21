@@ -67929,6 +67929,8 @@ components:
       required:
       - decision
       properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
         decision:
           type: string
           enum:
@@ -68269,6 +68271,8 @@ components:
       required:
       - blocks
       properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
         title:
           type: string
         author_note:
