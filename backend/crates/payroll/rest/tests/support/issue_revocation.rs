@@ -191,7 +191,6 @@ async fn partial_issuance_reissues_after_linking_and_refuses_when_nobody_is_deli
         .execute(&pool)
         .await
         .unwrap();
-    register_release_gate(&pool, run).await;
 
     // 1. 0-deliverable refusal: only unlinked Bob exists -> 409 no_deliverable_payslips, run stays PAID.
     let (status, refused) = send(

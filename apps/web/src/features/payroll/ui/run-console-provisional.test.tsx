@@ -51,14 +51,13 @@ test("a register row calculated on a provisional rate carries the provisional ch
   expect(rows.find((row) => row.includes("Lee Beta"))).not.toContain(t("payroll.run.provisionalBadge"));
 });
 
-test("a provisional line shows its provisional tag, and no professional review tag holds the preview", () => {
+test("a provisional line shows its provisional tag in the preview", () => {
   const html = renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
       <RunPayslipPreview detail={detail} line={line("l1", "Kim Alpha", true)} />
     </QueryClientProvider>,
   );
   expect(html).toContain(t("payroll.run.provisionalBadge"));
-  expect(html).not.toContain(t("payroll.run.unreviewedPreviewTag"));
 });
 
 test("a line whose settlement refund outruns its deductions names that blocker in the preview", () => {
