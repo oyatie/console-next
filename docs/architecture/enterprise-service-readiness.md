@@ -8,7 +8,7 @@ A missing result stays open. This extends the [workforce qualification](enterpri
 
 ## What a customer encounters
 
-The 06:54 and 08:16 UTC checks used anonymous HTTPS reads. Both found nine problems
+The 06:54, 08:16 and 10:00 UTC checks used anonymous HTTPS reads. Each found nine problems
 among twelve checks. Google Public DNS also returned
 NXDOMAIN for both missing names. The other evidence comes from this repository and the
 operator handoff in `console-infra` at `7f40196`. The authenticated production interiors,
@@ -19,10 +19,24 @@ customer records, service commitments and provider consoles were outside the obs
 | Can I trust [Status](https://status.cosskorea.com/)? | No. The page correctly says unknown. [History](https://status.cosskorea.com/status.json) was generated October 19 at 09:23 UTC, with zero samples. [Active health](https://status.cosskorea.com/active.json) had no evidence time or expiry. Korean Atom and RSS returned generic binary media types. Both English feeds returned 404. | Fresh probes from distinct locations, delivery and recovery during an origin failure, bilingual notices, scheduled maintenance, affected-component subscriptions and incident reviews. |
 | Can staff run everything from [Ops](https://ops.cosskorea.com/)? | No. The public response was the Cloudflare Access challenge. [Screens](../../apps/ops/src/screens) cover incidents, alerts, changes, jobs, backup requests and drills. [Deployment](../../deploy/README.md), identity recovery, signing, secret custody and status publication also require independent systems. | Exercise each routine operation with a delegated on-call identity, including verification and rollback. Rehearse loss of Ops, the identity provider and the primary region separately. |
 | Is [the API reference](https://api.cosskorea.com/) ready? | No public DNS record at the check. The [internal contract](../../backend/openapi/openapi.yaml) includes conditional and platform operations. The [Ops contract](../../backend/openapi/ops.yaml) has a separate audience. | Publish a versioned, reviewed tenant contract with examples exercised by authorized test accounts. Document provisioning, scopes, pagination, retries, limits, errors, webhooks, change notices and migration windows. |
-| Can an operator rely on [Docs](https://docs.cosskorea.com/)? | No public DNS record at the check. Repository engineering notes do not establish findability. The static preview starts with ten Korean and English tasks. | Verify task completion with first-time Korean and English readers, including mobile and keyboard users. Add release-specific troubleshooting, downloadable templates, role matrices, setup, offboarding, correction and escalation guides. |
-| Is [Console](https://console.cosskorea.com/) qualified? | The public HTML loaded. [Local evidence](enterprise-readiness.md) covers real workflows and synthetic load. The department chart now passes locally. Monthly attendance and payroll detail still return 403 for a scoped operator. A billed production cycle, measured usability and recovery remain unverified. | Pass both authorized and denied cases, scope transfers and payroll reconciliation under production constraints. Verify representative operators finish without assistance. |
+| Can an operator rely on [Docs](https://docs.cosskorea.com/)? | No public DNS record at the check. Repository engineering notes do not establish findability. The candidate includes twelve Korean and English tasks in the static preview and a searchable guide inside Console. | Verify task completion with first-time Korean and English readers, including mobile and keyboard users. Add release-specific troubleshooting, downloadable templates, role matrices, setup, offboarding, correction and escalation guides. |
+| Is [Console](https://console.cosskorea.com/) qualified? | The public HTML loaded. [Local evidence](enterprise-readiness.md) covers real workflows and synthetic load. Department chart, monthly attendance and payroll detail now return the authorized rows in local tests. A billed production cycle, measured usability and recovery remain unverified. | Repeat allowed and denied reads, transfers and payroll reconciliation under production constraints. Verify representative operators finish without assistance. |
 | Can a tenant run its entire business here? | There is substantial workforce functionality. Coverage of a supported business process requires its external handoffs, exceptions and closing controls. No complete enterprise operating cycle has that evidence. | Agree a tenant process inventory and system of record for HR, payroll, general ledger, procurement, receivables, inventory, tax, banking, identity, compliance, reporting and any industry-specific operations. Verify every retained external integration. |
 | Can tenants open a vendor issue or request a feature entirely in Console? | The new [Console workflow](../../apps/web/src/features/platform-requests/ui/requests.tsx) supports both in the release candidate. Production availability is unverified. The [tenant desk](../../backend/crates/support/rest/src/desk.rs) serves a different audience. | Exercise both categories on a deployed test tenant, measure acknowledgement and resolution, and verify customer visibility during an incident. |
+
+## Operator guide
+
+Open **Account → Operator guide** in a tenant session. Search the guide in the current
+Console language and expand a result. The [guide](../../apps/web/src/shell/console/operator-guide.tsx)
+ships with the app and shares its [Korean and English source](../../packages/i18n/src/catalogs/tenant-reference.json)
+with the Docs preview. Search runs locally. An eligible user can choose **Help and feature
+requests** to open the existing private conversation screen. The search term stays out of
+the request. Support sessions cannot submit requests on the tenant's behalf.
+
+The guide covers selected tasks, including how to interpret missing dates after a transfer
+and how to reconcile a scoped register. It does not replace the full customer manual.
+Release the public preview only after checking permissions and examples against the deployed
+build. Keep the guide available to signed-in operators during a Docs outage.
 
 ## In-Console requests
 
@@ -132,8 +146,11 @@ node scripts/check-enterprise-surfaces.mjs
 ```
 
 Serve the generated `.cache/tenant-reference/docs` and `.cache/tenant-reference/api` as
-**separate static roots** with their response headers. The reference selects four authenticated
-read operations and their reachable definitions. Review the generated document including
+**separate static roots** with their response headers. The reference selects eleven authenticated
+read operations and their reachable definitions. The preview covers approvals, inbox,
+notifications, organization structure, directory, attendance and payroll. The generator
+checks the permission declarations, authentication scheme, example parameters and local
+schema references. It excludes platform operations and write commands. Review the generated document including
 descriptions and examples before any public promotion. Do not publish the repository, the
 full backend contract, Ops schema, credentials, customer examples or build logs.
 

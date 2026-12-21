@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enCases = {
+  "cases.guide": "Operator guide",
   "cases.title": "Help and feature requests",
   "cases.queue": "Customer requests",
   "cases.waiting": "Awaiting a reply",

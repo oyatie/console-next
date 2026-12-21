@@ -63,6 +63,20 @@
       ]
     ],
     [
+      "department-attendance",
+      "/attendance",
+      [
+        "부서 근태와 전보 전후의 근무 시간 확인",
+        "직원 정보를 조회할 수 있는 부서 담당자는 근태에서 이전 달 또는 다음 달을 선택하세요. 이름과 사번을 확인한 뒤 이름을 눌러 날짜별 인정 시간, 미승인 초과 시간과 미근로 시간을 확인하세요. 뒤로 가기를 누르면 같은 달의 목록으로 돌아갑니다.",
+        "현재 소속과 근무일 당시 소속을 모두 조회할 수 있는 날짜만 합계에 들어갑니다. 예를 들어 19일에 전입했다면 19일 전의 기록이 보이지 않을 수 있습니다. 보이지 않는 날을 결근으로 처리하지 마세요. 날짜가 맞지 않으면 권한 관리자에게 발령일과 조회 범위를 확인하세요."
+      ],
+      [
+        "Review attendance after a department transfer",
+        "With permission to view employee records, open Attendance and select the month. Check the employee number and select the name to review recognised hours, unapproved excess and time not worked by date. Use Back to return to the same month.",
+        "Totals include dates for which you can see both the current assignment and the assignment on that date. If someone joined your department on the 19th, earlier days may be hidden. Never record an absence based on a missing date. Ask an access administrator to check the transfer date and your scope."
+      ]
+    ],
+    [
       "import",
       "/people/import",
       [
@@ -116,6 +130,20 @@
         "Close attendance for one workplace",
         "Select the company, workplace and month. Resolve missing clock records and pending corrections. Compare the confirmation with your selected workplace and month before closing.",
         "Cancel if the scope changed. After closing, reload the same month to verify its state. For a correction, ask the authorized operator to review reopening."
+      ]
+    ],
+    [
+      "department-register",
+      "/payroll",
+      [
+        "부서 급여대장과 조회 범위별 합계 확인",
+        "급여 조회 권한이 있으면 급여에서 급여 종류, 산정 기간과 지급일을 확인하고 해당 급여를 선택하세요. 직원 이름과 사번을 대조하고 지급액, 공제액과 차인지급액을 확인하세요. 합계에는 모든 페이지의 조회 가능한 내역이 포함됩니다.",
+        "미계산은 0원이 아닙니다. 전보가 있었다면 현재 소속과 산정 기간 종료일의 소속을 확인하세요. 내역이 없거나 금액이 다르면 지급을 중지하고 급여 담당자에게 확인하세요. 부서 합계로 전체 지급액을 승인하면 안 됩니다."
+      ],
+      [
+        "Reconcile a department payroll register",
+        "With payroll viewing rights, open Payroll. Match the run type, earnings period and pay date, then open the run. Match each employee number and name before comparing earnings, deductions and net pay. Subtotals include the lines you can see across all pages.",
+        "A missing calculation is different from zero pay. After a transfer, check the current assignment and the assignment at period end. Pause payment and ask the payroll owner to investigate any missing lines or differences. A department subtotal cannot authorize payment for the entire run."
       ]
     ],
     [

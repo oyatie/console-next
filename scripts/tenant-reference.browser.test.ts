@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "vitest";
+import { expect } from "@playwright/test";
+import { browserEngine } from "../apps/web/src/lib/browser-test";
+import { build } from "./tenant-reference/build.mjs";
+import { guides } from "./tenant-reference/guides.mjs";
+
+test("published help and API previews work with keyboard, narrow layouts and no external requests", async () => {
+  const browser = await browserEngine().launch();
+  const out = mkdtempSync(join(tmpdir(), "operator-guide-"));
+  try {
+    build(out);
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const unexpected: string[] = [];
+    await page.route("**/*", route => {
+      const { hostname, pathname } = new URL(route.request().url());
+      const site = hostname === "docs.example.test" ? "docs" : hostname === "api.example.test" ? "api" : undefined;
+      const file = pathname === "/" ? "index.html" : pathname.slice(1);
+      if (!site || !["index.html", "en.html", "style.css", "search.js", "openapi.json"].includes(file)) {
+        unexpected.push(route.request().url());
+        return route.abort();
+      }
+      const contentType = file.endsWith(".html") ? "text/html" : file === "style.css" ? "text/css" :
+        file === "search.js" ? "text/javascript" : "application/json";
+      return route.fulfill({ contentType: contentType + "; charset=utf-8", body: readFileSync(join(out, site, file)) });
+    });
+    const title = guides.find(([key]) => key === "department-attendance")[2][0];
+    for (const [path, word, id] of [
+      ["docs.example.test/", title.normalize("NFD"), "department-attendance"],
+      ["docs.example.test/en.html", "SUBTOTAL", "department-register"],
+      ["api.example.test/", "scope_limited", "getPayrollRun"],
+    ]) {
+      await page.goto("https://" + path);
+      const input = page.getByRole("searchbox");
+      await input.fill("no-match-913");
+      await expect(page.getByRole("status")).toBeVisible();
+      await input.fill(word);
+      await expect(page.getByRole("status")).toBeHidden();
+      const link = page.locator('aside a[href="#' + id + '"]');
+      await expect(link).toBeVisible();
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("section:target")).toHaveAttribute("id", id);
+      for (const width of [390, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    const run = page.locator("#getPayrollRun");
+    await run.locator("summary").first().click();
+    await expect(run.getByText("path · required", { exact: true })).toBeVisible();
+    expect(unexpected).toEqual([]);
+  } finally {
+    await browser.close();
+    rmSync(out, { recursive: true, force: true });
+  }
+}, 60_000);

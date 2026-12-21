@@ -52,8 +52,18 @@ test("the public preview contains only reviewed GET operations, with valid local
     expect(JSON.parse(preview.stdout).results).toHaveLength(3);
     const contract = readFileSync(join(out, "api/openapi.json"), "utf8");
     const spec = JSON.parse(contract);
-    expect(Object.keys(spec.paths)).toHaveLength(4);
-    expect(contract).not.toMatch(/\/api\/(platform|ops)\/|x-contract-|console-ops/);
+    expect(Object.keys(spec.paths).sort()).toEqual([
+      "/api/v1/approvals", "/api/v1/attendance/days", "/api/v1/attendance/month",
+      "/api/v1/attendance/people/{employee_id}/month", "/api/v1/directory/people",
+      "/api/v1/me/action-inbox", "/api/v1/me/notifications/summary", "/api/v1/me/notifications/unread-count",
+      "/api/v1/org-structure", "/api/v1/payroll/runs", "/api/v1/payroll/runs/{id}",
+    ]);
+    expect(contract).not.toMatch(/\/api\/(platform|ops)\/|x-contract-|x-console-|console-ops/);
+    const reference = readFileSync(join(out, "api/index.html"), "utf8");
+    expect(reference).toContain("GET /api/v1/payroll/runs/{id}?limit=50&amp;offset=0");
+    expect(reference).toContain("<dt>employee_id</dt><dd>path · required</dd>");
+    expect(reference).toContain("scope_limited");
+    expect(reference).toContain("next_cursor");
     for (const path of Object.values(spec.paths)) expect(Object.keys(path as object)).toEqual(["get"]);
     for (const [, ref] of contract.matchAll(/"\$ref": "(.*?)"/g)) {
       expect(ref).toMatch(/^#\/components\//);
@@ -77,4 +87,17 @@ test("fail before publishing a changed authorization contract or external schema
   op.security = [{ bearerAuth: [] }];
   op.responses["200"] = { $ref: "https://example.invalid/private" };
   expect(() => tenantContract(source)).toThrow(/Unexpected reference/);
+});
+
+test("re-review grant, example and authentication changes before publishing", () => {
+  const source = load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
+  const op = source.paths["/api/v1/attendance/month"].get;
+  op["x-console-authz"].scope = "tenant";
+  expect(() => tenantContract(source)).toThrow(/changed operation readAttendanceMonthGrid/);
+  op["x-console-authz"].scope = "any";
+  op.parameters.push({ name: "location", in: "query", required: true });
+  expect(() => tenantContract(source)).toThrow(/Review example for readAttendanceMonthGrid/);
+  op.parameters.pop();
+  source.components.securitySchemes.bearerAuth.scheme = "basic";
+  expect(() => tenantContract(source)).toThrow(/Review bearer authentication/);
 });

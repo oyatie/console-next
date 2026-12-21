@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
-import { loadCatalog, t } from "@console/i18n";
+import { i18n, loadCatalog, t } from "@console/i18n";
+import catalog from "@console/i18n/tenant-reference";
 import { openBrowserTestPage, selectTrigger, startHarness } from "../../../lib/browser-test";
 import type { RequestEvent } from "../api";
 
@@ -11,13 +12,14 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
 import { configure, session } from '@console/api';
-import { loadCatalog } from '@console/i18n';
+import { i18n, loadCatalog } from '@console/i18n';
 import { ConsoleAccountMenu } from '/apps/web/src/shell/console/console-account-menu.tsx';
 import '/apps/web/src/app.css';
 configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
 const claims = { sub: 'sender', org: 'tenant', platform: location.search.includes('operator'), roles: [], read_only: false };
 session.set({ access_token: 'local.' + btoa(JSON.stringify(claims)) + '.test', privacy_consent_accepted: true });
-await loadCatalog('ko');
+i18n.set(location.search.includes('english') ? 'en' : 'ko');
+await loadCatalog();
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ['/'] }) });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client },
@@ -31,6 +33,48 @@ beforeAll(async () => {
   h.page.setDefaultTimeout(9000);
 }, 60_000);
 afterAll(async () => { await h?.close(); });
+
+test.each(["ko", "en"] as const)("a tenant can find transfer guidance without public Docs and open a private request in %s", async locale => {
+  await loadCatalog(locale);
+  i18n.set(locale);
+  const suffix = locale === "en" ? "?english" : "";
+  const guide = t("cases.guide"), ask = t("cases.title"), create = t("cases.create");
+  const topic = catalog.guides.find(([key]) => key === "department-attendance")!;
+  const [title, , text] = topic[locale === "ko" ? 2 : 3] as [string, string, string];
+  const query = locale === "en" ? "transfer" : title.split(" ")[1]!;
+  const { page } = h;
+  const reads: string[] = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  const service = (url: URL) => url.pathname.startsWith("/api/");
+  await page.route(service, route => {
+    reads.push(route.request().method() + " " + route.request().url());
+    return route.fulfill({ json: { items: [], before: null } });
+  });
+  try {
+    await openBrowserTestPage(page, h.url + suffix, page.locator("#account"));
+    await page.locator("#account").click();
+    await page.getByRole("button", { name: guide }).click();
+    const search = page.getByRole("searchbox");
+    await expect(search).toBeVisible();
+    await search.fill("no-match-913");
+    await expect(page.getByRole("button", { name: title })).toHaveCount(0);
+    await search.fill(query.normalize("NFD"));
+    await page.getByRole("button", { name: title }).click();
+    await expect(page.getByText(text, { exact: false })).toBeVisible();
+    expect(reads).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: ask }).click();
+    await expect(page.getByRole("button", { name: create })).toBeVisible();
+    expect(reads.length).toBeGreaterThan(0);
+    for (const read of reads) {
+      expect(read).toMatch(/^GET /);
+      expect(decodeURIComponent(read).normalize()).not.toContain(query);
+    }
+  } finally {
+    i18n.set("ko");
+    await page.unroute(service);
+  }
+}, 45_000);
 
 const now = "2026-12-21T00:00:00Z";
 test("a tenant can recover an accepted feature request and must review a concurrent reply", async () => {
