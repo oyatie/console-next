@@ -69,6 +69,7 @@ pub const PAYROLL_REFERENCE_RATES_PATH: &str = "/api/v1/payroll/reference/rates"
 pub const PAYROLL_RUNS_PATH: &str = "/api/v1/payroll/runs";
 pub const PAYROLL_RUN_PREVIEW_PATH: &str = "/api/v1/payroll/runs/preview";
 pub const PAYROLL_RUN_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}";
+pub const PAYROLL_MY_ANNUAL_PATH: &str = "/api/v1/payroll/payslips/me/annual";
 pub const PAYROLL_MY_PAYSLIPS_PATH: &str = "/api/v1/payroll/payslips/me";
 pub const PAYROLL_RUN_CLOSE_PREFLIGHT_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/close-preflight";
@@ -111,6 +112,7 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_PREVIEW_PATH,
     PAYROLL_RUN_PATH_TEMPLATE,
     PAYROLL_MY_PAYSLIPS_PATH,
+    PAYROLL_MY_ANNUAL_PATH,
     PAYROLL_RUN_CLOSE_PREFLIGHT_PATH_TEMPLATE,
     PAYROLL_RUN_CLOSE_ATTENDANCE_PATH_TEMPLATE,
     PAYROLL_RUN_CALCULATE_PATH_TEMPLATE,
@@ -160,7 +162,7 @@ pub fn router(state: PayrollRestState) -> Router {
         .route(PAYROLL_REFERENCE_RATES_PATH, get(reference::list))
         .route(PAYROLL_RUNS_PATH, get(runs_query::list_runs))
         .route(PAYROLL_RUN_PATH_TEMPLATE, get(run_detail::get_run))
-        .route(PAYROLL_MY_PAYSLIPS_PATH, get(self_service::list_my_lines))
+        .merge(self_service::router())
         .route(
             PAYROLL_RUN_CLOSE_PREFLIGHT_PATH_TEMPLATE,
             get(lifecycle::get_close_preflight),

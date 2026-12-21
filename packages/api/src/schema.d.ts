@@ -12737,6 +12737,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/payslips/me/annual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review my issued payroll withholding by employer and attribution year
+         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and does not determine annual tax liability. A missing attribution month is counted as unresolved for the period-end year. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
+         */
+        get: operations["reviewMyAnnualWithholding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/reference/rates": {
         parameters: {
             query?: never;
@@ -27019,6 +27039,14 @@ export interface components {
             kind: "EMPLOYMENT" | "CAREER" | "EXIT";
             items: ("period" | "duty" | "position" | "wage" | "birth")[];
             purpose: string;
+        };
+        IssuedWithholdingAmounts: {
+            /** Format: int64 */
+            gross_won: number;
+            /** Format: int64 */
+            income_tax_won: number;
+            /** Format: int64 */
+            local_income_tax_won: number;
         };
         /**
          * @description MR-25 catalog kind - GRADE, TITLE, POSITION, JOB, JOB_FAMILY.
@@ -64240,6 +64268,87 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    reviewMyAnnualWithholding: {
+        parameters: {
+            query: {
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issued receipts grouped by legal entity. Amounts are exact integer won. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        year: number;
+                        unresolved_count: number;
+                        employers: {
+                            /** Format: uuid */
+                            legal_entity_id: string;
+                            company: string;
+                            amounts: components["schemas"]["IssuedWithholdingAmounts"];
+                            receipts: {
+                                /** Format: uuid */
+                                document_id: string;
+                                month: string;
+                                calculation_version: number;
+                                amounts: components["schemas"]["IssuedWithholdingAmounts"];
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Malformed query or unexpected field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No active employee link or self-service authority */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Total outside the exact supported range */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationError"];
+            /** @description Storage error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authorization unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

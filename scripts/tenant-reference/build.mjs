@@ -32,6 +32,8 @@ const routes = [
     "Review a day of attendance", "Requires employee viewing rights for the current assignment and the assignment on the selected date. A missing row alone cannot establish an absence.", attendance],
   ["/api/v1/attendance/people/{employee_id}/month", "readAttendancePersonMonth", "?month=2026-11",
     "Review one employee’s full month", "Use employee_id from an authorized month row. A full month requires permission for every assignment. If only part is visible, use the monthly attendance grid.", attendance],
+  ["/api/v1/payroll/payslips/me/annual", "reviewMyAnnualWithholding", "?year=2026",
+    "Check my yearly withholding", "Requires a linked employee account with self-read access. Only payslips issued to this account are included. Group by legal_entity_id, even when employer names match. If unresolved_count is positive, annual totals are unavailable. Contact payroll. This review does not calculate or file year-end taxes."],
   ["/api/v1/payroll/runs", "listPayrollRuns", "?limit=20&offset=0",
     "List payroll runs", "Requires payroll viewing rights. Department readers see runs containing permitted lines. A sensitive group can require additional access.", payroll],
   ["/api/v1/payroll/runs/{id}", "getPayrollRun", "?limit=50&offset=0",

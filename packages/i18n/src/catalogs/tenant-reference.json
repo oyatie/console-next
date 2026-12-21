@@ -147,6 +147,20 @@
       ]
     ],
     [
+      "annual-withholding",
+      "/payslips",
+      [
+        "연간 원천징수 내역 대조",
+        "본인 계정으로 임금명세서 → 지난 명세서 → 연간 원천징수 내역 보기를 선택하십시오. 귀속 연도를 맞춘 뒤 사업자별 지급 합계, 소득세와 지방소득세를 대조하십시오. 명세서 목록을 펼치면 귀속 월과 계산 차수를 확인할 수 있습니다.",
+        "이 계정으로 발급된 명세서만 포함됩니다. 다른 근무지의 내역은 별도로 확인하십시오. 합계가 없거나 기록이 다르면 사내 급여 담당자에게 문의하십시오. 지원 요청에 명세서를 첨부하지 마십시오. 여기에서는 연말정산 세액을 계산하거나 신고하지 않습니다."
+      ],
+      [
+        "Check yearly withholding",
+        "Sign in to your own account. Open Payslip → Past payslips → Review yearly withholding. Select the payroll year and compare total earnings, income tax and local income tax for each employer. Expand Payslips to check the month and calculation revision.",
+        "This view covers only payslips issued to this account. Check other employment separately. Ask your payroll team about missing totals or differences. Keep payslips out of support requests. This review does not calculate or file your year-end taxes."
+      ]
+    ],
+    [
       "payroll",
       "/payroll",
       [

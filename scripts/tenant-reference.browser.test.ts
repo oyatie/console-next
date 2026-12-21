@@ -45,6 +45,9 @@ test("published help and API previews work with keyboard, narrow layouts and no 
   for (const [path, word, id] of [
     ["docs.example.test/", title.normalize("NFD"), "department-attendance"],
     ["docs.example.test/en.html", "SUBTOTAL", "department-register"],
+    ["docs.example.test/", guides.find(([key]) => key === "annual-withholding")[2][0], "annual-withholding"],
+    ["docs.example.test/en.html", "yearly withholding", "annual-withholding"],
+    ["api.example.test/", "unresolved_count", "reviewMyAnnualWithholding"],
     ["api.example.test/", "scope_limited", "getPayrollRun"],
   ]) {
     await page.goto("https://" + path);

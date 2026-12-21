@@ -13690,6 +13690,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/payslips/me/annual",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__payslips__me__annual.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/reference/rates",
         operations: &[Operation {
             method: "get",
@@ -13949,6 +13958,10 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "DecidePayrollRunRequest",
         body: include_str!("../../payroll/rest/openapi/schemas/DecidePayrollRunRequest.yaml"),
+    },
+    NamedYaml {
+        name: "IssuedWithholdingAmounts",
+        body: include_str!("../../payroll/rest/openapi/schemas/IssuedWithholdingAmounts.yaml"),
     },
     NamedYaml {
         name: "MyPayrollLine",

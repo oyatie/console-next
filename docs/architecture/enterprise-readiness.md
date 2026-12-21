@@ -365,6 +365,42 @@ events again under the draft lock for both approval and rejection. This also app
 when an older client omits the timestamp. The database test covers reopening,
 unrelated drafts, cross-tenant reads and competing decisions.
 
+### Employee withholding review on December 21
+
+In **Payslip → Past payslips → Review yearly withholding**, an employee selects
+a payroll attribution year. The [review](../../apps/web/src/features/payslip/ui/annual-withholding.tsx)
+starts with the selected payslip. It shows separate employers even when their names
+match. Each group expands to the issued months and calculation revisions. Links
+open statements available in the current inbox page. The server computes the full
+year independently of that page. The [operator guide](../../packages/i18n/src/catalogs/tenant-reference.json)
+and the tenant API preview include a procedure and an authenticated example.
+
+The [read](../../backend/crates/payroll/adapter-postgres/src/annual.rs) requires the
+original document recipient, a matching current employee link and a Cedar self-read
+in one tenant snapshot. Support sessions cannot use it. Each issued document must
+match its run, month, line, calculation revision, tax table, gross, net and deductions.
+Explicit zero tax lines are valid. Missing or ambiguous tax, unknown employer, absent
+attribution and unreconciled amounts prevent publication of **any** employer total
+for the year. A receipt missing its month counts against its period-end year.
+Callers must check `unresolved_count` before interpreting an empty employer list.
+Only exact integer won within the supported client range can be returned.
+
+This is a cross-check of amounts already withheld. It cannot establish complete
+earnings across employers or produce an annual refund, payable, statement or filing.
+For Stage 2, review each tax year's declaration and supporting evidence rules under
+[Income Tax Act Article 140](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?lsJoLnkSeq=1029626653),
+and independently validate settlement under
+[Article 137](https://www.law.go.kr/LSW/lsLinkProc.do?efYd=20261008&joNo=013700&lsNm=%EC%86%8C%EB%93%9D%EC%84%B8%EB%B2%95&mode=11)
+and [Local Tax Act Article 103-15](https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1024382889).
+Compare the [SAP Korea workflow](https://help.sap.com/docs/HR_RENEWAL_SPV/6c05e0ac25014beb95faac71496f892e/79047647402e4af8b83971bb2f8b928a.html)
+with employee evidence collection, correction, employer review and payroll adjustment.
+These steps and final statements remain release gates.
+
+Local PostgreSQL and HTTP tests exercise employer separation, historical revisions,
+unlinked accounts, malformed records and other tenants. Simulated 390 px browser
+journeys in Korean and English exercise year changes, recovery and reopening an
+issued statement in Chromium, Firefox and WebKit. No production payroll was accessed.
+
 ### Original release checks
 
 The PostgreSQL and HTTP checks included 398 payroll tests, 235 import tests, 20 bulk
