@@ -66,9 +66,9 @@ impl HrService {
                 .fetch_one(tx.as_mut())
                 .await?;
                 if usize::try_from(lines).unwrap_or(usize::MAX) >= MAX_CHANGE_SET_LINES {
-                    return Err(HrError::validation(
-                        "a change set holds at most 500 lines; commit this one first",
-                    ));
+                    return Err(HrError::validation(format!(
+                        "a change set holds at most {MAX_CHANGE_SET_LINES} lines; commit this one first"
+                    )));
                 }
                 let classify = &transition.classify;
                 let contract_end = transition

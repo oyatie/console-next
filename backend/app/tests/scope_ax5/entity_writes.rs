@@ -138,3 +138,59 @@ async fn a_workplace_holder_places_only_its_people_at_its_workplace(pool: PgPool
         .await;
     assert_eq!(status, StatusCode::OK, "{listed}");
 }
+
+/// A tenant-wide grant in another domain does not widen a workplace people grant: placing a person
+/// outside it, or into a place outside it, is the same 403 `out_of_scope` with nothing written,
+/// and the doors that work across the tenant stay closed to it. Its own placement still goes.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_tenant_wide_grant_elsewhere_does_not_widen_a_workplace_people_grant(pool: PgPool) {
+    let mut w = world(pool).await;
+    let (sibling_wp, _, sibling_person) = w.sibling().await;
+    let wp_a = w.wp_a.clone();
+    let people = w
+        .role(
+            "People editor",
+            json!([{ "domain": "hr_basic", "levels": ["edit"] }]),
+        )
+        .await;
+    let attendance = w
+        .role(
+            "Attendance reader",
+            json!([{ "domain": "attendance", "levels": ["view"] }]),
+        )
+        .await;
+    let user = support::add_user(&w.pool, w.org, &[]).await;
+    w.grant(user, &people, "WORKPLACE", Some(&wp_a)).await;
+    w.grant(user, &attendance, "TENANT", None).await;
+    let site = support::ctx(&w.pool, w.org, user, &[], None).await;
+    const ASSIGN: &str = "/api/v1/employment-assignments";
+
+    let before = placements(&w.pool, w.org).await;
+    let mut wrong = Vec::new();
+    for body in [
+        bind(&w.a1, &w.le_a, &sibling_wp),
+        bind(&sibling_person, &w.le_a, &wp_a),
+    ] {
+        let (status, answer) = site.call("POST", ASSIGN, Some(body.clone())).await;
+        if (status, code(&answer)) != (FORBIDDEN, "out_of_scope") {
+            wrong.push(format!("{body}: {status} {answer}"));
+        }
+    }
+    let (status, answer) = site
+        .call(
+            "POST",
+            "/api/v1/employment-assignments/map-company",
+            Some(json!({ "company_text": "Other Co", "legal_entity_id": w.le_a, "workplace_id": sibling_wp })),
+        )
+        .await;
+    if (status, code(&answer)) != (FORBIDDEN, "scope_tenant_wide_only") {
+        wrong.push(format!("map-company: {status} {answer}"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(placements(&w.pool, w.org).await, before, "nothing written");
+
+    let (status, made) = site
+        .call("POST", ASSIGN, Some(bind(&w.a2, &w.le_a, &wp_a)))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+}
