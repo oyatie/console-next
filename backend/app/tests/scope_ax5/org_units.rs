@@ -6,25 +6,28 @@ use std::collections::BTreeSet;
 
 use super::*;
 
-fn org_reader_lines() -> Value {
+#[path = "department_sites.rs"]
+mod department_sites;
+
+pub(crate) fn org_reader_lines() -> Value {
     json!([{ "domain": "hr_basic", "levels": ["edit"] }, { "domain": "org", "levels": ["edit"] }])
 }
 
-async fn units(ctx: &Ctx) -> (Value, Vec<Value>) {
+pub(crate) async fn units(ctx: &Ctx) -> (Value, Vec<Value>) {
     let (status, body) = ctx.call("GET", "/api/v1/org-units", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let items = body["items"].as_array().unwrap().clone();
     (body, items)
 }
 
-fn ids(items: &[Value], at: &str) -> BTreeSet<String> {
+pub(crate) fn ids(items: &[Value], at: &str) -> BTreeSet<String> {
     items
         .iter()
         .map(|i| i.pointer(at).and_then(Value::as_str).unwrap().to_owned())
         .collect()
 }
 
-fn root(items: &[Value], org: Uuid) -> &Value {
+pub(crate) fn root(items: &[Value], org: Uuid) -> &Value {
     items.iter().find(|u| u["id"] == org.to_string()).unwrap()
 }
 

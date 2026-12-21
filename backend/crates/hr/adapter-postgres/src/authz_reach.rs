@@ -158,24 +158,41 @@ pub fn push_reach_at_unit(builder: &mut QueryBuilder<Postgres>, reach: &HrReach,
     }
     if !scope.is_empty() {
         builder.push(" OR ");
-        push_scope(
-            builder,
-            scope,
-            "ea.legal_entity_id",
-            "ea.workplace_id",
-            unit,
-        );
+        push_person_scope(builder, scope, unit);
     }
     builder.push(") ");
 }
 
-/// Whether a place (its legal entity, workplace and department columns) is inside `scope`.
+/// A person inside `scope`: by their live assignment (`ea`), or by their department `unit`. A granted department
+/// reaches someone with no assignment anywhere in its subtree, and someone assigned only at the site its units sit
+/// in, as `dept_paths_for` resolves it: a department left on the record after a transfer reaches nobody at the new
+/// workplace.
+fn push_person_scope(builder: &mut QueryBuilder<Postgres>, scope: &HrScope, unit: &str) {
+    let (le, wp) = ("ea.legal_entity_id", "ea.workplace_id");
+    builder.push("(");
+    push_scope(builder, scope, le, wp, unit, false);
+    if !scope.units.is_empty() {
+        builder.push(format!(" OR ({wp} IS NOT NULL AND ({unit}, {wp}) IN "));
+        push_sited_subtree(builder, &scope.units, "wp");
+        builder.push(format!(
+            ") OR ({wp} IS NULL AND {le} IS NOT NULL AND ({unit}, {le}) IN "
+        ));
+        push_sited_subtree(builder, &scope.units, "le");
+        builder.push(")");
+    }
+    builder.push(")");
+}
+
+/// Whether a place (its legal entity, workplace and department columns) is inside `scope`. `any_site`: a granted
+/// department's subtree counts wherever the place is (a place being chosen); otherwise only for a place with no
+/// legal entity or workplace.
 fn push_scope(
     builder: &mut QueryBuilder<Postgres>,
     scope: &HrScope,
     le: &str,
     wp: &str,
     unit: &str,
+    any_site: bool,
 ) {
     builder.push(format!(
         "((({le} IS NOT NULL OR {wp} IS NOT NULL) AND ({le} = ANY("
@@ -187,9 +204,13 @@ fn push_scope(
         "))) OR ({le} IS NULL AND {wp} IS NULL AND {unit} = ANY("
     ));
     push_placed_units(builder, scope);
-    builder.push(format!(")) OR {unit} = ANY("));
+    builder.push(if any_site {
+        format!(")) OR {unit} = ANY(")
+    } else {
+        format!(")) OR ({le} IS NULL AND {wp} IS NULL AND {unit} = ANY(")
+    });
     push_subtree(builder, &scope.units);
-    builder.push("))");
+    builder.push(if any_site { "))" } else { ")))" });
 }
 
 /// The tree heads (latest revision per unit), as a CTE named `heads`.
@@ -217,6 +238,33 @@ fn push_placed_units(builder: &mut QueryBuilder<Postgres>, scope: &HrScope) {
              WHERE pl.org_unit_id = h.org_unit_id AND NOT pl.inside)) \
          SELECT org_unit_id FROM down)",
     );
+}
+
+/// `(<subquery>)`: (unit, `site`) for `roots` and every unit under them, `site` being the workplace (`wp`) or its
+/// legal entity (`le`) where the unit sits: its own open placement on a live workplace, else the nearest such
+/// placement above it, as `dept_paths_for` resolves a department's chain. A unit placed nowhere up its chain has no
+/// row (uncorrelated).
+fn push_sited_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid], site: &str) {
+    builder.push(format!(
+        "(WITH RECURSIVE {HEADS}, \
+         site AS (SELECT p.org_unit_id, p.workplace_id AS wp, w.legal_entity_id AS le \
+           FROM org_unit_placements p JOIN workplaces w ON w.org_id = p.org_id AND w.id = p.workplace_id \
+             AND w.voided_at IS NULL WHERE p.valid_to IS NULL), \
+         up AS (SELECT org_unit_id AS root, org_unit_id AS at, parent, 0 AS d FROM heads WHERE org_unit_id = ANY("
+    ));
+    builder.push_bind(roots.to_vec());
+    builder.push(format!(
+        ") UNION ALL SELECT up.root, h.org_unit_id, h.parent, up.d + 1 FROM up \
+           JOIN heads h ON h.org_unit_id::text = up.parent \
+           WHERE up.d < 64 AND NOT EXISTS (SELECT 1 FROM site WHERE site.org_unit_id = up.at)), \
+         top AS (SELECT DISTINCT ON (up.root) up.root, site.wp, site.le FROM up \
+           LEFT JOIN site ON site.org_unit_id = up.at ORDER BY up.root, site.wp IS NULL, up.d), \
+         sub AS (SELECT root AS org_unit_id, wp, le, 0 AS d FROM top \
+           UNION SELECT h.org_unit_id, COALESCE(s.wp, sub.wp), CASE WHEN s.wp IS NULL THEN sub.le ELSE s.le END, \
+             sub.d + 1 FROM heads h JOIN sub ON h.parent = sub.org_unit_id::text \
+             LEFT JOIN site s ON s.org_unit_id = h.org_unit_id WHERE sub.d < 64) \
+         SELECT org_unit_id, {site} FROM sub WHERE {site} IS NOT NULL)"
+    ));
 }
 
 /// `(<subquery>)`: `roots` and every unit under them (uncorrelated).
@@ -294,7 +342,7 @@ pub async fn place_in_reach(
     q.push("::uuid AS wp, ");
     q.push_bind(unit);
     q.push("::uuid AS unit) p WHERE ");
-    push_scope(&mut q, scope, "p.le", "p.wp", "p.unit");
+    push_scope(&mut q, scope, "p.le", "p.wp", "p.unit", true);
     q.push(")");
     Ok(q.build_query_scalar().fetch_one(tx.as_mut()).await?)
 }
