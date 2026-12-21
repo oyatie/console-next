@@ -132,9 +132,7 @@ function hostNight(now) {
 
 // Host nights on which production may move once more after its first publish, each named by its start and why. An entry
 // changes nothing once its night has ended, and a test fails while any is more than 7 days old, so the list stays short.
-export const secondMoveNights = [
-  {night:'2026-12-15T21:00:00Z', reason:'second production move for the setup corrections release'},
-];
+export const secondMoveNights = [];
 
 export const staleNights = now => secondMoveNights.filter(({night}) => now - Date.parse(night) > 7 * 24 * hour);
 
