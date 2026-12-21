@@ -83,7 +83,7 @@
       "model": "BranchScope",
       "file": "backend/app/src/workbench.rs",
       "kind": "reference",
-      "count": 10
+      "count": 9
     },
     {
       "model": "BranchScope",
