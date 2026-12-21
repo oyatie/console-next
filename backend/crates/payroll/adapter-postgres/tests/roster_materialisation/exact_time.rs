@@ -10,6 +10,7 @@ use super::seed::{
 };
 use console_payroll_adapter_postgres::lifecycle::calculate_run_in_tx;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 // The raw-header path reads the workbook's own Korean headers: work days, regular, overtime,
 // night and holiday hours, and leave remaining.
@@ -117,6 +118,33 @@ async fn an_unreadable_time_cell_is_reported_on_the_line(pool: PgPool) {
     let (.., blockers) = line(&pool, f.run).await;
     assert!(
         blockers.to_string().contains("SOURCE_TIME_UNREADABLE"),
+        "{blockers}"
+    );
+    // Past close the roster is not read again: the person's verified pay, recorded for the
+    // run, is the correction, and it takes the unreadable import's place.
+    let verifier = Uuid::new_v4();
+    sqlx::query("INSERT INTO users (id, display_name, roles, org_id) VALUES ($1, 'Payroll', ARRAY['ADMIN'], $2)")
+        .bind(verifier)
+        .bind(f.org)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO payroll_wage_sources (org_id, run_id, employee_id, revision, source_ref, figures, verified_by) \
+         SELECT org_id, run_id, employee_id, 1, 'Verified pay statement', '{\"monthly_gross_pay_won\": 3000000}', $2 \
+         FROM payroll_draft_lines WHERE run_id = $1",
+    )
+    .bind(f.run)
+    .bind(verifier)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    calculate_run_in_tx(&mut tx, f.run).await.unwrap();
+    tx.commit().await.unwrap();
+    let (.., blockers) = line(&pool, f.run).await;
+    assert!(
+        !blockers.to_string().contains("SOURCE_TIME_UNREADABLE"),
         "{blockers}"
     );
 }

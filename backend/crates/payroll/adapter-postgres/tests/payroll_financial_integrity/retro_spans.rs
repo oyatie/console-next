@@ -50,7 +50,11 @@ async fn retro_pay_stays_out_of_premiums_and_spans_no_months_or_years_unchecked(
             let refused =
                 create_retro_adjustment_in_tx(tx, *org.as_uuid(), run_id, actor, retro(one, "2025-12", 500_000))
                     .await;
-            assert!(matches!(refused, Err(LifecycleError::Validation(_))), "{refused:?}");
+            let code = match refused {
+                Err(LifecycleError::Refused(err)) => err.code,
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(code, Some("retro_source_period_other_year"));
             create_retro_adjustment_in_tx(tx, *org.as_uuid(), run_id, actor, retro(one, "2026-05", 500_000)).await?;
             for month in ["2026-04", "2026-05"] {
                 create_retro_adjustment_in_tx(tx, *org.as_uuid(), run_id, actor, retro(two, month, 300_000)).await?;

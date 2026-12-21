@@ -101,8 +101,11 @@ pub async fn calculate_run_with_options_in_tx(
             .and_then(|c| c.monthly_base_won)
             .is_some();
 
-        // An hour or day cell the roster could not read keeps the line out until its source is fixed.
+        // An hour or day cell the roster could not read keeps the line out until its source is
+        // fixed: before close by importing it again, after close by recording the person's
+        // verified pay for the run, which takes the unreadable import's place.
         let mut blockers: Vec<String> = row.try_get("carried_blockers")?;
+        blockers.retain(|_| verified.is_none());
         if !gross_present && verified.is_none() && !has_contract_base {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }

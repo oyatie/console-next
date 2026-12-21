@@ -199,9 +199,13 @@ pub async fn create_retro_adjustment_in_tx(
     // to that year's wages and its year-end settlement, not to this run's year.
     if input.adjustment_kind == RetroAdjustmentKind::Retro && !source_period.starts_with(&run_year)
     {
-        return Err(LifecycleError::Validation(format!(
-            "retroactive pay for {source_period} belongs to that year's wages; this run pays {run_year} wages"
-        )));
+        return Err(LifecycleError::Refused(
+            console_kernel_core::KernelError::validation(format!(
+                "retroactive pay for {source_period} belongs to that year's wages; this run pays {run_year} wages"
+            ))
+            .with_code("retro_source_period_other_year")
+            .with_field("source_period"),
+        ));
     }
     let (delta, settlement) = if input.adjustment_kind == RetroAdjustmentKind::ProvisionalSettlement
     {

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { blockerText, employerPremiumRows } from "../present";
+import { RECORD_PAY_FIXES, blockerText, employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { ExternalLink } from "lucide-react";
+import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -30,10 +31,13 @@ export function RunPayslipPreview({
   detail,
   line,
   rates,
+  onRecordPay,
 }: {
   detail: PayrollRunDetail;
   line: PayrollLineSummary;
   rates?: PayrollRates;
+  /** Opens the run's calculation, where the person's verified pay is recorded; absent when the reader cannot calculate. */
+  onRecordPay?: () => void;
 }) {
   const unreviewed = detail.calculation ? !detail.calculation.payable : false;
   const monthNum = Number(detail.run.attribution_month?.slice(5, 7) ?? 0);
@@ -194,12 +198,19 @@ export function RunPayslipPreview({
         title={t("payroll.run.previewTitle")}
         meta={headerMeta}
         actions={
-          line.employee_id ? (
-            <Link to="/people/$id" params={{ id: line.employee_id }} className={buttonClass("secondary", { size: "sm" })}>
-              <ExternalLink size={12} aria-hidden="true" />
-              <RegisterNowrap>{t("payroll.run.openCard")}</RegisterNowrap>
-            </Link>
-          ) : undefined
+          <>
+            {onRecordPay && lineBlockers.some(code => RECORD_PAY_FIXES.has(code)) && (
+              <Button variant="primary" size="sm" onClick={onRecordPay}>
+                <RegisterNowrap>{t("payroll.run.recordVerifiedPay")}</RegisterNowrap>
+              </Button>
+            )}
+            {line.employee_id ? (
+              <Link to="/people/$id" params={{ id: line.employee_id }} className={buttonClass("secondary", { size: "sm" })}>
+                <ExternalLink size={12} aria-hidden="true" />
+                <RegisterNowrap>{t("payroll.run.openCard")}</RegisterNowrap>
+              </Link>
+            ) : null}
+          </>
         }
       />
       <RegisterPreviewCols
