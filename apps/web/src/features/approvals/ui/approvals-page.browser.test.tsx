@@ -86,7 +86,9 @@ test.each(ENGINES.map((_, engine) => ({ engine })))("read-only document explains
     const chain = page.getByRole("region", { name: locale === "ko" ? "결재선" : "Approval route", exact: true });
     await expect(chain).not.toContainText("내 차례");
     await expect(chain).toContainText("11. 3. 10:00");
-    await expect(page.getByRole("button")).toHaveCount(0);
+    // Nothing to decide; the one control offers the link that would let the reader decide.
+    await expect(page.getByRole("button")).toHaveCount(1);
+    if (locale === "en") await expect(page.getByRole("button", { name: "Link your account to a person", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: body, exact: true })).toContainText("영업1팀과 영업2팀을 영업팀으로 통합");
   }
 });

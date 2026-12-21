@@ -49,7 +49,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
   const hasDueFact = extraFacts.some(fact => fact.key === "due");
   return <>
     {d.decision_refusal && <Banner tone="warn" title={t("approvals.field.verification")}>{decisionRefusalText(d.decision_refusal)}</Banner>}
-    {d.decision_refusal?.endsWith(".identity_unbound") && <LinkMyRecord />}
+    {d.decision_refusal?.endsWith(".identity_unbound") && <LinkMyRecord collapsed />}
     <KeyValue density={dense ? "dense" : undefined} columns={columns} readOnly items={[
       ...(d.document_no && includeDocNo ? [{ key: "number", label: t("approvals.field.documentNo"), value: d.document_no }] : []),
       ...(includeSource ? [{ key: "source", label: t("approvals.col.source"), value: d.source.label }] : []),

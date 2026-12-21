@@ -19,7 +19,13 @@ import { bindOwnAccount } from "../api/self-binding";
  * roster finds their own record; an administrator who is not an employee records themselves, unplaced, so no payroll or
  * attendance roster takes them, and links to that record with a passkey. The decision is then taken as usual.
  */
-export function LinkMyRecord({ onLinked }: { onLinked?: () => void }) {
+export function LinkMyRecord({ onLinked, collapsed = false }: { onLinked?: () => void; collapsed?: boolean }) {
+  // Collapsed, it reads nothing until asked: a document that cannot be decided offers the link with one press.
+  const [open, setOpen] = useState(!collapsed);
+  return open ? <LinkMyRecordCard onLinked={onLinked} /> : <Button onClick={() => setOpen(true)}>{t("people.linkMine.title")}</Button>;
+}
+
+function LinkMyRecordCard({ onLinked }: { onLinked?: () => void }) {
   const me = useQuery(meQuery);
   const [name, setName] = useState<string>();
   const shown = name ?? me.data?.display_name ?? "";
