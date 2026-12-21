@@ -30,7 +30,7 @@ beforeAll(async () => {
       import { createRoot } from "react-dom/client";
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
       import { loadCatalog } from '@console/i18n';
-      import { RequestAccess } from '/apps/web/src/lib/react/denied.tsx';
+      import { RequestAccess } from '/apps/web/src/lib/react/denied-request.tsx';
       await loadCatalog('ko');
       const h = React.createElement;
       createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h('main', null, h(RequestAccess, { screen: '/people/exits' }))));
