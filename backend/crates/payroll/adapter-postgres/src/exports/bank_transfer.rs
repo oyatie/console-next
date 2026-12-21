@@ -191,17 +191,19 @@ pub async fn load_bank_transfer_batch_in_tx(
                -- was taken counts, and the roster's boolean does not.
                b.bank_name, b.account_last4,
                -- A leaver's settlement destination, reviewed by HR, confirms the account on file
-               -- when HR settled it (a leaver often cannot sign in), and only that leaver's: an
-               -- account entered after the settlement was not the one HR reviewed.
-               (b.confirmed_at IS NOT NULL OR EXISTS (
+               -- when HR settled it (a leaver often cannot sign in): only that leaver's, only the
+               -- version the settlement named, only one the employee has not reported, and only
+               -- from a verifier who is another person than whoever entered the account.
+               (b.confirmed_at IS NOT NULL OR (b.reported_at IS NULL AND EXISTS (
                    SELECT 1 FROM payroll_exit_payment_statements s
                    JOIN employee_exit_cases x ON x.org_id = s.org_id AND x.id = s.case_id
-                   JOIN payroll_draft_runs r ON r.org_id = s.org_id AND r.id = s.run_id
                    JOIN docs_evidence_objects d ON d.org_id = s.org_id AND d.id = s.destination_evidence_id
                    WHERE s.org_id = l.org_id AND s.run_id = l.run_id AND s.superseded_at IS NULL
-                     AND x.employee_id = l.employee_id AND b.recorded_at <= r.created_at
+                     AND x.employee_id = l.employee_id
+                     AND s.account_recorded_at = b.recorded_at AND s.account_last4 = b.account_last4
+                     AND public.console_independent_people(s.org_id, b.recorded_by, s.verified_by)
                      AND d.admissibility_status = 'ADMISSIBLE' AND d.disposed_at IS NULL
-               )) AS account_confirmed,
+               ))) AS account_confirmed,
                l.calculation_status,
                c.net_won,
                EXISTS (

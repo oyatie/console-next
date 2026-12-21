@@ -97,7 +97,7 @@ pub(super) async fn replace(
            kek_id = EXCLUDED.kek_id, msg_id = EXCLUDED.msg_id, commitment_tag = EXCLUDED.commitment_tag, \
            source = EXCLUDED.source, import_run_id = NULL, recorded_by = EXCLUDED.recorded_by, \
            recorded_at = EXCLUDED.recorded_at, confirmed_by = EXCLUDED.confirmed_by, \
-           confirmed_at = EXCLUDED.confirmed_at",
+           confirmed_at = EXCLUDED.confirmed_at, reported_at = NULL",
     )
     .bind(w.org)
     .bind(w.employee)

@@ -170,7 +170,7 @@ pub(crate) async fn apply(
         Act::Confirm | Act::Report if !on_file => return Err(missing()),
         Act::Confirm => {
             sqlx::query(
-                "UPDATE employee_bank_accounts SET confirmed_by = $3, confirmed_at = now() \
+                "UPDATE employee_bank_accounts SET confirmed_by = $3, confirmed_at = now(), reported_at = NULL \
                   WHERE org_id = $1 AND employee_id = $2 AND confirmed_at IS NULL",
             )
             .bind(org)
@@ -182,7 +182,7 @@ pub(crate) async fn apply(
         }
         Act::Report => {
             sqlx::query(
-                "UPDATE employee_bank_accounts SET confirmed_by = NULL, confirmed_at = NULL \
+                "UPDATE employee_bank_accounts SET confirmed_by = NULL, confirmed_at = NULL, reported_at = now() \
                   WHERE org_id = $1 AND employee_id = $2",
             )
             .bind(org)
