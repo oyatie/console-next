@@ -18,7 +18,7 @@ test.beforeAll(() => loadCatalog("ko"));
  * it is still on the page (a head redrawn or dropped would leave the sampler blind) and what moved.
  */
 const watchHead = (page: Page) => page.evaluate(() => {
-  const watched = [...document.querySelectorAll<HTMLElement>('main h1, main [data-list-find] input, main a[href="/people/new"], main a[href="/people/import"], main a[href="/people/data-health"]')]
+  const watched = [...document.querySelectorAll<HTMLElement>('main h1, main [data-list-find] input, main a[href="/people/new"], main a[href="/people/import"][aria-label], main a[href="/people/data-health"][aria-label]')]
     .filter((el) => el.checkVisibility());
   const at = watched.map((el) => el.getBoundingClientRect());
   const moved = new Set<string>();
@@ -37,7 +37,7 @@ const watchHead = (page: Page) => page.evaluate(() => {
     ((on = false), { watched: watched.length, connected: watched.filter((el) => el.isConnected).length, moved: [...moved] });
 });
 type HeadMoves = { watched: number; connected: number; moved: string[] };
-/** The title, the find field and the head's three links (register, import, data health) of a manager's roster. */
+/** The title, the find field and the head's three links (register, and the labelled import and data health tools). */
 const HEAD_CONTROLS = 5;
 const headMoves = (page: Page) => page.evaluate(() => (window as unknown as { __head: () => HeadMoves }).__head());
 
