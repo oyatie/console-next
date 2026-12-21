@@ -30,8 +30,6 @@ mod export;
 mod go_live;
 #[path = "scope_ax5/org_change_apply.rs"]
 mod org_change_apply;
-#[path = "scope_ax5/org_change_doors.rs"]
-mod org_change_doors;
 #[path = "scope_ax5/org_change_home.rs"]
 mod org_change_home;
 #[path = "scope_ax5/org_change_nodes.rs"]
