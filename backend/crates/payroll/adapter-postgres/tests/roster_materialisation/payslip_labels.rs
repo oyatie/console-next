@@ -5,7 +5,7 @@
 use super::places::user;
 use super::seed::*;
 use console_payroll_adapter_postgres::lifecycle::{
-    calculate_run_in_tx, calculation_labels_in_tx, load_payslip_issuance_in_tx,
+    calculate_run_in_tx, issuance::calculation_labels_in_tx, load_payslip_issuance_in_tx,
 };
 use console_platform_test_support::runtime_role_pool;
 use serde_json::json;

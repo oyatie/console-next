@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use console_payroll_adapter_postgres::lifecycle::{IssuanceLine, RunHead};
 use serde_json::{Value, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-/// `issued_at` is when the payslip is issued (RFC 3339); the unit and title are as of
-/// `labels_as_of`, the period end the calculation resolved them for.
-pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine, issued_at: &str) -> Value {
+/// The payslip of `line`, issued now; its unit and title are as of `labels_as_of`, the period
+/// end the calculation resolved them for.
+pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
     json!({
         "run_id": run_id,
         "line_id": line.line_id,
@@ -21,7 +23,7 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine, issued_at:
         "org_unit": line.org_unit,
         "position": line.position,
         "labels_as_of": line.labels_as_of.to_string(),
-        "issued_at": issued_at,
+        "issued_at": OffsetDateTime::now_utc().format(&Rfc3339).ok(),
         "work_days": line.work_days,
         "paid_holiday_days": line.paid_holiday_days,
         "regular_hours": line.regular_hours,
@@ -113,7 +115,7 @@ mod tests {
             leave_remaining: None,
             bank_account_registered: true,
         };
-        let payload = build(Uuid::nil(), &run, &line, "2026-12-10T00:00:00Z");
+        let payload = build(Uuid::nil(), &run, &line);
         let items: i64 = [
             "base_pay_won",
             "overtime_pay_won",
@@ -191,19 +193,9 @@ mod tests {
             close_receipt: None,
             legal_basis: json!({}),
         };
-        let unknown = build(
-            Uuid::nil(),
-            &run,
-            &line("UNKNOWN_COMPANY"),
-            "2026-12-10T00:00:00Z",
-        );
+        let unknown = build(Uuid::nil(), &run, &line("UNKNOWN_COMPANY"));
         assert_eq!(unknown["employee_company"], Value::Null);
-        let named = build(
-            Uuid::nil(),
-            &run,
-            &line("Synthetic Co."),
-            "2026-12-10T00:00:00Z",
-        );
+        let named = build(Uuid::nil(), &run, &line("Synthetic Co."));
         assert_eq!(named["employee_company"], "Synthetic Co.");
     }
 }

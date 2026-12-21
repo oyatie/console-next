@@ -396,17 +396,8 @@ pub(crate) async fn issue_payslips(
             let mut events = Vec::new();
             // Stable recipient/line keys preserve deduplication on retries.
             let mut deliveries: Vec<(Uuid, Uuid, Uuid)> = Vec::with_capacity(lines.len());
-            let issued_at = OffsetDateTime::now_utc()
-                .format(&time::format_description::well_known::Rfc3339)
-                .map_err(|_| {
-                    RestError::new(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "internal",
-                        "issue time unavailable",
-                    )
-                })?;
             for line in &lines {
-                let payload = payslip_payload::build(run_id, &run, line, &issued_at);
+                let payload = payslip_payload::build(run_id, &run, line);
                 let doc = NewInboxDoc::new(
                     InboxDocKind::Payslip,
                     &format!(

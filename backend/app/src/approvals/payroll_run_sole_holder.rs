@@ -55,9 +55,10 @@ pub(super) async fn consent(
     .await
     .map_err(|_| KernelError::internal("payroll calculation unavailable"))?;
     // What the payslips will print is part of what is approved.
-    let labels = console_payroll_adapter_postgres::lifecycle::calculation_labels_in_tx(tx, run_id)
-        .await
-        .map_err(|e| e.into_kernel_error())?;
+    let labels =
+        console_payroll_adapter_postgres::lifecycle::issuance::calculation_labels_in_tx(tx, run_id)
+            .await
+            .map_err(|e| e.into_kernel_error())?;
     let (review_days, ttl_days) = review_settings(tx, org).await?;
     let mut recipients = independent_recipients_in_tx(
         tx,

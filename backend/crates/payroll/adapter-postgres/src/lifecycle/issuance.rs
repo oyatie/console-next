@@ -7,6 +7,10 @@ use uuid::Uuid;
 
 use super::{LifecycleError, RunCalcSummary};
 
+#[path = "labels.rs"]
+mod labels;
+pub use labels::calculation_labels_in_tx;
+
 /// One deliverable line for payslip issuance: the latest stored calculation
 /// joined to the employee's linked user account and draft-line attendance.
 #[derive(Debug, Clone)]

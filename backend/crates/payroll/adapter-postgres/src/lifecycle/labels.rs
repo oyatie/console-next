@@ -4,7 +4,7 @@ use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::LifecycleError;
+use super::super::LifecycleError;
 
 /// Each current line calculation's stored labels, with the date and unit revision they were
 /// resolved for, in line order. A calculation an earlier release wrote has none: its payslip
