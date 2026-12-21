@@ -19,14 +19,7 @@ import { RecordPattern } from "../../../ui/patterns/record";
 import { RecordSection } from "../../../ui/record/record-section";
 import { SecNav } from "../../../ui/record/sec-nav";
 import { payslipDraftQuery } from "../api";
-import {
-  blockerText,
-  contractCited,
-  draftBlockers,
-  instrumentCited,
-  standardHoursText,
-  type PayslipDraft,
-} from "../present";
+import { blockerText, contractCited, draftBlockers, hourlyWage, instrumentCited, standardHoursText, type PayslipDraft } from "../present";
 import { ContractWageForm } from "./contract-wage-form";
 import { EmployeePayDeductionsSection, SourceConsole } from "./employee-pay-console-parts";
 import s from "./payroll-console.module.css";
@@ -43,8 +36,7 @@ export function EmployeePayConsole() {
   const [payDate, setPayDate] = useState(search.pay_date ?? "");
   const [recordOpen, setRecordOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("emp-pay-contract");
-  // Times the draft was asked for without a pay date: said in the page under the head, since a summary inside the head's
-  // filter row would push the fields and the button just pressed down.
+  // Times the draft was asked for without a pay date: said under the head, never in its filter row (that moves the controls).
   const [undated, setUndated] = useState(0);
   const payDateId = useId();
 
@@ -247,13 +239,7 @@ export function EmployeePayConsole() {
                 {
                   key: "hourly",
                   label: t("payroll.employee.effectiveHourly"),
-                  // The server divides by the exact hours and drops the fraction of a won; the comparison with the whole-won floor is the same either way.
-                  value:
-                    minimum.effective_hourly_won === null
-                      ? t("payroll.employee.unavailable")
-                      : minimumCited && Number.isSafeInteger(minimum.effective_hourly_won)
-                        ? t("payroll.employee.wonFloor", { amount: fmtNumber(minimum.effective_hourly_won) })
-                        : t("payroll.reference.held"),
+                  value: hourlyWage(minimum.effective_hourly_won, minimumCited),
                 },
                 ...(hours ? [{ key: "hours", label: t("payroll.employee.hours"), value: hours.hours }] : []),
                 ...(hours?.differ ? [{ key: "hoursDiffer", label: t("payroll.employee.standardHours.differLabel"), value: hours.differ }] : []),

@@ -31,6 +31,12 @@ export function rateValue(rate: PayrollRate) {
   const percent = rate.rate_num !== null && rate.rate_den !== null && rate.value === `${rate.rate_num}/${rate.rate_den}` ? exactPercent(rate.rate_num, rate.rate_den) : null;
   return percent === null ? rate.value : `${percent}%`;
 }
+/**
+ * The hourly wage the minimum-wage check used, in whole won with the fraction dropped as the server does (the floor is whole
+ * won, so the comparison is the same), and that rounding said; held while its source is not cited.
+ */
+export const hourlyWage = (won: number | null, cited: boolean) =>
+  won === null ? t("payroll.employee.unavailable") : cited && Number.isSafeInteger(won) ? t("payroll.employee.wonFloor", { amount: fmtNumber(won) }) : t("payroll.reference.held");
 export const referenceStatus = (rates: PayrollRates) => !rates.adopted ? t("payroll.reference.noPack") : rates.items.length ? null : t("payroll.reference.empty");
 
 const stages = ["attendance", "calculate", "exceptions", "approval", "payment", "delivery"] as const;
