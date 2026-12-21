@@ -631,14 +631,14 @@
     {
       "operation": "POST /api/v1/employment-assignments",
       "rust_file": "backend/crates/entity/rest/src/lib.rs",
-      "handler": "h::bind_assignment",
+      "handler": "h::assignments::bind_assignment",
       "body_type": "BindAssignment",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/employment-assignments/map-company",
       "rust_file": "backend/crates/entity/rest/src/lib.rs",
-      "handler": "h::map_company",
+      "handler": "h::assignments::map_company",
       "body_type": "MapCompanyText",
       "reason": "rust_struct_not_strict"
     },

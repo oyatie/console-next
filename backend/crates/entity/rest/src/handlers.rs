@@ -266,8 +266,7 @@ pub(crate) async fn org_structure(
 }
 
 #[path = "assignments.rs"]
-mod assignments;
-pub(crate) use assignments::*;
+pub(crate) mod assignments;
 
 #[path = "workplace_reference.rs"]
 mod workplace_reference;

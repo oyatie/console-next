@@ -207,13 +207,16 @@ pub fn router(state: EntityRestState) -> Router {
         .route(ORG_STRUCTURE_ORDER_PATH, put(structure::reorder))
         .route(
             ASSIGNMENTS_PATH,
-            get(h::list_assignments).post(h::bind_assignment),
+            get(h::assignments::list_assignments).post(h::assignments::bind_assignment),
         )
-        .route(UNMAPPED_COMPANIES_PATH, get(h::unmapped_companies))
-        .route(MAP_COMPANY_PATH, post(h::map_company))
+        .route(
+            UNMAPPED_COMPANIES_PATH,
+            get(h::assignments::unmapped_companies),
+        )
+        .route(MAP_COMPANY_PATH, post(h::assignments::map_company))
         .route(
             ASSIGN_ENTITY_PATH,
-            get(h::assign_entity_count).post(h::assign_entity),
+            get(h::assignments::assign_entity_count).post(h::assignments::assign_entity),
         )
         .route(LEGAL_ENTITY_REVISIONS_PATH, get(records::entity_history))
         .route(
