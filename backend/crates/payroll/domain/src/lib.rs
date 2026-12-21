@@ -24,6 +24,7 @@ pub use line_calculation::{
     LineCalculation, LineCalculationInput, build_line_calculation,
     build_line_calculation_for_assessment,
 };
+use premium_bands::national_pension_standard_income;
 pub use premium_bands::{health_premium_band_on, health_premium_bands, national_pension_limit_on};
 pub use statutory_rates::{reference_value, statutory_contribution_rates};
 pub use withholding_annex::{
@@ -952,53 +953,6 @@ pub fn contribution_rate_on(
         .into_iter()
         .find(|rate| rate.code == code && rate.period.contains(day))
         .ok_or_else(|| KernelError::validation(format!("missing payroll rate {code:?} for {day}")))
-}
-
-/// Standard monthly income from the declared monthly income — National Pension
-/// Act Enforcement Decree Article 5.
-///
-/// Read in force on 2026-08-01 from **`target=eflaw`** — (statute ID 002833,
-/// MST 272577, efYd 2026-01-01), Presidential Decree No. 35602. The pinned
-/// `efYd` is the anchor; the response's per-article enforcement date restates
-/// it and is not a second observation. The earlier record said `target=law`
-/// and in force 2025-07-01; that endpoint returns the latest **promulgated**
-/// text, which is how a not-yet-effective rounding clause reached a record in
-/// this crate once already. Re-read under eflaw the text is identical but the
-/// anchor is not: the article moved to a 2026-01-01 slice.
-///
-/// The two paragraphs this function implements, verbatim (in translation):
-///
-/// * Paragraph 1 "The standard monthly income under Article 3(1) item 5 of the
-///   Act shall be, within the range of the lower limit and upper limit in the
-///   following items, … the amount obtained by **discarding any amount below
-///   1,000 won** from the declared monthly income"
-/// * Paragraph 5 "Where the monthly income declared by the employer or the
-///   subscriber is … less than the publicly notified lower limit, that lower
-///   limit, and where it is … more than the upper limit, that upper limit,
-///   shall be the standard monthly income"
-///
-/// # The article that decides the order
-///
-/// **Paragraph 5.** The band comparison is made on the declared **monthly
-/// income** — the figure as declared, before any truncation — and when it falls
-/// outside the band the answer is the public-notice bound *itself*, not a
-/// truncated bound. Truncation (paragraph 1) therefore governs only inside the
-/// band. That is written here as the statute's own two steps rather than as a
-/// composed clamp/truncate pair, because either composition order merely
-/// *happens* to agree today: paragraph 1 items 1 and 2 both end "in this case,
-/// amounts below 10,000 won are rounded", so every bound is a 10,000-won —
-/// hence a 1,000-won — multiple, and on such bounds truncate-then-clamp and
-/// clamp-then-truncate are identical.
-/// `the_truncate_clamp_order_is_unobservable_only_because_every_band_bound_is_a_10_000_multiple`
-/// pins that and fails the day a public notice breaks it.
-fn national_pension_standard_income(declared_won: i64, limit: MonthlyBaseLimit) -> i64 {
-    if declared_won < limit.minimum_won {
-        limit.minimum_won
-    } else if declared_won > limit.maximum_won {
-        limit.maximum_won
-    } else {
-        declared_won - declared_won % 1_000
-    }
 }
 
 pub fn build_employee_payroll_draft(input: PayrollDraftInput) -> Result<PayrollDraft, KernelError> {
