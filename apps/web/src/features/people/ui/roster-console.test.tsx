@@ -27,7 +27,7 @@ vi.mock("../../../ui/patterns/list-record", () => ({
 vi.mock("../../../reference/bulk-job/ui/bulk-job-strip", () => ({
   BulkJobStrip: ({ of, offered }: { of: { act: string }; offered: boolean }) => <i data-strip={of.act} data-offered={String(offered)} />,
 }));
-vi.mock("./roster-table", () => ({ RosterTable: () => <div role="grid" /> }));
+vi.mock("./roster-table", () => ({ RosterTable: ({ unselectable }: { unselectable?: readonly string[] }) => <div role="grid" data-unselectable={unselectable?.join(" ")} /> }));
 const searchField = vi.hoisted(() => ({ props: {} as { onChange?: (value: string) => void; onKeyDown?: (event: unknown) => void } }));
 vi.mock("../../../ui/patterns/worklist-parts", async original => ({
   ...await original<object>(),
@@ -126,7 +126,7 @@ async function rosterWith(phase: Phase, jobs: { state: string }[], people: numbe
   await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, phase, entries: [{ grant_id: "grant", role_name_ko: "held", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }) as never });
   await client.fetchQuery({ ...jobsQuery("setup_delete"), queryFn: async () => ({ items: jobs.map((job, i) => ({ id: `job-${i}`, act: "setup_delete", total: 3, done: 0, refused: 0, failed: 0, pending: 3, created_at: "2026-12-01T00:00:00Z", started_at: null, finished_at: null, ...job })) }) as never });
   const s = screen(false);
-  Object.assign(s.r, { total: people, status: { totals: { all: people } } });
+  Object.assign(s.r, { total: people, status: { totals: { all: people } }, rows: Array.from({ length: people }, (_, i) => ({ id: `e${i + 1}` })) });
   return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsole manage={manage} screen={s} /></QueryClientProvider>);
 }
 
@@ -137,6 +137,9 @@ test("a running cancel keeps the roster's list in place", async () => {
   expect(html).toContain('role="grid"');
   expect(html).not.toContain('aria-busy="true"');
   expect(html).toContain('data-strip="setup_delete" data-offered="true"');
+  // The rows stay, but none can be picked while the job may be acting on them; the server refuses one that is.
+  expect(html).toContain('data-unselectable="e1 e2 e3"');
+  expect(await rosterWith("SETUP", [{ state: "done" }], 3)).not.toContain("data-unselectable");
 });
 
 // An earlier cancel does not stop an empty roster in setup from opening on the first-run panel (import or register).

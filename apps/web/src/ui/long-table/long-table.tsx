@@ -86,6 +86,8 @@ export function LongTable<R>(p: {
   rowKeys?: { onOpen?: (id: string) => void };
   selection?: Selection;
   onSelectionChange?: (s: Selection) => void;
+  /** Rows that cannot be picked now (their boxes disabled, as any disabled item in a collection); they still open. */
+  unselectable?: readonly string[];
   /** What to do with the selection (the bulk command), after the count. */
   selectionActions?: ReactNode;
   /** "person": the selection counts people, not items. */
@@ -255,11 +257,14 @@ export function LongTable<R>(p: {
           // An empty virtualized body is as tall as the viewport, so give the empty and loading states a height.
           data-state={p.rows.length ? undefined : p.loading ? "loading" : "empty"}
           selectionMode={sel ? "multiple" : "none"}
+          disabledKeys={p.unselectable?.map(rowKey)}
+          disabledBehavior="selection"
           selectionBehavior="toggle"
           // Always controlled (empty without a selection): a selection that arrives with the permissions would otherwise
           // switch React Aria from uncontrolled to controlled.
           selectedKeys={selected === "all" ? selected : new Set([...selected].map(rowKey))}
-          onSelectionChange={(keys) => sel && p.onSelectionChange?.(applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), loaded))}
+          // A select-all reaches the rows that can be picked; React Aria answers it as "all" whatever is disabled.
+          onSelectionChange={(keys) => sel && p.onSelectionChange?.(applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), p.unselectable?.length ? loaded.filter(id => !p.unselectable!.includes(id)) : loaded))}
           onRowAction={p.onRowAction && ((k) => p.onRowAction?.(rowId(k)))}
           // Esc never drops a selection that took many clicks to build; the caller's Esc (closing a panel) runs.
           {...({ escapeKeyBehavior: "none" } as object)}

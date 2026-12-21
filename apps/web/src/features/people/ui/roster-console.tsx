@@ -215,6 +215,8 @@ export function RosterConsole({
               loadingMore={r.list.isFetchingNextPage && !readingAhead}
               onLoadMore={held.loadMore}
               loading={r.loading || jobsUnread}
+              // A running cancel may be acting on any row: none is picked meanwhile (the server refuses one it reached).
+              unselectable={cancelling ? displayedRows.map(row => row.id) : undefined}
               empty={(r.list.error && !r.list.data) ? null : filtered ? <RosterEmpty q={q} narrowed={Boolean(unit || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung)} exited={status === "EXITED"} manage={manage} onReset={customFilters ? reset : undefined} onExited={() => setFilter({ status: "EXITED", review: [], inProbation: false, addressMissing: false, unit: null })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
               onRowAction={onRowAction}
               onRowFocus={onRowFocus}
