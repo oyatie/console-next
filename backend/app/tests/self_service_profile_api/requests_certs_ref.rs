@@ -82,6 +82,41 @@ async fn screen6_change_requests_attestations_certificates_and_address_search(po
     .await
     .unwrap();
     assert_eq!(filed, 0);
+    // One filed before this release can still be declined, and approving it is refused clearly.
+    let legacy = async || {
+        // rls-arming: ok owner files a request the way the previous release did.
+        sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO change_requests (org_id, kind, subject_type, subject_id, payload, reason_code, \
+               requested_by, assignee_role) \
+             VALUES ($1, 'PROFILE_CORRECTION', 'EMPLOYEE', $2, \
+                     '{\"changes\": {\"bank_account_registered\": true}}', 'SELF_SERVICE', $3, 'HR') \
+             RETURNING id",
+        )
+        .bind(fx.org_a.as_uuid())
+        .bind(fx.emp_a)
+        .bind(fx.user_a.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let decide = |id: Uuid, decision: &'static str| {
+        let app = app.clone();
+        let tok = fx.tok_admin.clone();
+        async move {
+            let body = json!({"decision": decision, "reason_code": "USER_REQUEST"});
+            let path = format!("/api/v1/change-requests/{id}/decide");
+            call_json(app, "POST", &path, Some(&tok), Some(body), &[]).await
+        }
+    };
+    let open = legacy().await;
+    let (st, _, refused) = decide(open, "APPLY").await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(
+        refused["error"]["code"], "bank_account_registered_retired",
+        "{refused}"
+    );
+    let (st, _, declined) = decide(open, "DECLINE").await;
+    assert_eq!(st, StatusCode::OK, "{declined}");
 
     // 2. Self-service certificates + tenant isolation.
     assert_eq!(
