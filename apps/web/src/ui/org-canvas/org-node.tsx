@@ -41,8 +41,9 @@ export const OrgNode = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>
 export const NodeKicker = ({ icon, children, link }: { icon?: ReactNode; children: ReactNode; link?: ReactNode }) => (
   <div className={s.kicker}>{icon}<em>{children}</em>{link}</div>
 );
-export const NodeRow = ({ name, count, children, small }: { name: ReactNode; count?: ReactNode; children?: ReactNode; small?: boolean }) => (
-  <div className={s.row}><span className={small ? `${s.name} ${s.small}` : s.name}>{name}</span>{children}{count != null && <span className={s.count}>{count}</span>}</div>
+/** `title`: the whole name, shown on hover when the box cuts it; a text `name` is its own. */
+export const NodeRow = ({ name, title = typeof name === "string" ? name : undefined, count, children, small }: { name: ReactNode; title?: string; count?: ReactNode; children?: ReactNode; small?: boolean }) => (
+  <div className={s.row}><span className={small ? `${s.name} ${s.small}` : s.name} title={title}>{name}</span>{children}{count != null && <span className={s.count}>{count}</span>}</div>
 );
 export const NodeLine = ({ children }: { children: ReactNode }) => <div className={s.line}>{children}</div>;
 export const NodeFoot = ({ children }: { children: ReactNode }) => <div className={s.foot}>{children}</div>;

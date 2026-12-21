@@ -28,6 +28,7 @@ const ACTION_KINDS = {
   support: ["composer.action.support", "units"],
   directoryView: ["directoryViews.noun", "units"],
   contractWage: ["payroll.employee.wage", "units"],
+  periodLock: ["attendance.close.periodLock", "units"],
   payGroup: ["composer.action.payGroup", "units"],
   orgHead: ["composer.action.orgHead", "units"],
   orgDetails: ["composer.action.orgDetails", "units"],

@@ -8,6 +8,7 @@ import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
 import { screens } from "./registry";
 import { failure, id } from "../mock/fixtures";
+import { SUGGESTED_TITLES, type JobTitle } from "../../apps/web/src/features/people/domain/titles";
 
 const { minimum, maximum } = jobTitleSchemas.update.properties.grade_rank;
 const labelMax = jobTitleSchemas.update.properties.label.maxLength;
@@ -204,7 +205,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       await page.goto("/people/job-titles");
       const edit = page.getByRole("button", { name: t("titles.edit", { label: entry.label }), exact: true });
       await expect(edit).toBeVisible();
-      if (width === 1440) for (const column of ["kind", "rank", "state"] as const) {
+      if (width === 1440) for (const column of ["rank", "state"] as const) {
         const header = page.getByRole("columnheader", { name: t(`titles.col.${column}`), exact: true });
         await expect(header).toBeVisible();
         expect((await header.boundingBox())!.width).toBeGreaterThan(100);
@@ -226,5 +227,52 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     expect(fixture.unexpected).toEqual([]);
     await page.close();
     fixture.release();
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`an empty catalog offers each kind its own common entries, accepted in one click, at ${width}px @ui-state`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = await mockScreen(page, screens.find(s => s.key === "people")!, "populated");
+    const items: JobTitle[] = [];
+    const writes: unknown[] = [];
+    await mockRoute(page, "get", "/api/v1/job-titles", () => ({ status: 200, json: { can_manage: true, items } }));
+    await mockRoute(page, "post", "/api/v1/job-titles", request => {
+      const body = request.postDataJSON();
+      writes.push(body);
+      const entry = { id: id(300 + items.length), active: true, ...body };
+      items.push(entry);
+      return { status: 201, json: entry };
+    });
+    const kind = (k: "GRADE" | "TITLE" | "POSITION") => t(`enum.jobTitleKind.${k}`);
+    try {
+      await page.goto("/people/job-titles");
+      await expect(page.getByRole("heading", { name: t("titles.title"), exact: true })).toBeVisible();
+      for (const k of ["GRADE", "TITLE", "POSITION"] as const) {
+        const offer = page.getByRole("region", { name: kind(k), exact: true }).getByRole("group", { name: t("titles.suggest.group", { kind: kind(k) }), exact: true });
+        await expect(offer.getByRole("button")).toHaveText(SUGGESTED_TITLES[k].map(key => t(`titles.suggest.${key}`)));
+      }
+      // Nothing is created until accepted.
+      expect(writes).toEqual([]);
+      await fits(page, `job-title-suggestions/${width}`);
+      await expectAxe(page, `job-title-suggestions/${width}`);
+
+      const grades = page.getByRole("region", { name: kind("GRADE"), exact: true });
+      await grades.getByRole("button", { name: t("titles.suggest.allLabel", { count: SUGGESTED_TITLES.GRADE.length, kind: kind("GRADE") }), exact: true }).click();
+      await expect(grades.getByRole("columnheader", { name: t("titles.col.labelOf", { kind: kind("GRADE") }), exact: true })).toBeVisible();
+      expect(writes).toEqual(SUGGESTED_TITLES.GRADE.map((key, i) => ({ kind: "GRADE", label: t(`titles.suggest.${key}`), grade_rank: i + 1 })));
+      await expect(grades.getByRole("group")).toHaveCount(0);
+      // A grade is never labelled a title.
+      await expect(grades).not.toContainText(t("titles.col.labelOf", { kind: kind("TITLE") }));
+
+      const positions = page.getByRole("region", { name: kind("POSITION"), exact: true });
+      const lead = t(`titles.suggest.${SUGGESTED_TITLES.POSITION[0]}`);
+      await positions.getByRole("button", { name: t("titles.suggest.one", { label: lead }), exact: true }).click();
+      await expect(positions.getByRole("row").filter({ hasText: lead })).toBeVisible();
+      expect(writes.at(-1)).toEqual({ kind: "POSITION", label: lead, grade_rank: null });
+      await expect(positions.getByRole("group").getByRole("button")).toHaveCount(SUGGESTED_TITLES.POSITION.length - 1);
+      await fits(page, `job-title-suggestions-accepted/${width}`);
+      expect(fixture.unexpected).toEqual([]);
+    } finally { await page.close(); fixture.release(); }
   });
 }

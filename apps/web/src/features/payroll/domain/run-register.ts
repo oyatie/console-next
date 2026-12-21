@@ -131,14 +131,18 @@ function findEffectiveRate(
   return matches.find(item => item.status === "ACTIVE") ?? matches[0];
 }
 
-/** `num / den` as a percent, exact in integers: rounded half up at 3 places, trailing zeros dropped. Null when the ratio is not two safe integers with a positive denominator. */
-function formatRatioPct(num: number, den: number): string | null {
+/** `num/den` as an exact percent ("7.19" for 719/10000), or null when it has no finite decimal: never rounded. */
+export function exactPercent(num: number, den: number): string | null {
   if (!Number.isSafeInteger(num) || !Number.isSafeInteger(den) || num < 0 || den <= 0) return null;
-  const scaled = BigInt(num) * 100_000n;
-  const divisor = BigInt(den);
-  const thousandths = scaled / divisor + (2n * (scaled % divisor) >= divisor ? 1n : 0n);
-  const fraction = (thousandths % 1000n).toString().padStart(3, "0").replace(/0+$/, "");
-  return fraction ? `${thousandths / 1000n}.${fraction}` : String(thousandths / 1000n);
+  const d = BigInt(den);
+  let n = BigInt(num) * 100n, places = 0;
+  // A denominator with a factor other than 2 or 5 never divides: stop once no statutory precision could need more.
+  while (n % d !== 0n) {
+    if (++places > 18) return null;
+    n *= 10n;
+  }
+  const digits = (n / d).toString().padStart(places + 1, "0");
+  return places ? `${digits.slice(0, -places)}.${digits.slice(-places)}` : digits;
 }
 
 /** Derives the statutory rate/basis note metadata for a deduction row without hardcoding locale prose. */
@@ -165,12 +169,11 @@ export function deductionRateBasis(
     return null;
   }
   if (code === "LONG_TERM_CARE" && item.basis === "HEALTH_INSURANCE_PREMIUM") {
-    const rate = formatRatioPct(item.rate_num, item.rate_den);
-    return rate == null ? null : { kind: "healthInsurance", rate };
+    const rate = exactPercent(item.rate_num, item.rate_den);
+    return rate === null ? null : { kind: "healthInsurance", rate };
   }
-  // The employee bears half of a half-each rate: halve through the denominator, not a float.
-  const rate = formatRatioPct(item.rate_num, item.bearer === "HALF_EACH" ? item.rate_den * 2 : item.rate_den);
-  return rate == null ? null : { kind: "taxable", rate };
+  const rate = exactPercent(item.rate_num, item.bearer === "HALF_EACH" ? item.rate_den * 2 : item.rate_den);
+  return rate === null ? null : { kind: "taxable", rate };
 }
 
 export function shortMonthDay(isoDate: string | null | undefined): string {

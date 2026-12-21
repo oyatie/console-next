@@ -296,7 +296,7 @@ export function useRunConsole(
   };
 
   return {
-    q, routeDetail, routeRun, effectiveDetail, effectiveRun, payGroupOptions, activePeriod, activeGroupKey,
+    q, routeDetail, routeRun, effectiveDetail, effectiveRun, payGroupOptions, activePeriod, activeGroupKey, groupsAnswered: !groups.isPending,
     entityLabel, groupLabel, groupPeriodLabel, lines, ratesData: rates.data, filter, findQuery, debouncedQ,
     setComposing, showPreview, setShowPreview, setOffset, setSelectedId, checkedIds, setCheckedIds,
     exportOpen: Boolean(effectiveDetail && effectiveRun && exportOpen), setExportOpen,

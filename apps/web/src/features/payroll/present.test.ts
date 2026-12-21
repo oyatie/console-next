@@ -20,6 +20,15 @@ test("unsafe source URLs hide the figure", () => {
   expect(rateValue({ ...rate, source_url: "javascript:alert(1)" })).toBe("근거 확인 필요");
 });
 test("cited rates show their supplied value", () => { expect(rateValue(rate)).toBe(rate.value); });
+test("a contribution rate reads as a percent at its legal precision, never rounded", () => {
+  const ratio = (num: number, den: number) => rateValue({ ...rate, value: `${num}/${den}`, rate_num: num, rate_den: den });
+  expect(ratio(719, 10000)).toBe("7.19%");
+  expect(ratio(9, 1000)).toBe("0.9%");
+  expect(ratio(1314, 10000)).toBe("13.14%");
+  expect(ratio(475, 10000)).toBe("4.75%");
+  // A ratio with no finite decimal stays exact rather than rounded.
+  expect(ratio(1, 3)).toBe("1/3");
+});
 test("no adopted pack never falls back to Korean rates", () => {
   expect(referenceStatus({ adopted: false, country_code: "US", items: [rate] })).toBe("기준표 없음");
 });

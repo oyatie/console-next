@@ -30,8 +30,11 @@ for (const readiness of ["ready", "not-ready", "refused"] as const) {
     }
     const rail = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
     const people = rail.getByRole("link", { name: t("shell.link.people"), exact: true });
-    if (readiness === "not-ready") await expect(people).toHaveCount(0);
-    else await expect(people).toBeVisible();
+    // Not ready, with the server's way to unblock it, it stands locked in its place: no destination.
+    if (readiness === "not-ready") {
+      await expect(people).toHaveAttribute("aria-disabled", "true");
+      await expect(people).not.toHaveAttribute("href");
+    } else await expect(people).toBeVisible();
     await expect(rail.getByRole("status")).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("grid", { name: "직원", exact: true })).toBeVisible();
     expect(fixture.unexpected).toEqual([]);

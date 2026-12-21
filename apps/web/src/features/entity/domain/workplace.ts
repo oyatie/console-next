@@ -2,7 +2,7 @@
 import type { CodeRef, CreateWorkplaceRequest, InsuranceShortcut, InsurerInput, Insurer, InsuranceStatus } from "@console/api/pending";
 import { FORMATS, phoneE164 } from "../../../lib/pure/formats";
 import { validEmail, type AddrDraft } from "./draft";
-import { krAddress } from "./plan";
+import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
 
 export const INSURERS: readonly Insurer[] = ["NPS", "NHIS", "EI", "IACI"];
 /**
@@ -43,7 +43,7 @@ export const emptyWorkplace = (): WorkplaceDraft => ({
 });
 
 export type WpKey = keyof WorkplaceDraft | `row.${Insurer}.status` | `row.${Insurer}.mgmtNo` | `row.${Insurer}.establishedOn`;
-export type WpProblem = "required" | "insuranceNoLength" | "subSerial" | "emailInvalid" | "phoneInvalid";
+export type WpProblem = "required" | "district" | "insuranceNoLength" | "subSerial" | "emailInvalid" | "phoneInvalid";
 /** What the screen knows: whether the head office question applies (the entity's head office is not settled). */
 export type WpFacts = { askHeadOffice: boolean; showRequired: boolean };
 
@@ -93,6 +93,7 @@ export function workplaceProblems(d: WorkplaceDraft, f: WpFacts): Partial<Record
   const abstract = d.regMode === "NOT_REQUIRED" && d.isAbstract;
   if ((d.regMode === "UNIT_TAXATION_SUB" || d.regMode === "LATER" || d.regMode === "NOT_REQUIRED") && !abstract) {
     need("address", d.address !== null);
+    if (lacksDistrict(d.address)) out.address = "district";
   }
   if (d.regMode === "UNIT_TAXATION_SUB" || d.regMode === "LATER" || d.regMode === "NOT_REQUIRED") {
     need("openedOn", d.openedOn !== "");
@@ -141,7 +142,8 @@ export function planWorkplace(d: WorkplaceDraft, f: { corp: boolean; registratio
     phone: d.phone ? phoneE164(d.phone) : null,
     email: d.email.trim() || null,
     // A corporation files at its head office by statute (s7(1)3), so only the exception is sent; anyone else says where.
-    withholding_mode: d.independentAccounts ? "OWN_INDEPENDENT_ACCOUNTS" : f.corp ? null : "HEAD_OFFICE",
+    // Unanswered (setup), nothing is sent: the server records it as not entered.
+    withholding_mode: d.independentAccounts === null ? null : d.independentAccounts ? "OWN_INDEPENDENT_ACCOUNTS" : f.corp ? null : "HEAD_OFFICE",
     is_head_office: f.headOffice,
     insurance: { shortcut: d.insurance!, insurers: insurers(d) },
   };

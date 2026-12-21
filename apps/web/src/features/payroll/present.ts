@@ -6,6 +6,7 @@ import { codeText } from "../../lib/code-text";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
 import {
+  exactPercent,
   type PayrollLineSummary,
   type PayrollRunDetail,
 } from "./domain/run-register";
@@ -25,7 +26,18 @@ export function cited(rate: Pick<PayrollRate, "instrument_ko" | "article_ko" | "
     return [rate.instrument_ko, rate.article_ko, rate.promulgation_ko, rate.enforced_on, rate.retrieved_on, rate.provenance_ko].every(v => !!v.trim()) && new URL(rate.source_url).protocol === "https:";
   } catch { return false; }
 }
-export const rateValue = (rate: PayrollRate) => cited(rate) && rate.status !== "HELD" && rate.value !== null ? rate.value : t("payroll.reference.held");
+/** The stored quantity as shown; a contribution ratio reads as its exact percent, and one with no finite decimal stays a ratio. */
+export function rateValue(rate: PayrollRate) {
+  if (!cited(rate) || rate.status === "HELD" || rate.value === null) return t("payroll.reference.held");
+  const percent = rate.rate_num !== null && rate.rate_den !== null && rate.value === `${rate.rate_num}/${rate.rate_den}` ? exactPercent(rate.rate_num, rate.rate_den) : null;
+  return percent === null ? rate.value : `${percent}%`;
+}
+/**
+ * The hourly wage the minimum-wage check used, in whole won with the fraction dropped as the server does (the floor is whole
+ * won, so the comparison is the same), and that rounding said; held while its source is not cited.
+ */
+export const hourlyWage = (won: number | null, cited: boolean) =>
+  won === null ? t("payroll.employee.unavailable") : cited && Number.isSafeInteger(won) ? t("payroll.employee.wonFloor", { amount: fmtNumber(won) }) : t("payroll.reference.held");
 export const referenceStatus = (rates: PayrollRates) => !rates.adopted ? t("payroll.reference.noPack") : rates.items.length ? null : t("payroll.reference.empty");
 
 const stages = ["attendance", "calculate", "exceptions", "approval", "payment", "delivery"] as const;
@@ -70,7 +82,8 @@ export function insuranceCited(data: PayslipDraft) {
 type MinimumWageBlocker = "MINIMUM_WAGE_BELOW_FLOOR" | "MINIMUM_WAGE_NOT_COMPARABLE";
 export function draftBlockers(data: PayslipDraft): string[] {
   // Preserve minimum-wage findings from older servers that still send prose.
-  const codes = data.blockers.map(code => { const key = code.split(":")[0]!; return Object.hasOwn(legacyPayrollBlockers, key) ? legacyPayrollBlockers[key as keyof typeof legacyPayrollBlockers] : code; });
+  // A blocker is its code: the server's diagnostics after the colon are for logs, not for the reader.
+  const codes = data.blockers.map(code => { const key = code.split(":")[0]!.trim(); return Object.hasOwn(legacyPayrollBlockers, key) ? legacyPayrollBlockers[key as keyof typeof legacyPayrollBlockers] : key; });
   const check = data.minimum_wage_check;
   const minimum: MinimumWageBlocker | null = check?.passes === false ? "MINIMUM_WAGE_BELOW_FLOOR" : check?.passes === null ? "MINIMUM_WAGE_NOT_COMPARABLE" : null;
   return [...new Set([...codes, ...(minimum ? [minimum] : [])])];
@@ -81,7 +94,7 @@ const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow
 export const RECORD_PAY_FIXES: ReadonlySet<string> = new Set(["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "CONTRACT_TERMS_REQUIRES_PRORATION"]);
 export function blockerText(code: string) {
   const key = code.split(":")[0]!;
-  return Object.hasOwn(blockerLabels, key) ? t(blockerLabels[key as keyof typeof blockerLabels]) : t("payroll.employee.blocker", { code });
+  return Object.hasOwn(blockerLabels, key) ? t(blockerLabels[key as keyof typeof blockerLabels]) : t("payroll.employee.blocker", { code: key.trim() });
 }
 
 const RUN_CSV_HEADERS = [

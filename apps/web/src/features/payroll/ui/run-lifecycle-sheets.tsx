@@ -33,6 +33,7 @@ import type { PayrollRunDetail } from "../domain/run-register";
 import { issuedReceipt, payrollLifecycleError, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
+import { LockRunPeriod } from "./run-period-lock";
 import s from "./payroll-console.module.css";
 
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
@@ -251,11 +252,7 @@ export function RunLifecycleSheet({
                         {t("attendance.tab.close")}
                       </Link>
                     )}
-                    {c.key === "period_lock" && !c.ok && (
-                      <Link to="/people/period-locks" search={{}} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
-                        {t("periodLocks.title")}
-                      </Link>
-                    )}
+                    {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} />}
                   </div>
                 ),
               }))}

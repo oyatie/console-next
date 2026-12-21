@@ -7,7 +7,7 @@ import type { BizKind, LegalEntity, LegalEntityInput, RegistrationInput } from "
 import { CORP_CHECK_DIGIT_UNTIL, corpRegNoChecksumOk, FORMATS, phoneE164, validEmail } from "../../../lib/pure/formats";
 import type { Draft } from "./draft";
 import { brnChecksumOff, brnWarnings, brnNeedsLook, type BrnClass } from "./brn";
-import { krAddress } from "./plan";
+import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
 import { entityName, latinName, personName } from "../../../reference/entity/domain/names";
 
 export type WizardStep = "basics" | "certificate" | "registry" | "review";
@@ -18,8 +18,8 @@ export const stepsFor = (k: BizKind | null, founding = false): WizardStep[] =>
 export const isFounding = (d: Pick<Draft, "bizKind" | "founding">) => d.bizKind === "CORPORATION" && d.founding;
 
 /** Refusals shown as typed: each names the certificate item to look at again. */
-export type CreateProblem = "brnLength" | "brnTaken" | "brnChecksum" | "crnLength" | "future" | "emailInvalid" | "phoneInvalid" | "issuedBeforeOpened";
-export type CreateField = "brn" | "crn" | "openedOn" | "eInvoiceEmail" | "mainPhone" | "certIssuedOn" | "incorporatedOn";
+export type CreateProblem = "district" | "brnLength" | "brnTaken" | "brnChecksum" | "crnLength" | "future" | "emailInvalid" | "phoneInvalid" | "issuedBeforeOpened";
+export type CreateField = "brn" | "crn" | "openedOn" | "eInvoiceEmail" | "mainPhone" | "certIssuedOn" | "incorporatedOn" | "businessAddress" | "headOfficeAddress";
 /** Where a number is already recorded: the entity and the workplace that holds that certificate. */
 export type Taken = { entityId: string; entity: string; holder: string | null };
 
@@ -52,6 +52,8 @@ export function createProblems(d: Draft, f: { today: string; taken: Taken | null
   else if (d.certIssuedOn && d.openedOn && d.certIssuedOn < d.openedOn) out.certIssuedOn = "issuedBeforeOpened";
   if (d.eInvoiceEmail && !validEmail(d.eInvoiceEmail)) out.eInvoiceEmail = "emailInvalid";
   if (d.mainPhone && !phoneE164(d.mainPhone)) out.mainPhone = "phoneInvalid";
+  if (lacksDistrict(d.businessAddress)) out.businessAddress = "district";
+  if (d.bizKind === "CORPORATION" && d.headOffice !== "SAME" && lacksDistrict(d.headOfficeAddress)) out.headOfficeAddress = "district";
   return out;
 }
 

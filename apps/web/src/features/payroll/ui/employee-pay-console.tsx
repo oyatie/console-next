@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -11,6 +11,7 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { DateInput } from "../../../ui/date/date-input";
 import { EmptyState } from "../../../ui/empty-state";
+import { ErrorSummary } from "../../../ui/error-summary";
 import { Field, FieldSet } from "../../../ui/field/field";
 import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
@@ -18,14 +19,7 @@ import { RecordPattern } from "../../../ui/patterns/record";
 import { RecordSection } from "../../../ui/record/record-section";
 import { SecNav } from "../../../ui/record/sec-nav";
 import { payslipDraftQuery } from "../api";
-import {
-  blockerText,
-  contractCited,
-  draftBlockers,
-  instrumentCited,
-  standardHoursText,
-  type PayslipDraft,
-} from "../present";
+import { blockerText, contractCited, draftBlockers, hourlyWage, instrumentCited, standardHoursText, type PayslipDraft } from "../present";
 import { ContractWageForm } from "./contract-wage-form";
 import { EmployeePayDeductionsSection, SourceConsole } from "./employee-pay-console-parts";
 import s from "./payroll-console.module.css";
@@ -42,6 +36,9 @@ export function EmployeePayConsole() {
   const [payDate, setPayDate] = useState(search.pay_date ?? "");
   const [recordOpen, setRecordOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("emp-pay-contract");
+  // Times the draft was asked for without a pay date: said under the head, never in its filter row (that moves the controls).
+  const [undated, setUndated] = useState(0);
+  const payDateId = useId();
 
   const hasQuery = Boolean(search.period && search.pay_date);
   const draft = useQuery({ ...payslipDraftQuery(employeeId, search.period ?? "", search.pay_date ?? ""), enabled: hasQuery });
@@ -65,7 +62,12 @@ export function EmployeePayConsole() {
     <Form
       className={s.filterRow}
       aria-label={t("payroll.employee.preview")}
-      onSubmit={() => void navigate({ search: { period: period || todayKst().slice(0, 7), pay_date: payDate } })}
+      noValidate
+      onSubmit={() => {
+        if (!payDate) return setUndated(n => n + 1);
+        setUndated(0);
+        void navigate({ search: { period: period || todayKst().slice(0, 7), pay_date: payDate } });
+      }}
     >
       <FieldSet label={t("payroll.period")} required>
         <PeriodStepper
@@ -77,7 +79,7 @@ export function EmployeePayConsole() {
           onChange={setPeriod}
         />
       </FieldSet>
-      <Field label={t("payroll.setup.day")} required>
+      <Field id={payDateId} label={t("payroll.setup.day")} required>
         {control => <DateInput {...control} value={payDate} onChange={setPayDate} />}
       </Field>
       <Button type="submit" size="sm" variant="primary" className={s.nowrap}>
@@ -122,7 +124,10 @@ export function EmployeePayConsole() {
   ) : undefined;
 
   const sections = !hasQuery ? (
-    <EmptyState title={t("payroll.employee.pick")} reason={t("payroll.employee.pickReason")} />
+    <>
+      {undated > 0 && <ErrorSummary errors={[{ field: payDateId, message: `${t("payroll.setup.day")}: ${t("uiField.valueMissing")}` }]} focusKey={undated} />}
+      <EmptyState title={t("payroll.employee.pick")} reason={t("payroll.employee.pickReason")} />
+    </>
   ) : data ? (
     <div className={s.sectionStack}>
       {blockers.length > 0 ? (
@@ -234,10 +239,7 @@ export function EmployeePayConsole() {
                 {
                   key: "hourly",
                   label: t("payroll.employee.effectiveHourly"),
-                  value:
-                    minimum.effective_hourly_won === null
-                      ? t("payroll.employee.unavailable")
-                      : amount(minimum.effective_hourly_won, minimumCited),
+                  value: hourlyWage(minimum.effective_hourly_won, minimumCited),
                 },
                 ...(hours ? [{ key: "hours", label: t("payroll.employee.hours"), value: hours.hours }] : []),
                 ...(hours?.differ ? [{ key: "hoursDiffer", label: t("payroll.employee.standardHours.differLabel"), value: hours.differ }] : []),

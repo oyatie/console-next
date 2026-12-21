@@ -17,6 +17,7 @@ import { repsAfter, repsReady, toAddr, toKr, type Addr, type Reps } from "../dom
 import { directorsText, repsText } from "../present";
 import { latinName, personName } from "../../../reference/entity/domain/names";
 import type { FieldSpec } from "./record-revise-sheet";
+import { lacksDistrict } from "../../../reference/entity/domain/address";
 
 const empty = () => t("entityOps.info.none");
 const dash = (s: string | null | undefined) => s || empty();
@@ -57,7 +58,7 @@ export function entityFields(e: LegalEntity) {
       label: t("entityRecord.field.headOffice"), group: cert, owner: { kind: "entity" }, reissue: true,
       current: dash(addressLine(c?.head_office_address)), initial: toAddr(c?.head_office_address),
       edit: (v, set) => <AddressEdit label={t("entityRecord.field.headOffice")} v={v} set={set} />,
-      show: (v) => dash(v?.road), patch: (v) => ({ head_office_address: toKr(v, c?.head_office_address) }), ready: (v) => v !== null && v.road !== (c?.head_office_address?.road_addr_part1 ?? "") || (v?.detail ?? "") !== (c?.head_office_address?.detail ?? ""),
+      show: (v) => dash(v?.road), patch: (v) => ({ head_office_address: toKr(v, c?.head_office_address) }), ready: (v) => !lacksDistrict(v) && (v !== null && v.road !== (c?.head_office_address?.road_addr_part1 ?? "") || (v?.detail ?? "") !== (c?.head_office_address?.detail ?? "")),
     } satisfies FieldSpec<Addr | null>,
     capital: {
       label: t("entityRecord.field.capital"), group: registry, owner: { kind: "entity" }, current: won(c?.capital_won), initial: c?.capital_won != null ? String(c.capital_won) : "",

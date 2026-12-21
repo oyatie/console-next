@@ -138,3 +138,75 @@ async fn after_go_live_a_legal_entity_is_not_created_from_its_name_alone(owner: 
         .unwrap();
     assert_eq!(rows, 0);
 }
+
+/// In setup a workplace is created with what was answered: its address, opening date and where
+/// withholding is filed are kept, the social insurance answer not given is recorded as none, and
+/// the workplace awaits confirmation in the draft shape. After go-live the same answers are refused
+/// for the one missing, and nothing is written.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_setup_a_workplace_keeps_what_was_answered_and_leaves_the_rest_not_entered(
+    owner: PgPool,
+) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    let entity = store
+        .create_entity(&cmd(&actor), corporation(ENTITY_NAME, "000211-0006241"))
+        .await
+        .unwrap()
+        .record
+        .id;
+    let answered = |name: &str| console_entity_application::CreateWorkplace {
+        input: console_entity_domain::workplace::WorkplaceInput {
+            name: Some(name.into()),
+            reg_mode: Some("LATER".into()),
+            address: Some(address("서울특별시 강남구 테헤란로 152")),
+            opened_on: Some("2026-09-01".into()),
+            withholding_mode: Some("OWN_INDEPENDENT_ACCOUNTS".into()),
+            ..Default::default()
+        },
+        is_primary: None,
+        is_head_office: None,
+        default_branch_id: None,
+        kind_code: None,
+    };
+    let saved = store
+        .create_workplace(&cmd(&actor), entity, answered("Plant"), port())
+        .await
+        .unwrap()
+        .record;
+    let (pending, relations, mode, road, opened, withholding): (bool, i64, String, String, Option<time::Date>, Option<String>) =
+        sqlx::query_as(
+            "SELECT w.needs_confirmation, \
+               (SELECT count(*) FROM workplace_insurance_revisions i WHERE i.workplace_id = w.id), \
+               r.change_mode, a.road_addr_part1, r.opened_on, r.withholding_mode \
+             FROM workplaces w JOIN workplace_revisions r ON r.workplace_id = w.id AND r.version = 1 \
+             JOIN entity_addresses a ON a.id = r.address_id WHERE w.id = $1",
+        )
+        .bind(saved.id)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert!(pending);
+    assert_eq!(relations, 0);
+    assert_eq!(mode, "MIGRATION");
+    assert_eq!(road, "서울특별시 강남구 테헤란로 152");
+    assert_eq!(opened.map(|d| d.to_string()).as_deref(), Some("2026-09-01"));
+    assert_eq!(withholding.as_deref(), Some("OWN_INDEPENDENT_ACCOUNTS"));
+
+    set_operating(&owner, ORG_A).await;
+    let refused = store
+        .create_workplace(&cmd(&actor), entity, answered("Depot"), port())
+        .await
+        .unwrap_err();
+    assert!(
+        code(refused)
+            .1
+            .contains(&("insurance".to_owned(), "required")),
+        "after go-live every answer is required"
+    );
+    let depots: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM workplace_revisions WHERE name = 'Depot'")
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    assert_eq!(depots, 0);
+}

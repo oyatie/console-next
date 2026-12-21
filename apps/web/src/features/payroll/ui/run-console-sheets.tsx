@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense } from "react";
 import { t } from "@console/i18n";
+import { saveFile } from "../../../lib/download";
 import { chunk } from "../../../lib/chunk-guard";
 import { csvCell } from "../../../lib/csv-cell";
 import { useReleaseToggle } from "../../../lib/release-toggles";
@@ -97,13 +98,7 @@ export function RunActionSheets({
   const downloadCsv = () => {
     const header = buildRunCsvHeader();
     const rows = [header, ...buildRunCsvMatrix(visibleLines)].map(row => row.map(csvCell).join(","));
-    const blob = new Blob([`\uFEFF${rows.join("\n")}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `payroll-${detail?.run.attribution_month ?? "run"}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveFile(new Blob([`\uFEFF${rows.join("\n")}`], { type: "text/csv;charset=utf-8" }), `payroll-${detail?.run.attribution_month ?? "run"}.csv`);
     onCloseExport();
   };
 

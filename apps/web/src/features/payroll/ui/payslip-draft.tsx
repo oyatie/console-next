@@ -5,16 +5,15 @@ import { jsonEqual } from "../../../lib/pure/three-way";
 import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
-import { ExternalLink } from "../../../ui/external-link";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Table } from "../../../ui/table";
 import { blockerText, contractCited, deductionCited, deductionSourcesCited, insuranceCited, draftBlockers, instrumentCited, type Instrument, type PayslipDraft } from "../present";
 const won = (amount: number) => t("payroll.employee.won", { amount: fmtNumber(amount) });
+/** `provenance`: the register's note, required for the source to count as cited but never shown (it is research notes). */
 function Source({ instrument, provenance }: { instrument: Instrument; provenance?: string }) {
   return instrumentCited(instrument, provenance) ? <div className="form">
-    <ExternalLink href={instrument.url}>{instrument.name_ko} · {instrument.article_ko} · {instrument.promulgation_ko}</ExternalLink>
+    <bdi>{instrument.name_ko} · {instrument.article_ko} · {instrument.promulgation_ko}</bdi>
     <span>{t("payroll.reference.enforced", { date: fmtDate(instrument.enforced_on) })} · {t("payroll.reference.retrieved", { date: fmtDate(instrument.retrieved_on) })}</span>
-    {provenance && <span>{provenance}</span>}
   </div> : <span>{t("payroll.reference.held")}</span>;
 }
 export function PayslipDraftView({ data }: { data: PayslipDraft }) {
@@ -59,7 +58,7 @@ export function PayslipDraftView({ data }: { data: PayslipDraft }) {
       <KeyValue readOnly items={[
         { key: "floor", label: t("payroll.employee.hourlyFloor"), value: amount(minimum.hourly_floor_won, minimumCited) },
         { key: "monthlyFloor", label: t("payroll.employee.monthlyFloor"), value: amount(minimum.monthly_209h_floor_won, minimumCited) },
-        { key: "hourly", label: t("payroll.employee.effectiveHourly"), value: minimum.effective_hourly_won === null ? t("payroll.employee.unavailable") : amount(minimum.effective_hourly_won, minimumCited) },
+        { key: "hourly", label: t("payroll.employee.effectiveHourly"), value: minimum.effective_hourly_won === null ? t("payroll.employee.unavailable") : minimumCited && Number.isSafeInteger(minimum.effective_hourly_won) ? t("payroll.employee.wonFloor", { amount: fmtNumber(minimum.effective_hourly_won) }) : t("payroll.reference.held") },
       ]} />
       <Source instrument={minimum.instrument} />
     </Card>}
@@ -69,8 +68,9 @@ export function PayslipDraftView({ data }: { data: PayslipDraft }) {
         { header: t("payroll.employee.employeeAmount"), card: "fact", cell: row => row.employer_only ? t("payroll.employee.employerOnly") : deductionCited(row) ? won(row.employee_won!) : t("payroll.reference.held") },
         { header: t("payroll.reference.citation"), card: "action", cell: row => <div className="form">{deductionSourcesCited(row) ? <>
           <Source instrument={row.instrument} provenance={row.provenance_ko} />
-          {row.share_instrument && !jsonEqual(row.instrument, row.share_instrument) && <Source instrument={row.share_instrument} />}
-        </> : <span>{t("payroll.reference.held")}</span>}{row.blocked_by && <p>{t("payroll.employee.blocker", { code: row.blocked_by })}</p>}</div> },
+          {/* The address is not shown, so sources that differ only there read as one. */}
+          {row.share_instrument && !jsonEqual({ ...row.instrument, url: "" }, { ...row.share_instrument, url: "" }) && <Source instrument={row.share_instrument} />}
+        </> : <span>{t("payroll.reference.held")}</span>}{row.blocked_by && <p>{blockerText(row.blocked_by)}</p>}</div> },
       ]} /> : <EmptyState title={t("payroll.employee.noDeductions")} reason={t("payroll.employee.noDeductionsReason")} />}
       {data.total_employee_insurance_won !== undefined && <KeyValue readOnly items={[
         { key: "insurance", label: t("payroll.employee.insuranceTotal"), value: amount(data.total_employee_insurance_won, insuranceCited(data)) },

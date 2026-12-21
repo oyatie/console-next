@@ -17,8 +17,9 @@ export type VatUnit = "PER_WORKPLACE" | "CONSOLIDATED_PAYMENT";
 
 /**
  * The workplace add sheet's state and save (S5-create). Nothing is preselected: kind, withholding and social insurance are answered
- * (D7); business registration may stay unanswered (linked later). During setup the opening date may stay empty (recorded as not
- * entered); after go-live it is asked, starting from today shown in the field.
+ * (D7); business registration may stay unanswered (linked later). During setup any of them, the address and the opening date may
+ * stay unanswered and are saved as not entered, with everything that was answered; after go-live they are asked, the opening date
+ * starting from today shown in the field.
  */
 export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup?: boolean; onSaved: (id: string, another: boolean) => void }) {
   const corp = e.biz_kind === "CORPORATION";
@@ -51,16 +52,31 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
     insurance: ins === null || (ins === "JOINT" && joint === null),
   };
   const complete = !Object.values(missing).some(Boolean) && Object.keys(problems).length === 0 && regOk && (!askVat || vat !== null);
-  // In setup a name is enough: a workplace not answered in full is added by its name, the rest asked before go-live.
-  const named = Boolean(opts.setup) && !complete;
-  const ready = complete || (named && !missing.name);
+  // In setup what is unanswered may wait and is saved as not entered: the kind, where withholding is filed, the head
+  // office, the social insurance answer, the address and the opening date. A value typed wrong, or an answer begun and
+  // left unfinished (a certificate, a chosen insurance's numbers), holds the save in place in every phase.
+  const notEntered = {
+    kind: missing.kind,
+    withholding: missing.withholding,
+    headOffice: problems.headOffice === "required",
+    insurance: ins === null,
+    address: problems.address === "required",
+    openedOn: Boolean(opts.setup) && mode !== "NEW" && mode !== "EXISTING" && !w.openedOn,
+  };
+  const waits = (k: string, p: unknown) => p === "required" && (k === "independentAccounts" || k in notEntered) && (k !== "insurance" || ins === null);
+  const holds = Object.entries(problems).some(([k, p]) => !waits(k, p)) || (ins === "JOINT" && joint === null) || !regOk || (askVat && vat === null);
+  const partial = Boolean(opts.setup) && !complete && !missing.name && !holds;
+  // Nothing beyond the name and opening date: drafted by its name, as the roster import drafts one.
+  const named = partial && mode === "LATER" && !w.address && !kind && w.independentAccounts === null && w.headOffice === null && ins === null && !w.phone && !w.email;
+  const ready = complete || partial;
 
   const headOffice = headOfficeSettled(e) ? false : evident ? true : w.headOffice;
   const body = (registrationId: string | null, openedOn?: string): CreateWorkplaceRequest & { kind_code?: string | null } => {
-    const plan = planWorkplace(draft, { corp, registrationId, openedOn, headOffice });
-    const insurance: CreateWorkplaceRequest["insurance"] =
-      ins === "JOINT" ? { shortcut: "PER_INSURER", insurers: INSURERS.map((insurer) => partOf(insurer)) } : plan.insurance;
-    return { ...plan, insurance, ...(opts.kinds ? { kind_code: kind } : {}) };
+    const { insurance: planned, ...plan } = planWorkplace(draft, { corp, registrationId, openedOn, headOffice });
+    // An insurance answer not given is left out: during setup the server records the workplace without one.
+    const insurance: CreateWorkplaceRequest["insurance"] | undefined =
+      ins === "JOINT" ? { shortcut: "PER_INSURER", insurers: INSURERS.map((insurer) => partOf(insurer)) } : ins === null ? undefined : planned;
+    return { ...plan, ...(insurance ? { insurance } : {}), ...(opts.kinds ? { kind_code: kind } : {}) };
   };
   // Reported under the main workplace's relation: its status and number, marked PART_OF (never the BRN, D11).
   const partOf = (insurer: (typeof INSURERS)[number]) => {
@@ -103,6 +119,6 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
       opts.onSaved(out.id, out.another);
     },
   });
-  return { w, set, kind, setKind, ins, setIns, joint, setJoint, vat, setVat, reg, mode, free, unit, chosen, corp, askHeadOffice, askVat, evident, problems, missing, named, ready, save, today: reg.today };
+  return { w, set, kind, setKind, ins, setIns, joint, setJoint, vat, setVat, reg, mode, free, unit, chosen, corp, askHeadOffice, askVat, evident, problems, missing, complete, notEntered, named, ready, save, today: reg.today };
 }
 export type WorkplaceCreate = ReturnType<typeof useWorkplaceCreate>;

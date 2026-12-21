@@ -20,7 +20,7 @@ import { FormSection } from "../../../ui/patterns/form-section";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { Table, type Column } from "../../../ui/table";
 import { addJobTitle, jobTitleSchemas, jobTitlesQuery, updateJobTitle, type JobTitleKind } from "../api";
-import type { JobTitle } from "../domain/titles";
+import { RANKED_KINDS, titleSuggestions, type JobTitle } from "../domain/titles";
 import { JobTitleEdit } from "./job-title-edit";
 import sf from "./settings-form.module.css";
 
@@ -37,14 +37,15 @@ export function JobTitlesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   // Who may change the lists is the server's verdict on this user (Cedar job_title_manage, BE-EMP-UI §1).
   const manage = titles.data?.can_manage === true;
-  const columns: Column<JobTitle>[] = [
-    { header: t("titles.col.kind"), cell: (x) => enumLabel(JOB_TITLE_KIND, x.kind), card: "fact", width: "status" },
-    { header: t("titles.col.label"), cell: (x) => <bdi className={sf.wrap}>{x.label}</bdi>, card: "title", width: "summary" },
+  // One list per kind, each named for its kind: a grade is never called a title.
+  const columns = (kind: JobTitleKind): Column<JobTitle>[] => [
+    { header: t("titles.col.labelOf", { kind: kindName(kind) }), cell: (x) => <bdi className={sf.wrap}>{x.label}</bdi>, card: "title", width: "summary" },
     { header: t("titles.col.rank"), cell: (x) => (x.grade_rank === null ? t("titles.unranked") : <span className="num">{x.grade_rank}</span>), width: "code" },
     { header: t("titles.col.state"), cell: (x) => <EnumValue e={JOB_TITLE_STATUS} value={x.active ? "active" : "inactive"} />, width: "status" },
     ...(manage ? [{ header: t("titles.col.actions"), cell: (x: JobTitle) => <Toggle x={x} onEdit={(entry) => setEditingId(entry.id)} />, card: "action" as const }] : []),
   ];
   const editingEntry = titles.data?.items.find((x) => x.id === editingId) ?? null;
+  const items = titles.data?.items ?? [];
 
   return (
     <SettingsPattern
@@ -58,11 +59,7 @@ export function JobTitlesPage() {
         titles.data ? (
           <StatRow
             label={t("titles.title")}
-            items={[
-              { key: "total", label: t("titles.list"), value: fmtNumber(titles.data.items.length) },
-              { key: "active", label: t("titles.active"), value: fmtNumber(titles.data.items.filter((x) => x.active).length), tone: "ok" },
-              { key: "inactive", label: t("titles.inactive"), value: fmtNumber(titles.data.items.filter((x) => !x.active).length), tone: "muted" },
-            ]}
+            items={JOB_TITLE_KIND.values.map((kind) => ({ key: kind, label: kindName(kind), value: fmtNumber(items.filter((x) => x.kind === kind).length) }))}
           />
         ) : undefined
       }
@@ -70,16 +67,23 @@ export function JobTitlesPage() {
         titles.data ? (
           <>
             <AddTitle manage={manage} />
-            <section aria-labelledby="titles-list">
-              <PaneHead titleId="titles-list" title={t("titles.list")} level={2} />
-              {titles.data.items.length ? (
-                <Table scrollLayout="auto" mobileLayout="cards" label={t("titles.list")} rows={titles.data.items} rowId={(x) => x.id} columns={columns} />
-              ) : (
-                <FormSection>
-                  <EmptyState title={t("titles.none.title")} reason={t(manage ? "titles.none.manage" : "titles.none.read")} />
-                </FormSection>
-              )}
-            </section>
+            {JOB_TITLE_KIND.values.map((kind) => {
+              const rows = items.filter((x) => x.kind === kind);
+              const offer = manage ? titleSuggestions(kind, rows, (key) => t(`titles.suggest.${key}`)) : [];
+              if (!rows.length && !offer.length) return null;
+              return (
+                <section key={kind} aria-labelledby={`titles-${kind}`}>
+                  <PaneHead titleId={`titles-${kind}`} title={kindName(kind)} meta={fmtNumber(rows.length)} level={2} actions={offer.length > 1 ? <AcceptSuggestions kind={kind} offer={offer} /> : undefined} />
+                  {rows.length > 0 && <Table scrollLayout="auto" mobileLayout="cards" label={kindName(kind)} rows={rows} rowId={(x) => x.id} columns={columns(kind)} />}
+                  {offer.length > 0 && <FormSection><Suggestions kind={kind} offer={offer} /></FormSection>}
+                </section>
+              );
+            })}
+            {!items.length && !manage && (
+              <FormSection>
+                <EmptyState title={t("titles.none.title")} reason={t("titles.none.read")} />
+              </FormSection>
+            )}
           </>
         ) : null
       }
@@ -107,8 +111,49 @@ export function JobTitlesPage() {
   );
 }
 
-/** Ranks are kept for the GRADE and TITLE lists only (MR-25); the server refuses one on another list. */
-const RANKED: readonly JobTitleKind[] = ["GRADE", "TITLE"];
+const kindName = (kind: JobTitleKind) => enumLabel(JOB_TITLE_KIND, kind);
+type Offer = ReturnType<typeof titleSuggestions>;
+
+/** Adds suggested entries as offered (their words and junior-first ranks), one request each; a repeat adds only what is still open. */
+function useAccept(kind: JobTitleKind) {
+  return useCommand({
+    run: async (offer: Offer) => {
+      for (const x of offer) await addJobTitle({ kind, label: x.label, grade_rank: x.grade_rank });
+    },
+    invalidates: ["/api/v1/job-titles"],
+    settle: true,
+  });
+}
+
+/** A list's suggestions, each accepted by one click and editable afterwards like any entry. */
+function Suggestions({ kind, offer }: { kind: JobTitleKind; offer: Offer }) {
+  const run = useAccept(kind);
+  return (
+    <>
+      <div role="group" aria-label={t("titles.suggest.group", { kind: kindName(kind) })} className="row">
+        {offer.map((x) => (
+          <Button key={x.label} size="sm" variant="secondary" aria-label={t("titles.suggest.one", { label: x.label })} aria-disabled={run.isPending || undefined} onClick={() => run.mutate([x])}>
+            {x.label}
+          </Button>
+        ))}
+      </div>
+      <CommandError error={run.error} />
+    </>
+  );
+}
+
+/** Every open suggestion of a list in one click. */
+function AcceptSuggestions({ kind, offer }: { kind: JobTitleKind; offer: Offer }) {
+  const run = useAccept(kind);
+  return (
+    <>
+      <Button size="sm" variant="primary" aria-label={t("titles.suggest.allLabel", { count: offer.length, kind: kindName(kind) })} aria-disabled={run.isPending || undefined} onClick={() => run.mutate(offer)}>
+        {t("titles.suggest.all", { count: offer.length })}
+      </Button>
+      <CommandError error={run.error} />
+    </>
+  );
+}
 
 /**
  * A new entry on one of the five lists, chosen first (nothing preselected), and its optional rank (higher is more
@@ -119,7 +164,7 @@ function AddTitle({ manage }: { manage: boolean }) {
   const [label, setLabel] = useState("");
   const [rank, setRank] = useState("");
   const [tried, setTried] = useState(false);
-  const ranked = kind !== null && RANKED.includes(kind);
+  const ranked = kind !== null && RANKED_KINDS.includes(kind);
   const n = rank === "" || !ranked ? null : Number(rank);
   const bad = n !== null && (!Number.isInteger(n) || n < rules.grade_rank.minimum || n > rules.grade_rank.maximum);
   const run = useCommand({
@@ -148,7 +193,7 @@ function AddTitle({ manage }: { manage: boolean }) {
         error={tried && !kind ? t("titles.kind.missing") : undefined}
       />
       <div className="grid-3">
-        <Field label={t("titles.col.label")} required error={tried && !label.trim() ? t("titles.label.missing") : undefined}>
+        <Field label={kind ? t("titles.col.labelOf", { kind: kindName(kind) }) : t("titles.col.label")} required error={tried && !label.trim() ? t("titles.label.missing") : undefined}>
           {(p) => <TextInput {...p} value={label} maxLength={rules.label.maxLength} onChange={(e) => (run.reset(), setLabel(e.target.value))} />}
         </Field>
         {ranked && <Field label={t("titles.col.rank")} required={false} hint={t("titles.rank.hint", { min: rules.grade_rank.minimum, max: rules.grade_rank.maximum })} error={bad ? t("titles.rank.bad", { min: rules.grade_rank.minimum, max: rules.grade_rank.maximum }) : undefined}>

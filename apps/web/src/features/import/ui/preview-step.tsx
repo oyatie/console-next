@@ -86,9 +86,14 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
       </div>
     </Card>
   );
+  // The sheets to map come first and the order card stands in the aside from the start: what a mapping brings (the
+  // period to read, the counts, the sample rows, the column links) lands below or beside them, never above, so the next
+  // sheet's controls stay put.
   const mainPane = (
     <div className={s.pane}>
+      <SheetsPanel key={preview.run_id} preview={preview} mapping={mapping} busy={rereading} remapError={remapError} onRemap={onRemap} />
       {periodCard}
+      {summaryStats}
       {preview.sample_rows.length > 0 && (
         <Card titleId="import-samples" title={t("import.samples")}>
           {/* A wide sheet's cells wrap inside the pane: nothing scrolls sideways out of the keyboard's reach. */}
@@ -106,13 +111,14 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
           </div>
         </Card>
       )}
-      <Card titleId="import-order" title={t("import.order.title")}>
-        <ol className={s.order}>
-          {(["number", "rrn", "name"] as const).map((k, i) => <li key={k}><Chip>{i + 1}</Chip> <b>{t(`import.order.${k}`)}</b></li>)}
-        </ol>
-      </Card>
-      <SheetsPanel key={preview.run_id} preview={preview} mapping={mapping} busy={rereading} remapError={remapError} onRemap={onRemap} />
     </div>
+  );
+  const orderCard = (
+    <Card titleId="import-order" title={t("import.order.title")}>
+      <ol className={s.order}>
+        {(["number", "rrn", "name"] as const).map((k, i) => <li key={k}><Chip>{i + 1}</Chip> <b>{t(`import.order.${k}`)}</b></li>)}
+      </ol>
+    </Card>
   );
   const columnsCard = preview.columns.length > 0 ? (
     <Card titleId="import-cols" title={t("import.columnsCount", { count: preview.columns.length })}>
@@ -148,8 +154,8 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
     return (
       <>
         {consoleShell({
-          body: <>{summaryStats}{mainPane}</>,
-          aside: columnsCard,
+          body: mainPane,
+          aside: <>{orderCard}{columnsCard}</>,
           notice,
           actions: actionButtons,
         })}
@@ -158,11 +164,10 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   }
   return (
     <>
-      {summaryStats}
       {/* The workspace (spec E7-columns): the file as read on the left, the column links on the right. */}
       <div className={s.workspace}>
         {mainPane}
-        {columnsCard}
+        <div className={s.pane}>{orderCard}{columnsCard}</div>
       </div>
       {notice}
       <div className="form__actions">

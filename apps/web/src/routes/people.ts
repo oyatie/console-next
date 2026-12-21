@@ -1,4 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { createElement } from "react";
+import { ReadSkeleton } from "../ui/skeleton/skeleton";
 import { readRequirement } from "./route-reads";
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { chunk } from "../lib/chunk-guard";
@@ -38,6 +40,8 @@ const registerEmployee = createRoute({
   getParentRoute: () => people,
   path: "new", staticData: { access: readRequirement("/people/new"), floorplan: "P-01" },
   component: lazyRouteComponent(screen(() => import("../features/people/ui/register-route")), "RegisterRoute"),
+  // While its code loads nothing is drawn in the roster's outlet: a page skeleton there would squeeze the roster under it.
+  pendingComponent: () => null,
 });
 const loadEmployeeRecord = () => chunk(import("./employee-record"));
 const employee = createRoute({
@@ -137,6 +141,8 @@ const people = createRoute({
     export: s.export === "register" ? "register" : undefined,
   }),
   component: lazyRouteComponent(screen(() => import("../features/people/ui/people-route")), "PeopleRoute"),
+  // Its own, so a cold load of the sheet's address waits in the roster's shape, not in the sheet's empty one.
+  pendingComponent: () => createElement(ReadSkeleton, { layout: "list" }),
 });
 
 export const peopleRoutes = [people.addChildren([registerEmployee]), appointments, peopleImport, peopleRecordsImport, unplaced, dataHealth, bulk, run, renew, notices, noticeNew, notice, certificates, certificate, grid, periodLocks, exitCases, exitCase, changeRequests, jobTitles, rosterFields, employee];

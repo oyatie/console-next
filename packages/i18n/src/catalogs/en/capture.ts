@@ -11,6 +11,7 @@ export const enCapture = {
   "capture.list.admin_region": "administrative district",
   "capture.field.nhisOffice": "NHIS branch office",
   "capture.field.district": "Administrative district",
+  "capture.district.unread": "The city, county or district cannot be read from this address. Pick it from the list.",
   "capture.docs.col.original": "Original",
   "capture.docs.open": "Open",
   "capture.docs.openLabel": "Open the original of {file}",

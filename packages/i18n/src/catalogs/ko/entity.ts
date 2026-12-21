@@ -168,6 +168,7 @@ export const koEntity: Record<keyof typeof enEntity, string> = {
   "entity.history.field.phone": "전화",
   "entity.history.field.email": "메일",
   "entity.problem.required": "필수 항목입니다",
+  "entity.problem.district": "행정구역을 선택하십시오",
   "entity.problem.brnLength": "사업자등록번호는 10자리입니다",
   "entity.problem.brnChecksum": "검증 숫자가 맞지 않습니다. 오타가 많은 자리입니다. 등록증과 한 자리씩 대조하고, 등록증에 그대로 적혀 있다면 아래에서 확인해 주십시오.",
   "entity.problem.crnLength": "법인등록번호는 13자리입니다",
