@@ -63,7 +63,9 @@ test.each([
   { viewer: "a full admin", held: admin, at: live(),
     bar: ["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/settings"] },
   { viewer: "an HR reader at DEPARTMENT", held: access("hr_basic", "view", "DEPARTMENT"), at: live(),
-    bar: ["/", "/people", "/approvals", "/settings"] },
+    bar: ["/", "/people", "/attendance", "/approvals", "/settings"] },
+  { viewer: "a department pay reader", held: access("pay", "view", "DEPARTMENT"), at: live(),
+    bar: ["/", "/payroll", "/approvals"] },
   { viewer: "a tenant-wide pay reader", held: access("pay", "view"), at: live(),
     bar: ["/", "/payroll", "/approvals"] },
   { viewer: "an approver, employee or unlinked account with no grants", held: noGrants, at: live(),
@@ -199,7 +201,7 @@ test("loading links stay a fixed prefix when access and support finish in either
 });
 
 test.each(["TENANT", "LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT"])("HR readers at %s see only directory destinations their reads admit", kind => {
-  expect(links(access("hr_basic", "view", kind), false, "/people")).toEqual(["/", "/people", ...(kind !== "DEPARTMENT" ? ["/attendance"] : []), "/settings"]);
+  expect(links(access("hr_basic", "view", kind), false, "/people")).toEqual(["/", "/people", "/attendance", "/settings"]);
 });
 
 test("an account manager or audit reader reaches settings without a directory grant", () => {
