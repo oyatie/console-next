@@ -146,8 +146,9 @@ async fn current_snapshots(pool: &PgPool) -> i64 {
 }
 
 /// The read judges a month closed before snapshots existed on the snapshot the close would
-/// take, so its verdict is the close's: refused while someone has nothing for the month, and
-/// closeable, naming the month, once everyone has. The read keeps no snapshot; the close does.
+/// take, so its verdict is the close's: refused while someone the snapshot leaves out has
+/// nothing for the month, and closeable, naming the month, once only the snapshot holds the
+/// rest. The read keeps no snapshot; the close does.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_close_check_and_the_close_agree_on_a_month_awaiting_its_snapshot(pool: PgPool) {
     let keys = Keys::generate();
@@ -171,6 +172,25 @@ async fn the_close_check_and_the_close_agree_on_a_month_awaiting_its_snapshot(po
             .execute(&pool)
     };
     material(0).await.unwrap();
+    // Dana has no imported attendance either, but a placement: the close's snapshot holds her.
+    let dana = seed_employee(&pool, org, "Dana").await;
+    seed_calculable_line(&pool, org, run, dana, import_row).await;
+    sqlx::query(
+        "UPDATE payroll_draft_lines SET attendance_source_row_count = 0 WHERE employee_id = $1",
+    )
+    .bind(dana)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO employment_assignments (org_id, employee_id, valid_from, cause, command_id) \
+         VALUES ($1, $2, DATE '2000-01-01', 'MIGRATION_UNMAPPED', gen_random_uuid())",
+    )
+    .bind(*org.as_uuid())
+    .bind(dana)
+    .execute(&pool)
+    .await
+    .unwrap();
     seed_period_lock(&pool, org).await;
     sqlx::query(
         "INSERT INTO attendance_month_closes (org_id, month, checks, attested_by, period_lock_id) \
