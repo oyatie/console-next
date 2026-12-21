@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { expectAccessible } from "./a11y";
-import { clearShifts } from "./stability";
+import { clearShifts, dropRowShifts } from "./stability";
 import { bearerOf } from "./helpers/api";
 import { importRows } from "./helpers/roster-import";
 import { go, registerEmployee } from "./flows";
@@ -65,10 +65,11 @@ test("in setup, three picked people have their registrations cancelled at once a
   await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: 3, refused: 0 }) })).toBeVisible();
   for (const name of picked) await expect(admin.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
   await expect(admin.getByRole("row", { name: /Stays Here/ })).toHaveCount(1);
-  // The list stays in view while the job runs, so the rows under the cancelled ones close up when its batch lands: the
-  // data changing, which the sampler leaves out. The head and filter bar, watched from the first pick, held still.
+  // Every shift since the dialog's own check is measured, the job's line and the list included. The list stays in view
+  // while the job runs, so its rows close up as the cancelled ones leave: the data changing, the only shifts set aside.
+  // A frame of rows closing up can fill a shift's five reported sources, so the head is also sampled every frame.
   expect(await headMoves(admin), "roster head while three registrations were cancelled").toEqual({ watched: HEAD_CONTROLS, connected: HEAD_CONTROLS, moved: [] });
-  await admin.evaluate(clearShifts);
+  await admin.evaluate(dropRowShifts);
   await expectAccessible(admin, "roster after a bulk registration cancel");
 });
 
@@ -128,12 +129,13 @@ test("in setup, select-all cancels 1,029 registrations as one background job wit
   await watchHead(admin);
   await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: total, refused: 0 }) })).toBeVisible({ timeout: 300_000 });
   expect(submits).toHaveLength(1);
-  // Each batch's live event takes its people off the roster while the job runs: that is the data changing, not the
-  // layout. The head and filter bar, watched from the first press to leaving and again from the return, held still
-  // meanwhile; the settled roster does too.
+  // Each batch's live event takes its people off the roster while the job runs: the rows closing up are the data
+  // changing, the only shifts set aside. Everything else since the first press is measured, the job's line, its
+  // receipt and the list itself included.
   await expect(admin.getByText(/^Synthetic Person \d+$/)).toHaveCount(0, { timeout: 60_000 });
+  // A frame of rows closing up can fill a shift's five reported sources, so the head is also sampled every frame.
   expect(await headMoves(admin), "roster head while the job emptied the roster").toEqual({ watched: HEAD_CONTROLS, connected: HEAD_CONTROLS, moved: [] });
-  await admin.evaluate(clearShifts);
+  await admin.evaluate(dropRowShifts);
   await expectAccessible(admin, "roster after a select-all registration cancel");
   // The job's own clock, from its start to its end, for the cost of one person on this host.
   const { job } = await submits[0]!;
