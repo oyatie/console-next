@@ -3,36 +3,33 @@
 use super::*;
 use serde_json::json;
 
-/// PAID attests the file that went to the bank: when the file changes after submission (a
-/// line loses its bank account attestation), PAID is refused until the current file is
-/// submitted; the attested file records what it left unpaid.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn paid_attests_only_the_transfer_file_submitted_to_the_bank(pool: PgPool) {
-    let f = leaver(&pool, "exit-paid-file", None).await;
+async fn attest(
+    f: &Fixture,
+    run: Uuid,
+    status: &'static str,
+) -> Result<lifecycle::Disbursement, console_payroll_adapter_postgres::PgPayrollError> {
+    let reviewer = *f.reviewer.as_uuid();
+    with_org_conn(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            Ok(lifecycle::attest_disbursement_in_tx(
+                tx,
+                run,
+                reviewer,
+                status,
+                Some("bank refused"),
+            )
+            .await?)
+        })
+    })
+    .await
+}
+
+/// Final pay approved, scheduled and submitted to the bank, whose file then loses the
+/// person's bank account attestation.
+async fn submitted_then_changed(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
+    let f = leaver(pool, slug, None).await;
     let (run, _) = submit_final_pay(&f, 4900).await.unwrap();
     let reviewer = *f.reviewer.as_uuid();
-    let attest = |status: &'static str| {
-        let runtime = f.runtime.clone();
-        async move {
-            with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
-                &runtime,
-                f.org,
-                move |tx| {
-                    Box::pin(async move {
-                        Ok(lifecycle::attest_disbursement_in_tx(
-                            tx,
-                            run,
-                            reviewer,
-                            status,
-                            Some("bank refused"),
-                        )
-                        .await?)
-                    })
-                },
-            )
-            .await
-        }
-    };
     with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
         &f.runtime,
         f.org,
@@ -47,40 +44,67 @@ async fn paid_attests_only_the_transfer_file_submitted_to_the_bank(pool: PgPool)
     )
     .await
     .unwrap();
-    attest("SUBMITTED_TO_BANK").await.unwrap();
-    let account = |registered: bool| {
-        let pool = pool.clone();
-        async move {
-            // rls-arming: ok owner changes the bank attestation behind the submitted file.
-            sqlx::query(
-                "UPDATE payroll_draft_lines SET bank_account_registered = $2 WHERE run_id = $1",
-            )
-            .bind(run)
-            .bind(registered)
-            .execute(&pool)
-            .await
-            .unwrap();
-        }
-    };
-    account(false).await;
-    assert!(
-        attest("PAID").await.is_err(),
-        "the file changed after submission"
-    );
-    account(true).await;
-    attest("PAID").await.unwrap();
-    let recorded: (Option<serde_json::Value>, Option<i64>) = sqlx::query_as(
+    attest(&f, run, "SUBMITTED_TO_BANK").await.unwrap();
+    account(pool, run, false).await;
+    (f, run)
+}
+
+async fn account(pool: &PgPool, run: Uuid, registered: bool) {
+    // rls-arming: ok owner changes the bank attestation behind the submitted file.
+    sqlx::query("UPDATE payroll_draft_lines SET bank_account_registered = $2 WHERE run_id = $1")
+        .bind(run)
+        .bind(registered)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn recorded(pool: &PgPool, run: Uuid) -> (Option<serde_json::Value>, Option<i64>) {
+    sqlx::query_as(
         "SELECT submitted_transfer, outstanding_won FROM payroll_disbursements WHERE run_id = $1",
     )
     .bind(run)
-    .fetch_one(&pool)
+    .fetch_one(pool)
     .await
-    .unwrap();
+    .unwrap()
+}
+
+/// PAID attests the file that went to the bank: when the file changes after submission (a
+/// line loses its bank account attestation), PAID is refused until the current file is
+/// submitted; the attested file records what it left unpaid.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn paid_attests_only_the_transfer_file_submitted_to_the_bank(pool: PgPool) {
+    let (f, run) = submitted_then_changed(&pool, "exit-paid-file").await;
+    assert!(
+        attest(&f, run, "PAID").await.is_err(),
+        "the file changed after submission"
+    );
+    account(&pool, run, true).await;
+    attest(&f, run, "PAID").await.unwrap();
+    let (file, outstanding) = recorded(&pool, run).await;
     assert_eq!(
-        recorded.0.map(|file| file[0]["net_pay_won"].clone()),
+        file.map(|file| file[0]["net_pay_won"].clone()),
         Some(json!(4900))
     );
-    assert_eq!(recorded.1, Some(0));
+    assert_eq!(outstanding, Some(0));
+}
+
+/// The way back from a changed file: the submission is attested FAILED, rescheduled and the
+/// current file submitted, which is then attested paid, recording the net it left unpaid.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_changed_file_is_failed_rescheduled_and_resubmitted_before_paid(pool: PgPool) {
+    let (f, run) = submitted_then_changed(&pool, "exit-resubmit").await;
+    assert!(attest(&f, run, "PAID").await.is_err());
+    for status in ["FAILED", "SCHEDULED", "SUBMITTED_TO_BANK", "PAID"] {
+        attest(&f, run, status).await.unwrap();
+    }
+    let (file, outstanding) = recorded(&pool, run).await;
+    assert_eq!(file, Some(json!([])), "the resubmitted file pays nobody");
+    assert_eq!(
+        outstanding,
+        Some(4900),
+        "the unpaid net is recorded, not counted as paid"
+    );
 }
 
 /// A scoped approver decides a run only while every line of it is within their reach: once
