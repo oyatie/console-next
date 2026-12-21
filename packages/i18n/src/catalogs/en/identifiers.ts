@@ -110,6 +110,13 @@ export const enIdentifiers = {
   "identifiers.bank.error.account_holder_invalid": "Enter the account holder.",
   "identifiers.bank.error.bank_account_invalid": "Check the account and try again.",
   "identifiers.bank.error.bank_account_missing": "No salary bank account is recorded to confirm.",
+  "identifiers.bank.secondConfirm": "Confirm account",
+  "identifiers.bank.secondConsequence": "You confirm this is {who}\u2019s salary account, as a second person. Payroll pays into it from the next bank file.",
+  "identifiers.bank.secondConfirmed": "Confirmed the salary account",
+  "identifiers.bank.error.bank_account_changed": "The salary account changed since you opened it. Reload it and check it again.",
+  "identifiers.bank.error.bank_account_second_person_required": "Another person with the bank permission confirms an account you entered.",
+  "identifiers.bank.error.bank_account_identity_unbound": "Your account and the account of whoever entered it must each be linked to a person record before a second person can confirm it.",
+  "identifiers.bank.error.bank_account_confirm_by_employee": "This employee confirms their own account from their account page.",
   "identifiers.bank.error.bank_account_rate_limited": "Too many changes to this salary account in the last hour. Try again later.",
   "identifiers.bank.error.bank_account_vault_unavailable": "Account numbers cannot be saved on this server right now.",
 } as const;

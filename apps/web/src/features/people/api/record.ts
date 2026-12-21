@@ -77,12 +77,16 @@ export const errorCode = (e: unknown) => (e instanceof ApiError ? e.code : undef
 export const rrnStatusQuery = (id: string) => get("/api/v1/employees/{id}/rrn", { params: { path: { id } } });
 /** The salary account, masked: the bank and last four digits; refused outside the reader's Bank grant. */
 export const bankAccountQuery = (id: string) => get("/api/v1/employees/{id}/bank-account", { params: { path: { id } } });
-export type BankAccountInput = components["schemas"]["EmployeeBankAccountInput"];
-/** Enters or replaces the account with a passkey bound to it; the server seals the number and answers with the mask only. */
-export const recordBankAccount = async (id: string, body: Omit<BankAccountInput, "step_up">) => {
-  const step_up = await assertBoundPasskeyHash("PII_RECORD", id, await sha256Hex(`BANK_ACCOUNT:${id}`));
-  return unwrap(api.PUT("/api/v1/employees/{id}/bank-account", { params: { path: { id } }, body: { ...body, step_up } }));
-};
+type BankAccountInput = components["schemas"]["EmployeeBankAccountInput"];
+const bankStepUp = async (id: string) => assertBoundPasskeyHash("PII_RECORD", id, await sha256Hex(`BANK_ACCOUNT:${id}`));
+
+/** Enters or replaces the account, naming the version seen, with a passkey bound to it; the server answers with the mask only. */
+export const recordBankAccount = async (id: string, body: Omit<BankAccountInput, "step_up">) =>
+  unwrap(api.PUT("/api/v1/employees/{id}/bank-account", { params: { path: { id } }, body: { ...body, step_up: await bankStepUp(id) } }));
+
+/** Confirms, as the second person, the account seen, for an employee with no account of their own. */
+export const confirmBankAccount = async (id: string, expected_recorded_at: string) =>
+  unwrap(api.POST("/api/v1/employees/{id}/bank-account/confirm", { params: { path: { id } }, body: { expected_recorded_at, step_up: await bankStepUp(id) } }));
 export type RecordableIdType = "RRN" | "ARC" | "DOMESTIC_RESIDENCE";
 /** Bind only the employee id: a number-derived hash would expose a brute-forceable secret. */
 export const recordRrn = async (id: string, rrn: string, idType?: RecordableIdType, correction?: { reason_code?: string }) => {

@@ -113,6 +113,13 @@ export const koIdentifiers: Record<keyof typeof enIdentifiers, string> = {
   "identifiers.bank.error.account_holder_invalid": "예금주를 입력하십시오.",
   "identifiers.bank.error.bank_account_invalid": "계좌를 확인하고 다시 입력하십시오.",
   "identifiers.bank.error.bank_account_missing": "확인할 급여 계좌가 없습니다.",
+  "identifiers.bank.secondConfirm": "계좌 확인",
+  "identifiers.bank.secondConsequence": "두 번째 확인자로서 {who}의 급여 계좌임을 확인합니다. 다음 이체 파일부터 이 계좌로 지급합니다.",
+  "identifiers.bank.secondConfirmed": "급여 계좌를 확인했습니다",
+  "identifiers.bank.error.bank_account_changed": "연 뒤에 급여 계좌가 변경되었습니다. 다시 불러와 확인하십시오.",
+  "identifiers.bank.error.bank_account_second_person_required": "직접 입력한 계좌는 은행 권한이 있는 다른 사람이 확인합니다.",
+  "identifiers.bank.error.bank_account_identity_unbound": "입력한 사람과 확인하는 사람의 계정이 각자의 인사 기록에 연결되어야 두 번째 확인을 할 수 있습니다.",
+  "identifiers.bank.error.bank_account_confirm_by_employee": "이 임직원은 내 정보에서 직접 계좌를 확인합니다.",
   "identifiers.bank.error.bank_account_rate_limited": "최근 1시간의 급여 계좌 변경 한도에 도달했습니다. 잠시 뒤 다시 시도하십시오.",
   "identifiers.bank.error.bank_account_vault_unavailable": "지금은 이 서버에서 계좌번호를 저장할 수 없습니다.",
 };

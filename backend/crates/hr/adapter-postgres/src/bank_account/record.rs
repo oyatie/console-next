@@ -13,6 +13,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::guard::guard_write;
+use super::second;
 use super::store::{self, Writer};
 use super::{
     BankAccountInput, BankAccountStatus, CheckedAccount, bank_level_at, out_of_scope, unavailable,
@@ -40,7 +41,8 @@ pub(super) async fn seal(
 
 impl HrService {
     /// Record or replace `employee`'s salary account as HR. It stands unconfirmed until the
-    /// employee confirms it, and the employee is notified.
+    /// employee confirms it; the employee is notified, and so are the approvers and Bank holders
+    /// of any run not yet paid that the employee is on.
     ///
     /// # Errors
     /// 403 `out_of_scope` without the Bank edit grant at the person's place; 401 `step_up_required`
@@ -64,8 +66,9 @@ impl HrService {
                 }
                 let step_up = input.step_up.take();
                 guard_write(tx, &principal, employee, step_up, passkeys.as_ref()).await?;
-                let account = input.check()?;
                 let org_uuid = *org.as_uuid();
+                store::expect_version(tx, org_uuid, employee, input.expected_recorded_at).await?;
+                let account = input.check()?;
                 let sealed = seal(vault.as_ref(), org_uuid, employee, &account).await?;
                 let writer = Writer {
                     org: org_uuid,
@@ -75,6 +78,7 @@ impl HrService {
                 };
                 let replaced = store::replace(tx, &writer, &account, &sealed).await?;
                 store::notify_employee(tx, &writer).await?;
+                super::payroll_notice::notify_open_runs(tx, &writer).await?;
                 let me = actor_employee_id(tx, &principal).await?;
                 let event = access_event(
                     &principal,
@@ -87,6 +91,7 @@ impl HrService {
                     employee_id: employee,
                     account: store::masked(tx, org_uuid, employee).await?,
                     can_edit: true,
+                    can_confirm: second::can_confirm(tx, &principal, employee, true).await?,
                 };
                 Ok((status, vec![event]))
             })

@@ -197,6 +197,8 @@ test("statutory and bank downloads name the export grant the account lacks", () 
   expect(full).not.toContain(ledgerNeed);
   expect(full).not.toContain(bankNeed);
   expect(full).not.toContain(bankFileNeed);
+  // The bank file comes as an xlsx beside the CSV, as the register does.
+  expect(full.split(t("payroll.exports.downloadXlsx")).length - 1).toBe(2);
   // Access still loading leaves the server downloads open; only the browser-built register file waits, and it says
   // it is checking rather than flashing a refusal at an account that may hold the grant.
   const unknown = renderExports(null);

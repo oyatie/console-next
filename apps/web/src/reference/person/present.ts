@@ -16,6 +16,12 @@ export type PersonIdentity = {
   created_at?: string | null;
 };
 
+/** The one mask for hidden characters of a person's details. */
+const MASK = "••••";
+
+/** A salary account as every screen shows it: its bank and last four digits, never the number. */
+export const maskedAccount = (bankName: string, last4: string) => `${bankName} ${MASK}${last4}`;
+
 /** A person name stays visible even for an account whose name has not been set. */
 export const personName = (name?: string | null, fallback = t("account.name.unset")) => name?.trim().normalize("NFC") || fallback;
 
@@ -28,11 +34,10 @@ function signInDetail(p: PersonIdentity, expanded = false) {
   const at = signIn?.lastIndexOf("@") ?? -1;
   if (!signIn || at < 1 || at === signIn.length - 1) return t("people.label.identityMissing");
   const login = signIn.slice(0, at);
-  const mask = "••••";
   // Colliding masks share their first character; hide it while exposing the distinguishing remainder.
-  if (expanded) return `${mask}${signIn.slice(1)}`;
+  if (expanded) return `${MASK}${signIn.slice(1)}`;
   // Keep a useful suffix without revealing short sign-in IDs in full.
-  return `${login[0]}${mask}${login.length > 5 ? login.slice(-4) : ""}${signIn.slice(at)}`;
+  return `${login[0]}${MASK}${login.length > 5 ? login.slice(-4) : ""}${signIn.slice(at)}`;
 }
 
 const detailOf = (p: PersonIdentity) => facts(p) || signInDetail(p);

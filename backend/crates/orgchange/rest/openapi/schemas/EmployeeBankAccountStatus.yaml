@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
-required: [employee_id, account, can_edit]
+required: [employee_id, account, can_edit, can_confirm]
 properties:
   employee_id:
     $ref: '#/components/schemas/Uuid'
@@ -11,3 +11,6 @@ properties:
   can_edit:
     type: boolean
     description: The reader holds the Bank edit grant at this person's place.
+  can_confirm:
+    type: boolean
+    description: The reader may confirm the unconfirmed account as the second person (POST .../bank-account/confirm) — the employee has no account of their own and the reader did not enter it.

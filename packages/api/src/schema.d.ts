@@ -5663,10 +5663,30 @@ export interface paths {
         get: operations["getEmployeeBankAccount"];
         /**
          * Enter or replace an employee's salary bank account
-         * @description Needs the Bank edit grant at the person's place and a fresh passkey bound to the person's salary account; capped per hour for the writer and for the person. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.
+         * @description Needs the Bank edit grant at the person's place and a fresh passkey bound to the person's salary account; capped per hour for the writer and for the person. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The entry names the version it replaces (expected_recorded_at, null for none). The account stands unconfirmed and the employee is notified to confirm or correct it; the approvers and Bank holders of any run not yet paid that the employee is on are told. No number enters the audit, the notice or the response.
          */
         put: operations["recordEmployeeBankAccount"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/bank-account/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm, as the second person, an account HR entered for an employee with no account of their own
+         * @description For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person's place confirms the account HR entered, with a fresh passkey bound to the person's salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.
+         */
+        post: operations["confirmEmployeeBankAccount"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23130,6 +23150,14 @@ export interface components {
             /** Format: int64 */
             offset: number;
         };
+        EmployeeBankAccountConfirm: {
+            /**
+             * Format: date-time
+             * @description The recorded_at of the account the confirmer saw.
+             */
+            expected_recorded_at: string;
+            step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+        };
         EmployeeBankAccountInput: {
             /** @description The bank's standard three-digit code. */
             bank_code: string;
@@ -23139,12 +23167,19 @@ export interface components {
             holder_name: string;
             /** @description A fresh passkey bound to this person's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id). */
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+            /**
+             * Format: date-time
+             * @description The recorded_at of the account the writer saw; absent or null when they saw none. 409 bank_account_changed when it was replaced since.
+             */
+            expected_recorded_at?: string | null;
         };
         EmployeeBankAccountStatus: {
             employee_id: components["schemas"]["Uuid"];
             account: components["schemas"]["MaskedBankAccount"] | null;
             /** @description The reader holds the Bank edit grant at this person's place. */
             can_edit: boolean;
+            /** @description The reader may confirm the unconfirmed account as the second person (POST .../bank-account/confirm) — the employee has no account of their own and the reader did not enter it. */
+            can_confirm: boolean;
         };
         /** @description A bulk act on people run as a background job. done, refused and failed count the people with an outcome; pending counts the people not reached, still to come while the job runs and left as they were once it stopped or failed. */
         EmployeeBulkJob: {
@@ -33924,6 +33959,11 @@ export interface components {
             source: string;
             /** @description The employee confirmed it, or entered it themselves. */
             confirmed: boolean;
+            /**
+             * Format: date-time
+             * @description The account's version; a confirmation, report or replacement names it as expected_recorded_at.
+             */
+            recorded_at: string;
         };
         /** @description Confirm the account HR recorded as it stands (confirm true), report a change the employee did not make (report true, which takes the confirmation back so payroll holds the pay where confirmation is required), or replace it with the four account fields, which seals the new number and confirms it at once. Each needs step_up, a fresh passkey bound to the employee's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id), and is capped per hour for the writer and for the person (429 bank_account_rate_limited). Applies immediately; the employee's accounts are told of a replacement; no number is returned. */
         SelfBankAccountChange: {
@@ -33935,6 +33975,11 @@ export interface components {
             /** @description Digits, hyphens and spaces as written; 8 to 16 digits. */
             account_number?: string;
             holder_name?: string;
+            /**
+             * Format: date-time
+             * @description The recorded_at of the account the employee saw (required to confirm or report); absent or null when they saw none. 409 bank_account_changed when it was replaced since.
+             */
+            expected_recorded_at?: string | null;
         };
         SelfBindingError: {
             error: {
@@ -48343,6 +48388,15 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["Forbidden"];
+            /** @description bank_account_changed — the account on file is not the version named in expected_recorded_at (null for none). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             /** @description bank_account_rate_limited — the writer or the person has reached the hourly cap. */
             429: {
@@ -48352,6 +48406,57 @@ export interface operations {
                 content?: never;
             };
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    confirmEmployeeBankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeBankAccountConfirm"];
+            };
+        };
+        responses: {
+            /** @description The masked account, confirmed; never cached. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBankAccountStatus"];
+                };
+            };
+            /** @description step_up_required or passkey_step_up_failed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            /** @description bank_account_rate_limited — the writer or the person has reached the hourly cap. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listEmployeeContracts: {
@@ -60306,6 +60411,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden for unlinked users or read-only support sessions. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description bank_account_changed — the salary account on file is not the version named in expected_recorded_at. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

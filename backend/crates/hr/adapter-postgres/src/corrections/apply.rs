@@ -62,6 +62,15 @@ async fn apply_profile_correction(
         .and_then(Value::as_object)
         .filter(|changes| !changes.is_empty())
         .ok_or_else(|| HrError::validation("payload.changes must name at least one field"))?;
+    // A request filed before the sealed account took over: it can be declined, never applied.
+    if changes.contains_key("bank_account_registered") {
+        return Err(HrError::from_kernel(
+            console_kernel_core::KernelError::validation(
+                "the flag follows the salary account now; decline this request",
+            )
+            .with_code("bank_account_registered_retired"),
+        ));
+    }
     let mut fields = Vec::with_capacity(changes.len());
     for (field, value) in changes {
         fields.push(check_change(field, value)?.value);

@@ -228,8 +228,9 @@ export const assignMembership = (body: Membership, key: string) =>
 
 export {
   createPayrollRetroAdjustment,
-  downloadPayrollBankTransferCsv,
+  downloadPayrollBankTransfer,
   downloadPayrollWageLedger,
+  exportRefusal,
   fetchPayrollBankTransfer,
   fetchPayrollWageLedger,
   payrollProvisionalSettlementQuery,

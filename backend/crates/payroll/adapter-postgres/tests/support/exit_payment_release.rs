@@ -217,3 +217,77 @@ async fn a_scoped_approver_decides_only_while_every_line_is_in_reach(pool: PgPoo
         .bind(f.org.as_uuid()).bind(f.employee).bind(other).bind(other_site).bind(f.verifier.as_uuid()).execute(&pool).await.unwrap();
     assert!(!decides().await);
 }
+
+/// The file a final-pay run would write, as its batch lists it.
+async fn batch(f: &Fixture, run: Uuid) -> exports::BankTransferBatch {
+    with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move { Ok(exports::load_bank_transfer_batch_in_tx(tx, run).await?) })
+    })
+    .await
+    .unwrap()
+}
+
+/// A leaver often cannot sign in to confirm their account, so the destination HR reviewed for
+/// the settlement confirms the account on file then: the file pays it. An account entered after
+/// the settlement, or one with no review and no confirmation, is left out unconfirmed; with no
+/// account on file the review alone pays nobody, as the file needs the number.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_reviewed_destination_confirms_a_leavers_account_for_the_file(pool: PgPool) {
+    let (f, run) = scheduled(&pool, "exit-reviewed").await;
+    // rls-arming: ok owner takes back the leaver's own confirmation.
+    sqlx::query("UPDATE employee_bank_accounts SET confirmed_by = NULL, confirmed_at = NULL WHERE employee_id = $1")
+        .bind(f.employee)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let paid = batch(&f, run).await;
+    assert_eq!(
+        (paid.transfer_count, paid.excluded_count),
+        (1, 0),
+        "{:?}",
+        paid.excluded
+    );
+    // rls-arming: ok owner changes the leaver's account or the review of their destination.
+    let owner = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(f.org.as_uuid())
+            .bind(f.employee)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    let excluded = async || {
+        let held = batch(&f, run).await;
+        assert_eq!(held.transfer_count, 0, "{:?}", held.excluded);
+        held.excluded[0].reason
+    };
+    let (account, review) = (
+        "UPDATE employee_bank_accounts SET recorded_at = recorded_at + $3::interval \
+          WHERE org_id = $1 AND employee_id = $2",
+        "UPDATE docs_evidence_objects SET admissibility_status = $3 WHERE org_id = $1 AND id IN \
+           (SELECT s.destination_evidence_id FROM payroll_exit_payment_statements s \
+              JOIN employee_exit_cases x ON x.org_id = s.org_id AND x.id = s.case_id \
+             WHERE s.org_id = $1 AND x.employee_id = $2)",
+    );
+    let set = async |sql: &'static str, value: &'static str| {
+        // rls-arming: ok owner changes the leaver's account or the review of their destination.
+        sqlx::query(sql)
+            .bind(f.org.as_uuid())
+            .bind(f.employee)
+            .bind(value)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    // An account entered after the settlement is not the one HR reviewed.
+    set(account, "2 days").await;
+    assert_eq!(excluded().await, "UNCONFIRMED_BANK_ACCOUNT");
+    set(account, "-2 days").await;
+    // A destination no longer reviewed confirms nothing.
+    set(review, "REVIEW_NEEDED").await;
+    assert_eq!(excluded().await, "UNCONFIRMED_BANK_ACCOUNT");
+    // With no account on file the review alone pays nobody: the file needs the number.
+    set(review, "ADMISSIBLE").await;
+    owner("DELETE FROM employee_bank_accounts WHERE org_id = $1 AND employee_id = $2").await;
+    assert_eq!(excluded().await, "MISSING_BANK_ACCOUNT");
+}

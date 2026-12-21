@@ -32,6 +32,12 @@ responses:
       application/json:
         schema:
           $ref: '#/components/schemas/ErrorBody'
+  '409':
+    description: bank_account_changed — the salary account on file is not the version named in expected_recorded_at.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
   '422':
     description: Validation error or non-immediate field rejected.
     content:

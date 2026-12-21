@@ -64,6 +64,7 @@ export const koPayrollEnterprise: Record<keyof typeof enPayrollEnterprise, strin
   "payroll.exports.needAccess": "{requirement} 권한이 필요합니다.",
   "payroll.exports.loadPreview": "미리 보기 불러오기",
   "payroll.exports.downloadCsv": "CSV 내려받기",
+  "payroll.exports.error.bank_transfer_already_submitted": "이 실행의 이체 파일은 이미 은행에 제출되었습니다. 파일이 하나 더 있으면 이중으로 지급될 수 있어 다시 내려받지 않습니다.",
   "payroll.exports.downloadXlsx": "XLSX 내려받기",
   "payroll.exports.printLedger": "임금대장 인쇄",
   "payroll.exports.downloaded": "{filename} 파일을 내려받았습니다.",

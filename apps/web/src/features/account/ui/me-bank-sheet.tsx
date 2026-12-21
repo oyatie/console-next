@@ -10,9 +10,9 @@ import { SelfChangeRequestSheet } from "./me-edit-sheet";
 import s from "./account.module.css";
 
 /** Confirms the salary account HR recorded, as it stands, with a passkey. */
-export function BankAccountConfirmButton({ employeeId }: { employeeId: string }) {
+export function BankAccountConfirmButton({ employeeId, seen }: { employeeId: string; seen: string }) {
   const confirm = useCommand({
-    run: () => confirmMyBankAccount(employeeId),
+    run: () => confirmMyBankAccount(employeeId, seen),
     invalidates: ["/api/v1/me/profile"],
     announce: () => t("account.selfEdit.bankConfirmed"),
   });
@@ -25,9 +25,9 @@ export function BankAccountConfirmButton({ employeeId }: { employeeId: string })
 }
 
 /** Reports a change the employee did not make: payroll holds the pay until the account is confirmed or corrected. */
-export function BankAccountReportButton({ employeeId }: { employeeId: string }) {
+export function BankAccountReportButton({ employeeId, seen }: { employeeId: string; seen: string }) {
   const report = useCommand({
-    run: () => reportMyBankAccount(employeeId),
+    run: () => reportMyBankAccount(employeeId, seen),
     invalidates: ["/api/v1/me/profile"],
     announce: () => t("account.selfEdit.bankReported"),
   });
@@ -45,14 +45,14 @@ const blank = { bank_name: "", bank_code: "", account_number: "", holder_name: "
  * Enters or corrects the employee's own salary account: applied at once and confirmed by its holder. The number lives
  * in a ref until sent, never in the command's variables.
  */
-export function BankAccountChangeButton({ employeeId }: { employeeId: string }) {
+export function BankAccountChangeButton({ employeeId, seen }: { employeeId: string; seen: string | null }) {
   const [open, setOpen] = useState(false);
   const number = useRef("");
   const [form, setForm] = useState(blank);
   const save = useCommand({
     // The number stays until the write settles: a refusal leaves it to correct, and a replay of a
     // lost answer sends the same number.
-    run: () => updateMyBankAccount(employeeId, { ...form, account_number: number.current }),
+    run: () => updateMyBankAccount(employeeId, { ...form, account_number: number.current }, seen),
     forget: true,
     invalidates: ["/api/v1/me/profile"],
     onSuccess: () => { number.current = ""; setForm(blank); setOpen(false); },

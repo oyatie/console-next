@@ -62,6 +62,7 @@ export const enPayrollEnterprise = {
   "payroll.exports.needAccess": "Needs the {requirement} grant.",
   "payroll.exports.loadPreview": "Load preview",
   "payroll.exports.downloadCsv": "Download CSV",
+  "payroll.exports.error.bank_transfer_already_submitted": "This run's bank file was already submitted to the bank. Another file could pay twice, so it is not downloaded again.",
   "payroll.exports.downloadXlsx": "Download XLSX",
   "payroll.exports.printLedger": "Print wage ledger",
   "payroll.exports.downloaded": "Downloaded {filename}",

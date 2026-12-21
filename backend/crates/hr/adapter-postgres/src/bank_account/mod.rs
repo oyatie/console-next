@@ -6,8 +6,10 @@
 
 mod access;
 mod guard;
+mod payroll_notice;
 mod record;
 pub mod reseal;
+mod second;
 mod self_service;
 mod store;
 pub mod transfer;
@@ -22,6 +24,7 @@ use uuid::Uuid;
 
 pub(crate) use access::{bank_level_at, out_of_scope};
 pub use guard::write_binding;
+pub use second::SecondConfirm;
 pub use self_service::{SelfBankAccount, SelfBankAccountChange};
 pub(crate) use self_service::{apply as apply_own, load as load_own};
 pub(crate) use store::sealed_from_row;
@@ -51,6 +54,9 @@ pub struct BankAccountStatus {
     pub account: Option<MaskedAccount>,
     /// The reader holds the Bank edit grant at this person's place.
     pub can_edit: bool,
+    /// The reader may confirm the unconfirmed account as the second person: the employee has no
+    /// account of their own to confirm it with, and the reader did not enter it.
+    pub can_confirm: bool,
 }
 
 /// An account as HR or the employee enters it. `Debug` never prints the number.
@@ -64,6 +70,9 @@ pub struct BankAccountInput {
     /// A fresh passkey assertion bound to this person's salary account ([`write_binding`]).
     #[serde(default)]
     pub step_up: Option<console_platform_auth::MobilePasskeyStepUpEnvelope>,
+    /// The `recorded_at` of the account the writer saw; absent or null when they saw none.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub expected_recorded_at: Option<OffsetDateTime>,
 }
 
 impl std::fmt::Debug for BankAccountInput {
@@ -119,6 +128,7 @@ impl HrService {
                 }
                 let account = store::masked(tx, *org.as_uuid(), employee).await?;
                 let can_edit = bank_level_at(tx, &principal, employee, Level::Edit).await?;
+                let can_confirm = second::can_confirm(tx, &principal, employee, can_edit).await?;
                 let me = actor_employee_id(tx, &principal).await?;
                 let event = access_event(
                     &principal,
@@ -131,6 +141,7 @@ impl HrService {
                     employee_id: employee,
                     account,
                     can_edit,
+                    can_confirm,
                 };
                 Ok((status, vec![event]))
             })

@@ -60,6 +60,8 @@ interface SetupSaeonPeopleOptions {
   modulesState?: "ready" | "not-ready" | "refused";
   passkeyStepUpMode?: "ok" | "step_up_required" | "refused";
   unplacedPopulated?: boolean;
+  /** An unconfirmed salary account another HR holder entered, for this viewer to confirm as the second person. */
+  bankEnteredByOther?: boolean;
 }
 
 function employeeIdFromPath(urlString: string, suffixSegments = 0): string {
@@ -76,6 +78,7 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     modulesState = "ready",
     passkeyStepUpMode = "ok",
     unplacedPopulated = false,
+    bankEnteredByOther = false,
   } = options;
 
   await page.addInitScript(
@@ -341,11 +344,70 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
       ? { status: 200, json: saeonRrnStatus(employeeIdFromPath(req.url(), 1)) }
       : { status: 403, json: failure("forbidden") },
   );
+  // The salary account as the server keeps it for this viewer: the bank and last four digits only. Each write names the
+  // version it saw and carries a passkey bound to the person's account; whoever entered an account cannot confirm it,
+  // nor can anyone confirm it for a person who signs in (the admin and the hero), who confirms their own.
+  const linked = new Set([saeonAdminUser().employee_id, SAEON_HERO_ID]);
+  let bankAccount: S["MaskedBankAccount"] | null = bankEnteredByOther
+    ? { bank_code: "088", bank_name: "Synthetic Bank", account_last4: "6789", holder_name: "Kim Synthetic", source: "HR", recorded_at: "2026-12-01T00:00:00.000Z", confirmed_at: null }
+    : null;
+  let enteredHere = false;
+  // Each write as sent (`expected_recorded_at` as it came, absent included) and the version it left on file.
+  const bankWrites: { kind: "enter" | "confirm"; expected_recorded_at: string | null | undefined; recorded_at: string }[] = [];
+  const bankStatus = (employee_id: string): S["EmployeeBankAccountStatus"] => ({
+    employee_id,
+    account: bankAccount,
+    can_edit: true,
+    can_confirm: !!bankAccount && !bankAccount.confirmed_at && !enteredHere && !linked.has(employee_id),
+  });
+  const bankRefusal = (employeeId: string, body: { step_up?: S["MobilePasskeyStepUpEnvelope"] | null; expected_recorded_at?: string | null } | null) => {
+    if (!canManage) return { status: 403 as const, json: failure("out_of_scope") };
+    const binding = body?.step_up?.binding;
+    if (!binding) return { status: 401 as const, json: failure("step_up_required") };
+    const hash = createHash("sha256").update(`BANK_ACCOUNT:${employeeId}`).digest("hex");
+    if (binding.action_kind !== "PII_RECORD" || binding.object_id !== employeeId || binding.payload_hash !== hash) {
+      return { status: 401 as const, json: failure("passkey_step_up_failed") };
+    }
+    if ((body?.expected_recorded_at ?? null) !== (bankAccount?.recorded_at ?? null)) return { status: 409 as const, json: failure("bank_account_changed") };
+    return null;
+  };
   await mockRoute(page, "get", "/api/v1/employees/{id}/bank-account", req =>
-    canManage
-      ? { status: 200, json: { employee_id: employeeIdFromPath(req.url(), 1), account: null, can_edit: true } }
-      : { status: 403, json: failure("out_of_scope") },
+    canManage ? { status: 200, json: bankStatus(employeeIdFromPath(req.url(), 1)) } : { status: 403, json: failure("out_of_scope") },
   );
+  await mockRoute(page, "put", "/api/v1/employees/{id}/bank-account", req => {
+    const employeeId = employeeIdFromPath(req.url(), 1);
+    const body = req.postDataJSON() as S["EmployeeBankAccountInput"] | null;
+    const refused = bankRefusal(employeeId, body);
+    if (refused) return refused;
+    const { bank_code, bank_name, account_number, holder_name } = body!;
+    // The server's field rules: hyphens and spaces are the only separators a number may carry.
+    const digits = account_number.normalize("NFKC").replace(/[\s-]/g, "");
+    const chars = (text: string) => [...text.trim()].length;
+    if (!/^\d{3}$/.test(bank_code.trim())) return { status: 422 as const, json: failure("bank_code_invalid") };
+    if (!chars(bank_name) || chars(bank_name) > 40) return { status: 422 as const, json: failure("bank_name_invalid") };
+    if (!/^\d{8,16}$/.test(digits)) return { status: 422 as const, json: failure("account_number_invalid") };
+    if (!chars(holder_name) || chars(holder_name) > 100) return { status: 422 as const, json: failure("account_holder_invalid") };
+    enteredHere = true;
+    // A replacement made in the same millisecond is still a new version.
+    const recorded_at = new Date(Math.max(Date.now(), Date.parse(bankAccount?.recorded_at ?? "1970-01-01") + 1)).toISOString();
+    bankAccount = { bank_code, bank_name, account_last4: digits.slice(-4), holder_name, source: "HR", recorded_at, confirmed_at: null };
+    bankWrites.push({ kind: "enter", expected_recorded_at: body!.expected_recorded_at, recorded_at });
+    return { status: 200 as const, json: bankStatus(employeeId) };
+  });
+  await mockRoute(page, "post", "/api/v1/employees/{id}/bank-account/confirm", req => {
+    const employeeId = employeeIdFromPath(req.url(), 2);
+    const body = req.postDataJSON() as S["EmployeeBankAccountConfirm"] | null;
+    // The version confirmed is required; with none on file, any version named is stale.
+    if (typeof body?.expected_recorded_at !== "string") return { status: 422 as const, json: failure("validation") };
+    const refused = bankRefusal(employeeId, body);
+    if (refused) return refused;
+    if (!bankAccount) return { status: 409 as const, json: failure("bank_account_changed") };
+    if (linked.has(employeeId)) return { status: 409 as const, json: failure("bank_account_confirm_by_employee") };
+    if (enteredHere) return { status: 403 as const, json: failure("bank_account_second_person_required") };
+    bankWrites.push({ kind: "confirm", expected_recorded_at: body!.expected_recorded_at, recorded_at: bankAccount.recorded_at });
+    bankAccount = { ...bankAccount, confirmed_at: new Date().toISOString() };
+    return { status: 200 as const, json: bankStatus(employeeId) };
+  });
   await mockRoute(page, "put", "/api/v1/employees/{id}/rrn", req => {
     if (!canManage || passkeyStepUpMode === "refused") return { status: 403, json: failure("forbidden") };
     if (passkeyStepUpMode === "step_up_required") return { status: 401, json: failure("step_up_required") };
@@ -516,5 +578,5 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     json: { items: [] },
   });
 
-  return fixture;
+  return Object.assign(fixture, { bankWrites });
 }

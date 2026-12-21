@@ -5,9 +5,11 @@
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use console_hr_adapter_postgres::bank_account::{BankAccountInput, BankAccountStatus};
+use console_hr_adapter_postgres::bank_account::{
+    BankAccountInput, BankAccountStatus, SecondConfirm,
+};
 use console_hr_adapter_postgres::{HrError, HrService};
 use console_kernel_core::KernelError;
 use console_platform_auth::PasskeyService;
@@ -17,6 +19,7 @@ use uuid::Uuid;
 use crate::HrApiError;
 
 pub const BANK_ACCOUNT_PATH: &str = "/api/v1/employees/{id}/bank-account";
+pub const BANK_ACCOUNT_CONFIRM_PATH: &str = "/api/v1/employees/{id}/bank-account/confirm";
 
 #[derive(Clone)]
 struct BankState {
@@ -27,6 +30,7 @@ struct BankState {
 pub fn router(hr: HrService, passkeys: Option<PasskeyService>) -> Router {
     Router::new()
         .route(BANK_ACCOUNT_PATH, get(status).put(record))
+        .route(BANK_ACCOUNT_CONFIRM_PATH, post(confirm))
         .with_state(BankState { hr, passkeys })
 }
 
@@ -61,4 +65,21 @@ async fn record(
                 .await?,
         ),
     ))
+}
+
+async fn confirm(
+    State(s): State<BankState>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<Uuid>,
+    body: Result<Json<SecondConfirm>, JsonRejection>,
+) -> Result<(NoStore, Json<BankAccountStatus>), HrApiError> {
+    let Json(body) = body.map_err(|_| {
+        HrError::from_kernel(
+            KernelError::validation("the confirmation is invalid")
+                .with_code("bank_account_invalid"),
+        )
+    })?;
+    let status =
+        s.hr.confirm_bank_account(principal, id, body, s.passkeys.as_ref());
+    Ok((NO_STORE, Json(status.await?)))
 }

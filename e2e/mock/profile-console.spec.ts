@@ -85,8 +85,9 @@ async function setupHeroProfile(page: Page, theme: "light" | "dark" = "light") {
     if (body.bank_account) {
       // The server answers with the bank and last four digits; this mock keeps nothing else either, and refuses what
       // the server refuses, in its order: any shape but confirm alone, report alone or all four fields; a write
-      // without a passkey bound to this person's account; a confirmation or report with no account on file.
-      const { confirm, report, bank_code, bank_name, account_number, holder_name, step_up } = body.bank_account;
+      // without a passkey bound to this person's account; a write naming a version other than the one on file; a
+      // confirmation or report with no account on file.
+      const { confirm, report, bank_code, bank_name, account_number, holder_name, step_up, expected_recorded_at } = body.bank_account;
       const fields = [bank_code, bank_name, account_number, holder_name];
       const shape = confirm && !report && fields.every(f => f === undefined) ? "confirm"
         : report && !confirm && fields.every(f => f === undefined) ? "report"
@@ -98,6 +99,9 @@ async function setupHeroProfile(page: Page, theme: "light" | "dark" = "light") {
       if (binding.action_kind !== "PII_RECORD" || binding.object_id !== profile.employee_id || binding.payload_hash !== hash) {
         return { status: 401, json: failure("passkey_step_up_failed") };
       }
+      if ((expected_recorded_at ?? null) !== (profile.bank_account?.recorded_at ?? null)) {
+        return { status: 409, json: failure("bank_account_changed") };
+      }
       if (shape !== "enter") {
         if (!profile.bank_account) return { status: 422, json: failure("bank_account_missing") };
         bankWrites.push(shape);
@@ -105,7 +109,7 @@ async function setupHeroProfile(page: Page, theme: "light" | "dark" = "light") {
       } else if (bank_code && bank_name && account_number && holder_name) {
         bankWrites.push("enter");
         const account_last4 = account_number.replace(/\D/g, "").slice(-4);
-        profile = { ...profile, bank_account: { bank_code, bank_name, account_last4, holder_name, source: "SELF", confirmed: true } };
+        profile = { ...profile, bank_account: { bank_code, bank_name, account_last4, holder_name, source: "SELF", confirmed: true, recorded_at: new Date().toISOString() } };
       }
     }
     if (body.emergency_contacts !== undefined) {
@@ -526,7 +530,7 @@ test("Console /account supports self-service edits, step-up PII reveal, change r
     // 4. The employee confirms the salary account HR entered, reports it, then enters their own: each applies at once
     // through the profile write with a passkey, which answers with the bank and last four digits only; no change
     // request carries any of them.
-    setProfile(saeonHeroProfile({ bank_account: { bank_code: "004", bank_name: "Synthetic Bank", account_last4: "1234", holder_name: "Kim Synthetic", source: "HR", confirmed: false } }));
+    setProfile(saeonHeroProfile({ bank_account: { bank_code: "004", bank_name: "Synthetic Bank", account_last4: "1234", holder_name: "Kim Synthetic", source: "HR", confirmed: false, recorded_at: "2026-12-01T00:00:00Z" } }));
     await page.reload();
     await expect(hub).toContainText("Synthetic Bank ••••1234 · Kim Synthetic");
     await expect(hub).toContainText(t("account.selfEdit.bankUnconfirmed"));

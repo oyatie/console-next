@@ -18,8 +18,9 @@ import { Receipt } from "../../../ui/receipt/receipt";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { Tabs } from "../../../ui/tabs/tabs";
 import {
-  downloadPayrollBankTransferCsv,
+  downloadPayrollBankTransfer,
   downloadPayrollWageLedger,
+  exportRefusal,
   fetchPayrollBankTransfer,
   fetchPayrollWageLedger,
   type PayrollBankTransferBatch,
@@ -84,7 +85,7 @@ export function RunExportsSheet({
     }
   };
 
-  const runDownload = async (kind: "ledgerCsv" | "ledgerXlsx" | "bankCsv") => {
+  const runDownload = async (kind: "ledgerCsv" | "ledgerXlsx" | "bankCsv" | "bankXlsx") => {
     setPending(true);
     setError(null);
     try {
@@ -93,7 +94,7 @@ export function RunExportsSheet({
           ? await downloadPayrollWageLedger(runId, "csv", trimmedPurpose)
           : kind === "ledgerXlsx"
             ? await downloadPayrollWageLedger(runId, "xlsx", trimmedPurpose)
-            : await downloadPayrollBankTransferCsv(runId, trimmedPurpose);
+            : await downloadPayrollBankTransfer(runId, kind === "bankXlsx" ? "xlsx" : "csv", trimmedPurpose);
       saveFile(result.blob, result.filename);
       setReceiptName(result.filename);
       announce(t("payroll.exports.downloaded", { filename: result.filename }));
@@ -135,7 +136,7 @@ export function RunExportsSheet({
       title={t("payroll.exports.title")}
       consequence={t("payroll.exports.consequence")}
       pending={pending}
-      notice={error ? <CommandError error={error} /> : undefined}
+      notice={error ? <CommandError error={error} own={exportRefusal} /> : undefined}
       onClose={onClose}
       actions={<Button onClick={onClose}>{t("uiSheet.close")}</Button>}
     >
@@ -190,6 +191,7 @@ export function RunExportsSheet({
                   <div className="row">
                     {guardedButton(t("payroll.exports.loadPreview"), "secondary", bankBlock, () => void runPreview("bankTransfer"))}
                     {guardedButton(t("payroll.exports.downloadCsv"), "primary", bankFileBlock, () => void runDownload("bankCsv"))}
+                    {guardedButton(t("payroll.exports.downloadXlsx"), "secondary", bankFileBlock, () => void runDownload("bankXlsx"))}
                   </div>
                   {bankBatch && <BankTransferPreview batch={bankBatch} />}
                 </RegisterSheetStack>

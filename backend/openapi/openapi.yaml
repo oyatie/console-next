@@ -12390,7 +12390,7 @@ paths:
       tags: [employees]
       operationId: recordEmployeeBankAccount
       summary: Enter or replace an employee's salary bank account
-      description: 'Needs the Bank edit grant at the person''s place and a fresh passkey bound to the person''s salary account; capped per hour for the writer and for the person. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.'
+      description: 'Needs the Bank edit grant at the person''s place and a fresh passkey bound to the person''s salary account; capped per hour for the writer and for the person. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The entry names the version it replaces (expected_recorded_at, null for none). The account stands unconfirmed and the employee is notified to confirm or correct it; the approvers and Bank holders of any run not yet paid that the employee is on are told. No number enters the audit, the notice or the response.'
       security:
         - bearerAuth: []
       parameters:
@@ -12416,12 +12416,61 @@ paths:
           description: step_up_required or passkey_step_up_failed.
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: bank_account_changed — the account on file is not the version named in expected_recorded_at (null for none).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
           description: bank_account_rate_limited — the writer or the person has reached the hourly cap.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/employees/{id}/bank-account/confirm:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "bank:edit", "scope": "hr"}
+      tags: [employees]
+      operationId: confirmEmployeeBankAccount
+      summary: Confirm, as the second person, an account HR entered for an employee with no account of their own
+      description: 'For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person''s place confirms the account HR entered, with a fresh passkey bound to the person''s salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeBankAccountConfirm'
+      responses:
+        '200':
+          description: The masked account, confirmed; never cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBankAccountStatus'
+        '401':
+          description: step_up_required or passkey_step_up_failed.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: bank_account_rate_limited — the writer or the person has reached the hourly cap.
   /api/v1/employees/{id}/contracts:
     get:
       tags:
@@ -24391,6 +24440,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: Forbidden for unlinked users or read-only support sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: bank_account_changed — the salary account on file is not the version named in expected_recorded_at.
           content:
             application/json:
               schema:
@@ -50632,6 +50687,18 @@ components:
         offset:
           type: integer
           format: int64
+    EmployeeBankAccountConfirm:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [expected_recorded_at, step_up]
+      properties:
+        expected_recorded_at:
+          type: string
+          format: date-time
+          description: The recorded_at of the account the confirmer saw.
+        step_up:
+          $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
     EmployeeBankAccountInput:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -50653,10 +50720,14 @@ components:
         step_up:
           $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
           description: A fresh passkey bound to this person's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id).
+        expected_recorded_at:
+          type: [string, 'null']
+          format: date-time
+          description: The recorded_at of the account the writer saw; absent or null when they saw none. 409 bank_account_changed when it was replaced since.
     EmployeeBankAccountStatus:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [employee_id, account, can_edit]
+      required: [employee_id, account, can_edit, can_confirm]
       properties:
         employee_id:
           $ref: '#/components/schemas/Uuid'
@@ -50667,6 +50738,9 @@ components:
         can_edit:
           type: boolean
           description: The reader holds the Bank edit grant at this person's place.
+        can_confirm:
+          type: boolean
+          description: The reader may confirm the unconfirmed account as the second person (POST .../bank-account/confirm) — the employee has no account of their own and the reader did not enter it.
     EmployeeBulkJob:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -72715,7 +72789,7 @@ components:
     SelfBankAccount:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [bank_code, bank_name, account_last4, holder_name, source, confirmed]
+      required: [bank_code, bank_name, account_last4, holder_name, source, confirmed, recorded_at]
       properties:
         bank_code:
           type: string
@@ -72731,6 +72805,10 @@ components:
         confirmed:
           type: boolean
           description: The employee confirmed it, or entered it themselves.
+        recorded_at:
+          type: string
+          format: date-time
+          description: The account's version; a confirmation, report or replacement names it as expected_recorded_at.
     SelfBankAccountChange:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -72760,6 +72838,10 @@ components:
         holder_name:
           type: string
           maxLength: 100
+        expected_recorded_at:
+          type: [string, 'null']
+          format: date-time
+          description: The recorded_at of the account the employee saw (required to confirm or report); absent or null when they saw none. 409 bank_account_changed when it was replaced since.
     SelfBindingError:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

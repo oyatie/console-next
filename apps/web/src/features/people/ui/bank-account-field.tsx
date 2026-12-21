@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { maskedAccount } from "../domain/card";
+import { maskedAccount } from "../../../reference/person/present";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -14,7 +14,7 @@ import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Composer } from "../../../ui/composer/composer";
-import { bankAccountQuery, recordBankAccount } from "../api/record";
+import { bankAccountQuery, confirmBankAccount, recordBankAccount } from "../api/record";
 import { FieldValue } from "./field-value";
 
 
@@ -35,28 +35,64 @@ export function BankAccountRow({ employeeId, who, q }: { employeeId: string; who
         {!status.account.confirmed_at && <> <Chip tone="warn">{t("identifiers.bank.unconfirmed")}</Chip></>}
       </> : t("identifiers.bank.none")}
     </QueryState>,
-    action: q.data?.can_edit ? <BankAccountEntry employeeId={employeeId} who={who} replace={!!q.data.account} /> : undefined,
+    action: q.data?.can_edit ? <>
+      {q.data.can_confirm && q.data.account && <SecondConfirmEntry employeeId={employeeId} who={who} account={q.data.account} />}
+      <BankAccountEntry employeeId={employeeId} who={who} seen={q.data.account?.recorded_at ?? null} />
+    </> : undefined,
   }]} />;
 }
 
-function BankAccountEntry({ employeeId, who, replace }: { employeeId: string; who: string; replace: boolean }) {
+/** The second Bank holder's confirmation of the account HR entered, for an employee with no account of their own. */
+function SecondConfirmEntry({ employeeId, who, account }: { employeeId: string; who: string; account: components["schemas"]["MaskedBankAccount"] }) {
+  const [open, setOpen] = useState(false);
+  const confirm = useCommand({
+    run: () => confirmBankAccount(employeeId, account.recorded_at),
+    invalidates: ["/api/v1/employees/{id}/bank-account"],
+    onSuccess: () => setOpen(false),
+    announce: () => t("identifiers.bank.secondConfirmed"),
+  });
+  return <>
+    <Button variant="ghost" onClick={() => setOpen(true)}>{t("identifiers.bank.secondConfirm")}</Button>
+    {open && <Composer
+      open
+      title={t("identifiers.bank.secondConfirm")}
+      onClose={() => setOpen(false)}
+      pending={confirm.isSending}
+      locked={confirm.isChecking}
+      error={confirm.error}
+      notice={<CommandError error={confirm.error} recover={false} own={bankError} />}
+      consequence={t("identifiers.bank.secondConsequence", { who })}
+      action={{ kind: "profile", mode: "confirm", count: 1 }}
+      onSubmit={() => confirm.mutate(undefined)}
+    >
+      <div className="num">{[maskedAccount(account.bank_name, account.account_last4), account.holder_name].join(" · ")}</div>
+    </Composer>}
+  </>;
+}
+
+function BankAccountEntry({ employeeId, who, seen }: { employeeId: string; who: string; seen: string | null }) {
   const [open, setOpen] = useState(false);
   return <>
-    <Button variant="ghost" onClick={() => setOpen(true)}>{t(replace ? "identifiers.bank.change" : "identifiers.bank.record")}</Button>
-    {open && <BankAccountSheet employeeId={employeeId} who={who} onClose={() => setOpen(false)} />}
+    <Button variant="ghost" onClick={() => setOpen(true)}>{t(seen ? "identifiers.bank.change" : "identifiers.bank.record")}</Button>
+    {open && <BankAccountSheet employeeId={employeeId} who={who} seen={seen} onClose={() => setOpen(false)} />}
   </>;
 }
 
 const blank = { bank_name: "", bank_code: "", account_number: "", holder_name: "" };
 
-/** Enters or replaces the account. The number lives in a ref until sent, never in the command's variables. */
-export function BankAccountSheet({ employeeId, who, onClose }: { employeeId: string; who: string; onClose: () => void }) {
+const bankError = (code: string) => {
+  const key = `identifiers.bank.error.${code}`;
+  return isMessageId(key) ? t(key) : undefined;
+};
+
+/** Enters or replaces the account, naming the version seen. The number lives in a ref until sent, never in the command's variables. */
+function BankAccountSheet({ employeeId, who, seen, onClose }: { employeeId: string; who: string; seen: string | null; onClose: () => void }) {
   const number = useRef("");
   const [form, setForm] = useState(blank);
   const command = useCommand({
     // The number stays until the write settles: a refusal leaves it to correct, and a replay of a
     // lost answer sends the same number.
-    run: () => recordBankAccount(employeeId, { ...form, account_number: number.current }),
+    run: () => recordBankAccount(employeeId, { ...form, account_number: number.current, expected_recorded_at: seen }),
     forget: true,
     invalidates: ["/api/v1/employees/{id}/bank-account"],
     onSuccess: () => { number.current = ""; setForm(blank); announce(t("identifiers.bank.recorded", { who })); onClose(); },
@@ -76,10 +112,7 @@ export function BankAccountSheet({ employeeId, who, onClose }: { employeeId: str
       pending={command.isSending}
       locked={command.isChecking}
       error={command.error}
-      notice={<CommandError error={command.error} recover={false} own={(code) => {
-        const key = `identifiers.bank.error.${code}`;
-        return isMessageId(key) ? t(key) : undefined;
-      }} />}
+      notice={<CommandError error={command.error} recover={false} own={bankError} />}
       consequence={t("identifiers.bank.consequence", { who })}
       action={{ kind: "profile", mode: "save", count: 1 }}
       incomplete={!ready}

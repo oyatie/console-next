@@ -18,3 +18,7 @@ properties:
   step_up:
     $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
     description: A fresh passkey bound to this person's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id).
+  expected_recorded_at:
+    type: [string, 'null']
+    format: date-time
+    description: The recorded_at of the account the writer saw; absent or null when they saw none. 409 bank_account_changed when it was replaced since.
