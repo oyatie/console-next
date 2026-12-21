@@ -57,7 +57,8 @@ async fn a_bulk_jobs_progress_reaches_only_holders_of_its_acts_key(pool: PgPool)
         .await
         .unwrap();
     let directory = console_platform_realtime::ChangeReader::Tenant(
-        Box::new(reader(org, &[], BranchScope::All)),
+        // Ordinary read grants open no bulk-job door: only the stream's live doors do.
+        Box::new(reader(org, HR, BranchScope::All)),
         console_platform_realtime::LiveDoors {
             bulk_job_acts: vec!["setup_delete"],
         },
