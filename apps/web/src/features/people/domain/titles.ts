@@ -36,3 +36,29 @@ export function suggestTitle(position: string | null | undefined, titles: readon
   if (now?.grade_rank == null) return undefined;
   return ranked.filter((x) => x.kind === now.kind && x.grade_rank! > now.grade_rank!).sort((a, b) => a.grade_rank! - b.grade_rank!)[0];
 }
+
+/**
+ * The common entries of a new company's lists, junior first, by catalog key (the words are the locale's). Offered on
+ * an empty list as suggestions the tenant accepts; never created unasked.
+ */
+export const SUGGESTED_TITLES = {
+  GRADE: ["staff", "senior", "assistantManager", "manager", "deputyGeneralManager", "generalManager"],
+  TITLE: ["staff", "assistantManager", "manager", "deputyGeneralManager", "generalManager", "director"],
+  POSITION: ["teamLead", "partLead", "officeHead", "divisionHead"],
+} as const satisfies Partial<Record<JobTitle["kind"], readonly string[]>>;
+export type SuggestedTitle = (typeof SUGGESTED_TITLES)[keyof typeof SUGGESTED_TITLES][number];
+
+/** Ranks are kept for the GRADE and TITLE lists only; the server refuses one on another list. */
+export const RANKED_KINDS: readonly JobTitle["kind"][] = ["GRADE", "TITLE"];
+
+/**
+ * The suggestions still open for a list (`name`: a key's words): those not yet on it, ranked junior first on a ranked
+ * list, while the list holds nothing of the tenant's own.
+ */
+export function titleSuggestions(kind: JobTitle["kind"], items: readonly JobTitle[], name: (key: SuggestedTitle) => string) {
+  const keys: readonly SuggestedTitle[] = kind in SUGGESTED_TITLES ? SUGGESTED_TITLES[kind as keyof typeof SUGGESTED_TITLES] : [];
+  const all = keys.map((key, i) => ({ label: name(key), grade_rank: RANKED_KINDS.includes(kind) ? i + 1 : null }));
+  const own = items.filter((x) => x.kind === kind);
+  if (own.some((x) => !all.some((s) => s.label === x.label))) return [];
+  return all.filter((s) => !own.some((x) => x.label === s.label));
+}
