@@ -23,6 +23,7 @@ export const koPayslip: Record<keyof typeof enPayslip, string> = {
   "payslip.item.mealAllowance": "식대",
   "payslip.item.taxExempt": "비과세",
   "payslip.item.provisional": "잠정",
+  "payslip.item.unreconciled": "지급 항목을 확인할 수 없어 지급 총액만 표시합니다. PDF로 저장하려면 급여 담당자에게 임금명세서 확인을 요청하십시오.",
   "payslip.item.grossFallback": "지급 총액",
   "payslip.item.retroAdjustment": "소급 지급분",
   "payslip.item.refund": "환급",

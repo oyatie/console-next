@@ -187,3 +187,47 @@ fn exact_minutes_and_prorated_quantities_do_not_round_before_the_rate() {
     missing.units_divisor = 0;
     assert!(calculate(vec![missing], NearestWon).is_err());
 }
+
+#[test]
+fn validate_issued_buckets_before_and_after_signed_retro() {
+    let mut rows = vec![
+        StatementItem {
+            bucket: Bucket::Base,
+            codes: vec!["regular".into()],
+            amount_won: 900,
+        },
+        StatementItem {
+            bucket: Bucket::Premium,
+            codes: vec!["night".into(), "extra".into()],
+            amount_won: 100,
+        },
+    ];
+    let matches = |list: &[StatementItem]| {
+        StatementItem::matches_calculation(list, Some(900), Some(100), Some(0), -10, 990)
+    };
+    assert!(matches(&rows));
+    assert!(StatementItem::matches_calculation(
+        &rows,
+        Some(900),
+        Some(100),
+        Some(0),
+        20,
+        1020
+    ));
+    assert!(!StatementItem::matches_calculation(
+        &rows,
+        None,
+        Some(100),
+        Some(0),
+        -10,
+        990
+    ));
+    rows[1].bucket = Bucket::Allowance;
+    assert!(!matches(&rows));
+    rows[1].bucket = Bucket::Premium;
+    rows[1].codes.push("regular".into());
+    assert!(!matches(&rows));
+    rows[1].codes.clear();
+    assert!(!matches(&rows));
+    assert!(!matches(&[]));
+}

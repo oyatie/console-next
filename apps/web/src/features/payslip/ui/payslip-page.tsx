@@ -9,6 +9,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { readFailureText } from "../../../lib/refusal";
+import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { EmptyState } from "../../../ui/empty-state";
 import { StatRow } from "../../../ui/key-value/key-value";
@@ -62,6 +63,7 @@ export function PayslipPage() {
   const payload = detailMatchesActive ? parsePayslipPayload(detailQuery.data?.payload) : null;
   const displayPayload =
     detailMatchesActive && detailView !== "denied" && detailView !== "not-found" ? payload : null;
+  const breakdownInvalid = displayPayload?.earningItems === null;
   const activePayDate = formatShortMonthDay(active?.payslip_meta?.pay_date ?? displayPayload?.payDate);
 
   const selectDoc = (doc: InboxDocSummary) => {
@@ -82,7 +84,7 @@ export function PayslipPage() {
   };
 
   const handleSavePdf = () => {
-    if (!displayPayload) return;
+    if (!displayPayload || breakdownInvalid) return;
     printCleanupRef.current?.();
     printCleanupRef.current = printPayslip(displayPayload, month);
   };
@@ -169,7 +171,7 @@ export function PayslipPage() {
         <Button
           variant="primary"
           size="lg"
-          disabled={!displayPayload}
+          disabled={!displayPayload || breakdownInvalid}
           onClick={handleSavePdf}
         >
           <Download size={16} aria-hidden="true" />
@@ -211,6 +213,7 @@ export function PayslipPage() {
       ledgers={
         displayPayload ? (
           <>
+            {breakdownInvalid && <Banner tone="danger">{t("payslip.item.unreconciled")}</Banner>}
             <Ledger
               title={t("payslip.earnings")}
               unit={t("payslip.unitWon")}

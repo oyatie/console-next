@@ -613,6 +613,9 @@ group of codes and one amount. Never assign the rounding difference to an
 arbitrary item. Retroactive adjustments appear separately. Source references,
 review metadata, formula inputs and expected totals stay out of the employee
 payload. Existing statements retain their original breakdown.
+If the client receives an inconsistent item list, it shows gross earnings
+with a warning and disables PDF export. Ask payroll to check that revision.
+A denied or missing document cannot display cached amounts or this warning.
 
 Apply the nullable column migration before upgrading calculation and issuance.
 Upgrade all calculation writers before using itemized inputs. Older writers reject
@@ -637,6 +640,13 @@ The [read](../../backend/crates/payroll/adapter-postgres/src/annual.rs) requires
 original document recipient, a matching current employee link and a Cedar self-read
 in one tenant snapshot. Support sessions cannot use it. Each issued document must
 match its run, month, line, calculation revision, tax table, gross, net and deductions.
+When the calculation includes earning items, the employee copy must also match
+the original codes, groups, amounts and retroactive adjustment. Issuance and
+annual review check the grouped amounts against base, premiums, meal allowance
+and final gross. A missing or extra breakdown or a changed item makes the
+receipt unresolved. Statements issued before itemization remain eligible.
+The employer must match the name on the payroll line. An unresolved
+`UNKNOWN_COMPANY` label blocks the review even if both records agree on it.
 Explicit zero tax lines are valid. Missing or ambiguous tax, unknown employer, absent
 attribution and unreconciled amounts prevent publication of **any** employer total
 for the year. A receipt missing its month counts against its period-end year.

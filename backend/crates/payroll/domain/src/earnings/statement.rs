@@ -55,3 +55,46 @@ impl Earnings {
         Ok((totals, rows))
     }
 }
+
+impl StatementItem {
+    /// The versioned whole-won statement must account for every bucket and
+    /// the gross including any separately settled retroactive amount.
+    pub fn matches_calculation(
+        items: &[Self],
+        base: Option<i64>,
+        premium: Option<i64>,
+        meal: Option<i64>,
+        retro: i64,
+        gross: i64,
+    ) -> bool {
+        let (Some(base), Some(premium), Some(meal)) = (base, premium, meal) else {
+            return false;
+        };
+        if !(1..=100).contains(&items.len()) || !(0..=9_007_199_254_740_991).contains(&gross) {
+            return false;
+        }
+        let mut codes = std::collections::BTreeSet::new();
+        let (mut b, mut p, mut m, mut total) = (0_i128, 0_i128, 0_i128, 0_i128);
+        for row in items {
+            if row.amount_won < 0 || row.codes.is_empty() || row.codes.len() > 100 - codes.len() {
+                return false;
+            }
+            for code in &row.codes {
+                if !super::valid_code(code) || !codes.insert(code) {
+                    return false;
+                }
+            }
+            let amount = i128::from(row.amount_won);
+            match row.bucket {
+                Bucket::Base => b += amount,
+                Bucket::Premium => p += amount,
+                Bucket::Meal => m += amount,
+                Bucket::Allowance => {}
+            }
+            total += amount;
+        }
+        total <= i128::from(super::MAX_EXACT)
+            && (b, p, m) == (i128::from(base), i128::from(premium), i128::from(meal))
+            && total + i128::from(retro) == i128::from(gross)
+    }
+}

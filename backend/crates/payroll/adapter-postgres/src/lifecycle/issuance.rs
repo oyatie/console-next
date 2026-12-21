@@ -295,6 +295,24 @@ pub async fn load_payslip_issuance_in_tx(
                 })
             })
             .collect::<Result<Vec<_>, LifecycleError>>()?;
+    for line in &lines {
+        if let Some(items) = &line.earning_items
+            && !line.retro_adjustment_won.is_some_and(|retro| {
+                console_payroll_domain::earnings::StatementItem::matches_calculation(
+                    items,
+                    line.base_pay_won,
+                    line.overtime_pay_won,
+                    line.meal_allowance_won,
+                    retro,
+                    line.gross_won,
+                )
+            })
+        {
+            return Err(LifecycleError::Validation(
+                "reconcile earning items against the calculated revision before issuance".into(),
+            ));
+        }
+    }
     if lines.is_empty() {
         return Err(LifecycleError::NoDeliverablePayslips);
     }

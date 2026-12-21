@@ -21,6 +21,7 @@ export const enPayslip = {
   "payslip.item.mealAllowance": "Meal allowance",
   "payslip.item.taxExempt": "Tax-exempt",
   "payslip.item.provisional": "Provisional",
+  "payslip.item.unreconciled": "The earning items could not be verified. Only gross pay is shown for earnings. Ask your payroll team to check this statement before saving a PDF.",
   "payslip.item.grossFallback": "Gross earnings",
   "payslip.item.retroAdjustment": "Retroactive pay",
   "payslip.item.refund": "Refund",

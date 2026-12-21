@@ -3,6 +3,20 @@ use super::*;
 
 const ANNUAL: &str = "/api/v1/payroll/payslips/me/annual?year=2026";
 
+#[derive(Clone, Copy)]
+enum ReceiptCase {
+    Original,
+    Itemized,
+    ChangedGross,
+    Placeholder,
+    ChangedEmployer,
+    ChangedItem,
+    MissingItem,
+    ExtraItem,
+    Unreconciled,
+    ChangedRetro,
+}
+
 async fn issue(
     pool: &PgPool,
     org: OrgId,
@@ -10,7 +24,7 @@ async fn issue(
     actor: UserId,
     entity: Uuid,
     month: Option<time::Date>,
-    inconsistent: bool,
+    case: ReceiptCase,
 ) -> Uuid {
     let run = Uuid::new_v4();
     let line = Uuid::new_v4();
@@ -20,12 +34,39 @@ async fn issue(
         {"code":"LOCAL_INCOME_TAX","amount_won":1230},
         {"code":"NATIONAL_PENSION","amount_won":5200},
     ]);
-    let payload = json!({
-        "run_id":run,"line_id":line,"employee_company":"Employer",
+    use ReceiptCase::*;
+    let company = if matches!(case, Placeholder) {
+        "UNKNOWN_COMPANY"
+    } else {
+        "Employer"
+    };
+    let earnings = match case {
+        Itemized | ChangedItem | MissingItem | Unreconciled | ChangedRetro => Some(json!([{
+            "bucket":"BASE","codes":["regular"],"amount_won":if matches!(case,Unreconciled) {99999} else {100000}
+        }])),
+        _ => None,
+    };
+    let mut payload = json!({
+        "run_id":run,"line_id":line,"employee_company":if matches!(case,ChangedEmployer) {"Different"} else {company},
         "calculation_version":1, "tax_table_version":"fixture", "attribution_month":month.map(|date| date.to_string()[..7].to_owned()),
-        "gross_won":if inconsistent { 99000 } else { 100000 },
+        "gross_won":if matches!(case,ChangedGross) { 99000 } else { 100000 },
         "net_won":81270, "total_deductions_won":18730, "deductions":items,
     });
+    if let Some(rows) = &earnings {
+        payload["base_pay_won"] = json!(100000);
+        payload["meal_allowance_won"] = json!(0);
+        payload["overtime_pay_won"] = json!(0);
+        payload["retro_adjustment_won"] = json!(if matches!(case, ChangedRetro) { 1 } else { 0 });
+        if !matches!(case, MissingItem) {
+            payload["earning_items"] = rows.clone();
+        }
+        if matches!(case, ChangedItem) {
+            payload["earning_items"][0]["codes"] = json!(["other"]);
+        }
+    } else if matches!(case, ExtraItem) {
+        payload["earning_items"] =
+            json!([{"bucket":"BASE","codes":["regular"],"amount_won":100000}]);
+    }
     // Synthetic issuance with two calculation revisions. Only the revision
     // pinned to the delivery may contribute. Both employers share a label.
     // rls-arming: ok owner seeds synthetic history. Reads use the runtime role over HTTP.
@@ -49,11 +90,12 @@ async fn issue(
         ), l AS (
           INSERT INTO payroll_draft_lines
           (org_id,run_id,id,employee_id,employee_source_key,employee_display_name,employee_company,legal_entity_id)
-          SELECT $1,r.id,$4,$5,'row','Example','Employer',$6 FROM r RETURNING id
+          SELECT $1,r.id,$4,$5,'row','Example',$11,$6 FROM r RETURNING id
         ), c AS (
           INSERT INTO payroll_line_calculations
-          (org_id,run_id,line_id,version,gross_won,net_won,total_deductions_won,deductions,tax_table_version)
-          SELECT $1,$2,l.id,v,100000+v-1,81270+v-1,18730,$7,'fixture' FROM l CROSS JOIN generate_series(1,2) AS v
+          (org_id,run_id,line_id,version,gross_won,net_won,total_deductions_won,deductions,tax_table_version,
+           base_pay_won,overtime_pay_won,meal_allowance_won,earning_items)
+          SELECT $1,$2,l.id,v,100000+v-1,81270+v-1,18730,$7,'fixture',100000+v-1,0,0,$12 FROM l CROSS JOIN generate_series(1,2) AS v
         ), i AS (
           INSERT INTO inbox_docs(org_id,id,recipient_user_id,kind,title,source_kind,source_id,payload)
           SELECT $1,$8,$9,'payslip','Synthetic receipt','payroll_run',r.id::text,$10 FROM r RETURNING id
@@ -62,7 +104,7 @@ async fn issue(
         SELECT $1,$2,l.id,$5,i.id FROM l CROSS JOIN i"#,
     )
     .bind(org.as_uuid()).bind(run).bind(month).bind(line).bind(employee)
-    .bind(entity).bind(items).bind(document).bind(actor.as_uuid()).bind(payload)
+    .bind(entity).bind(items).bind(document).bind(actor.as_uuid()).bind(payload).bind(company).bind(earnings)
     .execute(pool).await.unwrap();
     document
 }
@@ -81,12 +123,13 @@ async fn annual_withholding_uses_only_the_callers_delivered_revision_and_employe
     let service = app(runtime_role_pool(&pool).await, &keys);
     let month = Some(date!(2026 - 06 - 01));
     let entity = Uuid::new_v4();
-    let first = issue(&pool, org, alice, actor, entity, month, false).await;
-    issue(&pool, org, alice, actor, entity, month, false).await;
-    issue(&pool, org, alice, actor, Uuid::new_v4(), month, false).await;
+    use ReceiptCase::*;
+    let first = issue(&pool, org, alice, actor, entity, month, Itemized).await;
+    issue(&pool, org, alice, actor, entity, month, Original).await;
+    issue(&pool, org, alice, actor, Uuid::new_v4(), month, Original).await;
     // Neither a current link alone nor an old recipient alone is sufficient.
-    issue(&pool, org, alice, other, entity, month, false).await;
-    issue(&pool, org, bob, actor, entity, month, false).await;
+    issue(&pool, org, alice, other, entity, month, Original).await;
+    issue(&pool, org, bob, actor, entity, month, Original).await;
     issue(
         &pool,
         org,
@@ -94,7 +137,7 @@ async fn annual_withholding_uses_only_the_callers_delivered_revision_and_employe
         actor,
         entity,
         Some(date!(2025 - 12 - 01)),
-        false,
+        Original,
     )
     .await;
     let unissued = seed_run(&pool, *org.as_uuid(), actor).await;
@@ -154,13 +197,24 @@ async fn annual_withholding_uses_only_the_callers_delivered_revision_and_employe
         json!([])
     );
 
-    issue(&pool, org, alice, actor, entity, None, false).await;
-    issue(&pool, org, alice, actor, entity, month, true).await;
+    issue(&pool, org, alice, actor, entity, None, Original).await;
+    for invalid in [
+        ChangedGross,
+        Placeholder,
+        ChangedEmployer,
+        ChangedItem,
+        MissingItem,
+        ExtraItem,
+        Unreconciled,
+        ChangedRetro,
+    ] {
+        issue(&pool, org, alice, actor, entity, month, invalid).await;
+    }
     let incomplete = get(service.clone(), ANNUAL, &token).await;
     assert_eq!(incomplete.status, StatusCode::OK);
     assert_eq!(
         incomplete.json,
-        json!({"year":2026,"employers":[],"unresolved_count":2})
+        json!({"year":2026,"employers":[],"unresolved_count":9})
     );
 
     let foreign = Uuid::new_v4();

@@ -170,6 +170,12 @@ impl Item {
     }
 }
 
+fn valid_code(code: &str) -> bool {
+    (1..=64).contains(&code.chars().count())
+        && code.trim() == code
+        && !code.chars().any(char::is_control)
+}
+
 impl Earnings {
     /// Old source revisions use the implicit unit divisor of one.
     pub fn version(&self) -> i64 {
@@ -190,11 +196,7 @@ impl Earnings {
         let [mut base, mut premium, mut meal, mut allowance] = [Amount::ZERO; 4];
         for item in &self.items {
             let code = item.code.as_str();
-            if !(1..=64).contains(&code.chars().count())
-                || code.trim() != code
-                || code.chars().any(char::is_control)
-                || !ids.insert(code)
-            {
+            if !valid_code(code) || !ids.insert(code) {
                 return Err(KernelError::validation(
                     "earning codes must be distinct and nonblank",
                 ));

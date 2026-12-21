@@ -3,6 +3,7 @@
 //! statement is useful evidence, not a determination of annual tax liability.
 use crate::{PgPayrollError, exports::itemize_ledger_deductions};
 use console_kernel_core::{KernelError, OrgId, UserId};
+use console_payroll_domain::earnings::StatementItem;
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
@@ -102,6 +103,8 @@ pub async fn annual_withholding_in_tx(
         r#"SELECT i.id, l.legal_entity_id, i.payload->>'employee_company' AS company,
                   to_char(r.attribution_month, 'YYYY-MM') AS month,
                   c.version, c.gross_won, c.net_won, c.total_deductions_won, c.deductions,
+                  c.earning_items, c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won,
+                  c.retro_adjustment_won,
                   (i.source_kind='payroll_run' AND i.source_id=r.id::text
                    AND i.payload->>'run_id'=r.id::text AND i.payload->>'line_id'=d.line_id::text
                    AND i.payload->>'attribution_month'=to_char(r.attribution_month,'YYYY-MM')
@@ -110,6 +113,13 @@ pub async fn annual_withholding_in_tx(
                    AND i.payload->'total_deductions_won'=to_jsonb(c.total_deductions_won)
                    AND i.payload->>'tax_table_version'=c.tax_table_version
                    AND i.payload->'deductions'=c.deductions
+                   AND i.payload->'employee_company'=to_jsonb(l.employee_company)
+                   AND (i.payload->'earning_items') IS NOT DISTINCT FROM c.earning_items
+                   AND (c.earning_items IS NULL OR (
+                     i.payload->'base_pay_won'=to_jsonb(c.base_pay_won)
+                     AND i.payload->'overtime_pay_won'=to_jsonb(c.overtime_pay_won)
+                     AND i.payload->'meal_allowance_won'=to_jsonb(c.meal_allowance_won)
+                     AND i.payload->'retro_adjustment_won'=to_jsonb(c.retro_adjustment_won)))
                    AND l.calculation_status <> 'VOID') IS TRUE AS matches
            FROM payroll_payslip_deliveries d
            JOIN inbox_docs i ON (i.org_id,i.id)=(d.org_id,d.inbox_doc_id)
@@ -141,13 +151,30 @@ pub async fn annual_withholding_in_tx(
         let month: Option<String> = row.try_get("month")?;
         let (Some(entity), Some(company), Some(month), true) = (
             entity,
-            company.filter(|s| !s.trim().is_empty()),
+            company.filter(|s| !s.trim().is_empty() && s.trim() != "UNKNOWN_COMPANY"),
             month,
             row.try_get::<bool, _>("matches")?,
         ) else {
             unresolved_count += 1;
             continue;
         };
+        if let Some(value) = row.try_get::<Option<Value>, _>("earning_items")? {
+            let Ok(items) = serde_json::from_value::<Vec<StatementItem>>(value) else {
+                unresolved_count += 1;
+                continue;
+            };
+            if !StatementItem::matches_calculation(
+                &items,
+                row.try_get("base_pay_won")?,
+                row.try_get("overtime_pay_won")?,
+                row.try_get("meal_allowance_won")?,
+                row.try_get("retro_adjustment_won")?,
+                row.try_get("gross_won")?,
+            ) {
+                unresolved_count += 1;
+                continue;
+            }
+        }
         let Some(amounts) = reconcile(
             row.try_get("gross_won")?,
             row.try_get("net_won")?,
