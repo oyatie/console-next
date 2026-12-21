@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+:root { color-scheme: light dark; --line: light-dark(#d6dee8,#394553); --link: light-dark(#074fa9,#93c5fd); }
+* { box-sizing: border-box; }
+body { max-width: 1080px; margin: auto; padding: 0 28px 64px; font: 1rem/1.65 Pretendard,system-ui,sans-serif; color: light-dark(#192638,#e1e9f3); background: light-dark(#fff,#101821); word-break: keep-all; overflow-wrap: anywhere; }
+header, header nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 22px; }
+header { border-bottom: 1px solid var(--line); min-height: 72px; }
+.brand { font-size: 1.25rem; font-weight: 800; color: inherit; text-decoration: none; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.035em; margin: 44px 0 0; }
+h2 { font-size: 1.35rem; margin: 0; }
+main > p { max-width: 74ch; margin: 8px 0 36px; }
+.layout { display: grid; grid-template-columns: minmax(190px, 29%) 1fr; gap: 7%; align-items: start; }
+aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+label, dt, a { font-weight: 600; }
+input { width: 100%; margin: 6px 0 16px; font: inherit; border: 1px solid var(--line); padding: 8px; border-radius: 6px; }
+section { border-top: 1px solid var(--line); padding: 24px 0; scroll-margin-top: 1rem; }
+section:target { border-color: var(--link); }
+a, summary { color: var(--link); cursor: pointer; text-underline-offset: .2em; }
+a:not([hidden]), summary { display: flex; align-items: center; min-height: 44px; }
+summary::before { content: "＋"; margin-right: 8px; }
+details[open] summary::before { content: "−"; }
+aside a { font-size: .96rem; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); padding-block: 8px; }
+a:hover { color: var(--link); text-decoration: underline; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: -3px; }
+code { display: block; padding: 12px; margin-top: 12px; border-radius: 6px; background: light-dark(#ebf3fc,#192d42); font-size: .9rem; }
+@media (max-width: 740px) {
+  body { padding-inline: 18px; }
+  .layout { display: block; }
+  aside { position: static; max-height: none; margin-bottom: 32px; }
+  h1 { margin-top: 24px; }
+}

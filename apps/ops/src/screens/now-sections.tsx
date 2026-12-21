@@ -30,6 +30,7 @@ export function NowLowerSections({
   const sourceCols = buildEvidenceSourceColumns(liveStatus, disconnectedAgeS);
 
   const evCounts = home.evidence.counts;
+  const verified = evCounts.Verified > 0 && evCounts.Monitoring === 0 && evCounts.Stale === 0 && evCounts.Unknown === 0;
   const renderEvCount = (n: number, isUnknownBucket = false) =>
     disconnected && !isUnknownBucket ? (
       <span className={s.staleWrap}>
@@ -203,7 +204,7 @@ export function NowLowerSections({
             columns={sourceCols}
           />
         ) : (
-          <p className={s.emptyNote}>{COPY.now.evidenceAllFresh}</p>
+          <p className={s.emptyNote}>{disconnected ? staleTag : verified ? COPY.now.evidenceAllFresh : COPY.now.evidenceIncomplete}</p>
         )}
       </section>
     </div>

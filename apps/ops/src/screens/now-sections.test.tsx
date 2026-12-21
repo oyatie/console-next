@@ -107,6 +107,20 @@ describe("NowLowerSections Cost FreeTierMeter truth & disconnect staleness", () 
     expect(html).toContain("20");
   });
 
+  test("an empty exceptions table alone cannot establish healthy sources", () => {
+    const home = makeHome([]);
+    const fresh = "All monitored sources are fresh and verified.";
+    const snapshot = (verified: number, monitoring = 0) => ({
+      ...home,
+      evidence: { sources: [], counts: { Verified: verified, Monitoring: monitoring, Stale: 0, Unknown: 0 } },
+    });
+    expect(renderSections(snapshot(1))).toContain(fresh);
+    expect(renderSections(snapshot(0))).not.toContain(fresh);
+    expect(renderSections(snapshot(1, 1))).not.toContain(fresh);
+    expect(renderSections(snapshot(1), "Offline")).not.toContain(fresh);
+    expect(renderSections(snapshot(1), "Reconnecting", 12)).not.toContain(fresh);
+  });
+
   test("marks Evidence counts and source states stale with strike-through when SSE disconnected", () => {
     const html = renderSections(makeHome([]), "Reconnecting", 12);
     expect(html).toContain("<s");

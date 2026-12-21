@@ -70,7 +70,9 @@ export function parseActiveStatus(raw: unknown, now = Date.now()): ActiveStatus 
   if (typeof raw.evidence_expires_at !== "string" || !raw.evidence_expires_at.trim()) {
     return { kind: "unknown" };
   }
-  const expiresAtMs = Date.parse(raw.evidence_expires_at);
+  const publication = raw.publication_expires_at;
+  if (publication !== undefined && typeof publication !== "string") return { kind: "unknown" };
+  const expiresAtMs = Math.min(Date.parse(raw.evidence_expires_at), publication === undefined ? Infinity : Date.parse(publication));
   if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now) {
     return { kind: "unknown" };
   }
@@ -79,13 +81,15 @@ export function parseActiveStatus(raw: unknown, now = Date.now()): ActiveStatus 
 
   let worst: ComponentStatus = "unknown";
   let hasKnownState = false;
+  let hasUnknownComponent = false;
   const names = new Map<string, LocalizedLabel>();
   const affectedKeys = new Set<string>();
 
   for (const [key, entry] of Object.entries(raw.components)) {
     if (!isRecord(entry) || !isComponentStatus(entry.status)) return { kind: "unknown" };
     names.set(key, readLocalized(entry.name, key));
-    if (entry.status !== "unknown") hasKnownState = true;
+    if (entry.status === "unknown") hasUnknownComponent = true;
+    else hasKnownState = true;
     if (SEVERITY_RANK[entry.status] > SEVERITY_RANK[worst]) worst = entry.status;
     if (isOutageSeverity(entry.status)) affectedKeys.add(key);
   }
@@ -120,7 +124,7 @@ export function parseActiveStatus(raw: unknown, now = Date.now()): ActiveStatus 
     const affected = [...affectedKeys].map(key => names.get(key) ?? { ko: key, en: null });
     return { kind: "outage", severity: worst, title: bestTitle, affected, expiresAtMs };
   }
-  return hasKnownState ? { kind: "ok", expiresAtMs } : { kind: "unknown" };
+  return hasKnownState && !hasUnknownComponent ? { kind: "ok", expiresAtMs } : { kind: "unknown" };
 }
 
 export async function fetchActiveStatus(signal?: AbortSignal, now?: number): Promise<ActiveStatus> {

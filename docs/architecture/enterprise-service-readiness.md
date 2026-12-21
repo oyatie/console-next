@@ -1,0 +1,81 @@
+<!-- SPDX-License-Identifier: LicenseRef-Proprietary -->
+# Enterprise service readiness
+
+**Decision on 21 December 2026 — hold general availability.** A tenant must be able to operate,
+recover, get help and eventually leave with its records. Each claim needs a current result on
+the release revision, permission boundary and production topology that the customer will use.
+A missing result stays open. This extends the [workforce qualification](enterprise-readiness.md).
+
+## What a customer encounters
+
+The external check at 06:54 UTC made anonymous HTTPS reads. Google Public DNS also returned
+NXDOMAIN for both missing names. The other evidence comes from this repository and the
+operator handoff in `console-infra` at `7f40196`. The authenticated production interiors,
+customer records, service commitments and provider consoles were outside the observation.
+
+| Customer question | Answer and evidence | Demonstration still needed |
+| --- | --- | --- |
+| Can I trust [Status](https://status.cosskorea.com/)? | No. The page correctly says unknown. [History](https://status.cosskorea.com/status.json) was generated October 19 at 09:23 UTC, with zero samples. [Active health](https://status.cosskorea.com/active.json) had no evidence time or expiry. Korean Atom and RSS returned generic binary media types. Both English feeds returned 404. | Fresh probes from distinct locations, delivery and recovery during an origin failure, bilingual notices, scheduled maintenance, affected-component subscriptions and incident reviews. |
+| Can staff run everything from [Ops](https://ops.cosskorea.com/)? | No. The public response was the Cloudflare Access challenge. [Screens](../../apps/ops/src/screens) cover incidents, alerts, changes, jobs, backup requests and drills. [Deployment](../../deploy/README.md), identity recovery, signing, secret custody and status publication also require independent systems. | Exercise each routine operation with a delegated on-call identity, including verification and rollback. Rehearse loss of Ops, the identity provider and the primary region separately. |
+| Is [the API reference](https://api.cosskorea.com/) ready? | No public DNS record at the check. The [internal contract](../../backend/openapi/openapi.yaml) includes conditional and platform operations. The [Ops contract](../../backend/openapi/ops.yaml) has a separate audience. | Publish a versioned, reviewed tenant contract with examples exercised by authorized test accounts. Document provisioning, scopes, pagination, retries, limits, errors, webhooks, change notices and migration windows. |
+| Can an operator rely on [Docs](https://docs.cosskorea.com/)? | No public DNS record at the check. Repository engineering notes do not establish findability. The static preview starts with eight Korean and English tasks. | Verify task completion with first-time Korean and English readers, including mobile and keyboard users. Add release-specific troubleshooting, downloadable templates, role matrices, setup, offboarding, correction and escalation guides. |
+| Is [Console](https://console.cosskorea.com/) qualified? | The public HTML loaded. [Local evidence](enterprise-readiness.md) covers real workflows and synthetic load. Department-level chart, attendance and payroll reads remain blocked. A billed production cycle, measured usability and recovery remain unverified. | Pass both authorized and denied cases, scope transfers and payroll reconciliation under production constraints. Verify representative operators finish without assistance. |
+| Can a tenant run its entire business here? | There is substantial workforce functionality. Coverage of a supported business process requires its external handoffs, exceptions and closing controls. No complete enterprise operating cycle has that evidence. | Agree a tenant process inventory and system of record for HR, payroll, general ledger, procurement, receivables, inventory, tax, banking, identity, compliance, reporting and any industry-specific operations. Verify every retained external integration. |
+| Can tenants open a vendor issue or request a feature entirely in Console? | At the baseline, no end-to-end path was found. The [tenant desk](../../backend/crates/support/rest/src/desk.rs) handles the tenant's staff and customers. A [support access session](../ops/support-access.md) needs an existing reference and explicit consent. Neither demonstrates delivery of a product request to the vendor. | Demonstrate both request types, response, clarification, status history, resolution and reopening with two tenants and one vendor operator. No external mailbox, privileged session or vendor login should be required of the requester. |
+
+## Operating model
+
+Use Ops as the default control point for routine platform work. For each action show target,
+freshness, impact, required approval, preflight result, idempotent execution, progress, receipt
+and rollback. Route actions through constrained service identities. Keep tenant business payloads
+in Console. A platform support operator should see only the information a requester deliberately
+submitted. Any access to the underlying tenant records is a separate, scoped consent decision.
+
+Keep emergency recovery independent of Ops. Test emergency credentials, infrastructure rebuild,
+trust recovery, primary DNS failure, restore, recovery time and data loss against agreed limits.
+Reconcile any emergency action into the audit trail after recovery. This follows the availability
+rationale in [Microsoft's emergency access guidance](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access)
+and the lifecycle separation in [multitenant control plane guidance](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/considerations/control-planes).
+
+## Delivery and acceptance
+
+| Order and owner | Work | Exit evidence |
+| --- | --- | --- |
+| 1 · Reliability | Activate the signed independent status publisher under infrastructure custody. Confirm the correct zone, HTTPS, origins, content types, bilingual feed paths, alert ownership and expiry. | Run the external probe from two networks. Inject an outage on a disposable origin. Record detection, customer notification, acknowledgment, updates, recovery and a retrospective. A stopped publisher must result in unknown. |
+| 2 · Product support | Introduce authenticated tenant requests with stable receipts and a vendor queue. Add ownership, urgency, response clocks, conversation, duplicate handling, linked incidents, reopen, export, retention and visible feature disposition. | A tenant submits once despite a retry. A second tenant and a support-session token cannot read it. An authorized operator responds. The sender can see progress without email. Measure time to first response and alert on overdue work. |
+| 3 · Documentation and developer experience | Generate both public sites from reviewed sources. Give each supported task prerequisites, examples, expected outcomes, correction steps, affected roles, version and owner. Compare documented operations with the deployed feature set. | Deploy a preview before DNS cutover. Run link, search, accessibility, translation and example checks. Promote the exact reviewed files. Verify HTTPS and rollback to the previous artifact. |
+| 4 · Tenant operations | Walk provisioning, identity federation and provisioning sync, custom roles, delegated reviews, entity setup, imports, moves, leave and time close, payroll, reporting, termination and account removal. | Record each independent approval, effective access before and after transfer, register and bank totals, corrective filing path, reversible failures and customer sign-off. No inaccessible assigned work or cross-scope disclosure. |
+| 5 · Assurance and exit | Define plan entitlements, usage and billing reconciliation, service objectives and support terms. Verify retention, deletion and legal holds, privacy export, audit integrity, integrations, incident duties and supplier dependencies with the responsible owners. | Restore a tenant in isolation, export and reimport records, verify deletion after holds clear, exercise entitlement changes and produce an evidence packet. Obtain jurisdiction-specific review before making compliance claims. |
+| 6 · Release management | Run the complete candidate through CI, migration and rollback rehearsal, preview, production test tenant and a limited customer cohort. | Meet the approved targets for 50,000 staff, 1,000 concurrent operators, API p99 below 500 ms, 99.5% availability, 99.5% of pages within two seconds, 95% unassisted completion and zero unauthorized disclosures. A local optimized benchmark is only a baseline. |
+
+The communications model draws on [Atlassian Statuspage](https://support.atlassian.com/statuspage/docs/what-is-statuspage/)
+and [Google SRE monitoring](https://sre.google/sre-book/monitoring-distributed-systems/).
+The case lifecycle and separate diagnostic consent follow [Azure portal support](https://learn.microsoft.com/en-us/azure/azure-portal/supportability/how-to-manage-azure-support-request).
+Use [Diátaxis](https://diataxis.fr/) to distinguish tutorials, procedures, reference and explanations.
+Check the public pages against [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/). Use the
+[OpenAPI specification](https://spec.openapis.org/oas/latest.html) and
+[RFC 9745](https://www.rfc-editor.org/rfc/rfc9745.html) for machine-readable descriptions
+and deprecation signals. These are benchmarks. No certification is implied.
+
+## Reproduction and publication
+
+Run from a clean checkout with locked JavaScript dependencies installed.
+
+```sh
+node scripts/tenant-reference/build.mjs
+node_modules/.bin/vitest run --configLoader native scripts/enterprise-surfaces.test.ts
+node scripts/check-enterprise-surfaces.mjs
+```
+
+Serve the generated `.cache/tenant-reference/docs` and `.cache/tenant-reference/api` as
+**separate static roots** with their response headers. The reference selects four authenticated
+read operations and their reachable definitions. Review the generated document including
+descriptions and examples before any public promotion. Do not publish the repository, the
+full backend contract, Ops schema, credentials, customer examples or build logs.
+
+The last command reads the live sites without authentication or writes. It exits nonzero for
+missing DNS, a failed identity challenge, a broken feed, a missing page or unusable health
+evidence. Run this after deployment from an independent monitor. Keep external availability
+separate from deterministic pull request tests. Success only establishes the checks listed in
+[the probe](../../scripts/check-enterprise-surfaces.mjs). Preserve the timestamp, revision,
+site and recovery result with the release record.

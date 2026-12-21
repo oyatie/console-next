@@ -1,0 +1,136 @@
+{
+  "headings": {
+    "ko": {
+      "title": "운영자 가이드",
+      "service": "서비스 상태",
+      "search": "문서 검색",
+      "empty": "검색 결과가 없습니다. 다른 단어로 검색하세요.",
+      "language": "한국어",
+      "lead": "이 안내서는 일부 업무를 다룹니다. 회사가 사용 중인 기능과 본인의 권한에 따라 화면이 달라집니다.",
+      "open": "콘솔에서 열기"
+    },
+    "en": {
+      "title": "Operator guide",
+      "service": "Service status",
+      "search": "Search this guide",
+      "empty": "No results. Try another term.",
+      "language": "English",
+      "lead": "Selected workflows for tenant operators. Available screens depend on the modules and permissions in your company.",
+      "open": "Open in Console"
+    }
+  },
+  "guides": [
+    [
+      "sign-in",
+      "/account",
+      [
+        "첫 로그인과 계정 확인",
+        "회사에서 지정한 계정으로 로그인하고 화면 상단에서 회사와 근무지를 확인하세요. 내 계정에서 본인의 이름과 연결된 사원 정보를 대조하세요.",
+        "다른 회사나 사원으로 보이면 변경을 중단하세요. 로그아웃 후 회사 주소를 확인하고 계정 연결을 담당자에게 요청하세요. 인증 코드와 비밀번호는 공유하지 마세요."
+      ],
+      [
+        "Check your account after sign-in",
+        "Sign in with your assigned company account. Check the company and workplace in the header. Open your account and compare the linked employee with your own record.",
+        "If either is wrong, stop editing. Sign out, confirm your company address and ask your administrator to check the link. Keep sign-in codes and passwords private."
+      ]
+    ],
+    [
+      "access",
+      "/access/check",
+      [
+        "권한이 거부된 이유 확인",
+        "권한 관리자는 대상 계정과 작업을 선택하고 현재 조직, 적용일과 권한 범위를 대조하세요. 인사 이동이 있었다면 기록 당시의 소속도 확인하세요.",
+        "403은 빈 결과가 아닙니다. 부서 권한을 회사 전체로 확대하지 마세요. 권한 변경 후 해당 계정으로 허용된 부서와 제외된 부서를 각각 다시 확인하세요."
+      ],
+      [
+        "Investigate denied access",
+        "An access administrator can check the account and action against the organization, effective date and scope. After a transfer, check who owned the historical record too.",
+        "A 403 is a refusal. Avoid expanding a department grant to the whole company. After a change, repeat the check with both an included department and an excluded one."
+      ]
+    ],
+    [
+      "import",
+      "/people/import",
+      [
+        "사원 가져오기 결과 대조",
+        "인사 담당자는 원본 행 수를 기록하고 사번과 소속 열을 매핑하세요. 미리보기에서 중복 사번, 누락된 소속, 적용일을 확인한 후 제출하세요.",
+        "완료 건수와 거부 건수를 원본과 대조하세요. 연결이 끊기면 기존 작업의 결과를 먼저 확인하고 거부된 행만 수정하세요."
+      ],
+      [
+        "Reconcile an employee import",
+        "As an HR operator, record the source row count and map employee numbers and assignments. Review duplicates, missing placements and effective dates in the preview before submitting.",
+        "Compare accepted and rejected counts with the source. If the connection drops, inspect the existing job before retrying. Correct only the rejected rows."
+      ]
+    ],
+    [
+      "inbox",
+      "/",
+      [
+        "업무함의 일부 항목만 표시될 때",
+        "홈에서 내 차례에 해당하는 문서와 기한을 확인하세요. 일부 자료를 읽지 못했다면 표시된 합계를 전체 건수로 사용하지 마세요.",
+        "오류가 난 업무의 참조 번호와 시각을 기록하고 해당 메뉴에서 다시 확인하세요. 복구 후 남은 건수와 기한을 다시 대조하세요."
+      ],
+      [
+        "Recover a partial inbox",
+        "On Home, check work awaiting your action and its due dates. A failed source can make the count incomplete. Keep working on the available items.",
+        "Record the support reference and time, then open the affected module. Check outstanding items and deadlines again after recovery."
+      ]
+    ],
+    [
+      "approval",
+      "/approvals",
+      [
+        "조직 변경 결재 검토",
+        "결재 대기함에서 문서 번호, 시행일과 변경 전후 부서를 비교하세요. 현재 결재 단계와 위임 여부를 확인하고 결정을 한 번만 제출하세요.",
+        "문서가 바뀌었다면 새로 열어 변경 사항을 다시 검토하세요. 결재 후 처리 내역과 원본 상태를 확인하세요. 결재 완료와 조직 변경 적용은 별도 단계입니다."
+      ],
+      [
+        "Review an organization change",
+        "Open the pending document. Compare its number, effective date and both sides of any move. Check the current step and any delegation. Submit the decision once.",
+        "If the document changed, reopen it and review the changes. Check the recorded decision and source status. An approved change may still be awaiting application."
+      ]
+    ],
+    [
+      "close",
+      "/attendance",
+      [
+        "근태 마감 전 확인",
+        "근태 담당자는 회사, 근무지, 대상 월을 선택하세요. 누락된 출퇴근 기록과 미처리 정정 요청을 확인하세요. 확인 창의 근무지와 월이 선택과 같을 때만 마감하세요.",
+        "범위가 다르면 취소하고 다시 선택하세요. 완료 후 같은 월의 마감 상태를 다시 읽고, 정정이 필요하면 권한이 있는 담당자에게 재개 절차를 요청하세요."
+      ],
+      [
+        "Close attendance for one workplace",
+        "Select the company, workplace and month. Resolve missing clock records and pending corrections. Compare the confirmation with your selected workplace and month before closing.",
+        "Cancel if the scope changed. After closing, reload the same month to verify its state. For a correction, ask the authorized operator to review reopening."
+      ]
+    ],
+    [
+      "payroll",
+      "/payroll",
+      [
+        "급여 이체 전 대조",
+        "급여 담당자는 법인, 급여 그룹과 지급일을 확인하고 대상 인원, 지급액, 공제액과 실수령액을 승인된 급여대장과 대조하세요. 일부 범위만 보이면 전체 대조를 중단하세요.",
+        "파일 생성만으로 이체가 완료되지 않습니다. 은행 접수 결과를 대조하고 거절 건은 재전송 전에 원래 지급 여부를 확인하세요."
+      ],
+      [
+        "Reconcile a payroll handoff",
+        "Check the legal entity, pay group and pay date. Compare headcount, gross pay, deductions and net pay with the approved register. Stop a whole-run review if only part of the run is visible.",
+        "A generated file does not confirm payment. Reconcile bank acknowledgments. For rejected items, check the original payment status before any retry."
+      ]
+    ],
+    [
+      "outage",
+      "/account/privacy",
+      [
+        "장애와 개인정보 문제 구분",
+        "로그인이 되지 않거나 여러 업무가 동시에 실패하면 서비스 상태에서 관측 시각을 확인하세요. 상태 미확인은 정상이라는 뜻이 아닙니다. 처리 결과가 불분명한 지급이나 결재는 반복하지 마세요.",
+        "개인정보 관련 접수는 내 계정의 개인정보 메뉴에서 별도로 확인하세요. 문제를 설명할 때 직원 명단, 급여 명세, 인증 정보는 제외하세요."
+      ],
+      [
+        "Handle an outage or privacy concern",
+        "If sign-in or several modules fail, check when service health was last observed. Unknown health cannot confirm recovery. Avoid repeating an uncertain payment or decision.",
+        "Use the privacy section of your account for personal data matters. Omit employee lists, payslips and sign-in material from issue reports."
+      ]
+    ]
+  ]
+}

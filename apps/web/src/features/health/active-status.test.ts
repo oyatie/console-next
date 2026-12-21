@@ -108,6 +108,19 @@ test("classifies major, partial, and degraded outages with incident title and af
   }
 });
 
+test("the earlier publication deadline wins and gaps cannot yield a healthy verdict", () => {
+  const base = { schema: 1, evidence_expires_at: FUTURE, components: { web: { status: "ok" } } };
+  for (const publication_expires_at of [PAST, null, "invalid"]) {
+    expect(parseActiveStatus({ ...base, publication_expires_at }, NOW)).toEqual({ kind: "unknown" });
+  }
+  const expiresAtMs = NOW + 5_000;
+  expect(parseActiveStatus({ ...base, publication_expires_at: new Date(expiresAtMs).toISOString() }, NOW))
+    .toEqual({ kind: "ok", expiresAtMs });
+  const partial = { ...base.components, auth: { status: "unknown" } };
+  expect(parseActiveStatus({ ...base, components: partial }, NOW)).toEqual({ kind: "unknown" });
+  expect(parseActiveStatus({ ...base, components: { ...partial, api: { status: "major" } } }, NOW).kind).toBe("outage");
+});
+
 test("ok and maint states return ok without outage banner", () => {
   expect(
     parseActiveStatus(
