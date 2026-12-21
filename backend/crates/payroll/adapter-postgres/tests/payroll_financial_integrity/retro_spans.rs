@@ -6,6 +6,7 @@ fn retro(employee_id: uuid::Uuid, source_period: &str, won: i64) -> CreateRetroA
         employee_id,
         adjustment_kind: RetroAdjustmentKind::Retro,
         source_period: source_period.into(),
+        source_period_end: Some(source_period.into()),
         reason: "Base salary increase".into(),
         delta_base_won: won,
         delta_overtime_won: 0,

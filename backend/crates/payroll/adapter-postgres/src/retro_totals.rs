@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Per-employee retro and settlement totals of a run, as its calculation folds them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use console_payroll_domain::retro::{RetroDelta, aggregate_retro_adjustments};
 use sqlx::{Postgres, Row, Transaction};
@@ -16,7 +16,9 @@ pub async fn retro_totals_by_employee_in_tx(
 ) -> Result<HashMap<Uuid, EmployeeRunAdjustments>, LifecycleError> {
     let rows = sqlx::query(
         r#"
-        SELECT employee_id, adjustment_kind, source_period, delta_base_won, delta_overtime_won,
+        SELECT employee_id, adjustment_kind, source_period,
+               COALESCE(source_period_end, source_period) AS source_period_end,
+               delta_base_won, delta_overtime_won,
                delta_other_taxable_won, delta_nontaxable_won
         FROM payroll_retro_adjustments
         WHERE run_id = $1
@@ -28,7 +30,7 @@ pub async fn retro_totals_by_employee_in_tx(
     .await?;
 
     let mut retro_grouped: HashMap<Uuid, Vec<RetroDelta>> = HashMap::new();
-    let mut taxable_by_month: HashMap<(Uuid, String), i64> = HashMap::new();
+    let mut taxable_by_months: HashMap<(Uuid, String, String), i64> = HashMap::new();
     let mut settlement_by_emp: HashMap<Uuid, i64> = HashMap::new();
     for row in rows {
         let employee_id: Uuid = row.try_get("employee_id")?;
@@ -52,8 +54,12 @@ pub async fn retro_totals_by_employee_in_tx(
             let taxable = delta
                 .taxable_won()
                 .map_err(|err| LifecycleError::Validation(err.message))?;
-            let month = taxable_by_month
-                .entry((employee_id, row.try_get("source_period")?))
+            let month = taxable_by_months
+                .entry((
+                    employee_id,
+                    row.try_get("source_period")?,
+                    row.try_get("source_period_end")?,
+                ))
                 .or_insert(0);
             *month = month
                 .checked_add(taxable)
@@ -67,10 +73,18 @@ pub async fn retro_totals_by_employee_in_tx(
             .map_err(|err| LifecycleError::Validation(err.message))?;
         totals.entry(employee_id).or_default().retro = sum;
     }
-    for ((employee_id, _), won) in taxable_by_month {
+    // The months covered by rows whose taxable retro is not withdrawn, each counted once.
+    let mut covered: HashMap<Uuid, HashSet<String>> = HashMap::new();
+    for ((employee_id, start, end), won) in taxable_by_months {
         if won != 0 {
-            totals.entry(employee_id).or_default().taxable_source_months += 1;
+            covered
+                .entry(employee_id)
+                .or_default()
+                .extend(super::months::months(&start, &end));
         }
+    }
+    for (employee_id, months) in covered {
+        totals.entry(employee_id).or_default().taxable_source_months = months.len();
     }
     for (employee_id, won) in settlement_by_emp {
         totals

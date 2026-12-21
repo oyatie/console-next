@@ -19,6 +19,7 @@ pub(super) async fn insert_in_tx(
         employee_id,
         adjustment_kind,
         source_period,
+        source_period_end,
         delta,
         source_run_id,
         settled_codes,
@@ -63,9 +64,9 @@ pub(super) async fn insert_in_tx(
         INSERT INTO payroll_retro_adjustments (
             org_id, run_id, employee_id, adjustment_kind, source_period, reason,
             delta_base_won, delta_overtime_won, delta_other_taxable_won, delta_nontaxable_won,
-            created_by, withdraws_adjustment_id, source_run_id, settled_codes
+            created_by, withdraws_adjustment_id, source_run_id, settled_codes, source_period_end
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
         RETURNING id, created_at
         "#,
     )
@@ -83,6 +84,7 @@ pub(super) async fn insert_in_tx(
     .bind(withdraws_adjustment_id)
     .bind(source_run_id)
     .bind(&settled_codes)
+    .bind(&source_period_end)
     .fetch_one(tx.as_mut())
     .await?;
 
@@ -105,6 +107,7 @@ pub(super) async fn insert_in_tx(
         employee_display_name,
         employee_number,
         source_period,
+        source_period_end,
         reason,
         delta_base_won: delta.delta_base_won,
         delta_overtime_won: delta.delta_overtime_won,

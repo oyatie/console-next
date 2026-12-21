@@ -54,6 +54,9 @@ pub struct CreateRetroAdjustmentInput {
     #[serde(default)]
     pub adjustment_kind: RetroAdjustmentKind,
     pub source_period: String,
+    /// The last month retro pay covers, from `source_period`; required for `RETRO`.
+    #[serde(default)]
+    pub source_period_end: Option<String>,
     pub reason: String,
     #[serde(default)]
     pub delta_base_won: i64,
@@ -81,6 +84,8 @@ pub struct RetroAdjustmentRow {
     pub employee_display_name: String,
     pub employee_number: Option<String>,
     pub source_period: String,
+    /// The last month covered; `None` is the one month `source_period`.
+    pub source_period_end: Option<String>,
     pub reason: String,
     pub delta_base_won: i64,
     pub delta_overtime_won: i64,
@@ -123,7 +128,7 @@ pub async fn list_retro_adjustments_in_tx(
         SELECT r.id, r.run_id, r.employee_id, r.adjustment_kind,
                COALESCE(l.employee_display_name, console_employee_facts(r.org_id, r.employee_id)->>'legal_name', '') AS employee_display_name,
                e.employee_number,
-               r.source_period, r.reason,
+               r.source_period, r.source_period_end, r.reason,
                r.delta_base_won, r.delta_overtime_won,
                r.delta_other_taxable_won, r.delta_nontaxable_won,
                r.source_run_id, r.withdraws_adjustment_id,
@@ -195,19 +200,7 @@ pub async fn create_retro_adjustment_in_tx(
         )
         .await;
     }
-    // Retro pay is income of the year the work was done: one for another year belongs
-    // to that year's wages and its year-end settlement, not to this run's year.
-    if input.adjustment_kind == RetroAdjustmentKind::Retro && !source_period.starts_with(&run_year)
-    {
-        return Err(LifecycleError::Refused(
-            console_kernel_core::KernelError::validation(format!(
-                "retroactive pay for {source_period} belongs to that year's wages; this run pays \
-                 {run_year} wages. Record it on a correction run attributed to that year"
-            ))
-            .with_code("retro_source_period_other_year")
-            .with_field("source_period"),
-        ));
-    }
+    let source_period_end = months::covered_end(&input, &source_period, &run_year)?;
     let (delta, settlement) = if input.adjustment_kind == RetroAdjustmentKind::ProvisionalSettlement
     {
         let derived = settlement::derive_in_tx(
@@ -249,6 +242,7 @@ pub async fn create_retro_adjustment_in_tx(
             employee_id: input.employee_id,
             adjustment_kind,
             source_period,
+            source_period_end,
             delta,
             source_run_id: settlement.as_ref().map(|s| s.source_run_id),
             settled_codes: settlement.map(|s| s.codes_json()),
@@ -265,6 +259,7 @@ struct Planned {
     employee_id: Uuid,
     adjustment_kind: String,
     source_period: String,
+    source_period_end: Option<String>,
     delta: RetroDelta,
     source_run_id: Option<Uuid>,
     settled_codes: Option<serde_json::Value>,
@@ -277,6 +272,8 @@ struct Planned {
 mod insert;
 use insert::insert_in_tx;
 
+#[path = "retro_months.rs"]
+mod months;
 #[path = "retro_totals.rs"]
 mod totals;
 pub use totals::retro_totals_by_employee_in_tx;

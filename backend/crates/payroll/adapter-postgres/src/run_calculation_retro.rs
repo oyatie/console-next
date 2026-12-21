@@ -47,9 +47,12 @@ pub(super) fn compute_line_with_retro(
     let folded_taxable_won = folded.taxable_won.unwrap_or(folded.gross_won);
     // Pay for several months is not one month's wage: looking the simplified table up on
     // this month's wage plus all of it over-withholds. Without the per-period computation
-    // for such pay, only a tax row certified for the folded taxable pay is used.
+    // for such pay, only a tax row certified for the folded taxable pay is used. A retro
+    // larger than a whole month's base cannot be one month's difference, whatever its row says.
+    let one_month_base = amounts.base_pay_won.unwrap_or(pre_retro_taxable_won);
     if retro.delta_taxable_won != 0
-        && adjustments.taxable_source_months > 1
+        && (adjustments.taxable_source_months > 1
+            || retro.delta_taxable_won.unsigned_abs() > one_month_base.unsigned_abs())
         && amounts.certified_taxable_won != Some(folded_taxable_won)
     {
         return Err("NTS_WITHHOLDING_RETRO_SPANS_MONTHS".to_owned());

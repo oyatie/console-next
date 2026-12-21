@@ -44,7 +44,7 @@ async fn toggled_payroll_endpoints_stay_dark_until_released(pool: PgPool) {
         );
     }
     let body = serde_json::json!({
-        "employee_id": employee, "source_period": "2026-10", "reason": "Backdated raise", "delta_base_won": 1_000,
+        "employee_id": employee, "source_period": "2026-10", "source_period_end": "2026-10", "reason": "Backdated raise", "delta_base_won": 1_000,
     });
     let (status, answer) = call(&app, &token, "POST", &retro, Some(body)).await;
     assert_eq!(

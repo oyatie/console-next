@@ -48357,6 +48357,12 @@ components:
         source_period:
           type: string
           pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        source_period_end:
+          description: The last month retro pay covers, from source_period, in the run's year. Required for RETRO, which withholds pay for several months apart from one month's wage. A withdrawal covers its original's months and may leave it out.
+          anyOf:
+          - type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+          - type: 'null'
         reason:
           type: string
           minLength: 1
@@ -65651,6 +65657,11 @@ components:
           type: [string, 'null']
         source_period:
           type: string
+        source_period_end:
+          description: The last month covered; null is the one month source_period.
+          type:
+          - string
+          - 'null'
         reason:
           type: string
         delta_base_won:
