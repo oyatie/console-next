@@ -83,7 +83,8 @@ test("a running cancel job shows its progress and a stop, and shows again when t
   expect(again).toContain(t("crud.bulkCancel.progress", { done: 420, total: 1029 }));
   const stopping = await strip([job("stopping", { done: 480, pending: 549 })]);
   expect(stopping.html).toContain(t("crud.bulkCancel.stopping", { done: 480, total: 1029 }));
-  expect(stopping.html).not.toContain(`>${t("crud.bulkCancel.stop")}</button>`);
+  // Stopping keeps the line's shape: the stop stays in place, disabled, rather than leaving a gap.
+  expect(stopping.html).toMatch(new RegExp(`<button aria-disabled="true"[^>]*>${t("crud.bulkCancel.stop")}</button>`));
   expect((await strip([job("queued")])).html).toContain(t("crud.bulkCancel.queued", { total: 1029 }));
   expect((await strip([])).html).toBe("");
 });

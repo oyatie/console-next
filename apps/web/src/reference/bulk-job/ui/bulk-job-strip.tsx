@@ -2,6 +2,7 @@
 import { useReducer, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
@@ -44,9 +45,10 @@ export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: 
   if (active) {
     return (
       <div className={className}>
-        {/* The server's own progress, not a request in flight: nothing here is resent under a key. */}
-        <span role="status">{jobText(job, of.copy)}</span>
-        {job.state === "stopping" ? null : <Button variant="secondary" aria-disabled={stop.isPending || undefined} onClick={() => stop.mutate(job.id)}>{t(JOB_WORDS[of.copy].stop)}</Button>}
+        {/* The server's own progress, not a request in flight: nothing here is resent under a key. It takes the
+            receipt's shape (message, time, action), so the receipt that replaces it moves nothing under it. */}
+        <Receipt state="sending" message={jobText(job, of.copy)} meta={<time dateTime={job.started_at ?? job.created_at}>{fmtDateTime(job.started_at ?? job.created_at)}</time>}
+          actions={<Button variant="secondary" aria-disabled={job.state === "stopping" || stop.isPending || undefined} onClick={() => { if (job.state !== "stopping") stop.mutate(job.id); }}>{t(JOB_WORDS[of.copy].stop)}</Button>} />
         <CommandError error={stop.error} />
       </div>
     );
@@ -54,7 +56,7 @@ export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: 
   const people = (refused.data?.pages ?? []).flatMap((page) => page.items).map((item) => ({ id: item.employee_id, name: item.name ?? "", code: item.code, message: item.message }));
   return (
     <div className={className}>
-      <Receipt state="recorded" message={jobText(job, of.copy)} actions={<Button variant="ghost" onClick={() => (dismissed.add(job.id), redraw())}>{t("uiReceipt.dismiss")}</Button>} />
+      <Receipt state="recorded" message={jobText(job, of.copy)} meta={<time dateTime={job.finished_at ?? job.created_at}>{fmtDateTime(job.finished_at ?? job.created_at)}</time>} actions={<Button variant="ghost" onClick={() => (dismissed.add(job.id), redraw())}>{t("uiReceipt.dismiss")}</Button>} />
       {people.length ? <BulkJobRefused refused={people} total={job.refused} copy={of.copy} /> : null}
       {people.length ? (
         <div className="row">
