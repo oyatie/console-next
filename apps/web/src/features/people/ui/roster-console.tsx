@@ -129,7 +129,11 @@ export function RosterConsole({
   const voided = status === "EXITED" && exitView === "voided";
   // Until the jobs read answers, an empty roster may still be one this caller's cancel is emptying.
   const jobsUnread = cancelOffered && cancellations.isPending;
-  const firstRun = !cancelling && !followedCancel && !jobsUnread && !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
+  const emptyFirst = !cancelling && !followedCancel && !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
+  const firstRun = emptyFirst && !jobsUnread;
+  // An empty roster waits for that read in the page's loading shape: drawing the console (its rail and stats) and then
+  // the first-run panel would pull the page out from under the reader.
+  if (emptyFirst && jobsUnread) return <ReadSkeleton layout="list" />;
   const toggleEntityExpand = (id: string) => setExpandedEntities(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const activeFilterCount = (unit ? 1 : 0) + (ids.length > 0 ? 1 : 0) + empTypes.size + review.length + (inProbation ? 1 : 0) + (addressMissing ? 1 : 0) + (activeChosung ? 1 : 0);
   const registerMissingCount = r.review.totals.register ?? 0;

@@ -119,12 +119,12 @@ test("footer employment-type totals come from server facets instead of the curre
 });
 
 type Phase = "SETUP" | "OPERATING";
-/** The roster with an org-wide employee manager's access in `phase`, the caller's cancel jobs as listed, and `people` on the roster. */
-async function rosterWith(phase: Phase, jobs: { state: string }[], people: number, manage = true) {
+/** The roster with an org-wide employee manager's access in `phase`, the caller's cancel jobs as listed (null: not read yet), and `people` on the roster. */
+async function rosterWith(phase: Phase, jobs: { state: string }[] | null, people: number, manage = true) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   await client.fetchQuery({ ...checklistRef, queryFn: async () => ({ phase, steps: [], done: 0, total: 0 }) as never });
   await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, phase, entries: [{ grant_id: "grant", role_name_ko: "held", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }) as never });
-  await client.fetchQuery({ ...jobsQuery("setup_delete"), queryFn: async () => ({ items: jobs.map((job, i) => ({ id: `job-${i}`, act: "setup_delete", total: 3, done: 0, refused: 0, failed: 0, pending: 3, created_at: "2026-12-01T00:00:00Z", started_at: null, finished_at: null, ...job })) }) as never });
+  if (jobs) await client.fetchQuery({ ...jobsQuery("setup_delete"), queryFn: async () => ({ items: jobs.map((job, i) => ({ id: `job-${i}`, act: "setup_delete", total: 3, done: 0, refused: 0, failed: 0, pending: 3, created_at: "2026-12-01T00:00:00Z", started_at: null, finished_at: null, ...job })) }) as never });
   const s = screen(false);
   Object.assign(s.r, { total: people, status: { totals: { all: people } }, rows: Array.from({ length: people }, (_, i) => ({ id: `e${i + 1}` })) });
   return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsole manage={manage} screen={s} /></QueryClientProvider>);
@@ -146,6 +146,17 @@ test("a running cancel keeps the roster's list in place", async () => {
 test("an empty roster in setup opens on the first-run panel even after an earlier cancel", async () => {
   expect(await rosterWith("SETUP", [{ state: "done" }], 0)).toContain(t("roster.first.title"));
   expect(await rosterWith("SETUP", [{ state: "running" }], 0)).not.toContain(t("roster.first.title"));
+});
+
+// Until the jobs read answers, an empty roster in setup may be a first run or one a cancel is emptying. Drawing the
+// console (rail, stats) and then the first-run panel moves the page under the reader, so it waits in the loading shape.
+test("an empty roster in setup waits for the jobs read before choosing its layout", async () => {
+  const html = await rosterWith("SETUP", null, 0);
+  expect(html).not.toContain(t("roster.first.title"));
+  expect(html).not.toContain("<aside>");
+  expect(html).toContain('data-read-layout="list"');
+  // A roster with people draws as soon as it can: its rows stay, whatever the jobs read says.
+  expect(await rosterWith("SETUP", null, 3)).toContain("<aside>");
 });
 
 // Bulk exit jobs are read for those who may send them: a reader of the roster is never sent to a refused jobs read.
