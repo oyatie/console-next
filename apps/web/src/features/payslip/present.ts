@@ -43,8 +43,8 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
     if (line.kind === "issued") {
       return {
         key: "issued-" + index,
-        label: t(labels[line.bucket]),
-        detail: line.codes.join(" · "),
+        label: line.timeOffsetFor ? t("payslip.item.timeOffset") : t(labels[line.bucket]),
+        detail: line.timeOffsetFor ? [line.codes[0], line.timeOffsetFor].join(" → ") : line.codes.join(" · "),
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };

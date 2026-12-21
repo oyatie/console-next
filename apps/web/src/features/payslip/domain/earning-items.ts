@@ -4,6 +4,7 @@ export type IssuedEarning = {
   kind: "issued";
   bucket: typeof buckets[number];
   codes: string[];
+  timeOffsetFor?: string;
   amountWon: number;
 };
 
@@ -28,8 +29,11 @@ export function readEarningItems(raw: unknown, controls: Controls): IssuedEarnin
     const item = value as Record<string, unknown>;
     const bucket = buckets.find(name => name === item.bucket);
     const amountWon = item.amount_won;
-    if (!bucket || typeof amountWon !== "number" || !Number.isSafeInteger(amountWon) || amountWon < 0
+    const target = item.time_offset_for;
+    if (!bucket || typeof amountWon !== "number" || !Number.isSafeInteger(amountWon)
       || !Array.isArray(item.codes) || !item.codes.length || item.codes.length + seen.size > 100) return null;
+    if (target === undefined ? amountWon < 0 :
+      typeof target !== "string" || !target || bucket !== "BASE" || amountWon >= 0 || item.codes.length !== 1) return null;
     const codes: string[] = [];
     for (const code of item.codes) {
       if (typeof code !== "string" || !code || code.trim() !== code || [...code].length > 64
@@ -40,9 +44,35 @@ export function readEarningItems(raw: unknown, controls: Controls): IssuedEarnin
     sum += amountWon;
     if (!Number.isSafeInteger(sum)) return null;
     totals[bucket] += amountWon;
-    lines.push({ kind: "issued", bucket, codes, amountWon });
+    if (!Number.isSafeInteger(totals[bucket])) return null;
+    lines.push({ kind: "issued", bucket, codes, amountWon,
+      ...(typeof target === "string" ? { timeOffsetFor: target } : {}) });
   }
+  if (lines.some(line => line.timeOffsetFor) && !coveredOffsets(lines)) return null;
   if (totals.BASE !== controls.basePayWon || totals.PREMIUM !== controls.overtimePayWon
     || totals.MEAL !== controls.mealAllowanceWon || sum + (controls.retroAdjustmentWon ?? 0) !== controls.grossWon) return null;
   return lines;
+}
+
+// Never let another allowance or base item hide a shortfall on the named item.
+function coveredOffsets(lines: IssuedEarning[]) {
+  const balances = new Map<string, number>();
+  let positive = 0;
+  for (const line of lines) {
+    if (line.bucket !== "BASE") continue;
+    const [code] = line.codes;
+    if (!code || line.codes.length !== 1) return false;
+    if (!line.timeOffsetFor) {
+      positive += line.amountWon;
+      if (!Number.isSafeInteger(positive)) return false;
+      balances.set(code, line.amountWon);
+    }
+  }
+  for (const { timeOffsetFor: target, amountWon } of lines) {
+    if (!target) continue;
+    const value = balances.get(target);
+    if (value === undefined || value + amountWon < 0) return false;
+    balances.set(target, value + amountWon);
+  }
+  return true;
 }

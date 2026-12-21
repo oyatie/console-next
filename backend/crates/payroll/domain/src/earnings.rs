@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Positive earning items from a reviewed wage source. Rounding is a term
+//! Itemized earnings and explicitly linked base time adjustments from a reviewed wage source. Rounding is a term
 //! of the source. No inferred statutory rates or tax treatment here.
 use console_kernel_core::KernelError;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+mod offsets;
 mod statement;
 pub use statement::StatementItem;
 
@@ -42,6 +43,13 @@ pub struct Earnings {
 #[serde(deny_unknown_fields)]
 pub struct Item {
     pub code: String,
+    /// Only a reviewed time adjustment may subtract from a named base item.
+    #[serde(
+        default,
+        deserialize_with = "offsets::target",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub time_offset_for: Option<String>,
     pub bucket: Bucket,
     pub rate_won: u64,
     pub supplement_won: u64,
@@ -177,9 +185,15 @@ fn valid_code(code: &str) -> bool {
 }
 
 impl Earnings {
+    pub fn has_time_offsets(&self) -> bool {
+        self.items.iter().any(|item| item.time_offset_for.is_some())
+    }
+
     /// Old source revisions use the implicit unit divisor of one.
     pub fn version(&self) -> i64 {
-        if self.items.iter().any(|item| item.units_divisor != 1) {
+        if self.has_time_offsets() {
+            3
+        } else if self.items.iter().any(|item| item.units_divisor != 1) {
             2
         } else {
             1
@@ -187,12 +201,18 @@ impl Earnings {
     }
 
     pub fn calculate(&self) -> Result<Totals, KernelError> {
+        self.compute().map(|(totals, _)| totals)
+    }
+
+    fn compute(&self) -> Result<(Totals, Vec<StatementItem>), KernelError> {
         if !(1..=100).contains(&self.items.len()) {
             return Err(KernelError::validation(
                 "supply 1 to 100 earning items per employee",
             ));
         }
         let mut ids = BTreeSet::new();
+        let adjusted = self.has_time_offsets();
+        let mut rows = Vec::new();
         let [mut base, mut premium, mut meal, mut allowance] = [Amount::ZERO; 4];
         for item in &self.items {
             let code = item.code.as_str();
@@ -200,6 +220,10 @@ impl Earnings {
                 return Err(KernelError::validation(
                     "earning codes must be distinct and nonblank",
                 ));
+            }
+            if adjusted && (item.bucket == Bucket::Base || item.time_offset_for.is_some()) {
+                rows.push(item.settled_base_item()?);
+                continue;
             }
             let subtotal = match item.bucket {
                 Bucket::Base => &mut base,
@@ -209,7 +233,11 @@ impl Earnings {
             };
             subtotal.add(item.amount()?)?;
         }
-        let base_pay_won = base.whole(self.subtotal_rounding)?;
+        let base_pay_won = if adjusted {
+            offsets::settled_base(&rows, self.subtotal_rounding)?
+        } else {
+            base.whole(self.subtotal_rounding)?
+        };
         let overtime_pay_won = premium.whole(self.subtotal_rounding)?;
         let meal_allowance_won = meal.whole(self.subtotal_rounding)?;
         let allowance_won = allowance.whole(self.subtotal_rounding)?;
@@ -218,13 +246,16 @@ impl Earnings {
         if gross > 9_007_199_254_740_991 {
             return Err(range());
         }
-        Ok(Totals {
-            base_pay_won,
-            overtime_pay_won,
-            meal_allowance_won,
-            allowance_won,
-            monthly_gross_pay_won: gross,
-        })
+        Ok((
+            Totals {
+                base_pay_won,
+                overtime_pay_won,
+                meal_allowance_won,
+                allowance_won,
+                monthly_gross_pay_won: gross,
+            },
+            rows,
+        ))
     }
 }
 

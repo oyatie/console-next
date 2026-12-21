@@ -264,6 +264,19 @@ Progress p99 was 26.26 ms over 81 reads and 2.60 ms over 39 reads. Both
 verified a single outcome per person. Only the second passed the acceptance
 check. Two observations cannot establish a submission percentile.
 
+A later local run kept the 50,000-person cancellation active throughout the
+five-minute application profile. The two tests used separate databases on
+the same PostgreSQL instance. The cancellation covered 50 entities and 550
+workplaces, returned a job ID in 363.81 ms, replayed it in 1.76 ms and
+finished in 457.19 s. The worker processed 109.45 people per second. All
+50,000 outcomes reconciled and progress p99 was 27.33 ms over 1,828 reads.
+All 50,000 scheduled opens returned HTTP 200 in 295 s, with p50 of 6.12 ms
+and p99 of 79.44 ms from scheduled arrival. The application used the small
+synthetic payslip fixtures described above. This single overlapping trial
+met the proposed completion time. The slower trials and refusals still count
+when assessing capacity. Production routing, payloads and contention need
+separate verification.
+
 For a repeatable comparison, use a fixed workload mix at each size and report
 acceptance p99 across repeated submissions, completion p95, queue delay,
 throughput, recovery time after interruption and refused or missing outcomes.
@@ -670,9 +683,29 @@ first and then rounding up to whole won would produce 251. Keep the rate
 divisor for supplements separate from the quantity divisor. For 17 eligible
 days out of an agreed 31, a 200,000 won allowance rounds to 109,677 at the
 nearest won. These examples do not establish a tenant's proration policy.
-When the quantity divisor exceeds 1, the source records `earnings_version` 2.
-A blank divisor or 1 retains version 1 and its original wire format. The
-payroll run continues to count calculation revisions separately.
+Without a time adjustment, a quantity divisor greater than 1 selects
+`earnings_version` 2. A blank divisor or 1 retains version 1 and its original
+wire format. The payroll run counts calculation revisions separately.
+
+For an approved adjustment to time already counted in a base item, use
+another `BASE` row. Enter the original earning code in `time_offset_for`,
+give the adjustment its own code, use positive time and factor 1, and supply
+the reviewed `base_pay_won` after the adjustment on every row for that person.
+For example, if the original base includes 30 minutes to reverse at 15,000
+won per hour, use 30 units and divisor 60. The statement shows the original
+amount, the adjustment of −7,500 won and the code it adjusts. Check eligibility,
+attendance evidence and applicable pay terms with the reviewer before use.
+The calculation does not decide whether an absence is paid or permit a
+penalty, a tax override or an adjustment to a premium.
+
+Time adjustments select version 3. The [calculation](../../backend/crates/payroll/domain/src/earnings/offsets.rs)
+rounds each magnitude according to its item rule before subtraction. Each
+base item must settle to whole won. The combined reduction cannot exceed
+the named original item. A second adjustment cannot name the first one.
+A missing code, grouped base, zero adjustment, changed subtotal after rounding
+or mismatch with the reviewed base stops calculation. Unrelated earnings
+cannot cover a shortfall. Older readers cannot verify a signed breakdown.
+Upgrade readers, exporters and calculation writers before using version 3.
 
 The [calculator](../../backend/crates/payroll/domain/src/earnings.rs) uses checked
 fractions. The [HTTP test](../../backend/crates/payroll/rest/tests/support/earnings.rs)

@@ -6,7 +6,7 @@ export const earningHeaders = ["earning_code", "earning_bucket", "rate_won", "su
 
 type Earnings = NonNullable<WageSource["payroll"]["earnings"]>;
 type Item = Earnings["items"][number];
-type Column = typeof earningHeaders[number] | "earning_units_divisor";
+type Column = typeof earningHeaders[number] | "earning_units_divisor" | "time_offset_for";
 
 const roundings: readonly Earnings["subtotal_rounding"][] = [
   "EXACT", "NEAREST_WON", "UP_WON", "DOWN_WON", "NEAREST_TEN", "UP_TEN", "DOWN_TEN",
@@ -24,7 +24,8 @@ function scaled(text: string, digits: number) {
 
 export function readEarning(field: (key: Column) => string): Earnings | false | undefined {
   const quantityDivisor = field("earning_units_divisor");
-  if (earningHeaders.every(key => !field(key))) return quantityDivisor ? false : undefined;
+  const target = field("time_offset_for");
+  if (earningHeaders.every(key => !field(key))) return quantityDivisor || target ? false : undefined;
   const units_divisor = quantityDivisor ? scaled(quantityDivisor, 0) : 1;
   const code = field("earning_code");
   const bucket = buckets.find(value => value === field("earning_bucket"));
@@ -39,7 +40,9 @@ export function readEarning(field: (key: Column) => string): Earnings | false | 
     || ![rate_won, supplement_won, divisor, units_micros, units_divisor, factor_bps].every(Number.isSafeInteger)
     || units_divisor < 1 || units_divisor > 4294967295
     || divisor < 1 || divisor > 4294967295 || factor_bps < 1 || factor_bps > 4294967295) return false;
+  if (target && (target === code || bucket !== "BASE" || !units_micros || factor_bps !== 10000)) return false;
   return { subtotal_rounding, items: [{ code, bucket, rate_won, supplement_won, divisor, units_micros,
+    ...(target ? { time_offset_for: target } : {}),
     ...(units_divisor === 1 ? {} : { units_divisor }), factor_bps, rounding }] };
 }
 

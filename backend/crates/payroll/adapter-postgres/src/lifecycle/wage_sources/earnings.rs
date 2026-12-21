@@ -19,6 +19,11 @@ impl WageFigures {
         }
         let mut figures = json!(self);
         let (gross, premium) = if let Some(earnings) = &self.earnings {
+            if earnings.has_time_offsets() && self.base_pay_won.is_none() {
+                return Err(LifecycleError::Validation(
+                    "supply the reviewed base pay after the time adjustment".into(),
+                ));
+            }
             let totals = earnings
                 .calculate()
                 .map_err(|error| LifecycleError::Validation(error.message))?;

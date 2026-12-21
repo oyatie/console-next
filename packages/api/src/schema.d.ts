@@ -30928,12 +30928,14 @@ export interface components {
                         other_deductions_won: number;
                     };
                 };
-                /** @description Positive wage items. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks. */
+                /** @description Wage items with nonnegative inputs. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks. */
                 earnings?: {
                     /** @enum {string} */
                     subtotal_rounding: "EXACT" | "NEAREST_WON" | "UP_WON" | "DOWN_WON" | "NEAREST_TEN" | "UP_TEN" | "DOWN_TEN";
                     items: {
                         code: string;
+                        /** @description An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments. */
+                        time_offset_for?: string;
                         /** @enum {string} */
                         bucket: "BASE" | "PREMIUM" | "MEAL" | "ALLOWANCE";
                         rate_won: number;

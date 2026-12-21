@@ -48,7 +48,7 @@ properties:
               provisional_settlement_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
               other_deductions_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
       earnings:
-        description: Positive wage items. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks.
+        description: Wage items with nonnegative inputs. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks.
         type: object
         additionalProperties: false
         required: [subtotal_rounding, items]
@@ -64,6 +64,11 @@ properties:
               required: [code, bucket, rate_won, supplement_won, divisor, units_micros, factor_bps, rounding]
               properties:
                 code: { type: string, minLength: 1, maxLength: 64 }
+                time_offset_for:
+                  description: An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments.
+                  type: string
+                  minLength: 1
+                  maxLength: 64
                 bucket: { type: string, enum: [BASE, PREMIUM, MEAL, ALLOWANCE] }
                 rate_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
                 supplement_won: { type: integer, minimum: 0, maximum: 9007199254740991 }

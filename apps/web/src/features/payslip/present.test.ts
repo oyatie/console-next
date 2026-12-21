@@ -53,3 +53,24 @@ test("issued items stay together after subtotal rounding and include a separate 
     expect(rows(malformed)).toEqual([expect.objectContaining({ key: "gross", numericValue: 1075 })]);
   }
 });
+
+test("a time adjustment must be covered by its referenced base item before it can appear", () => {
+  const time = { bucket: "BASE", codes: ["time"], amount_won: -30, time_offset_for: "regular" };
+  const second = { ...time, codes: ["other"], amount_won: -20 };
+  const regular = { bucket: "BASE", codes: ["regular"], amount_won: 50 };
+  const salary = { bucket: "BASE", codes: ["monthly"], amount_won: 1000 };
+  const rows = (earning_items: unknown[]) => presentEarningRows(parsePayslipPayload({
+    gross_won: 1000, net_won: 900, total_deductions_won: 100, base_pay_won: 1000,
+    overtime_pay_won: 0, meal_allowance_won: 0, earning_items,
+  })!);
+  const displayed = rows([time, second, regular, salary]);
+  expect(displayed[0]).toMatchObject({ label: t("payslip.item.timeOffset"), detail: "time → regular", numericValue: -30 });
+  expect(displayed.reduce((n, row) => n + row.numericValue, 0)).toBe(1000);
+  for (const items of [
+    [time, second, { ...regular, amount_won: 49 }, { ...salary, amount_won: 1001 }],
+    [time, second, regular, { ...salary, time_offset_for: "regular" }],
+    [time, second, { ...regular, codes: ["regular", "grouped"] }, salary],
+    ...[undefined, null, "", "time", "other", "missing"].map(time_offset_for =>
+      [{ ...time, time_offset_for }, second, regular, salary]),
+  ]) expect(rows(items)).toEqual([expect.objectContaining({ key: "gross", numericValue: 1000 })]);
+});

@@ -100,3 +100,26 @@ test("a quantity can stay in minutes or days without a rounded decimal conversio
   expect(result).toEqual(parseWageSheet(sheet(data)));
   expect(result).toEqual(parseWageSheet(sheet({ ...data, earning_units_divisor: "1" })));
 });
+
+test("time adjustments require the same employee's base code and reviewed net base in either row order", () => {
+  const salary = { ...data, base_pay_won: "1296750", earning_units: "100" };
+  const time = { ...salary, earning_code: "time", time_offset_for: "base", earning_units: "15", earning_units_divisor: "60" };
+  for (const rows of [[time, salary], [salary, time]]) {
+    const result = parseWageSheet(sheet(...rows));
+    expect(result).toMatchObject({ rows: [{ payroll: { base_pay_won: 1296750, earnings: {
+      items: expect.arrayContaining([expect.objectContaining({ time_offset_for: "base", units_micros: 15000000, units_divisor: 60 })]),
+    } } }] });
+  }
+  const invalid: Record<string, string>[] = [{ earning_factor: "1.5" }, { earning_units: "0" },
+    { time_offset_for: "time" }, { earning_bucket: "ALLOWANCE" }, { time_offset_for: "unknown" },
+    { employee_id: "00000000-0000-4000-8000-000000000202" }];
+  for (const patch of invalid) {
+    expect(parseWageSheet(sheet(salary, { ...time, ...patch }))).toEqual({ invalidRow: 3 });
+  }
+  expect(parseWageSheet(sheet(time, { ...salary, earning_bucket: "MEAL" }))).toEqual({ invalidRow: 2 });
+  expect(parseWageSheet(sheet({ ...time, base_pay_won: "" }, data))).toEqual({ invalidRow: 2 });
+  const prior = sourceHeaders.slice(0, sourceHeaders.indexOf("time_offset_for"));
+  const record: Record<string, string> = { ...salary, earning_units_divisor: "1" };
+  expect(parseWageSheet([prior.join(","), prior.map(key => record[key] ?? "").join(",")].join("\n")))
+    .toEqual(parseWageSheet(sheet(salary)));
+});

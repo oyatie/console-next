@@ -17,13 +17,15 @@ const withholdingHeaders = [...priorHeaders, ...annexHeaders] as const;
 const assessmentHeaders = [...withholdingHeaders, ...employerHeaders] as const;
 const itemizedHeaders = [...assessmentHeaders, ...earningHeaders, ...registerHeaders] as const;
 const deductionSheetHeaders = [...itemizedHeaders, ...deductionHeaders] as const;
-export const sourceHeaders = [...deductionSheetHeaders, "earning_units_divisor"] as const;
+const quantityHeaders = [...deductionSheetHeaders, "earning_units_divisor"] as const;
+export const sourceHeaders = [...quantityHeaders, "time_offset_for"] as const;
 
 export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidRow: number } {
   const [header, ...records] = readDelimited(raw.replace(/^\uFEFF/, ""), { delimiter: "," });
-  if (!header || ![wageHeaders, priorHeaders, withholdingHeaders, assessmentHeaders, itemizedHeaders, deductionSheetHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
+  if (!header || ![wageHeaders, priorHeaders, withholdingHeaders, assessmentHeaders, itemizedHeaders, deductionSheetHeaders, quantityHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
   const rows: WageSource[] = [];
   const employees = new Map<string, WageSource>();
+  const offsets: { source: WageSource; target: string; row: number }[] = [];
   let count = 0;
   for (const [index, cells] of records.entries()) {
     if (cells.every(cell => !cell.trim())) continue;
@@ -52,10 +54,17 @@ export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidR
       ...(earnings ? { earnings } : {}), ...(expected ? { expected_register: expected } : {}),
       ...tax, ...(employer ? { employer_insurance: employer } : {}),
     }, ...(reconciliation ? { reconciliation } : {}) };
+    const target = earnings?.items[0]?.time_offset_for;
+    if (target) offsets.push({ source: prior ?? source, target, row: index + 2 });
     if (!prior) {
       employees.set(employee_id, source);
       rows.push(source);
     } else if (!mergeSource(prior, source)) return { invalidRow: index + 2 };
+  }
+  // A target may appear later in the sheet, but always belongs to this employee.
+  for (const { source, target, row } of offsets) {
+    const base = source.payroll.earnings?.items.find(item => item.code === target);
+    if (source.payroll.base_pay_won === undefined || base?.bucket !== "BASE" || base.time_offset_for) return { invalidRow: row };
   }
   return rows.length ? { rows } : { invalidRow: 2 };
 }

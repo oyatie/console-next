@@ -82,13 +82,16 @@ test("print uses the issued item labels as text and never prints the comparison 
   const payload = parsePayslipPayload({
     ...slip, base_pay_won: 3000000, expected_register: "private-source",
     earning_items: [
-      { bucket: "BASE", codes: ["monthly"], amount_won: 3000000 },
+      { bucket: "BASE", codes: ["monthly"], amount_won: 3007500 },
+      { bucket: "BASE", codes: ["time"], amount_won: -7500, time_offset_for: "monthly" },
       { bucket: "PREMIUM", codes: ["night", "special"], amount_won: 267000 },
       { bucket: "MEAL", codes: ["food"], amount_won: 200000 },
       { bucket: "ALLOWANCE", codes: ["<b>position</b>"], amount_won: 100000 },
     ],
   });
   const html = buildPayslipPrintHtml(payload!, "2026-10");
+  expect(html).toContain("time → monthly");
+  expect(html).toContain("-7,500");
   expect(html).toContain("night · special");
   expect(html).toContain("&lt;b&gt;position&lt;/b&gt;");
   expect(html).not.toContain("<b>position</b>");

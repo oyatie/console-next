@@ -118,11 +118,13 @@ mod tests {
         use console_payroll_domain::earnings::{Bucket, StatementItem};
         line.earning_items = Some(vec![
             StatementItem {
+                time_offset_for: None,
                 bucket: Bucket::Base,
                 codes: vec!["regular".into()],
                 amount_won: 3_000_000,
             },
             StatementItem {
+                time_offset_for: None,
                 bucket: Bucket::Meal,
                 codes: vec!["meal".into()],
                 amount_won: 200_000,
@@ -136,5 +138,17 @@ mod tests {
                 {"bucket":"MEAL","codes":["meal"],"amount_won":200000}
             ])
         );
+    }
+
+    #[test]
+    fn null_offset_cannot_turn_an_adjustment_into_an_earning() {
+        use console_payroll_domain::earnings::{Item, StatementItem};
+        let row = json!({"bucket":"BASE","code":"time","rate_won":10000,"supplement_won":0,
+            "divisor":1,"units_micros":1000000,"factor_bps":10000,"rounding":"EXACT",
+            "time_offset_for":null});
+        assert!(serde_json::from_value::<Item>(row).is_err());
+        let issued =
+            json!({"bucket":"BASE","codes":["time"],"amount_won":100,"time_offset_for":null});
+        assert!(serde_json::from_value::<StatementItem>(issued).is_err());
     }
 }

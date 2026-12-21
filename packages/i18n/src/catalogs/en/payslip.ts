@@ -15,6 +15,7 @@ export const enPayslip = {
   "payslip.unitWon": "KRW",
   "payslip.item.premium": "Premium pay",
   "payslip.item.allowance": "Other allowance",
+  "payslip.item.timeOffset": "Time adjustment",
   "payslip.item.basePay": "Base pay",
   "payslip.item.overtimePay": "Overtime pay",
   "payslip.item.overtimeHours": "{hours}h approved",

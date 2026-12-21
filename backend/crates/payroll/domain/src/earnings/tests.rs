@@ -2,9 +2,12 @@
 use super::*;
 use Rounding::*;
 
+mod offsets;
+
 fn item(code: &str, bucket: Bucket, rate: u64, units: u64, factor: u32) -> Item {
     Item {
         code: code.to_owned(),
+        time_offset_for: None,
         bucket,
         rate_won: rate,
         supplement_won: 0,
@@ -192,11 +195,13 @@ fn exact_minutes_and_prorated_quantities_do_not_round_before_the_rate() {
 fn validate_issued_buckets_before_and_after_signed_retro() {
     let mut rows = vec![
         StatementItem {
+            time_offset_for: None,
             bucket: Bucket::Base,
             codes: vec!["regular".into()],
             amount_won: 900,
         },
         StatementItem {
+            time_offset_for: None,
             bucket: Bucket::Premium,
             codes: vec!["night".into(), "extra".into()],
             amount_won: 100,

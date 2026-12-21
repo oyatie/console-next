@@ -183,4 +183,53 @@ async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: Pg
     let version:i32=sqlx::query_scalar("SELECT (figures->>'earnings_version')::int FROM payroll_wage_sources WHERE run_id=$1 AND revision=4")
         .bind(run).fetch_one(&pool).await.unwrap();
     assert_eq!(version, 2);
+    // Add one hour and exclude the same time. Gross and deductions stay
+    // identical, but the reference and signed adjustment must survive replay.
+    let mut adjusted = minutes;
+    adjusted["expected_revision"] = json!(4);
+    let items = adjusted["payroll"]["earnings"]["items"]
+        .as_array_mut()
+        .unwrap();
+    items[0]["units_micros"] = json!(191_500_000_u64 * 60);
+    items.push(
+        json!({"bucket":"BASE","code":"unworked","time_offset_for":"hourly",
+        "rate_won":15000,"supplement_won":0,"divisor":1,"units_micros":1000000,
+        "factor_bps":10000,"rounding":"EXACT"}),
+    );
+    adjusted["payroll"]
+        .as_object_mut()
+        .unwrap()
+        .remove("base_pay_won");
+    assert_eq!(
+        post(adjusted.clone()).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    adjusted["payroll"]["base_pay_won"] = json!(2_857_501);
+    assert_eq!(
+        post(adjusted.clone()).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    adjusted["payroll"]["base_pay_won"] = json!(2_857_500);
+    let mut wrong = adjusted.clone();
+    wrong["payroll"]["earnings"]["items"][2]["time_offset_for"] = json!("position");
+    assert_eq!(post(wrong).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    for _ in 0..2 {
+        let (status, detail) = post(adjusted.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["lines"][0]["wage_source_revision"], 5);
+        assert_eq!(detail["lines"][0]["gross_won"], gross);
+    }
+    let (version, issued): (i32, Value) = sqlx::query_as(
+        "SELECT (w.figures->>'earnings_version')::int,plc.earning_items
+         FROM payroll_current_line_calculations c JOIN payroll_line_calculations plc
+            ON (plc.org_id,plc.run_id,plc.line_id,plc.version)=(c.org_id,c.run_id,c.line_id,c.version)
+         JOIN payroll_wage_sources w
+            ON (w.run_id,w.org_id)=(c.run_id,c.org_id) WHERE c.run_id=$1 AND w.revision=5"
+    ).bind(run).fetch_one(&pool).await.unwrap();
+    assert_eq!(version, 3);
+    assert_eq!(
+        issued[1],
+        json!({"bucket":"BASE","codes":["unworked"],"amount_won":-15000,
+        "time_offset_for":"hourly"})
+    );
 }

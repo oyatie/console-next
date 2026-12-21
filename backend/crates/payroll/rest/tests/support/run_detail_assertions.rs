@@ -75,7 +75,8 @@ pub(crate) async fn assert_issued_payslip_payload(pool: &PgPool, run: Uuid, item
         assert_eq!(
             payload["earning_items"],
             json!([
-                {"bucket":"BASE","codes":["regular"],"amount_won":2_850_000},
+                {"bucket":"BASE","codes":["regular"],"amount_won":2_857_500},
+                {"bucket":"BASE","codes":["time"],"amount_won":-7_500,"time_offset_for":"regular"},
                 {"bucket":"PREMIUM","codes":["extended"],"amount_won":22_500},
                 {"bucket":"ALLOWANCE","codes":["position"],"amount_won":127_500}
             ])
@@ -148,12 +149,16 @@ pub(super) fn itemized_source(employee: Uuid, entry: Uuid, decision: Uuid) -> Va
             "pay_component":"OVERTIME","imported_won":22500,"entitlement_won":22500
         }]},
         "payroll":{
+            "base_pay_won":2850000,
             "expected_register":{"gross_won":3000000,"deductions_won":373300,"net_won":2626700},
             "nts_tax_row":{"table_version":FIXTURE_TAX_TABLE,
                 "monthly_income_tax_won":74350,"local_income_tax_won":7430},
             "earnings":{"subtotal_rounding":"EXACT","items":[
                 {"bucket":"BASE","code":"regular","rate_won":15000,"supplement_won":0,
-                 "divisor":1,"units_micros":190000000,"factor_bps":10000,"rounding":"EXACT"},
+                 "divisor":1,"units_micros":190500000,"factor_bps":10000,"rounding":"EXACT"},
+                {"bucket":"BASE","code":"time","rate_won":15000,"supplement_won":0,
+                 "divisor":1,"units_micros":30000000,"units_divisor":60,"time_offset_for":"regular",
+                 "factor_bps":10000,"rounding":"EXACT"},
                 {"bucket":"PREMIUM","code":"extended","rate_won":15000,"supplement_won":0,
                  "divisor":1,"units_micros":1000000,"factor_bps":15000,"rounding":"EXACT"},
                 {"bucket":"ALLOWANCE","code":"position","rate_won":127500,"supplement_won":0,
