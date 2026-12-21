@@ -61,8 +61,11 @@ test("BL-017: HR with no grant is refused; an employees setup grant gives a read
   await hr.reload();
   const rail = await homeRail(hr);
   await expect(rail).toBeVisible();
-  const legal = rail.locator("[data-step]").filter({ hasText: "법인 등록" }).first();
-  await expect(legal).toContainText("조직 등록·수정 권한 필요");
+  // A completed step identifies its owner. Only unfinished steps ask for a permission.
+  const legal = rail.locator('[data-step][data-id="entity"]');
+  await expect(legal).toContainText("법인 등록");
+  await expect(legal).toHaveAttribute("data-locked", "");
+  await expect(legal).toContainText("조직 등록·수정 권한");
   await expect(legal.getByRole("link")).toHaveCount(0);
   await expect(rail.getByRole("link", { name: "직원 등록", exact: true })).toBeVisible();
   await expect(rail.locator("[data-step]").filter({ hasText: "운영 시작" }).last()).toContainText("운영 계정 필요");
@@ -73,7 +76,9 @@ test("BL-017: HR with no grant is refused; an employees setup grant gives a read
   await hr.context().setOffline(true);
   await expectStreamDown(hr, 20_000);
   await expect(rail).toBeVisible();
-  await expect(legal).toContainText("조직 등록·수정 권한 필요");
+  await expect(legal).toHaveAttribute("data-locked", "");
+  await expect(legal).toContainText("조직 등록·수정 권한");
+  await expect(legal.getByRole("link")).toHaveCount(0);
   await hr.context().setOffline(false);
   await expectStreamBack(hr, 20_000);
   await go(admin, "/");
