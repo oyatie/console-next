@@ -11,25 +11,29 @@ ALTER TABLE platform_request_events ADD COLUMN redacted_by UUID;
 COMMENT ON COLUMN platform_request_events.redacted_at IS 'pd:none -- time the conversation text was removed';
 COMMENT ON COLUMN platform_request_events.redacted_by IS 'pd:personal -- account that removed the conversation text';
 
--- Replaces the text of the armed tenant's conversation (only a requester's own when one is
--- named) and returns how many messages changed. Execution is narrowed to the runtime role by
--- the pending contract half.
-CREATE FUNCTION platform_request_redact(p_org UUID, p_request UUID, p_requester UUID, p_actor UUID)
-RETURNS INTEGER
-LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, public, pg_temp
-AS $$
-DECLARE removed INTEGER;
+-- Replaces the text of one conversation of the armed tenant and returns how many messages
+-- changed. It takes no arguments, so only the runtime role may run it from the start: the
+-- caller sets app.redact_request and app.redact_actor, and app.redact_requester to reach only
+-- that requester's own conversation (empty for staff), in the same transaction.
+CREATE FUNCTION platform_request_redact() RETURNS INTEGER
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    v_org UUID := NULLIF(current_setting('app.current_org', true), '')::uuid;
+    v_request UUID := NULLIF(current_setting('app.redact_request', true), '')::uuid;
+    v_requester UUID := NULLIF(current_setting('app.redact_requester', true), '')::uuid;
+    v_actor UUID := NULLIF(current_setting('app.redact_actor', true), '')::uuid;
+    v_removed INTEGER;
 BEGIN
-    IF p_org IS DISTINCT FROM NULLIF(current_setting('app.current_org', true), '')::uuid THEN
-        RAISE EXCEPTION 'redaction outside the armed tenant' USING ERRCODE = '42501';
+    IF v_org IS NULL OR v_request IS NULL OR v_actor IS NULL THEN
+        RAISE EXCEPTION 'redaction needs an armed tenant, a request and an actor' USING ERRCODE = '42501';
     END IF;
     UPDATE public.platform_request_events
-       SET message = '[redacted]', redacted_at = clock_timestamp(), redacted_by = p_actor
-     WHERE org_id = p_org AND request_id = p_request AND redacted_at IS NULL
-       AND (p_requester IS NULL OR requester_id = p_requester);
-    GET DIAGNOSTICS removed = ROW_COUNT;
-    RETURN removed;
+       SET message = '[redacted]', redacted_at = clock_timestamp(), redacted_by = v_actor
+     WHERE org_id = v_org AND request_id = v_request AND redacted_at IS NULL
+       AND (v_requester IS NULL OR requester_id = v_requester);
+    GET DIAGNOSTICS v_removed = ROW_COUNT;
+    RETURN v_removed;
 END;
 $$;
-GRANT EXECUTE ON FUNCTION platform_request_redact(UUID, UUID, UUID, UUID) TO console_rt;
+REVOKE ALL ON FUNCTION platform_request_redact() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_request_redact() TO console_rt;

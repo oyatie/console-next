@@ -25,12 +25,23 @@ pub(super) async fn conversation(
     if !known {
         return Err(SupportError::Refused("not_found").into());
     }
-    // The events stay append-only for the runtime role; the function makes the one change.
-    let removed: i32 = sqlx::query_scalar("SELECT platform_request_redact($1,$2,$3,$4)")
-        .bind(org)
-        .bind(request)
-        .bind(viewer.requester())
-        .bind(viewer.actor.as_uuid())
+    // The events stay append-only for the runtime role; the function makes the one change and
+    // reads its inputs from this transaction.
+    let requester = viewer
+        .requester()
+        .map(|id| id.to_string())
+        .unwrap_or_default();
+    sqlx::query(
+        "SELECT set_config('app.redact_request',$1,true), set_config('app.redact_requester',$2,true),
+                set_config('app.redact_actor',$3,true)",
+    )
+    .bind(request.to_string())
+    .bind(requester)
+    .bind(viewer.actor.to_string())
+    .execute(tx.as_mut())
+    .await
+    .map_err(SupportError::from)?;
+    let removed: i32 = sqlx::query_scalar("SELECT platform_request_redact()")
         .fetch_one(tx.as_mut())
         .await
         .map_err(SupportError::from)?;
