@@ -1,15 +1,18 @@
 {
   "baseline": {
-    "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": 28
+    "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": 38
   },
   "newScreens": {
     "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": {
-      "FACT": 14,
-      "REFUSAL": 12,
+      "FACT": 17,
+      "REFUSAL": 15,
       "EMPTY": 0,
       "LEGAL": 0,
       "RECEIPT": 6,
       "EXPLANATION": 0
     }
+  },
+  "boards": {
+    "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": "d-approval"
   }
 }

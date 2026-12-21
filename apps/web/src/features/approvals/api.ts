@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, ApiError, assertPasskey, unwrap } from "@console/api";
+import { api, ApiError, assertBoundPasskeyHash, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { describeOp } from "../../reference/org/present";
@@ -196,6 +196,22 @@ const fetchApprovalDocument = async (id: string, signal?: AbortSignal): Promise<
 
 export const approvalDocumentQuery = (id: string) =>
   read("/api/v1/approvals/{id}", ({ signal } = {}) => fetchApprovalDocument(id, signal), { id });
+
+/** What the server offers the only holder of a decision: approval on a recorded exception. */
+export type SoleHolderOffer = NonNullable<ApprovalDocument["my_actions"]["sole_holder"]>;
+
+/**
+ * Approves as the only holder: a passkey bound to the offer (on the source record), the acknowledgement, and the
+ * fingerprint of the document read. The server recomputes the offer in its write and refuses one that moved.
+ */
+export const decideAsSoleHolder = async (d: ApprovalDocument, offer: SoleHolderOffer, key: string) => {
+  const source = d.id.slice(d.id.indexOf(":") + 1);
+  const step_up = await assertBoundPasskeyHash("EXCEPTION_DECIDE", source, offer.payload_hash);
+  return unwrap(api.POST("/api/v1/approvals/{id}/decision", {
+    params: { path: { id: d.id }, header: { "Idempotency-Key": key } },
+    body: { decision: "APPROVE", seen_fingerprint: d.fingerprint, sole_holder_acknowledged: true, sole_holder_step_up: step_up as unknown as Record<string, unknown> },
+  }));
+};
 
 export const decideApproval = async (
   id: string,

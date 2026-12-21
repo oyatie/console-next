@@ -29,6 +29,7 @@ export const koNotificationCenter = {
   "notificationCenter.everything": "모든 알림",
   "notificationCenter.object": "{kind} · {id}",
   "notificationCenter.bellLabel": "알림",
+  "notificationCenter.template.payroll_run.sole_holder.recorded.v1": "단독 결재 권한자가 본인 확인 후 급여 실행을 단독 예외로 승인했습니다. 사후 검토가 필요합니다.",
   "notificationCenter.bellUnread": "알림, 읽지 않은 알림 {count, number}건",
   "notificationCenter.drawerTitle": "알림",
   "notificationCenter.openCenter": "알림 센터 전체 보기"

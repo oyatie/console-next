@@ -22,6 +22,7 @@ import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import type { ApprovalDecision, ApprovalDocument } from "../api";
 import { decisionRefusalText, relatedApprovalLinks } from "../present";
+import { SoleHolderApproval } from "./sole-holder-approval";
 import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
 
 const emptyReason = (): Reason => ({ code: null, memo: "" });
@@ -121,6 +122,7 @@ export function ApprovalDecisionPanel({
                 : undefined;
   // Only the action the server offers is drawn; nothing is inferred from the document's status.
   const reject = actions.kind === "approve" ? actions.reject : undefined;
+  if (actions.kind === "approve" && actions.sole_holder && !receipt) return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={onReceipt} />;
   // A card drawn here that a later read no longer offers means someone else has decided: the status line says so, in
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.
   const withdrawn = offered && !reject && !receipt && !command.isPending && !visibleError;

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { ApiError } from "@console/api";
+import { LinkMyRecord } from "../../people/ui/link-my-record";
 import { useState } from "react";
 import { DateInput } from "../../../ui/date/date-input";
 import { useQuery } from "@tanstack/react-query";
@@ -64,7 +66,10 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
         downloadCsv(`overtime-${employee}-${date}.csv`, headers, rows);
       }}>{t("attendance.overtime.decision.export")}</Button>}
     action={{ kind: "attendanceOvertimeDecision", mode: "record" }} onClose={onClose}
-    error={command.error} notice={<CommandError error={command.error} own={refusalText} />} pending={command.isPending}
+    error={command.error} notice={<>
+      <CommandError error={command.error} own={refusalText} />
+      {command.error instanceof ApiError && command.error.code === "overtime_approver_employee_required" && <LinkMyRecord onLinked={() => command.reset()} />}
+    </>} pending={command.isPending}
     dirty={Boolean(reason || from || to || target || evidence || notice)}
     blocked={invalidDate || !isDate(date) || !decisions.isSuccess || !valid || !reason.trim() || (nonWork && (invalidNotice || !entryId || !evidence.trim() || !isDate(notice) || notice < date)) ? { reason: t("attendance.overtime.decision.required") } : undefined}
     onSubmit={() => command.mutate({

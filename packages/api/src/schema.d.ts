@@ -18223,6 +18223,12 @@ export interface components {
             note?: string;
             /** @description Fresh passkey step-up assertion; required on APPROVE when step_up_required is true. */
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+            /** @description Approving as the only holder (my_actions.sole_holder) records a governed exception; the approval is refused with 422 acknowledge_sole_holder until this is true. */
+            sole_holder_acknowledged?: boolean;
+            /** @description Approving as the only holder: the passkey step-up envelope bound to my_actions.sole_holder.payload_hash (EXCEPTION_DECIDE on the source record). Missing returns 428 passkey_step_up_required; a ceremony that fails or binds another offer returns 403 step_up_failed or 409 approval_document_changed. */
+            sole_holder_step_up?: {
+                [key: string]: unknown;
+            };
         };
         ApprovalDelegation: {
             id: components["schemas"]["Uuid"];
@@ -18339,6 +18345,13 @@ export interface components {
                 return?: {
                     consequence: string;
                     reason_domain: string;
+                };
+                /** @description Offered to the only holder of the decision when nobody else could decide it (they submitted it, or decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to payload_hash. The approval records a governed exception that is due for review at review_due_at, and notice_count people are told. */
+                sole_holder?: {
+                    payload_hash: string;
+                    notice_count: number;
+                    /** Format: date */
+                    review_due_at: string;
                 };
             };
         };

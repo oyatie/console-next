@@ -29,6 +29,7 @@ export const enNotificationCenter = {
   "notificationCenter.everything": "All notifications",
   "notificationCenter.object": "{kind} · {id}",
   "notificationCenter.bellLabel": "Notifications",
+  "notificationCenter.template.payroll_run.sole_holder.recorded.v1": "The only approver approved a payroll run on a recorded exception after confirming with a passkey. It is due for review.",
   "notificationCenter.bellUnread": "Notifications, {count, number} unread",
   "notificationCenter.drawerTitle": "Notifications",
   "notificationCenter.openCenter": "Open notification center"
