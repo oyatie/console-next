@@ -5,7 +5,7 @@ use axum::{
     Extension, Json, Router,
     extract::{Path, State},
     http::StatusCode,
-    routing::get,
+    routing::{get, post},
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_platform_auth::MobilePasskeyStepUpEnvelope;
@@ -18,24 +18,35 @@ use time::{Date, OffsetDateTime, format_description::well_known::Iso8601};
 use uuid::Uuid;
 
 pub(crate) fn routes(router: Router<PlatformRestState>) -> Router<PlatformRestState> {
-    router.route(
-        "/api/platform/orgs/{id}/clock-recovery/{rid}",
-        get(preview).post(decide),
-    )
+    router
+        .route(
+            "/api/platform/orgs/{id}/clock-recovery/{rid}",
+            get(preview).post(open),
+        )
+        .route(
+            "/api/platform/orgs/{id}/clock-recovery/{rid}/approve",
+            post(approve),
+        )
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
+struct OpenRecovery {
+    employee_id: Uuid,
+    work_date: String,
+    step_up: MobilePasskeyStepUpEnvelope,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApproveRecovery {
+    review_hash: String,
+    step_up: MobilePasskeyStepUpEnvelope,
+}
+
 enum Decision {
-    Open {
-        employee_id: Uuid,
-        work_date: String,
-        step_up: MobilePasskeyStepUpEnvelope,
-    },
-    Approve {
-        review_hash: String,
-        step_up: MobilePasskeyStepUpEnvelope,
-    },
+    Open(OpenRecovery),
+    Approve(ApproveRecovery),
 }
 
 fn authority(p: &PlatformPrincipal, org: Uuid) -> Result<(), PlatformError> {
@@ -85,19 +96,38 @@ async fn preview(
     Ok(Json(counts))
 }
 
-async fn decide(
+async fn open(
     State(state): State<PlatformRestState>,
     Extension(p): Extension<PlatformPrincipal>,
     Path((org, id)): Path<(Uuid, Uuid)>,
-    Json(body): Json<Decision>,
+    Json(body): Json<OpenRecovery>,
+) -> Result<StatusCode, PlatformError> {
+    decide(state, p, org, id, Decision::Open(body)).await
+}
+
+async fn approve(
+    State(state): State<PlatformRestState>,
+    Extension(p): Extension<PlatformPrincipal>,
+    Path((org, id)): Path<(Uuid, Uuid)>,
+    Json(body): Json<ApproveRecovery>,
+) -> Result<StatusCode, PlatformError> {
+    decide(state, p, org, id, Decision::Approve(body)).await
+}
+
+async fn decide(
+    state: PlatformRestState,
+    p: PlatformPrincipal,
+    org: Uuid,
+    id: Uuid,
+    body: Decision,
 ) -> Result<StatusCode, PlatformError> {
     authority(&p, org)?;
     let (action, binding, step_up, scope, review) = match body {
-        Decision::Open {
+        Decision::Open(OpenRecovery {
             employee_id,
             work_date,
             step_up,
-        } => {
+        }) => {
             let date = Date::parse(&work_date, &Iso8601::DATE)
                 .map_err(|_| PlatformError::validation("invalid work date"))?;
             (
@@ -108,11 +138,15 @@ async fn decide(
                 None,
             )
         }
-        Decision::Approve {
+        Decision::Approve(ApproveRecovery {
             review_hash,
             step_up,
-        } => {
-            if review_hash.len() != 64 || !review_hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        }) => {
+            if review_hash.len() != 64
+                || !review_hash
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
                 return Err(PlatformError::validation("invalid review hash"));
             }
             (

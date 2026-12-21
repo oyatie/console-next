@@ -39,8 +39,7 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
         binding(&format!("open:{employee}:2026-12-01")),
     )
     .await;
-    let request =
-        json!({"action":"open","employee_id":employee,"work_date":"2026-12-01","step_up":open});
+    let request = json!({"employee_id":employee,"work_date":"2026-12-01","step_up":open});
     assert_eq!(
         h.send_as("POST", &uri, request.clone(), &at).await.0,
         StatusCode::NO_CONTENT
@@ -69,22 +68,27 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
         json!({"missing_events":2,"material_refs":2,"preview_lines":1,"review_hash":reviewed,
                               "approved":false,"applied":false,"invalidated_lines":null})
     );
+    let approval_uri = format!("{uri}/approve");
     let approve = binding(&format!("approve:{reviewed}"));
     let own = operator_proof::proof(&h.owner, *a.as_uuid(), &mut ak, rid, approve.clone()).await;
-    let decision =
-        |hash: &str, proof: &Value| json!({"action":"approve","review_hash":hash,"step_up":proof});
+    let decision = |hash: &str, proof: &Value| json!({"review_hash":hash,"step_up":proof});
     assert!(
-        !h.send_as("POST", &uri, decision(&reviewed, &own), &at)
+        !h.send_as("POST", &approval_uri, decision(&reviewed, &own), &at)
             .await
             .0
             .is_success()
     );
     let second = operator_proof::proof(&h.owner, *b.as_uuid(), &mut bk, rid, approve).await;
     assert!(
-        !h.send_as("POST", &uri, decision(&"b".repeat(64), &second), &bt)
-            .await
-            .0
-            .is_success()
+        !h.send_as(
+            "POST",
+            &approval_uri,
+            decision(&"b".repeat(64), &second),
+            &bt
+        )
+        .await
+        .0
+        .is_success()
     );
     let fresh = operator_proof::proof(
         &h.owner,
@@ -95,7 +99,7 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
     )
     .await;
     assert_eq!(
-        h.send_as("POST", &uri, decision(&reviewed, &fresh), &bt)
+        h.send_as("POST", &approval_uri, decision(&reviewed, &fresh), &bt)
             .await
             .0,
         StatusCode::NO_CONTENT

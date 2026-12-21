@@ -819,10 +819,33 @@ export interface paths {
         get: operations["readPlatformClockRecovery"];
         put?: never;
         /**
-         * Open a clock recovery or approve the reviewed operation as a second operator
-         * @description Each decision requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
+         * Request recovery of missing clock events
+         * @description Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
          */
-        post: operations["decidePlatformClockRecovery"];
+        post: operations["openPlatformClockRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/orgs/{id}/clock-recovery/{rid}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the reviewed clock recovery as a second operator
+         * @description Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
+         */
+        post: operations["approvePlatformClockRecovery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -37550,7 +37573,7 @@ export interface operations {
             };
         };
     };
-    decidePlatformClockRecovery: {
+    openPlatformClockRecovery: {
         parameters: {
             query?: never;
             header?: never;
@@ -37563,16 +37586,58 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @constant */
-                    action: "open";
                     /** Format: uuid */
                     employee_id: string;
                     /** Format: date */
                     work_date: string;
                     step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
-                } | {
-                    /** @constant */
-                    action: "approve";
+                };
+            };
+        };
+        responses: {
+            /** @description Decision recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator authority or a fresh bound proof required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recovery unavailable or the review has changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recovery request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approvePlatformClockRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
                     review_hash: string;
                     step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
                 };
