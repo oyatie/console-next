@@ -262,6 +262,7 @@ export const enPayroll = {
   "payroll.run.rateNote.simplifiedTax": "Simplified tax",
   "payroll.run.rateNote.localIncomeTax": "{rate}% of income tax",
   "payroll.run.overtimeDetail": "Approved {hours, number}h · {month} attendance",
+  "payroll.run.overtimeTimeDetail": "Approved {time} · {month} attendance",
   "payroll.run.taxExempt": "Tax-exempt",
   "payroll.run.taxablePay": "Taxable pay",
   "payroll.run.taxableDetail": "Total earnings − tax-exempt meal",

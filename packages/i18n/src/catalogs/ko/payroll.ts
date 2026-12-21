@@ -263,6 +263,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.run.rateNote.simplifiedTax": "간이세액",
   "payroll.run.rateNote.localIncomeTax": "소득세의 {rate}%",
   "payroll.run.overtimeDetail": "승인 {hours, number}시간 · {month} 근태",
+  "payroll.run.overtimeTimeDetail": "승인 {time} · {month} 근태",
   "payroll.run.taxExempt": "비과세",
   "payroll.run.taxablePay": "과세 대상",
   "payroll.run.taxableDetail": "지급 합계 − 비과세 식대",

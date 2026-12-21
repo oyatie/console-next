@@ -3,7 +3,7 @@ import { RECORD_PAY_FIXES, blockerText, employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { ExternalLink } from "lucide-react";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -51,6 +51,13 @@ export function RunPayslipPreview({
   const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
   // Source cells the roster could not read: noted on the line, never holding it.
   const notices = [...new Set((line.notices ?? []).map(blockerText))];
+  // Overtime as stated in minutes; a line written by an older release keeps its hours.
+  const overtimeDetail =
+    line.overtime_minutes != null && line.overtime_minutes > 0
+      ? t("payroll.run.overtimeTimeDetail", { time: fmtMinutes(line.overtime_minutes), month: monthText })
+      : line.overtime_hours != null && line.overtime_hours > 0
+        ? t("payroll.run.overtimeDetail", { hours: line.overtime_hours, month: monthText })
+        : undefined;
   const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
   const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
   const otherWon = otherPayWon(line);
@@ -74,9 +81,7 @@ export function RunPayslipPreview({
                 key: "overtime-pay",
                 label: t("payroll.run.col.overtimePay"),
                 detail:
-                  line.overtime_hours != null && line.overtime_hours > 0
-                    ? t("payroll.run.overtimeDetail", { hours: line.overtime_hours, month: monthText })
-                    : undefined,
+                  overtimeDetail,
                 amount: fmtNumber(line.overtime_pay_won),
                 numericValue: line.overtime_pay_won,
               },
@@ -113,9 +118,7 @@ export function RunPayslipPreview({
             key: "gross-line",
             label: t("payroll.employee.gross"),
             detail:
-              line.overtime_hours != null && line.overtime_hours > 0
-                ? t("payroll.run.overtimeDetail", { hours: line.overtime_hours, month: monthText })
-                : undefined,
+              overtimeDetail,
             amount: fmtNumber(line.gross_won),
             numericValue: line.gross_won,
           },

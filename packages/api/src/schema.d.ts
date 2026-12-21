@@ -28481,10 +28481,46 @@ export interface components {
             /** @enum {string} */
             calculation_status: "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "APPROVED" | "ISSUED" | "VOID";
             work_days?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read regular_minutes.
+             */
             regular_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read overtime_minutes.
+             */
             overtime_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read night_minutes.
+             */
             night_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read holiday_minutes.
+             */
             holiday_hours?: number | null;
+            /**
+             * Format: int64
+             * @description Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            regular_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            overtime_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            night_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            holiday_minutes?: number | null;
             leave_used?: number | null;
             leave_remaining?: number | null;
             gross_pay_source_present: boolean;
@@ -30216,10 +30252,46 @@ export interface components {
             position?: string | null;
             work_days?: number | null;
             paid_holiday_days?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read regular_minutes.
+             */
             regular_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read overtime_minutes.
+             */
             overtime_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read night_minutes.
+             */
             night_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read holiday_minutes.
+             */
             holiday_hours?: number | null;
+            /**
+             * Format: int64
+             * @description Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            regular_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            overtime_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            night_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            holiday_minutes?: number | null;
             leave_used?: number | null;
             leave_remaining?: number | null;
             gross_pay_source_present: boolean;

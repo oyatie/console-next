@@ -111,3 +111,14 @@ test("an unreadable time cell is a note on a paid line, never a hold or a pay ac
   expect(html).not.toContain(t("payroll.run.recordVerifiedPay"));
   expect(html).toContain(fmtNumber(noted.net_won!));
 });
+
+test("the line preview states overtime in hours and minutes, never a rounded hour count", () => {
+  const overtime = { ...line("l6", "Lee Foxtrot", false), overtime_pay_won: 100_000, overtime_hours: 1.33, overtime_minutes: 80 } as unknown as PayrollLineSummary;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunPayslipPreview detail={detail} line={overtime} />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain(t("format.hoursMinutes", { hours: 1, minutes: 20 }));
+  expect(html).not.toContain("1.33");
+});
