@@ -128,6 +128,9 @@ export const fmtDateTimeShort = fmtDateTime;
 export const fmtZonedDateTime = fmtDateTime;
 
 export const fmtNumber = (n: number) => fmt().number.format(n);
-/** Money arrives as a decimal string; never coerce a missing value to 0. */
+/**
+ * Money arrives as a decimal string; never coerce a missing value to 0. The string goes to the formatter as it is
+ * (Intl reads a string as an exact decimal), so no amount passes through a float on its way to the screen.
+ */
 export const fmtKrw = (v: string | null | undefined) =>
-  v == null || v === "" ? t("format.notComputable") : t("format.krw", { amount: Number(v) });
+  v == null || v === "" ? t("format.notComputable") : t("format.krw", { amount: v });
