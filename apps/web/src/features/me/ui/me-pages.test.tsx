@@ -158,7 +158,7 @@ vi.mock("@tanstack/react-query", async original => {
         return {
           isPending: false,
           error: null,
-          data: { balance: { remaining_units: 11 }, requests: { items: [] } },
+          data: { balance: { remaining_units: "9.500000" }, requests: { items: [] } },
           refetch: vi.fn(),
         };
       }
@@ -307,4 +307,6 @@ test("the desk draws every panel whose read has landed while a slow profile and 
   expect(html).toContain(t("me.desk.leave.title"));
   expect(html).toContain(t("account.selfEdit.phone"));
   expect(html).not.toContain(t("me.desk.payslips.title"));
+  // The ledger's fixed-scale days string reads as days, not as its six stored decimals.
+  expect(html).toContain(`>${t("me.desk.stat.leaveValue", { days: 9.5 })}<`);
 });

@@ -73,7 +73,7 @@ export function MeDeskPage() {
           key: "leave",
           label: t("me.desk.stat.leave"),
           value: leave.data?.balance?.remaining_units != null
-            ? t("me.desk.stat.leaveValue", { days: Number(leave.data.balance.remaining_units) })
+            ? t("me.desk.stat.leaveValue", { days: leave.data.balance.remaining_units })
             : "—",
         },
         {

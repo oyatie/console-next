@@ -65,7 +65,7 @@ export const enMe = {
   "me.desk.view.documents": "Payslips & profile",
   "me.desk.stat.label": "My work summary",
   "me.desk.stat.leave": "Remaining leave",
-  "me.desk.stat.leaveValue": "{days}d",
+  "me.desk.stat.leaveValue": "{days, number}d",
   "me.desk.stat.requests": "Open requests",
   "me.desk.stat.requestsUnavailable": "Unavailable",
   "me.desk.stat.requestsValue": "{count, number}",
