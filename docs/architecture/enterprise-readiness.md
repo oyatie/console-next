@@ -156,6 +156,48 @@ connection waited on a lock. The isolation checks passed. The host was still
 running other builds. These results fail both availability and latency and
 cannot establish how much delay came from the host, process or database.
 
+### Five-minute delivery window
+
+Fifty thousand opens in 300 seconds requires an average of 166.67 successful
+opens per second. The separate window profile schedules one every 5.9 ms,
+about 169.49 per second for 295 seconds. Each recipient has one request every
+5.9 seconds. This leaves five seconds for the final readers. The original
+five-minute deadline, p99 below 500 ms, full response checks and zero missing
+opens apply to every profile. Keep the faster 250-per-second and simultaneous
+burst results when evaluating headroom.
+
+The [load driver](../../backend/app/tests/payslip_capacity.rs) now prints p99
+from the intended start for every response, the time from scheduled start to
+dispatch for all requests and two additional percentiles for successful opens.
+One measures from the intended start. The other starts just before sending to
+the router. Their difference cannot be interpreted as a measured percentile
+of queue time. Requests on the same user session run in sequence, so a late
+dispatch can include time waiting for a previous response as well as timer
+delay or host contention.
+
+On December 21 at about 17:00 UTC the optimized full router returned all
+50,000 documents to their recipients in 295.02 s without a retry or refusal.
+Median latency was 8.86 ms. Scheduled p99 was 30.52 ms and the p99 from send
+was 29.18 ms. Dispatch p99 was 3.99 ms. The runtime pool was fully busy in
+2 of 2,951 samples. Peak counts were 15 runtime logins, 18 total connections
+and 12 active queries. No sampled connection waited on a lock.
+
+This run used the same 60-connection local PostgreSQL instance, with no HR
+job or additional builds started by the driver during measurement. It does
+not isolate the effect of the arrival rate from changes in competing work.
+Repeat on the target topology under concurrent background load. A successful
+in-process response does not measure the network or page-rendering budget.
+
+A repeat ending at 17:08 UTC on the same server overlapped local builds
+and two 1,000-person HR comparisons in a separate database. The router
+completed 49,870 opens and refused 130 with HTTP 503 in 295.00 s. Median
+latency was 7.03 ms and scheduled p99 across all responses was 50.37 ms.
+Successful p99 was 50.48 ms from schedule and 49.07 ms from send. Dispatch
+p99 was 2.32 ms. The pool was fully busy in 22 of 2,950 samples. One sample
+included a lock wait. The time budget was met but the delivery check failed.
+These short HR jobs cover only part of the window. The required simultaneous
+50,000-person run on the production topology is still open.
+
 ### Bulk submission and completion
 
 Keep a single authorized request for the full workforce. Measure the time
@@ -174,6 +216,15 @@ to different units of work. Neither establishes a deadline for a registration
 cancellation. [Microsoft's asynchronous request pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/async-request-reply)
 describes a prompt acknowledgment and a status endpoint. [Google's SRE guidance](https://sre.google/sre-book/service-level-objectives/)
 distinguishes request latency from throughput and end-to-end processing time.
+
+For payroll specifically, [Oracle's manual payroll settings](https://docs.oracle.com/en/cloud/saas/human-resources/fapuk/parallel-processing-parameters.html)
+describe a benchmark-derived default of 20 assignment actions per transaction.
+[Oracle's automatic tuning](https://docs.oracle.com/en/cloud/saas/human-resources/faigp/optimize-performance-of-multi-threaded-processes.html)
+adapts parallelism and chunk size to the job. Treat 20 payroll actions and
+100 employee import records as starting points for separate measurements.
+A payroll relationship can involve several assignments. The operator still
+submits the entire authorized population. Reconcile each entity and pay group
+before measuring successful completion.
 
 Console [sizes each transaction](../../backend/crates/hr/adapter-postgres/src/bulk_job/mod.rs)
 for five seconds of work. It currently starts with up to 60 registrations or
@@ -207,8 +258,24 @@ Check repeated trials under expected competing traffic and include
 all refusals and failures before agreeing to service targets. Measure payroll
 calculation, imports, exports and exit processing independently.
 
-The ten timing tests are opt-in. They carry the repository's required review metadata.
+The two 1,000-person comparisons during the five-minute repeat took 21.20 s
+and 9.75 s, including replay. Acceptance took 932.28 ms and 34.05 ms.
+Progress p99 was 26.26 ms over 81 reads and 2.60 ms over 39 reads. Both
+verified a single outcome per person. Only the second passed the acceptance
+check. Two observations cannot establish a submission percentile.
+
+For a repeatable comparison, use a fixed workload mix at each size and report
+acceptance p99 across repeated submissions, completion p95, queue delay,
+throughput, recovery time after interruption and refused or missing outcomes.
+If a large selection needs preparation, show progress while freezing the
+authorized selection and recheck authority on submission. Include preparation
+in the operator's elapsed time. Never start the timer after the expensive
+part of an existing API request. These are proposed measurement practices.
+Changing an approved release objective requires a separate decision.
+
+The eleven timing tests are opt-in. They carry the repository's required review metadata.
 The paced and burst application profiles are due for review on January 26 and 27, 2027.
+The five-minute window profile comes up for review on February 1, 2027.
 The HR workload and three batch timing probes come up for review on January 18–21,
 2027. The inbox comparisons come up for review on January 22 and 25. The smaller
 setup cancellation comparisons are due on January 28 and 29. Run them in
@@ -258,7 +325,8 @@ test first. When it reports snapshot acceptance, start the 14-connection test in
 second terminal and verify that it finishes before the workforce job. For the
 paced full application profile use the same invocation with
 `--test payslip_capacity enterprise_payslip_serving_capacity -- --ignored --nocapture`.
-Use `enterprise_payslip_serving_burst` for the synchronized profile.
+Use `enterprise_payslip_serving_burst` for the synchronized profile and
+`enterprise_payslip_five_minute_window` for the 295-second arrival schedule.
 
 From the repository root, use the isolated persona stack described in the
 [persona rubric](../../e2e/persona/RUBRIC.md). Require completion so that a logged

@@ -141,6 +141,12 @@ async fn isolation_check(app: &Router, readers: &[Reader]) {
     }
 }
 
+fn percentile_99(samples: &mut [Duration]) -> Option<Duration> {
+    samples.sort_unstable();
+    let rank = (samples.len() * 99).div_ceil(100);
+    rank.checked_sub(1).map(|i| samples[i])
+}
+
 async fn workload(pool: PgPool, spacing: Duration) {
     let keys = fixture::keys();
     let state = service(&pool, &keys).await;
@@ -167,8 +173,10 @@ async fn workload(pool: PgPool, spacing: Duration) {
                     tokio::time::sleep_until(due.into()).await;
                     due
                 };
+                let sent = Instant::now();
                 let (status, body) = open(&app, &reader.token, *id).await;
-                times.push((status, due.elapsed()));
+                let received = Instant::now();
+                times.push((status, received - due, sent - due, received - sent));
                 if status == StatusCode::OK {
                     assert_eq!(body["id"], id.to_string());
                     assert_eq!(body["kind"], "payslip");
@@ -183,6 +191,9 @@ async fn workload(pool: PgPool, spacing: Duration) {
     }
     let mut statuses = BTreeMap::new();
     let mut times = Vec::with_capacity(OPENS);
+    let mut successes = Vec::with_capacity(OPENS);
+    let mut dispatch = Vec::with_capacity(OPENS);
+    let mut responses = Vec::with_capacity(OPENS);
     let mut completed = Vec::with_capacity(READERS);
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -215,15 +226,27 @@ async fn workload(pool: PgPool, spacing: Duration) {
             }
         };
         completed.push(reader);
-        for (status, duration) in samples {
+        for (status, total, delay, response) in samples {
             *statuses.entry(status.as_u16()).or_insert(0_usize) += 1;
-            times.push(duration);
+            times.push(total);
+            dispatch.push(delay);
+            if status == StatusCode::OK {
+                successes.push(total);
+                responses.push(response);
+            }
         }
     }
     let elapsed = started.elapsed();
     assert_eq!(times.len(), OPENS);
-    times.sort_unstable();
-    let p99 = times[(OPENS * 99).div_ceil(100) - 1];
+    let p99 = percentile_99(&mut times).unwrap();
+    // Refusals can be faster than a successful open. Report the two
+    // populations separately and keep scheduling delay in the release check.
+    eprintln!(
+        "p99: dispatch_all={:?} successful_from_schedule={:?} successful_from_send={:?}",
+        percentile_99(&mut dispatch),
+        percentile_99(&mut successes),
+        percentile_99(&mut responses),
+    );
     eprintln!(
         "full router: spacing={spacing:?} opens={OPENS} elapsed={elapsed:?} p50={:?} p99={p99:?} statuses={statuses:?}",
         times[(OPENS - 1) / 2]
@@ -278,4 +301,12 @@ async fn enterprise_payslip_serving_capacity(pool: PgPool) {
 #[ignore = "owner=inbox; reason=isolated simultaneous request burst; expires=2027-01-27"]
 async fn enterprise_payslip_serving_burst(pool: PgPool) {
     measure(pool, Duration::ZERO).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+#[ignore = "owner=inbox; reason=isolated five minute delivery window; expires=2027-02-01"]
+async fn enterprise_payslip_five_minute_window(pool: PgPool) {
+    // Spread 50,000 opens across 295 seconds. The remaining five seconds
+    // allow the final readers to finish before the original 300 s deadline.
+    measure(pool, Duration::from_micros(5_900)).await;
 }
