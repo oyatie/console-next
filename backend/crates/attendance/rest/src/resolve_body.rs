@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The resolve request. Approved overtime arrives as whole minutes; decimal hours
 //! from older clients are taken only when they make whole minutes.
 
