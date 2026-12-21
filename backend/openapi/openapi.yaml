@@ -36195,6 +36195,119 @@ paths:
                 $ref: '#/components/schemas/SelfBindingError'
         '503':
           description: Passkey service unavailable.
+  /api/v1/users/me/own-record:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: getOwnRecordOffer
+      summary: Whether the caller may create and link their own person record
+      description: Cedar checks current server facts. Only an unlinked sole operator is offered the command; anyone else gets the refusal that says why. Writes nothing.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The caller may create and link their own person record.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [offered]
+                properties:
+                  offered:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: account_link.refuse.solo_ineligible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: createOwnRecord
+      summary: Create the caller's own person record and link the account to it
+      description: One command for an unlinked sole operator on no roster. It consumes a one-use passkey assertion bound to the account and the name, registers the person unplaced and hired today, and links the account to that record with the self-attestation receipt and review deadline. The registration, the link and their audit commit together; a refusal leaves no record. Send an Idempotency-Key; a replay returns the same receipt.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnRecordRequest'
+      responses:
+        '201':
+          description: The person record exists and the account is linked to it.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [employee_id, attestation_id]
+                properties:
+                  employee_id:
+                    $ref: '#/components/schemas/Uuid'
+                  attestation_id:
+                    $ref: '#/components/schemas/Uuid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: step_up_failed (invalid, replayed or bound to another name or account), account_link.refuse.solo_ineligible, account_link.refuse.not_own_record, or a missing registration grant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+        '409':
+          description: The registration conflicts with an existing record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '428':
+          description: step_up_required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+        '503':
+          description: Passkey service unavailable.
+  /api/v1/users/me/own-record/prepare:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: prepareOwnRecord
+      summary: Prepare creating and linking the caller's own person record
+      description: Cedar checks current server facts and returns the binding over the authenticated account and the trimmed name. Start the passkey step-up ceremony with this binding when the user confirms. Writes nothing; the command rechecks eligibility in its transaction.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnRecordPrepareRequest'
+      responses:
+        '200':
+          description: Start a passkey step-up ceremony with this exact binding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobilePasskeyStepUpBinding'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: account_link.refuse.solo_ineligible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfBindingError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/users/{id}:
     get:
       tags:
@@ -64146,6 +64259,27 @@ components:
       properties:
         status: { type: string, enum: [available, not_available] }
         projection: { $ref: '#/components/schemas/OwnAttendanceWeek52' }
+    OwnRecordPrepareRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: The caller's full name for the new record, trimmed. Included in the passkey command binding.
+    OwnRecordRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: The same name the binding was prepared for.
+        step_up:
+          $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+      description: Submit the exact envelope returned by preparation after asserting the challenge. Missing step_up is a typed 428 refusal.
     OwnershipTransfer:
       type: object
       required:

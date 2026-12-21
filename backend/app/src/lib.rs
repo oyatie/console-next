@@ -46,6 +46,7 @@ mod mail_sync;
 pub mod objects;
 #[cfg(feature = "office")]
 pub mod office;
+mod own_record;
 mod privacy;
 #[cfg(feature = "recruiting")]
 mod recruiting_hire;

@@ -18,6 +18,9 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/users/me/employee-link/prepare` | exposed | expose | `/people/$id` · `SelfAccountLink` asks Cedar whether an own-account link is available. |
 | `POST /api/v1/users/me/employee-link` | exposed | expose | `/people/$id` · `SelfAccountLink` submits the command-bound passkey assertion. |
 | `POST /api/v1/users/me/employee-link/withdraw` | exposed | expose | `/people/$id` · `SelfAccountLink` withdraws its unreviewed receipt with a fresh passkey. |
+| `GET /api/v1/users/me/own-record` | exposed | expose | `/approvals/$approvalId` · `LinkMyRecord` asks whether the sole operator may create their own record, and shows the refusal otherwise. |
+| `POST /api/v1/users/me/own-record/prepare` | exposed | expose | `/approvals/$approvalId` · `LinkMyRecord` prepares the passkey binding over the account and the name. |
+| `POST /api/v1/users/me/own-record` | exposed | expose | `/approvals/$approvalId` · `LinkMyRecord` creates the person record and links the account in one command. |
 | `POST /api/v1/users/employee-link-attestations/{id}/review` | exposed | expose | `/inbox` · `SelfBindingReview` confirms or revokes an independently reviewed account link with a fresh passkey. |
 | `GET /api/platform/groups` | hidden | internal | Vendor-tier group operation wrapped by `packages/api/src/platform-groups.ts` outside tenant screens. |
 | `POST /api/platform/groups` | hidden | internal | Vendor-tier group operation wrapped by `packages/api/src/platform-groups.ts` outside tenant screens. |
