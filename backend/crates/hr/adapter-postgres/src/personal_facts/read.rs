@@ -70,8 +70,6 @@ pub struct PersonalFactsResponse {
     /// Qualification names; null = not entered.
     pub qualifications: Option<Vec<String>>,
     pub severance_interim_date: Option<String>,
-    /// Whether a salary bank account is on file; HR or the employee records it, never its number.
-    pub bank_account_registered: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -168,14 +166,6 @@ impl HrService {
                 .bind(employee_id)
                 .fetch_all(tx.as_mut())
                 .await?;
-                let bank_account_registered: bool = sqlx::query_scalar(
-                    "SELECT COALESCE((SELECT bank_account_registered FROM employee_personal_facts \
-                     WHERE org_id = $1 AND employee_id = $2), false)",
-                )
-                .bind(org_uuid)
-                .bind(employee_id)
-                .fetch_one(tx.as_mut())
-                .await?;
                 let me = actor_employee_id(tx, &principal).await?;
                 let event = access_event(
                     &principal,
@@ -213,7 +203,6 @@ impl HrService {
                         .as_deref()
                         .and_then(|json| serde_json::from_str(json).ok()),
                     severance_interim_date: row.severance_interim_date,
-                    bank_account_registered,
                 };
                 Ok((response, vec![event]))
             })

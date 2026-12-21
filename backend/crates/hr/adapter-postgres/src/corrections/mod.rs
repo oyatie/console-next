@@ -6,7 +6,6 @@
 //! module locks, compares versions, decides the path and writes the ledger.
 
 pub mod apply;
-mod bank_notice;
 pub(crate) mod catalog;
 mod fields;
 mod head;

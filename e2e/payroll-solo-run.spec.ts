@@ -16,8 +16,8 @@ const lastMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slic
 
 // A company whose only administrator is a vendor-made account, linked to no one: from closed attendance to an issued
 // payslip through the screens, with no second person. The month's attendance closes; payroll reads it as closed (no
-// import of hours); HR records the bank account on the person; the only holder approves on a recorded exception after
-// linking their account to an administrator record from the approval itself.
+// import of hours); HR enters the salary bank account and the employee confirms it; the only holder approves on a
+// recorded exception after linking their account to an administrator record from the approval itself.
 test("one administrator pays a month from closed attendance to issued payslips", { tag: ["@payroll", "@first-run"] }, async ({ browser }) => {
   test.setTimeout(1_200_000); // a tenant set up through the screens, then a month of payroll from close to payslip
   const { admin } = await tenantInSetup(browser, "solopay", "Solo Payroll Co", false, "HQ", "none");
@@ -78,12 +78,24 @@ test("one administrator pays a month from closed attendance to issued payslips",
     expect((await response.json()).run.status).toBe("ATTENDANCE_CLOSED");
   });
 
-  await test.step("HR records the salary bank account on the person", async () => {
+  await test.step("HR enters the salary bank account on the person, and the employee confirms it", async () => {
     await go(admin, `/people/${employee.id}`);
-    await admin.getByRole("button", { name: t("uiRecord.markOf", { field: t("rosterFacts.bankAccount"), mark: t("uiRecord.edit") }), exact: true }).click();
-    const saved = admin.waitForResponse((r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === `/api/v1/employees/${employee.id}`);
-    await admin.getByRole("button", { name: t("rosterFacts.bankAccount.registered"), exact: true }).click();
+    await admin.getByRole("button", { name: t("identifiers.bank.record"), exact: true }).click();
+    const sheet = admin.getByRole("dialog", { name: t("identifiers.bank.title") });
+    await sheet.getByLabel(t("identifiers.bank.bankName")).fill("Synthetic Bank");
+    await sheet.getByLabel(t("identifiers.bank.bankCode")).fill("004");
+    await sheet.getByLabel(t("identifiers.bank.number")).fill("12345678901234");
+    await sheet.getByLabel(t("identifiers.bank.holder")).fill(worker);
+    const saved = admin.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === `/api/v1/employees/${employee.id}/bank-account`);
+    await sheet.getByRole("button", { name: commitLabel({ kind: "profile", mode: "save", count: 1 }), exact: true }).click();
     expect((await saved).ok()).toBe(true);
+    await expect(admin.getByText(t("identifiers.bank.unconfirmed"), { exact: true })).toBeVisible();
+    // HR's entry waits for the employee: the bank file carries it once they confirm it with their passkey.
+    await go(staff, "/account");
+    const confirmed = staff.waitForResponse((r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === "/api/v1/me/profile");
+    await staff.getByRole("button", { name: t("account.selfEdit.bankConfirm"), exact: true }).click();
+    expect((await confirmed).ok()).toBe(true);
+    await expect(staff.getByText(t("account.selfEdit.bankUnconfirmed"), { exact: true })).toHaveCount(0);
   });
 
   await test.step("calculate from the wage source and request approval", async () => {
