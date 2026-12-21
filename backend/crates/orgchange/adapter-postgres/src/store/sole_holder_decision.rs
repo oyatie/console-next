@@ -17,7 +17,8 @@ impl PgOrgChangeStore {
         with_org_conn(&self.pool, org, |tx| {
             Box::pin(async move {
                 let not_found = || KernelError::not_found("org-change request was not found");
-                let mut detail = load_detail(tx, id).await?.ok_or_else(not_found)?;
+                // The scope is judged on a light read before the detail loads, so a request
+                // outside the grants costs what a missing one does.
                 if confined {
                     let access = console_platform_authz::cedar_pbac::visible::load_facts(
                         tx,
@@ -25,17 +26,17 @@ impl PgOrgChangeStore {
                         *actor.as_uuid(),
                     )
                     .await?;
-                    if confined_people(&access)?.is_some()
-                        && !super::draft_admission::reads_request(
-                            &access,
-                            org,
-                            &detail.summary.target,
-                            &detail.proposal,
-                        )?
-                    {
-                        return Err(not_found().into());
+                    if confined_people(&access)?.is_some() {
+                        let readable = match super::scope_row::load(tx, id).await? {
+                            Some(row) => row.readable(&access, org)?,
+                            None => false,
+                        };
+                        if !readable {
+                            return Err(not_found().into());
+                        }
                     }
                 }
+                let mut detail = load_detail(tx, id).await?.ok_or_else(not_found)?;
                 attach_offer(tx, org, actor, id, port.as_deref(), &mut detail).await?;
                 Ok(detail)
             })

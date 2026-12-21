@@ -19,6 +19,7 @@ pub use inbox_scope::{InboxScope, inbox_scope_in_tx};
 mod org_unit_reads;
 mod queries;
 mod schedule;
+mod scope_row;
 mod settlement;
 mod sole_holder;
 mod sole_holder_decision;
