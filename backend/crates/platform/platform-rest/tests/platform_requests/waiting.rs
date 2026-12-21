@@ -43,7 +43,8 @@ async fn waiting_is_platform_only_and_preserves_the_first_unanswered_time(owner:
     assert_eq!(rows[0]["org_id"], h.org.to_string());
     assert_eq!(rows[1]["org_id"], second.org.to_string());
     for row in rows {
-        assert_eq!(row.as_object().unwrap().len(), 6);
+        assert_eq!(row.as_object().unwrap().len(), 7);
+        assert!(row["wait_minutes"].is_u64());
         assert_eq!(row["assignment"], "AVAILABLE");
         assert_eq!(row["assignment_version"], 0);
         assert!(row["position"].is_string());
@@ -58,9 +59,22 @@ async fn waiting_is_platform_only_and_preserves_the_first_unanswered_time(owner:
             .0,
         StatusCode::OK
     );
-    assert_eq!(
+    let assert_same_waits = |actual: Value, expected: &[Value]| {
+        let current = actual["items"].as_array().unwrap();
+        assert_eq!(current.len(), expected.len());
+        assert_eq!(actual["after"], list["after"]);
+        for (now, before) in current.iter().zip(expected) {
+            assert!(
+                now["wait_minutes"].as_u64().unwrap() >= before["wait_minutes"].as_u64().unwrap()
+            );
+            let mut aged = before.clone();
+            aged["wait_minutes"] = now["wait_minutes"].clone();
+            assert_eq!(now, &aged);
+        }
+    };
+    assert_same_waits(
         h.send("GET", WAITING, Value::Null, &h.a.token).await.1,
-        list
+        rows,
     );
     let customer = format!("/api/platform/requests?org_id={}", h.org);
     assert_eq!(
@@ -73,9 +87,9 @@ async fn waiting_is_platform_only_and_preserves_the_first_unanswered_time(owner:
         h.send("POST", MINE, open, &h.reader).await.0,
         StatusCode::OK
     );
-    assert_eq!(
-        h.send("GET", WAITING, Value::Null, &h.a.token).await.1["items"],
-        json!([rows[1]])
+    assert_same_waits(
+        h.send("GET", WAITING, Value::Null, &h.a.token).await.1,
+        &rows[1..],
     );
     assert_eq!(
         second

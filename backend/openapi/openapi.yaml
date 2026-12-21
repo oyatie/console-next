@@ -2276,6 +2276,8 @@ paths:
       description: >
         Platform support operators can page through outstanding receipts in queue order.
         Follow-up messages keep the original position until a response or resolution.
+        Both filters apply before pagination. Wait time is measured at the read and is independent
+        of a response commitment. Restart at the first page after changing a filter.
         Read a conversation separately with the selected organization and request identifiers.
       security:
         - bearerAuth: []
@@ -2287,6 +2289,21 @@ paths:
           schema:
             type: string
             pattern: '^[1-9][0-9]{0,18}$'
+        - in: query
+          name: assignment
+          required: false
+          description: Select unclaimed, self-assigned or other assigned waits relative to this operator.
+          schema:
+            type: string
+            enum: [AVAILABLE, MINE, TAKEN]
+        - in: query
+          name: min_wait_minutes
+          required: false
+          description: Include waits at least this many elapsed minutes old.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 65535
       responses:
         '200':
           description: Waiting receipts, without messages or requester identities.
@@ -2321,13 +2338,17 @@ paths:
                           type: string
                           enum: [AVAILABLE, MINE, TAKEN]
                           description: Relative to the authenticated operator. No operator identity is included.
+                        wait_minutes:
+                          type: integer
+                          minimum: 0
+                          description: Whole minutes since the first unanswered customer message, at read time.
                         waiting_since:
                           type: string
                           format: date-time
                   after:
                     type: [string, 'null']
         '400':
-          description: Invalid cursor
+          description: Invalid cursor or filter
         '401':
           description: Authentication required
         '403':

@@ -922,7 +922,7 @@ export interface paths {
         };
         /**
          * Find active customers awaiting a response
-         * @description Platform support operators can page through outstanding receipts in queue order. Follow-up messages keep the original position until a response or resolution. Read a conversation separately with the selected organization and request identifiers.
+         * @description Platform support operators can page through outstanding receipts in queue order. Follow-up messages keep the original position until a response or resolution. Both filters apply before pagination. Wait time is measured at the read and is independent of a response commitment. Restart at the first page after changing a filter. Read a conversation separately with the selected organization and request identifiers.
          */
         get: operations["listWaitingPlatformRequests"];
         /**
@@ -38536,6 +38536,10 @@ export interface operations {
             query?: {
                 /** @description Continue from the position returned on the previous page. */
                 after?: string;
+                /** @description Select unclaimed, self-assigned or other assigned waits relative to this operator. */
+                assignment?: "AVAILABLE" | "MINE" | "TAKEN";
+                /** @description Include waits at least this many elapsed minutes old. */
+                min_wait_minutes?: number;
             };
             header?: never;
             path?: never;
@@ -38564,6 +38568,8 @@ export interface operations {
                              * @enum {string}
                              */
                             assignment?: "AVAILABLE" | "MINE" | "TAKEN";
+                            /** @description Whole minutes since the first unanswered customer message, at read time. */
+                            wait_minutes?: number;
                             /** Format: date-time */
                             waiting_since: string;
                         }[];
@@ -38571,7 +38577,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid cursor */
+            /** @description Invalid cursor or filter */
             400: {
                 headers: {
                     [name: string]: unknown;

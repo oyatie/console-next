@@ -40,9 +40,15 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   const pending = queue.getByRole("article").filter({ hasText: customer });
   await expect(pending).toHaveCount(1);
   await expect(queue.getByText("Where do I change the language?")).toHaveCount(0);
+  const ownership = queue.getByLabel(t("cases.ownership"), { exact: true });
+  await ownership.selectOption("AVAILABLE");
   await pending.getByRole("button", { name: t("cases.claim") }).click();
+  await expect(pending).toHaveCount(0);
+  await ownership.selectOption("MINE");
   await expect(pending.getByText(t("cases.handling"))).toBeVisible();
   await pending.getByRole("button", { name: t("cases.release") }).click();
+  await expect(pending).toHaveCount(0);
+  await queue.getByRole("button", { name: t("cases.clearFilters") }).click();
   await expect(pending.getByText(t("cases.available"))).toBeVisible();
   await pending.getByRole("button", { name: t("cases.claim") }).click();
   await expect(pending.getByText(t("cases.handling"))).toBeVisible();

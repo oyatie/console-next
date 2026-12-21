@@ -3,17 +3,16 @@ import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
-import { assignReply, verifyAssignment, waiting, type Assignment, type WaitingItem } from "../api";
+import { assignReply, verifyAssignment, waiting, type WaitingItem } from "../api";
 import s from "./requests.module.css";
 
-export function ReplyAssignment({ row, after, refreshing }: {
+export function ReplyAssignment({ row, refreshing }: {
   row: WaitingItem;
-  after?: string;
   refreshing: boolean;
 }) {
   const command = useCommand({
     run: assignReply,
-    verify: (body: Assignment) => verifyAssignment(body, after),
+    verify: verifyAssignment,
     invalidates: [waiting],
     settle: true,
     forget: true,

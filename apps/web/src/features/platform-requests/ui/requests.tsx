@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -11,9 +11,10 @@ import { Field } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
 import { SelectField } from "../../../ui/select/select-field";
+import { TriageFilters } from "./waiting-filters";
 import { ReplyAssignment } from "./reply-assignment";
 import { Composer } from "../../../ui/composer/composer";
-import { customers, conversation, personal, queue, submit, verify, waitingForReply, type Draft, type RequestEvent } from "../api";
+import { customers, conversation, personal, queue, submit, verify, waitingForReply, type Draft, type RequestEvent, type WaitingFilters } from "../api";
 import s from "./requests.module.css";
 
 type Category = Draft["category"];
@@ -25,17 +26,42 @@ const actionName = (action: RequestEvent["action"]) => ({
 type Props = { onClose: () => void };
 type Customer = { id: string; name: string; requestId?: string };
 
+type Worklist = { pages: string[]; filters: WaitingFilters };
+
 export function PlatformRequests({ operator, onClose }: Props & { operator: boolean }) {
   const [selected, select] = useState<Customer>();
+  const [worklist, setWorklist] = useState<Worklist>({ pages: [], filters: {} });
+  const [returnTo, setReturnTo] = useState<Customer>();
   if (!operator) return <Conversation onClose={onClose} />;
-  if (selected) return <Conversation key={selected.id} org={selected} onClose={onClose} change={() => select(undefined)} />;
-  return <WaitingCustomers onClose={onClose} select={select} />;
+  if (selected) return <Conversation key={selected.id} org={selected} onClose={onClose}
+    change={() => { setReturnTo(selected); select(undefined); }} />;
+  return <WaitingCustomers onClose={onClose} select={select} worklist={worklist} update={setWorklist} returnTo={returnTo} />;
 }
 
-function WaitingCustomers({ onClose, select }: Props & { select: (customer: Customer) => void }) {
-  const [pages, setPages] = useState<string[]>([]);
+function WaitingCustomers({ onClose, select, worklist, update, returnTo }: Props & {
+  select: (customer: Customer) => void;
+  worklist: Worklist;
+  update: (next: Worklist) => void;
+  returnTo?: Customer;
+}) {
+  const { pages, filters } = worklist;
+  const setPages = (next: string[]) => update({ pages: next, filters });
+  const restore = useRef(returnTo);
+  const target = useRef<HTMLButtonElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const accounts = useQuery({ ...customers, refetchOnMount: "always" });
-  const receipts = useQuery({ ...waitingForReply(pages.at(-1)), gcTime: 0, refetchOnMount: "always" });
+  const receipts = useQuery({
+    ...waitingForReply(pages.at(-1), filters), gcTime: 0, refetchOnMount: "always", placeholderData: undefined,
+  });
+  const loaded = !receipts.isFetching && !accounts.isFetching && receipts.isSuccess && accounts.isSuccess;
+  useEffect(() => {
+    if (!loaded || !restore.current) return;
+    const frame = requestAnimationFrame(() => {
+      (target.current ?? refreshButton.current)?.focus();
+      restore.current = undefined;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loaded]);
   const refresh = () => {
     void accounts.refetch();
     if (pages.length) setPages([]);
@@ -50,19 +76,27 @@ function WaitingCustomers({ onClose, select }: Props & { select: (customer: Cust
         return <div className="form">
           <div className={s.tools}>
             <strong>{t("cases.waiting")}</strong>
-            <Button size="sm" disabled={receipts.isFetching || accounts.isFetching} onClick={refresh}>{t("cases.refresh")}</Button>
+            <Button ref={refreshButton} size="sm" disabled={receipts.isFetching || accounts.isFetching} onClick={refresh}>{t("cases.refresh")}</Button>
           </div>
+          <TriageFilters filters={filters} change={next => update({ filters: next, pages: [] })} />
           <QueryState q={receipts} compact>{data => <>
-            {!data.items.length && <p>{t("cases.noneWaiting")}</p>}
+            {!data.items.length && <p>{filters.assignment || filters.min_wait_minutes
+              ? t("cases.noMatches") : t("cases.noneWaiting")}</p>}
             {data.items.map(row => {
               const customer = byId.get(row.org_id);
               return <article className={s.event} key={row.org_id + row.request_id}>
                 {customer ? <>
                   <strong className={s.reference}>{customer.name} ({customer.slug})</strong>
-                  <div className="muted t-sm">{t("cases.waitingSince")} · {fmtDateTime(row.waiting_since)}</div>
+                  <div className="muted t-sm">
+                    {t("cases.waitingSince")} · {fmtDateTime(row.waiting_since)}
+                    {row.wait_minutes != null && <div className="num">{t("cases.elapsed", {
+                      hours: fmtNumber(Math.floor(row.wait_minutes / 60)), minutes: fmtNumber(row.wait_minutes % 60),
+                    })}</div>}
+                  </div>
                   <bdi className={s.reference}>{row.request_id}</bdi>
-                  <ReplyAssignment row={row} after={pages.at(-1)} refreshing={receipts.isFetching} />
-                  <div><Button size="sm" onClick={() => select({ ...customer, requestId: row.request_id })}>
+                  <ReplyAssignment row={row} refreshing={receipts.isFetching} />
+                  <div><Button size="sm" ref={returnTo?.id === row.org_id && returnTo.requestId === row.request_id ? target : undefined}
+                    onClick={() => select({ ...customer, requestId: row.request_id })}>
                     {t("cases.view")}
                   </Button></div>
                 </> : <p>{t("cases.missingCustomer")}</p>}

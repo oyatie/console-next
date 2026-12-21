@@ -77,6 +77,31 @@ the audit payload. Follow-ups preserve the original wait. A vendor response or r
 removes the receipt. Reopening starts a new wait. An archived customer disappears from the
 queue and its saved conversation links stop working. Staff still refresh manually.
 
+Use **Assignment** to find all unassigned waits, your own or another operator's.
+Use **Minimum wait** to select at least one, four or 24 elapsed hours. These are
+filters, independent of customer response terms. The server applies both before
+the 25-row limit and computes elapsed minutes at read time. Returning from a
+conversation preserves the filters and page. Focus returns to the receipt if it
+still matches, otherwise to **Refresh**. Use **Previous page** if the current
+page has emptied. **Refresh** restarts from the first matching page and updates
+ages. **Clear filters** restores the full queue.
+
+A claim can remove a receipt from an unassigned view. If a response is lost,
+check the outcome before retrying. The check reads the original position without
+the display filters and requires this operator's claim at the expected revision.
+The [test](../../backend/crates/platform/platform-rest/tests/platform_requests/triage.rs)
+exercises a matching receipt after 25 excluded rows, including elapsed time, a
+customer follow-up and two operators viewing the same assignment. Deploy the API
+before the browser. Earlier servers reject unknown query fields, so clear both
+filters when testing rollback.
+
+Served Chromium, Firefox and WebKit journeys on the local build used separate
+synthetic databases and passkey sessions. The operator claimed from the unassigned
+list and released from the personal list. After resolution, the customer reopened
+the original conversation and submitted a separate feature request. Both appeared
+in the queue unassigned. A separate simulated test dropped the claim response at
+a position above the client integer limit and confirmed recovery with one write.
+
 In **Customer requests → Awaiting a reply**, choose **Assign to me** before preparing
 an answer. **Assigned to you** confirms the claim. Use **Release assignment** to
 return it to the queue. Another operator sees that someone is handling the reply,

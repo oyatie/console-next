@@ -15,16 +15,21 @@ export const waiting = "/api/platform/requests/waiting";
 export type WaitingItem = operations["listWaitingPlatformRequests"]["responses"][200]["content"]["application/json"]["items"][number];
 export type Assignment = operations["assignWaitingPlatformRequest"]["requestBody"]["content"]["application/json"];
 
-export function waitingForReply(after?: string) {
-  return get(waiting, { params: { query: { after } } });
+export type WaitingFilters = Omit<NonNullable<operations["listWaitingPlatformRequests"]["parameters"]["query"]>, "after">;
+
+export function waitingForReply(after?: string, filters: WaitingFilters = {}) {
+  return get(waiting, { params: { query: { ...filters, after } } });
 }
 
 export function assignReply(body: Assignment, id: string) {
   return unwrap(api.PUT(waiting, { body, headers: { "Idempotency-Key": id } }));
 }
 
-export async function verifyAssignment(body: Assignment, after?: string) {
-  const page = await waitingForReply(after).queryFn();
+export async function verifyAssignment(body: Assignment) {
+  // A successful claim can make the row disappear from the current filter.
+  // Start immediately before its immutable position, even past JS safe integers.
+  const before = BigInt(body.position) - 1n;
+  const page = await waitingForReply(before > 0n ? before.toString() : undefined).queryFn();
   const row = page.items.find(item => item.position === body.position && item.org_id === body.org_id && item.request_id === body.request_id);
   // The server verifies the last actor on a release retry.
   if (row && body.claim && row.assignment === "MINE" && row.assignment_version === body.expected_version + 1) {

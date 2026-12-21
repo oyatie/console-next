@@ -161,6 +161,7 @@ test("the mobile worklist pages without fetching case content and opens only the
   let assignment = "AVAILABLE";
   let version = 0;
   const assignments: unknown[] = [];
+  const reads: URLSearchParams[] = [];
   await page.route("**/api/platform/requests/waiting*", route => {
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON();
@@ -173,10 +174,15 @@ test("the mobile worklist pages without fetching case content and opens only the
       assignment = body.claim ? "MINE" : "AVAILABLE";
       return route.fulfill({ json: { position: "27", assignment_version: version, claimed: body.claim } });
     }
-    const next = new URL(route.request().url()).searchParams.get("after") === "26";
+    const query = new URL(route.request().url()).searchParams;
+    reads.push(query);
+    if (query.get("min_wait_minutes") === "1440" || query.get("assignment") === "MINE") {
+      return route.fulfill({ json: { items: [], after: null } });
+    }
+    const next = query.get("after") === "26";
     return route.fulfill({ json: {
       items: [{ org_id: org.id, request_id: next ? "next-receipt" : "first-receipt", waiting_since: now,
-        ...(next ? { assignment, assignment_version: version, position: "27" } : {}) }],
+        ...(next ? { assignment, assignment_version: version, position: "27", wait_minutes: 307 } : {}) }],
       after: next ? null : "26",
     } });
   });
@@ -194,8 +200,18 @@ test("the mobile worklist pages without fetching case content and opens only the
   await button(t("cases.queue")).click();
   await expect(page.getByText("first-receipt")).toBeVisible();
   await expect(button(t("cases.claim"))).toHaveCount(0);
+  const owner = page.getByLabel(t("cases.ownership"), { exact: true });
+  const age = page.getByLabel(t("cases.minWait"), { exact: true });
+  await owner.selectOption("MINE");
+  await expect(page.getByText(t("cases.noMatches"))).toBeVisible();
+  await button(t("cases.clearFilters")).click();
+  await expect(page.getByText("first-receipt")).toBeVisible();
+  await age.selectOption("240");
+  await expect.poll(() => reads.at(-1)?.get("min_wait_minutes")).toBe("240");
   await button(t("cases.next")).click();
   await expect(page.getByText("next-receipt")).toBeVisible();
+  await expect(page.getByText(t("cases.elapsed", { hours: "5", minutes: "7" }))).toBeVisible();
+  expect(reads.at(-1)?.get("min_wait_minutes")).toBe("240");
   await button(t("cases.claim")).click();
   await expect(page.getByRole("article").getByText(t("cases.handling"))).toBeVisible();
   await button(t("cases.release")).click();
@@ -218,5 +234,48 @@ test("the mobile worklist pages without fetching case content and opens only the
   await expect(button(t("cases.waiting"))).toBeDisabled();
   await page.locator("textarea").fill("");
   await button(t("cases.waiting")).click();
+  await expect(page.getByText("next-receipt")).toBeVisible();
+  await expect(button(t("cases.view"))).toBeFocused();
+  await expect(age).toHaveValue("240");
+  expect(reads.at(-1)?.get("after")).toBe("26");
+  await age.selectOption("1440");
+  await expect(page.getByText(t("cases.noMatches"))).toBeVisible();
+  expect(reads.at(-1)?.has("after")).toBe(false);
+  await expect(button(t("cases.previous"))).toHaveCount(0);
+  await button(t("cases.clearFilters")).click();
   await expect(page.getByText("first-receipt")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("a lost claim can be confirmed even after it leaves a filtered page", async () => {
+  const { page } = h;
+  const org = { id: "claim-org", name: "Example", slug: "example", status: "ACTIVE" };
+  const position = "9007199254740997";
+  let claims = 0;
+  let verified = false;
+  await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
+  await page.route("**/api/platform/requests/waiting*", route => {
+    if (route.request().method() === "PUT") {
+      claims++;
+      return route.abort("failed");
+    }
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get("after") === "9007199254740996" && !query.has("assignment")) verified = true;
+    const visible = !claims || (verified && !query.has("assignment"));
+    const item = { org_id: org.id, request_id: "claim-request", position, waiting_since: now, wait_minutes: 10,
+      assignment: claims ? "MINE" : "AVAILABLE", assignment_version: claims };
+    return route.fulfill({ json: { items: visible ? [item] : [], after: null } });
+  });
+  await openBrowserTestPage(page, h.url + "?operator", page.locator("#account"));
+  await page.locator("#account").click();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button(t("cases.queue")).click();
+  await page.getByLabel(t("cases.ownership"), { exact: true }).selectOption("AVAILABLE");
+  await button(t("cases.claim")).click();
+  await button(t("requestOutcome.check")).click();
+  await expect(page.getByText(t("cases.noMatches"))).toBeVisible();
+  expect(verified).toBe(true);
+  expect(claims).toBe(1);
+  await button(t("cases.clearFilters")).click();
+  await expect(page.getByRole("article").getByText(t("cases.handling"))).toBeVisible();
 });

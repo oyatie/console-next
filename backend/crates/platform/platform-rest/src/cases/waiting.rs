@@ -12,6 +12,26 @@ use time::OffsetDateTime;
 #[serde(deny_unknown_fields)]
 pub(super) struct Cursor {
     after: Option<i64>,
+    assignment: Option<AssignmentFilter>,
+    min_wait_minutes: Option<u16>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum AssignmentFilter {
+    Available,
+    Mine,
+    Taken,
+}
+
+impl AssignmentFilter {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Available => "AVAILABLE",
+            Self::Mine => "MINE",
+            Self::Taken => "TAKEN",
+        }
+    }
 }
 
 async fn begin(
@@ -51,20 +71,28 @@ pub(super) async fn list(
         "SELECT w.position, w.customer_id,
            jsonb_build_object('org_id',w.customer_id,'request_id',w.request_id,'waiting_since',w.waiting_since,
              'position', w.position::text, 'assignment_version', COALESCE(a.revision,0),
-             'assignment', CASE WHEN a.claimed IS NOT TRUE THEN 'AVAILABLE'
-                                WHEN a.actor_id=$3 THEN 'MINE' ELSE 'TAKEN' END)
+             'assignment', ownership.state,
+             'wait_minutes', GREATEST(0, floor(EXTRACT(EPOCH FROM statement_timestamp()-w.waiting_since)/60))::bigint)
          FROM platform_request_waiting w
          JOIN platform_list_organizations() o ON o.id=w.customer_id
          LEFT JOIN LATERAL (
             SELECT revision,actor_id,claimed FROM platform_request_assignments
             WHERE org_id=w.org_id AND position=w.position ORDER BY revision DESC LIMIT 1
          ) a ON true
+         CROSS JOIN LATERAL (
+            SELECT CASE WHEN a.claimed IS NOT TRUE THEN 'AVAILABLE'
+                        WHEN a.actor_id=$3 THEN 'MINE' ELSE 'TAKEN' END AS state
+         ) ownership
          WHERE w.org_id=$1 AND w.position>$2 AND o.status='ACTIVE'
+           AND ($4::text IS NULL OR ownership.state=$4)
+           AND ($5::integer IS NULL OR w.waiting_since <= statement_timestamp()-make_interval(mins => $5))
          ORDER BY w.position LIMIT 26",
     )
     .bind(platform.as_uuid())
     .bind(cursor.after.unwrap_or_default())
     .bind(p.user_id.as_uuid())
+    .bind(cursor.assignment.as_ref().map(AssignmentFilter::as_str))
+    .bind(cursor.min_wait_minutes.map(i32::from))
     .fetch_all(tx.as_mut())
     .await
     .map_err(SupportError::from)?;
