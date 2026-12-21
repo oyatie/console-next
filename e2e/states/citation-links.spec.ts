@@ -86,11 +86,15 @@ for (const locale of LOCALES) {
       const minimum = gallery.getByRole("region", { name: t("payroll.employee.minimumWage"), exact: true });
       const deductions = gallery.getByRole("region", { name: t("payroll.employee.deductions"), exact: true });
       const register = gallery.getByRole("region", { name: t("payroll.reference.title"), exact: true });
-      for (const surface of [minimum, deductions, register]) {
+      for (const surface of [minimum, deductions]) {
         await expect(surface.getByRole("button", { name: t("uiField.copyUrl"), exact: true })).toHaveCount(1);
         await expect(surface.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(1);
       }
-      await expect(gallery.getByRole("button", { name: t("uiField.copyUrl"), exact: true })).toHaveCount(3);
+      await expect(register.getByText(t("payroll.reference.provisional"), { exact: true })).toBeVisible();
+      await expect(register.getByRole("button", { name: t("uiField.copyUrl"), exact: true })).toHaveCount(2);
+      await expect(register.getByText("https://example.com/payroll-source", { exact: true })).toBeVisible();
+      await expect(register.getByText("https://example.com/payroll-provisional-source", { exact: true })).toBeVisible();
+      await expect(gallery.getByRole("button", { name: t("uiField.copyUrl"), exact: true })).toHaveCount(4);
       await expect(gallery.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(3);
       expect(await gallery.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
       await gallery.screenshot({ path: info.outputPath("citation-gallery.png") });
