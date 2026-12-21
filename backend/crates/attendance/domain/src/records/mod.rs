@@ -7,6 +7,7 @@ mod marks;
 mod planned_vs_actual;
 mod recognise;
 mod recognition_interval;
+mod weekly;
 mod words;
 
 pub use declared::{
@@ -21,6 +22,7 @@ pub use recognise::{
     IntervalCategory, IntervalReason, Minutes, RECOGNITION_RULE_VERSION, Recognition,
     RecognitionInterval, recognise, scheduled,
 };
+pub use weekly::{RECOGNITION_RULE_V2, WEEKLY_REGULAR_MINUTES, reclassify_week};
 
 use serde::{Deserialize, Serialize};
 

@@ -243,6 +243,11 @@ export function RunLifecycleSheet({
                     <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
                       {c.ok ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
                     </Chip>
+                    {c.key === "attendance_material" && !c.ok && (
+                      <Link to="/attendance" search={{ tab: "close" }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
+                        {t("attendance.tab.close")}
+                      </Link>
+                    )}
                     {c.key === "period_lock" && !c.ok && (
                       <Link to="/people/period-locks" search={{}} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                         {t("periodLocks.title")}

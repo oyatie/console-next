@@ -15,6 +15,34 @@ use crate::roster::{CLOSEABLE, refresh_in_tx};
 /// the full count).
 const PREFLIGHT_REF_CAP: i64 = 50;
 
+/// The run's live lines with no attendance material: no imported attendance rows, and some
+/// day of the attendance period (the variable period, else the run period) within the
+/// person's employment that no current close snapshot holds.
+macro_rules! missing_attendance_sql {
+    () => {
+        "SELECT l.id, l.employee_company, l.employee_display_name \
+    FROM payroll_draft_lines l \
+    JOIN payroll_draft_runs r ON r.org_id = l.org_id AND r.id = l.run_id \
+    JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
+    WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' \
+      AND l.attendance_source_row_count = 0 AND l.attendance_event_count = 0 \
+      AND EXISTS (SELECT 1 FROM generate_series( \
+            GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start - 366)), \
+            LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end + 366)), \
+            interval '1 day') d \
+          WHERE NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
+            JOIN attendance_close_snapshots s ON s.org_id = sd.org_id AND s.id = sd.snapshot_id \
+            WHERE s.superseded_at IS NULL AND sd.org_id = l.org_id \
+              AND sd.employee_id = l.employee_id AND sd.work_date = d::date))"
+    };
+}
+const MISSING_COUNT_SQL: &str = concat!("SELECT COUNT(*) FROM (", missing_attendance_sql!(), ") m");
+const MISSING_REFS_SQL: &str = concat!(
+    "SELECT m.id FROM (",
+    missing_attendance_sql!(),
+    ") m WHERE m.id = ANY($3) ORDER BY m.employee_company, m.employee_display_name LIMIT $2"
+);
+
 /// The three preflight checks derivable from real tables today:
 /// attendance-material coverage per line of a defined roster, an active payroll
 /// period lock covering the run period, and (soft warn) pending leave requests
@@ -64,28 +92,20 @@ async fn preflight_for(
     run: &RunHead,
     saved: &[Uuid],
 ) -> Result<ClosePreflight, LifecycleError> {
-    // 1. Every roster line must carry attendance material (source rows or
-    //    direct events). Lines without any are the blocking refs (fix-links).
-    //    A VOID line is someone no longer on the roster.
-    let missing_total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM payroll_draft_lines \
-         WHERE run_id = $1 AND attendance_source_row_count = 0 AND attendance_event_count = 0 \
-           AND calculation_status <> 'VOID'",
-    )
-    .bind(run.id)
-    .fetch_one(tx.as_mut())
-    .await?;
-    let missing_refs: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM payroll_draft_lines \
-         WHERE run_id = $1 AND attendance_source_row_count = 0 AND attendance_event_count = 0 \
-           AND calculation_status <> 'VOID' AND id = ANY($3) \
-         ORDER BY employee_company, employee_display_name LIMIT $2",
-    )
-    .bind(run.id)
-    .bind(PREFLIGHT_REF_CAP)
-    .bind(saved)
-    .fetch_all(tx.as_mut())
-    .await?;
+    // 1. Every roster line must carry attendance material: imported source rows or
+    //    direct events, or closed attendance for every day of the run's attendance
+    //    period the person was employed. Lines without any are the blocking refs
+    //    (fix-links). A VOID line is someone no longer on the roster.
+    let missing_total: i64 = sqlx::query_scalar(MISSING_COUNT_SQL)
+        .bind(run.id)
+        .fetch_one(tx.as_mut())
+        .await?;
+    let missing_refs: Vec<Uuid> = sqlx::query_scalar(MISSING_REFS_SQL)
+        .bind(run.id)
+        .bind(PREFLIGHT_REF_CAP)
+        .bind(saved)
+        .fetch_all(tx.as_mut())
+        .await?;
     // A run with NO lines had `missing_total == 0` and so passed this check
     // vacuously: `COUNT(*) WHERE ... = 0` over an empty roster is 0, and 0 == 0.
     // Since `can_close` is the AND of the hard checks, an empty run closed on the
@@ -143,12 +163,15 @@ async fn preflight_for(
         blocking_refs: if undefined { Vec::new() } else { missing_refs },
     };
 
-    // 2. An active payroll period lock (tenant-wide or scoped to this pay group) must cover the whole run period.
+    // 2. Active payroll period locks (tenant-wide or scoped to this pay group) must cover
+    //    every day of the run period between them: a period that straddles two months is
+    //    covered by the two months' locks.
     let lock_active: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM period_locks \
-         WHERE domain = 'payroll' AND period_lock_effective(period_locks) \
-           AND (pay_group_id IS NULL OR pay_group_id = $3) \
-           AND period_start <= $1 AND period_end >= $2)",
+        "SELECT NOT EXISTS (SELECT 1 FROM generate_series($1::date, $2::date, interval '1 day') d \
+         WHERE NOT EXISTS (SELECT 1 FROM period_locks \
+           WHERE domain = 'payroll' AND period_lock_effective(period_locks) \
+             AND (pay_group_id IS NULL OR pay_group_id = $3) \
+             AND period_start <= d::date AND period_end >= d::date))",
     )
     .bind(run.period_start)
     .bind(run.period_end)

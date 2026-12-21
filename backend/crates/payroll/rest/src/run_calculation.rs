@@ -164,7 +164,7 @@ fn refresh_holds<'a, 'c>(
         lifecycle::overtime_holds::sync_in_tx(tx, run, &holds, &declared).await
     })
 }
-fn attendance_error(
+pub(crate) fn attendance_error(
     err: console_attendance_adapter_postgres::ScheduleStoreError,
 ) -> lifecycle::LifecycleError {
     tracing::error!(error=%err,"overtime evidence read failed");

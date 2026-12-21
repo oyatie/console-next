@@ -203,6 +203,26 @@ WITH scope AS (
         eb.org_id, eb.employee_id, eb.employee_source_key,
         eb.employee_display_name, eb.bank_account_registered,
         eb.leave_used, eb.leave_remaining
+), closed_days AS (
+    -- Closed attendance in the run's attendance period, one row per person-day: the newest
+    -- current snapshot holding it, when a workplace close and the company's close both do.
+    SELECT DISTINCT ON (sd.employee_id, sd.work_date) sd.*
+    FROM attendance_close_snapshot_days sd
+    JOIN attendance_close_snapshots cs ON cs.org_id = sd.org_id AND cs.id = sd.snapshot_id
+    JOIN payroll_draft_runs pr ON pr.org_id = sd.org_id AND pr.id = $2
+    WHERE sd.org_id = $1 AND cs.superseded_at IS NULL
+      AND sd.work_date BETWEEN COALESCE(pr.variable_period_start, pr.period_start)
+                           AND COALESCE(pr.variable_period_end, pr.period_end)
+    ORDER BY sd.employee_id, sd.work_date, cs.taken_at DESC
+), closed AS (
+    SELECT employee_id,
+           sum(plain + night)::bigint AS regular_minutes,
+           sum(overtime + overtime_night)::bigint AS overtime_minutes,
+           sum(night + overtime_night + holiday_night + holiday_overtime_night)::bigint AS night_minutes,
+           sum(holiday + holiday_night)::bigint AS holiday_minutes,
+           sum(holiday_overtime + holiday_overtime_night)::bigint AS holiday_overtime_minutes,
+           array_agg(DISTINCT snapshot_id) AS snapshot_ids
+    FROM closed_days GROUP BY employee_id
 ), upserted AS (
 INSERT INTO payroll_draft_lines (
     org_id, run_id, employee_id, employee_source_key, employee_display_name,
@@ -210,7 +230,8 @@ INSERT INTO payroll_draft_lines (
     attendance_event_count, work_days, regular_hours, overtime_hours, night_hours,
     holiday_hours, leave_used, leave_remaining, gross_pay_source_present,
     net_pay_source_present, bank_account_registered, nts_tax_row_status, calculation_status, blockers,
-    source_data_import_row_ids
+    source_data_import_row_ids, regular_minutes, overtime_minutes, night_minutes, holiday_minutes,
+    holiday_overtime_minutes, attendance_snapshot_ids
 )
 SELECT
     em.org_id, $2, em.employee_id, em.employee_source_key, em.employee_display_name,
@@ -228,9 +249,11 @@ SELECT
         'HR must review source rows, leave balances, employment status, and statutory insurance applicability before approval',
         'Wage-statement issuance requires approved payroll run, passkey step-up, and immutable audit evidence'
     ),
-    em.source_data_import_row_ids
+    em.source_data_import_row_ids, c.regular_minutes, c.overtime_minutes, c.night_minutes,
+    c.holiday_minutes, c.holiday_overtime_minutes, c.snapshot_ids
 FROM employee_metrics em
 CROSS JOIN scope s
+LEFT JOIN closed c ON c.employee_id = em.employee_id
 WHERE CASE WHEN s.pay_group_id IS NULL
            THEN em.payroll_source_row_count > 0 OR em.attendance_source_row_count > 0
            ELSE em.employee_id IN (SELECT employee_id FROM members) END
@@ -253,7 +276,13 @@ ON CONFLICT (org_id, run_id, employee_source_key) DO UPDATE SET
     nts_tax_row_status = 'REQUIRED_NOT_SUPPLIED',
     calculation_status = 'BLOCKED_LEGAL_GATE',
     blockers = EXCLUDED.blockers,
-    source_data_import_row_ids = EXCLUDED.source_data_import_row_ids
+    source_data_import_row_ids = EXCLUDED.source_data_import_row_ids,
+    regular_minutes = EXCLUDED.regular_minutes,
+    overtime_minutes = EXCLUDED.overtime_minutes,
+    night_minutes = EXCLUDED.night_minutes,
+    holiday_minutes = EXCLUDED.holiday_minutes,
+    holiday_overtime_minutes = EXCLUDED.holiday_overtime_minutes,
+    attendance_snapshot_ids = EXCLUDED.attendance_snapshot_ids
 RETURNING id
 ), retracted AS (
     UPDATE payroll_draft_lines x

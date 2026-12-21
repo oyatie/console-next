@@ -13,12 +13,13 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, Duration, Month};
 use uuid::Uuid;
 
-use super::day::{add, as_shown, day_read, evaluate_day, grid_cell};
+use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
+use super::weekly_limit::{FirstRuleMonths, person_days, week_start};
 use super::{BoardAccessFuture, BoardReadTarget, RECORDS_PAGE_LIMIT, once_per_target};
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
@@ -71,9 +72,11 @@ impl PgAttendanceStore {
             move |tx| {
                 Box::pin(async move {
                     let (first, last) = month_range(&q.month)?;
+                    let lead = week_start(first);
                     let today = today_kst();
                     let org = load_org(tx).await?;
-                    let u = Universe::load(tx, org, (first.year(), first.year())).await?;
+                    let u = Universe::load(tx, org, (lead.year(), first.year())).await?;
+                    let rules = FirstRuleMonths::load(tx).await?;
                     let access = once_per_target(load_access(tx).await?);
                     super::authorize_filters(
                         &u,
@@ -102,7 +105,10 @@ impl PgAttendanceStore {
                         .map(|i| first + Duration::days(i))
                         .collect();
                     let mut members = Vec::new();
-                    for mut member in load_members(tx, first, last, None).await? {
+                    // The week counts every day the person worked, whatever the reader may see.
+                    let mut whole = HashMap::new();
+                    for mut member in load_members(tx, lead, last, None).await? {
+                        whole.insert(member.id, member.clone());
                         if !member.restrict_to_grants(&access, false)? {
                             continue;
                         }
@@ -135,8 +141,7 @@ impl PgAttendanceStore {
                     )
                     .await?;
                     let ids: Vec<Uuid> = page.iter().map(|m| m.id).collect();
-                    let mut records =
-                        DayRecords::load(tx, caller.org_id, first, last, &ids).await?;
+                    let mut records = DayRecords::load(tx, caller.org_id, lead, last, &ids).await?;
                     let closes = Closes::load(tx).await?;
                     let positions = load_positions(tx, &ids).await?;
                     let work_pattern_summary =
@@ -149,26 +154,23 @@ impl PgAttendanceStore {
                                 .iter()
                                 .filter_map(|d| m.on(*d).map(|p| branch_of(&u, &p)))
                                 .collect();
-                            let cells = days
-                                .iter()
-                                .filter_map(|d| {
-                                    let p = m.on(*d)?;
-                                    let entry = records.entries.remove(&(m.id, *d));
-                                    Some(settings.for_entity(p.legal_entity_id).map(|thresholds| {
-                                        let e = evaluate_day(
-                                            &u,
-                                            &p,
-                                            *d,
-                                            entry.as_ref(),
-                                            &records,
-                                            today,
-                                            thresholds,
-                                        );
-                                        add(&mut totals, &e);
-                                        grid_cell(*d, &e, entry.as_ref())
-                                    }))
-                                })
-                                .collect::<Result<Vec<_>, _>>()?;
+                            let cells = person_days(
+                                &u,
+                                &whole[&m.id],
+                                lead,
+                                last,
+                                &mut records,
+                                &settings,
+                                today,
+                                |d| rules.weekly(d),
+                            )?
+                            .into_iter()
+                            .filter(|x| x.0 >= first && m.on(x.0).is_some())
+                            .map(|(d, _, e, entry)| {
+                                add(&mut totals, &e);
+                                grid_cell(d, &e, entry.as_ref())
+                            })
+                            .collect();
                             Ok(GridRow {
                                 employee_id: m.id,
                                 employee_number: m.number.clone(),
@@ -221,7 +223,7 @@ impl PgAttendanceStore {
                     let (first, last) = month_range(&month)?;
                     let today = today_kst();
                     let org = load_org(tx).await?;
-                    let u = Universe::load(tx, org, (first.year(), first.year())).await?;
+                    let u = Universe::load(tx, org, (first.year() - 1, first.year())).await?;
                     let access = once_per_target(load_access(tx).await?);
                     let mut m = load_members(tx, first, last, Some(&[employee]))
                         .await?
@@ -236,36 +238,41 @@ impl PgAttendanceStore {
                     let mut days = Vec::new();
                     let mut totals = GridTotals::default();
                     let mut branches = Vec::new();
+                    let lead = week_start(first);
                     let mut records =
-                        DayRecords::load(tx, caller.org_id, first, last, &[employee]).await?;
+                        DayRecords::load(tx, caller.org_id, lead, last, &[employee]).await?;
+                    // The week counts every day the person worked, whatever the reader may see.
+                    let whole = load_members(tx, lead, last, Some(&[employee]))
+                        .await?
+                        .pop()
+                        .unwrap_or_else(|| m.clone());
                     let settings =
-                        RecordSettings::load(tx, caller.org_id, m.setting_entities()).await?;
-                    let mut d = first;
-                    while d <= last {
-                        if let Some(p) = m.on(d) {
-                            if !access(BoardReadTarget::Person {
-                                workplace: p.workplace_id,
-                            })? {
-                                return Err(ScheduleStoreError::Forbidden);
-                            }
-                            branches.push(branch_of(&u, &p));
-                            let mut entry = records.entries.remove(&(employee, d));
-                            if !show_operators && let Some(entry) = &mut entry {
-                                entry.created_by_name.clear();
-                            }
-                            let e = evaluate_day(
-                                &u,
-                                &p,
-                                d,
-                                entry.as_ref(),
-                                &records,
-                                today,
-                                settings.for_entity(p.legal_entity_id)?,
-                            );
-                            add(&mut totals, &e);
-                            days.push(day_read(d, e, entry));
+                        RecordSettings::load(tx, caller.org_id, whole.setting_entities()).await?;
+                    let rules = FirstRuleMonths::load(tx).await?;
+                    for (d, p, e, mut entry) in person_days(
+                        &u,
+                        &whole,
+                        lead,
+                        last,
+                        &mut records,
+                        &settings,
+                        today,
+                        |d| rules.weekly(d),
+                    )? {
+                        if d < first || m.on(d).is_none() {
+                            continue;
                         }
-                        d += Duration::days(1);
+                        if !access(BoardReadTarget::Person {
+                            workplace: p.workplace_id,
+                        })? {
+                            return Err(ScheduleStoreError::Forbidden);
+                        }
+                        branches.push(branch_of(&u, &p));
+                        if !show_operators && let Some(entry) = &mut entry {
+                            entry.created_by_name.clear();
+                        }
+                        add(&mut totals, &e);
+                        days.push(day_read(d, e, entry));
                     }
                     let month_state = Closes::load(tx).await?.state(first, &branches);
                     // Each version shows as the day does: a filled break only while unscheduled.

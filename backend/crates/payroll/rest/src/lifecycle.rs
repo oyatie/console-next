@@ -38,10 +38,10 @@ use console_inbox_domain::{InboxDocKind, NewInboxDoc};
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
 use console_payroll_adapter_postgres::PayrollRunDetail;
 use console_payroll_adapter_postgres::lifecycle::{
-    self, ClosePreflight, ExceptionPage, PayrollException, PayslipDeliverySummary,
+    self, ExceptionPage, PayrollException, PayslipDeliverySummary,
 };
 use console_platform_authz::Feature;
-use console_platform_db::{with_audit, with_audits, with_org_conn};
+use console_platform_db::{with_audit, with_audits};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -87,15 +87,7 @@ pub(crate) async fn get_close_preflight(
     // `close_attendance_in_tx` therefore has no stored verdict to trust instead
     // of recomputing (TOCTOU). The read is still audited, in
     // its own transaction below, before the blocking refs are disclosed.
-    let preflight = with_org_conn::<_, Option<ClosePreflight>, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunRead, run_id).await?;
-            lifecycle::close_preflight_in_tx(tx, run_id)
-                .await
-                .map_err(RestError::from_lifecycle)
-        })
-    })
-    .await?;
+    let preflight = crate::closed_attendance::preflight(&pool, org, actor, run_id).await?;
     let preflight = preflight
         .ok_or_else(|| RestError::new(StatusCode::NOT_FOUND, "not_found", "run not found"))?;
     let read_event = audit_event(
@@ -139,14 +131,7 @@ pub(crate) async fn close_attendance(
                 ));
             }
 
-            let receipt = lifecycle::close_attendance_in_tx(
-                tx,
-                run_id,
-                *actor.as_uuid(),
-                OffsetDateTime::now_utc(),
-            )
-            .await
-            .map_err(RestError::from_lifecycle)?;
+            let receipt = crate::closed_attendance::close_in_tx(tx, org, actor, run_id).await?;
             let detail = run_detail_in_tx(tx, run_id).await?;
             let event = audit_event(
                 actor,
