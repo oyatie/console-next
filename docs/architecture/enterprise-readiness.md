@@ -230,13 +230,25 @@ test under account-link coverage. Ten audit unit tests, TypeScript, both web
 builds, the full E2E backend build, Rust formatting, targeted Clippy and all
 13 local backend gates passed. These results do not cover a production deployment.
 
-The approval resolver still requires tenant-wide authority in
-[`step_authority.rs`](../../backend/crates/orgchange/adapter-postgres/src/store/step_authority.rs).
-For local approvals, check both the target and every node referenced by the
-proposal under the reader's and decider's live grants. Apply the same decision
-to inbox membership, document reads and submission. Preserve named steps,
-delegation, independent review and step-up. A workplace match alone cannot
-authorize a change that also moves a department outside the grant.
+### Local approval follow-up on December 21
+
+The [step resolver](../../backend/crates/orgchange/adapter-postgres/src/store/step_authority.rs)
+now checks read and approval grants on the target and all organizational nodes in
+the proposal. Named steps, delegation, independent review and step-up still apply.
+The inbox and the decision transaction use the same rule. A delegate cannot
+pool partial grants from different delegators. A local reviewer cannot use the
+document to look up the drafter. The concurrency fingerprint covers the original
+snapshot before the participant fields are hidden.
+
+The first local run exposed a drafter name on three reads. After concealing
+participant fields, both synthetic reviewers opened the seeded pending document
+(200) and could not open the other entity's document (404). Neither run reported
+a leak or an unanswered request. The workplace check passed (245 of 543 operations
+conclusive, 41 aggregate comparisons outstanding). The department check still
+failed (225 of 543 conclusive) on the organization chart, payroll detail and
+attendance month. Unexercised and inconclusive operations remain unverified.
+The database and HTTP suites cover a real decision, mixed proposals, live
+revocation, unchanged fingerprints and refusal without a write.
 
 The department refusals need separate work. The chart checks branch capability
 before building the tree. The payroll register and attendance board use workplace

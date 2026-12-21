@@ -36,8 +36,19 @@ pub(crate) async fn delegated_approver_in_tx(
     org: OrgId,
     actor: UserId,
 ) -> Result<Option<Uuid>, PgOrgChangeError> {
-    let mut authority = super::super::step_authority::Authority::new(org, actor);
-    Ok(authority.delegators(tx).await?.first().map(|(d, _)| *d))
+    // This capability only admits the caller to the decision transaction.
+    // The locked request is checked against a single delegator there.
+    for user in active_delegators_in_tx(tx, org, actor).await? {
+        if let Ok(facts) =
+            console_platform_authz::cedar_pbac::visible::load_facts(tx, org, user).await
+            && facts
+                .permitted_nodes("org_change_approve")
+                .is_ok_and(|nodes| !nodes.is_empty())
+        {
+            return Ok(Some(user));
+        }
+    }
+    Ok(None)
 }
 
 /// Whether two accounts are the same account or bound to the same person.
@@ -91,4 +102,17 @@ pub(crate) async fn delegator_violates_sod_in_tx(
         return Ok(Some("delegator already decided a step on this request"));
     }
     Ok(None)
+}
+
+impl PgOrgChangeStore {
+    pub async fn has_active_org_change_delegation(
+        &self,
+        actor: UserId,
+    ) -> Result<bool, PgOrgChangeError> {
+        let org = current_org().map_err(KernelError::from)?;
+        with_org_conn(&self.pool, org, move |tx| {
+            Box::pin(async move { Ok(delegated_approver_in_tx(tx, org, actor).await?.is_some()) })
+        })
+        .await
+    }
 }

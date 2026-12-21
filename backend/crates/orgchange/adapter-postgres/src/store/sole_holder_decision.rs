@@ -34,10 +34,7 @@ impl PgOrgChangeStore {
                         )? {
                             return Err(not_found().into());
                         }
-                        detail.summary.drafted_by_name = None;
-                        for event in &mut detail.events {
-                            event.actor_name = None;
-                        }
+                        super::detail::conceal_participants(&mut detail, actor);
                     }
                 }
                 attach_offer(tx, org, actor, id, port.as_deref(), &mut detail).await?;

@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One admission snapshot for the decision transaction and inbox approval membership.
 use crate::*;
-use console_platform_authz::{
-    access::{NodeKind, NodeRef},
-    cedar_pbac::{
-        actions::org_change_step_decide::Facts,
-        visible::{DecisionFacts, load_facts},
-    },
+use console_platform_authz::cedar_pbac::{
+    actions::org_change_step_decide::Facts,
+    visible::{DecisionFacts, load_facts},
 };
 
 #[derive(Clone)]
@@ -24,6 +21,7 @@ pub struct StepDecisionFacts {
     pub participant: bool,
     pub completed: bool,
     pub read: bool,
+    pub tenant_read: bool,
     pub delegated: bool,
 }
 
@@ -70,54 +68,21 @@ pub async fn step_decision_facts_with_access_in_tx(
     access: &DecisionFacts,
 ) -> Result<Vec<StepDecisionFacts>, PgOrgChangeError> {
     access.access_permissions(org, *actor.as_uuid())?;
-    let node = NodeRef {
-        kind: NodeKind::Tenant,
-        id: *org.as_uuid(),
-    };
-    let direct = access
-        .authorize("org_change_approve", node)
-        .map_err(|_| KernelError::forbidden("org approval facts unavailable"))?;
-    let mut read = access
-        .authorize("org_change_read", node)
-        .map_err(|_| KernelError::forbidden("org read facts unavailable"))?;
-    let mut authority = super::step_authority::Authority::new(org, actor);
-    let delegated_any = !direct && !authority.delegators(tx).await?.is_empty();
-    read |= delegated_any;
-    let base = Facts {
-        holds_permission: direct || delegated_any,
-        identities_bound: false,
-        actor_is_drafter: false,
-        actor_decided_prior_step: false,
-        merge_requested: false,
-    };
+    let tenant_read = super::step_authority::reads_tenant(access, org);
+    let mut authority = super::step_authority::Authority::new(org, actor, access);
     let (requests, submitted) = match scope {
         StepDecisionScope::Request(id) => (Some(vec![id]), false),
         StepDecisionScope::Requests(ids) => (Some(ids), false),
         StepDecisionScope::OpenQueue => (None, false),
         StepDecisionScope::Submitted => (None, true),
     };
-    if !base.holds_permission && !submitted {
-        return Ok(requests
-            .unwrap_or_default()
-            .into_iter()
-            .map(|id| StepDecisionFacts {
-                id,
-                decision: base,
-                requester: false,
-                participant: false,
-                completed: false,
-                read,
-                delegated: false,
-            })
-            .collect());
-    }
     let rows: Vec<FactRow> = sqlx::query_as(
         "SELECT r.id, d.maker_person IS NOT NULL AND d.checker_person IS NOT NULL \
-                AND coalesce(p.bound,true), \
-                coalesce(d.maker_person=d.checker_person,false), coalesce(p.repeated,false), \
-                coalesce(any_r.participant,false), \
-                r.drafted_by=$2, r.status <> 'IN_APPROVAL', \
-                cur.assigned_user_id, cur.eligible_user_ids, cur.required_grant \
+                AND coalesce(p.bound,true) AS bound, \
+                coalesce(d.maker_person=d.checker_person,false) AS drafter, coalesce(p.repeated,false) AS repeated, \
+                coalesce(any_r.participant,false) AS participant, \
+                r.drafted_by=$2 AS requester, r.status <> 'IN_APPROVAL' AS completed, \
+                cur.assigned_user_id, cur.eligible_user_ids, cur.required_grant, r.target_kind, r.target_ref, r.proposal \
          FROM org_change_requests r \
          CROSS JOIN LATERAL public.console_decision_people($1,r.drafted_by,$2) d \
          LEFT JOIN LATERAL ( \
@@ -167,37 +132,52 @@ pub async fn step_decision_facts_with_access_in_tx(
     })?;
     let mut facts = Vec::with_capacity(rows.len());
     for row in rows {
-        // The pending step's deciders and grant decide who holds permission for it.
-        let gate = super::step_authority::StepGate::new(row.7, row.8, row.9);
-        let admitting = authority.admitting(tx, access, &gate).await?;
+        let nodes = super::draft_admission::request_nodes(
+            org,
+            TargetKind::from_db(&row.target_kind)?,
+            &row.target_ref,
+            &row.proposal.0,
+        )?;
+        let gate = super::step_authority::StepGate::new(
+            row.assigned_user_id,
+            row.eligible_user_ids,
+            row.required_grant,
+        );
+        let admitting = authority.admitting(tx, &nodes, &gate).await?;
+        let delegated = !admitting.is_empty() && !admitting.contains(&None);
         facts.push(StepDecisionFacts {
-            id: row.0,
-            requester: row.5,
-            participant: row.4,
-            completed: row.6,
-            read,
-            delegated: !admitting.is_empty() && !admitting.contains(&None),
+            id: row.id,
+            requester: row.requester,
+            participant: row.participant,
+            completed: row.completed,
+            tenant_read,
+            read: authority.reads(&nodes) || delegated,
+            delegated,
             decision: Facts {
                 holds_permission: !admitting.is_empty(),
-                identities_bound: row.1,
-                actor_is_drafter: row.2,
-                actor_decided_prior_step: row.3,
-                ..base
+                identities_bound: row.bound,
+                actor_is_drafter: row.drafter,
+                actor_decided_prior_step: row.repeated,
+                merge_requested: false,
             },
         });
     }
     Ok(facts)
 }
 
-type FactRow = (
-    Uuid,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    Option<Uuid>,
-    Option<Vec<Uuid>>,
-    Option<String>,
-);
+#[derive(sqlx::FromRow)]
+struct FactRow {
+    id: Uuid,
+    bound: bool,
+    drafter: bool,
+    repeated: bool,
+    participant: bool,
+    requester: bool,
+    completed: bool,
+    assigned_user_id: Option<Uuid>,
+    eligible_user_ids: Option<Vec<Uuid>>,
+    required_grant: Option<String>,
+    target_kind: String,
+    target_ref: String,
+    proposal: sqlx::types::Json<Vec<OrgProposalOp>>,
+}

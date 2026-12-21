@@ -3,6 +3,8 @@
 //! PG18 integration tests for who may decide a routed step: a grant-holder step's
 //! grant, heads who cannot decide, the assigned head, and delegated authority and the
 //! KST dates it is in force.
+#[path = "step_authority/scoped.rs"]
+mod scoped;
 #[path = "step_authority/support.rs"]
 mod support;
 

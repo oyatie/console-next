@@ -89,6 +89,7 @@ async fn read_org_change(
     let Some(visible_row) = matched else {
         return Ok(None);
     };
+    let tenant_read = visible_row.tenant_read;
     let Some(found) = org_change::read_one(tx, p, visible_row).await? else {
         return Ok(None);
     };
@@ -132,6 +133,10 @@ async fn read_org_change(
     document["proposal"] = proposal;
     document["revision"] = json!(revision);
     document["fingerprint"] = json!(fingerprint);
+    // The concurrency token must be identical for every viewer.
+    if !tenant_read {
+        conceal_participants(&mut document);
+    }
 
     let step_up_required = document["step_up_required"].as_bool().unwrap_or(false);
     let route = document["route"].as_array().cloned().unwrap_or_default();
@@ -194,4 +199,15 @@ async fn read_org_change(
 
 pub(super) fn missing() -> KernelError {
     KernelError::not_found("approval document not found")
+}
+
+pub(super) fn conceal_participants(document: &mut Value) {
+    document["requester"] = json!({"id": Uuid::nil(), "name": ""});
+    document["delegated_from"] = Value::Null;
+    for step in document["route"].as_array_mut().into_iter().flatten() {
+        if let Some(fields) = step.as_object_mut() {
+            fields.insert("assignee".to_owned(), json!(""));
+            fields.remove("acted_as_delegate_for");
+        }
+    }
 }

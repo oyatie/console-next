@@ -130,10 +130,12 @@ impl PgOrgChangeStore {
                 let (site_count, team_count) = proposal_stats(&request.target, &request.proposal);
                 store_preflight(tx, id, &report, next, site_count, team_count, now).await?;
                 if routed {
+                    let nodes = request.nodes(org)?;
                     let steps = super::approval_policy::plan_steps_in_tx(
                         tx,
                         org,
                         &request,
+                        &nodes,
                         today_kst(),
                         policies,
                     )
@@ -142,6 +144,7 @@ impl PgOrgChangeStore {
                         tx,
                         org,
                         request.drafted_by,
+                        &nodes,
                         &steps,
                     )
                     .await?;

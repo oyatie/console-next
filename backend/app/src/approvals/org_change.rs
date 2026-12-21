@@ -16,6 +16,7 @@ pub(super) struct VisibleRow {
     pub box_name: String,
     pub refusal: Option<String>,
     pub delegated: bool,
+    pub tenant_read: bool,
 }
 
 pub(super) async fn visible(
@@ -45,6 +46,7 @@ pub(super) async fn visible(
                     box_name: box_name.to_owned(),
                     refusal: refusal.clone().filter(|_| box_name == "pending"),
                     delegated: row.delegated,
+                    tenant_read: row.tenant_read,
                 });
             }
         }

@@ -21,7 +21,13 @@ pub(super) fn allows(
     feature: Feature,
     target: &OrgChangeTarget,
 ) -> Result<bool, PgOrgChangeError> {
-    allows_resource(access, org, actor, feature, target_node(org, target)?)
+    allows_resource(
+        access,
+        org,
+        actor,
+        feature,
+        target_node(org, target.kind, &target.target_ref)?,
+    )
 }
 
 /// Whether a confined reader's `org_change_read` grants reach every node a
@@ -32,16 +38,9 @@ pub(super) fn reads_request(
     target: &OrgChangeTarget,
     proposal: &[OrgProposalOp],
 ) -> Result<bool, PgOrgChangeError> {
-    let Ok(target) = target_node(org, target) else {
+    let Ok(nodes) = request_nodes(org, target.kind, &target.target_ref, proposal) else {
         return Ok(false);
     };
-    let mut nodes = vec![target];
-    for op in proposal {
-        let Ok(resources) = proposal_resources(org, op) else {
-            return Ok(false);
-        };
-        nodes.extend(resources.into_iter().flatten());
-    }
     for node in nodes {
         let reached = if node.kind == NodeKind::Department {
             sees_unit(access, org, node.id)?
@@ -57,14 +56,46 @@ pub(super) fn reads_request(
     Ok(true)
 }
 
-fn target_node(org: OrgId, target: &OrgChangeTarget) -> Result<NodeRef, PgOrgChangeError> {
-    Ok(match target.kind {
+pub(super) type RequestNodes = std::collections::BTreeSet<NodeRef>;
+
+/// A request always has a target, including when the proposal is empty. Both
+/// endpoints of a move and the parent of a new unit are separate resources.
+pub(super) fn request_nodes(
+    org: OrgId,
+    kind: TargetKind,
+    target_ref: &str,
+    proposal: &[OrgProposalOp],
+) -> Result<RequestNodes, PgOrgChangeError> {
+    let mut nodes = RequestNodes::from([target_node(org, kind, target_ref)?]);
+    for op in proposal {
+        nodes.extend(proposal_resources(org, op)?.into_iter().flatten());
+    }
+    Ok(nodes)
+}
+
+impl RequestRow {
+    pub(super) fn nodes(&self, org: OrgId) -> Result<RequestNodes, PgOrgChangeError> {
+        request_nodes(
+            org,
+            self.target.kind,
+            &self.target.target_ref,
+            &self.proposal,
+        )
+    }
+}
+
+fn target_node(
+    org: OrgId,
+    kind: TargetKind,
+    target_ref: &str,
+) -> Result<NodeRef, PgOrgChangeError> {
+    Ok(match kind {
         TargetKind::OrgUnit | TargetKind::Site | TargetKind::Entity => {
-            let id = Uuid::parse_str(&target.target_ref).map_err(|_| concealed())?;
+            let id = Uuid::parse_str(target_ref).map_err(|_| concealed())?;
             NodeRef {
-                kind: if target.kind == TargetKind::Entity {
+                kind: if kind == TargetKind::Entity {
                     NodeKind::LegalEntity
-                } else if target.kind == TargetKind::OrgUnit && id == *org.as_uuid() {
+                } else if kind == TargetKind::OrgUnit && id == *org.as_uuid() {
                     NodeKind::Tenant
                 } else {
                     NodeKind::Department

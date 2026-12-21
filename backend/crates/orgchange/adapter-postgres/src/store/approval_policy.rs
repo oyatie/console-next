@@ -17,8 +17,7 @@ mod delegation;
 mod heads;
 
 pub(crate) use delegation::{
-    active_delegators_in_tx, delegated_approver_in_tx, delegator_violates_sod_in_tx,
-    same_person_in_tx,
+    active_delegators_in_tx, delegator_violates_sod_in_tx, same_person_in_tx,
 };
 
 const DEFAULT_STEP_BUSINESS_DAYS: u32 = 3;
@@ -58,6 +57,7 @@ pub(crate) async fn plan_steps_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     request: &RequestRow,
+    nodes: &super::draft_admission::RequestNodes,
     start_kst: Date,
     policies: bool,
 ) -> Result<Vec<PlannedStep>, PgOrgChangeError> {
@@ -137,7 +137,7 @@ pub(crate) async fn plan_steps_in_tx(
             heads::resolve_policy_step_in_tx(tx, org, step, anchor, start_kst).await?;
         for item in resolved {
             let (assigned_user_id, eligible_user_ids) =
-                deciders_in_tx(tx, org, request.drafted_by, &mut named, item).await?;
+                deciders_in_tx(tx, org, request.drafted_by, nodes, &mut named, item).await?;
             order = order.saturating_add(1);
             planned.push(PlannedStep {
                 step_order: order,
@@ -195,6 +195,7 @@ async fn deciders_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     drafted_by: Uuid,
+    nodes: &super::draft_admission::RequestNodes,
     named: &mut HashSet<Uuid>,
     item: ResolvedHeadStep,
 ) -> Result<(Option<Uuid>, Option<Vec<Uuid>>), PgOrgChangeError> {
@@ -204,7 +205,7 @@ async fn deciders_in_tx(
     for user in gate.holders {
         if !named.contains(&user)
             && !same_person_in_tx(tx, org, drafted_by, user).await?
-            && super::step_authority::can_approve_in_tx(tx, org, user).await?
+            && super::step_authority::can_approve_in_tx(tx, org, user, nodes).await?
         {
             kept.push(user);
         }
