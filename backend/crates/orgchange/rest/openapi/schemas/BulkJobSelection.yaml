@@ -5,6 +5,12 @@ description: The "select all {n} people matching the filter" choice for a bulk j
   the caller's scope, minus exclude_employee_ids, resolved by the server at submit and frozen into the job's people.
 required: [query, expected_count]
 properties:
+  expected_roster_stamp:
+    type: string
+    pattern: '^[a-f0-9]{64}$'
+    description: Copy roster_stamp from GET /api/v1/employees with the same filters and with_roster_stamp=true before confirmation.
+      Required at run time; a missing stamp or a membership change, even at the same count, returns 409 bulk_selection_changed
+      before any job is created.
   query:
     type: object
     description: The GET /api/v1/employees filters as JSON, each written as in the query string; paging fields are ignored.

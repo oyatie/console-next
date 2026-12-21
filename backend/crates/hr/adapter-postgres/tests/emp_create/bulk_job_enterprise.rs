@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::bulk_job::{ACT, by_filter, consistent, fixture, submit};
+use crate::bulk_job::{ACT, consistent, fixture, submit};
+use crate::bulk_job_selection::{by_filter, roster_stamp};
 use crate::fixture::Fixture;
 use crate::registration_hires::hire_batch;
 
@@ -62,13 +63,19 @@ async fn enterprise_workforce_snapshot_and_live_progress(pool: PgPool) {
     }
     place_people(&pool, &f, PEOPLE).await;
     let start = Instant::now();
+    let stamp = roster_stamp(&f, &f.principal).await;
+    let preview = start.elapsed();
+    let submitted = Instant::now();
     let key = "enterprise-setup-cancel-all";
-    let (job, created) = submit(&f, key, by_filter(PEOPLE)).await.unwrap();
-    let acceptance = start.elapsed();
-    eprintln!("enterprise snapshot accepted after {acceptance:?}");
+    let (job, created) = submit(&f, key, by_filter(PEOPLE, &stamp)).await.unwrap();
+    let acceptance = submitted.elapsed();
+    eprintln!(
+        "preview {preview:?}, submission {acceptance:?}, total {:?}",
+        start.elapsed()
+    );
     assert!(created);
     assert_eq!(job.total, 50_000);
-    let (replay, repeated) = submit(&f, key, by_filter(PEOPLE)).await.unwrap();
+    let (replay, repeated) = submit(&f, key, by_filter(PEOPLE, &stamp)).await.unwrap();
     assert_eq!((replay.id, repeated), (job.id, false));
 
     let drive = f.hr.drive_bulk_jobs(f.principal.org_id, ACT);

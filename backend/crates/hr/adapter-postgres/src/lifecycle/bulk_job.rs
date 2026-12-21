@@ -18,8 +18,10 @@ use sqlx::{PgPool, Postgres, Row};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::bulk_selection::resolve_selection_in;
 use super::requests::BulkEmployeeLifecycleEventRequest;
 use super::{bulk_plan::bulk_input, normalize::setup_note};
+use crate::authz::HrReach;
 use crate::idempotency::idempotency_key_reused;
 use crate::{HrError, HrService};
 
@@ -221,7 +223,8 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 super::action_refusals::require_bulk_permission(tx, &principal).await?;
-                setup_note(tx, *org.as_uuid(), &mut bulk_input(body)?.transition).await?;
+                let mut input = bulk_input(body)?;
+                setup_note(tx, *org.as_uuid(), &mut input.transition).await?;
                 let text = request.to_string();
                 let inserted = sqlx::query(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO employee_lifecycle_bulk_jobs \
@@ -236,6 +239,12 @@ impl HrService {
                 .fetch_optional(tx.as_mut())
                 .await?;
                 if let Some(row) = inserted {
+                    // A selection that no longer matches what the caller confirmed is refused here, so the
+                    // refusal rolls the new job back instead of leaving a job that can only fail.
+                    if let Some(selection) = &input.selection {
+                        let reach = HrReach::from(&principal.branch_scope);
+                        resolve_selection_in(tx, selection, reach, Some(&principal)).await?;
+                    }
                     let job = job_from_row(&row)?;
                     let audit = progress_audit(org, actor, &job)?;
                     return Ok(((job, true), vec![audit]));

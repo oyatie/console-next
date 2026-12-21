@@ -29,6 +29,8 @@ impl std::ops::Deref for EmployeeListItem {
 
 #[derive(Debug, Serialize)]
 pub struct EmployeePage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roster_stamp: Option<String>,
     pub items: Vec<EmployeeListItem>,
     pub total: i64,
     pub limit: i64,

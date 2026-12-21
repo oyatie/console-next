@@ -23,13 +23,6 @@ pub(crate) fn by_ids(ids: &[Uuid]) -> BulkSetupDeleteRequest {
     serde_json::from_value(json!({ "employee_ids": ids })).unwrap()
 }
 
-pub(crate) fn by_filter(expected_count: usize) -> BulkSetupDeleteRequest {
-    serde_json::from_value(json!({
-        "selection": { "query": {}, "exclude_employee_ids": [], "expected_count": expected_count }
-    }))
-    .unwrap()
-}
-
 pub(crate) async fn submit(
     f: &Fixture,
     key: &str,
@@ -303,35 +296,4 @@ async fn a_repeated_submit_answers_the_same_job_and_another_body_under_its_key_i
     .await
     .unwrap();
     assert_eq!((jobs, items), (1, 2));
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_filter_is_frozen_at_submit_and_bound_to_the_count_the_caller_confirmed(pool: PgPool) {
-    let f = fixture(pool.clone()).await;
-    let people = hires(&f, 5).await;
-    let changed = submit(&f, "bulk-job-count-binding-1", by_filter(4))
-        .await
-        .unwrap_err();
-    assert_eq!(
-        (changed.status.as_u16(), changed.code),
-        (409, "bulk_selection_changed")
-    );
-    let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM employee_bulk_jobs WHERE org_id = $1")
-        .bind(f.principal.org_id.as_uuid())
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(jobs, 0, "nothing was written");
-
-    let (job, _) = submit(&f, "bulk-job-count-binding-2", by_filter(5))
-        .await
-        .unwrap();
-    assert_eq!(job.total, 5);
-    // Someone registered after the submit is not in the job: its people were frozen then.
-    let late = register(&f, "bj-late", "2026-09-01", "BJ-LATE").await;
-    f.hr.drive_bulk_jobs(f.principal.org_id, ACT).await;
-    let read = f.hr.bulk_job(&f.principal, job.id).await.unwrap();
-    assert_eq!((read.state.as_str(), read.done), ("done", 5));
-    assert!(visible(&f, late).await);
-    assert!(!visible(&f, people[0]).await);
 }

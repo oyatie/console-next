@@ -13,7 +13,8 @@ description: >-
   for the batch. The employees are named by exactly one of employee_ids (up to 550), lines (TRANSFER only, up to 550,
   each with its own to_org_unit_id; the batch-level to_org_unit_id is then absent), or selection (every employee the
   GET /api/v1/employees filters admit under the caller's scope, minus exclude_employee_ids, up to 3,000). A selection
-  whose resolved count differs from expected_count is 409 bulk_selection_changed and records nothing.
+  whose resolved count differs from expected_count, or whose people differ from the roster stamp
+  expected_roster_stamp confirmed (a missing stamp included), is 409 bulk_selection_changed and records nothing, as a job too.
   With Prefer respond-async (CAP-04, decisions #28) the batch is a job: the request's own checks (422
   validation) answer at once, then 202 returns the job and its Location; the batch runs exactly as above
   (one transaction, all or nothing) and its outcome is read with GET
@@ -96,7 +97,7 @@ responses:
     $ref: '#/components/responses/NotFound'
   '409':
     description: Idempotency-Key reused with a different body (conflict), or bulk_selection_changed (the selection now
-      matches a different number of employees than expected_count; nothing was recorded).
+      matches other employees than the count and roster stamp confirmed; nothing was recorded).
     content:
       application/json:
         schema:

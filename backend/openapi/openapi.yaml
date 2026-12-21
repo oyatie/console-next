@@ -9652,6 +9652,10 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: with_roster_stamp
+        in: query
+        schema: {type: boolean}
+        description: Return a confirmation stamp for all matching employees before exclusions or pagination.
       - name: as_of
         in: query
         required: false
@@ -11421,7 +11425,8 @@ paths:
         for the batch. The employees are named by exactly one of employee_ids (up to 550), lines (TRANSFER only, up to 550,
         each with its own to_org_unit_id; the batch-level to_org_unit_id is then absent), or selection (every employee the
         GET /api/v1/employees filters admit under the caller's scope, minus exclude_employee_ids, up to 3,000). A selection
-        whose resolved count differs from expected_count is 409 bulk_selection_changed and records nothing.
+        whose resolved count differs from expected_count, or whose people differ from the roster stamp
+        expected_roster_stamp confirmed (a missing stamp included), is 409 bulk_selection_changed and records nothing, as a job too.
         With Prefer respond-async (CAP-04, decisions #28) the batch is a job: the request's own checks (422
         validation) answer at once, then 202 returns the job and its Location; the batch runs exactly as above
         (one transaction, all or nothing) and its outcome is read with GET
@@ -11504,7 +11509,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: Idempotency-Key reused with a different body (conflict), or bulk_selection_changed (the selection now
-            matches a different number of employees than expected_count; nothing was recorded).
+            matches other employees than the count and roster stamp confirmed; nothing was recorded).
           content:
             application/json:
               schema:
@@ -11616,7 +11621,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: bulk_selection_changed (the selection matches a different count than expected_count).
+          description: bulk_selection_changed (the selection matches other employees than the count and roster stamp confirmed).
           content:
             application/json:
               schema:
@@ -45542,6 +45547,12 @@ components:
         the caller's scope, minus exclude_employee_ids, resolved by the server at submit and frozen into the job's people.
       required: [query, expected_count]
       properties:
+        expected_roster_stamp:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Copy roster_stamp from GET /api/v1/employees with the same filters and with_roster_stamp=true before confirmation.
+            Required at run time; a missing stamp or a membership change, even at the same count, returns 409 bulk_selection_changed
+            before any job is created.
         query:
           type: object
           description: The GET /api/v1/employees filters as JSON, each written as in the query string; paging fields are ignored.
@@ -45801,6 +45812,12 @@ components:
         minus exclude_employee_ids, resolved by the server in the batch transaction (recorded in employee id order).
       required: [query, expected_count]
       properties:
+        expected_roster_stamp:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Copy roster_stamp from GET /api/v1/employees with the same filters and with_roster_stamp=true before confirmation.
+            Required at run time; a missing stamp or a membership change, even at the same count, returns 409 bulk_selection_changed
+            before anything is recorded.
         query:
           type: object
           description: The GET /api/v1/employees filters as JSON (company, search, org_unit_id, legal_entity_id, workplace_id, status, employee_number,
@@ -53680,6 +53697,10 @@ components:
       - offset
       - next_cursor
       properties:
+        roster_stamp:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Opaque membership stamp returned with with_roster_stamp. Keep it with the original bulk job confirmation.
         items:
           type: array
           items:

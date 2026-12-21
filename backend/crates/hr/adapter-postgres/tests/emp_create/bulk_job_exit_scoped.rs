@@ -85,14 +85,43 @@ async fn a_department_managers_exit_job_reaches_their_department_and_they_follow
     let me = manager(&f, f.principal.user_id, unit);
 
     // "Everyone the filter matches" resolves within the department: two people, not three.
-    let by_filter = serde_json::from_value(json!({
-        "effective_exit_date": console_hr_adapter_postgres::clock::today_kst().to_string(),
-        "site_manager_note": "Synthetic exit",
-        "selection": { "query": {}, "exclude_employee_ids": [], "expected_count": 2 },
-    }))
-    .unwrap();
+    let stamp = crate::bulk_job_selection::roster_stamp(&f, &me).await;
+    let by_filter = || {
+        serde_json::from_value(json!({
+            "effective_exit_date": console_hr_adapter_postgres::clock::today_kst().to_string(),
+            "site_manager_note": "Synthetic exit",
+            "selection": { "query": {}, "exclude_employee_ids": [], "expected_count": 2, "expected_roster_stamp": stamp },
+        }))
+        .unwrap()
+    };
+    // One member of the department leaves and another joins between review and submit: the same count, other people.
+    let swap = |leaving: Uuid, arriving: Uuid| {
+        sqlx::query(
+            "UPDATE employees SET org_unit_id = CASE WHEN id = $1 THEN NULL ELSE $2 END WHERE id IN ($1, $3)",
+        )
+        .bind(leaving)
+        .bind(unit)
+        .bind(arriving)
+        .execute(&pool)
+    };
+    swap(people[1], people[2]).await.unwrap();
+    let stale =
+        f.hr.submit_exit_report_job(me.clone(), "exit-job-scoped-stale".to_owned(), by_filter())
+            .await
+            .unwrap_err();
+    assert_eq!(
+        (stale.status.as_u16(), stale.code),
+        (409, "bulk_selection_changed")
+    );
+    let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM employee_bulk_jobs WHERE org_id = $1")
+        .bind(me.org_id.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(jobs, 0, "nothing was written");
+    swap(people[2], people[1]).await.unwrap();
     let (filtered, _) =
-        f.hr.submit_exit_report_job(me.clone(), "exit-job-scoped-filter".to_owned(), by_filter)
+        f.hr.submit_exit_report_job(me.clone(), "exit-job-scoped-filter".to_owned(), by_filter())
             .await
             .unwrap();
     assert_eq!(filtered.total, 2);

@@ -4,6 +4,12 @@ description: The "select all {n} people matching the filter" choice — every em
   minus exclude_employee_ids, resolved by the server in the batch transaction (recorded in employee id order).
 required: [query, expected_count]
 properties:
+  expected_roster_stamp:
+    type: string
+    pattern: '^[a-f0-9]{64}$'
+    description: Copy roster_stamp from GET /api/v1/employees with the same filters and with_roster_stamp=true before confirmation.
+      Required at run time; a missing stamp or a membership change, even at the same count, returns 409 bulk_selection_changed
+      before anything is recorded.
   query:
     type: object
     description: The GET /api/v1/employees filters as JSON (company, search, org_unit_id, legal_entity_id, workplace_id, status, employee_number,
