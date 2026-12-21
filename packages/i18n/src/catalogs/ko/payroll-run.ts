@@ -23,6 +23,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.source.reference": "급여 원천자료 (버전 {revision, number})",
   "payrollRun.noun": "급여 정산",
   "payrollRun.cta.closeAttendance": "근태 마감",
+  "payrollRun.lock.done": "급여 기간을 잠갔습니다.",
   "payrollRun.cta.calculate": "급여 계산",
   "payrollRun.cta.decide": "결재 결정",
   "payrollRun.cta.withdraw": "재검토로 회수",

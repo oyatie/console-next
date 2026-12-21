@@ -28,6 +28,7 @@ import {
 import { payrollLifecycleError } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { UnlinkedRecipients } from "./run-delivery-unlinked";
+import { LockRunPeriod } from "./run-period-lock";
 import s from "./payroll-console.module.css";
 
 export type RunSideTab = "preflight" | "exceptions" | "delivery";
@@ -91,15 +92,7 @@ export function RunLifecyclePane({
                       <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
                         {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
                       </Chip>
-                      {c.key === "period_lock" && !c.ok && (
-                        <Link
-                          to="/people/period-locks"
-                          search={{}}
-                          className={buttonClass("secondary", { size: "sm", className: s.nowrap })}
-                        >
-                          {t("periodLocks.title")}
-                        </Link>
-                      )}
+                      {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} />}
                     </div>
                   ),
                 }))}

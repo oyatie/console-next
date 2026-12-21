@@ -22,6 +22,7 @@ export const enPayrollRun = {
   "payrollRun.source.reference": "Wage source (revision {revision, number})",
   "payrollRun.noun": "Payroll run",
   "payrollRun.cta.closeAttendance": "Close attendance",
+  "payrollRun.lock.done": "The pay period is locked.",
   "payrollRun.cta.calculate": "Calculate payroll",
   "payrollRun.cta.decide": "Approve or reject",
   "payrollRun.cta.withdraw": "Return to review",

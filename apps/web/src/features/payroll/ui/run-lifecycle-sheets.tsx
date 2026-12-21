@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
-import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { Checks } from "../../../ui/choice/checks";
 import { ChoiceField } from "../../../ui/choice/choice-field";
@@ -33,6 +31,7 @@ import type { PayrollRunDetail } from "../domain/run-register";
 import { issuedReceipt, payrollLifecycleError, runStatus } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
+import { LockRunPeriod } from "./run-period-lock";
 import s from "./payroll-console.module.css";
 
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
@@ -243,11 +242,7 @@ export function RunLifecycleSheet({
                     <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
                       {c.ok ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
                     </Chip>
-                    {c.key === "period_lock" && !c.ok && (
-                      <Link to="/people/period-locks" search={{}} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
-                        {t("periodLocks.title")}
-                      </Link>
-                    )}
+                    {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} />}
                   </div>
                 ),
               }))}
