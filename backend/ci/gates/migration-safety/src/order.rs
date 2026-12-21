@@ -12,8 +12,10 @@ pub fn check(workspace_dir: &Path) -> Result<(), String> {
     let previous = migration_versions(workspace_dir, base)?;
     let current = migration_versions(workspace_dir, "HEAD")?;
     let mut violations = Vec::new();
-    // Databases record each applied version with its checksum, so a migration on the base never changes.
-    for (file, (_, blob)) in &previous {
+    // Databases record each applied version with its checksum, so a migration on the base never changes. The fork point
+    // is the base itself in CI, which merges the base first; a branch behind the base answers for its own changes.
+    let fork = git(workspace_dir, &["merge-base", base, "HEAD"])?;
+    for (file, (_, blob)) in &migration_versions(workspace_dir, fork.trim())? {
         let change = match current.get(file) {
             None => "was deleted or renamed",
             Some((_, current)) if current != blob => "was edited",
@@ -75,8 +77,12 @@ pub fn check(workspace_dir: &Path) -> Result<(), String> {
 }
 
 pub(crate) fn committed(root: &Path, revision: &str, file: &Path) -> Result<String, String> {
+    git(root, &["show", &format!("{revision}:{}", file.display())])
+}
+
+fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
-        .args(["show", &format!("{revision}:{}", file.display())])
+        .args(args)
         .current_dir(root)
         .output()
         .map_err(|error| error.to_string())?;

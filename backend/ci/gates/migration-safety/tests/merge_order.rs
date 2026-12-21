@@ -248,6 +248,36 @@ fn a_migration_on_the_base_is_immutable() -> TestResult {
 }
 
 #[test]
+fn a_branch_behind_its_base_answers_only_for_its_own_changes() -> TestResult {
+    let repo = Repository::new()?;
+    repo.write("backend/migrations/20261022000000000_old.sql", "SELECT 1;")?;
+    let fork = repo.commit()?;
+    repo.write(
+        "backend/migrations/20261024000000000_newer.sql",
+        "SELECT 1;",
+    )?;
+    let base = repo.commit()?;
+    // A local run before merging the base: the base's newer migration is not one this branch removed.
+    repo.git(&["checkout", "--quiet", "--detach", &fork])?;
+    repo.write("backend/notes.txt", "unrelated")?;
+    repo.commit()?;
+    let output = repo.gate(Some(&base))?;
+    assert!(output.status.success(), "{}", output_text(&output));
+    repo.write("backend/migrations/20261022000000000_old.sql", "SELECT 2;")?;
+    repo.commit()?;
+    let output = repo.gate(Some(&base))?;
+    let message = output_text(&output);
+    assert!(!output.status.success(), "{message}");
+    assert!(
+        message.contains("20261022000000000_old.sql")
+            && message.contains("was edited")
+            && !message.contains("20261024000000000_newer.sql"),
+        "{message}"
+    );
+    Ok(())
+}
+
+#[test]
 fn two_branches_adding_the_same_version_are_refused_once_joined() -> TestResult {
     let repo = Repository::new()?;
     repo.write("backend/migrations/20261022000000000_old.sql", "SELECT 1;")?;
