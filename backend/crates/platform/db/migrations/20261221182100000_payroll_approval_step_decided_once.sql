@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: contract — narrows the runtime role's writes to an approval step's decision columns and lets a step be decided once; the only writer (the decision) is unchanged, so the previous release runs as before.
+-- migration-class: contract — narrows the runtime role's writes to an approval step's decision columns and lets a step be decided once; payroll_run_approval_steps is new in this release (20261216173100000), so no older binary touches it, and this release's only writer, the decision, is unchanged.
 SET LOCAL lock_timeout = '2s';
 
 -- A route is append-only: its plan (round, order, role, named deciders) never changes
