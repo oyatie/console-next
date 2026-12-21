@@ -14,3 +14,8 @@ test("leave days are exact micro-days from the server's decimal strings, never a
   expect(formatLeaveDays(10_125_000 - 500_000)).toBe("9.625");
   expect([leaveDaysText("15.000000"), leaveDaysText(null)]).toEqual(["15", null]);
 });
+
+test("a stored leave decimal reads exactly however many whole days it holds, past the safe range of micro-day arithmetic", () => {
+  expect(["9999999999.999999", "9.500000", "-0.250000", "0.000000", "007.100000"].map(leaveDaysText)).toEqual(["9999999999.999999", "9.5", "-0.25", "0", "7.1"]);
+  expect(["1.2345678", "1e3", "", null].map(leaveDaysText)).toEqual([null, null, null, null]);
+});
