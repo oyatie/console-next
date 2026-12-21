@@ -213,3 +213,6 @@ async fn final_pay_after_the_last_day_keeps_a_named_entity_approver(pool: PgPool
         (Some(f.entity), Some(site), Some(*approver.as_uuid()))
     );
 }
+
+#[path = "exit_payment_release.rs"]
+mod release;
