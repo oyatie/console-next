@@ -112,6 +112,21 @@ fn promotion_uses_complete_gates_and_the_current_spool_verdicts() -> TestResult 
     sign("op-a", "ready")?;
     assert_eq!(state()?, Some(Promotion::Ready));
 
+    let mut without_scan = passing.clone();
+    let scan = without_scan
+        .iter()
+        .position(|gate| gate["name"] == "codeql")
+        .ok_or("promotion policy must require CodeQL")?;
+    without_scan.remove(scan);
+    set_gates(&without_scan)?;
+    assert_eq!(state()?, Some(Promotion::Blocked));
+    for result in ["fail", "skip"] {
+        let mut incomplete = passing.clone();
+        incomplete[scan]["result"] = json!(result);
+        set_gates(&incomplete)?;
+        assert_eq!(state()?, Some(Promotion::Blocked));
+    }
+
     let mut failed = passing.clone();
     failed[0]["result"] = json!("fail");
     set_gates(&failed)?;
@@ -124,6 +139,10 @@ fn promotion_uses_complete_gates_and_the_current_spool_verdicts() -> TestResult 
     ]);
     write_gates(&host, json!({"infra": "infra-commit"}))?;
     assert_eq!(state()?, Some(Promotion::Ready));
+    let mut host_without_scan = host.clone();
+    host_without_scan.remove(scan);
+    write_gates(&host_without_scan, json!({"infra": "infra-commit"}))?;
+    assert_eq!(state()?, Some(Promotion::Blocked));
     host[passing.len() + 1]["result"] = json!("skip");
     write_gates(&host, json!({"infra": "infra-commit"}))?;
     assert_eq!(state()?, Some(Promotion::Blocked));

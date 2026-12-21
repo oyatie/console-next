@@ -124,7 +124,14 @@ impl GateStatement {
     }
 
     pub fn promotion_gates_pass(&self) -> bool {
-        const COMMON: [&str; 5] = ["code-gates", "api-compat", "sbom", "scan", "smoke"];
+        const COMMON: [&str; 6] = [
+            "code-gates",
+            "api-compat",
+            "sbom",
+            "scan",
+            "smoke",
+            "codeql",
+        ];
         let gates = &self.predicate.gates;
         let mut names = std::collections::BTreeSet::new();
         if !gates.iter().all(|g| {
