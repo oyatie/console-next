@@ -122,18 +122,6 @@ pub(crate) async fn detail(
     respond(&detail)
 }
 
-/// A request beyond a confined caller's read grants answers as a missing one,
-/// before a door that acts on it can disclose its state.
-async fn reveal(s: &OrgChangeRestState, p: &Principal, id: Uuid) -> Result<(), RestError> {
-    if confined(p) {
-        s.store
-            .get_for_viewer(p.user_id, id, true)
-            .await
-            .map_err(RestError::store)?;
-    }
-    Ok(())
-}
-
 pub(crate) async fn update_draft(
     State(s): State<OrgChangeRestState>,
     h: HeaderMap,
