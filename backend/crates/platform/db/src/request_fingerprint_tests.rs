@@ -59,7 +59,7 @@ fn envelopes_leave_at_any_depth_and_secrets_leave_only_stored_copies() {
         "rrn": "9001011234567",
         "requires_step_up": true,
         "step_up": {"assertion": {"signature": "a"}},
-        "items": [{"account_number": "110123456789", "sole_holder_step_up": {"assertion": "b"}, "step_up": null}],
+        "items": [{"account_number": "110123456789", "sole_holder_step_up": {"assertion": "b"}, "step_up": null, "stepUp": {"assertion": "c"}}],
     });
     let mut stored = request.clone();
     without_proofs(&mut request);

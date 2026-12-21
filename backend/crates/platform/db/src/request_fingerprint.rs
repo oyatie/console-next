@@ -137,8 +137,9 @@ fn matches_in(
     verify_slices_are_equal(expected.as_bytes(), stored.as_bytes()).is_ok()
 }
 
-/// Removes passkey step-up envelopes (`step_up` or `*_step_up` objects) at any depth: proof that
-/// the person was present, not what they asked for, so a retry with a fresh ceremony still matches.
+/// Removes passkey step-up envelopes (`step_up`, `stepUp` or a name ending in either, as objects)
+/// at any depth: proof that the person was present, not what they asked for, so a retry with a
+/// fresh ceremony still matches.
 pub fn without_proofs(value: &mut Value) {
     strip(value, &[]);
 }
@@ -152,8 +153,10 @@ fn strip(value: &mut Value, secrets: &[&str]) {
     match value {
         Value::Object(map) => {
             map.retain(|key, field| {
-                let envelope = (key == "step_up" || key.ends_with("_step_up"))
-                    && (field.is_object() || field.is_null());
+                let named = ["step_up", "stepUp"].contains(&key.as_str())
+                    || key.ends_with("_step_up")
+                    || key.ends_with("StepUp");
+                let envelope = named && (field.is_object() || field.is_null());
                 !envelope && !secrets.contains(&key.as_str())
             });
             map.values_mut().for_each(|field| strip(field, secrets));
