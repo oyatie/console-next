@@ -43,7 +43,7 @@ impl WonRatio {
         }
     }
 
-    /// `self × factor`, floored to the whole won (원 미만 절사): the single rounding of a
+    /// `self × factor`, floored to the whole won: the single rounding of a
     /// payable amount, since no statute sets a unit for severance or notice pay.
     /// `None` on a non-positive denominator or overflow.
     #[must_use]

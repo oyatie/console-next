@@ -112,7 +112,7 @@ const fn round10(won: i128) -> i128 {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoundingUnit {
-    /// 원 미만 절사: the won amount floored by integer division. The default policy where no
+    /// Floored to the whole won by integer division. The default policy where no
     /// statute sets a unit (employment and industrial accident insurance, severance, notice pay).
     ExactWon,
     Trunc10,
@@ -1438,7 +1438,7 @@ pub fn build_severance_pay_draft(
         > average.num.checked_mul(ordinary.den).ok_or_else(overflow)?;
     let governing = if ordinary_governs { ordinary } else { average };
     // The daily figures are proof and display only, floored; the amounts below
-    // multiply the exact ratio and round once, 원 미만 절사.
+    // multiply the exact ratio and floor once to the whole won.
     let average_daily_wage_milliwon = average.times_floor(1_000).ok_or_else(overflow)?;
     let statutory_daily_wage_milliwon = governing.times_floor(1_000).ok_or_else(overflow)?;
     let statutory_30_day_wage_won = governing.times_floor(30).ok_or_else(overflow)?;
@@ -1831,7 +1831,7 @@ mod tests {
     }
 
     /// No statute sets a unit for the employment insurance employee share (the collection act
-    /// and its decree have no fraction article), so the default policy applies: 원 미만 절사.
+    /// and its decree have no fraction article), so the default policy applies: floor to the whole won.
     /// 3,333,333 × 9 / 1,000 = 29,999.997 is withheld as 29,999, never rounded to 30,000.
     #[test]
     fn the_employment_insurance_share_floors_below_one_won_by_default_policy() {

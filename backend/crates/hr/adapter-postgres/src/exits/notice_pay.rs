@@ -175,7 +175,7 @@ pub(super) async fn notice_pay(
         }
         _ => None,
     };
-    // The exact daily wage times the days, floored once to the won (원 미만 절사): no statute
+    // The exact daily wage times the days, floored once to the whole won: no statute
     // sets a unit for notice pay, so the payable amount takes the default policy.
     let amount_won = if owed == Some(true) {
         daily_wage
