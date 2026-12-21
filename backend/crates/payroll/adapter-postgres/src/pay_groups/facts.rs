@@ -161,7 +161,8 @@ fn db(error: sqlx::Error) -> KernelError {
     KernelError::internal(format!("Cedar facts unavailable: {error}"))
 }
 
-/// Runs that cannot be opened as a whole document by this scoped actor.
+/// Runs that cannot be opened as a whole document by this scoped actor: `run`, or
+/// without one every submitted run the approvals inbox lists (never drafts).
 /// Keep the anti-join inside the RLS transaction. A missing placement must
 /// disqualify the run just as an explicit out-of-scope placement does.
 pub async fn incomplete_runs_in_tx(
@@ -179,7 +180,9 @@ pub async fn incomplete_runs_in_tx(
         .map_err(|_| KernelError::unavailable("payroll workplace decision unavailable"))?;
     let excluded: Vec<uuid::Uuid> = sqlx::query_scalar(
         "SELECT r.id FROM payroll_draft_runs r
-         WHERE r.pay_group_id = ANY($1) AND ($3::uuid IS NULL OR r.id = $3)
+         WHERE r.pay_group_id = ANY($1)
+           AND (r.id = $3 OR ($3::uuid IS NULL AND r.submitted_by IS NOT NULL
+                AND r.status IN ('SUBMITTED', 'APPROVED', 'REJECTED', 'DISBURSEMENT_SCHEDULED', 'PAID', 'ISSUED')))
            AND EXISTS (
              SELECT 1 FROM payroll_draft_lines l
              WHERE l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
