@@ -22052,6 +22052,8 @@ export interface components {
              */
             adjustment_kind: "RETRO" | "PROVISIONAL_SETTLEMENT";
             source_period: string;
+            /** @description The last month retro pay covers, from source_period, in the run's year. Required for RETRO, which withholds pay for several months apart from one month's wage. A withdrawal covers its original's months and may leave it out. */
+            source_period_end?: string | null;
             reason: string;
             /**
              * Format: int64
@@ -30677,6 +30679,8 @@ export interface components {
             employee_display_name: string;
             employee_number?: string | null;
             source_period: string;
+            /** @description The last month covered; null is the one month source_period. */
+            source_period_end?: string | null;
             reason: string;
             /** Format: int64 */
             delta_base_won: number;
