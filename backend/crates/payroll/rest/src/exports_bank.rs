@@ -117,6 +117,7 @@ pub(crate) async fn bank_transfer_export(
             "format must be json, csv or xlsx",
         ));
     }
+    let duplicate = query.duplicate.unwrap_or(false);
     let purpose = parse_purpose(query.export_purpose)?;
     let (org, actor) = (principal.org_id, principal.user_id);
     let pool = state.store.pool().clone();
@@ -132,6 +133,22 @@ pub(crate) async fn bank_transfer_export(
             let payload = if format != "json" {
                 // The file carries the numbers: the bank export grant on top of the pay grants.
                 require_bank_export_in_tx(tx, org, actor).await?;
+                // A file already with the bank is not issued again: a second could pay twice.
+                let submitted: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM payroll_disbursements WHERE run_id = $1 \
+                       AND status IN ('SUBMITTED_TO_BANK', 'PAID'))",
+                )
+                .bind(run_id)
+                .fetch_one(tx.as_mut())
+                .await
+                .map_err(console_platform_db::DbError::from)?;
+                if submitted && !duplicate {
+                    return Err(RestError::new(
+                        StatusCode::CONFLICT,
+                        "bank_transfer_already_submitted",
+                        "this run's bank file was submitted to the bank; download a duplicate for reference",
+                    ));
+                }
                 if layout != "GENERIC_CSV" {
                     return Err(RestError::unavailable(
                         "this bank transfer file layout is not supported",
@@ -156,9 +173,12 @@ pub(crate) async fn bank_transfer_export(
                     ));
                 }
                 // The file downloaded is the one that goes to the bank: its submission attests it.
-                record_bank_transfer_file_in_tx(tx, &batch)
-                    .await
-                    .map_err(RestError::from_lifecycle)?;
+                // A duplicate is a reference copy and leaves the recorded file alone.
+                if !duplicate {
+                    record_bank_transfer_file_in_tx(tx, &batch)
+                        .await
+                        .map_err(RestError::from_lifecycle)?;
+                }
                 let (bytes, content_type) = if format == "xlsx" {
                     let bytes = bank_transfer_xlsx(&batch, &opened).map_err(|err| {
                         RestError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", err)
@@ -213,6 +233,7 @@ pub(crate) async fn bank_transfer_export(
                 run_id,
                 Some(json!({
                     "format": format,
+                    "duplicate": duplicate,
                     "export_purpose": purpose,
                     "row_count": batch.transfer_count,
                     "transfer_count": batch.transfer_count,

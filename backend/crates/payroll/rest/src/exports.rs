@@ -30,6 +30,8 @@ pub const PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE: &str =
 pub(crate) struct ExportQuery {
     pub(crate) format: Option<String>,
     pub(crate) export_purpose: Option<String>,
+    /// A bank file downloaded again after submission, for reference only.
+    pub(crate) duplicate: Option<bool>,
 }
 
 pub(crate) struct ExportPayload {

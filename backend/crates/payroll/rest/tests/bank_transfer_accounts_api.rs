@@ -234,3 +234,62 @@ async fn the_bank_preview_needs_pay_export_and_the_file_with_numbers_bank_export
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(h.audit_count("payroll_run.bank_transfer.export").await, 2);
 }
+
+/// Once a file went to the bank, another download is refused: a second file could pay twice. A
+/// copy marked as a duplicate is served for reference and leaves the recorded file alone.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_file_already_submitted_to_the_bank_is_not_downloaded_again(pool: PgPool) {
+    let h = Harness::new(pool, "bank-resubmit").await;
+    let exporter = h.user("exporter").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, exporter, &["view", "export"]).await;
+    let (run, employee) = h.run_with_line("DISBURSEMENT_SCHEDULED", exporter).await;
+    h.account_on_file(employee, exporter, true).await;
+    calculate(&h, run, 2_000_000).await;
+    // rls-arming: ok owner records the bank submission before requests use console_rt.
+    sqlx::query(
+        "INSERT INTO payroll_disbursements (org_id, run_id, scheduled_at, status, attested_by, attested_at, submitted_transfer) \
+         VALUES ($1, $2, now(), 'SUBMITTED_TO_BANK', $3, now(), '[]'::jsonb)",
+    )
+    .bind(h.org.as_uuid())
+    .bind(run)
+    .bind(exporter.as_uuid())
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let app = h
+        .app_with_vault(
+            &["payroll-exports"],
+            Some(std::sync::Arc::new(harness::SyntheticAccounts)),
+        )
+        .await;
+    let token = h.token(exporter).await;
+    let (status, body) = call(
+        &app,
+        &token,
+        "GET",
+        &format!("{}&format=csv", bank(run)),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        body["error"]["code"], "bank_transfer_already_submitted",
+        "{body}"
+    );
+    let duplicate = format!("{}&format=csv&duplicate=true", bank(run));
+    assert_eq!(
+        call(&app, &token, "GET", &duplicate, None).await.0,
+        StatusCode::OK
+    );
+    let recorded: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT bank_transfer_file FROM payroll_draft_runs WHERE id = $1")
+            .bind(run)
+            .fetch_one(&h.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        recorded, None,
+        "a duplicate is not the file that went to the bank"
+    );
+}

@@ -7,6 +7,9 @@ properties:
   field:
     type: string
     enum: [address, bank_account_registered]
+    description: >-
+      bank_account_registered is retired: a request for it is refused with 422 bank_account_registered_retired.
+      The salary account itself is entered or confirmed through PATCH /api/v1/me/profile, and the flag follows it.
   address:
     anyOf:
     - $ref: '#/components/schemas/KrAddress'

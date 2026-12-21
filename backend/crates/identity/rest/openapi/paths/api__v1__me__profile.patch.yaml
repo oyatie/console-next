@@ -5,8 +5,10 @@ summary: Update immediate self-service profile fields (phone, emergency_contacts
 description: >
   Updates the caller's immediate-apply self-service fields (phone, emergency_contacts
   and the salary bank account) on their own linked employee record. A salary account
-  change needs a fresh passkey (step_up) and is capped per hour. Address and the
-  boolean account status require approval via POST /api/v1/me/profile/change-requests.
+  change needs a fresh passkey (step_up) and is capped per hour. Address requires
+  approval via POST /api/v1/me/profile/change-requests; bank_account_registered is
+  no longer filed there (422 bank_account_registered_retired) and follows the salary
+  account.
 security:
 - bearerAuth: []
 requestBody:

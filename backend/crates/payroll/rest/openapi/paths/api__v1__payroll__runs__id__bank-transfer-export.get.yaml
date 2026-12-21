@@ -28,6 +28,15 @@ parameters:
   schema:
     type: string
     enum: [json, csv, xlsx]
+- name: duplicate
+  in: query
+  required: false
+  description: >-
+    Once the run's file was submitted to the bank (SUBMITTED_TO_BANK or PAID), a CSV or xlsx is refused with 409
+    bank_transfer_already_submitted, since a second file could pay twice. duplicate=true serves a reference copy,
+    audited as one, and leaves the file recorded for the submission unchanged.
+  schema:
+    type: boolean
 - name: export_purpose
   in: query
   required: true

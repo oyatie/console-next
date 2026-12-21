@@ -251,7 +251,7 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     .unwrap();
     sqlx::query(
         "INSERT INTO payroll_disbursements (org_id, run_id, scheduled_at, status, attested_by, attested_at) \
-         VALUES ($1, $2, now(), 'SUBMITTED_TO_BANK', $3, now())",
+         VALUES ($1, $2, now(), 'SCHEDULED', $3, now())",
     )
     .bind(h.org.as_uuid())
     .bind(run)
@@ -286,16 +286,13 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     );
     let recorded = serde_json::json!([{ "line_id": line, "net_pay_won": 2_000_000 }]);
     assert_eq!(file().await, Some(recorded));
+    // The file is downloaded before it goes to the bank; once submitted it is not issued again.
     let attest = format!("/api/v1/payroll/runs/{run}/disbursement/attest");
-    let (status, body) = call(
-        &app,
-        &token,
-        "POST",
-        &attest,
-        Some(serde_json::json!({ "status": "PAID" })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    for status in ["SUBMITTED_TO_BANK", "PAID"] {
+        let body = Some(serde_json::json!({ "status": status }));
+        let (code, body) = call(&app, &token, "POST", &attest, body).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+    }
     // The unattested person's net is recorded as unpaid, never counted as paid.
     let outstanding: Option<i64> =
         sqlx::query_scalar("SELECT outstanding_won FROM payroll_disbursements WHERE run_id = $1")
