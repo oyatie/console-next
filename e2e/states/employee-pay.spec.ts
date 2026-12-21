@@ -69,8 +69,8 @@ for (const state of Object.keys(employeePayScreen.states)) for (const [width, co
           await expect(deductions.getByText("3,422,222원", { exact: true })).toHaveCount(0);
         } else {
           await expect(minimum.getByText("12,345원", { exact: true })).toBeVisible();
-          // The hourly wage says how it was rounded.
-          if (state !== "incomparable") await expect(minimum.getByText(t("payroll.employee.wonFloor", { amount: state === "below" ? "12,222" : "19,981" }), { exact: true })).toBeVisible();
+          // The hourly wage, as an amount like every other on the card.
+          if (state !== "incomparable") await expect(minimum.getByText(t("payroll.employee.won", { amount: state === "below" ? "12,222" : "19,981" }), { exact: true })).toBeVisible();
           await expect(minimum.getByRole("link")).toHaveCount(0);
           await expect(minimum.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(0);
           await expect(minimum).toContainText(rateDate);

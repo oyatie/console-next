@@ -70,6 +70,8 @@ test("the minimum-wage hours name their source, and say so when the contract wag
     hours: t("payroll.employee.standardHours.workingDay", { hours: 174 }),
     differ: t("payroll.employee.standardHours.differ", { stored: 209, hours: 174 }),
   });
+  // The figure and its source, with no aside on how it is rounded.
+  expect(standardHoursText(check(174, "CONTRACT_WORKING_DAY"), 209)?.hours).not.toMatch(/[()]/);
   // Within an hour is the rounding of the same week, not a disagreement.
   expect(standardHoursText(check(209, "CONTRACT_WORKING_DAY"), 208)?.differ).toBeNull();
   expect(standardHoursText(check(209, "CONTRACT_WAGE"), 209)).toEqual({ hours: t("payroll.employee.standardHours.contractWage", { hours: 209 }), differ: null });

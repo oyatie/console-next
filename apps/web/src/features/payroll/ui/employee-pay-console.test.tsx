@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { queryPath } from "../../../lib/query";
+import { fmtWon } from "../present";
 import { EmployeePayConsole } from "./employee-pay-console";
 
 const state = vi.hoisted(() => ({ refused: false }));
@@ -60,7 +61,7 @@ test("the minimum-wage section names the hours it used and says when the contrac
   } finally { Object.assign(draft, { contract: null, minimum_wage_check: null }); }
 });
 
-test("the draft shows its sources without the register's research notes or addresses, and states how the hourly wage is rounded", () => {
+test("the draft shows its sources without the register's research notes or addresses, and the hourly wage as an amount", () => {
   const instrument = { name_ko: "Minimum Wage Act", article_ko: "Article 6", promulgation_ko: "Notice", url: "https://www.law.go.kr/%EB%B2%95%EB%A0%B9", enforced_on: "2026-01-01", retrieved_on: "2026-10-01" };
   const note = "Read the enforced file directly, HIGH; the kernel emits NULL rather than 0";
   Object.assign(draft, {
@@ -71,7 +72,8 @@ test("the draft shows its sources without the register's research notes or addre
   });
   try {
     const html = render();
-    expect(html).toContain(t("payroll.employee.wonFloor", { amount: "14,354" }));
+    // The hourly figure alone, as every other amount on the card.
+    expect(html).toContain(`>${fmtWon(14_354)}<`);
     expect(html).toContain(instrument.name_ko);
     expect(html).not.toContain(note);
     expect(html).not.toContain("law.go.kr");
