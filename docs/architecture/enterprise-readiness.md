@@ -401,6 +401,49 @@ After approval the stored state was `approved_for_promotion`. A fresh authorizat
 for the dispatch example still returned deny. Repeat this on the deployment candidate
 before relying on it in production.
 
+### Itemized wage sources and independent register checks
+
+In Payroll, close attendance, then open the calculation sheet. Download the template
+for the displayed employees. The earlier flat templates remain supported. Use a
+separate row for each earning code. Repeat the employee ID, revision, source
+reference, tax method, employer assessment and control amounts exactly. Keep a
+code unique within the employee's source and suitable for an employee statement.
+Keep private notes and customer identifiers out of codes. An extra interval can
+have blank earning columns once the employee's items are present. Repeat the
+original imported gross on every row when reconciling intervals.
+
+| CSV columns | Rule |
+| --- | --- |
+| `earning_code`, `earning_bucket` | Use a distinct code and one of `BASE`, `PREMIUM`, `MEAL`, `ALLOWANCE`. Record premiums as `PREMIUM` so the existing time review still applies. |
+| `rate_won`, `supplement_won`, `rate_divisor` | The effective rate is the first amount plus the second divided by the positive divisor. For a flat allowance, enter its value, zero supplement and divisor 1. |
+| `earning_units`, `earning_factor` | Use up to six and four decimal places respectively. A fixed allowance uses 1 in both columns. The API accepts millionths of a unit and basis points. |
+| `item_rounding`, `subtotal_rounding` | Choose `EXACT` to keep fractions until the bucket is settled. An exact subtotal must be whole won. For rounding at either boundary use `NEAREST_WON`, `UP_WON`, `DOWN_WON`, `NEAREST_TEN`, `UP_TEN` or `DOWN_TEN`. Half ties round up. |
+| `monthly_gross_pay_won`, base, overtime and meal amounts | Optional cross-checks on an itemized source, before retroactive adjustments. Gross is mandatory for a flat source. |
+| `expected_gross_won`, `expected_deductions_won`, `expected_net_won` | Supply all three final register amounts together or leave all blank. The comparison follows adjustments. It never changes a tax, rate or entitlement to match the register. |
+
+For a synthetic example, a rate of 12,000 with a supplement of 20,900 divided by
+209 produces 12,100 per hour. Applying 1.5 hours and a factor of 0.5 produces
+9,075 won. These are arithmetic examples. Confirm the actual terms, eligibility
+and any statutory floor independently. A source can have at most 100 items.
+The CSV upload accepts 1,000 rows up to 1 MiB. It does not yet cover a
+50,000-person submission.
+
+The [calculator](../../backend/crates/payroll/domain/src/earnings.rs) uses checked
+fractions. The [HTTP test](../../backend/crates/payroll/rest/tests/support/earnings.rs)
+covers replay and transaction rollback. An inconsistent register or a difference
+in any of the three final amounts refuses the calculation. Compare the dates,
+scope, items, rounding, adjustments and deductions before submitting a revised
+source. Keep the original worksheet and review record under tenant custody.
+A revision cannot silently drop existing itemization or comparison amounts.
+
+Upgrade all calculation writers before using itemized inputs. Older writers reject
+the new fields and cannot enforce stored control amounts during recalculation.
+Pause affected calculations during rollback until compatible writers return.
+The workflow still requires a verified tax source and applicable payroll review.
+It does not evaluate arbitrary workbook formulas, infer missing time, adjust a
+deduction to force agreement, or establish professional validation, bank acceptance
+or a reconciled production cycle.
+
 ### Employee withholding review on December 21
 
 In **Payslip → Past payslips → Review yearly withholding**, an employee selects

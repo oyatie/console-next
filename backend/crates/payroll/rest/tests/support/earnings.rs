@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+use super::*;
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: PgPool) {
+    let keys = Keys::generate();
+    let rt = runtime_role_pool(&pool).await;
+    let org = OrgId::one();
+    seed_org(&pool, org).await;
+    let actor = seed_user(&pool, org, "EXECUTIVE", None).await;
+    pay_view::grant_manage(&pool, org, actor, None).await;
+    let token = keys.token(&pool, actor, org, "EXECUTIVE").await;
+    let employee = seed_employee(&pool, org, "Hourly").await;
+    let run = seed_run(&pool, org, actor).await;
+    sqlx::query(
+        "INSERT INTO payroll_draft_lines (org_id,run_id,employee_id,employee_source_key,
+        employee_display_name,employee_company,attendance_event_count)
+        VALUES ($1,$2,$3,'emp-hourly','Hourly','SAE',1)",
+    )
+    .bind(org.as_uuid())
+    .bind(run)
+    .bind(employee)
+    .execute(&pool)
+    .await
+    .unwrap();
+    seed_period_lock(&pool, org).await;
+    let (status, detail) = send(
+        &rt,
+        &keys,
+        "POST",
+        &format!("/api/v1/payroll/runs/{run}/close-attendance"),
+        &token,
+        Some(json!({"attest":true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let path = format!("/api/v1/payroll/runs/{run}/wage-sources");
+    let post = |row: Value| {
+        send(
+            &rt,
+            &keys,
+            "POST",
+            &path,
+            &token,
+            Some(json!({"wage_sources":[row]})),
+        )
+    };
+    let row = json!({"employee_id": employee, "expected_revision":0,"source_ref":"TIME-01",
+        "payroll":{"earnings":{"subtotal_rounding":"EXACT","items":[
+            {"bucket":"BASE","code":"hourly","rate_won":15000,"supplement_won":0,
+                "divisor":1,"units_micros":190500000,"factor_bps":10000,"rounding":"EXACT"},
+            {"bucket":"ALLOWANCE","code":"position","rate_won":142500,"supplement_won":0,
+                "divisor":1,"units_micros":1000000,"factor_bps":10000,"rounding":"EXACT"}]},
+            "nts_tax_row":{"table_version":"verified-june","monthly_income_tax_won":74350,"local_income_tax_won":7430}}});
+    for key in [
+        "monthly_gross_pay_won",
+        "base_pay_won",
+        "overtime_pay_won",
+        "meal_allowance_won",
+    ] {
+        let mut wrong = row.clone();
+        wrong["payroll"][key] = json!(1);
+        let (status, detail) = post(wrong).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{detail}");
+    }
+    let mut duplicate = row.clone();
+    duplicate["payroll"]["earnings"]["items"][1]["code"] = json!("hourly");
+    assert_eq!(post(duplicate).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut control = row.clone();
+    control["payroll"]["monthly_gross_pay_won"] = json!(3000000);
+    for source in [row.clone(), control.clone()] {
+        let (status, detail) = post(source).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["lines"][0]["wage_source_revision"], 1);
+    }
+    let (figures, gross, base, net, deductions): (Value, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT w.figures,c.gross_won,c.base_pay_won,c.net_won,c.total_deductions_won
+         FROM payroll_current_line_calculations c JOIN payroll_wage_sources w
+           ON (w.run_id,w.org_id)=(c.run_id,c.org_id) WHERE c.run_id=$1",
+    )
+    .bind(run)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((gross, base), (3_000_000, 2_857_500));
+    assert_eq!(net, gross - deductions);
+    assert_eq!(figures["earnings"], row["payroll"]["earnings"]);
+    assert_eq!(figures["allowance_won"], 142500);
+    assert_eq!(figures["earnings_version"], 1);
+    control["expected_revision"] = json!(1);
+    control["payroll"]
+        .as_object_mut()
+        .unwrap()
+        .remove("earnings");
+    assert_eq!(post(control).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM payroll_wage_sources WHERE run_id=$1")
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(count, 1);
+    let mut check = row;
+    check["expected_revision"] = json!(1);
+    let before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM payroll_line_calculations WHERE run_id=$1")
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    for (g, d, n) in [
+        (gross, deductions + 1, net - 1),
+        (gross + 1, deductions, net + 1),
+        (gross, deductions, net - 1),
+    ] {
+        check["payroll"]["expected_register"] =
+            json!({"gross_won":g,"deductions_won":d,"net_won":n});
+        let (status, detail) = post(check.clone()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{detail}");
+        assert_eq!(detail["error"]["code"], "payroll_register_mismatch");
+    }
+    let after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM payroll_line_calculations WHERE run_id=$1")
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        before, after,
+        "a difference must roll back the entire calculation"
+    );
+    check["payroll"]["expected_register"] =
+        json!({"gross_won":gross,"deductions_won":deductions,"net_won":net});
+    let (status, detail) = post(check.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["lines"][0]["wage_source_revision"], 2);
+    check["expected_revision"] = json!(2);
+    check["payroll"]
+        .as_object_mut()
+        .unwrap()
+        .remove("expected_register");
+    assert_eq!(post(check).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+}

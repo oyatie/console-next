@@ -6,6 +6,7 @@
 //! by licensed labor attorney / tax accountant validation artifacts.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 pub mod earned_withholding;
+pub mod earnings;
 pub mod employer_insurance;
 mod golden_case;
 mod line_calculation;

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+mod earnings;
+mod register;
 use super::{LifecycleError, invalid_state, run_head};
 use console_payroll_domain::earned_withholding::{MonthlyWithholdingFacts, earned_withholding};
+pub use register::ExpectedRegister;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use std::collections::HashSet;
@@ -9,7 +12,20 @@ use uuid::Uuid;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WageFigures {
-    pub monthly_gross_pay_won: i64,
+    #[serde(default, deserialize_with = "earnings::provided")]
+    pub monthly_gross_pay_won: Option<i64>,
+    #[serde(
+        default,
+        deserialize_with = "earnings::provided",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub earnings: Option<console_payroll_domain::earnings::Earnings>,
+    #[serde(
+        default,
+        deserialize_with = "earnings::provided",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expected_register: Option<ExpectedRegister>,
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
@@ -45,8 +61,7 @@ pub struct WageSourceRow {
 }
 
 impl WageFigures {
-    fn valid(&self) -> bool {
-        let gross = self.monthly_gross_pay_won;
+    fn valid(&self, gross: i64) -> bool {
         let components = [
             self.base_pay_won,
             self.overtime_pay_won,
@@ -110,7 +125,6 @@ pub async fn record_wage_sources_in_tx(
         if !seen.insert(employee)
             || input.expected_revision < 0
             || !(1..=200).contains(&reference.chars().count())
-            || !input.payroll.valid()
         {
             return Err(LifecycleError::Validation(
                 "invalid or repeated employee payroll source".into(),
@@ -131,7 +145,7 @@ pub async fn record_wage_sources_in_tx(
                 "employee must identify one active run line".into(),
             ));
         };
-        let mut figures = serde_json::json!(&input.payroll);
+        let (mut figures, gross, premium) = input.payroll.resolve()?;
         let month = run.attribution_month.clone().unwrap_or_else(|| {
             format!(
                 "{:04}-{:02}",
@@ -194,6 +208,24 @@ pub async fn record_wage_sources_in_tx(
                     .into(),
             ));
         }
+        if previous
+            .as_ref()
+            .is_some_and(|row| row.2.get("earnings").is_some())
+            && input.payroll.earnings.is_none()
+        {
+            return Err(LifecycleError::Validation(
+                "retain or revise the itemized earnings when replacing this source".into(),
+            ));
+        }
+        if previous
+            .as_ref()
+            .is_some_and(|row| row.2.get("expected_register").is_some())
+            && input.payroll.expected_register.is_none()
+        {
+            return Err(LifecycleError::Validation(
+                "retain or revise the register controls when replacing this source".into(),
+            ));
+        }
         if input.expected_revision != current {
             return Err(LifecycleError::InvalidState(
                 "payroll source changed; reload its revision".into(),
@@ -222,8 +254,8 @@ pub async fn record_wage_sources_in_tx(
                 employee,
                 current + 1,
                 run.variable_period_end.unwrap_or(run.period_end),
-                input.payroll.monthly_gross_pay_won,
-                input.payroll.overtime_pay_won,
+                gross,
+                premium,
                 reconciliation,
             )
             .await?;

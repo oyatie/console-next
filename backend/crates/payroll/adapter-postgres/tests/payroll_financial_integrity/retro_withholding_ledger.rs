@@ -37,7 +37,9 @@ fn wage_row(
         expected_revision,
         source_ref: source_ref.into(),
         payroll: WageFigures {
-            monthly_gross_pay_won: 3_200_000,
+            monthly_gross_pay_won: Some(3_200_000),
+            earnings: None,
+            expected_register: None,
             base_pay_won: Some(3_000_000),
             overtime_pay_won: Some(0),
             meal_allowance_won: Some(200_000),

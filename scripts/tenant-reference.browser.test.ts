@@ -47,6 +47,8 @@ test("published help and API previews work with keyboard, narrow layouts and no 
     ["docs.example.test/en.html", "SUBTOTAL", "department-register"],
     ["docs.example.test/", guides.find(([key]) => key === "annual-withholding")[2][0], "annual-withholding"],
     ["docs.example.test/en.html", "yearly withholding", "annual-withholding"],
+    ["docs.example.test/", guides.find(([key]) => key === "itemized-earnings")[2][0], "itemized-earnings"],
+    ["docs.example.test/en.html", "expected_net_won", "itemized-earnings"],
     ["api.example.test/", "unresolved_count", "reviewMyAnnualWithholding"],
     ["api.example.test/", "scope_limited", "getPayrollRun"],
   ]) {

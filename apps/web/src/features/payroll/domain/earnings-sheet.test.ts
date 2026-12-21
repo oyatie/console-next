@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { expect, test } from "vitest";
+import { parseWageSheet, sourceHeaders } from "./wage-source-sheet";
+
+const data: Record<string, string> = {
+  employee_id: "00000000-0000-4000-8000-000000000201", employee_number: "0001", expected_revision: "0",
+  source_ref: "APPROVED-TERMS", table_version: "NTS-V1", monthly_income_tax_won: "74000", local_income_tax_won: "7400",
+  earning_code: "base", earning_bucket: "BASE", rate_won: "13000", supplement_won: "0", rate_divisor: "1",
+  earning_units: "154.125", earning_factor: "1", item_rounding: "EXACT", subtotal_rounding: "NEAREST_WON",
+};
+function sheet(...rows: Record<string, string>[]) {
+  return [sourceHeaders, ...rows.map(row => sourceHeaders.map(key => row[key] ?? ""))].map(cells => cells.join(",")).join("\n");
+}
+const other = { ...data, earning_code: "night", earning_bucket: "PREMIUM", earning_units: "0.000001",
+  earning_factor: "1.2501", supplement_won: "200000", rate_divisor: "209", item_rounding: "UP_TEN" };
+
+test("hourly earnings retain decimal digits, supplements and source order without inventing a gross", () => {
+  const result = parseWageSheet(sheet(data, other));
+  expect(result).toMatchObject({ rows: [{ employee_number: "0001", payroll: { earnings: {
+    subtotal_rounding: "NEAREST_WON", items: [
+      { code: "base", bucket: "BASE", units_micros: 154125000, factor_bps: 10000, rounding: "EXACT" },
+      { code: "night", bucket: "PREMIUM", units_micros: 1, factor_bps: 12501, supplement_won: 200000, divisor: 209, rounding: "UP_TEN" },
+    ],
+  } } }] });
+  if ("rows" in result) expect(result.rows[0]!.payroll).not.toHaveProperty("monthly_gross_pay_won");
+});
+
+test("a checked gross remains a control total and cannot differ between items", () => {
+  const row = { ...data, monthly_gross_pay_won: "2004210" };
+  const next = { ...other, monthly_gross_pay_won: "2004210" };
+  expect(parseWageSheet(sheet(row, next))).toMatchObject({ rows: [{ payroll: { monthly_gross_pay_won: 2004210 } }] });
+  expect(parseWageSheet(sheet(row, other))).toEqual({ invalidRow: 3 });
+});
+
+test("malformed decimals, duplicate codes, missing terms and mismatched controls fail the entire sheet", () => {
+  const cases: Record<string, string>[] = [
+    { earning_units: ".5" }, { earning_units: "1.0000001" }, { earning_units: "1e3" },
+    { earning_factor: "1.00001" }, { earning_factor: "0" }, { earning_factor: "429496.7296" },
+    { rate_won: "-1" }, { rate_won: "9007199254740992" }, { supplement_won: "" },
+    { rate_divisor: "0" }, { rate_divisor: "1.0" }, { earning_bucket: "DEDUCTION" },
+    { earning_code: "base" }, { earning_code: "" }, { earning_code: "x".repeat(65) },
+    { item_rounding: "" }, { subtotal_rounding: "DOWN_WON" }, { expected_revision: "2" },
+    { employee_number: "1" }, { source_ref: "NEW" }, { monthly_income_tax_won: "0" },
+  ];
+  for (const patch of cases) expect(parseWageSheet(sheet(data, { ...other, ...patch }))).toEqual({ invalidRow: 3 });
+  const tooMany = Array.from({ length: 101 }, (_, i) => ({ ...data, earning_code: String(i) }));
+  expect(parseWageSheet(sheet(...tooMany))).toEqual({ invalidRow: 102 });
+});
+
+test("old templates with employer assessment columns are still valid", () => {
+  const headers = sourceHeaders.slice(0, sourceHeaders.indexOf("earning_code"));
+  const row: Record<string, string> = { ...data, monthly_gross_pay_won: "2000000" };
+  expect(parseWageSheet([headers.join(","), headers.map(key => row[key] ?? "").join(",")].join("\n")))
+    .toMatchObject({ rows: [{ payroll: { monthly_gross_pay_won: 2000000 } }] });
+});
+
+test("the register check requires three whole-won controls that agree across every item", () => {
+  const expected = { expected_gross_won: "3000000", expected_deductions_won: "350001", expected_net_won: "2649999" };
+  const checked = { ...data, ...expected };
+  expect(parseWageSheet(sheet(checked, { ...other, ...expected }))).toMatchObject({
+    rows: [{ payroll: { expected_register: { gross_won: 3000000, deductions_won: 350001, net_won: 2649999 } } }],
+  });
+  expect(parseWageSheet(sheet(checked, other))).toEqual({ invalidRow: 3 });
+  for (const expected_net_won of ["", "2650000", "2649999.0", "2.649999e6", "9007199254740993"]) {
+    expect(parseWageSheet(sheet({ ...checked, expected_net_won }))).toEqual({ invalidRow: 2 });
+  }
+});

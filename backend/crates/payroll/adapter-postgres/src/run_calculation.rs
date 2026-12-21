@@ -83,6 +83,7 @@ pub async fn calculate_run_with_options_in_tx(
         let overtime_minutes: Option<i64> = row.try_get("overtime_minutes")?;
         let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
         let verified: Option<Value> = row.try_get("wage_source")?;
+        let register = wage_sources::ExpectedRegister::from_source(verified.as_ref())?;
 
         let contract_terms = if options.use_contract_fallback {
             match employee_id {
@@ -205,6 +206,13 @@ pub async fn calculate_run_with_options_in_tx(
                 options.use_taxable_basis,
             ) {
                 Ok(computed) => {
+                    if let Some(control) = register {
+                        control.verify(
+                            computed.calc.gross_won,
+                            computed.total_deductions_won,
+                            computed.net_won,
+                        )?;
+                    }
                     let breakdown = [
                         computed.folded.base_pay_won,
                         computed.folded.overtime_pay_won,

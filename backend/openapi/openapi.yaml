@@ -66351,7 +66351,10 @@ components:
         payroll:
           type: object
           additionalProperties: false
-          required: [monthly_gross_pay_won]
+          allOf:
+            - anyOf:
+                - required: [monthly_gross_pay_won]
+                - required: [earnings]
           oneOf:
             - required: [nts_tax_row]
             - required: [resident_monthly_annex]
@@ -66362,6 +66365,39 @@ components:
             meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+            expected_register:
+              description: Optional final register controls including retroactive adjustments. A difference rejects the entire calculation. Supply integer won only.
+              type: object
+              additionalProperties: false
+              required: [gross_won, deductions_won, net_won]
+              properties:
+                gross_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                deductions_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                net_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+            earnings:
+              description: Positive wage items. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks.
+              type: object
+              additionalProperties: false
+              required: [subtotal_rounding, items]
+              properties:
+                subtotal_rounding: { type: string, enum: [EXACT, NEAREST_WON, UP_WON, DOWN_WON, NEAREST_TEN, UP_TEN, DOWN_TEN] }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [code, bucket, rate_won, supplement_won, divisor, units_micros, factor_bps, rounding]
+                    properties:
+                      code: { type: string, minLength: 1, maxLength: 64 }
+                      bucket: { type: string, enum: [BASE, PREMIUM, MEAL, ALLOWANCE] }
+                      rate_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      supplement_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      divisor: { type: integer, minimum: 1, maximum: 4294967295 }
+                      units_micros: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      factor_bps: { type: integer, minimum: 1, maximum: 4294967295 }
+                      rounding: { type: string, enum: [EXACT, NEAREST_WON, UP_WON, DOWN_WON, NEAREST_TEN, UP_TEN, DOWN_TEN] }
             employer_insurance:
               $ref: '#/components/schemas/PayrollEmployerInsuranceInput'
             resident_monthly_annex:

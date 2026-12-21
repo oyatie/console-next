@@ -43,7 +43,9 @@ requests** to open the existing private conversation screen. The search term sta
 the request. Support sessions cannot submit requests on the tenant's behalf.
 
 The guide covers selected tasks, including how to interpret missing dates after a transfer
-and how to reconcile a scoped register. Search for `review.work_orders` to follow
+and how to reconcile a scoped register. Search for `earning_code` to find the
+hourly pay example, item and subtotal rounding, and final register comparison.
+The same procedure is available in both languages. Search for `review.work_orders` to follow
 the policy author and independent reviewer procedures in a test tenant. The example
 checks two roles and explains when to reload and repeat a comparison. Switching
 languages in the Docs preview keeps the selected topic when visible and leaves the

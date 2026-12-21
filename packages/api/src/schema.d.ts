@@ -30898,9 +30898,9 @@ export interface components {
             employee_number?: string | null;
             expected_revision: number;
             source_ref: string;
-            payroll: {
+            payroll: ({
                 /** Format: int64 */
-                monthly_gross_pay_won: number;
+                monthly_gross_pay_won?: number;
                 /** Format: int64 */
                 base_pay_won?: number | null;
                 /** Format: int64 */
@@ -30911,6 +30911,29 @@ export interface components {
                 taxable_won?: number | null;
                 /** Format: int64 */
                 pension_standard_monthly_income_won?: number | null;
+                /** @description Optional final register controls including retroactive adjustments. A difference rejects the entire calculation. Supply integer won only. */
+                expected_register?: {
+                    gross_won: number;
+                    deductions_won: number;
+                    net_won: number;
+                };
+                /** @description Positive wage items. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks. */
+                earnings?: {
+                    /** @enum {string} */
+                    subtotal_rounding: "EXACT" | "NEAREST_WON" | "UP_WON" | "DOWN_WON" | "NEAREST_TEN" | "UP_TEN" | "DOWN_TEN";
+                    items: {
+                        code: string;
+                        /** @enum {string} */
+                        bucket: "BASE" | "PREMIUM" | "MEAL" | "ALLOWANCE";
+                        rate_won: number;
+                        supplement_won: number;
+                        divisor: number;
+                        units_micros: number;
+                        factor_bps: number;
+                        /** @enum {string} */
+                        rounding: "EXACT" | "NEAREST_WON" | "UP_WON" | "DOWN_WON" | "NEAREST_TEN" | "UP_TEN" | "DOWN_TEN";
+                    }[];
+                };
                 employer_insurance?: components["schemas"]["PayrollEmployerInsuranceInput"];
                 /** @description Verified declarations for resident regular monthly wages subject to Annex 2, with applicable exclusions reflected in withholding_wage_won. Use verified tax amounts for other income, special tax treatment or bonus periods. */
                 resident_monthly_annex?: {
@@ -30932,7 +30955,7 @@ export interface components {
                     /** Format: int64 */
                     certified_taxable_won?: number | null;
                 };
-            } & (unknown | unknown);
+            } & (unknown | unknown)) & (unknown | unknown);
             reconciliation?: {
                 /** Format: int64 */
                 imported_gross_won: number;
