@@ -2,6 +2,7 @@
 import { isMessageId, t } from "@console/i18n";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
 import { fmtNumber } from "@console/i18n/format";
+import { codeText } from "../../lib/code-text";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
 import {
@@ -179,6 +180,21 @@ export function buildRunStatusSegments({
 export function issuedReceipt(summary: Pick<components["schemas"]["PayrollPayslipDeliverySummary"], "issued" | "unlinked_employees">) {
   const waiting = summary.unlinked_employees?.length ?? 0;
   return waiting ? t("payrollRun.issuePayslips.doneWaiting", { issued: summary.issued, waiting }) : t("payrollRun.issuePayslips.done");
+}
+
+type BankTransferSummary = NonNullable<PayrollRunDetail["bank_transfer"]>;
+/** The bank file's title and one row per person it leaves unpaid, with their net and why; empty when it pays all. */
+export function unpaidByBankFile(summary: BankTransferSummary | null | undefined) {
+  if (!summary || summary.outstanding_won <= 0) return null;
+  return {
+    title: t("payrollRun.unpaid.title", { count: summary.unpaid.length, amount: fmtWon(summary.outstanding_won) }),
+    rows: summary.unpaid.map((row) => ({
+      key: row.line_id,
+      name: row.employee_name,
+      reason: codeText(`payroll.exports.bank.reason.${row.reason}`, row.reason),
+      net: row.net_pay_won != null ? fmtWon(row.net_pay_won) : "—",
+    })),
+  };
 }
 
 export function payrollLifecycleError(code: string) {

@@ -30065,6 +30065,19 @@ export interface components {
             net_pay_won: number;
             payment_memo: string;
         };
+        /** @description What the run's bank transfer file pays and the approved net pay it leaves unpaid. */
+        PayrollBankTransferSummary: {
+            transfer_count: number;
+            /** Format: int64 */
+            total_transfer_won: number;
+            /**
+             * Format: int64
+             * @description The approved net pay the file leaves unpaid.
+             */
+            outstanding_won: number;
+            /** @description The lines left out with approved net pay, each with its reason. Their payslips are held once the run is paid. */
+            unpaid: components["schemas"]["PayrollBankTransferExclusion"][];
+        };
         PayrollCalculationDeduction: {
             code: string;
             label_ko: string;
@@ -30093,6 +30106,11 @@ export interface components {
             reason: string | null;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: int64
+             * @description The approved net pay the file attested paid left out, recorded when it is attested paid; null before then.
+             */
+            outstanding_won?: number | null;
         };
         PayrollEmployeeProvisionalSettlement: {
             employee_id?: string | null;
@@ -30393,6 +30411,8 @@ export interface components {
             acknowledged: number;
             items: components["schemas"]["PayrollPayslipDeliveryItem"][];
             unlinked_employees?: components["schemas"]["PayrollUnlinkedPayslipRecipient"][];
+            /** @description Lines with approved net pay that the bank transfer file submitted to the bank left out. Their payslips are held and not issued. */
+            unpaid_held?: components["schemas"]["PayrollUnlinkedPayslipRecipient"][];
             /** Format: int64 */
             total: number;
             /** Format: int64 */
@@ -30786,6 +30806,8 @@ export interface components {
             /** @description Latest stored calculation version; null until the run has been calculated. */
             calculation: components["schemas"]["PayrollRunCalcSummary"] | null;
             disbursement: components["schemas"]["PayrollDisbursement"] | null;
+            /** @description Present once the run is approved, for a reader of the whole run. */
+            bank_transfer?: components["schemas"]["PayrollBankTransferSummary"] | null;
             /** @description Unpaginated delivery summary; null until at least one payslip has been issued. */
             payslip_delivery: components["schemas"]["PayrollPayslipDeliverySummary"] | null;
             /** @description The run's status admits recording or withdrawing retroactive and settlement adjustments. Always sent; optional for older servers. */
