@@ -50,9 +50,10 @@ pub(super) async fn unlinked_payslip_recipients_in_tx(
         .collect()
 }
 
-/// Calculated lines with approved net pay that the file submitted to the bank left out. Their
-/// payslips are held: a payslip never states pay to someone the bank file did not pay. A run
-/// submitted by a release that recorded no file holds none.
+/// Calculated lines with approved net pay that the file submitted to the bank left out, on a
+/// run whose bank file was downloaded. Their payslips are held: a payslip never states pay to
+/// someone the bank file did not pay. A run whose file was never downloaded is paid outside
+/// this system, so nothing here knows what reached the bank, and it holds none.
 pub async fn unpaid_payslip_recipients_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -62,7 +63,9 @@ pub async fn unpaid_payslip_recipients_in_tx(
          FROM payroll_current_line_calculations c \
          JOIN payroll_draft_lines l ON l.org_id = c.org_id AND l.id = c.line_id \
          JOIN payroll_disbursements d ON d.org_id = c.org_id AND d.run_id = c.run_id \
+         JOIN payroll_draft_runs r ON r.org_id = c.org_id AND r.id = c.run_id \
          WHERE c.run_id = $1 AND c.net_won > 0 AND d.submitted_transfer IS NOT NULL \
+           AND r.bank_transfer_file IS NOT NULL \
            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(d.submitted_transfer) f \
                            WHERE f->>'line_id' = c.line_id::text) \
          ORDER BY l.employee_display_name, c.line_id",

@@ -61,17 +61,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
             send(&rt, &keys, "POST", &format!("{prefix}/{action}"), &a, body).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
-    // A planned company payment can exist while review is pending. Approval leaves no
-    // exception open, so the bank file pays the line and its payslip is issued.
-    sqlx::query(
-        "UPDATE payroll_run_exceptions SET status='CONFIRMED', resolved_by=$2, resolved_at=now() \
-         WHERE run_id=$1 AND status='OPEN'",
-    )
-    .bind(run)
-    .bind(maker.as_uuid())
-    .execute(&pool)
-    .await
-    .unwrap();
+    // A planned company payment can exist while review is pending.
     sqlx::query("UPDATE payroll_draft_runs SET status='APPROVED' WHERE id=$1")
         .bind(run)
         .execute(&pool)

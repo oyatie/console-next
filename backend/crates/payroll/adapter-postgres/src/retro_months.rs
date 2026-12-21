@@ -42,7 +42,7 @@ pub(super) fn covered_end(
                 field,
                 format!(
                     "retroactive pay for {month} belongs to that year's wages; this run pays \
-                     {run_year} wages. Record it on a correction run attributed to that year"
+                     {run_year} wages. Record it on that year's payroll run before it is submitted"
                 ),
             ));
         }
