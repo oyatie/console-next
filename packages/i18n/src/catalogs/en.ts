@@ -13,6 +13,7 @@ import { enPayrollRun } from "./en/payroll-run";
 import { enPayslip } from "./en/payslip";
 import { enUiShiftBar } from "./en/ui-shift-bar";
 import { enNts } from "./en/nts";
+import { enCases } from "./en/cases";
 import { enSupport } from "./en/support";
 import { enSupportAccess } from "./en/support-access";
 import { enCommon } from "./en/common";
@@ -289,6 +290,7 @@ export const en = {
   ...enOpsRecovery,
   ...enNts, ...enPayroll, ...enPayrollRun, ...enPayrollReview, ...enPayslip,
   ...enCommon,
+  ...enCases,
   ...enSupport,
   ...enSupportAccess,
   ...enPrivacyRefusals,
