@@ -46,7 +46,7 @@ export const SUGGESTED_TITLES = {
   TITLE: ["staff", "assistantManager", "manager", "deputyGeneralManager", "generalManager", "director"],
   POSITION: ["teamLead", "partLead", "officeHead", "divisionHead"],
 } as const satisfies Partial<Record<JobTitle["kind"], readonly string[]>>;
-export type SuggestedTitle = (typeof SUGGESTED_TITLES)[keyof typeof SUGGESTED_TITLES][number];
+type SuggestedTitle = (typeof SUGGESTED_TITLES)[keyof typeof SUGGESTED_TITLES][number];
 
 /** Ranks are kept for the GRADE and TITLE lists only; the server refuses one on another list. */
 export const RANKED_KINDS: readonly JobTitle["kind"][] = ["GRADE", "TITLE"];
