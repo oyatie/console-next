@@ -13987,6 +13987,10 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollBankTransferItem.yaml"),
     },
     NamedYaml {
+        name: "PayrollBankTransferSummary",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollBankTransferSummary.yaml"),
+    },
+    NamedYaml {
         name: "PayrollCalculationDeduction",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollCalculationDeduction.yaml"),
     },

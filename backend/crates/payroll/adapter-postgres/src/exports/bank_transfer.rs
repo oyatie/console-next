@@ -51,7 +51,34 @@ pub struct BankTransferBatch {
     pub excluded: Vec<BankTransferExclusion>,
 }
 
+/// What the run's bank transfer file pays and what it leaves unpaid, for the run detail.
+#[derive(Debug, Clone, Serialize)]
+pub struct BankTransferSummary {
+    pub transfer_count: usize,
+    pub total_transfer_won: i64,
+    /// The approved net pay the file leaves unpaid.
+    pub outstanding_won: i64,
+    /// The lines left out with approved net pay, each with its reason.
+    pub unpaid: Vec<BankTransferExclusion>,
+}
+
 impl BankTransferBatch {
+    /// The file's totals and the people it leaves unpaid.
+    pub fn summary(self) -> Result<BankTransferSummary, LifecycleError> {
+        let outstanding_won = i64::try_from(self.outstanding_won())
+            .map_err(|_| LifecycleError::InvalidState("outstanding net pay overflow".to_owned()))?;
+        Ok(BankTransferSummary {
+            transfer_count: self.transfer_count,
+            total_transfer_won: self.total_transfer_won,
+            outstanding_won,
+            unpaid: self
+                .excluded
+                .into_iter()
+                .filter(|e| e.net_pay_won.is_some_and(|net| net > 0))
+                .collect(),
+        })
+    }
+
     /// The lines and nets this file pays, in line order: what a bank submission records.
     #[must_use]
     pub fn transfer_record(&self) -> serde_json::Value {
@@ -79,6 +106,19 @@ impl BankTransferBatch {
             .map(i128::from)
             .sum()
     }
+}
+
+/// Records `batch` as the file downloaded for the bank: what a bank submission then attests.
+pub async fn record_bank_transfer_file_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    batch: &BankTransferBatch,
+) -> Result<(), LifecycleError> {
+    sqlx::query("UPDATE payroll_draft_runs SET bank_transfer_file = $2 WHERE id = $1")
+        .bind(batch.run_id)
+        .bind(batch.transfer_record())
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
 }
 
 pub async fn load_bank_transfer_batch_in_tx(

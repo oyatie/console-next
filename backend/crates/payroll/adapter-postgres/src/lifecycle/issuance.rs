@@ -166,8 +166,9 @@ pub(crate) async fn register_calc_summary_in_tx(
 }
 
 /// Collect undelivered latest calculations with linked user accounts for a PAID
-/// or ISSUED run whose professional release gate validates. Unlinked employees
-/// are skipped (and surfaced in `PayslipDeliverySummary::unlinked_employees`);
+/// or ISSUED run whose professional release gate validates. Unlinked employees,
+/// and lines the bank file left unpaid, are skipped (and surfaced in
+/// `PayslipDeliverySummary::unlinked_employees` and `unpaid_held`);
 /// an empty deliverable set is refused with [`LifecycleError::NoDeliverablePayslips`].
 pub async fn load_payslip_issuance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -180,6 +181,11 @@ pub async fn load_payslip_issuance_in_tx(
         return Err(invalid_state("issue payslips for", &run.status));
     }
     super::professional_release::verify_release(tx, &run, true).await?;
+    let held: Vec<Uuid> = super::recipients::unpaid_payslip_recipients_in_tx(tx, run_id)
+        .await?
+        .into_iter()
+        .map(|unpaid| unpaid.line_id)
+        .collect();
     let rows = sqlx::query(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
@@ -205,7 +211,7 @@ pub async fn load_payslip_issuance_in_tx(
              ORDER BY r.version DESC LIMIT 1 \
          ) ou ON e.org_unit_id IS NOT NULL \
          LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id \
-         WHERE c.run_id = $1 \
+         WHERE c.run_id = $1 AND c.line_id <> ALL($2) \
            AND NOT EXISTS ( \
                SELECT 1 FROM payroll_payslip_deliveries d \
                WHERE d.org_id = c.org_id AND d.run_id = c.run_id AND d.line_id = c.line_id \
@@ -213,6 +219,7 @@ pub async fn load_payslip_issuance_in_tx(
          ORDER BY c.line_id, c.version DESC",
     )
     .bind(run_id)
+    .bind(&held)
     .fetch_all(tx.as_mut())
     .await?;
     let lines =

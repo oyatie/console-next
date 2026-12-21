@@ -294,6 +294,24 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     assert_eq!(status, StatusCode::OK, "{batch}");
     assert_eq!(batch["total_transfer_won"], 2_000_000, "{batch}");
     assert_eq!(batch["excluded"][0]["net_pay_won"], 500_000, "{batch}");
+    // The preview records nothing; the CSV is the file that goes to the bank, and is recorded.
+    let file = || async {
+        sqlx::query_scalar::<_, Option<serde_json::Value>>(
+            "SELECT bank_transfer_file FROM payroll_draft_runs WHERE id = $1",
+        )
+        .bind(run)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(file().await, None);
+    let csv = format!("{}&format=csv", bank(run));
+    assert_eq!(
+        call(&app, &token, "GET", &csv, None).await.0,
+        StatusCode::OK
+    );
+    let recorded = serde_json::json!([{ "line_id": line, "net_pay_won": 2_000_000 }]);
+    assert_eq!(file().await, Some(recorded));
     let attest = format!("/api/v1/payroll/runs/{run}/disbursement/attest");
     let (status, body) = call(
         &app,

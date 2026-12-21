@@ -39,6 +39,8 @@ pub struct PayrollRunDetail {
     pub exceptions_total: i64,
     pub calculation: Option<lifecycle::RunCalcSummary>,
     pub disbursement: Option<lifecycle::Disbursement>,
+    /// What the bank transfer file pays and leaves unpaid, once the run is approved.
+    pub bank_transfer: Option<crate::exports::BankTransferSummary>,
     pub payslip_delivery: Option<lifecycle::PayslipDeliverySummary>,
     /// The run's status admits recording or withdrawing adjustments.
     pub can_record_retro: bool,
@@ -235,6 +237,12 @@ pub async fn get_run_with_filter_in_tx(
 
     let can_record_retro = crate::retro::RETRO_EDITABLE_STATUSES.contains(&run.status.as_str());
     let can_export = crate::exports::EXPORTABLE_STATUSES.contains(&run.status.as_str());
+    let bank_transfer = if can_export && !scoped {
+        let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
+        Some(batch.summary()?)
+    } else {
+        None
+    };
     Ok(Some(PayrollRunDetail {
         scope_limited: scoped,
         run,
@@ -253,6 +261,7 @@ pub async fn get_run_with_filter_in_tx(
         exceptions_total,
         calculation,
         disbursement,
+        bank_transfer,
         payslip_delivery,
         can_record_retro: !scoped && can_record_retro,
         can_export: !scoped && can_export,

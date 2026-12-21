@@ -10,7 +10,8 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use console_payroll_adapter_postgres::exports::{
-    load_bank_transfer_batch_in_tx, load_wage_ledger_in_tx, sha256_hex,
+    load_bank_transfer_batch_in_tx, load_wage_ledger_in_tx, record_bank_transfer_file_in_tx,
+    sha256_hex,
 };
 use console_platform_authz::Feature;
 use console_platform_db::with_audits;
@@ -217,6 +218,10 @@ async fn bank_transfer_export(
                 .await
                 .map_err(RestError::from_lifecycle)?;
             let payload = if format == "csv" {
+                // The CSV is the file that goes to the bank: its submission attests this file.
+                record_bank_transfer_file_in_tx(tx, &batch)
+                    .await
+                    .map_err(RestError::from_lifecycle)?;
                 ExportPayload {
                     bytes: bank_transfer_csv(&batch),
                     content_type: "text/csv; charset=utf-8",
