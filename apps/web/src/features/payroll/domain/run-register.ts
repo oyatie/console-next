@@ -4,7 +4,7 @@ import type { components } from "@console/api/schema";
 export type PayrollRunDetail = components["schemas"]["PayrollRunDetail"];
 export type PayrollLineSummary = components["schemas"]["PayrollLineSummary"];
 type PayrollCalculationDeduction = components["schemas"]["PayrollCalculationDeduction"];
-export type DeductionCode = PayrollCalculationDeduction["code"];
+type DeductionCode = PayrollCalculationDeduction["code"];
 type PayrollRunSummary = components["schemas"]["PayrollRunSummary"];
 type PayrollRunStatus = PayrollRunSummary["status"];
 type PayrollRate = components["schemas"]["PayrollRate"];
