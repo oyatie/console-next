@@ -25,6 +25,14 @@ pub async fn decide_step_as(
             return Err(err);
         }
     }
+    // A request beyond a confined caller's grants answers as an unknown id, before its row is
+    // locked; a built-in role reads every request, so a refusal discloses nothing to it.
+    if confined(principal) {
+        store
+            .reveal_decision(principal.user_id, id)
+            .await
+            .map_err(RestError::store)?;
+    }
     store
         .decide_step_command(principal.user_id, id, step_id, command)
         .await

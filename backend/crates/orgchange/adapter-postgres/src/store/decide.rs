@@ -19,6 +19,27 @@ impl PgOrgChangeStore {
         self.decide_step_command(actor, id, step_id, cmd).await
     }
 
+    /// Refuses, exactly as for an unknown id, a request `actor` neither reads nor may decide,
+    /// without locking it. A caller confined to its grants calls it before deciding.
+    pub async fn reveal_decision(&self, actor: UserId, id: Uuid) -> Result<(), PgOrgChangeError> {
+        let org = current_org().map_err(KernelError::from)?;
+        with_org_conn(&self.pool, org, |tx| {
+            Box::pin(async move {
+                let scope = super::StepDecisionScope::Request(id);
+                if super::step_decision_facts_in_tx(tx, org, actor, scope)
+                    .await?
+                    .iter()
+                    .any(|f| f.read || f.decision.holds_permission)
+                {
+                    Ok(())
+                } else {
+                    Err(KernelError::not_found("org-change request was not found").into())
+                }
+            })
+        })
+        .await
+    }
+
     pub async fn decide_step_command(
         &self,
         actor: UserId,
@@ -43,16 +64,6 @@ impl PgOrgChangeStore {
         let sole_holder_port = self.sole_holder_decision.clone();
         with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
-                // A request the actor neither reads nor may decide answers as an unknown id,
-                // before its row is locked.
-                let scope = super::StepDecisionScope::Request(id);
-                if !super::step_decision_facts_in_tx(tx, org, actor, scope)
-                    .await?
-                    .iter()
-                    .any(|f| f.read || f.decision.holds_permission)
-                {
-                    return Err(KernelError::not_found("org-change request was not found").into());
-                }
                 let request = lock_request(tx, id).await?;
                 super::decision_admission::admit(tx, org, actor, id, &request, &command).await?;
                 if request.status != OrgChangeStatus::InApproval {

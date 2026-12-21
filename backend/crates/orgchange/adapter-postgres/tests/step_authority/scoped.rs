@@ -31,6 +31,8 @@ async fn unknown(w: &World, actor: UserId) -> String {
     .await;
     let answer = refusal(random);
     assert!(answer.contains("NotFound"), "{answer}");
+    let revealed = scope_org(w.org, w.store.reveal_decision(actor, id)).await;
+    assert_eq!(refusal(revealed), answer);
     answer
 }
 
@@ -116,11 +118,18 @@ async fn local_review_checks_target_and_every_proposal_node_before_listing_or_de
                     .decide_step(actor, id, first_step(&w, id).await, true, None),
             )
             .await;
-            assert_eq!(refusal(refused), unknown(&w, actor).await);
+            assert_eq!(code(refused), Some("org_change.refuse.missing_grant"));
+            let hidden = scope_org(w.org, w.store.reveal_decision(actor, id)).await;
+            assert_eq!(refusal(hidden), unknown(&w, actor).await);
             assert_eq!(snapshot(&pool, id).await, before);
         }
     }
     let step = first_step(&w, own).await;
+    for actor in [dept, site] {
+        scope_org(w.org, w.store.reveal_decision(actor, own))
+            .await
+            .unwrap();
+    }
     scope_org(w.org, w.store.decide_step(site, own, step, true, None))
         .await
         .unwrap();
@@ -168,7 +177,9 @@ async fn a_local_head_and_their_delegate_lose_the_step_when_the_grant_is_revoked
                 .is_empty()
         );
         let refused = scope_org(w.org, w.store.decide_step(actor, id, step.id, true, None)).await;
-        assert_eq!(refusal(refused), unknown(&w, actor).await);
+        assert_eq!(code(refused), Some("org_change.refuse.missing_grant"));
+        let hidden = scope_org(w.org, w.store.reveal_decision(actor, id)).await;
+        assert_eq!(refusal(hidden), unknown(&w, actor).await);
     }
     assert!(facts_of(&w, other, id).await);
 }
