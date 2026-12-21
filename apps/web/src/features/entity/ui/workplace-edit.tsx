@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { LegalEntity, Workplace } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { phoneE164, toDomestic, validEmail } from "../../../lib/pure/formats";
+import { lacksDistrict } from "../../../reference/entity/domain/address";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { EntityError } from "./entity-error";
@@ -96,7 +97,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
     announce: () => (firstEntry ? t("entityRecord.revise.entered", { field: INFO_LABEL.openedOn() }) : t("workplace.edit.saved", { name: name.trim() })),
     onSuccess: onClose,
   });
-  const valid = name.trim() !== "" && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && (d.openedOn !== "" || (field !== "openedOn" && !base?.opened_on)) && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
+  const valid = name.trim() !== "" && !lacksDistrict(d.mail) && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && (d.openedOn !== "" || (field !== "openedOn" && !base?.opened_on)) && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
   const ready = (contact || insured) && valid && (asEntered || (from !== "" && reason !== null)) && (asEntered || !openedFixed || reason === "ENTRY_CORRECTION");
   const saveLabel = t(firstEntry ? "composer.verb.enter" : "entity.edit.save");
   return (

@@ -80,6 +80,7 @@ export const enEntityCreate = {
   "entityCreate.cert.change": "Change",
   "entityCreate.cert.changeKind": "Change business type",
   "entityCreate.problem.brnLength": "A business registration number has 10 digits · check the certificate again",
+  "entityCreate.problem.district": "Pick the administrative district",
   "entityCreate.problem.brnTaken": "This number is already on the certificate of {where}. The same certificate cannot be entered twice.",
   "entityCreate.problem.brnChecksum": "The check digit does not match, a common typo. Compare it digit by digit with the certificate; if it is printed this way, confirm below.",
   "entityCreate.problem.crnLength": "A corporate registration number has 13 digits",

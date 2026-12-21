@@ -101,8 +101,8 @@ test("a corporation's head office is its certificate's place unless given; a sea
   expect(p.ok && p.body.registration.business_types).toEqual([{ is_main: true, sector: "정보통신업", item: "응용 소프트웨어 개발", nts_code: null, ksic: null }]);
   expect(krAddress({ road: "부산광역시 중구 중앙대로 2", zip: "", detail: "", verified: false })).toEqual({ source: "MANUAL_UNVERIFIED", road_addr_part1: "부산광역시 중구 중앙대로 2", zip_no: null, si_nm: "부산광역시", sgg_nm: "중구", detail: null, as_printed: null });
   expect(krAddress({ road: "경기도 성남시 분당구 판교역로 166", zip: "13529", detail: "", verified: false })).toMatchObject({ si_nm: "경기도", sgg_nm: "성남시 분당구" });
-  // 세종 has no district: none is invented, and the server names the missing field.
-  expect(krAddress({ road: "세종특별자치시 한누리대로 2130", zip: "30151", detail: "", verified: false })).toMatchObject({ si_nm: "세종특별자치시", sgg_nm: null });
+  // 세종 has no district: its province stands for it, as the server reads it.
+  expect(krAddress({ road: "세종특별자치시 한누리대로 2130", zip: "30151", detail: "", verified: false })).toMatchObject({ si_nm: "세종특별자치시", sgg_nm: "세종특별자치시" });
 });
 
 test("a further certificate of an existing entity counts only the fields it shows", () => {
@@ -141,15 +141,27 @@ test("a hand-typed or list-picked district: province, at most two si/gun/gu word
   const typed = (road: string) => krAddress({ road, zip: "", detail: "", verified: false });
   expect(typed(" 부산광역시  중구 중앙대로 2")).toMatchObject({ si_nm: "부산광역시", sgg_nm: "중구" });
   expect(typed("경기도 성남시 분당구 구미구 1")).toMatchObject({ sgg_nm: "성남시 분당구" });
-  expect(typed("세종특별자치시 시청대로 1")).toMatchObject({ sgg_nm: null }); // 시 only counts as the last syllable
+  expect(typed("세종특별자치시 시청대로 1")).toMatchObject({ sgg_nm: "세종특별자치시" }); // 시 only counts as the last syllable; Sejong stands for itself
+  expect(typed("Busan Gangseo-gu Noksan-ro 100")).toMatchObject({ si_nm: "Busan", sgg_nm: "Gangseo-gu" });
+  expect(typed("Gyeonggi-do Seongnam-si Bundang-gu Pangyoyeok-ro 166")).toMatchObject({ sgg_nm: "Seongnam-si Bundang-gu" });
+  expect(typed("Busan Noksan-ro 100")).toMatchObject({ sgg_nm: null });
   const pick = (label: string) => krAddress({ road: "아무 길 1", zip: "", detail: "", verified: false, district: { code: "1111053000", label, version: "1" } });
   expect(pick("서울특별시 종로구 사직동")).toMatchObject({ si_nm: "서울특별시", sgg_nm: "종로구", emd_nm: "사직동", adm_cd: "1111053000" });
   expect(pick("경기도 성남시 분당구")).toMatchObject({ sgg_nm: "성남시 분당구", emd_nm: null });
-  expect(pick("세종특별자치시 한솔동")).toMatchObject({ si_nm: "세종특별자치시", sgg_nm: null, emd_nm: "한솔동" });
+  expect(pick("세종특별자치시 한솔동")).toMatchObject({ si_nm: "세종특별자치시", sgg_nm: "세종특별자치시", emd_nm: "한솔동" });
 });
 
 test("individual first and further certificates send their printed trade name", () => {
   const d = filled({ bizKind: "INDIVIDUAL", name: " 가나상회 2호점 ", crn: "", headOffice: null });
   expect(planEntityCreate(d, facts())).toMatchObject({ ok: true, body: { registration: { trade_name: "가나상회 2호점" } } });
   expect(planRegistration({ ...d, scope: "registration" }, facts())).toMatchObject({ ok: true, body: { trade_name: "가나상회 2호점" } });
+});
+
+test("a typed address that names no district is refused in place until one is picked from the list", () => {
+  const typed = { road: "Busan Noksan-ro 100", zip: "46752", detail: "", verified: false };
+  const refused = planEntityCreate(filled({ businessAddress: typed }), facts());
+  expect(refused).toMatchObject({ ok: false, errors: { businessAddress: "district" } });
+  const picked = planEntityCreate(filled({ businessAddress: { ...typed, district: { code: "2644010100", label: "부산광역시 강서구 녹산동", version: "1" } } }), facts());
+  expect(picked.ok && picked.body.registration.business_address).toMatchObject({ si_nm: "부산광역시", sgg_nm: "강서구", adm_cd: "2644010100" });
+  expect(planEntityCreate(filled({ businessAddress: { ...typed, road: "Busan Gangseo-gu Noksan-ro 100" } }), facts()).ok).toBe(true);
 });

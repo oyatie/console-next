@@ -1,7 +1,7 @@
 // A plan → the two setup batches the server takes (MR-29 entity-setup for new workplace, MR-12 org-structure for department).
 // Pure. New workplace are written first; their ids come back on the entity receipt (by ref) and place the department.
 import type { EntitySetupOp, InsurerInput, OrgSetupOp, WithholdingMode } from "@console/api/pending";
-import { krAddress, type AddrDraft } from "../../../reference/entity/domain/address";
+import { krAddress, lacksDistrict, type AddrDraft } from "../../../reference/entity/domain/address";
 import type { PlanRoot, PlanRow } from "./plan";
 
 /** The statutory questions a new workplace answers, with no default (S7 paste, R10, R12). */
@@ -17,11 +17,13 @@ export type SiteAnswers = {
   openedOn: string;
 };
 export const emptyAnswers = (): SiteAnswers => ({ withholding: null, insurance: null, mainWorkplaceId: null, address: null, openedOn: "" });
+// A typed address that names no district is not an answer: the server refuses it.
+const placed = (a: SiteAnswers) => a.address !== null && !lacksDistrict(a.address);
 export const answered = (a: SiteAnswers) =>
-  a.withholding !== null && a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null) && a.address !== null && a.openedOn !== "";
+  a.withholding !== null && a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null) && placed(a) && a.openedOn !== "";
 /** How many of the questions are still open (the card's "n to choose"). */
 export const openQuestions = (a: SiteAnswers) =>
-  [a.withholding !== null, a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null), a.address !== null, a.openedOn !== ""].filter((x) => !x).length;
+  [a.withholding !== null, a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null), placed(a), a.openedOn !== ""].filter((x) => !x).length;
 
 const INSURERS = ["NPS", "NHIS", "EI", "IACI"] as const;
 // PART_OF goes as ESTABLISHED_NUMBER_PENDING (an ESTABLISHED row needs its own management number, which a unit that

@@ -51,9 +51,12 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
     insurance: ins === null || (ins === "JOINT" && joint === null),
   };
   const complete = !Object.values(missing).some(Boolean) && Object.keys(problems).length === 0 && regOk && (!askVat || vat !== null);
+  // A value typed wrong (an address naming no district, a malformed number) holds the save in every phase: only what is
+  // unanswered may wait.
+  const invalid = Object.keys(workplaceProblems(draft, { askHeadOffice, showRequired: false })).length > 0;
   // In setup a name is enough: a workplace not answered in full is added by its name, the rest asked before go-live.
   const named = Boolean(opts.setup) && !complete;
-  const ready = complete || (named && !missing.name);
+  const ready = complete || (named && !missing.name && !invalid);
 
   const headOffice = headOfficeSettled(e) ? false : evident ? true : w.headOffice;
   const body = (registrationId: string | null, openedOn?: string): CreateWorkplaceRequest & { kind_code?: string | null } => {

@@ -5,13 +5,13 @@ import type { LegalEntity } from "@console/api/pending";
 import { useWorkplaceCreate, type WorkplaceCreate } from "./use-workplace-create";
 import { todayKst } from "../../../lib/pure/today";
 
-const seen = vi.hoisted(() => ({ run: undefined as undefined | ((another: boolean, key: string) => Promise<unknown>), create: vi.fn() }));
+const seen = vi.hoisted(() => ({ run: undefined as undefined | ((another: boolean, key: string) => Promise<unknown>), create: vi.fn(), seed: {} as Record<string, unknown> }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: (o: { run: typeof seen.run }) => { seen.run = o.run; return { isPending: false }; } }));
 vi.mock("./use-entity-draft", () => ({ useEntityDraft: () => ({ draft: {}, today: "2026-12-15" }) }));
 vi.mock("../api", async (real) => ({ ...await real<typeof import("../api")>(), createWorkplace: (...a: unknown[]) => { seen.create(...a); return Promise.resolve({ record: { id: "wp" } }); } }));
 vi.mock("../domain/workplace", async (real) => {
   const m = await real<typeof import("../domain/workplace")>();
-  return { ...m, emptyWorkplace: () => ({ ...m.emptyWorkplace(), name: " Plant " }) };
+  return { ...m, emptyWorkplace: () => ({ ...m.emptyWorkplace(), name: " Plant ", ...seen.seed }) };
 });
 
 const entity = { id: "entity", biz_kind: "CORPORATION", registrations: [], workplaces: [] } as unknown as LegalEntity;
@@ -38,4 +38,14 @@ test("after go-live a name alone is not enough", () => {
 test("after go-live the opening date starts as today in the field, and blank in setup", () => {
   expect(hook(false).w.openedOn).toBe(todayKst());
   expect(hook(true).w.openedOn).toBe("");
+});
+
+// A value typed wrong is refused in place, in setup too: it is never dropped by saving the name alone.
+test("in setup an address that names no district holds the save; it is never saved as the name alone", () => {
+  seen.seed = { regMode: "LATER", address: { road: "Busan Noksan-ro 100", zip: "46752", detail: "", verified: false } };
+  try {
+    const c = hook(true);
+    expect(c.problems.address).toBe("district");
+    expect(c.ready).toBe(false);
+  } finally { seen.seed = {}; }
 });

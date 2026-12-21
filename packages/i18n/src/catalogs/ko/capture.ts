@@ -13,6 +13,7 @@ export const koCapture: Record<keyof typeof enCapture, string> = {
   "capture.list.admin_region": "행정구역",
   "capture.field.nhisOffice": "관할 건강보험 지사",
   "capture.field.district": "행정구역",
+  "capture.district.unread": "이 주소에서 시·군·구를 읽을 수 없습니다. 목록에서 선택하십시오.",
   "capture.docs.col.original": "원본",
   "capture.docs.open": "열기",
   "capture.docs.openLabel": "{file} 원본 열기",

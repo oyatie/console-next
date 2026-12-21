@@ -13,6 +13,7 @@ import { BusinessRows } from "./create-business-rows";
 import { AddressEdit } from "./record-address-edit";
 import type { FieldSpec } from "./record-revise-sheet";
 import { toAddr, toKr, type Addr } from "../domain/record-values";
+import { lacksDistrict } from "../../../reference/entity/domain/address";
 
 
 const empty = () => t("entityOps.info.none");
@@ -70,7 +71,7 @@ export function registrationFields(r: BusinessRegistration) {
       label: t("entityRecord.field.businessAddress"), group, owner, current: dash(addressLine(c?.business_address)), initial: toAddr(c?.business_address),
       edit: (v, set) => <AddressEdit label={t("entityRecord.field.businessAddress")} v={v} set={set} />,
       show: (v) => dash(v?.road), patch: (v) => ({ business_address: toKr(v, c?.business_address)! }),
-      ready: (v) => v !== null && (v.road !== (c?.business_address?.road_addr_part1 ?? "") || v.detail !== (c?.business_address?.detail ?? "")),
+      ready: (v) => v !== null && !lacksDistrict(v) && (v.road !== (c?.business_address?.road_addr_part1 ?? "") || v.detail !== (c?.business_address?.detail ?? "")),
     } satisfies FieldSpec<Addr | null>,
     businessTypes: {
       label: t("entityRecord.field.businessTypes"), group, owner, current: typesText(types), initial: types,

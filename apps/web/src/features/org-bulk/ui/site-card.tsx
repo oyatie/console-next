@@ -8,6 +8,7 @@ import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { todayKst } from "../../../lib/pure/today";
 import { useAddressSearch } from "../../../reference/entity/ui/use-address-search";
+import { lacksDistrict } from "../../../reference/entity/domain/address";
 import { openQuestions, type SiteAnswers } from "../domain/ops";
 import s from "./bulk.module.css";
 
@@ -69,6 +70,7 @@ export function SiteCard({ name, value, onChange, mains }: {
         hits={addr.hits}
         loading={addr.loading}
         problem={addr.problem}
+        error={lacksDistrict(value.address) ? t("uiAddressField.noDistrict") : undefined}
       />
       <DateField label={t("orgBulk.site.openedOn")} required value={value.openedOn} onChange={(v) => set("openedOn", v)} today={todayKst()} />
     </section>

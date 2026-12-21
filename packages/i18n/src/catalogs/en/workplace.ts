@@ -57,6 +57,7 @@ export const enWorkplace = {
   "workplace.vat.hint.CONSOLIDATED_PAYMENT": "Each workplace files; payment is made together at the main workplace (VAT Act §51, needs the tax office's approval)",
   "workplace.vat.restricted": "You cannot see the representatives, so the VAT unit cannot be recorded. Ask an entity administrator.",
   "workplace.problem.required": "Required",
+  "workplace.problem.district": "Pick the administrative district",
   "workplace.problem.insuranceNoLength": "The number has 8 to 13 digits",
   "workplace.problem.subSerial": "A 4-digit number from 0001",
   "workplace.problem.emailInvalid": "Not an email address",

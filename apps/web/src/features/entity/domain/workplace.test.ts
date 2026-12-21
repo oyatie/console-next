@@ -132,3 +132,12 @@ test("a blank opening date is not sent", () => {
   expect(planWorkplace(base({ openedOn: "" }), { corp: true, registrationId: null, headOffice: null }).opened_on).toBeUndefined();
   expect(planWorkplace(base({ openedOn: "2019-03-04" }), { corp: true, registrationId: null, headOffice: null }).opened_on).toBe("2019-03-04");
 });
+
+test("a typed address names its district (Hangul or romanized) or is refused in place, before anything is sent", () => {
+  const typed = (road: string, district?: { code: string; label: string; version: string }) => base({ address: { road, zip: "46752", detail: "", verified: false, district } });
+  expect(workplaceProblems(typed("Busan Gangseo-gu Noksan-ro 100"), facts)).toEqual({});
+  expect(planWorkplace(typed("Busan Gangseo-gu Noksan-ro 100"), { corp: true, registrationId: null, headOffice: null }).address).toMatchObject({ si_nm: "Busan", sgg_nm: "Gangseo-gu" });
+  expect(workplaceProblems(typed("Busan Noksan-ro 100"), facts)).toEqual({ address: "district" });
+  expect(workplaceProblems(typed("Busan Noksan-ro 100"), { ...facts, showRequired: false })).toEqual({ address: "district" });
+  expect(workplaceProblems(typed("Busan Noksan-ro 100", { code: "2644010100", label: "부산광역시 강서구 녹산동", version: "1" }), facts)).toEqual({});
+});

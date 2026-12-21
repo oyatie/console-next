@@ -59,6 +59,7 @@ export const koWorkplace: Record<keyof typeof enWorkplace, string> = {
   "workplace.vat.hint.CONSOLIDATED_PAYMENT": "신고는 사업장마다, 납부만 주된 사업장에서 모아서 합니다 (부가가치세법 §51, 관할 세무서 승인 필요)",
   "workplace.vat.restricted": "대표자 정보를 볼 권한이 없어 부가가치세 신고 단위를 기록할 수 없습니다. 법인 관리자에게 요청하십시오.",
   "workplace.problem.required": "필수 항목입니다",
+  "workplace.problem.district": "행정구역을 선택하십시오",
   "workplace.problem.insuranceNoLength": "관리번호는 8~13자리 숫자입니다",
   "workplace.problem.subSerial": "0001부터의 4자리 번호입니다",
   "workplace.problem.emailInvalid": "메일 주소 형식이 아닙니다",
