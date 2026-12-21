@@ -113,13 +113,27 @@ impl DecisionFacts {
         &self,
         action: &str,
     ) -> Result<Vec<(Uuid, Uuid)>, AccessEngineError> {
+        let subject = self.access.subject();
+        // Outside ops, Cedar permits a node only through a grant on it or an ancestor, so a
+        // department under none of the reader's grants is skipped before any Cedar call.
+        let granted: Vec<NodeRef> = subject
+            .grants
+            .iter()
+            .filter_map(|g| g.scope.node())
+            .collect();
         let mut placements = Vec::new();
         for (&unit, path) in &self.department_placements {
             let department = NodeRef {
                 kind: NodeKind::Department,
                 id: unit,
             };
-            if self.authorize(action, department)?
+            let under_grant = subject.is_ops
+                || self
+                    .paths
+                    .get(&department)
+                    .is_some_and(|own| own.0.iter().any(|node| granted.contains(node)));
+            if under_grant
+                && self.authorize(action, department)?
                 && let Some(site) = path.0.iter().find(|node| node.kind == NodeKind::Workplace)
             {
                 placements.push((unit, site.id));
@@ -328,5 +342,72 @@ mod tests {
         assert_eq!(unassigned.node(org, &facts), entity_node);
         facts.paths.remove(&entity_node);
         assert_eq!(unassigned.node(org, &facts), tenant);
+    }
+
+    /// A department reader's search decides only the departments under its grants,
+    /// however many the tenant has.
+    #[test]
+    fn department_placements_decide_only_departments_under_a_grant() {
+        use crate::access::catalog::{Domain, Level, normalize_levels};
+        use crate::access::{AccessSnapshot, AccessSubject, HeldGrant, NodePath, RoleLine};
+        use console_kernel_core::{BranchScope, TenantPhase};
+
+        let org = OrgId::new();
+        let n = |kind, id| NodeRef { kind, id };
+        let tenant = n(NodeKind::Tenant, *org.as_uuid());
+        let entity = n(NodeKind::LegalEntity, Uuid::new_v4());
+        let (site, other_site) = (Uuid::new_v4(), Uuid::new_v4());
+        let (granted, child) = (Uuid::new_v4(), Uuid::new_v4());
+        let wp = |id| NodePath(vec![n(NodeKind::Workplace, id), entity, tenant]);
+        let mut placements = std::collections::BTreeMap::new();
+        let mut paths = std::collections::BTreeMap::new();
+        let mut department = |id, parents: Vec<NodeRef>, workplace: Uuid| {
+            let mut path = vec![n(NodeKind::Department, id)];
+            path.extend(parents);
+            path.extend(wp(workplace).0);
+            paths.insert(n(NodeKind::Department, id), NodePath(path));
+            placements.insert(id, wp(workplace));
+        };
+        department(granted, Vec::new(), site);
+        department(child, vec![n(NodeKind::Department, granted)], site);
+        for _ in 0..8 {
+            department(Uuid::new_v4(), Vec::new(), other_site);
+        }
+        let grant = HeldGrant {
+            grant_id: Uuid::new_v4(),
+            role_id: Uuid::new_v4(),
+            role_version: 1,
+            lines: vec![RoleLine {
+                domain: Domain::HrBasic,
+                levels: normalize_levels(Domain::HrBasic, &[Level::View]).unwrap(),
+            }],
+            scope: paths[&n(NodeKind::Department, granted)].clone(),
+            branches: BranchScope::Branches(Default::default()),
+        };
+        let actor = Uuid::new_v4();
+        let facts = DecisionFacts {
+            access: std::sync::Arc::new(AccessSnapshot::new(AccessSubject {
+                org,
+                account: actor,
+                is_ops: false,
+                phase: TenantPhase::Operating,
+                grants: vec![grant],
+            })),
+            paths,
+            department_placements: placements,
+            roles: Vec::new(),
+            org,
+            actor,
+            employee_id: None,
+        };
+        super::super::DECISIONS.set(0);
+        let mut permitted = facts
+            .permitted_department_placements(crate::Feature::EmployeeDirectoryRead.as_str())
+            .unwrap();
+        permitted.sort_unstable();
+        let mut expected = vec![(granted, site), (child, site)];
+        expected.sort_unstable();
+        assert_eq!(permitted, expected);
+        assert_eq!(super::super::DECISIONS.get(), 2);
     }
 }

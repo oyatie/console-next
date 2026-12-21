@@ -192,11 +192,19 @@ impl DecisionFacts {
         let Some(path) = self.paths.get(&resource) else {
             return Ok(false);
         };
+        #[cfg(test)]
+        DECISIONS.set(DECISIONS.get() + 1);
         match self.access.slice()?.allows(action, path) {
             // An incomplete/dissolved path cannot grant access to a node.
             Err(AccessEngineError::FactMissing(_)) => Ok(false),
             decision => decision,
         }
+    }
+
+    /// Whether this snapshot's tree holds `node`, permitted or not.
+    #[must_use]
+    pub fn knows(&self, node: NodeRef) -> bool {
+        self.paths.contains_key(&node)
     }
 
     /// Nodes Cedar permits in this snapshot, for scope refusal evidence.
@@ -256,6 +264,12 @@ impl DecisionFacts {
             first_bind,
         ))
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Cedar point decisions made on this thread, so a test can bound a read's cost.
+    pub(super) static DECISIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn db(error: sqlx::Error) -> KernelError {
