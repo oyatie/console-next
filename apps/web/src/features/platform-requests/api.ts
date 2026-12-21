@@ -13,7 +13,7 @@ export const queue = "/api/platform/requests";
 
 export const waiting = "/api/platform/requests/waiting";
 export type WaitingItem = operations["listWaitingPlatformRequests"]["responses"][200]["content"]["application/json"]["items"][number];
-export type Assignment = operations["assignWaitingPlatformRequest"]["requestBody"]["content"]["application/json"];
+type Assignment = operations["assignWaitingPlatformRequest"]["requestBody"]["content"]["application/json"];
 
 export function waitingForReply(after?: string) {
   return get(waiting, { params: { query: { after } } });
