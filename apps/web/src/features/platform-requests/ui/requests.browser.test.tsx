@@ -158,10 +158,25 @@ test("the mobile worklist pages without fetching case content and opens only the
   const org = { id: "selected-id", name: "Help customer", slug: "support-one", status: "ACTIVE" };
   await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
   const targets: string[][] = [];
+  let assignment = "AVAILABLE";
+  let version = 0;
+  const assignments: unknown[] = [];
   await page.route("**/api/platform/requests/waiting*", route => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      assignments.push(body);
+      version += 1;
+      if (version === 3) {
+        assignment = "TAKEN";
+        return route.fulfill({ status: 409, json: { error: { code: "conflict", message: "Refresh" } } });
+      }
+      assignment = body.claim ? "MINE" : "AVAILABLE";
+      return route.fulfill({ json: { position: "27", assignment_version: version, claimed: body.claim } });
+    }
     const next = new URL(route.request().url()).searchParams.get("after") === "26";
     return route.fulfill({ json: {
-      items: [{ org_id: org.id, request_id: next ? "next-receipt" : "first-receipt", waiting_since: now }],
+      items: [{ org_id: org.id, request_id: next ? "next-receipt" : "first-receipt", waiting_since: now,
+        ...(next ? { assignment, assignment_version: version, position: "27" } : {}) }],
       after: next ? null : "26",
     } });
   });
@@ -178,8 +193,22 @@ test("the mobile worklist pages without fetching case content and opens only the
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button(t("cases.queue")).click();
   await expect(page.getByText("first-receipt")).toBeVisible();
+  await expect(button(t("cases.claim"))).toHaveCount(0);
   await button(t("cases.next")).click();
   await expect(page.getByText("next-receipt")).toBeVisible();
+  await button(t("cases.claim")).click();
+  await expect(page.getByRole("article").getByText(t("cases.handling"))).toBeVisible();
+  await button(t("cases.release")).click();
+  await expect(page.getByRole("article").getByText(t("cases.available"))).toBeVisible();
+  const target = { org_id: org.id, request_id: "next-receipt", position: "27" };
+  expect(assignments).toEqual([
+    { ...target, expected_version: 0, claim: true },
+    { ...target, expected_version: 1, claim: false },
+  ]);
+  await button(t("cases.claim")).click();
+  await expect(page.getByText(t("cases.taken"))).toBeVisible();
+  await expect(button(t("cases.claim"))).toHaveCount(0);
+  await expect(button(t("cases.release"))).toHaveCount(0);
   await expect(page.getByText("A private feature request")).toHaveCount(0);
   expect(targets).toHaveLength(0);
   await button(t("cases.view")).click();

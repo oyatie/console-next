@@ -33,7 +33,7 @@ pub(super) fn tenant_routes(router: Router<PlatformRestState>) -> Router<Platfor
 pub(super) fn operator_routes(router: Router<PlatformRestState>) -> Router<PlatformRestState> {
     router
         .route(PLATFORM, get(queue).post(respond))
-        .route(WAITING, get(waiting::list))
+        .route(WAITING, get(waiting::list).put(waiting::assign))
 }
 
 #[derive(Deserialize)]

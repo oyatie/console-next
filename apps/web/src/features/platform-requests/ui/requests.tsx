@@ -11,6 +11,7 @@ import { Field } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
 import { SelectField } from "../../../ui/select/select-field";
+import { ReplyAssignment } from "./reply-assignment";
 import { Composer } from "../../../ui/composer/composer";
 import { customers, conversation, personal, queue, submit, verify, waitingForReply, type Draft, type RequestEvent } from "../api";
 import s from "./requests.module.css";
@@ -60,6 +61,7 @@ function WaitingCustomers({ onClose, select }: Props & { select: (customer: Cust
                   <strong className={s.reference}>{customer.name} ({customer.slug})</strong>
                   <div className="muted t-sm">{t("cases.waitingSince")} · {fmtDateTime(row.waiting_since)}</div>
                   <bdi className={s.reference}>{row.request_id}</bdi>
+                  <ReplyAssignment row={row} after={pages.at(-1)} refreshing={receipts.isFetching} />
                   <div><Button size="sm" onClick={() => select({ ...customer, requestId: row.request_id })}>
                     {t("cases.view")}
                   </Button></div>

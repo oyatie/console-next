@@ -40,6 +40,12 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   const pending = queue.getByRole("article").filter({ hasText: customer });
   await expect(pending).toHaveCount(1);
   await expect(queue.getByText("Where do I change the language?")).toHaveCount(0);
+  await pending.getByRole("button", { name: t("cases.claim") }).click();
+  await expect(pending.getByText(t("cases.handling"))).toBeVisible();
+  await pending.getByRole("button", { name: t("cases.release") }).click();
+  await expect(pending.getByText(t("cases.available"))).toBeVisible();
+  await pending.getByRole("button", { name: t("cases.claim") }).click();
+  await expect(pending.getByText(t("cases.handling"))).toBeVisible();
   await pending.getByRole("button", { name: t("cases.view") }).click();
   await expect(queue.getByText("Where do I change the language?")).toBeVisible();
   await queue.locator("select").selectOption("RESOLVE");
@@ -71,6 +77,7 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   await expect(mine.getByText(t("cases.received"))).toBeVisible();
   await queue.getByRole("button", { name: t("cases.refresh") }).click();
   await expect(pending).toHaveCount(2);
+  await expect(pending.getByText(t("cases.available"))).toHaveCount(2);
   await pending.first().getByRole("button", { name: t("cases.view") }).click();
   await queue.getByRole("button", { name: t("cases.list") }).click();
   await expect(queue.getByText("Remember the language on each device.")).toBeVisible();

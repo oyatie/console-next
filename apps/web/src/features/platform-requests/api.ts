@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, unwrap, type components } from "@console/api";
+import { api, unwrap, type components, type operations } from "@console/api";
 import { get } from "../../lib/query";
 import { COMMAND_NOT_APPLIED } from "../../lib/react/command";
 
@@ -11,8 +11,26 @@ export const customers = get("/api/platform/orgs");
 export const personal = "/api/v1/tenant/platform-requests";
 export const queue = "/api/platform/requests";
 
+export const waiting = "/api/platform/requests/waiting";
+export type WaitingItem = operations["listWaitingPlatformRequests"]["responses"][200]["content"]["application/json"]["items"][number];
+export type Assignment = operations["assignWaitingPlatformRequest"]["requestBody"]["content"]["application/json"];
+
 export function waitingForReply(after?: string) {
-  return get("/api/platform/requests/waiting", { params: { query: { after } } });
+  return get(waiting, { params: { query: { after } } });
+}
+
+export function assignReply(body: Assignment, id: string) {
+  return unwrap(api.PUT(waiting, { body, headers: { "Idempotency-Key": id } }));
+}
+
+export async function verifyAssignment(body: Assignment, after?: string) {
+  const page = await waitingForReply(after).queryFn();
+  const row = page.items.find(item => item.position === body.position && item.org_id === body.org_id && item.request_id === body.request_id);
+  // The server verifies the last actor on a release retry.
+  if (row && body.claim && row.assignment === "MINE" && row.assignment_version === body.expected_version + 1) {
+    return { position: body.position, assignment_version: row.assignment_version, claimed: true };
+  }
+  return COMMAND_NOT_APPLIED;
 }
 
 export function conversation(org: string | undefined, request_id?: string, before?: string) {

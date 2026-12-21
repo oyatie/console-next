@@ -43,7 +43,10 @@ async fn waiting_is_platform_only_and_preserves_the_first_unanswered_time(owner:
     assert_eq!(rows[0]["org_id"], h.org.to_string());
     assert_eq!(rows[1]["org_id"], second.org.to_string());
     for row in rows {
-        assert_eq!(row.as_object().unwrap().len(), 3);
+        assert_eq!(row.as_object().unwrap().len(), 6);
+        assert_eq!(row["assignment"], "AVAILABLE");
+        assert_eq!(row["assignment_version"], 0);
+        assert!(row["position"].is_string());
         assert_eq!(row["request_id"], id.to_string());
         assert!(row["waiting_since"].is_string());
     }

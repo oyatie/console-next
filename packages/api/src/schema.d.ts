@@ -925,7 +925,11 @@ export interface paths {
          * @description Platform support operators can page through outstanding receipts in queue order. Follow-up messages keep the original position until a response or resolution. Read a conversation separately with the selected organization and request identifiers.
          */
         get: operations["listWaitingPlatformRequests"];
-        put?: never;
+        /**
+         * Claim or release a customer reply
+         * @description An active support operator can claim an available receipt or release their own claim. Supply the waiting position and version from the current list. Send the same values on retry. A reply or resolution ends the assignment and a later wait has a new position. Assignment grants no access to a customer workspace and does not restrict who can reply.
+         */
+        put: operations["assignWaitingPlatformRequest"];
         post?: never;
         delete?: never;
         options?: never;
@@ -38523,6 +38527,15 @@ export interface operations {
                             org_id: string;
                             /** Format: uuid */
                             request_id: string;
+                            /** @description Identifier for this uninterrupted waiting interval. */
+                            position?: string;
+                            /** Format: int32 */
+                            assignment_version?: number;
+                            /**
+                             * @description Relative to the authenticated operator. No operator identity is included.
+                             * @enum {string}
+                             */
+                            assignment?: "AVAILABLE" | "MINE" | "TAKEN";
                             /** Format: date-time */
                             waiting_since: string;
                         }[];
@@ -38546,6 +38559,86 @@ export interface operations {
             };
             /** @description Account cannot list support requests */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assignWaitingPlatformRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    org_id: string;
+                    /** Format: uuid */
+                    request_id: string;
+                    position: string;
+                    /** Format: int32 */
+                    expected_version: number;
+                    claim: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description New assignment state or an exact replay of the latest change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        position: string;
+                        /** Format: int32 */
+                        assignment_version: number;
+                        claimed: boolean;
+                    };
+                };
+            };
+            /** @description Invalid assignment */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot handle support requests */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The receipt is no longer waiting, has changed or belongs to another operator. Refresh the waiting list. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unexpected or malformed fields */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

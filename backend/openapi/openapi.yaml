@@ -2309,6 +2309,18 @@ paths:
                         request_id:
                           type: string
                           format: uuid
+                        position:
+                          type: string
+                          pattern: '^[1-9][0-9]{0,18}$'
+                          description: Identifier for this uninterrupted waiting interval.
+                        assignment_version:
+                          type: integer
+                          format: int32
+                          minimum: 0
+                        assignment:
+                          type: string
+                          enum: [AVAILABLE, MINE, TAKEN]
+                          description: Relative to the authenticated operator. No operator identity is included.
                         waiting_since:
                           type: string
                           format: date-time
@@ -2320,6 +2332,71 @@ paths:
           description: Authentication required
         '403':
           description: Account cannot list support requests
+        '500':
+          description: Storage unavailable
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: assignWaitingPlatformRequest
+      summary: Claim or release a customer reply
+      description: >
+        An active support operator can claim an available receipt or release their own claim.
+        Supply the waiting position and version from the current list. Send the same values on
+        retry. A reply or resolution ends the assignment and a later wait has a new position.
+        Assignment grants no access to a customer workspace and does not restrict who can reply.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [org_id, request_id, position, expected_version, claim]
+              properties:
+                org_id:
+                  type: string
+                  format: uuid
+                request_id:
+                  type: string
+                  format: uuid
+                position:
+                  type: string
+                  pattern: '^[1-9][0-9]{0,18}$'
+                expected_version:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                claim:
+                  type: boolean
+      responses:
+        '200':
+          description: New assignment state or an exact replay of the latest change.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [position, assignment_version, claimed]
+                properties:
+                  position:
+                    type: string
+                  assignment_version:
+                    type: integer
+                    format: int32
+                  claimed:
+                    type: boolean
+        '400':
+          description: Invalid assignment
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot handle support requests
+        '409':
+          description: The receipt is no longer waiting, has changed or belongs to another operator. Refresh the waiting list.
+        '422':
+          description: Unexpected or malformed fields
         '500':
           description: Storage unavailable
   /api/platform/support-references/{reference}:

@@ -68,6 +68,21 @@ the audit payload. Follow-ups preserve the original wait. A vendor response or r
 removes the receipt. Reopening starts a new wait. An archived customer disappears from the
 queue and its saved conversation links stop working. Staff still refresh manually.
 
+In **Customer requests → Awaiting a reply**, choose **Assign to me** before preparing
+an answer. **Assigned to you** confirms the claim. Use **Release assignment** to
+return it to the queue. Another operator sees that someone is handling the reply,
+without the staff account or message text. Coordinate a handoff before answering
+a claimed request. An authorized colleague can still help if the owner is unavailable.
+Assignment gives no access to tenant records and sends no customer notification.
+
+A customer follow-up preserves ownership and waiting time. A reply or resolution
+ends the assignment. On reopening, a new waiting position prevents a late request
+from changing the new assignment. If two people try to claim a reply, the first
+committed change wins. Refresh before trying again. Retrying the latest change
+with the same actor and version creates no additional audit event. The
+[HTTP test](../../backend/crates/platform/platform-rest/tests/platform_requests/assignment.rs)
+covers competing operators, account revocation, replay, privacy and reopening.
+
 Deploy the [event table](../../backend/crates/platform/db/migrations/20261221160000000_platform_request_events.sql)
 before the [worklist migration](../../backend/crates/platform/db/migrations/20261221171000000_platform_request_waiting.sql)
 in separate release steps. The latter installs an insert trigger and backfills outstanding
@@ -77,6 +92,13 @@ enabling the new screen. If the comparison fails, keep the previous customer sel
 and writer in service. The [upgrade test](../../backend/crates/platform/platform-rest/tests/platform_requests/waiting.rs)
 checks earlier events and continued writes. The [erasure test](../../backend/crates/platform/platform-rest/tests/erase_after_support_session.rs)
 confirms removal of the derived row after approved tenant deletion.
+
+Apply the [assignment table](../../backend/crates/platform/db/migrations/20261221223000000_platform_request_assignment.sql)
+after the worklist and before switching the API. The new browser hides assignment
+controls for an older API. On rollback leave the table in place. Old writers still
+clear assignments by deleting the parent wait. The platform audit retains the acting
+operator, receipt, customer identifier, position, version and action, with no message
+or sender name.
 
 A platform reply or resolution creates a generic in-app notification in the same transaction
 as the case event for an active requester. The notice points to the account menu. No message,
@@ -88,7 +110,7 @@ The served test followed the operator guide to the request form and checked the 
 notification inbox after resolution. It received one unread account link without either
 message. PostgreSQL tests also verified competing replies and an idempotent replay.
 
-Before general release add assignment, service levels,
+Before general release qualify cross-shift handoff and add service levels,
 escalation, a retention and redaction policy and feature disposition.
 Define a separate outage procedure for users who cannot sign in. Keep case content inside
 Console and use public Status for communications during a service interruption.
@@ -129,7 +151,7 @@ and the lifecycle separation in [multitenant control plane guidance](https://lea
 | Order and owner | Work | Exit evidence |
 | --- | --- | --- |
 | 1 · Reliability | Activate the signed independent status publisher under infrastructure custody. Confirm the correct zone, HTTPS, origins, content types, bilingual feed paths, alert ownership and expiry. | Run the external probe from two networks. Inject an outage on a disposable origin. Record detection, customer notification, acknowledgment, updates, recovery and a retrospective. A stopped publisher must result in unknown. |
-| 2 · Product support | Qualify the new authenticated requests and vendor queue. Add ownership, urgency, response clocks, conversation, duplicate handling, linked incidents, reopen, export, retention and visible feature disposition. | A tenant submits once despite a retry. A second tenant and a support-session token cannot read it. An authorized operator responds. The sender can see progress without email. Measure time to first response and alert on overdue work. |
+| 2 · Product support | Qualify the new authenticated requests and vendor queue. Exercise ownership and add urgency, response clocks, conversation, duplicate handling, linked incidents, reopen, export, retention and visible feature disposition. | A tenant submits once despite a retry. A second tenant and a support-session token cannot read it. An authorized operator responds. The sender can see progress without email. Measure time to first response and alert on overdue work. |
 | 3 · Documentation and developer experience | Generate both public sites from reviewed sources. Give each supported task prerequisites, examples, expected outcomes, correction steps, affected roles, version and owner. Compare documented operations with the deployed feature set. | Deploy a preview before DNS cutover. Run link, search, accessibility, translation and example checks. Promote the exact reviewed files. Verify HTTPS and rollback to the previous artifact. |
 | 4 · Tenant operations | Walk provisioning, identity federation and provisioning sync, custom roles, delegated reviews, entity setup, imports, moves, leave and time close, payroll, reporting, termination and account removal. | Record each independent approval, effective access before and after transfer, register and bank totals, corrective filing path, reversible failures and customer sign-off. No inaccessible assigned work or cross-scope disclosure. |
 | 5 · Assurance and exit | Define plan entitlements, usage and billing reconciliation, service objectives and support terms. Verify retention, deletion and legal holds, privacy export, audit integrity, integrations, incident duties and supplier dependencies with the responsible owners. | Restore a tenant in isolation, export and reimport records, verify deletion after holds clear, exercise entitlement changes and produce an evidence packet. Obtain jurisdiction-specific review before making compliance claims. |

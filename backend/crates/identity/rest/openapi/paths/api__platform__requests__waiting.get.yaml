@@ -39,6 +39,18 @@ responses:
                   request_id:
                     type: string
                     format: uuid
+                  position:
+                    type: string
+                    pattern: '^[1-9][0-9]{0,18}$'
+                    description: Identifier for this uninterrupted waiting interval.
+                  assignment_version:
+                    type: integer
+                    format: int32
+                    minimum: 0
+                  assignment:
+                    type: string
+                    enum: [AVAILABLE, MINE, TAKEN]
+                    description: Relative to the authenticated operator. No operator identity is included.
                   waiting_since:
                     type: string
                     format: date-time
