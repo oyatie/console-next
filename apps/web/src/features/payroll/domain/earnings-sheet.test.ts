@@ -86,3 +86,17 @@ test("register deductions are complete, exact and consistent even with refunds",
   const old = parseWageSheet([header.join(","), header.map(k => legacy[k] ?? "").join(",")].join("\n"));
   expect(old).toMatchObject({ rows: [{ payroll: { expected_register: { net_won: 2998800 } } }] });
 });
+
+test("a quantity can stay in minutes or days without a rounded decimal conversion", () => {
+  const minute = { ...data, earning_units: "1", earning_units_divisor: "60" };
+  expect(parseWageSheet(sheet(minute))).toMatchObject({ rows: [{ payroll: { earnings: {
+    items: [{ units_micros: 1000000, units_divisor: 60, divisor: 1 }],
+  } } }] });
+  for (const earning_units_divisor of ["0", "-1", "0.1", "1.0", "1e2", "4294967296"]) {
+    expect(parseWageSheet(sheet({ ...minute, earning_units_divisor }))).toEqual({ invalidRow: 2 });
+  }
+  const old = sourceHeaders.slice(0, sourceHeaders.indexOf("earning_units_divisor"));
+  const result = parseWageSheet([old.join(","), old.map(k => data[k] ?? "").join(",")].join("\n"));
+  expect(result).toEqual(parseWageSheet(sheet(data)));
+  expect(result).toEqual(parseWageSheet(sheet({ ...data, earning_units_divisor: "1" })));
+});

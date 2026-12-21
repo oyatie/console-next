@@ -10,6 +10,7 @@ fn item(code: &str, bucket: Bucket, rate: u64, units: u64, factor: u32) -> Item 
         supplement_won: 0,
         divisor: 1,
         units_micros: units,
+        units_divisor: 1,
         factor_bps: factor,
         rounding: Exact,
     }
@@ -161,4 +162,28 @@ fn issued_items_reconcile_without_allocating_rounding_differences() {
     .unwrap()
     .1;
     assert_eq!(rounded[0].amount_won, 20);
+}
+
+#[test]
+fn exact_minutes_and_prorated_quantities_do_not_round_before_the_rate() {
+    let mut minute = item("minute", Bucket::Base, 15000, 1_000_000, 10_000);
+    minute.units_divisor = 60;
+    minute.rounding = UpWon;
+    // Prematurely converting to 0.016667 of an hour would produce 251 won.
+    let mut proration = item("prorated", Bucket::Allowance, 200000, 17_000_000, 10_000);
+    proration.units_divisor = 31;
+    proration.rounding = NearestWon;
+    let earnings = Earnings {
+        subtotal_rounding: Exact,
+        items: vec![minute, proration],
+    };
+    assert_eq!(earnings.version(), 2);
+    let (totals, statement) = earnings.statement().unwrap();
+    assert_eq!(totals.base_pay_won, 250);
+    assert_eq!(totals.allowance_won, 109677);
+    assert_eq!(statement[0].amount_won, 250);
+    assert_eq!(statement[1].amount_won, 109677);
+    let mut missing = item("invalid", Bucket::Base, 15000, 1_000_000, 10000);
+    missing.units_divisor = 0;
+    assert!(calculate(vec![missing], NearestWon).is_err());
 }

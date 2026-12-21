@@ -6,7 +6,7 @@ export const earningHeaders = ["earning_code", "earning_bucket", "rate_won", "su
 
 type Earnings = NonNullable<WageSource["payroll"]["earnings"]>;
 type Item = Earnings["items"][number];
-type Column = typeof earningHeaders[number];
+type Column = typeof earningHeaders[number] | "earning_units_divisor";
 
 const roundings: readonly Earnings["subtotal_rounding"][] = [
   "EXACT", "NEAREST_WON", "UP_WON", "DOWN_WON", "NEAREST_TEN", "UP_TEN", "DOWN_TEN",
@@ -23,7 +23,9 @@ function scaled(text: string, digits: number) {
 }
 
 export function readEarning(field: (key: Column) => string): Earnings | false | undefined {
-  if (earningHeaders.every(key => !field(key))) return undefined;
+  const quantityDivisor = field("earning_units_divisor");
+  if (earningHeaders.every(key => !field(key))) return quantityDivisor ? false : undefined;
+  const units_divisor = quantityDivisor ? scaled(quantityDivisor, 0) : 1;
   const code = field("earning_code");
   const bucket = buckets.find(value => value === field("earning_bucket"));
   const rounding = roundings.find(value => value === field("item_rounding"));
@@ -34,9 +36,11 @@ export function readEarning(field: (key: Column) => string): Earnings | false | 
   const units_micros = scaled(field("earning_units"), 6);
   const factor_bps = scaled(field("earning_factor"), 4);
   if (!code || [...code].length > 64 || /\p{Cc}/u.test(code) || !bucket || !rounding || !subtotal_rounding
-    || ![rate_won, supplement_won, divisor, units_micros, factor_bps].every(Number.isSafeInteger)
+    || ![rate_won, supplement_won, divisor, units_micros, units_divisor, factor_bps].every(Number.isSafeInteger)
+    || units_divisor < 1 || units_divisor > 4294967295
     || divisor < 1 || divisor > 4294967295 || factor_bps < 1 || factor_bps > 4294967295) return false;
-  return { subtotal_rounding, items: [{ code, bucket, rate_won, supplement_won, divisor, units_micros, factor_bps, rounding }] };
+  return { subtotal_rounding, items: [{ code, bucket, rate_won, supplement_won, divisor, units_micros,
+    ...(units_divisor === 1 ? {} : { units_divisor }), factor_bps, rounding }] };
 }
 
 // Repeated rows may contribute another earning or another interval. Never

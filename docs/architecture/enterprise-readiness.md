@@ -417,6 +417,7 @@ original imported gross on every row when reconciling intervals.
 | `earning_code`, `earning_bucket` | Use a distinct code and one of `BASE`, `PREMIUM`, `MEAL`, `ALLOWANCE`. Record premiums as `PREMIUM` so the existing time review still applies. |
 | `rate_won`, `supplement_won`, `rate_divisor` | The effective rate is the first amount plus the second divided by the positive divisor. For a flat allowance, enter its value, zero supplement and divisor 1. |
 | `earning_units`, `earning_factor` | Use up to six and four decimal places respectively. A fixed allowance uses 1 in both columns. The API accepts millionths of a unit and basis points. |
+| `earning_units_divisor` | Optional positive integer, default 1. For half an hour on an hourly rate, enter 30 units and divisor 60. Prorate a period amount with the eligible days and agreed period length. |
 | `item_rounding`, `subtotal_rounding` | Choose `EXACT` to keep fractions until the bucket is settled. An exact subtotal must be whole won. For rounding at either boundary use `NEAREST_WON`, `UP_WON`, `DOWN_WON`, `NEAREST_TEN`, `UP_TEN` or `DOWN_TEN`. Half ties round up. |
 | `monthly_gross_pay_won`, base, overtime and meal amounts | Optional cross-checks on an itemized source, before retroactive adjustments. Gross is mandatory for a flat source. |
 | `expected_gross_won`, `expected_deductions_won`, `expected_net_won` | Supply all three final register amounts together or leave all blank. The comparison follows adjustments. It never changes a tax, rate or entitlement to match the register. |
@@ -451,6 +452,16 @@ For a synthetic example, a rate of 12,000 with a supplement of 20,900 divided by
 and any statutory floor independently. A source can have at most 100 items.
 The CSV upload accepts 1,000 rows up to 1 MiB. It does not yet cover a
 50,000-person submission.
+
+For one minute at 15,000 won per hour, enter 1 unit with quantity divisor
+60 and factor 1. The result is exactly 250 won. Rounding to 0.016667 hours
+first and then rounding up to whole won would produce 251. Keep the rate
+divisor for supplements separate from the quantity divisor. For 17 eligible
+days out of an agreed 31, a 200,000 won allowance rounds to 109,677 at the
+nearest won. These examples do not establish a tenant's proration policy.
+When the quantity divisor exceeds 1, the source records `earnings_version` 2.
+A blank divisor or 1 retains version 1 and its original wire format. The
+payroll run continues to count calculation revisions separately.
 
 The [calculator](../../backend/crates/payroll/domain/src/earnings.rs) uses checked
 fractions. The [HTTP test](../../backend/crates/payroll/rest/tests/support/earnings.rs)

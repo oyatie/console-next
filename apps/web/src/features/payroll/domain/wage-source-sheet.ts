@@ -16,11 +16,12 @@ const priorHeaders = [...wageHeaders, ...overtimeHeaders] as const;
 const withholdingHeaders = [...priorHeaders, ...annexHeaders] as const;
 const assessmentHeaders = [...withholdingHeaders, ...employerHeaders] as const;
 const itemizedHeaders = [...assessmentHeaders, ...earningHeaders, ...registerHeaders] as const;
-export const sourceHeaders = [...itemizedHeaders, ...deductionHeaders] as const;
+const deductionSheetHeaders = [...itemizedHeaders, ...deductionHeaders] as const;
+export const sourceHeaders = [...deductionSheetHeaders, "earning_units_divisor"] as const;
 
 export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidRow: number } {
   const [header, ...records] = readDelimited(raw.replace(/^\uFEFF/, ""), { delimiter: "," });
-  if (!header || ![wageHeaders, priorHeaders, withholdingHeaders, assessmentHeaders, itemizedHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
+  if (!header || ![wageHeaders, priorHeaders, withholdingHeaders, assessmentHeaders, itemizedHeaders, deductionSheetHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
   const rows: WageSource[] = [];
   const employees = new Map<string, WageSource>();
   let count = 0;

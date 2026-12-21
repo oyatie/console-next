@@ -151,7 +151,7 @@ async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: Pg
         detail["error"]["code"],
         "payroll_register_deductions_mismatch"
     );
-    let (status, detail) = post(detailed).await;
+    let (status, detail) = post(detailed.clone()).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["lines"][0]["wage_source_revision"], 3);
     check["expected_revision"] = json!(3);
@@ -164,4 +164,23 @@ async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: Pg
         .unwrap()
         .remove("expected_register");
     assert_eq!(post(check).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    // The same quantity in minutes. Recompute it and freeze the new version.
+    let mut minutes = detailed;
+    minutes["expected_revision"] = json!(3);
+    minutes["payroll"]["earnings"]["items"][0]["units_micros"] = json!(11430000000_u64);
+    minutes["payroll"]["earnings"]["items"][0]["units_divisor"] = json!(0);
+    assert_eq!(
+        post(minutes.clone()).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    minutes["payroll"]["earnings"]["items"][0]["units_divisor"] = json!(60);
+    for _ in 0..2 {
+        let (status, detail) = post(minutes.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["lines"][0]["gross_won"], 3_000_000);
+        assert_eq!(detail["lines"][0]["wage_source_revision"], 4);
+    }
+    let version:i32=sqlx::query_scalar("SELECT (figures->>'earnings_version')::int FROM payroll_wage_sources WHERE run_id=$1 AND revision=4")
+        .bind(run).fetch_one(&pool).await.unwrap();
+    assert_eq!(version, 2);
 }

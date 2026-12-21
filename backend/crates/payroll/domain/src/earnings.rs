@@ -47,6 +47,10 @@ pub struct Item {
     pub supplement_won: u64,
     pub divisor: u32,
     pub units_micros: u64,
+    /// Divide by this only after composing the quantity. For example, enter
+    /// the number of minutes as units and 60 here for an hourly rate.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub units_divisor: u32,
     pub factor_bps: u32,
     pub rounding: Rounding,
 }
@@ -58,6 +62,13 @@ pub struct Totals {
     pub meal_allowance_won: i64,
     pub allowance_won: i64,
     pub monthly_gross_pay_won: i64,
+}
+
+fn one() -> u32 {
+    1
+}
+fn is_one(value: &u32) -> bool {
+    *value == 1
 }
 
 const MAX_EXACT: u64 = 9_007_199_254_740_991;
@@ -139,6 +150,7 @@ impl Item {
             || self.supplement_won > MAX_EXACT
             || self.units_micros > MAX_EXACT
             || self.divisor == 0
+            || self.units_divisor == 0
             || self.factor_bps == 0
         {
             return Err(KernelError::validation(
@@ -151,13 +163,23 @@ impl Item {
             .checked_mul(u128::from(self.units_micros))
             .and_then(|n| n.checked_mul(u128::from(self.factor_bps)))
             .ok_or_else(range)?;
-        Amount(numerator, divisor * SCALE)
+        // Both divisors are u32. Even their product times SCALE fits u128.
+        Amount(numerator, divisor * SCALE * u128::from(self.units_divisor))
             .reduced()
             .round(self.rounding)
     }
 }
 
 impl Earnings {
+    /// Old source revisions use the implicit unit divisor of one.
+    pub fn version(&self) -> i64 {
+        if self.items.iter().any(|item| item.units_divisor != 1) {
+            2
+        } else {
+            1
+        }
+    }
+
     pub fn calculate(&self) -> Result<Totals, KernelError> {
         if !(1..=100).contains(&self.items.len()) {
             return Err(KernelError::validation(

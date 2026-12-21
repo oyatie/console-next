@@ -48,7 +48,7 @@ properties:
               provisional_settlement_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
               other_deductions_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
       earnings:
-        description: Positive wage items. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks.
+        description: Positive wage items. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks.
         type: object
         additionalProperties: false
         required: [subtotal_rounding, items]
@@ -69,6 +69,11 @@ properties:
                 supplement_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
                 divisor: { type: integer, minimum: 1, maximum: 4294967295 }
                 units_micros: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                units_divisor:
+                  description: Optional quantity divisor. Use 60 for minutes on an hourly rate. Use an agreed period length for prorated pay.
+                  type: integer
+                  minimum: 1
+                  maximum: 4294967295
                 factor_bps: { type: integer, minimum: 1, maximum: 4294967295 }
                 rounding: { type: string, enum: [EXACT, NEAREST_WON, UP_WON, DOWN_WON, NEAREST_TEN, UP_TEN, DOWN_TEN] }
       employer_insurance:

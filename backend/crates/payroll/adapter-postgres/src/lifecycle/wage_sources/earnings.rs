@@ -51,7 +51,7 @@ impl WageFigures {
                 figures[key] = json!(derived);
             }
             figures["allowance_won"] = json!(totals.allowance_won);
-            figures["earnings_version"] = json!(1);
+            figures["earnings_version"] = json!(earnings.version());
             (totals.monthly_gross_pay_won, Some(totals.overtime_pay_won))
         } else {
             let gross = self.monthly_gross_pay_won.ok_or_else(|| {
@@ -81,11 +81,11 @@ pub(in crate::lifecycle) fn statement(
     }
     let invalid =
         || LifecycleError::Validation("the earning source needs a new verified revision".into());
-    if source["earnings_version"].as_i64() != Some(1) {
-        return Err(invalid());
-    }
     let earnings: console_payroll_domain::earnings::Earnings =
         serde_json::from_value(source["earnings"].clone()).map_err(|_| invalid())?;
+    if source["earnings_version"].as_i64() != Some(earnings.version()) {
+        return Err(invalid());
+    }
     let (totals, items) = earnings.statement()?;
     for (key, amount) in [
         ("base_pay_won", totals.base_pay_won),
