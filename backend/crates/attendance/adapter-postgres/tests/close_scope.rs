@@ -175,6 +175,9 @@ async fn a_pay_groups_payroll_lock_does_not_stop_the_company_close(pool: PgPool)
         };
         let entity: uuid::Uuid = sqlx::query_scalar("INSERT INTO legal_entities(org_id,id,needs_confirmation,created_change_mode)
             VALUES ($1,gen_random_uuid(),true,'MIGRATION') RETURNING id").bind(caller.org_id).fetch_one(&pool).await.unwrap();
+        // June closed by its workplace, then locked for the pay group by its payroll close.
+        let workplace = CloseMonth { month: "2026-06".into(), branch_scope: Some(*branch.as_uuid()), ..command.clone() };
+        store.close_month(&caller, workplace).await.unwrap();
         let group: uuid::Uuid = sqlx::query_scalar(r#"INSERT INTO pay_groups(org_id,id,legal_entity_id,name,pay_date_rule,base_period,variable_period,proration,channel,sensitive,pay_basis_allowed)
              VALUES ($1,gen_random_uuid(),$2,'Monthly','{"day":"LAST_DAY","month_offset":0,"non_business_day":"PREVIOUS"}',
              '{"start_day":"FIRST","month_offset":0}','{"start_day":"FIRST","month_offset":0}','CALENDAR_DAYS','ATTESTATION_ONLY',false,ARRAY['MONTHLY']) RETURNING id"#)
@@ -182,8 +185,12 @@ async fn a_pay_groups_payroll_lock_does_not_stop_the_company_close(pool: PgPool)
         sqlx::query("INSERT INTO period_locks(org_id,domain,pay_group_id,period_start,period_end,reason)
              VALUES ($1,'payroll',$2,'2026-06-01','2026-06-30','Group freeze')")
             .bind(caller.org_id).bind(group).execute(&pool).await.unwrap();
-        let scoped = CloseMonth { month: "2026-06".into(), ..command.clone() };
-        store.close_month(&caller, scoped).await.unwrap();
+        let company = CloseMonth { month: "2026-06".into(), ..command.clone() };
+        store.close_month(&caller, company).await.unwrap();
+        // The workplace's snapshot and the company's both stay current; payroll reads the newer.
+        let current: i64 = sqlx::query_scalar("SELECT count(*) FROM attendance_close_snapshots WHERE month = '2026-06-01' AND superseded_at IS NULL")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(current, 2);
         sqlx::query("INSERT INTO period_locks(org_id,domain,period_start,period_end,reason)
              VALUES ($1,'payroll','2026-07-10','2026-08-10','Payroll freeze')")
             .bind(caller.org_id).execute(&pool).await.unwrap();
