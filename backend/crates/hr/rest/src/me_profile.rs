@@ -77,7 +77,10 @@ async fn patch_profile(
     let Json(body) = body.map_err(|_| {
         console_hr_adapter_postgres::HrError::validation("the profile change is invalid")
     })?;
-    Ok(Json(s.hr.update_me_profile(principal, body).await?))
+    Ok(Json(
+        s.hr.update_me_profile(principal, body, s.passkeys.as_ref())
+            .await?,
+    ))
 }
 
 async fn reveal_profile(

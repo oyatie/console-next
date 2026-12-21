@@ -10,6 +10,7 @@ use axum::{Extension, Json, Router};
 use console_hr_adapter_postgres::bank_account::{BankAccountInput, BankAccountStatus};
 use console_hr_adapter_postgres::{HrError, HrService};
 use console_kernel_core::KernelError;
+use console_platform_auth::PasskeyService;
 use console_platform_authz::Principal;
 use uuid::Uuid;
 
@@ -17,17 +18,23 @@ use crate::HrApiError;
 
 pub const BANK_ACCOUNT_PATH: &str = "/api/v1/employees/{id}/bank-account";
 
-pub fn router(hr: HrService) -> Router {
+#[derive(Clone)]
+struct BankState {
+    hr: HrService,
+    passkeys: Option<PasskeyService>,
+}
+
+pub fn router(hr: HrService, passkeys: Option<PasskeyService>) -> Router {
     Router::new()
         .route(BANK_ACCOUNT_PATH, get(status).put(record))
-        .with_state(hr)
+        .with_state(BankState { hr, passkeys })
 }
 
 type NoStore = [(axum::http::header::HeaderName, &'static str); 1];
 const NO_STORE: NoStore = [(axum::http::header::CACHE_CONTROL, "private, no-store")];
 
 async fn status(
-    State(hr): State<HrService>,
+    State(BankState { hr, .. }): State<BankState>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<Uuid>,
 ) -> Result<(NoStore, Json<BankAccountStatus>), HrApiError> {
@@ -35,7 +42,7 @@ async fn status(
 }
 
 async fn record(
-    State(hr): State<HrService>,
+    State(s): State<BankState>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<Uuid>,
     body: Result<Json<BankAccountInput>, JsonRejection>,
@@ -49,6 +56,9 @@ async fn record(
     })?;
     Ok((
         NO_STORE,
-        Json(hr.record_bank_account(principal, id, body).await?),
+        Json(
+            s.hr.record_bank_account(principal, id, body, s.passkeys.as_ref())
+                .await?,
+        ),
     ))
 }

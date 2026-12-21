@@ -2,11 +2,19 @@
 type: object
 additionalProperties: false
 description: >-
-  Either confirm the account HR recorded as it stands (confirm true, nothing else), or replace it with the four
-  account fields, which seals the new number and confirms it at once. Applies immediately; no number is returned.
+  Confirm the account HR recorded as it stands (confirm true), report a change the employee did not make (report true,
+  which takes the confirmation back so payroll holds the pay where confirmation is required), or replace it with the
+  four account fields, which seals the new number and confirms it at once. Each needs step_up, a fresh passkey bound to
+  the employee's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id), and is
+  capped per hour for the writer and for the person (429 bank_account_rate_limited). Applies immediately; the employee's
+  accounts are told of a replacement; no number is returned.
 properties:
   confirm:
     type: boolean
+  report:
+    type: boolean
+  step_up:
+    $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
   bank_code:
     type: string
   bank_name:

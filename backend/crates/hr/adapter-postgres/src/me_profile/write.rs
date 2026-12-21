@@ -25,7 +25,10 @@ impl HrService {
         &self,
         principal: Principal,
         body: UpdateMeProfileRequest,
+        // A salary account change is verified against it.
+        passkeys: Option<&console_platform_auth::PasskeyService>,
     ) -> Result<MeProfileResponse, HrError> {
+        let passkeys = passkeys.cloned();
         if principal.support.is_some() {
             return Err(refused(
                 StatusCode::FORBIDDEN,
@@ -151,9 +154,10 @@ impl HrService {
                     .await?;
                     updated_fields.push("emergency_contacts");
                 }
+                let mut events = Vec::new();
                 if let Some(change) = bank_change {
-                    let who = (org_uuid, employee_id, user_uuid);
-                    crate::bank_account::apply_own(tx, vault.as_ref(), who, change).await?;
+                    let own = (&principal, employee_id, passkeys.as_ref());
+                    events.push(crate::bank_account::apply_own(tx, vault.as_ref(), own, change).await?);
                     updated_fields.push("bank_account");
                 }
 
@@ -167,7 +171,8 @@ impl HrService {
                         "fields": updated_fields,
                     }),
                 )?;
-                Ok((profile, vec![event]))
+                events.push(event);
+                Ok((profile, events))
             })
         })
         .await

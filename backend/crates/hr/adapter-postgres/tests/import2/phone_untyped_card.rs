@@ -97,6 +97,7 @@ async fn a_later_self_service_phone_change_blocks_the_rollback_typed_or_not(pool
                     phone: Some(Some("010-1234-0002".into())),
                     emergency_contacts: None,
                 },
+                None,
             )
             .await
             .unwrap();

@@ -5,6 +5,7 @@
 //! place, and leaves an access record that never holds the number.
 
 mod access;
+mod guard;
 mod record;
 pub mod reseal;
 mod self_service;
@@ -20,9 +21,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub(crate) use access::{bank_level_at, out_of_scope};
+pub use guard::write_binding;
 pub use self_service::{SelfBankAccount, SelfBankAccountChange};
 pub(crate) use self_service::{apply as apply_own, load as load_own};
 pub(crate) use store::sealed_from_row;
+pub(crate) use transfer::{open_own, own_on_file};
 
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::{HrError, HrService};
@@ -58,6 +61,9 @@ pub struct BankAccountInput {
     pub bank_name: String,
     pub account_number: String,
     pub holder_name: String,
+    /// A fresh passkey assertion bound to this person's salary account ([`write_binding`]).
+    #[serde(default)]
+    pub step_up: Option<console_platform_auth::MobilePasskeyStepUpEnvelope>,
 }
 
 impl std::fmt::Debug for BankAccountInput {

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 tags: [me]
 operationId: updateMyProfile
-summary: Update immediate self-service profile fields (phone, emergency_contacts)
+summary: Update immediate self-service profile fields (phone, emergency_contacts, the salary account)
 description: >
-  Updates the caller's immediate-apply self-service fields (phone and/or
-  emergency_contacts) on their own linked employee record. Address and bank
-  account status require approval via POST /api/v1/me/profile/change-requests.
+  Updates the caller's immediate-apply self-service fields (phone, emergency_contacts
+  and the salary bank account) on their own linked employee record. A salary account
+  change needs a fresh passkey (step_up) and is capped per hour. Address and the
+  boolean account status require approval via POST /api/v1/me/profile/change-requests.
 security:
 - bearerAuth: []
 requestBody:
@@ -35,3 +36,5 @@ responses:
       application/json:
         schema:
           $ref: '#/components/schemas/ErrorBody'
+  '429':
+    description: bank_account_rate_limited — the hourly cap on salary account writes.

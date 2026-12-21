@@ -6,11 +6,13 @@ use std::sync::Arc;
 
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::personal::bank_account::SealedAccount;
+use console_platform_auth::PasskeyService;
 use console_platform_authz::{Principal, access::Level};
 use console_platform_db::with_audits;
 use serde_json::json;
 use uuid::Uuid;
 
+use super::guard::guard_write;
 use super::store::{self, Writer};
 use super::{
     BankAccountInput, BankAccountStatus, CheckedAccount, bank_level_at, out_of_scope, unavailable,
@@ -41,21 +43,27 @@ impl HrService {
     /// employee confirms it, and the employee is notified.
     ///
     /// # Errors
-    /// 403 `out_of_scope` without the Bank edit grant at the person's place; 422 with the field
+    /// 403 `out_of_scope` without the Bank edit grant at the person's place; 401 `step_up_required`
+    /// or `passkey_step_up_failed` without a fresh passkey bound to the person; 429
+    /// `bank_account_rate_limited` over the writer's or the person's hourly cap; 422 with the field
     /// for a malformed bank code, bank name, number or holder; 503 without a vault.
     pub async fn record_bank_account(
         &self,
         principal: Principal,
         employee: Uuid,
-        input: BankAccountInput,
+        mut input: BankAccountInput,
+        passkeys: Option<&PasskeyService>,
     ) -> Result<BankAccountStatus, HrError> {
         let org = principal.org_id;
         let vault = self.rrn_vault.clone();
+        let passkeys = passkeys.cloned();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 if !bank_level_at(tx, &principal, employee, Level::Edit).await? {
                     return Err(out_of_scope());
                 }
+                let step_up = input.step_up.take();
+                guard_write(tx, &principal, employee, step_up, passkeys.as_ref()).await?;
                 let account = input.check()?;
                 let org_uuid = *org.as_uuid();
                 let sealed = seal(vault.as_ref(), org_uuid, employee, &account).await?;

@@ -160,22 +160,31 @@ async fn mark_registered(tx: &mut Transaction<'_, Postgres>, w: &Writer) -> Resu
     Ok(())
 }
 
-/// Tell the employee's own accounts, except the writer's, that their salary account was recorded.
+/// Tell the employee at once, on every account of theirs, that their salary account changed and who
+/// changed it (HR, or the employee's own account): the notice's time is when, its link opens the
+/// account page where the employee confirms, corrects or reports it. HR's writer is not told.
 pub(super) async fn notify_employee(
     tx: &mut Transaction<'_, Postgres>,
     w: &Writer,
 ) -> Result<(), HrError> {
+    let (body, skip) = if w.source == "SELF" {
+        ("employee.bank_account.changed_by_self.v1", None)
+    } else {
+        ("employee.bank_account.changed_by_hr.v1", Some(w.actor))
+    };
     sqlx::query(
         "INSERT INTO notifications (org_id, recipient_user_id, category, body, link, dedup_key) \
-         SELECT $1, u.id, 'employee.bank_account', 'employee.bank_account.entered.v1', \
+         SELECT $1, u.id, 'employee.bank_account', $4, \
                 jsonb_build_object('type', 'screen', 'screen', 'account'), \
                 'employee.bank_account:' || $2::text || ':' || to_char(now(), 'YYYYMMDDHH24MISSUS') \
-           FROM users u WHERE u.org_id = $1 AND u.employee_id = $2 AND u.is_active AND u.id <> $3 \
+           FROM users u WHERE u.org_id = $1 AND u.employee_id = $2 AND u.is_active \
+            AND u.id IS DISTINCT FROM $3 \
          ON CONFLICT (org_id, recipient_user_id, dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING",
     )
     .bind(w.org)
     .bind(w.employee)
-    .bind(w.actor)
+    .bind(skip)
+    .bind(body)
     .execute(tx.as_mut())
     .await?;
     Ok(())

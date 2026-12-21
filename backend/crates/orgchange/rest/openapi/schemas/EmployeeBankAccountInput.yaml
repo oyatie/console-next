@@ -15,3 +15,6 @@ properties:
   holder_name:
     type: string
     maxLength: 100
+  step_up:
+    $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+    description: A fresh passkey bound to this person's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id).

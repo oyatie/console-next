@@ -135,3 +135,51 @@ pub async fn open_all(
         })
         .collect()
 }
+
+/// Whether the employee has a salary account on file (a presence probe, nothing loaded).
+pub(crate) async fn own_on_file(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+) -> Result<bool, HrError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM employee_bank_accounts WHERE org_id = $1 AND employee_id = $2)",
+    )
+    .bind(org)
+    .bind(employee)
+    .fetch_one(tx.as_mut())
+    .await?)
+}
+
+/// The employee's own number, for their self reveal: read after its access record committed, and
+/// only while the account is still bound to the same employee.
+pub(crate) async fn open_own(
+    pool: &sqlx::PgPool,
+    principal: console_platform_authz::Principal,
+    employee: Uuid,
+    vault: Option<&Arc<dyn RrnVault>>,
+) -> Result<serde_json::Value, HrError> {
+    let org = principal.org_id;
+    let rows = console_platform_db::with_org_conn::<_, _, HrError>(pool, org, move |tx| {
+        Box::pin(async move {
+            let (_, bound) =
+                crate::certificates::self_service::require_self_employee(tx, &principal).await?;
+            if bound != employee {
+                return Err(HrError::from_kernel(
+                    console_kernel_core::KernelError::forbidden(
+                        "self-service employee binding changed",
+                    ),
+                ));
+            }
+            sealed_for(tx, *org.as_uuid(), &[employee]).await
+        })
+    })
+    .await?;
+    let opened = open_all(vault, *org.as_uuid(), rows).await?;
+    let number = opened.first().ok_or_else(|| {
+        HrError::from_kernel(console_kernel_core::KernelError::not_found(
+            "no value is recorded for this field",
+        ))
+    })?;
+    Ok(serde_json::json!(number.number.digits()))
+}

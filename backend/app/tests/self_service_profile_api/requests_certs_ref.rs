@@ -15,8 +15,8 @@ async fn screen6_change_requests_attestations_certificates_and_address_search(po
     let app = app_router(role_pool(&pool, "console_rt").await, priv_pem, pub_pem);
 
     // 1. A change request's payload is kept in clear, so it never takes an account number: a
-    // number goes only into the sealed store, through the profile write, which on a server with no
-    // vault refuses it without echoing it and stores nothing.
+    // number goes only into the sealed store, through the profile write, which without a fresh
+    // passkey bound to the person refuses it without echoing it and stores nothing.
     let (st, _, refused) = call_json(
         app.clone(),
         "PATCH",
@@ -29,11 +29,8 @@ async fn screen6_change_requests_attestations_certificates_and_address_search(po
         &[],
     )
     .await;
-    assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{refused}");
-    assert_eq!(
-        refused["error"]["code"], "bank_account_vault_unavailable",
-        "{refused}"
-    );
+    assert_eq!(st, StatusCode::UNAUTHORIZED, "{refused}");
+    assert_eq!(refused["error"]["code"], "step_up_required", "{refused}");
     assert!(!refused.to_string().contains("654321"), "{refused}");
     assert_eq!(
         call_json(

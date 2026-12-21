@@ -12,6 +12,8 @@ mod harness;
 mod org_scope;
 #[path = "../../crates/payroll/rest/tests/fixtures/pay_view.rs"]
 mod pay_view;
+#[path = "support/bank_step_up.rs"]
+mod step_up;
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -66,9 +68,10 @@ fn principal(org: OrgId, user: UserId, role: Role) -> Principal {
     Principal::new(user, org, BTreeSet::from([role]), BranchScope::All)
 }
 
-fn account(number: &str) -> BankAccountInput {
+fn account(number: &str, step_up: serde_json::Value) -> BankAccountInput {
     serde_json::from_value(json!({
         "bank_code": "088", "bank_name": "Synthetic Bank", "account_number": number, "holder_name": "Kim Synthetic",
+        "step_up": step_up,
     }))
     .unwrap()
 }
@@ -202,7 +205,10 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
 
     // HR enters it over HTTP: the answer is the bank and last four digits, unconfirmed. A body the
     // framework cannot read (a number sent as a JSON number) is refused without being echoed.
-    let hr_routes = console_hr_rest::identity::router(hr.clone(), Some(vault.clone()), None);
+    let mut keys = step_up::Keys::new();
+    let passkeys = console_platform_test_support::soft_passkey::passkey_service();
+    let hr_routes =
+        console_hr_rest::identity::router(hr.clone(), Some(vault.clone()), Some(passkeys.clone()));
     let path = format!("/api/v1/employees/{employee}/bank-account");
     let hr_user_principal = || principal(h.org, hr_user, Role::Executive);
     let (status, body) = as_principal(
@@ -218,7 +224,22 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
         body.contains("bank_account_invalid") && !body.contains(DIGITS),
         "{body}"
     );
-    let entry = json!({"bank_code": "088", "bank_name": "Synthetic Bank", "account_number": WRITTEN, "holder_name": "Kim Synthetic"});
+    // Without a fresh passkey bound to this person the write is refused, and nothing is stored.
+    let mut entry = json!({"bank_code": "088", "bank_name": "Synthetic Bank", "account_number": WRITTEN, "holder_name": "Kim Synthetic"});
+    let (status, body) = as_principal(
+        hr_routes.clone(),
+        hr_user_principal(),
+        "PUT",
+        &path,
+        &entry.to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert!(
+        body.contains("step_up_required") && !body.contains(DIGITS),
+        "{body}"
+    );
+    entry["step_up"] = keys.write(&h.pool, h.org, hr_user, employee).await;
     let (status, body) = as_principal(
         hr_routes.clone(),
         hr_user_principal(),
@@ -239,7 +260,7 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
     );
     assert!(!body.contains(DIGITS) && !body.contains(WRITTEN), "{body}");
     let told: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM notifications WHERE recipient_user_id = $1 AND body = 'employee.bank_account.entered.v1'",
+        "SELECT count(*) FROM notifications WHERE recipient_user_id = $1 AND body = 'employee.bank_account.changed_by_hr.v1'",
     )
     .bind(me.as_uuid())
     .fetch_one(&h.pool)
@@ -265,13 +286,14 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
     assert_eq!(RevealField::BankAccount.as_str(), "BANK_ACCOUNT");
 
     // The employee confirms it as it stands, over HTTP.
-    let me_routes = console_hr_rest::me_profile::router(hr.clone(), None);
+    let me_routes = console_hr_rest::me_profile::router(hr.clone(), Some(passkeys.clone()));
+    let confirm = json!({"bank_account": {"confirm": true, "step_up": keys.write(&h.pool, h.org, me, employee).await}});
     let (status, body) = as_principal(
         me_routes,
         principal(h.org, me, Role::Member),
         "PATCH",
         "/api/v1/me/profile",
-        r#"{"bank_account": {"confirm": true}}"#,
+        &confirm.to_string(),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -339,8 +361,8 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
     .await
     .unwrap();
     assert_eq!(
-        audited, 4,
-        "the entry, the confirmation and both exports are audited"
+        audited, 5,
+        "the entry, the confirmation (its access record and the profile write) and both exports are audited"
     );
 }
 
@@ -352,12 +374,16 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
     let (_, employee) = h.run_with_line("APPROVED", hr_user).await;
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
     let hr = HrService::new(rt).with_rrn_vault(Some(vault()));
+    let mut keys = step_up::Keys::new();
+    let passkeys = console_platform_test_support::soft_passkey::passkey_service();
     for bad in ["1101234567890123456", "110-123-45678x", "1.10123456789E+11"] {
+        let proof = keys.write(&h.pool, h.org, hr_user, employee).await;
         let error = hr
             .record_bank_account(
                 principal(h.org, hr_user, Role::Executive),
                 employee,
-                account(bad),
+                account(bad, proof),
+                Some(&passkeys),
             )
             .await
             .unwrap_err();
@@ -367,10 +393,13 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
     }
     // An employee with nothing on file has nothing to confirm.
     let me = employee_user(&h, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee).await;
     let refused = hr
         .update_me_profile(
             principal(h.org, me, Role::Member),
-            serde_json::from_value(json!({"bank_account": {"confirm": true}})).unwrap(),
+            serde_json::from_value(json!({"bank_account": {"confirm": true, "step_up": proof}}))
+                .unwrap(),
+            Some(&passkeys),
         )
         .await
         .unwrap_err();
@@ -455,13 +484,20 @@ async fn a_department_holder_never_reads_writes_or_reveals_an_account_outside_it
     let hr = HrService::new(rt).with_rrn_vault(Some(vault()));
     let tenant = principal(h.org, owner, Role::Executive);
     let mine = || principal(h.org, scoped, Role::Executive);
-    hr.record_bank_account(tenant, other, account(WRITTEN))
+    let mut keys = step_up::Keys::new();
+    let passkeys = console_platform_test_support::soft_passkey::passkey_service();
+    let proof = keys.write(&h.pool, h.org, owner, other).await;
+    hr.record_bank_account(tenant, other, account(WRITTEN, proof), Some(&passkeys))
         .await
         .unwrap();
 
     // Inside the grant: read and write.
+    let entry = account(
+        "004-12-3456789",
+        keys.write(&h.pool, h.org, scoped, own).await,
+    );
     let status = hr
-        .record_bank_account(mine(), own, account("004-12-3456789"))
+        .record_bank_account(mine(), own, entry, Some(&passkeys))
         .await
         .unwrap();
     assert_eq!(status.account.unwrap().account_last4, "6789");
@@ -473,9 +509,14 @@ async fn a_department_holder_never_reads_writes_or_reveals_an_account_outside_it
         hr.bank_account_status(mine(), Uuid::new_v4())
             .await
             .map(drop),
-        hr.record_bank_account(mine(), other, account("333-33-3333333"))
-            .await
-            .map(drop),
+        hr.record_bank_account(
+            mine(),
+            other,
+            account("333-33-3333333", serde_json::Value::Null),
+            Some(&passkeys),
+        )
+        .await
+        .map(drop),
         hr.reveal_field(
             mine(),
             other,
