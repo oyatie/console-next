@@ -49,6 +49,8 @@ export function RunPayslipPreview({
   // Why the line has no amounts, when the calculation stored a reason.
   const lineBlockers = line.blockers.map(entry => blockerCode(entry)).filter(Boolean);
   const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
+  // Source cells the roster could not read: noted on the line, never holding it.
+  const notices = [...new Set((line.notices ?? []).map(blockerText))];
   const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
   const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
   const otherWon = otherPayWon(line);
@@ -252,6 +254,7 @@ export function RunPayslipPreview({
                     ? [{ key: "provisional", label: t("payroll.run.provisionalBadge"), value: t("payroll.run.provisionalNotice") }]
                     : []),
                   ...employerPremiumRows(line.employer_contributions),
+                  ...(notices.length ? [{ key: "notices", label: t("payroll.run.sourceNotice"), value: notices.join(" · ") }] : []),
                   {
                     key: "payDate",
                     label: t("payroll.create.payDate"),

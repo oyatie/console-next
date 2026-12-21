@@ -30230,6 +30230,8 @@ export interface components {
             /** @enum {string} */
             calculation_status: "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "APPROVED" | "ISSUED" | "VOID";
             blockers: unknown[];
+            /** @description Source cells that could not be read, as SOURCE_TIME_UNREADABLE:<field>. They never hold the line. */
+            notices?: string[];
             /** @description Current verified payroll input revision. Use zero for the first input. */
             wage_source_revision?: number | null;
             overtime_reconciled?: boolean;
