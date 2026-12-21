@@ -171,6 +171,33 @@ test.describe("Stage-1 OC1 Ops Cockpit", () => {
     expect(mock.unexpected).toEqual([]);
   });
 
+  test("Public evidence expires in an open tab and recovers after a fresh observation", async ({ page }) => {
+    const mock = await mountOpsMock(page, "paging");
+    const health = mock.data.oc1.health;
+    const baseline = Date.parse(health.evaluated_at);
+    health.public_status.expires_at.value = new Date(baseline + 60_000).toISOString();
+    await page.clock.install();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/health");
+    const panel = page.getByRole("region", { name: "Public status feed (unblended)" });
+    await expect(panel.getByText("Operational")).toBeVisible();
+    await expect(panel.getByText("Expires", { exact: true })).toBeVisible();
+    await expect(panel.locator("s")).toHaveCount(0);
+    await page.clock.fastForward(61_000);
+    await expect(panel.getByRole("status")).toContainText("Public evidence has expired");
+    await expect(panel.locator("s").filter({ hasText: "Operational" })).toBeVisible();
+    await fits(page, "ops-expired-evidence-390");
+    health.evaluated_at = new Date(baseline + 65_000).toISOString();
+    health.public_status.published_at.value = health.evaluated_at;
+    health.public_status.observed_at.value = health.evaluated_at;
+    health.public_status.expires_at.value = new Date(baseline + 120_000).toISOString();
+    await panel.getByRole("button", { name: "Refresh evidence" }).click();
+    await expect(panel.getByRole("status")).toHaveCount(0);
+    await expect(panel.locator("s")).toHaveCount(0);
+    await expect(panel.getByText("Degraded performance")).toBeVisible();
+    expect(mock.unexpected).toEqual([]);
+  });
+
   test("O1 Service Health unblended and OPS-ONCALL Page Test command", async ({ page }) => {
     const mock = await mountOpsMock(page, "paging");
     await page.setViewportSize({ width: 1440, height: 900 });

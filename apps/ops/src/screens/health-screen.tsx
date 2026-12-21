@@ -4,15 +4,17 @@ import { useQuery } from "@tanstack/react-query";
 import { COPY } from "../copy";
 import { fetchOpsHealth, OpsApiError, opsQueryKeys, readObservedValue, type OpsServiceHealth } from "../lib/api";
 import { classifyOpsError, hasOpsAction } from "../lib/auth";
-import { fmtColon, formatBudgetPercent, formatBurn, formatCount, formatDuration, formatUtcShort, formatUtcTimestamp } from "../lib/format";
+import { fmtColon, formatBudgetPercent, formatBurn, formatCount, formatDuration, formatUtcTimestamp } from "../lib/format";
 import { useOpsContext } from "../lib/ops-context";
 import { Badge } from "../ui/badge";
 import { CompactTable, type TableColumn } from "../ui/compact-table";
+import { KeyValue } from "../ui/key-value";
 import { O0State } from "../ui/o0-state";
 import { ObservedValue } from "../ui/observed-value";
 import { PageHead } from "../ui/page-head";
 import { StatRow } from "../ui/stat-row";
 import { buildNowTabs } from "./hub-tabs";
+import { usePublicEvidence } from "./public-evidence";
 import s from "./health-screen.module.css";
 
 type SloRow = OpsServiceHealth["internal_slos"][number];
@@ -31,6 +33,8 @@ export function HealthScreen() {
     retry: false,
     refetchOnWindowFocus: false,
   });
+
+  const warning = usePublicEvidence(allowed ? query.data : undefined, query.dataUpdatedAt);
 
   useEffect(() => {
     if (query.data?.evaluated_at) reportEvaluatedAt(query.data.evaluated_at);
@@ -65,7 +69,12 @@ export function HealthScreen() {
 
   const data = query.data;
   const pub = data.public_status;
-  const pubRows: PublicCompRow[] = Object.entries(pub.components).map(([name, obs]) => ({ name, obs }));
+  const pubRows: PublicCompRow[] = Object.entries(pub.components).map(([name, obs]) => ({
+    name,
+    obs: (warning === "expired" || warning === "unavailable") && obs.state === "Verified"
+      ? { ...obs, state: "Stale", reason: COPY.health.lastReported }
+      : obs,
+  }));
 
   const sloCols: readonly TableColumn<SloRow>[] = [
     {
@@ -209,27 +218,49 @@ export function HealthScreen() {
       </section>
 
       <section className={s.band} aria-labelledby="health-public">
-        <div className={s.bandHead}><h2 id="health-public" className={s.bandTitle}>{COPY.health.publicStatusTitle}</h2></div>
-        <StatRow
-          items={[
-            {
-              id: "feedOk",
-              label: COPY.health.publicMeta.feedOk,
-              value: (
-                <ObservedValue
-                  observation={pub.feed_ok}
-                  liveStatus={live.status}
-                  disconnectedAgeS={live.disconnectedAgeS}
-                  asBadge
-                  formatValue={(v) => (v ? COPY.health.boolOk : COPY.health.boolFail)}
-                />
-              ),
-            },
-            { id: "rev", label: COPY.health.publicMeta.revision, value: <ObservedValue observation={pub.revision} liveStatus={live.status} disconnectedAgeS={live.disconnectedAgeS} formatValue={(v) => formatCount(Number(v))} /> },
-            { id: "published", label: COPY.health.publicMeta.publishedAt, value: <ObservedValue observation={pub.published_at} liveStatus={live.status} disconnectedAgeS={live.disconnectedAgeS} formatValue={(v) => formatUtcShort(String(v))} /> },
-            { id: "unknown", label: COPY.health.publicMeta.unknownCount, value: <ObservedValue observation={pub.unknown_components} liveStatus={live.status} disconnectedAgeS={live.disconnectedAgeS} formatValue={(v) => formatCount(Number(v))} /> },
-          ]}
-        />
+        <div className={s.bandHead}>
+          <h2 id="health-public" className={s.bandTitle}>{COPY.health.publicStatusTitle}</h2>
+          <button type="button" className="btn" disabled={query.isFetching} onClick={() => void query.refetch()}>
+            {COPY.health.refreshPublic}
+          </button>
+        </div>
+        {warning ? <p role="status" className={s.warning}>{COPY.health.publicWarning[warning]}</p> : null}
+        <div className={s.publicMeta}>
+          <KeyValue
+            items={[
+              {
+                id: "feedOk",
+                label: COPY.health.publicMeta.feedOk,
+                value: (
+                  <ObservedValue
+                    observation={pub.feed_ok}
+                    liveStatus={live.status}
+                    disconnectedAgeS={live.disconnectedAgeS}
+                    formatValue={(v) => (v ? COPY.health.boolOk : COPY.health.boolFail)}
+                  />
+                ),
+              },
+              { id: "rev", label: COPY.health.publicMeta.revision, value: <ObservedValue observation={pub.revision} liveStatus={live.status} disconnectedAgeS={live.disconnectedAgeS} formatValue={(v) => formatCount(Number(v))} /> },
+              ...([
+                ["publishedAt", pub.published_at],
+                ["observedAt", pub.observed_at],
+                ["expiresAt", pub.expires_at],
+              ] as const).map(([id, observation]) => ({
+                id,
+                label: COPY.health.publicMeta[id],
+                value: (
+                  <ObservedValue
+                    observation={observation}
+                    liveStatus={live.status}
+                    disconnectedAgeS={live.disconnectedAgeS}
+                    formatValue={(v) => formatUtcTimestamp(String(v))}
+                  />
+                ),
+              })),
+              { id: "unknown", label: COPY.health.publicMeta.unknownCount, value: <ObservedValue observation={pub.unknown_components} liveStatus={live.status} disconnectedAgeS={live.disconnectedAgeS} formatValue={(v) => formatCount(Number(v))} /> },
+            ]}
+          />
+        </div>
         {pubRows.length > 0 ? (
           <CompactTable caption={COPY.health.publicStatusTitle} rows={pubRows} rowKey={(r) => r.name} columns={publicCols} />
         ) : (

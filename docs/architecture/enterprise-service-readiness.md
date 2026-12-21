@@ -49,6 +49,23 @@ escalation, a retention and redaction policy and feature disposition before gene
 Define a separate outage procedure for users who cannot sign in. Keep case content inside
 Console and use public Status for communications during a service interruption.
 
+## What an on-call operator can verify
+
+In [Ops → Service health](../../apps/ops/src/screens/health-screen.tsx), compare the public
+feed read with the publication, observation and expiry times. A successful read confirms
+the collector could parse the feed. It can succeed for an empty publication. The panel
+warns on missing evidence, an unsuccessful read, expired evidence and unknown components.
+When the evidence is unavailable or expires, the last reported values are struck through.
+Internal service metrics remain separate. Use **Refresh evidence** to read the current
+snapshot after checking the probes and the publisher. Refreshing the panel does not
+publish anything or signal incident recovery.
+
+The [browser regression](../../e2e/ops/ops-oc1.spec.ts) advances a mobile browser past
+the deadline with the page still open. The warning appears without another request.
+A fresh observation clears the warning and retains the reported degradation. Chromium,
+Firefox and WebKit passed with simulated collector responses. Independent public checks
+and a publisher recovery drill remain necessary.
+
 ## Operating model
 
 Use Ops as the default control point for routine platform work. For each action show target,

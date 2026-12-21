@@ -107,6 +107,13 @@ export const COPY_OC1 = {
     noSlos: "No internal SLOs configured.",
     noTruth: "No evidence truth series reported.",
     noTextfiles: "No textfile collector metrics reported.",
+    refreshPublic: "Refresh evidence",
+    publicWarning: {
+      unavailable: "Public status is unverified. Check the feed reader and publisher for missing observations.",
+      expired: "Public evidence has expired. Check the publisher and probes before reporting service health.",
+      incomplete: "Some public components are unknown. Check their probes before reporting recovery.",
+    },
+    lastReported: "Last reported",
     noPublicComponents: "No public status components reported.",
     boolOk: "OK",
     boolFail: "Failed",
@@ -128,7 +135,7 @@ export const COPY_OC1 = {
       component: "Component",
     },
     publicMeta: {
-      feedOk: "Feed OK",
+      feedOk: "Feed read",
       revision: "Revision",
       publishedAt: "Published",
       observedAt: "Observed",
