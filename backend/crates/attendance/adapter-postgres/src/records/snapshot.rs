@@ -5,7 +5,7 @@
 
 use console_attendance_domain::records::{EntryKind, RECOGNITION_RULE_V2};
 use serde_json::{Value, json};
-use sqlx::{Postgres, Transaction};
+use sqlx::{Acquire, Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
@@ -186,8 +186,8 @@ pub async fn ensure_close_snapshots(
 
 /// What a read needs to judge closed attendance as the close will: the snapshots the close
 /// would take, taken in the reader's transaction, which the reader rolls back. It takes no
-/// month lock, so it neither waits on nor holds up a write; the close takes them again under
-/// its locks. Returns the months it took.
+/// month lock; the close takes them again under its locks. Where a close is taking the same
+/// snapshot, the read waits for it and then reads the close's. Returns the months it took.
 pub async fn preview_close_snapshots(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -195,7 +195,21 @@ pub async fn preview_close_snapshots(
     last: Date,
     actor: Uuid,
 ) -> Result<Vec<Date>, ScheduleStoreError> {
-    take_stale(tx, org, (first, last), actor).await
+    let mut attempt = tx.begin().await?;
+    match take_stale(&mut attempt, org, (first, last), actor).await {
+        Ok(taken) => {
+            attempt.commit().await?;
+            Ok(taken)
+        }
+        // A close committed the snapshot this read was taking: the close's is current now.
+        Err(ScheduleStoreError::Sql(sqlx::Error::Database(e)))
+            if matches!(e.code().as_deref(), Some("23505" | "23P01")) =>
+        {
+            attempt.rollback().await?;
+            take_stale(tx, org, (first, last), actor).await
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Takes each stale close's next snapshot, or retires the snapshot of a reopened month;
