@@ -187,3 +187,34 @@ pub trait ImapClient: Send + Sync {
         config: &'a ImapTransportConfig,
     ) -> MailFuture<'a, Result<TestConnectionResult, MailServiceError>>;
 }
+
+impl MailServiceError {
+    /// The stable, non-secret transport code for a sync error (for the lifecycle
+    /// stamp + logs). Non-transport errors collapse to a coarse token.
+    #[must_use]
+    pub fn transport_code(&self) -> &'static str {
+        match self {
+            Self::Transport { code } => code,
+            Self::NotConfigured => "not_configured",
+            Self::Cipher => "cipher_error",
+            Self::Store => "store_error",
+            Self::RateLimited { .. } => "rate_limited",
+            Self::Domain(_) => "validation_error",
+            Self::OperationConflict => "operation_conflict",
+            Self::AdmissionUnknown { .. } => "admission_unknown",
+        }
+    }
+}
+
+/// Map a sync error to the `email_accounts.sync_status` enum token.
+#[must_use]
+pub(super) fn sync_status_for(err: &MailServiceError) -> &'static str {
+    match err {
+        MailServiceError::Transport { code } if *code == "auth_failed" => "AUTH_FAILED",
+        MailServiceError::Transport { .. } => "UNREACHABLE",
+        // A store/cipher/validation fault is an internal problem, not an account
+        // reachability problem — surface it as UNREACHABLE so the operator
+        // re-checks, but it is distinct in the logged transport_code.
+        _ => "UNREACHABLE",
+    }
+}

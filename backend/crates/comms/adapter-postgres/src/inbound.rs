@@ -9,7 +9,7 @@ use console_platform_db::{with_audit, with_org_conn};
 use sqlx::{Postgres, Transaction};
 
 use crate::{
-    PgMailError, PgMailStore, insert_attachment_tx, insert_inbound_message_tx, message_id_seen,
+    PgMailError, PgMailStore, insert_attachment_tx, insert_inbound_message_tx,
     resolve_inbound_thread_tx, update_thread_aggregate_tx,
 };
 
@@ -23,6 +23,7 @@ impl PgMailStore {
     ) -> Result<(), MailServiceError> {
         let changed = with_org_conn::<_, u64, PgMailError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                ensure_reservations_complete(tx, folder_id, uid_validity, uid).await?;
                 Ok(sqlx::query(
                     "UPDATE email_folders SET last_seen_uid = GREATEST(last_seen_uid, $3),
                      last_synced_at = now(), updated_at = now()
@@ -146,6 +147,29 @@ impl PgMailStore {
     }
 }
 
+/// True when a message with `message_id` already exists for this account (the
+/// secondary dedupe — a Sent copy mirrored under another folder, etc.).
+async fn message_id_seen(
+    tx: &mut Transaction<'_, Postgres>,
+    account_uuid: uuid::Uuid,
+    message_id: &str,
+) -> Result<bool, PgMailError> {
+    let pending: Option<bool> = sqlx::query_scalar(
+        "SELECT bool_or(EXISTS (SELECT 1 FROM email_attachments a
+             WHERE a.message_id=m.id AND a.upload_state='PENDING'))
+         FROM email_messages m WHERE account_id = $1 AND message_id = $2",
+    )
+    .bind(account_uuid)
+    .bind(message_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    // A Message-ID cannot authorize writing bytes into a different UID's reservation.
+    if pending == Some(true) {
+        return Err(PgMailError::OperationConflict);
+    }
+    Ok(pending.is_some())
+}
+
 /// Returns whether the message was inserted and which canonical message still has uploads.
 async fn stage_receipt_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -238,12 +262,47 @@ async fn stage_receipt_tx(
     Ok((true, None))
 }
 
+// A missing or oversized UID may already own a durable reservation from an
+// earlier sync. Serialize with staging, then read a fresh snapshot before moving.
+async fn ensure_reservations_complete(
+    tx: &mut Transaction<'_, Postgres>,
+    folder: uuid::Uuid,
+    validity: i64,
+    uid: u32,
+) -> Result<(), PgMailError> {
+    sqlx::query(
+        "SELECT a.id FROM email_accounts a JOIN email_folders f ON f.account_id = a.id
+                 WHERE f.id = $1 FOR NO KEY UPDATE OF a",
+    )
+    .bind(folder)
+    .fetch_one(tx.as_mut())
+    .await?;
+    let pending: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM email_messages m JOIN email_attachments a
+         ON a.org_id = m.org_id AND a.message_id = m.id
+         WHERE m.folder_id = $1 AND m.imap_uid_validity = $2 AND m.imap_uid <= $3
+           AND a.upload_state = 'PENDING')",
+    )
+    .bind(folder)
+    .bind(validity)
+    .bind(i64::from(uid))
+    .fetch_one(tx.as_mut())
+    .await?;
+    if pending {
+        return Err(PgMailError::OperationConflict);
+    }
+    Ok(())
+}
+
 async fn advance_folder_cursor_tx(
     tx: &mut Transaction<'_, Postgres>,
     folder_id: uuid::Uuid,
     uid_validity: Option<i64>,
     imap_uid: u32,
 ) -> Result<(), PgMailError> {
+    if let Some(validity) = uid_validity {
+        ensure_reservations_complete(tx, folder_id, validity, imap_uid).await?;
+    }
     sqlx::query(
         r#"
         UPDATE email_folders

@@ -1475,6 +1475,7 @@ pub struct SyncService<R, I, A, C> {
     imap: I,
     attachments: std::sync::Arc<A>,
     cipher: C,
+    on_skip: fn(&'static str),
 }
 
 impl<R, I, A, C> SyncService<R, I, A, C>
@@ -1490,7 +1491,14 @@ where
             imap,
             attachments: std::sync::Arc::new(attachments),
             cipher,
+            on_skip: |_| {},
         }
+    }
+
+    /// Report committed skips even if a later fetch or logout aborts the pass.
+    pub fn with_skip_observer(mut self, observe: fn(&'static str)) -> Self {
+        self.on_skip = observe;
+        self
     }
 
     /// Run ONE sync pass for `account` (already re-read under the armed org). On
@@ -1513,7 +1521,7 @@ where
                 Ok(outcome)
             }
             Err(err) => {
-                let status = sync_status_for(&err);
+                let status = imap::sync_status_for(&err);
                 // Best-effort lifecycle stamp; the original error is what we
                 // return so the caller logs the real cause (non-secret).
                 let _ = self
@@ -1582,7 +1590,7 @@ where
                     });
                 }
                 floor = uid;
-                match session.fetch_message(uid).await? {
+                let (reason, count) = match session.fetch_message(uid).await? {
                     ImapFetch::Message(message) => {
                         if message.imap_uid != uid {
                             return Err(MailServiceError::Transport { code: "wrong_uid" });
@@ -1597,13 +1605,15 @@ where
                         }
                         continue;
                     }
-                    ImapFetch::Oversized => outcome.messages_oversized += 1,
-                    ImapFetch::Malformed => outcome.messages_malformed += 1,
-                    ImapFetch::Vanished => outcome.messages_vanished += 1,
-                }
+                    ImapFetch::Oversized => ("oversized", &mut outcome.messages_oversized),
+                    ImapFetch::Malformed => ("malformed", &mut outcome.messages_malformed),
+                    ImapFetch::Vanished => ("vanished", &mut outcome.messages_vanished),
+                };
                 self.store
                     .advance_skipped_uid(account.org_id, cursor.folder_id, validity, uid)
                     .await?;
+                (self.on_skip)(reason);
+                *count += 1;
             }
         }
         Ok(outcome)
@@ -1691,37 +1701,6 @@ where
             username: account.imap_username.clone(),
             password: SecretString::from(password),
         })
-    }
-}
-
-impl MailServiceError {
-    /// The stable, non-secret transport code for a sync error (for the lifecycle
-    /// stamp + logs). Non-transport errors collapse to a coarse token.
-    #[must_use]
-    pub fn transport_code(&self) -> &'static str {
-        match self {
-            Self::Transport { code } => code,
-            Self::NotConfigured => "not_configured",
-            Self::Cipher => "cipher_error",
-            Self::Store => "store_error",
-            Self::RateLimited { .. } => "rate_limited",
-            Self::Domain(_) => "validation_error",
-            Self::OperationConflict => "operation_conflict",
-            Self::AdmissionUnknown { .. } => "admission_unknown",
-        }
-    }
-}
-
-/// Map a sync error to the `email_accounts.sync_status` enum token.
-#[must_use]
-fn sync_status_for(err: &MailServiceError) -> &'static str {
-    match err {
-        MailServiceError::Transport { code } if *code == "auth_failed" => "AUTH_FAILED",
-        MailServiceError::Transport { .. } => "UNREACHABLE",
-        // A store/cipher/validation fault is an internal problem, not an account
-        // reachability problem — surface it as UNREACHABLE so the operator
-        // re-checks, but it is distinct in the logged transport_code.
-        _ => "UNREACHABLE",
     }
 }
 
@@ -2168,6 +2147,9 @@ mod tests {
             Box::pin(async move {
                 Ok(match message {
                     None => ImapFetch::Vanished,
+                    Some(m) if m.subject == "offline" => {
+                        return Err(MailServiceError::Transport { code: "offline" });
+                    }
                     Some(m) if m.subject == "too large" => ImapFetch::Oversized,
                     Some(m) if m.subject == "bad MIME" => ImapFetch::Malformed,
                     Some(m) => ImapFetch::Message(Box::new(m)),
@@ -2398,6 +2380,35 @@ mod tests {
         ) -> Result<secrecy::SecretBox<Vec<u8>>, CipherError> {
             Ok(secrecy::SecretBox::new(Box::new(b"imap-pw".to_vec())))
         }
+    }
+
+    #[tokio::test]
+    async fn committed_skip_is_reported_once_across_a_failed_pass_and_retry() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static SKIPPED: AtomicUsize = AtomicUsize::new(0);
+        let store = FakeStore::default();
+        let account = sample_stored();
+        let service = |subject: &str| {
+            let messages = vec![fetched(1, "too large"), fetched(2, subject)];
+            SyncService::new(&store, FakeImap { messages }, NoopAttachments, FakeCipher)
+                .with_skip_observer(|reason| {
+                    assert_eq!(reason, "oversized");
+                    SKIPPED.fetch_add(1, Ordering::Relaxed);
+                })
+        };
+        assert!(
+            service("offline")
+                .sync_account(&account, uuid::Uuid::new_v4())
+                .await
+                .is_err()
+        );
+        assert_eq!(SKIPPED.load(Ordering::Relaxed), 1);
+        let retry = service("ok")
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(retry.messages_upserted, 1);
+        assert_eq!(SKIPPED.load(Ordering::Relaxed), 1);
     }
 
     #[tokio::test]

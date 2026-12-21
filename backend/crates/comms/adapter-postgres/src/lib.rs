@@ -1047,23 +1047,6 @@ const MESSAGE_SELECT_BY_ID: &str = r#"
     WHERE id = $1
 "#;
 
-/// True when a message with `message_id` already exists for this account (the
-/// secondary dedupe — a Sent copy mirrored under another folder, etc.).
-async fn message_id_seen(
-    tx: &mut Transaction<'_, Postgres>,
-    account_uuid: uuid::Uuid,
-    message_id: &str,
-) -> Result<bool, PgMailError> {
-    let exists: Option<uuid::Uuid> = sqlx::query_scalar(
-        "SELECT id FROM email_messages WHERE account_id = $1 AND message_id = $2 LIMIT 1",
-    )
-    .bind(account_uuid)
-    .bind(message_id)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    Ok(exists.is_some())
-}
-
 /// Resolve (or create) the thread an inbound message belongs to. Threads are
 /// matched by the References/subject grouping key: we first try to attach to a
 /// thread whose newest message shares the same grouping key (via the parent

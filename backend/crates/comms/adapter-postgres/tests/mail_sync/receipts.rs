@@ -163,6 +163,7 @@ async fn retries_use_only_durable_attachment_keys(owner_pool: PgPool) {
         }
         upsert
     };
+    store.reset_folder_cursor(org, folder, 1).await.unwrap();
     let first = receipt();
     let first_key = first.stored_attachments[0].s3_key.clone();
     let second_key = first.stored_attachments[1].s3_key.clone();
@@ -178,6 +179,35 @@ async fn retries_use_only_durable_attachment_keys(owner_pool: PgPool) {
             .fetch_one(&owner_pool)
     };
     assert_eq!(cursor().await.unwrap(), 0);
+    for uid in [50, 51] {
+        assert!(
+            store
+                .advance_skipped_uid(org, folder, 1, uid)
+                .await
+                .is_err()
+        );
+    }
+    let later = upsert_for(account, folder, message(51, "Later"));
+    assert!(
+        store
+            .sync_inbound(org, later, objects.clone())
+            .await
+            .is_err()
+    );
+    assert_eq!(cursor().await.unwrap(), 0);
+    // A rebuilt mailbox can assign a different UID to the same Message-ID.
+    store.reset_folder_cursor(org, folder, 2).await.unwrap();
+    let mut remapped = receipt();
+    remapped.uid_validity = 2;
+    remapped.message.imap_uid = 1;
+    assert!(
+        store
+            .sync_inbound(org, remapped, objects.clone())
+            .await
+            .is_err()
+    );
+    assert_eq!(cursor().await.unwrap(), 0);
+    store.reset_folder_cursor(org, folder, 1).await.unwrap();
     let pending: Uuid = sqlx::query_scalar(
         "SELECT id FROM email_attachments WHERE s3_key = $1 AND upload_state = 'PENDING'",
     )
@@ -199,6 +229,8 @@ async fn retries_use_only_durable_attachment_keys(owner_pool: PgPool) {
             .unwrap()
     );
     assert_eq!(cursor().await.unwrap(), 50);
+    store.advance_skipped_uid(org, folder, 1, 51).await.unwrap();
+    assert_eq!(cursor().await.unwrap(), 51);
     assert_eq!(
         store
             .get_attachment_key(org, pending)
