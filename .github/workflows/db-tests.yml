@@ -130,8 +130,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04-arm
-    # The tests alone have taken 35 minutes on a slow runner; the binaries arrive built, to download and extract.
-    timeout-minutes: 70
+    # In run 49852802520, downloads took 27 min and extracting and testing the featured variant took 42 min.
+    # The default variant and result upload must fit in the same job.
+    timeout-minutes: 90
     permissions:
       actions: read
       contents: read

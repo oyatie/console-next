@@ -51,7 +51,8 @@ beforeAll(async () => {
           const [sel, setSel] = React.useState(NO_SELECTION);
           const rows = React.useMemo(() => (list.data?.pages ?? []).flatMap(p => p.items), [list.data]);
           const picking = sel.kind === 'all' || sel.ids.size > 0;
-          const held = useHeldList(list, rows, picking);
+          // For the race, deliver the prefetched page to the list in the first render with a selection.
+          const held = useHeldList(list, window.landOnPick && !picking ? rows.slice(0, 40) : rows, picking);
           window.readAhead = () => list.fetchNextPage();
           return h(LongTable, { label: 'People', rows: held.rows, rowId: r => r.id, total: 120, countUnit: 'person',
             columns: [{ id: 'name', header: 'Name', cell: r => r.name, rowHeader: true }],
@@ -85,6 +86,22 @@ test("with a person picked, reaching the end reads the next page once and shows 
   // Nothing more is read while the end of the new page stays out of reach.
   await page.waitForTimeout(500);
   expect(await reads()).toBe(before + 1);
+});
+
+test("a page landing in the same render as a header pick does not take away the whole-filter offer", async () => {
+  await open();
+  await page.evaluate(async () => {
+    const list = window as unknown as { landOnPick: boolean; readAhead: () => Promise<unknown> };
+    list.landOnPick = true;
+    await list.readAhead();
+  });
+  await page.getByRole("grid").getByRole("row").first().locator("label", { has: page.getByRole("checkbox") }).click();
+  await dom(page.getByRole("status").filter({ hasText: t("uiLongTable.selection.ids", { count: 40, unit: "person" }) })).toBeVisible();
+  await dom(page.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total: 120, unit: "person" }) })).toBeVisible();
+  const before = await reads();
+  await page.getByRole("grid").evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await dom(page.getByRole("rowheader", { name: "Person 40", exact: true })).toBeVisible();
+  expect(await reads()).toBe(before);
 });
 
 test("with every shown row picked, a page read ahead unasked waits, so the offer of the whole filter stays", async () => {

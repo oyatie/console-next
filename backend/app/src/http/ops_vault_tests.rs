@@ -33,11 +33,11 @@ async fn answer(require: bool, vault_ready: Option<bool>) -> (StatusCode, String
 async fn a_required_vault_without_keys_answers_not_ready_and_names_no_key() {
     let (status, body) = answer(true, Some(false)).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(body.contains("\"status\":\"not_ready\""), "{body}");
+    assert!(body.contains("\"status\":\"not_ready\""));
     for secret_hint in ["RRN", "KEY", "HMAC", "MASTER", "vault"] {
         assert!(
             !body.contains(secret_hint),
-            "the public answer names {secret_hint}: {body}"
+            "the public readiness response exposed vault configuration"
         );
     }
 }

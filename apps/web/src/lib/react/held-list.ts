@@ -10,19 +10,18 @@ type PagedRead = { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextP
  * already held back before it reads anything, and asks for one page at a time, so a held list never reads in a loop.
  */
 export function useHeldList<T>(read: PagedRead, rows: T[], hold: boolean) {
-  const [shown, setShown] = useState<number | null>(null);
+  // Track the count before the pick. The first render with a selection can already include a page
+  // the header didn't cover. A restored selection still needs its first page when the list opens empty.
+  const [shown, setShown] = useState(rows.length);
   const [asked, setAsked] = useState(false);
-  if (hold && shown === null) setShown(rows.length);
-  if (!hold && shown !== null) {
-    setShown(null);
-    setAsked(false);
-  }
-  // The page the reader asked for has landed: it joins the list.
-  if (hold && asked && !read.isFetchingNextPage && shown !== null && rows.length > shown) {
+  if (!hold || shown === 0) {
+    if (shown !== rows.length) setShown(rows.length);
+    if (asked) setAsked(false);
+  } else if (asked && !read.isFetchingNextPage && rows.length > shown) {
     setShown(rows.length);
     setAsked(false);
   }
-  const count = hold && shown !== null ? Math.min(shown, rows.length) : rows.length;
+  const count = hold ? Math.min(shown, rows.length) : rows.length;
   const held = useMemo(() => (count === rows.length ? rows : rows.slice(0, count)), [rows, count]);
   const unshown = rows.length - count;
   return {
