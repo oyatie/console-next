@@ -19,6 +19,9 @@ pub use employee::{EmployeePlacement, EmployeeVisibility};
 mod pay_group;
 pub use pay_group::{PayGroupFact, PayGroupFactLoader};
 
+#[path = "visible_privacy.rs"]
+mod privacy;
+
 #[path = "visible_payroll_module.rs"]
 mod payroll_module;
 pub use payroll_module::{PayrollModuleFactLoader, require_payroll_module};
@@ -42,6 +45,8 @@ use super::residual::{
 pub struct DecisionFacts {
     access: Arc<AccessSnapshot>,
     paths: BTreeMap<NodeRef, NodePath>,
+    /// Every node this tenant holds, voided ones included, whether or not it has a path.
+    owned: std::collections::BTreeSet<NodeRef>,
     department_placements: BTreeMap<Uuid, NodePath>,
     roles: Vec<String>,
     org: OrgId,
@@ -109,53 +114,6 @@ impl DecisionFacts {
             &self.org.to_string(),
             &org.to_string(),
             self.actor == owner,
-        )
-    }
-
-    /// Own-request reads are independent of HR grants and employee linkage.
-    pub fn authorize_privacy_request_read(&self, subject: Uuid) -> Result<bool, String> {
-        super::actions::privacy_request_file::read(
-            &self.actor.to_string(),
-            &self.org.to_string(),
-            self.actor == subject,
-        )
-    }
-
-    /// Privacy self-service uses the same live identity snapshot as other Cedar decisions.
-    pub fn authorize_privacy_request(&self, subject: Uuid, is_hr: bool) -> Result<bool, String> {
-        super::actions::privacy_request_file::decide(
-            &self.actor.to_string(),
-            &self.org.to_string(),
-            self.actor == subject,
-            is_hr,
-            self.employee_id.is_some(),
-        )
-    }
-
-    /// Privacy rights decision and postponement admission: placement permission plus Cedar SoD facts.
-    ///
-    /// # Errors
-    /// A Cedar compilation or evaluation failure.
-    pub fn authorize_privacy_request_decide(
-        &self,
-        node: NodeRef,
-        subject: Uuid,
-        filed_by: Option<Uuid>,
-        original_decided_by: Option<Uuid>,
-    ) -> Result<(bool, Vec<String>), String> {
-        let holds_permission = self
-            .authorize(crate::Feature::PrivacyRequestDecide.as_str(), node)
-            .map_err(|e| e.to_string())?;
-        super::actions::privacy_request_decide::decide(
-            &self.actor.to_string(),
-            &self.org.to_string(),
-            &self.org.to_string(),
-            super::actions::privacy_request_decide::DecisionFacts {
-                actor_is_requester: self.actor == subject,
-                actor_contributed: filed_by == Some(self.actor),
-                actor_holds_permission: holds_permission,
-                actor_decided_original: original_decided_by == Some(self.actor),
-            },
         )
     }
 
@@ -331,13 +289,16 @@ pub async fn load_facts_with_access(
         },
         tenant,
     )]);
-    let entities: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM legal_entities WHERE org_id = $1 AND voided_at IS NULL")
+    let node = |kind, id| NodeRef { kind, id };
+    let entities: Vec<(Uuid, bool)> =
+        sqlx::query_as("SELECT id, voided_at IS NULL FROM legal_entities WHERE org_id = $1")
             .bind(org.as_uuid())
             .fetch_all(tx.as_mut())
             .await
             .map_err(db)?;
-    for id in entities {
+    let mut owned: std::collections::BTreeSet<NodeRef> = paths.keys().copied().collect();
+    owned.extend(entities.iter().map(|e| node(NodeKind::LegalEntity, e.0)));
+    for (id, _) in entities.into_iter().filter(|e| e.1) {
         paths.insert(
             NodeRef {
                 kind: NodeKind::LegalEntity,
@@ -346,14 +307,15 @@ pub async fn load_facts_with_access(
             scope_path(org, NodeKind::LegalEntity, Some(id), Some(id)),
         );
     }
-    let workplaces: Vec<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT id, legal_entity_id FROM workplaces WHERE org_id = $1 AND voided_at IS NULL",
+    let workplaces: Vec<(Uuid, Uuid, bool)> = sqlx::query_as(
+        "SELECT id, legal_entity_id, voided_at IS NULL FROM workplaces WHERE org_id = $1",
     )
     .bind(org.as_uuid())
     .fetch_all(tx.as_mut())
     .await
     .map_err(db)?;
-    for (id, le) in workplaces {
+    owned.extend(workplaces.iter().map(|w| node(NodeKind::Workplace, w.0)));
+    for (id, le, _) in workplaces.into_iter().filter(|w| w.2) {
         if !paths.contains_key(&NodeRef {
             kind: NodeKind::LegalEntity,
             id: le,
@@ -370,6 +332,7 @@ pub async fn load_facts_with_access(
     }
     let mut department_placements = BTreeMap::new();
     for (id, department) in dept_paths(tx, org, None).await? {
+        owned.insert(node(NodeKind::Department, id));
         let path = department.current;
         if path
             .0
@@ -392,6 +355,7 @@ pub async fn load_facts_with_access(
     Ok(DecisionFacts {
         access,
         paths,
+        owned,
         department_placements,
         roles,
         org,

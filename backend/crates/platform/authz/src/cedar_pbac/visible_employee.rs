@@ -142,10 +142,12 @@ impl DecisionFacts {
         Ok(placements)
     }
 
-    /// Whether this snapshot's tree holds `node`, permitted or not.
+    /// Whether this tenant holds `node`, permitted or not: a dissolved or unplaced unit, or a
+    /// voided workplace or legal entity and the units under it, are this tenant's; another
+    /// tenant's node is not.
     #[must_use]
     pub fn knows(&self, node: NodeRef) -> bool {
-        self.paths.contains_key(&node)
+        self.owned.contains(&node)
     }
 
     fn current_employee_placement(&self, node: NodeRef) -> bool {
@@ -235,6 +237,7 @@ mod tests {
             })
             .collect(),
             roles: Vec::new(),
+            owned: Default::default(),
             department_placements: Default::default(),
             org,
             actor,
@@ -399,6 +402,7 @@ mod tests {
                 phase: TenantPhase::Operating,
                 grants: vec![grant],
             })),
+            owned: Default::default(),
             paths,
             department_placements: placements,
             roles: Vec::new(),
