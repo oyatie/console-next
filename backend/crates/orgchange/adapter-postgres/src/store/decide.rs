@@ -43,6 +43,16 @@ impl PgOrgChangeStore {
         let sole_holder_port = self.sole_holder_decision.clone();
         with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
+                // A request the actor neither reads nor may decide answers as an unknown id,
+                // before its row is locked.
+                let scope = super::StepDecisionScope::Request(id);
+                if !super::step_decision_facts_in_tx(tx, org, actor, scope)
+                    .await?
+                    .iter()
+                    .any(|f| f.read || f.decision.holds_permission)
+                {
+                    return Err(KernelError::not_found("org-change request was not found").into());
+                }
                 let request = lock_request(tx, id).await?;
                 super::decision_admission::admit(tx, org, actor, id, &request, &command).await?;
                 if request.status != OrgChangeStatus::InApproval {
@@ -106,8 +116,7 @@ impl PgOrgChangeStore {
                     tx,
                     org,
                     actor,
-                    (id, latest_round, request.drafted_by),
-                    &request.nodes(org)?,
+                    (id, latest_round, &request),
                     &gate,
                 )
                 .await?;

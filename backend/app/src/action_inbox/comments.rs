@@ -112,13 +112,17 @@ fn normalize_idempotency_key(
     }
 }
 
+/// The item's link kind once the caller's own inbox holds the item.
 pub(super) async fn verify_item_access(
     state: &ActionInboxState,
     principal: &Principal,
     id: &str,
-) -> Result<(), InboxError> {
+) -> Result<String, InboxError> {
     match resolve(state, principal, id, false).await? {
-        Resolved::Found(_) => Ok(()),
+        Resolved::Found(item) => Ok(item["links"][0]["kind"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()),
         Resolved::Missing => Err(KernelError::not_found("no such inbox item")
             .with_code("inbox_item_not_found")
             .into()),
@@ -154,12 +158,15 @@ pub(super) async fn list(
     Extension(principal): Extension<Principal>,
     Path(id): Path<String>,
 ) -> Result<Json<InboxCommentsPage>, InboxError> {
-    verify_item_access(&state, &principal, &id).await?;
-    let org = principal.org_id;
+    let link_kind = verify_item_access(&state, &principal, &id).await?;
+    let (org, user) = (principal.org_id, principal.user_id);
+    let viewer = *user.as_uuid();
     let item_id = id.clone();
     let rows: Vec<CommentRow> = with_org_conn::<_, _, DbError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            Ok(sqlx::query_as(
+            let conceal =
+                super::super::activity::concealed(tx, org, user, &link_kind).await;
+            let rows: Vec<CommentRow> = sqlx::query_as(
                 "SELECT c.id, c.item_id, c.author_id, p.display_name, c.body, c.created_at, c.redacted_at \
                  FROM action_inbox_comments c \
                  LEFT JOIN person_accounts_current p ON p.org_id = c.org_id AND p.id = c.author_id \
@@ -171,7 +178,18 @@ pub(super) async fn list(
             .bind(&item_id)
             .bind(LIMIT)
             .fetch_all(tx.as_mut())
-            .await?)
+            .await?;
+            // The wire needs an author id, so another participant reads as the nil account.
+            Ok(rows
+                .into_iter()
+                .map(|(id, item, author, name, body, at, redacted)| {
+                    if conceal && author != viewer {
+                        (id, item, Uuid::nil(), None, body, at, redacted)
+                    } else {
+                        (id, item, author, name, body, at, redacted)
+                    }
+                })
+                .collect())
         })
     })
     .await

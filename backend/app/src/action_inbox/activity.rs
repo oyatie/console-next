@@ -80,6 +80,18 @@ fn verb(action: &str) -> &'static str {
     "other"
 }
 
+/// Whether a reader of an org-change item must not learn its other participants: only a
+/// tenant-wide org reader may, as the inbox and the approval document decide it.
+pub(super) async fn concealed(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: console_kernel_core::OrgId,
+    viewer: console_kernel_core::UserId,
+    link_kind: &str,
+) -> bool {
+    link_kind == "org_change"
+        && !console_orgchange_adapter_postgres::reads_tenant_in_tx(tx, org, viewer).await
+}
+
 pub(super) enum Resolved {
     Found(serde_json::Value),
     Missing,
@@ -164,13 +176,14 @@ pub(super) async fn list(
     if types.is_empty() || record.is_empty() {
         return Ok(Json(ActivityPage { items: Vec::new() }));
     }
-    let org = principal.org_id;
+    let (org, viewer) = (principal.org_id, principal.user_id);
     let rows: Vec<(String, OffsetDateTime, Option<String>)> =
         console_platform_db::with_org_conn::<_, _, console_platform_db::DbError>(&state.pool, org, move |tx| {
             Box::pin(async move {
+                let conceal = concealed(tx, org, viewer, &link_kind).await;
                 // An org change's decisions are audited on its approval steps; they belong to the request.
-                Ok(sqlx::query_as(
-                    "SELECT a.action, a.occurred_at, p.display_name FROM ordinary_audit_events a \
+                let rows: Vec<(String, OffsetDateTime, Option<String>, Option<uuid::Uuid>)> = sqlx::query_as(
+                    "SELECT a.action, a.occurred_at, p.display_name, a.actor FROM ordinary_audit_events a \
                      LEFT JOIN person_accounts_current p ON p.org_id = a.org_id AND p.id = a.actor \
                      WHERE a.org_id = $1 AND ((a.target_type = ANY($2) AND a.target_id = $3) \
                         OR ($4 AND a.target_type = 'org_change_approval_step' AND a.target_id IN \
@@ -183,7 +196,14 @@ pub(super) async fn list(
                 .bind(link_kind == "org_change")
                 .bind(LIMIT)
                 .fetch_all(tx.as_mut())
-                .await?)
+                .await?;
+                Ok(rows
+                    .into_iter()
+                    .map(|(action, at, name, actor)| {
+                        let shown = !conceal || actor == Some(*viewer.as_uuid());
+                        (action, at, name.filter(|_| shown))
+                    })
+                    .collect())
             })
         })
         .await

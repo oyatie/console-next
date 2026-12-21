@@ -30,32 +30,54 @@ pub(super) fn reads_tenant(facts: &DecisionFacts, org: OrgId) -> bool {
         .unwrap_or(false)
 }
 
+/// One Cedar point decision; an unknown node or a Cedar error denies.
+trait Decide {
+    fn decide(&self, action: &str, node: NodeRef) -> bool;
+}
+
+impl Decide for DecisionFacts {
+    fn decide(&self, action: &str, node: NodeRef) -> bool {
+        self.authorize(action, node).unwrap_or(false)
+    }
+}
+
+impl<T: Decide> Decide for &T {
+    fn decide(&self, action: &str, node: NodeRef) -> bool {
+        (**self).decide(action, node)
+    }
+}
+
 /// One immutable account snapshot per read or decision. A queue may contain
 /// many requests for the same department. Never reuse a verdict on a different node.
 struct Reviewer<F> {
     facts: F,
+    tenant: NodeRef,
     decisions: HashMap<String, HashMap<NodeRef, bool>>,
 }
 
-impl<F: std::borrow::Borrow<DecisionFacts>> Reviewer<F> {
-    fn new(facts: F) -> Self {
+impl<F: Decide> Reviewer<F> {
+    fn new(facts: F, org: OrgId) -> Self {
         Self {
             facts,
+            tenant: NodeRef {
+                kind: NodeKind::Tenant,
+                id: *org.as_uuid(),
+            },
             decisions: HashMap::new(),
         }
     }
 
     fn permits(&mut self, action: &str, nodes: &RequestNodes) -> bool {
         let decisions = self.decisions.entry(action.to_owned()).or_default();
-        !nodes.is_empty()
-            && nodes.iter().all(|node| {
-                *decisions.entry(*node).or_insert_with(|| {
-                    self.facts
-                        .borrow()
-                        .authorize(action, *node)
-                        .unwrap_or(false)
-                })
-            })
+        let facts = &self.facts;
+        let mut decide = |node: NodeRef| {
+            *decisions
+                .entry(node)
+                .or_insert_with(|| facts.decide(action, node))
+        };
+        // A tenant-wide holder loses nothing: a dissolved or unplaced unit has no path to the
+        // tenant, so only a scoped reviewer needs every node covered.
+        decide(self.tenant) || (!nodes.is_empty() && nodes.iter().all(|node| decide(*node)))
     }
 
     fn holds(&mut self, nodes: &RequestNodes, grant: Option<&str>) -> bool {
@@ -74,7 +96,7 @@ pub(super) async fn can_approve_in_tx(
 ) -> Result<bool, PgOrgChangeError> {
     Ok(load_facts(tx, org, user)
         .await
-        .is_ok_and(|f| Reviewer::new(f).holds(nodes, None)))
+        .is_ok_and(|f| Reviewer::new(f, org).holds(nodes, None)))
 }
 
 /// The pending step's named deciders and required grant, as planned.
@@ -113,7 +135,7 @@ impl<'a> Authority<'a> {
         Self {
             org,
             actor: *actor.as_uuid(),
-            own: Reviewer::new(own),
+            own: Reviewer::new(own, org),
             delegators: None,
             others: HashMap::new(),
         }
@@ -134,7 +156,13 @@ impl<'a> Authority<'a> {
             return self.own.holds(nodes, grant);
         }
         if let std::collections::hash_map::Entry::Vacant(entry) = self.others.entry(user) {
-            entry.insert(load_facts(tx, self.org, user).await.ok().map(Reviewer::new));
+            let org = self.org;
+            entry.insert(
+                load_facts(tx, org, user)
+                    .await
+                    .ok()
+                    .map(|f| Reviewer::new(f, org)),
+            );
         }
         self.others
             .get_mut(&user)
@@ -190,16 +218,17 @@ pub(crate) async fn decision_authority_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     actor: UserId,
-    request: (Uuid, i16, Uuid),
-    nodes: &RequestNodes,
+    request: (Uuid, i16, &RequestRow),
     gate: &StepGate,
 ) -> Result<(Option<Uuid>, bool), PgOrgChangeError> {
-    let (request_id, round, drafted_by) = request;
+    let (request_id, round, row) = request;
+    let drafted_by = row.drafted_by;
     let own = load_facts(tx, org, *actor.as_uuid()).await?;
+    let nodes = row.nodes(&own, org)?;
     let tenant_read = reads_tenant(&own, org);
     let mut authority = Authority::new(org, actor, &own);
     let mut sod: Option<&'static str> = None;
-    for candidate in authority.admitting(tx, nodes, gate).await? {
+    for candidate in authority.admitting(tx, &nodes, gate).await? {
         let Some(delegator) = candidate else {
             return Ok((None, tenant_read));
         };
@@ -254,7 +283,10 @@ pub(crate) async fn refuse_undecidable_in_tx(
             if !facts.contains_key(user) {
                 facts.insert(
                     *user,
-                    load_facts(tx, org, *user).await.ok().map(Reviewer::new),
+                    load_facts(tx, org, *user)
+                        .await
+                        .ok()
+                        .map(|f| Reviewer::new(f, org)),
                 );
             }
             if facts
@@ -270,7 +302,7 @@ pub(crate) async fn refuse_undecidable_in_tx(
             || (!named
                 && load_facts(tx, org, drafted_by)
                     .await
-                    .is_ok_and(|f| Reviewer::new(f).holds(nodes, grant))
+                    .is_ok_and(|f| Reviewer::new(f, org).holds(nodes, grant))
                 && super::sole_holder::sole_holder_allowed_in_tx(tx, org).await?)
         {
             continue;
@@ -285,3 +317,7 @@ pub(crate) async fn refuse_undecidable_in_tx(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "step_authority_tests.rs"]
+mod tests;
