@@ -202,20 +202,22 @@ export const calledSuite = jobs => jobs.some(job => typeof job?.name === 'string
 // The nightly run's planning job, which every other job of it needs.
 export const planningJob = 'Plan the nightly production candidate';
 
-// A caller run on dev started by its schedule or by a dispatch, which takes no input and so starts at the dev tip as the
-// schedule does. `head_branch` is a bare name, so a dispatch on a tag named dev passes here; its planning job plans only on
-// refs/heads/dev, so that run calls no suite and proves nothing.
-export const devNightly = run => (run.event === 'schedule' || run.event === 'workflow_dispatch') && run.head_branch === 'dev';
+// A caller run on dev started by its schedule, by a dispatch, which takes no input, or by a platform run that woke it, each
+// at the dev tip. `head_branch` is a bare name, so a dispatch on a tag named dev passes here, as does a run woken by any
+// platform run; its planning job plans only on refs/heads/dev and for a green dev push at the tip, so any other such run
+// calls no suite and proves nothing.
+export const devNightly = run => ['schedule', 'workflow_dispatch', 'workflow_run'].includes(run.event) && run.head_branch === 'dev';
 
 // Every nightly caller run at the candidate except `ownRun`. Any rerun, or any job in it that neither succeeded nor was
 // skipped, refuses the candidate without reading a job name, so renaming a job never forgets a red result; the caller
 // files in `suiteCallers` only grow, so moving the caller does not either. Skipped jobs ran nothing: a run that tests
 // nothing, or skips a suite a dev push run proved, leaves them, and a skip caused by a failure carries that failure. A
 // completed run in which only its planning job ran, red, is the exception: every other job needs that job, so the run
-// called no suite and carries no suite result. While `ownRun` plans, another dev nightly run in progress with no finished red
-// job is `covering` the candidate, and `proven` is the newest dev nightly run that ended green after calling a suite.
-// Nightly runs, scheduled or dispatched, queue one at a time, so one still unfinished while a run is published started after
-// that run ended: until it has called a suite, publishing takes it as no evidence.
+// called no suite and carries no suite result. While `ownRun` plans, another dev nightly run in progress whose planning job
+// was not skipped and that has no finished red job is `covering` the candidate, and `proven` is the newest dev nightly run
+// that ended green after calling a suite. Nightly runs that plan queue one at a time, so one still unfinished while a run is
+// published started after that run ended: until it has called a suite, publishing takes it as no evidence. A run that plans
+// nothing queues alone, skips its planning job and so covers nothing.
 async function callerRuns(github, params, sha, ownRun) {
   const listed = await github.paginate('GET /repos/{owner}/{repo}/actions/runs', {...params, head_sha:sha});
   const runs = [];
@@ -232,7 +234,8 @@ async function callerRuns(github, params, sha, ownRun) {
     const nightly = devNightly(run);
     const planning = ownRun !== undefined;
     if (!planning && nightly && run.status !== 'completed' && !calledSuite(jobs)) continue;
-    if (planning && nightly && run.status === 'in_progress' && !ran.some(job => job.status === 'completed' && unsuccessful(job))) {
+    if (planning && nightly && run.status === 'in_progress' && ran.some(job => job.name === planningJob) &&
+      !ran.some(job => job.status === 'completed' && unsuccessful(job))) {
       covering ??= run;
       continue;
     }

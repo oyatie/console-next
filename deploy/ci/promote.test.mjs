@@ -75,8 +75,9 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
     for (const [context, inputs, environment] of [
       [{event:{workflow_run:{event:'push', id:42}}}, {}, 'preview'],
       [{event:{}}, {platform_run_id:'42'}, 'preview'],
-      // A nightly run dispatched on dev, which takes no input, proves its commit as a scheduled one does.
-      ...['schedule', 'workflow_dispatch'].map(event => [{event:{workflow_run:{event, id:77}}}, {}, 'production']),
+      // A nightly run dispatched on dev, which takes no input, or woken by a dev push platform run, proves its commit as a
+      // scheduled one does.
+      ...['schedule', 'workflow_dispatch', 'workflow_run'].map(event => [{event:{workflow_run:{event, id:77}}}, {}, 'production']),
     ]) {
       if (environment === 'production') nightly.event = context.event.workflow_run.event;
       rmSync('promotion-proof.json', {force:true});
@@ -123,11 +124,12 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
   const evaluate = github => Boolean(runInNewContext(condition, {github:{repository, ref:'refs/heads/dev', event:{}, ...github}}));
   assert.equal(evaluate({event_name:'workflow_dispatch'}), true);
   assert.equal(evaluate({event_name:'workflow_dispatch', ref:'refs/heads/feature'}), false);
-  // A nightly run dispatched on dev, which takes no input, wakes it as a scheduled one does.
-  for (const run of [{}, {event:'schedule', name:nightly}, {event:'workflow_dispatch', name:nightly}])
+  // A nightly run dispatched on dev, which takes no input, or woken there, wakes it as a scheduled one does.
+  for (const run of [{}, {event:'schedule', name:nightly}, {event:'workflow_dispatch', name:nightly}, {event:'workflow_run', name:nightly}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...run}}}), true, JSON.stringify(run));
   // Neither the weekly platform schedule nor a platform dispatch wakes it, nor a nightly run dispatched off dev.
-  for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {event:'workflow_dispatch'}, {event:'schedule'}, {name:nightly},
+  for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {event:'workflow_dispatch'}, {event:'schedule'}, {event:'workflow_run'}, {name:nightly},
+    {event:'workflow_run', name:nightly, head_branch:'feature'}, {event:'workflow_run', name:nightly, conclusion:'failure'},
     {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}, {event:'workflow_dispatch', name:nightly, head_branch:'feature'},
     {event:'workflow_dispatch', name:nightly, head_repository:{full_name:'fork/console'}}, {event:'workflow_dispatch', name:nightly, conclusion:'failure'}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}}), false, JSON.stringify(change));
