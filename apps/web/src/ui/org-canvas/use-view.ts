@@ -94,6 +94,18 @@ export function useView(viewport: RefObject<HTMLElement | null>, size: { w: numb
     setView(fitView(dims(), size, insets()));
   };
 
+  /** Brings a stage rect into view (centred) when any part of it is outside the area between the floating bars. */
+  const reveal = (r: Rect, also?: Rect) => {
+    const { w, h } = dims();
+    if (!w) return;
+    const i = insets();
+    setView((v) => {
+      const next = revealView(v, r, { w, h }, i, also);
+      if (next !== v) auto.current = false;
+      return next;
+    });
+  };
+
   useLayoutEffect(() => {
     const el = viewport.current;
     if (!el) return;
@@ -110,18 +122,6 @@ export function useView(viewport: RefObject<HTMLElement | null>, size: { w: numb
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewport, resetKey, size.w, size.h]);
-
-  /** Brings a stage rect into view (centred) when any part of it is outside the area between the floating bars. */
-  const reveal = (r: Rect, also?: Rect) => {
-    const { w, h } = dims();
-    if (!w) return;
-    const i = insets();
-    setView((v) => {
-      const next = revealView(v, r, { w, h }, i, also);
-      if (next !== v) auto.current = false;
-      return next;
-    });
-  };
 
   // A new viewport size (a panel opened or closed beside the chart, the window resized): the view stays where it is,
   // so nothing near the pointer jumps (the panel opens a moment after the click that chose a box, and a box moved
