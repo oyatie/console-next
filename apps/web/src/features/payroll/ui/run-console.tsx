@@ -63,14 +63,17 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
       : t("payroll.run.shownOfTotal", { shown: 0, total: effectiveDetail.lines_total })
     : "";
 
+  // The head's row draws once the pay group's name is known: drawn with the month alone, the name landing later would
+  // wrap the tools and the stage action onto the next line under the pointer.
+  const headReady = c.groupsAnswered;
   return (
     <RegisterTotals
       q={c.q}
       head={{
         title: t("payroll.title"),
         titleId: "payroll-run-title",
-        meta: c.groupPeriodLabel ? <bdi>{c.groupPeriodLabel}</bdi> : undefined,
-        filters: c.routeDetail ? (
+        meta: headReady && c.groupPeriodLabel ? <bdi>{c.groupPeriodLabel}</bdi> : undefined,
+        filters: headReady && c.routeDetail ? (
           <RunConsoleFilters
             activePeriod={c.activePeriod}
             setPeriodOverride={c.setPeriodOverride}
@@ -91,7 +94,7 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
           />
         ) : undefined,
         tools:
-          !limited && effectiveDetail && effectiveRun ? (
+          headReady && !limited && effectiveDetail && effectiveRun ? (
             <RunConsoleTools
               sideTab={c.sideTab}
               onToggleSideTab={tab => c.setSideTab(prev => (prev === tab ? null : tab))}
@@ -105,7 +108,7 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
             />
           ) : undefined,
         primary:
-          effectiveDetail && effectiveRun && stageAction
+          headReady && effectiveDetail && effectiveRun && stageAction
             ? {
                 id: "lifecycle",
                 label: t(stageAction.labelKey as MessageId),
