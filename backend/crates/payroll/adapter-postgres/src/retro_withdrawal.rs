@@ -17,6 +17,7 @@ pub(super) async fn plan_in_tx(
     original: Uuid,
     input: &CreateRetroAdjustmentInput,
     typed: RetroDelta,
+    source_groups: &[Uuid],
 ) -> Result<Planned, LifecycleError> {
     let Some(row) = sqlx::query(
         "SELECT employee_id, adjustment_kind, source_period, source_period_end, delta_base_won, delta_overtime_won, \
@@ -24,10 +25,14 @@ pub(super) async fn plan_in_tx(
                 source_run_id, settled_codes, \
                 EXISTS (SELECT 1 FROM payroll_retro_adjustments w \
                         WHERE w.org_id = r.org_id AND w.withdraws_adjustment_id = r.id) AS withdrawn \
-         FROM payroll_retro_adjustments r WHERE r.run_id = $1 AND r.id = $2",
+         FROM payroll_retro_adjustments r WHERE r.run_id = $1 AND r.id = $2 \
+           AND (r.source_run_id IS NULL OR EXISTS (SELECT 1 FROM payroll_draft_runs src \
+             WHERE src.org_id = r.org_id AND src.id = r.source_run_id \
+               AND (src.pay_group_id IS NULL OR src.pay_group_id = ANY($3))))",
     )
     .bind(run_id)
     .bind(original)
+    .bind(source_groups)
     .fetch_optional(tx.as_mut())
     .await?
     else {

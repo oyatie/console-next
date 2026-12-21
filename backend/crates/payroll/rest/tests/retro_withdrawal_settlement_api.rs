@@ -9,6 +9,8 @@
 mod harness;
 #[path = "fixtures/pay_view.rs"]
 mod pay_view;
+#[path = "support/retro_source_access.rs"]
+mod source_access;
 
 use console_payroll_domain::{
     LineCalculationInput, VerifiedNtsTaxRow, build_line_calculation_for_assessment,
