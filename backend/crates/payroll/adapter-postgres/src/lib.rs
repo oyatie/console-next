@@ -28,7 +28,7 @@ pub mod retro;
 pub mod roster;
 mod run_detail;
 pub use run_detail::{
-    PayrollLineDeduction, PayrollLineSummary, PayrollRunDetail, RunDetailFilter,
+    PayrollLineDeduction, PayrollLineSummary, PayrollRunDetail, RegisterScope, RunDetailFilter,
     get_run_filtered_in_tx, get_run_in_tx, get_run_with_filter_in_tx,
 };
 mod runs_read;

@@ -58,6 +58,7 @@ export function scopeOf(world: World, who: "B" | "Bdept") {
   type Surface = { name: string; url?: string; out?: boolean; record?: boolean; missing?: string; control?: Control };
   const needs = (name: string, id: string | undefined, url: (id: string) => string, rest: Omit<Surface, "name" | "url" | "missing"> = {}): Surface =>
     id ? { name, url: url(id), ...rest } : { name, missing: `the world has none (seed: ${world.seeded.join("; ") || "not run"})` };
+  const employees = inPeople.map(person => person.id);
   const surfaces: Surface[] = [
     { name: "roster list and total", url: "/api/v1/employees?limit=1000" },
     { name: "roster facets", url: "/api/v1/employees/facets" },
@@ -80,11 +81,14 @@ export function scopeOf(world: World, who: "B" | "Bdept") {
       { control: inApproval && { kind: "approval", id: inApproval.id, outside: false } }),
     needs("approval document of another entity", outApproval?.id, (id) => `/api/v1/approvals/org_change:${id}`,
       { control: outApproval && { kind: "approval", id: outApproval.id, outside: true } }),
-    needs("payroll run of the scope's legal entity", inRun?.id, (id) => `/api/v1/payroll/runs/${id}?limit=1000`),
+    needs("payroll run of the scope's legal entity", inRun?.id, (id) => `/api/v1/payroll/runs/${id}?limit=500`, {
+      control: { kind: "payroll", employees },
+    }),
     needs("payroll run of another legal entity", outRun?.id, (id) => `/api/v1/payroll/runs/${id}`, { out: true, record: true }),
     needs("roster import run holding the scope and others", mixedImport?.id, (id) => `/api/v1/employee-import-runs/${id}`),
     needs("roster import run of another workplace only", outImport?.id, (id) => `/api/v1/employee-import-runs/${id}`, { out: true, record: true }),
-    { name: "attendance month", url: `/api/v1/attendance/month?month=${world.attendanceMonth}` },
+    { name: "attendance month", url: `/api/v1/attendance/month?month=${world.attendanceMonth}&limit=200`,
+      control: { kind: "attendance", employees } },
     { name: "out-of-scope person's attendance month", url: `/api/v1/attendance/people/${target["out-sibling"].id}/month?month=${world.attendanceMonth}`, out: true, record: true },
   ];
   if (who === "Bdept") {

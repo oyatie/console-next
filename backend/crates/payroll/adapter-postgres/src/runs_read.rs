@@ -9,7 +9,7 @@ use crate::{DEFAULT_LIMIT, MAX_LIMIT, PayrollRunPage, PgPayrollError, run_summar
 /// Optional filter predicates for `GET /api/v1/payroll/runs`.
 #[derive(Debug, Clone, Default)]
 pub struct RunListFilter {
-    pub permitted_workplaces: Option<Vec<Uuid>>,
+    pub scope: Option<crate::RegisterScope>,
     pub pay_group_id: Option<Uuid>,
     pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
@@ -69,12 +69,11 @@ pub async fn list_runs_with_filter_in_tx(
            AND ($4::text IS NULL OR COALESCE(to_char(r.attribution_month, 'YYYY-MM'), to_char(r.period_start, 'YYYY-MM')) = $4) \
            AND (NOT $5::bool OR (r.pay_group_id IS NOT NULL AND COALESCE(g.sensitive, true))) \
            AND (r.pay_group_id IS NULL OR r.pay_group_id = ANY($6))
-          AND ($7::uuid[] IS NULL OR EXISTS (
-              SELECT 1 FROM payroll_line_placements p
+          AND ($7::jsonb IS NULL OR EXISTS (
+              SELECT 1 FROM payroll_register_lines(r.id,$7) p
               WHERE p.org_id = r.org_id AND p.run_id = r.id
                 AND (r.pay_group_id IS NULL OR p.legal_entity_id = g.legal_entity_id)
                 AND ($3::uuid IS NULL OR p.workplace_id = $3)
-                AND p.workplace_id = ANY($7) AND p.current_workplace_id = ANY($7)
           ))",
     )
     .bind(filter.pay_group_id)
@@ -83,7 +82,7 @@ pub async fn list_runs_with_filter_in_tx(
     .bind(filter.attribution_month.as_deref())
     .bind(filter.sensitive_only)
     .bind(visible)
-    .bind(filter.permitted_workplaces.as_deref())
+    .bind(filter.scope.as_ref().map(sqlx::types::Json))
     .fetch_one(tx.as_mut())
     .await?;
 
@@ -108,12 +107,11 @@ pub async fn list_runs_with_filter_in_tx(
           AND ($4::text IS NULL OR COALESCE(to_char(r.attribution_month, 'YYYY-MM'), to_char(r.period_start, 'YYYY-MM')) = $4)
           AND (NOT $5::bool OR (r.pay_group_id IS NOT NULL AND COALESCE(g.sensitive, true)))
           AND (r.pay_group_id IS NULL OR r.pay_group_id = ANY($8))
-          AND ($9::uuid[] IS NULL OR EXISTS (
-              SELECT 1 FROM payroll_line_placements p
+          AND ($9::jsonb IS NULL OR EXISTS (
+              SELECT 1 FROM payroll_register_lines(r.id,$9) p
               WHERE p.org_id = r.org_id AND p.run_id = r.id
                 AND (r.pay_group_id IS NULL OR p.legal_entity_id = g.legal_entity_id)
                 AND ($3::uuid IS NULL OR p.workplace_id = $3)
-                AND p.workplace_id = ANY($9) AND p.current_workplace_id = ANY($9)
           ))
         ORDER BY r.period_start DESC, r.period_end DESC, r.id DESC
         LIMIT $6 OFFSET $7
@@ -127,7 +125,7 @@ pub async fn list_runs_with_filter_in_tx(
     .bind(limit)
     .bind(offset)
     .bind(visible)
-    .bind(filter.permitted_workplaces.as_deref())
+    .bind(filter.scope.as_ref().map(sqlx::types::Json))
     .fetch_all(tx.as_mut())
     .await?;
 
@@ -136,7 +134,7 @@ pub async fn list_runs_with_filter_in_tx(
         .map(run_summary_from_row)
         .collect::<Result<Vec<_>, _>>()?;
 
-    if filter.permitted_workplaces.is_some() {
+    if filter.scope.is_some() {
         for run in &mut items {
             run.restrict_to_register();
         }

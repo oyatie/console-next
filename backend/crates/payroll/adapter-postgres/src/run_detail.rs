@@ -13,10 +13,18 @@ use crate::{
     DEFAULT_LIMIT, MAX_LIMIT, PayrollRunSummary, PgPayrollError, lifecycle, run_summary_from_row,
 };
 
+/// A scoped register has independently granted sites and (department, site)
+/// pairs. Only the tenant-wide path may omit the scope entirely.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RegisterScope {
+    pub workplaces: Vec<Uuid>,
+    pub departments: std::collections::BTreeMap<Uuid, Uuid>,
+}
+
 /// Optional line-level filter predicates for `GET /api/v1/payroll/runs/{id}`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunDetailFilter<'a> {
-    pub permitted_workplaces: Option<&'a [Uuid]>,
+    pub scope: Option<&'a RegisterScope>,
     pub missing_bank_only: bool,
     pub attention_only: bool,
     pub q: Option<&'a str>,
@@ -157,8 +165,8 @@ pub async fn get_run_with_filter_in_tx(
         return Ok(None);
     };
     let mut run = run_summary_from_row(&run_row)?;
-    let sites = filter.permitted_workplaces;
-    let scoped = sites.is_some();
+    let scope = filter.scope.map(sqlx::types::Json);
+    let scoped = scope.is_some();
     let legal_basis: Value = run_row.try_get("legal_basis")?;
     let mut source_summary: Value = run_row.try_get("source_summary")?;
     if !scoped
@@ -173,13 +181,12 @@ pub async fn get_run_with_filter_in_tx(
         "SELECT COUNT(*)::bigint AS run_lines_total, \
                 COUNT(*) FILTER (WHERE NOT bank_account_registered)::bigint AS missing_bank_account_count \
          FROM payroll_draft_lines WHERE run_id = $1 AND calculation_status <> 'VOID'
-           AND ($2::uuid[] IS NULL OR id IN (
-             SELECT line_id FROM payroll_line_placements WHERE run_id = $1
-             AND workplace_id = ANY($2) AND current_workplace_id = ANY($2)
+           AND ($2::jsonb IS NULL OR id IN (
+             SELECT line_id FROM payroll_register_lines($1,$2)
            ))",
     )
     .bind(run_id)
-    .bind(sites)
+    .bind(scope)
     .fetch_one(tx.as_mut())
     .await?;
     let run_lines_total: i64 = counts_row.try_get("run_lines_total")?;
@@ -201,20 +208,19 @@ pub async fn get_run_with_filter_in_tx(
     .await?;
 
     let calculation =
-        lifecycle::register_calc_summary_in_tx(tx, run_id, run_lines_total, sites).await?;
-    let ((exceptions_open, exceptions_total), disbursement, payslip_delivery) = if let Some(sites) =
-        sites
+        lifecycle::register_calc_summary_in_tx(tx, run_id, run_lines_total, filter.scope).await?;
+    let ((exceptions_open, exceptions_total), disbursement, payslip_delivery) = if let Some(scope) =
+        scope
     {
         run.restrict_to_register();
         source_summary = serde_json::json!({});
         let counts = sqlx::query_as::<_, (i64, i64)>(
                 "SELECT COUNT(*) FILTER (WHERE ex.status = 'OPEN'), COUNT(*)
                  FROM payroll_run_exceptions ex WHERE ex.run_id = $1 AND EXISTS (
-                   SELECT 1 FROM payroll_line_placements p WHERE p.run_id = $1
-                     AND p.workplace_id = ANY($2) AND p.current_workplace_id = ANY($2)
-                     AND (ex.line_id = p.line_id OR (ex.line_id IS NULL AND ex.employee_id = p.employee_id))
+                   SELECT 1 FROM payroll_register_lines($1,$2) p
+                   WHERE (ex.line_id = p.line_id OR (ex.line_id IS NULL AND ex.employee_id = p.employee_id))
                  )",
-            ).bind(run_id).bind(sites).fetch_one(tx.as_mut()).await?;
+            ).bind(run_id).bind(scope).fetch_one(tx.as_mut()).await?;
         (counts, None, None)
     } else {
         (

@@ -7,7 +7,7 @@ use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
 use console_payroll_adapter_postgres::{
     PayrollRunDetail, RunDetailFilter, get_run_in_tx, get_run_with_filter_in_tx,
 };
-use console_platform_db::with_audits;
+use console_platform_db::with_audited_snapshot;
 use uuid::Uuid;
 
 use crate::{PayrollRestState, RestError, access, principal_from_headers};
@@ -36,47 +36,48 @@ pub(crate) async fn get_run(
     let missing_bank_only = params.missing_bank_only.unwrap_or(false);
     let attention_only = params.attention_only.unwrap_or(false);
     let q = params.q;
-    let detail = with_audits::<_, Option<PayrollRunDetail>, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            let access = access::register_access(tx, org, actor).await?;
-            let group =
-                console_payroll_adapter_postgres::pay_groups::run_pay_group_in_tx(tx, run_id)
-                    .await
-                    .map_err(RestError::from_store)?;
-            if group.is_none_or(|group| group.is_some_and(|id| !access.groups.contains(&id))) {
-                return Ok((None, Vec::new()));
-            }
-            let filter = RunDetailFilter {
-                permitted_workplaces: access.workplaces.as_deref(),
-                missing_bank_only,
-                attention_only,
-                q: q.as_deref(),
-                legal_entity_id: params.legal_entity_id,
-                workplace_id: params.workplace_id,
-            };
-            let detail =
-                get_run_with_filter_in_tx(tx, run_id, params.limit, params.offset, &filter)
-                    .await
-                    .map_err(RestError::from_store)?;
-            let events = if detail.is_some() {
-                vec![
-                    AuditEvent::new(
-                        Some(actor),
-                        AuditAction::new("payroll_run.read").map_err(RestError::from_kernel)?,
-                        "payroll_draft_run",
-                        run_id.to_string(),
-                        TraceContext::generate(),
-                        time::OffsetDateTime::now_utc(),
-                    )
-                    .with_org(org),
-                ]
-            } else {
-                Vec::new()
-            };
-            Ok((detail, events))
+    let detail =
+        with_audited_snapshot::<_, Option<PayrollRunDetail>, RestError>(&pool, org, move |tx| {
+            Box::pin(async move {
+                let access = access::register_access(tx, org, actor).await?;
+                let group =
+                    console_payroll_adapter_postgres::pay_groups::run_pay_group_in_tx(tx, run_id)
+                        .await
+                        .map_err(RestError::from_store)?;
+                if group.is_none_or(|group| group.is_some_and(|id| !access.groups.contains(&id))) {
+                    return Ok((None, Vec::new()));
+                }
+                let filter = RunDetailFilter {
+                    scope: access.scope.as_ref(),
+                    missing_bank_only,
+                    attention_only,
+                    q: q.as_deref(),
+                    legal_entity_id: params.legal_entity_id,
+                    workplace_id: params.workplace_id,
+                };
+                let detail =
+                    get_run_with_filter_in_tx(tx, run_id, params.limit, params.offset, &filter)
+                        .await
+                        .map_err(RestError::from_store)?;
+                let events = if detail.is_some() {
+                    vec![
+                        AuditEvent::new(
+                            Some(actor),
+                            AuditAction::new("payroll_run.read").map_err(RestError::from_kernel)?,
+                            "payroll_draft_run",
+                            run_id.to_string(),
+                            TraceContext::generate(),
+                            time::OffsetDateTime::now_utc(),
+                        )
+                        .with_org(org),
+                    ]
+                } else {
+                    Vec::new()
+                };
+                Ok((detail, events))
+            })
         })
-    })
-    .await?;
+        .await?;
 
     let detail = detail
         .ok_or_else(|| RestError::new(StatusCode::NOT_FOUND, "not_found", "run not found"))?;

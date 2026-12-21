@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use axum::http::{HeaderMap, StatusCode};
 use console_payroll_adapter_postgres::pay_groups::{RlsPayGroupFacts, run_pay_group_in_tx};
-use console_payroll_adapter_postgres::{PayrollRunSummary, PgPayrollStore};
+use console_payroll_adapter_postgres::{PayrollRunSummary, PgPayrollStore, RegisterScope};
 use console_platform_auth::{JwtVerifier, PasskeyService};
 use console_platform_authz::Principal;
 
@@ -54,7 +54,7 @@ pub(crate) async fn require_run_in_tx(
 /// full-document paths keep their separate whole-run checks.
 pub(crate) struct RegisterAccess {
     pub groups: Vec<Uuid>,
-    pub workplaces: Option<Vec<Uuid>>,
+    pub scope: Option<RegisterScope>,
 }
 
 pub(crate) async fn register_access(
@@ -78,13 +78,16 @@ pub(crate) async fn register_access(
     {
         return Ok(RegisterAccess {
             groups,
-            workplaces: None,
+            scope: None,
         });
     }
     let sites = facts
         .permitted_workplaces(read.as_str())
         .map_err(cedar_error)?;
-    if sites.is_empty() {
+    let departments = facts
+        .permitted_department_placements(read.as_str())
+        .map_err(cedar_error)?;
+    if sites.is_empty() && departments.is_empty() {
         return Err(RestError::from_kernel(
             console_kernel_core::KernelError::forbidden("payroll register requires pay access"),
         ));
@@ -104,7 +107,10 @@ pub(crate) async fn register_access(
     groups.dedup();
     Ok(RegisterAccess {
         groups,
-        workplaces: Some(sites),
+        scope: Some(RegisterScope {
+            workplaces: sites,
+            departments: departments.into_iter().collect(),
+        }),
     })
 }
 

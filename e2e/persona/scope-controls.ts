@@ -4,6 +4,7 @@ import type { Verdict } from "./scope";
 type Reply = { status: number; json: unknown };
 export type Control =
   | { kind: "tenant-log" }
+  | { kind: "attendance" | "payroll"; employees: readonly string[] }
   | { kind: "department-chart"; entity: string; workplace: string; department: string; count: number }
   | { kind: "notifications"; admin: string; local: string }
   | { kind: "directory"; account: string; employee: string; outside: boolean }
@@ -40,6 +41,26 @@ export function judgeControl(control: Control, admin: Reply, local: Reply, leake
   const code = fields(body.error).code;
   const answered = local.status >= 200 && local.status < 300;
   switch (control.kind) {
+    case "attendance":
+    case "payroll": {
+      const pay = control.kind === "payroll";
+      const totalKey = pay ? "lines_total" : "people_total";
+      const total = body[totalKey], all = fields(admin.json)[totalKey];
+      const expected = new Set(control.employees);
+      if (!expected.size || admin.status !== 200 || typeof all !== "number" || all <= expected.size)
+        return missing("the control does not establish a larger mixed roster");
+      if (local.status !== 200) return missing(`${control.kind} refused (HTTP ${local.status})`);
+      const rows = list(pay ? body.lines : body.rows);
+      if (typeof total === "number" && total > expected.size) return leak("the total includes other people");
+      if (rows.some(row => typeof row.employee_id === "string" && !expected.has(row.employee_id)))
+        return leak("a row belongs to another employee");
+      if (pay && (body.can_export !== false || body.scope_limited !== true))
+        return leak("scoped payroll presented as a whole run");
+      const ids = new Set(rows.map(row => row.employee_id));
+      if (total !== expected.size || rows.length !== expected.size || control.employees.some(id => !ids.has(id)))
+        return missing(`${control.kind} expected ${expected.size} distinct employees, received ${rows.length} rows with total ${total}`);
+      return pass(`${control.kind} contains exactly the ${expected.size} seeded employees and reconciles its total`);
+    }
     case "department-chart": {
       const company = list(fields(admin.json).entities).find(row => row.id === control.entity);
       const workplace = list(company?.children).find(row => row.id === control.workplace);

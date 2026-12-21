@@ -125,7 +125,7 @@ pub(crate) async fn register_calc_summary_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     lines_total: i64,
-    sites: Option<&[Uuid]>,
+    scope: Option<&crate::RegisterScope>,
 ) -> Result<Option<RunCalcSummary>, LifecycleError> {
     let row = sqlx::query(
         "SELECT version, MAX(created_at) AS calculated_at, COUNT(*)::BIGINT AS calculated_lines, \
@@ -134,20 +134,19 @@ pub(crate) async fn register_calc_summary_in_tx(
                 SUM(net_won)::BIGINT AS net_sum \
          FROM payroll_current_line_calculations \
          WHERE run_id = $1 \
-         AND ($2::uuid[] IS NULL OR line_id IN (
-           SELECT line_id FROM payroll_line_placements WHERE run_id = $1
-           AND workplace_id = ANY($2) AND current_workplace_id = ANY($2)
+         AND ($2::jsonb IS NULL OR line_id IN (
+           SELECT line_id FROM payroll_register_lines($1,$2)
          ))
          GROUP BY version",
     )
     .bind(run_id)
-    .bind(sites)
+    .bind(scope.map(sqlx::types::Json))
     .fetch_optional(tx.as_mut())
     .await?;
     let Some(row) = row else {
         return Ok(None);
     };
-    let payable = sites.is_none()
+    let payable = scope.is_none()
         && super::professional_release::status::qualified(tx, run_id, row.try_get("version")?)
             .await?;
     let calculated_lines: i64 = row.try_get("calculated_lines")?;
@@ -160,7 +159,7 @@ pub(crate) async fn register_calc_summary_in_tx(
         calculated_at: row.try_get("calculated_at")?,
         calculated_lines,
         blocked_lines: (lines_total - calculated_lines).max(0),
-        payable: sites.is_none()
+        payable: scope.is_none()
             && all_calculated
             && (payable || row.try_get::<bool, _>("payable")?),
         kernel_rate_table: KR_RATE_TABLE_VERSION.to_owned(),

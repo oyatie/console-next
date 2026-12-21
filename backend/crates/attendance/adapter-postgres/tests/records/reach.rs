@@ -22,10 +22,18 @@ fn seoul_only(
 {
     move |_| {
         Box::pin(async move {
+            let seen = std::sync::Mutex::new(std::collections::HashSet::new());
             let access: BoardReadAccess = Box::new(move |target| {
-                asked.fetch_add(1, Ordering::Relaxed);
+                assert!(
+                    seen.lock().unwrap().insert(target),
+                    "duplicate decision {target:?}"
+                );
+                if !matches!(target, BoardReadTarget::Department { .. }) {
+                    asked.fetch_add(1, Ordering::Relaxed);
+                }
                 Ok(match target {
                     BoardReadTarget::Scope(_, id) => id == seoul,
+                    BoardReadTarget::Department { .. } => false,
                     BoardReadTarget::Person { workplace } => workplace == Some(seoul),
                 })
             });
