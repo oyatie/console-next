@@ -55,7 +55,7 @@ impl PgAttendanceStore {
                     Some(id) => (Some(id), false),
                     None => {
                         let overlaps: i64 = sqlx::query_scalar(
-                            "SELECT count(*) FROM period_locks WHERE domain='payroll' AND pay_group_id IS NULL AND period_lock_effective(period_locks) AND period_start <= $2 AND period_end >= $1",
+                            "SELECT count(*) FROM period_locks WHERE domain='payroll' AND period_lock_effective(period_locks) AND period_start <= $2 AND period_end >= $1",
                         ).bind(month).bind(last).fetch_one(tx.as_mut()).await?;
                         if overlaps != 0 { return Err(AttendanceStoreError::Conflict); }
                         let id = sqlx::query_scalar(
