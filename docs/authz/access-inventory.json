@@ -561,7 +561,7 @@
     },
     {
       "model": "BranchScope",
-      "file": "backend/crates/payroll/rest/src/lib.rs",
+      "file": "backend/crates/payroll/rest/src/error.rs",
       "kind": "reference",
       "count": 1
     },

@@ -109,7 +109,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/ontology/rest/src/projected_dispatch_derivation.rs | reference | 2 |
 | BranchScope | backend/crates/orgchange/rest/src/access.rs | reference | 1 |
 | BranchScope | backend/crates/orgchange/rest/src/org_units.rs | reference | 1 |
-| BranchScope | backend/crates/payroll/rest/src/lib.rs | reference | 1 |
+| BranchScope | backend/crates/payroll/rest/src/error.rs | reference | 1 |
 | BranchScope | backend/crates/platform/auth-rest/src/context/request.rs | reference | 1 |
 | BranchScope | backend/crates/platform/auth-rest/src/otp.rs | reference | 5 |
 | BranchScope | backend/crates/platform/authz-rest/src/lib.rs | reference | 1 |
