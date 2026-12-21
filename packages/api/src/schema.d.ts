@@ -2121,7 +2121,7 @@ export interface paths {
         };
         /**
          * One day's board (daily · compact) — the partition ledger, then workplace › department groups with issue rows first
-         * @description Cedar EmployeeDirectoryRead on the tenant, legal entity or workplace admits this read; department-only grants do not. Explicit filters and each person's dated workplace are authorized in the same fact snapshot.
+         * @description Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
          */
         get: operations["readAttendanceDayBoard"];
         put?: never;
@@ -2364,7 +2364,7 @@ export interface paths {
         };
         /**
          * The monthly roster — people × days, 100 people a page by keyset, with the four totals per row
-         * @description Cedar EmployeeDirectoryRead on the tenant, legal entity or workplace admits this read; department-only grants do not. Explicit filters and every person's dated workplace use one fact snapshot.
+         * @description Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
          */
         get: operations["readAttendanceMonthGrid"];
         put?: never;
@@ -2436,7 +2436,7 @@ export interface paths {
         };
         /**
          * One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)
-         * @description Cedar EmployeeDirectoryRead authorizes every dated workplace in the requested month from one fact snapshot.
+         * @description Cedar EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
          */
         get: operations["readAttendancePersonMonth"];
         put?: never;
@@ -12757,7 +12757,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List payroll draft runs (tenant pay:view, audited read) */
+        /**
+         * List payroll runs in the caller’s pay register
+         * @description A scoped reader sees only runs with visible lines. The total uses the same grants as the page. Sensitive pay groups require separate access.
+         */
         get: operations["listPayrollRuns"];
         put?: never;
         /** Create the next payroll run derived from pay-group rules */
@@ -12793,8 +12796,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get one payroll draft run and its per-employee readiness lines (tenant pay:view)
-         * @description A run of a pay group the caller may not read answers 404, as a run that does not exist.
+         * Read the permitted payroll register and readiness lines
+         * @description A hidden or unknown run returns 404. A scoped reader needs access to the current assignment and the line owner at period end. A department grant requires independently verified history. When scope_limited is true, amounts and counts cover only visible lines. Whole-run approvals and exports require separate authority.
          */
         get: operations["getPayrollRun"];
         put?: never;
