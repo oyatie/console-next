@@ -29207,9 +29207,11 @@ paths:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission":"pay:edit","scope":"tenant"}
+      deprecated: true
       tags: [payroll]
       operationId: readProfessionalPayrollValidation
       summary: Read professional payroll review and the current calculation revision.
+      description: No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
       security:
       - bearerAuth: []
       parameters:
@@ -29229,9 +29231,11 @@ paths:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission":"pay:edit","scope":"tenant"}
+      deprecated: true
       tags: [payroll]
       operationId: recordProfessionalPayrollValidation
       summary: Record a run-bound proposal or its independent professional evidence check.
+      description: No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
       security:
       - bearerAuth: []
       parameters:
