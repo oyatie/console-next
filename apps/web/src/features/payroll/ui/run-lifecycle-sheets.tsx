@@ -31,7 +31,7 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, payrollLifecycleError, runStatus } from "../present";
+import { issuedReceipt, payrollLifecycleError, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import s from "./payroll-console.module.css";
@@ -63,6 +63,8 @@ export function RunLifecycleSheet({
   const scheduledAt = `${scheduledDate}T${scheduledTime}:00+09:00`;
   const [disbursementStatus, setDisbursementStatus] = useState<DisbursementStatus>("PAID");
   const [disbursementReason, setDisbursementReason] = useState("");
+  // Whom the bank file leaves unpaid, shown before anyone attests it paid.
+  const unpaid = unpaidByBankFile(detail.bank_transfer);
 
   const preflight = useQuery({
     ...payrollClosePreflightQuery(detail.run.id),
@@ -285,6 +287,9 @@ export function RunLifecycleSheet({
             options={(["SCHEDULED", "SUBMITTED_TO_BANK", "PAID", "FAILED"] as const).map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
             value={disbursementStatus} onChange={(next) => setDisbursementStatus(next as DisbursementStatus)}
           />
+          {disbursementStatus === "PAID" && unpaid && (
+            <KeyValue readOnly density="dense" label={unpaid.title} items={unpaid.rows.map((row) => ({ key: row.key, label: row.name, value: `${row.net} · ${row.reason}` }))} />
+          )}
           {disbursementStatus === "FAILED" && (
             <Field label={t("payrollRun.decision.reasonLabel")} required>
               {(props) => <TextArea {...props} value={disbursementReason} onChange={(e) => setDisbursementReason(e.target.value)} />}

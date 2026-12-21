@@ -28,7 +28,8 @@ import {
 import { payrollLifecycleError } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { ProfessionalValidation } from "./professional-validation";
-import { UnlinkedRecipients } from "./run-delivery-unlinked";
+import { UnlinkedRecipients, UnpaidHeld } from "./run-delivery-unlinked";
+import { UnpaidByBankFile } from "./run-unpaid-transfers";
 import s from "./payroll-console.module.css";
 
 export type RunSideTab = "preflight" | "exceptions" | "delivery";
@@ -139,10 +140,12 @@ export function RunLifecyclePane({
             />
           </Card>
         )}
+        <UnpaidByBankFile summary={detail.bank_transfer} />
         <QueryState q={delivery} compact>
           {(summary) => (
             <>
               <UnlinkedRecipients people={summary.unlinked_employees ?? []} />
+              <UnpaidHeld people={summary.unpaid_held ?? []} />
               <Card title={summary.total ? t("payrollRun.delivery.issuedCount", { issued: summary.issued, acknowledged: summary.acknowledged }) : t("payrollRun.delivery.empty")}>
                 {summary.items.length > 0 && (
                   <Table
