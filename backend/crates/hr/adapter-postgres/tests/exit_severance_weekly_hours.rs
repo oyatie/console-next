@@ -222,6 +222,10 @@ async fn set_hire(pool: &PgPool, w: &World, employee_id: Uuid, hire: Option<Date
 }
 
 async fn draft_with_wages(w: &World, confirmed: &Value) -> Value {
+    draft_with_wages_over(w, confirmed, ("2026-08-01", "2026-10-31")).await
+}
+
+async fn draft_with_wages_over(w: &World, confirmed: &Value, (start, end): (&str, &str)) -> Value {
     let case_id: Uuid = confirmed["id"].as_str().unwrap().parse().unwrap();
     let draft =
         w.hr.draft_exit_approval(
@@ -230,8 +234,8 @@ async fn draft_with_wages(w: &World, confirmed: &Value) -> Value {
             serde_json::from_value(json!({
                 "submit": false,
                 "settlement_input": {
-                    "average_wage_period_start": "2026-08-01",
-                    "average_wage_period_end": "2026-10-31",
+                    "average_wage_period_start": start,
+                    "average_wage_period_end": end,
                     "average_wage_calendar_days": 92,
                     "average_wage_total_won": 9_200_000,
                     "monthly_ordinary_wage_won": 3_000_000
@@ -303,3 +307,5 @@ async fn without_a_hire_date_short_hours_make_no_eligibility_decision(pool: PgPo
 
 #[path = "exit_severance_weekly_hours/history.rs"]
 mod history;
+#[path = "exit_severance_weekly_hours/rehire.rs"]
+mod rehire;
