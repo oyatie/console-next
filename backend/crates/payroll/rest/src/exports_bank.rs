@@ -30,7 +30,7 @@ use crate::access::{require_pay_export_in_tx, require_run_in_tx};
 use crate::exports::{
     ExportPayload, ExportQuery, build_response, parse_purpose, require_exports_toggle,
 };
-use crate::exports_format::bank_transfer_csv;
+use crate::exports_format::{bank_transfer_csv, bank_transfer_xlsx};
 use crate::lifecycle::audit_event;
 use crate::{PayrollRestState, RestError, principal_from_headers};
 
@@ -94,6 +94,8 @@ async fn transfer_layout(
     Ok(format)
 }
 
+const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 pub(crate) async fn bank_transfer_export(
     State(state): State<PayrollRestState>,
     headers: HeaderMap,
@@ -108,11 +110,11 @@ pub(crate) async fn bank_transfer_export(
         .unwrap_or("json")
         .trim()
         .to_ascii_lowercase();
-    if !matches!(format.as_str(), "json" | "csv") {
+    if !matches!(format.as_str(), "json" | "csv" | "xlsx") {
         return Err(RestError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "validation",
-            "format must be json or csv",
+            "format must be json, csv or xlsx",
         ));
     }
     let purpose = parse_purpose(query.export_purpose)?;
@@ -127,7 +129,7 @@ pub(crate) async fn bank_transfer_export(
                 .await
                 .map_err(RestError::from_lifecycle)?;
             let layout = transfer_layout(tx, org).await?;
-            let payload = if format == "csv" {
+            let payload = if format != "json" {
                 // The file carries the numbers: the bank export grant on top of the pay grants.
                 require_bank_export_in_tx(tx, org, actor).await?;
                 if layout != "GENERIC_CSV" {
@@ -153,15 +155,26 @@ pub(crate) async fn bank_transfer_export(
                         "a salary account changed while the file was written; download it again",
                     ));
                 }
-                // The CSV is the file that goes to the bank: its submission attests this file.
+                // The file downloaded is the one that goes to the bank: its submission attests it.
                 record_bank_transfer_file_in_tx(tx, &batch)
                     .await
                     .map_err(RestError::from_lifecycle)?;
+                let (bytes, content_type) = if format == "xlsx" {
+                    let bytes = bank_transfer_xlsx(&batch, &opened).map_err(|err| {
+                        RestError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", err)
+                    })?;
+                    (bytes, XLSX)
+                } else {
+                    (
+                        bank_transfer_csv(&batch, &opened),
+                        "text/csv; charset=utf-8",
+                    )
+                };
                 ExportPayload {
-                    bytes: bank_transfer_csv(&batch, &opened),
-                    content_type: "text/csv; charset=utf-8",
+                    bytes,
+                    content_type,
                     filename: Some(format!(
-                        "{}.csv",
+                        "{}.{format}",
                         batch.batch_reference.to_ascii_lowercase()
                     )),
                 }
@@ -179,7 +192,7 @@ pub(crate) async fn bank_transfer_export(
                 }
             };
             // The JSON batch also names the excluded people; the CSV holds transfers only.
-            let excluded = (format != "csv").then_some(&batch.excluded);
+            let excluded = (format == "json").then_some(&batch.excluded);
             let subject_employee_ids: Vec<Uuid> = batch
                 .items
                 .iter()

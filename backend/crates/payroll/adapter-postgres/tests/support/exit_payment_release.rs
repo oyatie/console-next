@@ -166,6 +166,15 @@ async fn a_refused_file_is_rescheduled_and_resubmitted_and_its_unpaid_payslip_he
     .await
     .unwrap();
     assert_eq!(held.len(), 1, "{held:?}");
+    // The file paid nobody, so the leaver's final pay is still owed: PAID observes nothing.
+    let x6: String = sqlx::query_scalar(
+        "SELECT status FROM lifecycle_case_items WHERE case_id = $1 AND item_key = 'X6'",
+    )
+    .bind(f.case)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(x6, "OPEN");
 }
 
 /// A scoped approver decides a run only while every line of it is within their reach: once

@@ -186,10 +186,10 @@ pub(crate) fn wage_ledger_xlsx(report: &WageLedgerReport) -> Result<Vec<u8>, Str
 
 /// The generic bulk-transfer layout: one transfer per row, the receiving bank's code, account and
 /// holder, the amount and the recipient's statement memo, then the people it pays for reconciling.
-pub(crate) fn bank_transfer_csv(
+fn bank_transfer_table(
     batch: &BankTransferBatch,
     accounts: &HashMap<Uuid, OpenedAccount>,
-) -> Vec<u8> {
+) -> Vec<Vec<String>> {
     let mut rows = vec![
         [
             "Bank Code",
@@ -219,8 +219,60 @@ pub(crate) fn bank_transfer_csv(
             batch.batch_reference.clone(),
         ]);
     }
-    encode_csv(&rows)
+    rows
 }
+
+/// For direct upload to the bank: a spreadsheet that opens it reads the bank code and the
+/// account number as numbers, dropping leading zeros and the precision of long numbers.
+pub(crate) fn bank_transfer_csv(
+    batch: &BankTransferBatch,
+    accounts: &HashMap<Uuid, OpenedAccount>,
+) -> Vec<u8> {
+    encode_csv(&bank_transfer_table(batch, accounts))
+}
+
+/// The same file as a workbook: every cell text, so bank code 004 and a 16-digit number keep
+/// every digit, except the amount, an integer number of won.
+pub(crate) fn bank_transfer_xlsx(
+    batch: &BankTransferBatch,
+    accounts: &HashMap<Uuid, OpenedAccount>,
+) -> Result<Vec<u8>, String> {
+    const AMOUNT: usize = 3;
+    // f64 holds every integer below 2^53 exactly; a won amount past it is refused, not rounded.
+    const EXACT: u64 = 1 << 53;
+    let mut book = umya_spreadsheet::new_file();
+    let sheet = book
+        .sheet_mut(0)
+        .map_err(|_| "workbook has no worksheet".to_owned())?;
+    sheet.set_name("BankTransfer");
+    for (row_idx, cols) in bank_transfer_table(batch, accounts).iter().enumerate() {
+        let y = u32::try_from(row_idx + 1).map_err(|_| "row limit exceeded".to_owned())?;
+        for (col_idx, value) in cols.iter().enumerate() {
+            let x = u32::try_from(col_idx + 1).map_err(|_| "column limit exceeded".to_owned())?;
+            let cell = sheet.cell_mut((x, y));
+            match value.parse::<i64>() {
+                Ok(won) if row_idx > 0 && col_idx == AMOUNT && won.unsigned_abs() < EXACT => {
+                    #[allow(clippy::cast_precision_loss)] // exact: |won| < 2^53, checked above
+                    cell.set_value_number(won as f64);
+                }
+                Ok(_) if row_idx > 0 && col_idx == AMOUNT => {
+                    return Err("a transfer amount is too large for a spreadsheet cell".to_owned());
+                }
+                _ => {
+                    cell.set_value_string(value);
+                }
+            }
+        }
+    }
+    let mut bytes = Vec::new();
+    umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes)
+        .map_err(|err| format!("failed to write xlsx: {err}"))?;
+    Ok(bytes)
+}
+
+#[cfg(test)]
+#[path = "exports_format_xlsx_tests.rs"]
+mod xlsx_tests;
 
 #[cfg(test)]
 mod tests {

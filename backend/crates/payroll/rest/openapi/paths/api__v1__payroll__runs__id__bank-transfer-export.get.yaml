@@ -10,7 +10,10 @@ description: >-
   (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW),
   Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written,
   and every generation is audited without them. A person with no account on file, or with one they have not
-  confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason.
+  confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason. The CSV is for direct
+  upload to the bank; xlsx is the same file as a workbook whose bank code and account number cells are text, so a
+  spreadsheet keeps leading zeros and every digit. Downloading either records the file on the run for the bank
+  submission to attest.
 security:
 - bearerAuth: []
 parameters:
@@ -24,7 +27,7 @@ parameters:
   required: false
   schema:
     type: string
-    enum: [json, csv]
+    enum: [json, csv, xlsx]
 - name: export_purpose
   in: query
   required: true
@@ -34,7 +37,7 @@ parameters:
     maxLength: 200
 responses:
   '200':
-    description: Bank transfer payout batch (JSON or CSV).
+    description: Bank transfer payout batch (JSON, CSV or XLSX).
     content:
       application/json:
         schema:
@@ -42,6 +45,10 @@ responses:
       text/csv:
         schema:
           type: string
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+        schema:
+          type: string
+          format: binary
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':
