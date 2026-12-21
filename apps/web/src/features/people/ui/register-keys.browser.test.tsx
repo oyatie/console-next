@@ -153,7 +153,9 @@ test("in both catalogs the run link and the create-more switch have different na
 
 test.each(SYSTEMS)("Console look: on $platform the run page shows $next to register and $close to finish", async ({ platform, next, close }) => {
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=run&look=console&platform=${platform}`);
-  await element(page.getByRole("button", { name: t("register.run.submit"), exact: true }).locator("kbd")).toHaveText(next);
+  const save = page.getByRole("button", { name: t("register.run.save"), exact: true });
+  await element(save).toContainText(t("register.run.submit"));
+  await element(save.locator("kbd")).toHaveText(next);
   await page.locator('[data-run="name"]').fill("Hong Gildong");
   await page.getByLabel(t("register.run.cell", { n: 1, field: t("register.run.col.hire") }), { exact: true }).fill("2026-11-19");
   await page.keyboard.press("Control+Enter");
@@ -188,11 +190,12 @@ test.each(CAP_CASES)("the wider caps fit their buttons at $width px ($at)", asyn
   }
   await page.locator("button kbd", { hasText: /^Ctrl/ }).first().waitFor();
   await page.evaluate(() => document.fonts.ready);
-  const caps = await page.locator("button:not([aria-label]) kbd").evaluateAll(kbds => kbds.filter(k => k.textContent!.startsWith("Ctrl")).map(k => {
+  const caps = await page.locator("button kbd").evaluateAll(kbds => kbds.filter(k => k.textContent!.startsWith("Ctrl")).map(k => {
     const cap = k.getBoundingClientRect();
     const button = k.closest("button")!.getBoundingClientRect();
     return cap.left >= button.left && cap.right <= button.right && cap.top >= button.top && cap.bottom <= button.bottom;
   }));
+  expect(caps.length).toBeGreaterThan(0);
   expect(caps).not.toContain(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
