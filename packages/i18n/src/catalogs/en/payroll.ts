@@ -14,7 +14,7 @@ export const enPayroll = {
   "payroll.stage.exceptions": "Needs review",
   "payroll.stage.approval": "Review and approval",
   "payroll.stage.payment": "Payment",
-  "payroll.stage.delivery": "Delivery",
+  "payroll.stage.delivery": "Payslip issue",
   "payroll.alpha": "Payroll setup · closed alpha reviewed with your tax adviser",
   "payroll.entity": "Legal entity",
   "payroll.runs": "{name} payroll runs",

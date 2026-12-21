@@ -130,8 +130,6 @@ export function RunExportsSheet({
       open
       size="lg"
       title={t("payroll.exports.title")}
-      subtitle={t("payroll.exports.subtitle")}
-      consequence={t("payroll.exports.consequence")}
       pending={pending}
       notice={error ? <CommandError error={error} /> : undefined}
       onClose={onClose}

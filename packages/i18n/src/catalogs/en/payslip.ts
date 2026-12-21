@@ -42,7 +42,7 @@ export const enPayslip = {
   "payslip.past.empty": "No issued payslips to choose from.",
   "payslip.past.payDate": "Payday {date}",
   "payslip.empty.title": "No issued payslips",
-  "payslip.empty.reason": "Issued payslips appear here once distributed.",
+  "payslip.empty.reason": "Payslips appear here once issued.",
   "payslip.monthEmpty.title": "No payslip for {month}",
   "payslip.monthEmpty.reason": "Choose an issued month or open past payslips.",
   "payslip.monthEmpty.latest": "Open latest payslip",
