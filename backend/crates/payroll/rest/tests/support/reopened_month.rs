@@ -1,5 +1,5 @@
 use super::*;
-use console_platform_db::period_lock::{UnlockWrite, unlock_in_tx};
+use console_platform_db::period_lock::{UnlockWrite, relock_expired_in_tx, unlock_in_tx};
 
 /// A June run whose one line (Dana's) has no imported attendance: only the attendance close's
 /// snapshot holds her month. June is closed under the org's payroll lock.
@@ -9,7 +9,9 @@ struct ReopenedMonth {
     org: OrgId,
     submitter: UserId,
     token: String,
+    decider_token: String,
     run: Uuid,
+    dana: Uuid,
     lock: Uuid,
 }
 
@@ -19,8 +21,11 @@ async fn closed_june(pool: &PgPool) -> ReopenedMonth {
     let org = OrgId::one();
     seed_org(pool, org).await;
     let submitter = seed_user(pool, org, "EXECUTIVE", None).await;
+    let decider = seed_user(pool, org, "EXECUTIVE", None).await;
     pay_view::grant_manage(pool, org, submitter, None).await;
+    pay_view::grant_manage(pool, org, decider, None).await;
     let token = keys.token(pool, submitter, org, "EXECUTIVE").await;
+    let decider_token = keys.token(pool, decider, org, "EXECUTIVE").await;
     let run = seed_run(pool, org, submitter).await;
     let import_row = seed_verified_import_row(pool, org).await;
     let dana = seed_employee(pool, org, "Dana").await;
@@ -58,7 +63,9 @@ async fn closed_june(pool: &PgPool) -> ReopenedMonth {
         org,
         submitter,
         token,
+        decider_token,
         run,
+        dana,
         lock,
     }
 }
@@ -151,4 +158,86 @@ async fn the_close_check_and_the_close_agree_on_a_reopened_month(pool: PgPool) {
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"]["details"]["checks"], verdict["checks"]);
     assert_eq!(current_snapshot_ids(&pool).await, snapshots);
+}
+
+impl ReopenedMonth {
+    async fn post(&self, token: &str, action: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let path = format!("/api/v1/payroll/runs/{}/{action}", self.run);
+        send(&self.rt, &self.keys, "POST", &path, token, body).await
+    }
+}
+
+/// A month reopened for a correction and locked again: the run that read its first close
+/// recalculates on the close's new snapshot and goes on to approval, instead of staying
+/// refused as `attendance_changed` for good.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_run_recalculates_on_a_month_reopened_and_locked_again(pool: PgPool) {
+    let w = closed_june(&pool).await;
+    let (status, closed) = w
+        .post(&w.token, "close-attendance", Some(json!({"attest": true})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    let first = current_snapshot_ids(&pool).await;
+    assert_eq!(first.len(), 1);
+    // A pay group's roster takes Dana's time from the close; this import run's line, seeded by
+    // hand, takes it the same way.
+    sqlx::query(
+        "UPDATE payroll_draft_lines SET time_source = 'CLOSED_ATTENDANCE', attendance_snapshot_ids = $2 \
+         WHERE employee_id = $1",
+    )
+    .bind(w.dana)
+    .bind(&first)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, calculated) = w.post(&w.token, "calculate", None).await;
+    assert_eq!(status, StatusCode::OK, "{calculated}");
+
+    let relock_at = OffsetDateTime::now_utc() + Duration::seconds(2);
+    reopen(&pool, &w, relock_at).await;
+    let (status, open) = w.post(&w.token, "calculate", None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{open}");
+    assert_eq!(open["error"]["code"], "attendance_changed");
+
+    tokio::time::sleep(std::time::Duration::from_millis(2_100)).await;
+    let mut tx = org_tx(&pool, w.org).await;
+    assert_eq!(relock_expired_in_tx(&mut tx).await.unwrap().len(), 1);
+    tx.commit().await.unwrap();
+    let (status, recalculated) = w.post(&w.token, "calculate", None).await;
+    assert_eq!(status, StatusCode::OK, "{recalculated}");
+    let second = current_snapshot_ids(&pool).await;
+    assert_eq!(second.len(), 1);
+    assert_ne!(
+        second, first,
+        "the recalculation reads the close's new snapshot"
+    );
+
+    let (status, exceptions) = send(
+        &w.rt,
+        &w.keys,
+        "GET",
+        &format!("/api/v1/payroll/runs/{}/exceptions", w.run),
+        &w.token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{exceptions}");
+    for item in exceptions["items"].as_array().unwrap() {
+        let path = format!("exceptions/{}/resolve", item["id"].as_str().unwrap());
+        let (status, body) = w
+            .post(&w.token, &path, Some(json!({"action": "CONFIRM"})))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, submitted) = w.post(&w.token, "submit", None).await;
+    assert_eq!(status, StatusCode::OK, "{submitted}");
+    let (status, approved) = w
+        .post(
+            &w.decider_token,
+            "decision",
+            Some(json!({"decision": "APPROVE"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["run"]["status"], "APPROVED");
 }
