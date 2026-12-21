@@ -12,6 +12,16 @@ import { StatRow } from "../ui/stat-row";
 import { buildBudgetColumns, buildEvidenceSourceColumns, buildSafetyColumns } from "./now-lower-columns";
 import s from "./now-screen.module.css";
 
+/** A count read before the live stream dropped: struck through, with how stale it is. */
+export function StaleCount({ n, tag }: { n: number; tag: string }) {
+  return (
+    <span className={s.staleWrap}>
+      <s className={s.struckText}>{formatCount(n)}</s>
+      <Badge tone="unknown">{tag}</Badge>
+    </span>
+  );
+}
+
 export function NowLowerSections({
   home,
   liveStatus,
@@ -32,14 +42,7 @@ export function NowLowerSections({
   const evCounts = home.evidence.counts;
   const verified = evCounts.Verified > 0 && evCounts.Monitoring === 0 && evCounts.Stale === 0 && evCounts.Unknown === 0;
   const renderEvCount = (n: number, isUnknownBucket = false) =>
-    disconnected && !isUnknownBucket ? (
-      <span className={s.staleWrap}>
-        <s className={s.struckText}>{formatCount(n)}</s>
-        <Badge tone="unknown">{staleTag}</Badge>
-      </span>
-    ) : (
-      formatCount(n)
-    );
+    disconnected && !isUnknownBucket ? <StaleCount n={n} tag={staleTag} /> : formatCount(n);
 
   return (
     <div className={s.splitGrid}>

@@ -90,7 +90,16 @@ warns on missing evidence, an unsuccessful read, expired evidence and unknown co
 When the evidence is unavailable or expires, the last reported values are struck through.
 Internal service metrics remain separate. Use **Refresh evidence** to read the current
 snapshot after checking the probes and the publisher. Refreshing the panel does not
-publish anything or signal incident recovery.
+publish anything or signal incident recovery. A failed refresh keeps the last values on the
+screen and reports the error above them. The publisher, the collector and the API keep their
+own clocks, so a publication or read time up to 30 seconds ahead of the API's evaluation still
+counts; further ahead is a clock fault and marks the evidence unverified.
+
+In `active.json`, `publication_expires_at` is optional. Absent and `null` both mean the
+publication sets no deadline of its own, and `evidence_expires_at` alone bounds it. Console and
+the [external probe](../../scripts/check-enterprise-surfaces.mjs) read it the same way. When the
+live connection drops and Console cannot verify service health from the feed, its staleness
+notice links to Status.
 
 The [browser regression](../../e2e/ops/ops-oc1.spec.ts) advances a mobile browser past
 the deadline with the page still open. The warning appears without another request.
