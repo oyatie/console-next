@@ -48,6 +48,7 @@ export const koPayrollEnterprise: Record<keyof typeof enPayrollEnterprise, strin
   "payroll.retro.col.reason": "사유",
   "payroll.retro.col.delta": "총지급 차액",
   "payroll.exports.title": "법정 · 지급 산출물 내보내기",
+  "payroll.exports.consequence": "모든 법정·지급 내보내기는 입력한 반출 사유와 함께 감사 이력에 기록됩니다.",
   "payroll.exports.tabsLabel": "내보내기 유형",
   "payroll.exports.tab.wageLedger": "임금대장",
   "payroll.exports.tab.bankTransfer": "은행 이체 배치",

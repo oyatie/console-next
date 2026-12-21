@@ -46,6 +46,7 @@ export const enPayrollEnterprise = {
   "payroll.retro.col.reason": "Reason",
   "payroll.retro.col.delta": "Gross delta",
   "payroll.exports.title": "Statutory & payout exports",
+  "payroll.exports.consequence": "Every statutory and payout export records an audit entry with your stated export purpose.",
   "payroll.exports.tabsLabel": "Export type",
   "payroll.exports.tab.wageLedger": "Wage ledger",
   "payroll.exports.tab.bankTransfer": "Bank transfer batch",
