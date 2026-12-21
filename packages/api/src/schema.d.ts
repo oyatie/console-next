@@ -12845,7 +12845,7 @@ export interface paths {
         };
         /**
          * Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
-         * @description Returns 403 feature_not_released until payroll exports are released on this deployment. The JSON preview needs the pay grants and shows each transfer's bank and last four digits. The CSV needs bank:export too: it is the file for the bank (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW), Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written, and every generation is audited without them. A person with no account on file, or with one they have not confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason.
+         * @description Returns 403 feature_not_released until payroll exports are released on this deployment. The JSON preview needs the pay grants and shows each transfer's bank and last four digits. The CSV needs bank:export too: it is the file for the bank (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW), Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written, and every generation is audited without them. A person with no account on file, or with one they have not confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason. The CSV is for direct upload to the bank; xlsx is the same file as a workbook whose bank code and account number cells are text, so a spreadsheet keeps leading zeros and every digit. Downloading either records the file on the run for the bank submission to attest.
          */
         get: operations["exportPayrollRunBankTransfer"];
         put?: never;
@@ -64813,7 +64813,7 @@ export interface operations {
     exportPayrollRunBankTransfer: {
         parameters: {
             query: {
-                format?: "json" | "csv";
+                format?: "json" | "csv" | "xlsx";
                 export_purpose: string;
             };
             header?: never;
@@ -64824,7 +64824,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Bank transfer payout batch (JSON or CSV). */
+            /** @description Bank transfer payout batch (JSON, CSV or XLSX). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -64832,6 +64832,7 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PayrollBankTransferBatch"];
                     "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             401: components["responses"]["Unauthorized"];

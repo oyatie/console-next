@@ -98,6 +98,7 @@ const refusals = [
   ["command_expired", new ApiError(409, "command_expired", "expired")],
   ["503 import_apply_busy (shed before writing)", new ApiError(503, "import_apply_busy", "busy")],
   ["503 rrn_vault_unavailable (vault unreachable before writing)", new ApiError(503, "rrn_vault_unavailable", "unavailable")],
+  ["503 bank_account_vault_unavailable (vault unreachable before sealing)", new ApiError(503, "bank_account_vault_unavailable", "unavailable")],
   ["local preview Refused", new Error("preview_has_refusals")],
   ["passkey DOMException", new DOMException("prompt cancelled", "NotAllowedError")],
 ] as const;

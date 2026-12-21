@@ -50,15 +50,12 @@ export function BankAccountChangeButton({ employeeId }: { employeeId: string }) 
   const number = useRef("");
   const [form, setForm] = useState(blank);
   const save = useCommand({
-    run: async () => {
-      let secret = number.current;
-      number.current = "";
-      try { return await updateMyBankAccount(employeeId, { ...form, account_number: secret }); }
-      finally { secret = ""; setForm((f) => ({ ...f, account_number: "" })); }
-    },
+    // The number stays until the write settles: a refusal leaves it to correct, and a replay of a
+    // lost answer sends the same number.
+    run: () => updateMyBankAccount(employeeId, { ...form, account_number: number.current }),
     forget: true,
     invalidates: ["/api/v1/me/profile"],
-    onSuccess: () => setOpen(false),
+    onSuccess: () => { number.current = ""; setForm(blank); setOpen(false); },
     announce: () => t("account.selfEdit.bankSaved"),
   });
   const set = (key: keyof typeof blank) => (e: { target: { value: string } }) => {

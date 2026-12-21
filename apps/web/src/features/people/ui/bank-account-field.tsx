@@ -54,15 +54,12 @@ export function BankAccountSheet({ employeeId, who, onClose }: { employeeId: str
   const number = useRef("");
   const [form, setForm] = useState(blank);
   const command = useCommand({
-    run: async () => {
-      let secret = number.current;
-      number.current = "";
-      try { return await recordBankAccount(employeeId, { ...form, account_number: secret }); }
-      finally { secret = ""; setForm((f) => ({ ...f, account_number: "" })); }
-    },
+    // The number stays until the write settles: a refusal leaves it to correct, and a replay of a
+    // lost answer sends the same number.
+    run: () => recordBankAccount(employeeId, { ...form, account_number: number.current }),
     forget: true,
     invalidates: ["/api/v1/employees/{id}/bank-account"],
-    onSuccess: () => { announce(t("identifiers.bank.recorded", { who })); onClose(); },
+    onSuccess: () => { number.current = ""; setForm(blank); announce(t("identifiers.bank.recorded", { who })); onClose(); },
   });
   const set = (key: keyof typeof blank) => (e: { target: { value: string } }) => {
     if (key === "account_number") number.current = e.target.value;
