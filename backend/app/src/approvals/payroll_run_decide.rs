@@ -74,10 +74,10 @@ pub(super) async fn execute_decision(
     comment: Option<String>,
     expected_step_id: Option<Uuid>,
     expected_version: String,
-    step_up_verified: bool,
+    (step_up_verified, sole_holder): (bool, Option<(console_platform_auth::PasskeyService, Value)>),
 ) -> Result<Value, KernelError> {
     use console_payroll_adapter_postgres::approval_steps::{
-        PayrollStepDecisionInput, decide_payroll_approval_step_in_tx,
+        PayrollStepDecisionInput, decide_as_sole_holder_in_tx, decide_payroll_approval_step_in_tx,
     };
     use console_payroll_adapter_postgres::lifecycle::LifecycleError;
 
@@ -88,26 +88,43 @@ pub(super) async fn execute_decision(
     } else {
         "payroll_run.approval.decide"
     };
+    let decider = principal.clone();
     let outcome =
         console_platform_db::with_audits::<_, _, PayrollDecideTxError>(pool, org, move |tx| {
             Box::pin(async move {
                 let audited_reason = reason_code.clone();
-                let res = decide_payroll_approval_step_in_tx(
-                    tx,
-                    PayrollStepDecisionInput {
-                        run_id,
-                        actor: *actor.as_uuid(),
-                        decision: decision_str,
-                        reason_code: reason_code.as_deref(),
-                        comment: comment.as_deref(),
-                        expected_step_id,
-                        expected_version: Some(expected_version.as_str()),
-                        verify: Some(console_payroll_rest::OVERTIME_CHECKS),
-                        step_up_verified,
-                    },
-                )
-                .await
-                .map_err(|e| match e {
+                // The only holder's approval records its exception first, in this transaction.
+                let exception = match sole_holder {
+                    Some((passkeys, step_up)) => Some(
+                        super::payroll_run_sole_holder::record_in_tx(
+                            tx,
+                            passkeys,
+                            &decider,
+                            run_id,
+                            &expected_version,
+                            step_up,
+                        )
+                        .await
+                        .map_err(PayrollDecideTxError::Kernel)?,
+                    ),
+                    None => None,
+                };
+                let input = PayrollStepDecisionInput {
+                    run_id,
+                    actor: *actor.as_uuid(),
+                    decision: decision_str,
+                    reason_code: reason_code.as_deref(),
+                    comment: comment.as_deref(),
+                    expected_step_id,
+                    expected_version: Some(expected_version.as_str()),
+                    verify: Some(console_payroll_rest::OVERTIME_CHECKS),
+                    step_up_verified: step_up_verified || exception.is_some(),
+                };
+                let decided = match exception {
+                    Some(exception) => decide_as_sole_holder_in_tx(tx, input, exception).await,
+                    None => decide_payroll_approval_step_in_tx(tx, input).await,
+                };
+                let res = decided.map_err(|e| match e {
                     LifecycleError::StaleVersion => PayrollDecideTxError::Kernel(changed()),
                     other => PayrollDecideTxError::Kernel(other.into_kernel_error()),
                 })?;
@@ -137,6 +154,7 @@ pub(super) async fn execute_decision(
                         "run_status": res.run_status,
                         "acted_as_delegate_for": res.acted_as_delegate_for,
                         "reason_code": audited_reason,
+                        "sole_holder_exception_id": exception,
                     })),
                 );
                 Ok((res, vec![event]))
@@ -165,7 +183,7 @@ pub(super) async fn execute_decision(
     _comment: Option<String>,
     _expected_step_id: Option<Uuid>,
     _expected_version: String,
-    _step_up_verified: bool,
+    _step_up: (bool, Option<(console_platform_auth::PasskeyService, Value)>),
 ) -> Result<Value, KernelError> {
     Err(super::document::missing())
 }

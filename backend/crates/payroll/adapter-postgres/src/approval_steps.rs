@@ -11,8 +11,11 @@ use crate::lifecycle::{LifecycleError, RunHead, overtime};
 mod delegation;
 #[path = "approval_steps_policy.rs"]
 mod policy;
+#[path = "approval_steps_sole_holder.rs"]
+mod sole_holder;
 
 pub use delegation::holds_grant;
+pub use sole_holder::{SoleHolderStep, decide_as_sole_holder_in_tx, sole_holder_step_in_tx};
 
 /// Today on the KST calendar: the one clock payroll approval dates and
 /// delegation windows follow, whatever the database session's time zone.
@@ -89,6 +92,16 @@ pub async fn decide_payroll_approval_step_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     input: PayrollStepDecisionInput<'_>,
 ) -> Result<PayrollStepDecisionOutcome, LifecycleError> {
+    decide_in_tx(tx, input, None).await
+}
+
+/// `sole_holder`: a recorded sole-holder exception lets the submitter, or the decider of an
+/// earlier step, decide; an unlinked account still may not.
+async fn decide_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    input: PayrollStepDecisionInput<'_>,
+    sole_holder: Option<Uuid>,
+) -> Result<PayrollStepDecisionOutcome, LifecycleError> {
     let Some(run_row) = sqlx::query(
         "SELECT org_id, status, submitted_by, pay_date, updated_at, submitted_at \
          FROM payroll_draft_runs WHERE id = $1 FOR UPDATE",
@@ -136,13 +149,14 @@ pub async fn decide_payroll_approval_step_in_tx(
             "cannot decide a run in status {status}"
         )));
     }
-    if let Some(refusal) =
-        independent_people::refusal_in_tx(tx.as_mut(), submitted_by, input.actor).await
-    {
-        return Err(match refusal {
-            independent_people::Refusal::IdentityUnbound => LifecycleError::IdentityUnbound,
-            independent_people::Refusal::SamePerson => LifecycleError::SodViolation,
-        });
+    match independent_people::refusal_in_tx(tx.as_mut(), submitted_by, input.actor).await {
+        Some(independent_people::Refusal::IdentityUnbound) => {
+            return Err(LifecycleError::IdentityUnbound);
+        }
+        Some(independent_people::Refusal::SamePerson) if sole_holder.is_none() => {
+            return Err(LifecycleError::SodViolation);
+        }
+        _ => {}
     }
     let mut latest_round: i16 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(round), 0)::smallint FROM payroll_run_approval_steps \
@@ -177,7 +191,7 @@ pub async fn decide_payroll_approval_step_in_tx(
     .bind(latest_round)
     .fetch_one(tx.as_mut())
     .await?;
-    if already_decided {
+    if already_decided && sole_holder.is_none() {
         return Err(LifecycleError::SodViolation);
     }
     let Some(step_row) = sqlx::query(
@@ -236,7 +250,7 @@ pub async fn decide_payroll_approval_step_in_tx(
                 RunHead::finalize_decision_in_tx(
                     tx,
                     input.run_id,
-                    input.actor,
+                    (input.actor, sole_holder),
                     "APPROVE",
                     input.comment,
                     input.verify,
@@ -262,7 +276,7 @@ pub async fn decide_payroll_approval_step_in_tx(
             RunHead::finalize_decision_in_tx(
                 tx,
                 input.run_id,
-                input.actor,
+                (input.actor, None),
                 "REJECT",
                 Some(&reason_text),
                 None,
@@ -284,7 +298,7 @@ pub async fn decide_payroll_approval_step_in_tx(
     sqlx::query(
         "UPDATE payroll_run_approval_steps \
          SET decision = $2, decided_by = $3, acted_as_delegate_for = $4, \
-             decided_at = now(), reason_code = $5, comment = $6 \
+             decided_at = now(), reason_code = $5, comment = $6, sole_holder_exception_id = $7 \
          WHERE id = $1",
     )
     .bind(step_id)
@@ -293,6 +307,7 @@ pub async fn decide_payroll_approval_step_in_tx(
     .bind(delegate_for)
     .bind(reason_code)
     .bind(input.comment)
+    .bind(sole_holder)
     .execute(tx.as_mut())
     .await?;
     Ok(PayrollStepDecisionOutcome {

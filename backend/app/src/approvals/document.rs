@@ -28,6 +28,9 @@ pub(super) struct Loaded {
     pub expected_step_id: Option<Uuid>,
     /// Whether approving this document requires a fresh passkey step-up assertion.
     pub step_up_required: bool,
+    /// Offered to the only holder, who approves on a recorded exception: the consent the
+    /// passkey binds.
+    pub sole_holder: Option<Value>,
 }
 
 /// The source record an approval id names (`org_change:<uuid>` or `payroll_run:<uuid>`).
@@ -194,6 +197,7 @@ async fn read_org_change(
         step,
         expected_step_id: step,
         step_up_required,
+        sole_holder: None,
     }))
 }
 

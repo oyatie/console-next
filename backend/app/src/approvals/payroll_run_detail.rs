@@ -201,6 +201,40 @@ async fn load_version_in_tx(
     .map(|opt| opt.unwrap_or_else(|| fallback_revision.to_string()))
 }
 
+#[cfg(feature = "payroll")]
+async fn sole_holder_consent(
+    tx: &mut Tx<'_>,
+    p: &Principal,
+    run_id: Uuid,
+    version: &str,
+) -> Result<Option<Value>, KernelError> {
+    super::payroll_run_sole_holder::consent(tx, p, run_id, version).await
+}
+
+#[cfg(not(feature = "payroll"))]
+async fn sole_holder_consent(
+    _tx: &mut Tx<'_>,
+    _p: &Principal,
+    _run_id: Uuid,
+    _version: &str,
+) -> Result<Option<Value>, KernelError> {
+    Ok(None)
+}
+
+/// Approval only, on a passkey bound to the consent and an acknowledgement.
+fn sole_holder_offer(consent: &Value) -> Value {
+    let days = consent["payload"]["review_days"].as_i64().unwrap_or(0);
+    json!({
+        "kind": "approve",
+        "step_up_required": true,
+        "sole_holder": {
+            "payload_hash": consent["payload_hash"],
+            "notice_count": consent["payload"]["notice_count"],
+            "review_due_at": (OffsetDateTime::now_utc() + time::Duration::days(days)).date().to_string(),
+        },
+    })
+}
+
 #[cfg(not(feature = "payroll"))]
 async fn load_version_in_tx(
     _tx: &mut Tx<'_>,
@@ -246,12 +280,18 @@ pub(super) async fn read(
     let offered = document["box"] == "pending"
         && document["decision_refusal"].is_null()
         && document["status"]["key"] == "IN_APPROVAL";
-    let step = route
+    let current = route
         .iter()
         .find(|s| s["state"] == "current")
         .and_then(|s| s["id"].as_str())
-        .and_then(|s| Uuid::parse_str(s).ok())
-        .filter(|_| offered);
+        .and_then(|s| Uuid::parse_str(s).ok());
+    let sole_holder = match current {
+        Some(_) if !offered && document["status"]["key"] == "IN_APPROVAL" => {
+            sole_holder_consent(tx, p, id, &version).await?
+        }
+        _ => None,
+    };
+    let step = current.filter(|_| offered || sole_holder.is_some());
     let undecided = route
         .iter()
         .filter(|s| s["state"] == "current" || s["state"] == "waiting")
@@ -263,7 +303,9 @@ pub(super) async fn read(
     });
     document["opinion_max"] = json!(if step.is_some() { OPINION_MAX } else { 0 });
     let allow_ret = returns_released && allow_return_in_tx(tx, p.org_id).await?;
-    document["my_actions"] = if step.is_some() {
+    document["my_actions"] = if let Some(consent) = &sole_holder {
+        sole_holder_offer(consent)
+    } else if step.is_some() {
         if allow_ret {
             json!({
                 "kind": "approve",
@@ -287,6 +329,7 @@ pub(super) async fn read(
         step,
         expected_step_id: step.filter(|_| has_real_steps),
         step_up_required,
+        sole_holder,
     }))
 }
 

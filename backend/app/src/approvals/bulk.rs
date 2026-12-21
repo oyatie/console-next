@@ -126,6 +126,9 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
         reason_code: item.reason_code,
         note,
         step_up: None,
+        // An only holder's approval binds a passkey to each document: never in bulk.
+        sole_holder_acknowledged: false,
+        sole_holder_step_up: None,
     };
 
     match decide_for_bulk(state, principal, item.id.clone(), req).await {

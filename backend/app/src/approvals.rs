@@ -22,6 +22,8 @@ mod org_change;
 mod payroll_run;
 mod payroll_run_decide;
 mod payroll_run_detail;
+#[cfg(feature = "payroll")]
+mod payroll_run_sole_holder;
 mod sources;
 
 pub const APPROVALS_PATH: &str = "/api/v1/approvals";
