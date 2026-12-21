@@ -9,9 +9,18 @@ A missing result stays open. This extends the [workforce qualification](enterpri
 ## What a customer encounters
 
 The 06:54, 08:16, 10:00 and 13:00 UTC checks used anonymous HTTPS reads. Each found nine problems
-among twelve checks. Google Public DNS also returned
-NXDOMAIN for both missing names. The other evidence comes from this repository and the
-operator handoff in `console-infra` at `7f40196`. The authenticated production interiors,
+among twelve checks. Google Public DNS also returned NXDOMAIN for both missing names.
+At 14:03 UTC the expanded probe found fourteen problems among seventeen checks. Both
+sites still failed DNS resolution on each of four public paths. On Status, the history
+was stale, active evidence was missing or expired, the two Korean feeds had the wrong
+media types and both English feeds returned 404. The three successful checks were
+Console HTML, the Ops identity challenge and the Status landing page.
+
+The [publisher handoff](https://github.com/oyatie/console-infra/blob/9797453/docs/status-owner-steps.md)
+was unchanged between `7f40196` and `9797453`. It assigns activation to the office cluster
+owner. The cluster workload awaits the node mapping, signed image and Pages network
+rules. The owner must verify secret custody before promotion. Keep the retired laptop
+publication route disabled. The authenticated production interiors,
 customer records, service commitments and provider consoles were outside the observation.
 
 | Customer question | Answer and evidence | Demonstration still needed |
@@ -186,7 +195,21 @@ schema references. It excludes platform operations and write commands. Review th
 descriptions and examples before any public promotion. Do not publish the repository, the
 full backend contract, Ops schema, credentials, customer examples or build logs.
 
-The last command reads the live sites without authentication or writes. It exits nonzero for
+Build from the exact release checkout with the locked dependencies available. Start
+with clean output directories. The [artifact check](../../scripts/tenant-reference/publication.mjs)
+regenerates the expected files in memory from that checkout. It compares all ten files,
+including both header policies, byte for byte. An extra file, a subdirectory or a link
+in either publication root blocks promotion. Keep previous versions in separate roots.
+
+The last command reads the live sites without authentication or writes. For Docs and
+API it checks eight public paths against the same reviewed bytes, including both guide
+languages, scripts, styles and the complete tenant OpenAPI document. It checks media
+types and the configured content security, caching, referrer and content sniffing
+headers. Disable transformations that change the payload. To verify rollback, run from
+the previous release checkout. These checks cannot discover arbitrary unlinked files
+on an origin. Keep the two publication roots isolated and upload only the verified files.
+
+The external check exits nonzero for
 missing DNS, a failed identity challenge, a broken feed, a missing page or unusable health
 evidence. Run this after deployment from an independent monitor. Keep external availability
 separate from deterministic pull request tests. Success only establishes the checks listed in

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
+import { lstatSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -142,15 +142,34 @@ function reference(spec) {
     }));
 }
 
-export function build(out) {
+// Regenerate expected content from the reviewed checkout, never from a file
+// supplied alongside an artifact. Both roots have the same offline assets.
+export function referenceFiles() {
   const spec = tenantContract(load(readFileSync(new URL("../../backend/openapi/openapi.yaml", import.meta.url), "utf8")));
-  for (const site of ["api", "docs"]) {
+  const asset = name => readFileSync(new URL(name, import.meta.url), "utf8");
+  const shared = { "style.css": asset("style.css"), "search.js": asset("search.js"), _headers: asset("_headers") };
+  return {
+    api: { ...shared, "index.html": reference(spec), "openapi.json": JSON.stringify(spec, null, 2) + "\n" },
+    docs: { ...shared, "index.html": guide(true), "en.html": guide(false) },
+  };
+}
+
+export function build(out) {
+  const files = referenceFiles();
+  mkdirSync(out, { recursive: true });
+  if (!lstatSync(out).isDirectory()) throw Error("Use a dedicated output directory");
+  for (const [site, contents] of Object.entries(files)) {
     const dir = join(out, site);
     mkdirSync(dir, { recursive: true });
-    for (const name of ["style.css", "search.js", "_headers"]) copyFileSync(new URL(name, import.meta.url), join(dir, name));
-    writeFileSync(join(dir, "index.html"), site === "docs" ? guide(true) : reference(spec));
+    // Never follow an old output link, silently drop unrelated files or leave
+    // a stale private schema next to an otherwise valid generated reference.
+    if (!lstatSync(dir).isDirectory() || readdirSync(dir, { withFileTypes: true }).some(entry =>
+      !entry.isFile() || !Object.hasOwn(contents, entry.name) || lstatSync(join(dir, entry.name)).nlink !== 1)) {
+      throw Error("Use a clean reference directory for " + site);
+    }
   }
-  writeFileSync(join(out, "docs/en.html"), guide(false));
-  writeFileSync(join(out, "api/openapi.json"), JSON.stringify(spec, null, 2) + "\n");
+  for (const [site, contents] of Object.entries(files)) {
+    for (const [name, content] of Object.entries(contents)) writeFileSync(join(out, site, name), content);
+  }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) build(process.argv[2] ?? ".cache/tenant-reference");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { load } from "js-yaml";
 import { expect, test } from "vitest";
 import { activeEvidence, checkSurfaces, statusEvidence } from "./check-enterprise-surfaces.mjs";
 import { build, tenantContract } from "./tenant-reference/build.mjs";
+import { checkPreview, publicReferenceChecks } from "./tenant-reference/publication.mjs";
 import { guides } from "./tenant-reference/guides.mjs";
 
 const now = Date.parse("2026-12-21T07:00:00Z");
@@ -37,7 +38,7 @@ test("independent probes keep failures and omit sessions and response bodies", a
     if (url.endsWith(".rss")) return new Response("hidden");
     throw new Error("hidden");
   }, now);
-  expect(new Set(seen).size).toBe(12);
+  expect(new Set(seen).size).toBe(17);
   expect(results.every((r: { issue?: string }) => r.issue)).toBe(true);
   expect(JSON.stringify(results)).not.toContain("hidden");
   expect(JSON.stringify(results)).toContain("Console cannot read");
@@ -49,7 +50,7 @@ test("the public preview contains only reviewed GET operations, with valid local
     build(out);
     const preview = spawnSync(process.execPath, ["scripts/check-enterprise-surfaces.mjs", "--preview", out], { encoding: "utf8" });
     expect(preview.status, preview.stderr || preview.stdout).toBe(0);
-    expect(JSON.parse(preview.stdout).results).toHaveLength(3);
+    expect(JSON.parse(preview.stdout).results).toHaveLength(10);
     const contract = readFileSync(join(out, "api/openapi.json"), "utf8");
     const spec = JSON.parse(contract);
     expect(Object.keys(spec.paths).sort()).toEqual([
@@ -102,4 +103,68 @@ test("re-review grant, example and authentication changes before publishing", ()
   op.parameters.pop();
   source.components.securitySchemes.bearerAuth.scheme = "basic";
   expect(() => tenantContract(source)).toThrow(/Review bearer authentication/);
+});
+
+test("preview fails closed on stale files, changed bytes and a linked output without disclosing names", async () => {
+  const out = mkdtempSync(join(tmpdir(), "tenant-site-"));
+  try {
+    build(out);
+    build(out);
+    const header = join(out, "docs/_headers");
+    const page = join(out, "docs/en.html");
+    writeFileSync(header, "unreviewed configuration");
+    writeFileSync(page, readFileSync(page, "utf8").replace("Payroll", "payroll"));
+    const changed = await checkPreview(out);
+    expect(changed.filter(r => r.issue).map(r => r.name).sort()).toEqual(["_headers", "en.html"]);
+    const unexpected = join(out, "api/hidden-private.json");
+    writeFileSync(unexpected, "unpublished");
+    expect(() => build(out)).toThrow(/clean reference directory/);
+    const extra = await checkPreview(out);
+    expect(extra.some(r => r.site === "api" && r.issue)).toBe(true);
+    expect(JSON.stringify(extra)).not.toContain("hidden-private");
+    rmSync(unexpected);
+    rmSync(page);
+    symlinkSync(header, page);
+    expect(() => build(out)).toThrow(/clean reference directory/);
+    expect((await checkPreview(out)).some(r => r.site === "docs" && r.issue)).toBe(true);
+    expect(readFileSync(header, "utf8")).toBe("unreviewed configuration");
+  } finally { rmSync(out, { recursive: true, force: true }); }
+});
+
+test("deployed reference checks the entire tenant contract, both guides, offline assets and response headers", async () => {
+  const out = mkdtempSync(join(tmpdir(), "tenant-site-"));
+  try {
+    build(out);
+    const targets = publicReferenceChecks();
+    const check = (changed: boolean) => checkSurfaces(async (url: string) => {
+      const { hostname, pathname } = new URL(url);
+      const site = hostname.split(".")[0]!;
+      const name = pathname === "/" ? "index.html" : pathname.slice(1);
+      const headers = new Headers();
+      for (const line of readFileSync(join(out, site, "_headers"), "utf8").trim().split("\n").slice(1)) {
+        headers.set(line.split(":")[0]!.trim(), line.slice(line.indexOf(":") + 1).trim());
+      }
+      headers.set("Content-Type", name === "openapi.json" ? "application/json" :
+        name === "search.js" ? "application/javascript" : name === "style.css" ? "text/css" : "text/html; charset=utf-8");
+      let body = readFileSync(join(out, site, name), "utf8");
+      if (changed) {
+        if (name === "openapi.json") {
+          const contract = JSON.parse(body);
+          contract.paths["/api/platform/hidden-private"] = { get: { operationId: "privateData" } };
+          body = JSON.stringify(contract, null, 2) + "\n";
+        }
+        if (name === "search.js") body += "hidden-private";
+        if (name === "en.html") body = body.slice(0, -1);
+        if (name === "style.css" && site === "api") headers.set("Content-Type", "text/html");
+        if (name === "index.html" && site === "docs") headers.delete("Content-Security-Policy");
+      }
+      return new Response(body, { headers });
+    }, now, targets);
+    const clean = await check(false);
+    expect(clean).toHaveLength(8);
+    expect(clean.filter(r => r.issue)).toEqual([]);
+    const issues = (await check(true)).filter(r => r.issue);
+    expect(issues).toHaveLength(6);
+    expect(JSON.stringify(issues)).not.toContain("hidden-private");
+  } finally { rmSync(out, { recursive: true, force: true }); }
 });
