@@ -127,6 +127,15 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/approvals/{id}/sole-holder-review",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__approvals__id__sole-holder-review.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/change-requests",
         operations: &[
             Operation {

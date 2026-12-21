@@ -2,7 +2,8 @@
 //! The only holder of payroll approval approves a run they prepared, as org change lets its
 //! only holder decide: on a governed exception recorded with a passkey step-up and an
 //! acknowledgement, kept on the step and the run, and reviewed after. Nobody waits on a
-//! grant's age here; anyone else who could decide the step ends the offer.
+//! grant's age here; anyone else who could decide the step ends the offer, and one who could
+//! once their account is linked to their person ends it too, named so they can be asked.
 use console_platform_authz::cedar_pbac::actions::independent_people::{Refusal, refusal_in_tx};
 use console_platform_db::settings_read::{SettingKey, SettingValue, resolve_in_tx};
 use sqlx::{Postgres, Transaction};
@@ -19,14 +20,24 @@ pub struct SoleHolderStep {
     pub round: i16,
 }
 
+/// What the only holder of a step is offered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SoleHolderOffer {
+    /// Nobody else could decide the step: it is decided on a recorded exception.
+    Step(SoleHolderStep),
+    /// These holders could decide it once their accounts are linked to their person records.
+    AskToLink(Vec<Uuid>),
+}
+
 /// `Some` when `actor` holds payroll approval for the run, is linked to a person, may not
-/// decide it otherwise (they submitted it, or decided an earlier step of this round),
-/// the tenant lets a sole holder decide, and nobody else could decide the step.
+/// decide it otherwise (they submitted it, or decided an earlier step of this round), and
+/// the tenant lets a sole holder decide: the step when nobody else could decide it, or the
+/// unlinked holders who could once linked.
 pub async fn sole_holder_step_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     actor: Uuid,
-) -> Result<Option<SoleHolderStep>, LifecycleError> {
+) -> Result<Option<SoleHolderOffer>, LifecycleError> {
     let Some((org, submitted_by)): Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
         "SELECT org_id, submitted_by FROM payroll_draft_runs WHERE id = $1 AND status = 'SUBMITTED'",
     )
@@ -61,17 +72,39 @@ pub async fn sole_holder_step_in_tx(
     {
         return Ok(None);
     }
+    let mut unlinked = Vec::new();
     for user in candidates_in_tx(tx, org, actor).await? {
-        if refusal_in_tx(tx.as_mut(), submitted_by, user)
-            .await
-            .is_none()
+        let refusal = refusal_in_tx(tx.as_mut(), submitted_by, user).await;
+        if matches!(refusal, None | Some(Refusal::IdentityUnbound))
             && !decided_in_round(tx, org, run_id, round, user).await?
             && decides_in_tx(tx, org, run_id, user, grant).await?
         {
-            return Ok(None);
+            if refusal.is_none() {
+                return Ok(None);
+            }
+            unlinked.push(user);
         }
     }
-    Ok(Some(SoleHolderStep { step_id, round }))
+    Ok(Some(if unlinked.is_empty() {
+        SoleHolderOffer::Step(SoleHolderStep { step_id, round })
+    } else {
+        SoleHolderOffer::AskToLink(unlinked)
+    }))
+}
+
+/// Everyone who could decide `run_id` now, as its approval decision checks it.
+pub async fn run_deciders_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    run_id: Uuid,
+) -> Result<Vec<Uuid>, LifecycleError> {
+    let mut deciders = Vec::new();
+    for user in candidates_in_tx(tx, org, Uuid::nil()).await? {
+        if super::decides_run_in_tx(tx, org, run_id, user).await? {
+            deciders.push(user);
+        }
+    }
+    Ok(deciders)
 }
 
 /// Decides the step on the recorded exception `exception`, which must be this run's

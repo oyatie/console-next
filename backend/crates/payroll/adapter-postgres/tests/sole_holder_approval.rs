@@ -10,8 +10,8 @@ mod person_fixtures;
 
 use console_kernel_core::{OrgId, UserId};
 use console_payroll_adapter_postgres::approval_steps::{
-    PayrollStepDecisionInput, decide_as_sole_holder_in_tx, decide_payroll_approval_step_in_tx,
-    sole_holder_step_in_tx,
+    PayrollStepDecisionInput, SoleHolderOffer, decide_as_sole_holder_in_tx,
+    decide_payroll_approval_step_in_tx, sole_holder_step_in_tx,
 };
 use console_payroll_adapter_postgres::lifecycle::LifecycleError;
 use console_platform_test_support::{
@@ -104,7 +104,10 @@ async fn the_only_holder_approves_their_own_run_on_a_recorded_exception(pool: Pg
     let offer = sole_holder_step_in_tx(&mut t, w.run, *w.maker.as_uuid())
         .await
         .unwrap();
-    assert_eq!(offer.map(|o| o.step_id), Some(w.step));
+    assert!(
+        matches!(offer, Some(SoleHolderOffer::Step(step)) if step.step_id == w.step),
+        "{offer:?}"
+    );
     // The ordinary path still refuses the maker.
     let refused = decide_payroll_approval_step_in_tx(&mut t, approve(&w, w.maker)).await;
     assert!(
@@ -158,18 +161,19 @@ async fn a_receipt_for_another_run_or_decider_is_refused_and_writes_nothing(pool
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn another_linked_holder_ends_the_offer_and_an_unlinked_actor_has_none(pool: PgPool) {
+async fn another_holder_ends_the_offer_linked_or_not_and_an_unlinked_actor_has_none(pool: PgPool) {
     let w = world(&pool).await;
     let rt = runtime_role_pool(&pool).await;
-    // An account not linked to anyone could not decide: it leaves the offer standing.
+    // An account not linked to anyone could decide once linked: the maker is not offered the
+    // exception, and is told whom to ask instead.
     let unlinked = seed_active_user(&pool, *w.org.as_uuid(), "ADMIN", "unlinked").await;
     pay_view::grant_manage(&pool, w.org, unlinked, None).await;
     let mut t = tx(&rt, w.org).await;
-    assert!(
+    assert_eq!(
         sole_holder_step_in_tx(&mut t, w.run, *w.maker.as_uuid())
             .await
-            .unwrap()
-            .is_some()
+            .unwrap(),
+        Some(SoleHolderOffer::AskToLink(vec![*unlinked.as_uuid()]))
     );
     assert!(
         sole_holder_step_in_tx(&mut t, w.run, *unlinked.as_uuid())
@@ -219,4 +223,31 @@ async fn an_ordinary_decision_by_another_holder_is_written_by_the_runtime_role(p
             ("APPROVED".into(), Some(*checker.as_uuid()), None, None)
         )
     );
+}
+
+/// The database takes a receipt only when it is this run's spent payroll exception,
+/// requested by the decider: not another rule's, another run's, or someone else's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_database_refuses_a_receipt_that_is_not_the_runs_own(pool: PgPool) {
+    let w = world(&pool).await;
+    let foreign: Uuid = sqlx::query_scalar(
+        "INSERT INTO governed_exceptions (org_id,rule_code,risk,subject_type,subject_id,reason_code,fingerprint, \
+           settings_snapshot,requested_by,step_up_assertion_id,status,fallback_kind,review_due_at,expires_at,consumed_at) \
+         VALUES ($1,'ORG_CHANGE_SOLE_HOLDER','HIGH','ORG_CHANGE',$2,'SOLE_HOLDER',repeat('b',64),'{}'::jsonb,$3, \
+           gen_random_uuid(),'RECORDED','SOLE_HOLDER',now()+interval '30 days',now()+interval '14 days',now()) RETURNING id",
+    )
+    .bind(w.org.as_uuid()).bind(Uuid::new_v4()).bind(w.maker.as_uuid())
+    .fetch_one(&pool).await.unwrap();
+    let other_run = exception(&pool, w.org, Uuid::new_v4(), w.maker).await;
+    let own = exception(&pool, w.org, w.run, w.maker).await;
+    let decide = |receipt: Uuid| {
+        sqlx::query("UPDATE payroll_run_approval_steps SET decision='APPROVED', decided_by=$2, decided_at=now(), \
+                     sole_holder_exception_id=$3 WHERE id=$1")
+            .bind(w.step).bind(w.maker.as_uuid()).bind(receipt)
+    };
+    for wrong in [foreign, other_run] {
+        let refused = decide(wrong).execute(&pool).await;
+        assert!(refused.is_err(), "receipt {wrong} was taken");
+    }
+    decide(own).execute(&pool).await.unwrap();
 }

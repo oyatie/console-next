@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Payroll approval document builder, detail snapshot, and tenant policy resolution.
 use super::document::{Loaded, OPINION_MAX};
-use super::payroll_run_offer::{sole_holder_consent, sole_holder_offer};
+use super::payroll_run_offer::{Offer, ask_to_link, sole_holder_consent, sole_holder_offer};
 use super::sources::ProjectedItem;
 use super::*;
 use console_kernel_core::OrgId;
@@ -253,11 +253,16 @@ pub(super) async fn read(
         .find(|s| s["state"] == "current")
         .and_then(|s| s["id"].as_str())
         .and_then(|s| Uuid::parse_str(s).ok());
-    let sole_holder = match current {
+    let offer = match current {
         Some(_) if !offered && document["status"]["key"] == "IN_APPROVAL" => {
             sole_holder_consent(tx, p, id, &version).await?
         }
         _ => None,
+    };
+    let (sole_holder, link_requests) = match offer {
+        Some(Offer::Consent(consent)) => (Some(consent), Vec::new()),
+        Some(Offer::AskToLink(holders)) => (None, holders),
+        None => (None, Vec::new()),
     };
     let step = current.filter(|_| offered || sole_holder.is_some());
     let undecided = route
@@ -288,6 +293,8 @@ pub(super) async fn read(
                 "reject": { "consequence": "request_ends", "reason_domain": ReasonDomain::OrgChangeReject.as_str() },
             })
         }
+    } else if !link_requests.is_empty() {
+        ask_to_link(tx, p.org_id, &link_requests).await?
     } else {
         json!({ "kind": "none" })
     };

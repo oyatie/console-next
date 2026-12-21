@@ -57,9 +57,22 @@ allOf:
             Offered to the only holder of the decision when nobody else could decide it (they submitted it, or
             decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to
             payload_hash. The approval records a governed exception that is due for review at review_due_at, and
-            notice_count people are told.
+            notice_count people are told. With self_receipt, nobody else can read the notice yet and the one
+            notice is the approver's own copy.
           required: [payload_hash, notice_count, review_due_at]
           properties:
             payload_hash: {type: string}
             notice_count: {type: integer, minimum: 0}
             review_due_at: {type: string, format: date}
+            self_receipt: {type: boolean}
+        link_requests:
+          type: array
+          description: >-
+            With kind none: holders who could decide once their accounts are linked to their person records. The
+            viewer, who could otherwise decide alone, is not offered the sole-holder approval while any is named.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}

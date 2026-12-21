@@ -55,6 +55,7 @@ impl InboxFilter {
                     | S::SupportAccess
                     | S::EntityCorrections
                     | S::AccountBindingReview
+                    | S::SoleHolderReview
             ),
             InboxFilter::Deadlines | InboxFilter::Today | InboxFilter::Overdue => !matches!(
                 source,
@@ -327,6 +328,7 @@ mod tests {
             S::EntityCorrections,
             S::PrivacyRequests,
             S::AccountBindingReview,
+            S::SoleHolderReview,
             S::TodoAssigned,
         ];
         // The requester's side is never the caller's turn, so the turn view does not read it.
@@ -356,6 +358,7 @@ mod tests {
                     S::SupportAccess,
                     S::EntityCorrections,
                     S::AccountBindingReview,
+                    S::SoleHolderReview,
                 ][..],
             ),
         ] {

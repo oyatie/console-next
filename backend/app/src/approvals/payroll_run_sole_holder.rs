@@ -13,7 +13,9 @@ use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::payroll_run_offer::Offer;
 use crate::wiring::orgchange_sole_holder::{SoleHolderKind, independent_recipients_in_tx};
+use console_payroll_adapter_postgres::approval_steps::SoleHolderOffer;
 
 pub(super) const PAYROLL_RUN: SoleHolderKind = SoleHolderKind {
     rule: console_governance_domain::exception::RuleCode::PayrollRunSoleHolder,
@@ -27,24 +29,26 @@ fn hash(value: &Value) -> String {
     hex::encode(Sha256::digest(value.to_string().as_bytes()))
 }
 
-/// The consent the sole holder approves `run_id` at `version` on, or `None` when they are not
-/// its sole holder.
+/// The consent the sole holder approves `run_id` at `version` on, the unlinked holders to ask
+/// instead, or `None` when they are not its sole holder.
 pub(super) async fn consent(
     tx: &mut Transaction<'_, Postgres>,
     p: &Principal,
     run_id: Uuid,
     version: &str,
-) -> Result<Option<Value>, KernelError> {
+) -> Result<Option<Offer>, KernelError> {
     let (org, actor) = (p.org_id, p.user_id);
-    let Some(step) = console_payroll_adapter_postgres::approval_steps::sole_holder_step_in_tx(
+    let step = match console_payroll_adapter_postgres::approval_steps::sole_holder_step_in_tx(
         tx,
         run_id,
         *actor.as_uuid(),
     )
     .await
     .map_err(|e| e.into_kernel_error())?
-    else {
-        return Ok(None);
+    {
+        Some(SoleHolderOffer::Step(step)) => step,
+        Some(SoleHolderOffer::AskToLink(holders)) => return Ok(Some(Offer::AskToLink(holders))),
+        None => return Ok(None),
     };
     let (calculation, net): (Option<i32>, Option<i64>) = sqlx::query_as(
         "SELECT MAX(version), SUM(net_won)::bigint FROM payroll_current_line_calculations WHERE run_id = $1",
@@ -66,15 +70,22 @@ pub(super) async fn consent(
     .await?;
     recipients.sort_unstable();
     recipients.dedup();
+    // With nobody else to tell, the approver is sent their own copy, and the notice says so.
+    let self_receipt = recipients.as_slice() == [*actor.as_uuid()];
+    let notice_template = if self_receipt {
+        "payroll_run.sole_holder.self_receipt.v1"
+    } else {
+        "payroll_run.sole_holder.recorded.v1"
+    };
     let payload = json!({"org_id": org, "run_id": run_id, "step_id": step.step_id, "actor": actor,
         "expected_version": version, "calculation_version": calculation, "total_net_won": net,
         "review_days": review_days, "approval_ttl_days": ttl_days, "other_eligible_holders": 0,
         "notice_count": recipients.len(), "recipients_hash": hash(&json!(recipients)),
-        "notice_template": "payroll_run.sole_holder.recorded.v1"});
-    Ok(Some(
+        "self_receipt": self_receipt, "notice_template": notice_template});
+    Ok(Some(Offer::Consent(
         json!({"payload_hash": hash(&payload), "payload": payload,
         "step_id": step.step_id, "recipients": recipients}),
-    ))
+    )))
 }
 
 async fn review_settings(
@@ -116,10 +127,12 @@ pub(super) async fn record_in_tx(
     version: &str,
     step_up: Value,
 ) -> Result<Uuid, KernelError> {
-    let consent = consent(tx, p, run_id, version).await?.ok_or_else(|| {
-        KernelError::conflict("the run no longer takes a sole-holder decision")
-            .with_code("approval_document_changed")
-    })?;
+    let Some(Offer::Consent(consent)) = consent(tx, p, run_id, version).await? else {
+        return Err(
+            KernelError::conflict("the run no longer takes a sole-holder decision")
+                .with_code("approval_document_changed"),
+        );
+    };
     crate::wiring::orgchange_sole_holder::record_sole_holder_in_tx(
         tx,
         passkeys,

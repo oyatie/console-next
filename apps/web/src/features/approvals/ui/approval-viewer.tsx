@@ -50,6 +50,8 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
   return <>
     {d.decision_refusal && <Banner tone="warn" title={t("approvals.field.verification")}>{decisionRefusalText(d.decision_refusal)}</Banner>}
     {d.decision_refusal?.endsWith(".identity_unbound") && <LinkMyRecord collapsed />}
+    {/* Another holder who has not linked their account could decide: they are named, not passed over. */}
+    {d.my_actions.link_requests?.length ? <Banner tone="info">{t("approvals.sole.askToLink", { names: d.my_actions.link_requests.map(holder => holder.name).join(", ") })}</Banner> : null}
     <KeyValue density={dense ? "dense" : undefined} columns={columns} readOnly items={[
       ...(d.document_no && includeDocNo ? [{ key: "number", label: t("approvals.field.documentNo"), value: d.document_no }] : []),
       ...(includeSource ? [{ key: "source", label: t("approvals.col.source"), value: d.source.label }] : []),

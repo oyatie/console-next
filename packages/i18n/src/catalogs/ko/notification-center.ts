@@ -30,6 +30,7 @@ export const koNotificationCenter = {
   "notificationCenter.object": "{kind} · {id}",
   "notificationCenter.bellLabel": "알림",
   "notificationCenter.template.payroll_run.sole_holder.recorded.v1": "단독 결재 권한자가 본인 확인 후 급여 실행을 단독 예외로 승인했습니다. 사후 검토가 필요합니다.",
+  "notificationCenter.template.payroll_run.sole_holder.self_receipt.v1": "본인 사본: 급여 실행을 단독 예외로 승인했습니다. 아직 이 알림을 볼 다른 사람이 없으며, 두 번째 결재자가 생기면 사후 검토됩니다.",
   "notificationCenter.template.employee.bank_account.recorded.v1": "인사 담당자가 급여 계좌 등록 여부를 변경했습니다. 내 계정에서 확인하고, 다르면 정정을 요청하십시오.",
   "notificationCenter.bellUnread": "알림, 읽지 않은 알림 {count, number}건",
   "notificationCenter.drawerTitle": "알림",

@@ -83,7 +83,9 @@ export function ApprovalDecisionPanel({
   const offered = useDecisionOffered(d);
   const internal = useApprovalDecisionCommand(d.id, onReceipt);
   const { command, localReceipt } = controller ?? internal;
-  const receipt = controlledReceipt ?? localReceipt;
+  // A solo approval's receipt stays where its card was once the next read offers nothing.
+  const [soloReceipt, setSoloReceipt] = useState<string>();
+  const receipt = controlledReceipt ?? localReceipt ?? soloReceipt;
   const actions = d.my_actions;
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const returnAction = allowReturnBulkPrint && actions.kind === "approve" ? actions.return : undefined;
@@ -122,7 +124,9 @@ export function ApprovalDecisionPanel({
                 : undefined;
   // Only the action the server offers is drawn; nothing is inferred from the document's status.
   const reject = actions.kind === "approve" ? actions.reject : undefined;
-  if (actions.kind === "approve" && actions.sole_holder && !receipt) return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={onReceipt} />;
+  if (actions.kind === "approve" && actions.sole_holder && !receipt) {
+    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={text => { setSoloReceipt(text); onReceipt?.(text); }} />;
+  }
   // A card drawn here that a later read no longer offers means someone else has decided: the status line says so, in
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.
   const withdrawn = offered && !reject && !receipt && !command.isPending && !visibleError;

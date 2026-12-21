@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [org]
+operationId: reviewSoleHolderApproval
+summary: Record the review a decision taken alone on a sole-holder exception is due
+security: [{bearerAuth: []}]
+description: >-
+  For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver
+  may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found.
+  The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing
+  more and answers the same.
+parameters:
+- {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID (payroll_run:<uuid>).}
+responses:
+  '200':
+    description: The review is recorded.
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [id, status]
+          properties:
+            id: {type: string, format: uuid, description: The governed exception reviewed.}
+            status: {type: string, x-extensible-enum: [REVIEWED]}
+  '401': {$ref: '#/components/responses/Unauthorized'}
+  '403': {$ref: '#/components/responses/Forbidden'}
+  '404': {$ref: '#/components/responses/NotFound'}

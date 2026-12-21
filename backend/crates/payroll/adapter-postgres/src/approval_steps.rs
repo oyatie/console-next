@@ -15,7 +15,10 @@ mod policy;
 mod sole_holder;
 
 pub use delegation::holds_grant;
-pub use sole_holder::{SoleHolderStep, decide_as_sole_holder_in_tx, sole_holder_step_in_tx};
+pub use sole_holder::{
+    SoleHolderOffer, SoleHolderStep, decide_as_sole_holder_in_tx, run_deciders_in_tx,
+    sole_holder_step_in_tx,
+};
 
 /// Today on the KST calendar: the one clock payroll approval dates and
 /// delegation windows follow, whatever the database session's time zone.

@@ -30,6 +30,7 @@ export const enNotificationCenter = {
   "notificationCenter.object": "{kind} · {id}",
   "notificationCenter.bellLabel": "Notifications",
   "notificationCenter.template.payroll_run.sole_holder.recorded.v1": "The only approver approved a payroll run on a recorded exception after confirming with a passkey. It is due for review.",
+  "notificationCenter.template.payroll_run.sole_holder.self_receipt.v1": "Your own copy: you approved a payroll run alone on a recorded exception. Nobody else can read this notice yet; it is reviewed once a second approver exists.",
   "notificationCenter.template.employee.bank_account.recorded.v1": "HR changed whether your salary bank account is on file. Check it on your account page, and ask for a correction there if it is wrong.",
   "notificationCenter.bellUnread": "Notifications, {count, number} unread",
   "notificationCenter.drawerTitle": "Notifications",

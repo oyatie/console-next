@@ -27,14 +27,17 @@ export function SoleHolderApproval({ d, offer, onReceipt }: { d: ApprovalDocumen
     announce: () => t("approvals.sole.recorded"),
   });
   const cancelled = run.error instanceof Error && run.error.message === "passkey_cancelled";
-  const review = t("approvals.sole.review", { count: offer.notice_count, at: fmtDate(offer.review_due_at) });
+  // With nobody else to read it, the notice is the approver's own copy, and the words say so.
+  const at = fmtDate(offer.review_due_at);
+  const review = offer.self_receipt ? t("approvals.sole.reviewSelf", { at }) : t("approvals.sole.review", { count: offer.notice_count, at });
+  const acknowledge = offer.self_receipt ? t("approvals.sole.acknowledgeSelf") : t("approvals.sole.acknowledge", { count: offer.notice_count });
   return <Card title={t("approvals.viewer.decision")}>
     <Button variant="primary" onClick={() => { setAcknowledgedFor(undefined); setOpen(true); }}>{t("approvals.sole.open")}</Button>
     <OverrideSheet open={open} title={t("approvals.sole.open")} risk="high"
       rule={{ title: t("approvals.sole.rule"), detail: review }}
       route={{ kind: "sole-holder", binding: { action: "EXCEPTION_DECIDE", hash: offer.payload_hash.slice(0, 12) }, notified: offer.notice_count }}
       reason={<>
-        <Check checked={acknowledged} onChange={on => setAcknowledgedFor(on ? offer.payload_hash : undefined)}>{t("approvals.sole.acknowledge", { count: offer.notice_count })}</Check>
+        <Check checked={acknowledged} onChange={on => setAcknowledgedFor(on ? offer.payload_hash : undefined)}>{acknowledge}</Check>
         {cancelled ? <Banner tone="info" live="polite">{t("orgChange.sole.cancelled")}</Banner>
           : <CommandError focusOnRefusal error={run.error} own={code => code === "step_up_failed" ? t("orgChange.sole.stepUpFailed")
             : code === "approval_document_changed" ? t("orgChange.sole.offerChanged")

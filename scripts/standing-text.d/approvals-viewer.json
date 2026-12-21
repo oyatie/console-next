@@ -1,11 +1,11 @@
 {
   "baseline": {
-    "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": 38
+    "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": 39
   },
   "newScreens": {
     "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": {
       "FACT": 17,
-      "REFUSAL": 15,
+      "REFUSAL": 16,
       "EMPTY": 0,
       "LEGAL": 0,
       "RECEIPT": 6,
