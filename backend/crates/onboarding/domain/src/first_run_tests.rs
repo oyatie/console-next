@@ -170,3 +170,40 @@ fn an_unresolved_department_has_its_own_remedy_without_counting_as_unplaced() {
     assert_eq!(warning.remedy, Some("assign_departments"));
     assert!(!preview.warnings.iter().any(|w| w.code == "unplaced_people"));
 }
+
+#[test]
+fn optional_roles_and_overtime_steps_read_as_attention_until_done() {
+    let f = SetupFacts {
+        phase_is_setup: true,
+        overtime_rule_store_available: true,
+        ..SetupFacts::default()
+    };
+    let step = |f: &SetupFacts, key: &str| {
+        checklist(f)
+            .steps
+            .into_iter()
+            .find(|s| s.key == key)
+            .unwrap()
+    };
+    for key in ["roles", "overtime"] {
+        let open = step(&f, key);
+        assert_eq!(
+            (open.state, open.skippable, open.remedy),
+            (crate::StepState::Attention, true, None),
+            "{key}"
+        );
+    }
+    let skipped = SetupFacts {
+        roles_step_skipped: true,
+        overtime_step_skipped: true,
+        ..f
+    };
+    for key in ["roles", "overtime"] {
+        let later = step(&skipped, key);
+        assert_eq!(
+            (later.state, later.remedy),
+            (crate::StepState::Done, None),
+            "{key}"
+        );
+    }
+}
