@@ -8,7 +8,7 @@
 use super::seed::{
     PERIOD_END, PERIOD_START, materialise, seed_employee, seed_import, seed_org_and_run,
 };
-use console_payroll_adapter_postgres::lifecycle::calculate_run_in_tx;
+use console_payroll_adapter_postgres::lifecycle::{calculate_run_in_tx, resolve_exception_in_tx};
 use sqlx::PgPool;
 
 // The raw-header path reads the workbook's own Korean headers: work days, regular, overtime,
@@ -127,19 +127,40 @@ async fn an_unreadable_time_cell_is_reported_on_the_line(pool: PgPool) {
     let outcome = calculate_run_in_tx(&mut tx, f.run).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!((outcome.calculated_lines, outcome.blocked_lines), (0, 1));
-    // An overtime cell nobody could read still opens the overtime review, its hours unknown.
-    let review: serde_json::Value = sqlx::query_scalar(
-        "SELECT detail FROM payroll_run_exceptions WHERE run_id = $1 AND kind = 'OVERTIME_ALLOWANCE'",
+    // An overtime cell nobody could read still opens the overtime review, its hours unknown,
+    // and the review is resolved as any other.
+    let (review, detail): (uuid::Uuid, serde_json::Value) = sqlx::query_as(
+        "SELECT id, detail FROM payroll_run_exceptions WHERE run_id = $1 AND kind = 'OVERTIME_ALLOWANCE'",
     )
     .bind(f.run)
     .fetch_one(&pool)
     .await
     .unwrap();
     assert_eq!(
-        review["overtime_minutes"],
+        detail["overtime_minutes"],
         serde_json::Value::Null,
-        "{review}"
+        "{detail}"
     );
+    let reviewer = uuid::Uuid::new_v4();
+    sqlx::query("INSERT INTO users (id, display_name, roles, org_id) VALUES ($1, 'Payroll', ARRAY['ADMIN'], $2)")
+        .bind(reviewer)
+        .bind(f.org)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let resolved = resolve_exception_in_tx(
+        &mut tx,
+        f.run,
+        review,
+        reviewer,
+        "CONFIRM",
+        Some("No overtime worked"),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(resolved.status, "CONFIRMED");
 }
 
 /// A row whose cells are blank says nothing, so it is not source material.
