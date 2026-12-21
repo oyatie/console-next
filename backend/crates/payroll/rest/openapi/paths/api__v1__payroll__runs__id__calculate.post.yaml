@@ -3,7 +3,7 @@ tags:
 - payroll
 operationId: calculatePayrollRun
 summary: Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
-description: Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month).
+description: Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again.
 security:
 - bearerAuth: []
 parameters:
