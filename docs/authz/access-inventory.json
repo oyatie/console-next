@@ -341,7 +341,7 @@
       "model": "BranchScope",
       "file": "backend/crates/identity/rest/src/authz.rs",
       "kind": "reference",
-      "count": 9
+      "count": 6
     },
     {
       "model": "BranchScope",

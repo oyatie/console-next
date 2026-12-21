@@ -72,7 +72,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/identity/adapter-postgres/src/users/read.rs | reference | 6 |
 | BranchScope | backend/crates/identity/adapter-postgres/src/users/scope.rs | reference | 11 |
 | BranchScope | backend/crates/identity/application/src/org.rs | reference | 3 |
-| BranchScope | backend/crates/identity/rest/src/authz.rs | reference | 9 |
+| BranchScope | backend/crates/identity/rest/src/authz.rs | reference | 6 |
 | BranchScope | backend/crates/identity/rest/src/context.rs | reference | 1 |
 | BranchScope | backend/crates/identity/rest/src/me/authz.rs | reference | 17 |
 | BranchScope | backend/crates/identity/rest/src/me/platform.rs | reference | 2 |

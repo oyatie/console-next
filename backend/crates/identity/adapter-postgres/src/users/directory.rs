@@ -59,7 +59,7 @@ impl PgOrgStore {
         }
         let departments = principal.support.is_none()
             && query.branch_id.is_none()
-            && !matches!(scope, BranchScope::All)
+            && !scope.is_all()
             && principal
                 .scopes_for(Feature::EmployeeDirectoryRead)
                 .any(|grant| grant.kind == NodeKind::Department);
@@ -99,24 +99,20 @@ impl PgOrgStore {
         let push_filter = move |builder: &mut QueryBuilder<Postgres>,
                                 placements: &[(Uuid, Uuid)]| {
             builder.push("(");
-            match &scope {
-                BranchScope::All => {
-                    builder.push("TRUE");
-                }
-                BranchScope::Branches(branches) if branches.is_empty() => {
-                    builder.push("FALSE");
-                }
-                BranchScope::Branches(branches) => {
-                    let branch_ids: Vec<uuid::Uuid> =
-                        branches.iter().map(|branch| *branch.as_uuid()).collect();
-                    builder
-                        .push(
-                            "EXISTS (SELECT 1 FROM user_branches ub \
-                             WHERE ub.user_id = u.id AND ub.branch_id = ANY(",
-                        )
-                        .push_bind(branch_ids)
-                        .push("))");
-                }
+            if let BranchScope::Branches(branches) = &scope
+                && !branches.is_empty()
+            {
+                let branch_ids: Vec<uuid::Uuid> =
+                    branches.iter().map(|branch| *branch.as_uuid()).collect();
+                builder
+                    .push(
+                        "EXISTS (SELECT 1 FROM user_branches ub \
+                         WHERE ub.user_id = u.id AND ub.branch_id = ANY(",
+                    )
+                    .push_bind(branch_ids)
+                    .push("))");
+            } else {
+                builder.push(if scope.is_all() { "TRUE" } else { "FALSE" });
             }
             push_departments(builder, placements);
             builder.push(")");
