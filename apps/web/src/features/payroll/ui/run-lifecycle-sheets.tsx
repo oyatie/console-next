@@ -30,7 +30,7 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, payrollLifecycleError, runStatus, unpaidByBankFile } from "../present";
+import { issuedReceipt, payrollLifecycleError, preflightNote, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import s from "./payroll-console.module.css";
@@ -246,6 +246,7 @@ export function RunLifecycleSheet({
                     <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
                       {c.ok ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
                     </Chip>
+                    {preflightNote(c.note)}
                     {c.key === "attendance_material" && !c.ok && (
                       <Link to="/attendance" search={{ tab: "close" }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                         {t("attendance.tab.close")}
