@@ -38,7 +38,8 @@ pub async fn tenant_wide_now(pool: &PgPool, principal: &Principal, feature: Feat
 }
 
 /// Each bulk-job act and the key whose tenant-wide holders read its jobs, as their REST reads admit them.
-const BULK_JOB_KEYS: [(&str, Feature); 2] = [
+/// The HR crate's tests hold it equal to its own acts, so a new act cannot go dark on live streams.
+pub const BULK_JOB_KEYS: [(&str, Feature); 2] = [
     ("setup_delete", Feature::EmployeeDirectoryManage),
     ("exit_report", Feature::ExitCaseReport),
 ];

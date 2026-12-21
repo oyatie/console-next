@@ -261,3 +261,20 @@ mod tests {
         assert_eq!(BulkAct::from_code("exit"), None);
     }
 }
+
+#[cfg(test)]
+mod live_door_tests {
+    use super::BulkAct;
+    use console_platform_request_context::record_access::live::BULK_JOB_KEYS;
+
+    /// A live stream decides a job's door from its own copy of the act table; both must name the same acts and
+    /// keys, or a new act's progress silently reaches nobody but its submitter.
+    #[test]
+    fn the_live_doors_name_every_act_with_the_key_its_rest_read_uses() {
+        let rest: Vec<_> = BulkAct::ALL
+            .iter()
+            .map(|act| (act.code(), act.feature()))
+            .collect();
+        assert_eq!(BULK_JOB_KEYS.to_vec(), rest);
+    }
+}
