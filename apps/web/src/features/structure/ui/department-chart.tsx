@@ -6,6 +6,7 @@ import { t } from "@console/i18n";
 import { freshOnOpen } from "../../../lib/query";
 import { QueryState } from "../../../lib/react/query-state";
 import { orgStructureRef } from "../../../reference/entity/api";
+import { Card } from "../../../ui/card/card";
 import { SearchField } from "../../../ui/search/search-field";
 import { TreeView } from "../../../ui/tree/tree";
 import s from "./department-chart.module.css";
@@ -30,8 +31,10 @@ function Directory({ nodes }: { nodes: OrgStructureNode[] }) {
   const roots = matching(nodes, search.trim().toLowerCase());
   // Search narrows labels, never the server's authorized headcounts.
   const count = (node: OrgStructureNode) => t("structure.selection.people", { people: node.headcount });
+  // The server names no ancestor outside the reader's grant.
+  const label = (node: OrgStructureNode) => node.name || t("structure.department.outside");
   return (
-    <section className={s.panel} aria-label={t("structure.tab.chart")}>
+    <Card look="flush" label={t("structure.tab.chart")}>
       <p className="muted">{t("structure.department.readOnly")}</p>
       <SearchField label={t("structure.department.find")} value={search} onChange={value => {
         setSearch(value);
@@ -42,15 +45,15 @@ function Directory({ nodes }: { nodes: OrgStructureNode[] }) {
         label={t("structure.tab.chart")}
         roots={roots}
         childrenOf={node => node.children}
-        textValue={node => node.name + " " + count(node)}
-        row={node => <><bdi className={s.name}>{node.name}</bdi><span className={s.count}>{count(node)}</span></>}
+        textValue={node => label(node) + " " + count(node)}
+        row={node => <><bdi className={s.name}>{label(node)}</bdi><span className={`${s.count} muted num`}>{count(node)}</span></>}
         selected={selected}
         onSelect={select}
         expanded={expanded ?? new Set(branches(roots))}
         onExpandedChange={expand}
         empty={search ? t("structure.find.none", { q: search }) : t("structure.department.empty")}
       />
-    </section>
+    </Card>
   );
 }
 

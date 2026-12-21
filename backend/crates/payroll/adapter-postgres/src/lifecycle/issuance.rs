@@ -1,21 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use console_payroll_domain::KR_RATE_TABLE_VERSION;
-use serde::Serialize;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
 use super::{LifecycleError, RunCalcSummary};
-
-/// A calculated payroll line whose employee currently has no linked user
-/// account to receive an inbox payslip.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct UnlinkedPayslipRecipient {
-    pub line_id: Uuid,
-    pub employee_id: Option<Uuid>,
-    pub employee_display_name: String,
-}
 
 /// One deliverable line for payslip issuance: the latest stored calculation
 /// joined to the employee's linked user account and draft-line attendance.
@@ -48,6 +38,11 @@ pub struct IssuanceLine {
     pub overtime_hours: Option<f64>,
     pub night_hours: Option<f64>,
     pub holiday_hours: Option<f64>,
+    /// Exact time in whole minutes; the `*_hours` fields are kept for older readers.
+    pub regular_minutes: Option<i64>,
+    pub overtime_minutes: Option<i64>,
+    pub night_minutes: Option<i64>,
+    pub holiday_minutes: Option<i64>,
     pub leave_used: Option<f64>,
     pub leave_remaining: Option<f64>,
     pub bank_account_registered: bool,
@@ -170,41 +165,9 @@ pub(crate) async fn register_calc_summary_in_tx(
     }))
 }
 
-/// Lists calculated lines in `run_id` that have not yet been delivered and have
-/// no linked user account.
-pub(super) async fn unlinked_payslip_recipients_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-) -> Result<Vec<UnlinkedPayslipRecipient>, LifecycleError> {
-    let rows = sqlx::query(
-        "SELECT DISTINCT ON (c.line_id) c.line_id, l.employee_id, l.employee_display_name \
-         FROM payroll_current_line_calculations c \
-         JOIN payroll_draft_lines l ON l.org_id = c.org_id AND l.id = c.line_id \
-         LEFT JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
-         WHERE c.run_id = $1 \
-           AND u.id IS NULL \
-           AND NOT EXISTS ( \
-               SELECT 1 FROM payroll_payslip_deliveries d \
-               WHERE d.org_id = c.org_id AND d.run_id = c.run_id AND d.line_id = c.line_id \
-           ) \
-         ORDER BY c.line_id, c.version DESC",
-    )
-    .bind(run_id)
-    .fetch_all(tx.as_mut())
-    .await?;
-    rows.iter()
-        .map(|row| {
-            Ok(UnlinkedPayslipRecipient {
-                line_id: row.try_get("line_id")?,
-                employee_id: row.try_get("employee_id")?,
-                employee_display_name: row.try_get("employee_display_name")?,
-            })
-        })
-        .collect()
-}
-
 /// Collect undelivered latest calculations with linked user accounts for a PAID
-/// or ISSUED run. Unlinked employees are skipped (and surfaced in `PayslipDeliverySummary::unlinked_employees`);
+/// or ISSUED run. Unlinked employees, and lines the bank file left unpaid, are skipped (and surfaced in
+/// `PayslipDeliverySummary::unlinked_employees` and `unpaid_held`);
 /// an empty deliverable set is refused with [`LifecycleError::NoDeliverablePayslips`].
 pub async fn load_payslip_issuance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -229,6 +192,11 @@ pub async fn load_payslip_issuance_in_tx(
             "an exit settlement run issues no payslip".to_owned(),
         ));
     }
+    let held: Vec<Uuid> = super::recipients::unpaid_payslip_recipients_in_tx(tx, run_id)
+        .await?
+        .into_iter()
+        .map(|unpaid| unpaid.line_id)
+        .collect();
     let rows = sqlx::query(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
@@ -237,10 +205,11 @@ pub async fn load_payslip_issuance_in_tx(
                 l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
                 COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit, \
                 COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position, \
-                l.work_days::float8 AS work_days, l.paid_holiday_days::float8 AS paid_holiday_days, \
-                l.regular_hours::float8 AS regular_hours, l.overtime_hours::float8 AS overtime_hours, \
-                l.night_hours::float8 AS night_hours, l.holiday_hours::float8 AS holiday_hours, \
-                l.leave_used::float8 AS leave_used, l.leave_remaining::float8 AS leave_remaining, \
+                COALESCE(l.work_days_exact, l.work_days)::float8 AS work_days, COALESCE(l.paid_holiday_days_exact, l.paid_holiday_days)::float8 AS paid_holiday_days, \
+                COALESCE(ROUND(l.regular_minutes / 60.0, 2), l.regular_hours)::float8 AS regular_hours, COALESCE(ROUND(l.overtime_minutes / 60.0, 2), l.overtime_hours)::float8 AS overtime_hours, \
+                COALESCE(ROUND(l.night_minutes / 60.0, 2), l.night_hours)::float8 AS night_hours, COALESCE(ROUND(l.holiday_minutes / 60.0, 2), l.holiday_hours)::float8 AS holiday_hours, \
+                l.regular_minutes, l.overtime_minutes, l.night_minutes, l.holiday_minutes, \
+                COALESCE(l.leave_used_exact, l.leave_used)::float8 AS leave_used, COALESCE(l.leave_remaining_exact, l.leave_remaining)::float8 AS leave_remaining, \
                 l.bank_account_registered, u.id AS recipient_user_id \
          FROM payroll_current_line_calculations c \
          LEFT JOIN payroll_line_calculations plc ON plc.id = c.id \
@@ -253,7 +222,7 @@ pub async fn load_payslip_issuance_in_tx(
              ORDER BY r.version DESC LIMIT 1 \
          ) ou ON e.org_unit_id IS NOT NULL \
          LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id \
-         WHERE c.run_id = $1 \
+         WHERE c.run_id = $1 AND c.line_id <> ALL($2) \
            AND NOT EXISTS ( \
                SELECT 1 FROM payroll_payslip_deliveries d \
                WHERE d.org_id = c.org_id AND d.run_id = c.run_id AND d.line_id = c.line_id \
@@ -261,6 +230,7 @@ pub async fn load_payslip_issuance_in_tx(
          ORDER BY c.line_id, c.version DESC",
     )
     .bind(run_id)
+    .bind(&held)
     .fetch_all(tx.as_mut())
     .await?;
     let lines =
@@ -295,6 +265,10 @@ pub async fn load_payslip_issuance_in_tx(
                     overtime_hours: row.try_get("overtime_hours")?,
                     night_hours: row.try_get("night_hours")?,
                     holiday_hours: row.try_get("holiday_hours")?,
+                    regular_minutes: row.try_get("regular_minutes")?,
+                    overtime_minutes: row.try_get("overtime_minutes")?,
+                    night_minutes: row.try_get("night_minutes")?,
+                    holiday_minutes: row.try_get("holiday_minutes")?,
                     leave_used: row.try_get("leave_used")?,
                     leave_remaining: row.try_get("leave_remaining")?,
                     bank_account_registered: row.try_get("bank_account_registered")?,

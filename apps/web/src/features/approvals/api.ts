@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtKrw, fmtNumber } from "@console/i18n/format";
 import { describeOp } from "../../reference/org/present";
 import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
@@ -101,9 +101,13 @@ const presentFact = (fact: { key: string; label: string; value: string }) => {
   if (fact.key === "pay_date") return { ...fact, label: localizedLabel, value: fmtDate(fact.value) };
   // The run's own status code, named as the payroll screens name it.
   if (fact.key === "payroll_status") return { ...fact, label: localizedLabel, value: codeText(`payroll.run.${fact.value}`, fact.value) };
-  if (["gross_total", "deductions_total", "net_total", "headcount", "provisional_lines"].includes(fact.key)) {
+  // Totals are whole won as the server stored them: shown exactly, in won. Anything else is shown as sent.
+  if (["gross_total", "deductions_total", "net_total"].includes(fact.key) && /^-?\d+$/.test(fact.value)) {
+    return { ...fact, label: localizedLabel, value: fmtKrw(fact.value) };
+  }
+  if (["headcount", "provisional_lines"].includes(fact.key)) {
     const parsed = Number(fact.value);
-    if (Number.isFinite(parsed)) {
+    if (Number.isSafeInteger(parsed)) {
       return { ...fact, label: localizedLabel, value: fmtNumber(parsed) };
     }
   }

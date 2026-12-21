@@ -93,16 +93,17 @@ async fn bank_flag_search_breakdown_and_invalid_amounts_work_with_rls(pool: PgPo
         .execute(&pool)
         .await
         .unwrap();
-        sqlx::query(
-            "INSERT INTO employee_personal_facts (org_id, employee_id, bank_account_registered) \
-             VALUES ($1, $2, $3)",
-        )
-        .bind(org_a.as_uuid())
-        .bind(emp_id)
-        .bind(registered)
-        .execute(&pool)
-        .await
-        .unwrap();
+        // An account on file is a sealed salary account; the roster reads that, not a flag.
+        if registered {
+            console_platform_test_support::bank_account::seed_bank_account(
+                &pool,
+                *org_a.as_uuid(),
+                emp_id,
+                actor,
+                true,
+            )
+            .await;
+        }
     }
     sqlx::query(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \

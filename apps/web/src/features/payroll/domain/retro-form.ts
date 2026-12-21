@@ -8,6 +8,8 @@ type RetroDraft = {
   employeeId: string;
   kind: RetroKind;
   sourcePeriod: string;
+  /** The last month retro pay covers; a settlement covers its one source month. */
+  sourcePeriodEnd: string;
   reason: string;
   base: string;
   overtime: string;
@@ -50,7 +52,10 @@ export function retroRequest(draft: RetroDraft): { grossWon: number | null; body
       body: named ? { employee_id: draft.employeeId, adjustment_kind: draft.kind, source_period: sourcePeriod, reason, ...NO_AMOUNT } : null,
     };
   }
-  const complete = named && (base !== 0 || overtime !== 0 || otherTaxable !== 0 || nontaxable !== 0);
+  const sourcePeriodEnd = draft.sourcePeriodEnd.trim();
+  // Retro pay states the months it covers, so pay for several months is never withheld as one month's.
+  const covered = PERIOD_RE.test(sourcePeriodEnd) && sourcePeriodEnd >= sourcePeriod;
+  const complete = named && covered && (base !== 0 || overtime !== 0 || otherTaxable !== 0 || nontaxable !== 0);
   return {
     grossWon,
     body: complete
@@ -58,6 +63,7 @@ export function retroRequest(draft: RetroDraft): { grossWon: number | null; body
           employee_id: draft.employeeId,
           adjustment_kind: draft.kind,
           source_period: sourcePeriod,
+          source_period_end: sourcePeriodEnd,
           reason,
           delta_base_won: base,
           delta_overtime_won: overtime,

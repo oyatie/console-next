@@ -7,6 +7,10 @@ use serde_json::json;
 use time::OffsetDateTime;
 
 const PAGE_SIZE: usize = 25;
+/// New conversations one account may open in a rolling day, and messages of any kind it may
+/// send. A replay of an accepted message counts once.
+const OPENS_PER_DAY: i64 = 10;
+const MESSAGES_PER_DAY: i64 = 200;
 
 pub(super) async fn list(
     state: &PlatformRestState,
@@ -18,7 +22,8 @@ pub(super) async fn list(
     // Keep the cursor under the same account boundary as the actual messages.
     let mut rows: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('id',e.id,'request_id',e.request_id,'revision',e.revision,
-          'category',e.category,'action',e.action,'vendor',e.vendor,'message',e.message,'created_at',e.created_at)
+          'category',e.category,'action',e.action,'vendor',e.vendor,'message',e.message,'created_at',e.created_at,
+          'redacted',e.redacted_at IS NOT NULL)
          FROM platform_request_events e
          WHERE e.org_id=$1 AND ($2::uuid IS NULL OR e.requester_id=$2)
            AND CASE WHEN $3::uuid IS NOT NULL THEN e.request_id=$3 ELSE NOT EXISTS (
@@ -30,9 +35,19 @@ pub(super) async fn list(
          ORDER BY e.created_at DESC,e.id DESC LIMIT 26")
         .bind(viewer.org.as_uuid()).bind(viewer.requester()).bind(page.request_id).bind(page.before)
         .fetch_all(tx.as_mut()).await.map_err(SupportError::from)?;
-    tx.commit().await.map_err(SupportError::from)?;
     let more = rows.len() > PAGE_SIZE;
     rows.truncate(PAGE_SIZE);
+    // Staff reading a customer's messages is a cross-tenant read: record who read which
+    // conversation, in the customer's trail, without any message text.
+    if viewer.vendor {
+        let target = page
+            .request_id
+            .map_or_else(|| "list".to_owned(), |id| id.to_string());
+        let snapshot =
+            json!({"request_id":page.request_id,"before":page.before,"count":rows.len()});
+        audit(&mut tx, &viewer, "platform.request.read", target, snapshot).await?;
+    }
+    tx.commit().await.map_err(SupportError::from)?;
     let before = rows.last().filter(|_| more).map(|r| &r["id"]);
     Ok(Json(json!({"items":rows,"before":before})))
 }
@@ -45,11 +60,12 @@ fn conflict() -> PlatformError {
     )
 }
 
-async fn audit(
+pub(super) async fn audit(
     tx: &mut Transaction<'_, Postgres>,
     viewer: &Viewer,
-    body: &Message,
-    revision: i32,
+    action: &str,
+    target: String,
+    snapshot: Value,
 ) -> Result<(), SupportError> {
     let mut context = AuditCommandContext::for_actor(Some(viewer.actor));
     context.org_id = Some(viewer.org);
@@ -60,21 +76,15 @@ async fn audit(
     };
     let event = AuditEvent::new(
         Some(viewer.actor),
-        AuditAction::new("platform.request.event")
-            .map_err(|_| SupportError::Refused("internal"))?,
+        AuditAction::new(action).map_err(|_| SupportError::Refused("internal"))?,
         "platform_request",
-        body.request_id.to_string(),
+        target,
         TraceContext::generate(),
         OffsetDateTime::now_utc(),
     )
     .with_org(viewer.org)
     .with_command_context(context)
-    .with_snapshots(
-        None,
-        Some(
-            json!({"id":body.id,"revision":revision,"action":body.action,"category":body.category}),
-        ),
-    );
+    .with_snapshots(None, Some(snapshot));
     insert_audit_event(tx, &event).await?;
     Ok(())
 }
@@ -98,6 +108,29 @@ pub(super) async fn write(
     let mut tx = viewer.begin(state).await?;
     let org = viewer.org.as_uuid();
     let actor = viewer.actor.as_uuid();
+    if !viewer.vendor {
+        // Concurrent writes may pass the count together; the caps bound a flood, not an exact number.
+        let (opened, sent): (i64, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE action='OPEN'), count(*) FROM platform_request_events
+             WHERE org_id=$1 AND requester_id=$2 AND NOT vendor AND id<>$3
+               AND created_at > clock_timestamp() - interval '24 hours'",
+        )
+        .bind(org)
+        .bind(actor)
+        .bind(body.id)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(SupportError::from)?;
+        if sent >= MESSAGES_PER_DAY
+            || (body.action == PlatformRequestAction::Open && opened >= OPENS_PER_DAY)
+        {
+            return Err(PlatformError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too_many_requests",
+                "too many requests from this account today; retry tomorrow",
+            ));
+        }
+    }
     // Inspect the exact predecessor. The unique revision constraint serializes
     // concurrent replies, including a retry after a successful commit.
     let requester = if body.action == PlatformRequestAction::Open {
@@ -150,7 +183,16 @@ pub(super) async fn write(
     .map_err(SupportError::from)?
     .rows_affected();
     if inserted == 1 {
-        audit(&mut tx, &viewer, &body, revision).await?;
+        sqlx::query("SELECT platform_request_waiting_sync($1,$2)")
+            .bind(org)
+            .bind(body.id)
+            .execute(tx.as_mut())
+            .await
+            .map_err(SupportError::from)?;
+        let snapshot =
+            json!({"id":body.id,"revision":revision,"action":body.action,"category":body.category});
+        let target = body.request_id.to_string();
+        audit(&mut tx, &viewer, "platform.request.event", target, snapshot).await?;
     } else {
         let same: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM platform_request_events WHERE org_id=$1 AND id=$2

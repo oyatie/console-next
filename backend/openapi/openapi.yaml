@@ -2180,13 +2180,64 @@ paths:
         '422':
           description: Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers.
   /api/platform/requests:
+    delete:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: redactPlatformRequest
+      summary: Remove the text of a customer's request
+      description: >
+        For an erasure request or text that should not have been shared. Replaces every message of the
+        conversation, the customer's and staff's, with a fixed placeholder and marks it redacted; receipts,
+        order and the audit trail stay. It cannot be undone, so it needs a fresh assertion of the caller's
+        passkey and a reason, which the customer's audit trail records. Repeating it changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: org_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: request_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformRequestStaffRedaction'
+      responses:
+        '200':
+          description: Messages whose text was removed by this call
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestRedaction'
+        '400':
+          description: Invalid query
+        '401':
+          description: Authentication required, or the passkey step-up is missing or failed
+        '403':
+          description: Account cannot perform this action
+        '404':
+          description: Request unavailable
+        '422':
+          description: Missing or unknown reason
+        '500':
+          description: Storage unavailable
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - identity
       operationId: listVendorRequests
       summary: Read submitted messages for one tenant
-      description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+      description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before. Each read is audited to the customer.
       security:
         - bearerAuth: []
       parameters:
@@ -2272,10 +2323,13 @@ paths:
       tags:
         - identity
       operationId: listWaitingPlatformRequests
-      summary: Find active customers awaiting a response
+      summary: Find customers awaiting a response
       description: >
-        Platform support operators can page through outstanding receipts in queue order.
-        Follow-up messages keep the original position until a response or resolution.
+        Platform support operators can page through outstanding receipts. Every customer's longest-waiting
+        conversation comes first, oldest first, before any customer's second, so one customer cannot push the
+        others back; a conversation waiting more than 24 hours joins the first turn, ordered by its wait.
+        Follow-up messages keep the original wait until a response or resolution. Suspended
+        customers stay listed; archived ones do not.
         Read a conversation separately with the selected organization and request identifiers.
       security:
         - bearerAuth: []
@@ -2283,10 +2337,10 @@ paths:
         - in: query
           name: after
           required: false
-          description: Continue from the position returned on the previous page.
+          description: Continue from the cursor returned on the previous page.
           schema:
             type: string
-            pattern: '^[1-9][0-9]{0,18}$'
+            pattern: '^[1-9][0-9]{0,18}\.[0-9]{1,19}\.[1-9][0-9]{0,18}$'
       responses:
         '200':
           description: Waiting receipts, without messages or requester identities.
@@ -29126,11 +29180,15 @@ paths:
   /api/v1/payroll/runs:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+      x-console-authz: {"permission": "pay:view", "scope": "entity"}
       tags:
       - payroll
       operationId: listPayrollRuns
-      summary: List payroll draft runs (tenant pay:view, audited read)
+      summary: List payroll draft runs (pay:view, audited read)
+      description: >-
+        pay:view over the tenant lists every run. pay:view over a legal entity or a workplace lists only the
+        runs with a line in the workplaces it covers, counted in the total the same way, and each run carries
+        only what its register shows.
       security:
       - bearerAuth: []
       parameters:
@@ -29251,12 +29309,16 @@ paths:
   /api/v1/payroll/runs/{id}:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+      x-console-authz: {"permission": "pay:view", "scope": "entity"}
       tags:
       - payroll
       operationId: getPayrollRun
-      summary: Get one payroll draft run and its per-employee readiness lines (tenant pay:view)
-      description: A run of a pay group the caller may not read answers 404, as a run that does not exist.
+      summary: Get one payroll draft run and its per-employee readiness lines (pay:view)
+      description: >-
+        pay:view over the tenant reads the whole run. pay:view over a legal entity or a workplace reads only
+        the lines of the workplaces it covers, with their subtotals, and scope_limited is true; whole-run
+        actions are unavailable to it. A run of a pay group the caller may not read, or with no line in the
+        caller's workplaces, answers 404, as a run that does not exist.
       security:
       - bearerAuth: []
       parameters:
@@ -35704,6 +35766,41 @@ paths:
         '422':
           description: Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers.
   /api/v1/tenant/platform-requests:
+    delete:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: redactMyPlatformRequest
+      summary: Remove the text of one of my requests
+      description: >
+        Replaces every message of the conversation, staff replies included, with a fixed placeholder and marks it redacted.
+        Receipts, order and the audit trail stay, and the conversation can continue. Repeating it changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: request_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Messages whose text was removed by this call
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestRedaction'
+        '400':
+          description: Invalid query
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '404':
+          description: Request unavailable
+        '500':
+          description: Storage unavailable
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
@@ -35775,6 +35872,8 @@ paths:
           description: Stale revision, conflicting id or invalid transition
         '422':
           description: Invalid message
+        '429':
+          description: Too many new requests (10) or messages (200) from this account in a day (too_many_requests)
         '500':
           description: Storage unavailable
   /api/v1/users:
@@ -44365,8 +44464,23 @@ components:
       properties: { week_start: { type: string, format: date }, items: { type: array, items: { $ref: '#/components/schemas/AttendanceWeek52Row' } } }
     AttendanceWeek52Row:
       type: object
-      required: [employee_id, name, week_start, current_hours, projected_hours, tone, acked]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, name: { type: string }, team: { type: string, nullable: true }, week_start: { type: string, format: date }, current_hours: { type: number }, projected_hours: { type: number }, recognized_hours: { type: number, nullable: true, description: "Sum of grid-recognized worked minutes in hours, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included." }, overtime_hours: { type: number, nullable: true, description: "Sum of worked minutes outside the schedule in hours, regardless of approval. Null under the same conditions as recognized_hours." }, tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }, acked: { type: boolean }, acked_at: { type: string, format: date-time, nullable: true } }
+      required: [employee_id, name, week_start, current_minutes, projected_minutes, current_hours, projected_hours, tone, acked]
+      properties:
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        team: { type: string, nullable: true }
+        week_start: { type: string, format: date }
+        current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
+        projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
+        recognized_minutes: { type: integer, format: int64, nullable: true, description: "Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included." }
+        overtime_minutes: { type: integer, format: int64, nullable: true, description: "Sum of worked minutes outside the schedule, regardless of approval. Null under the same conditions as recognized_minutes." }
+        current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
+        projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
+        recognized_hours: { type: number, nullable: true, deprecated: true, description: "recognized_minutes in hours; use recognized_minutes." }
+        overtime_hours: { type: number, nullable: true, deprecated: true, description: "overtime_minutes in hours; use overtime_minutes." }
+        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }
+        acked: { type: boolean }
+        acked_at: { type: string, format: date-time, nullable: true }
     AttendanceWindow:
       type: object
       required: [start, end]
@@ -48420,6 +48534,12 @@ components:
         source_period:
           type: string
           pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        source_period_end:
+          description: The last month retro pay covers, from source_period, in the run's year. Required for RETRO, which withholds pay for several months apart from one month's wage. A withdrawal covers its original's months and may leave it out.
+          anyOf:
+          - type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+          - type: 'null'
         reason:
           type: string
           minLength: 1
@@ -50405,6 +50525,9 @@ components:
         name:
           type: string
           description: The person's current name, for a reader of the whole roster while the record stands.
+        employee_number:
+          type: string
+          description: The person's employee number, for the same readers as name, so two people of one name can be told apart.
         state:
           type: string
           x-extensible-enum: [pending, done, refused, failed]
@@ -61383,21 +61506,53 @@ components:
           - number
           - 'null'
         regular_hours:
+          deprecated: true
+          description: Rounded to two decimals; read regular_minutes.
           type:
           - number
           - 'null'
         overtime_hours:
+          deprecated: true
+          description: Rounded to two decimals; read overtime_minutes.
           type:
           - number
           - 'null'
         night_hours:
+          deprecated: true
+          description: Rounded to two decimals; read night_minutes.
           type:
           - number
           - 'null'
         holiday_hours:
+          deprecated: true
+          description: Rounded to two decimals; read holiday_minutes.
           type:
           - number
           - 'null'
+        regular_minutes:
+          description: Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          type:
+          - integer
+          - 'null'
+          format: int64
+        overtime_minutes:
+          description: Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          type:
+          - integer
+          - 'null'
+          format: int64
+        night_minutes:
+          description: Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          type:
+          - integer
+          - 'null'
+          format: int64
+        holiday_minutes:
+          description: Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          type:
+          - integer
+          - 'null'
+          format: int64
         leave_used:
           type:
           - number
@@ -64081,8 +64236,15 @@ components:
     OwnAttendanceWeek52:
       type: object
       additionalProperties: false
-      required: [week_start, current_hours, projected_hours, tone]
-      properties: { week_start: { type: string, format: date }, current_hours: { type: number }, projected_hours: { type: number }, tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }, acknowledged_at: { type: string, format: date-time, nullable: true } }
+      required: [week_start, current_minutes, projected_minutes, current_hours, projected_hours, tone]
+      properties:
+        week_start: { type: string, format: date }
+        current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
+        projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
+        current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
+        projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
+        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
     OwnAttendanceWeek52Response:
       type: object
       additionalProperties: false
@@ -64583,9 +64745,10 @@ components:
         reason:
           type: string
           description: >-
-            OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION, NON_POSITIVE_NET_PAY,
-            MISSING_BANK_ACCOUNT (no salary account on file) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires the employee
-            to confirm the account HR entered, and they have not).
+            OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account
+            in the sealed store) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered,
+            and it has none). MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the
+            registered flag, decides.
         net_pay_won:
           type: [integer, 'null']
           format: int64
@@ -64624,6 +64787,31 @@ components:
           format: int64
         payment_memo:
           type: string
+    PayrollBankTransferSummary:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: What the run's bank transfer file pays and the approved net pay it leaves unpaid.
+      required:
+      - transfer_count
+      - total_transfer_won
+      - outstanding_won
+      - unpaid
+      properties:
+        transfer_count:
+          type: integer
+          minimum: 0
+        total_transfer_won:
+          type: integer
+          format: int64
+        outstanding_won:
+          type: integer
+          format: int64
+          description: The approved net pay the file leaves unpaid.
+        unpaid:
+          type: array
+          description: The lines left out with approved net pay, each with its reason. Their payslips are held once the run is paid.
+          items:
+            $ref: '#/components/schemas/PayrollBankTransferExclusion'
     PayrollCalculationDeduction:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -64703,6 +64891,12 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
           $ref: '#/components/schemas/Timestamp'
+        outstanding_won:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: The approved net pay the file attested paid left out, recorded when it is attested paid; null before then.
     PayrollEmployeeProvisionalSettlement:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -65030,21 +65224,53 @@ components:
           - number
           - 'null'
         regular_hours:
+          deprecated: true
+          description: Rounded to two decimals; read regular_minutes.
           type:
           - number
           - 'null'
         overtime_hours:
+          deprecated: true
+          description: Rounded to two decimals; read overtime_minutes.
           type:
           - number
           - 'null'
         night_hours:
+          deprecated: true
+          description: Rounded to two decimals; read night_minutes.
           type:
           - number
           - 'null'
         holiday_hours:
+          deprecated: true
+          description: Rounded to two decimals; read holiday_minutes.
           type:
           - number
           - 'null'
+        regular_minutes:
+          description: Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          type:
+          - integer
+          - 'null'
+          format: int64
+        overtime_minutes:
+          description: Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          type:
+          - integer
+          - 'null'
+          format: int64
+        night_minutes:
+          description: Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          type:
+          - integer
+          - 'null'
+          format: int64
+        holiday_minutes:
+          description: Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+          type:
+          - integer
+          - 'null'
+          format: int64
         leave_used:
           type:
           - number
@@ -65068,6 +65294,10 @@ components:
         blockers:
           type: array
           items: {}
+        notices:
+          type: array
+          description: Source cells that could not be read, as SOURCE_TIME_UNREADABLE:<field>. They never hold the line.
+          items: { type: string }
         wage_source_revision:
           type: [integer, 'null']
           description: Current verified payroll input revision. Use zero for the first input.
@@ -65213,6 +65443,11 @@ components:
             $ref: '#/components/schemas/PayrollPayslipDeliveryItem'
         unlinked_employees:
           type: array
+          items:
+            $ref: '#/components/schemas/PayrollUnlinkedPayslipRecipient'
+        unpaid_held:
+          type: array
+          description: Lines with approved net pay that the bank transfer file submitted to the bank left out. Their payslips are held and not issued.
           items:
             $ref: '#/components/schemas/PayrollUnlinkedPayslipRecipient'
         total:
@@ -65727,6 +65962,11 @@ components:
           type: [string, 'null']
         source_period:
           type: string
+        source_period_end:
+          description: The last month covered; null is the one month source_period.
+          type:
+          - string
+          - 'null'
         reason:
           type: string
         delta_base_won:
@@ -65880,6 +66120,11 @@ components:
         disbursement:
           anyOf:
           - $ref: '#/components/schemas/PayrollDisbursement'
+          - type: 'null'
+        bank_transfer:
+          description: Present once the run is approved, for a reader of the whole run.
+          anyOf:
+          - $ref: '#/components/schemas/PayrollBankTransferSummary'
           - type: 'null'
         payslip_delivery:
           anyOf:
@@ -66214,6 +66459,11 @@ components:
         work_days_hundredths:
           type: [integer, 'null']
           format: int64
+          description: Days worked in hundredths, rounded half up. work_days_micro is exact.
+        work_days_micro:
+          type: [integer, 'null']
+          format: int64
+          description: Days worked in millionths of a day, exact.
         regular_minutes:
           type: [integer, 'null']
           format: int64
@@ -67622,7 +67872,7 @@ components:
     PlatformRequestEvent:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [id, request_id, revision, category, action, message, vendor, created_at]
+      required: [id, request_id, revision, category, action, message, vendor, created_at, redacted]
       properties:
         id:
           type: string
@@ -67643,11 +67893,15 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+          description: The text as sent, or a fixed placeholder once redacted.
         vendor:
           type: boolean
         created_at:
           type: string
           format: date-time
+        redacted:
+          type: boolean
+          description: The conversation's text was removed; show that instead of message.
     PlatformRequestMessage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -67706,6 +67960,28 @@ components:
         revision:
           type: integer
           minimum: 1
+    PlatformRequestRedaction:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [request_id, redacted]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        redacted:
+          type: integer
+          minimum: 0
+    PlatformRequestStaffRedaction:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [step_up, reason_code]
+      properties:
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+        reason_code:
+          type: string
+          enum: [ERASURE_REQUEST, SHARED_IN_ERROR]
+          description: ERASURE_REQUEST = the person or the customer asked for it; SHARED_IN_ERROR = personal data shared by mistake.
     PlatformTenantHealth:
       type: object
       required:
@@ -71642,7 +71918,21 @@ components:
       type: object
       additionalProperties: false
       required: [action, reason]
-      properties: { action: { type: string }, reason: { type: string }, linked_work_ref: { type: string, nullable: true }, ot_hours: { type: number, nullable: true } }
+      properties:
+        action: { type: string }
+        reason: { type: string }
+        linked_work_ref: { type: string, nullable: true }
+        ot_minutes:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          description: Approved overtime in whole minutes.
+        ot_hours:
+          type: number
+          nullable: true
+          deprecated: true
+          description: Approved overtime in hours, taken only when it makes whole minutes; use ot_minutes.
     ResolveEmployeeIdentityRequest:
       type: object
       additionalProperties: false

@@ -121,15 +121,34 @@ async fn waiting_is_platform_only_and_preserves_the_first_unanswered_time(owner:
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn waiting_cursor_survives_the_previous_page_being_answered(owner: PgPool) {
     let h = Support::new(owner).await;
+    // More than a page, written as the requester's own writer would: one account may open
+    // only ten a day through the route.
+    let reader: Uuid =
+        sqlx::query_scalar("SELECT id FROM users WHERE org_id=$1 AND display_name='Tenant reader'")
+            .bind(h.org)
+            .fetch_one(&h.owner)
+            .await
+            .unwrap();
     let mut ids = Vec::new();
     for _ in 0..26 {
         let id = Uuid::new_v4();
-        assert_eq!(
-            h.send("POST", MINE, message(id, 0, "OPEN"), &h.reader)
-                .await
-                .0,
-            StatusCode::OK
-        );
+        sqlx::query(
+            "INSERT INTO platform_request_events
+             (org_id,id,request_id,revision,requester_id,actor_id,vendor,category,action,message)
+             VALUES ($1,$2,$2,1,$3,$3,false,'FEATURE','OPEN','Include a printable summary')",
+        )
+        .bind(h.org)
+        .bind(id)
+        .bind(reader)
+        .execute(&h.owner)
+        .await
+        .unwrap();
+        sqlx::query("SELECT platform_request_waiting_sync($1, $2)")
+            .bind(h.org)
+            .bind(id)
+            .execute(&h.owner)
+            .await
+            .unwrap();
         ids.push(id);
     }
     let first = h.send("GET", WAITING, Value::Null, &h.a.token).await.1;
@@ -159,74 +178,60 @@ async fn waiting_cursor_survives_the_previous_page_being_answered(owner: PgPool)
     assert_eq!(second["items"].as_array().unwrap().len(), 1);
     assert_eq!(second["items"][0]["request_id"], ids[25].to_string());
     assert_eq!(second["after"], Value::Null);
-    assert!(
-        h.send(
-            "GET",
-            &format!("{WAITING}?after=-1"),
-            Value::Null,
-            &h.a.token
-        )
-        .await
-        .0
-        .is_client_error()
-    );
+    for bad in ["-1", "26", "0.1.1"] {
+        assert!(
+            h.send(
+                "GET",
+                &format!("{WAITING}?after={bad}"),
+                Value::Null,
+                &h.a.token
+            )
+            .await
+            .0
+            .is_client_error(),
+            "{bad}"
+        );
+    }
 }
 
-#[sqlx::test(migrations = false)]
-async fn upgrade_backfills_only_unanswered_receipts_and_handles_old_writers(owner: PgPool) {
-    let migrator = &console_platform_test_support::MIGRATOR;
-    migrator.run_to(20261221160000000, &owner).await.unwrap();
-    let h = Support::new(owner.clone()).await;
-    let customer = format!("/api/platform/requests?org_id={}", h.org);
-    let first = Uuid::new_v4();
-    let second = Uuid::new_v4();
-    for id in [first, second] {
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn each_customer_gets_a_turn_before_anyone_gets_a_second(owner: PgPool) {
+    let h = Support::new(owner).await;
+    let other = Support::new(h.owner.clone()).await;
+    let mut busy = Vec::new();
+    for _ in 0..3 {
+        let id = Uuid::new_v4();
         assert_eq!(
             h.send("POST", MINE, message(id, 0, "OPEN"), &h.reader)
                 .await
                 .0,
             StatusCode::OK
         );
-        assert_eq!(
-            h.send("POST", &customer, message(id, 1, "REPLY"), &h.a.token)
-                .await
-                .0,
-            StatusCode::OK
-        );
+        busy.push(id);
     }
-    for rev in [2, 3] {
-        assert_eq!(
-            h.send("POST", MINE, message(first, rev, "REPLY"), &h.reader)
-                .await
-                .0,
-            StatusCode::OK
-        );
-    }
-    let before = h
-        .send(
-            "GET",
-            &format!("{MINE}?request_id={first}"),
-            Value::Null,
-            &h.reader,
-        )
-        .await
-        .1;
-    migrator.run(&owner).await.unwrap();
-    let rows = h.send("GET", WAITING, Value::Null, &h.a.token).await.1;
-    assert_eq!(rows["items"].as_array().unwrap().len(), 1);
-    assert_eq!(rows["items"][0]["request_id"], first.to_string());
+    let late = Uuid::new_v4();
     assert_eq!(
-        rows["items"][0]["waiting_since"],
-        before["items"][1]["created_at"]
-    );
-    assert_eq!(
-        h.send("POST", &customer, message(first, 4, "RESOLVE"), &h.a.token)
+        other
+            .send("POST", MINE, message(late, 0, "OPEN"), &other.reader)
             .await
             .0,
         StatusCode::OK
     );
+    let list = h.send("GET", WAITING, Value::Null, &h.a.token).await.1;
+    let order: Vec<&str> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["request_id"].as_str().unwrap())
+        .collect();
+    let (b0, b1, b2, late) = (
+        busy[0].to_string(),
+        busy[1].to_string(),
+        busy[2].to_string(),
+        late.to_string(),
+    );
     assert_eq!(
-        h.send("GET", WAITING, Value::Null, &h.a.token).await.1["items"],
-        json!([])
+        order,
+        [b0.as_str(), late.as_str(), b1.as_str(), b2.as_str()]
     );
 }

@@ -4,7 +4,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { opsQueryKeys, type OpsMe } from "../lib/api";
+import { OpsApiError, opsQueryKeys, type OpsLive, type OpsMe } from "../lib/api";
 import { OpsContext } from "../lib/ops-context";
 import { ChangesControls } from "./changes-controls";
 import { ChangesScreen } from "./changes-screen";
@@ -13,6 +13,7 @@ import { ObligationsScreen } from "./obligations-screen";
 import { OncallScreen } from "./oncall-screen";
 import { PromoteScreen } from "./promote-screen";
 import { RecoveryScreen } from "./recovery-screen";
+import { SourcesScreen } from "./sources-screen";
 
 const TS = "2026-11-21T21:40:00Z";
 const ok = <T,>(value: T) => ({ state: "Verified" as const, value, unit: null, source: "test", observed_at: TS, age_s: 5 });
@@ -29,7 +30,7 @@ const ME_MINIMAL: OpsMe = {
   allowed_actions: ["read.me"],
 };
 
-async function renderScreen(qc: QueryClient, me: OpsMe, path: string, node: ReactNode) {
+async function renderScreen(qc: QueryClient, me: OpsMe, path: string, node: ReactNode, live: { status: OpsLive; disconnectedAgeS: number } = { status: "Live", disconnectedAgeS: 0 }) {
   const root = createRootRoute({ component: () => node });
   const router = createRouter({
     routeTree: root.addChildren([
@@ -46,6 +47,7 @@ async function renderScreen(qc: QueryClient, me: OpsMe, path: string, node: Reac
       createRoute({ getParentRoute: () => root, path: "/runbooks", component: () => null }),
       createRoute({ getParentRoute: () => root, path: "/obligations", component: () => null }),
       createRoute({ getParentRoute: () => root, path: "/recovery", component: () => null }),
+      createRoute({ getParentRoute: () => root, path: "/sources", component: () => null }),
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
@@ -60,7 +62,7 @@ async function renderScreen(qc: QueryClient, me: OpsMe, path: string, node: Reac
         {
           value: {
             me,
-            live: { status: "Live", paused: false, pendingCount: 0, lastEventAt: null, disconnectedSince: null, disconnectedAgeS: 0 },
+            live: { paused: false, pendingCount: 0, lastEventAt: null, disconnectedSince: null, ...live },
             reportEvaluatedAt: () => {},
           },
         },
@@ -117,8 +119,8 @@ describe("OC1 screen invariants and Cedar refusals", () => {
     ["missing expiry", { expires_at: { ...ok(null), state: "Unknown" } }, "Public status is unverified."],
     ["invalid expiry", { expires_at: ok("bad time") }, "Public status is unverified."],
     ["stale read", { observed_at: { ...ok(TS), state: "Stale" } }, "Public status is unverified."],
-    ["future read", { observed_at: ok("2026-11-21T21:41:00Z") }, "Public status is unverified."],
-    ["future publication", { published_at: ok("2026-11-21T21:41:00Z") }, "Public status is unverified."],
+    ["future read", { observed_at: ok("2026-11-21T21:40:45Z") }, "Public status is unverified."],
+    ["future publication", { published_at: ok("2026-11-21T21:40:45Z") }, "Public status is unverified."],
     ["expires now", { expires_at: ok(TS) }, "Public evidence has expired."],
     ["unknown count", { unknown_components: ok(1) }, "Some public components are unknown."],
     ["unknown sample", { components: { web: ok("Unknown") } }, "Some public components are unknown."],
@@ -140,6 +142,54 @@ describe("OC1 screen invariants and Cedar refusals", () => {
     if (html.includes("Operational") && !message.startsWith("Some")) {
       expect(html).toMatch(/<s[^>]*>Operational<\/s>/);
     }
+  });
+
+  const health = (overrides: Record<string, unknown> = {}) => ({
+    evaluated_at: TS,
+    internal_slos: [], evidence_truth: [], textfiles: [],
+    page_load_error_rate_5m: ok(0.01), page_loads_rate_5m: ok(12.5),
+    public_status: {
+      feed_ok: ok(true), revision: ok(42), published_at: ok("2026-11-21T21:39:30Z"),
+      observed_at: ok(TS), expires_at: ok("2026-11-21T21:41:00Z"),
+      unknown_components: ok(0), components: { web: ok("Operational") }, ...overrides,
+    },
+  });
+
+  test.each([
+    ["publication", { published_at: ok("2026-11-21T21:40:05Z") }],
+    ["read", { observed_at: ok("2026-11-21T21:40:05Z") }],
+  ] as const)("HealthScreen accepts a %s time a few seconds ahead of the API clock", async (_, overrides) => {
+    const qc = new QueryClient();
+    qc.setQueryData(opsQueryKeys.health, health(overrides));
+    const html = await renderScreen(qc, ME_FULL, "/health", createElement(HealthScreen));
+    expect(html).not.toContain("Public status is unverified.");
+    expect(html).toContain("Operational");
+    expect(html).not.toMatch(/<s[^>]*>Operational<\/s>/);
+  });
+
+  test("HealthScreen keeps the last values on screen when a refresh fails and reports the failure in place", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(opsQueryKeys.health, health());
+    const error = new OpsApiError(503, { code: "OPS_SOURCE_UNAVAILABLE", message: "Collector did not answer", support_ref: "ref-1", evaluated_at: TS });
+    qc.getQueryCache().find({ queryKey: opsQueryKeys.health })!.setState({ status: "error", error, fetchStatus: "idle" });
+    const html = await renderScreen(qc, ME_FULL, "/health", createElement(HealthScreen));
+    expect(html).not.toContain('id="o0-title"');
+    expect(html).toContain("Public status feed (unblended)");
+    expect(html).toContain("Operational");
+    expect(html).toMatch(/role="alert"[^]*Collector did not answer/);
+  });
+
+  test("SourcesScreen keeps its counts when the live stream drops and marks them stale", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(opsQueryKeys.sources, {
+      evaluated_at: TS,
+      sources: [{ name: "metrics", kind: "victoriametrics", producer: "vm", interval: 30, observed_at: TS, age: 5, state: "Verified", reason: null }],
+    });
+    const me = { ...ME_FULL, allowed_actions: [...ME_FULL.allowed_actions, "read.sources"] } as OpsMe;
+    const live = await renderScreen(qc, me, "/sources", createElement(SourcesScreen));
+    const dropped = await renderScreen(qc, me, "/sources", createElement(SourcesScreen), { status: "Reconnecting", disconnectedAgeS: 12 });
+    for (const label of ["Verified", "Monitoring", "Stale", "Unknown"]) expect([live, dropped].every(html => html.includes(label))).toBe(true);
+    expect([/<s[^>]*>1<\/s>/.test(live), /<s[^>]*>1<\/s>/.test(dropped)]).toEqual([false, true]);
   });
 
   test("OncallScreen, ObligationsScreen, ChangesScreen, PromoteScreen, and RecoveryScreen render domain truth and Cedar refusals", async () => {

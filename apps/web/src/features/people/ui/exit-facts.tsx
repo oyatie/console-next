@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { reasonLabel } from "../../../lib/reason-codes";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { DerivedValue } from "../../../ui/field/derived-value";
 import { actor } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
@@ -95,6 +95,12 @@ export function CasePanel({ c, trailUnavailable, consoleMode, children }: { chil
 }
 
 const won = (n?: number) => (n == null ? t("format.notComputable") : t("format.krw", { amount: n }));
+/** The kernel's average daily wage, floored to 0.001 won, shown as held: integer digits, never re-rounded. */
+const milliwon = (mw?: number) => {
+  if (mw == null) return t("format.notComputable");
+  const fraction = String(mw % 1000).padStart(3, "0").replace(/0+$/, "");
+  return t("exit.settlement.wonValue", { won: `${fmtNumber(Math.floor(mw / 1000))}${fraction ? `.${fraction}` : ""}` });
+};
 
 /**
  * The server's figures for the stored settlement package, each marked computed with its basis, and the
@@ -112,7 +118,7 @@ export function SettlementFigures({ pkg }: { pkg: Package }) {
     <section className={s.figures} aria-label={t("exit.settlement.figures")}>
       <h3 className={s.groupTitle}>{t("exit.settlement.figures")}</h3>
       <DerivedValue label={t("exit.settlement.serviceDays")} value={pkg.service_days == null ? t("format.notComputable") : t("exit.settlement.days", { days: pkg.service_days })} basis={basis} />
-      {!ineligible && <DerivedValue label={t("exit.settlement.averageDaily")} value={won(!figuresKnown || pkg.average_daily_wage_milliwon == null ? undefined : Math.round(pkg.average_daily_wage_milliwon / 1000))} basis={basis} />}
+      {!ineligible && <DerivedValue label={t("exit.settlement.averageDaily")} value={milliwon(!figuresKnown || pkg.average_daily_wage_milliwon == null ? undefined : pkg.average_daily_wage_milliwon)} basis={basis} />}
       {!ineligible && <DerivedValue label={t("exit.settlement.ordinaryDaily")} value={won(figuresKnown ? pkg.ordinary_daily_wage_won : undefined)} basis={figuresKnown && pkg.daily_wage_basis === "STANDARD_WEEK_ASSUMED" ? <>{basis} · {t("exit.settlement.standardWeekAssumed")}</> : basis} />}
       <DerivedValue label={t("exit.settlement.severance")} value={ineligible ? severanceLabel(ineligible) : won(figuresKnown ? pkg.severance_pay_won : undefined)} basis={basis} />
       {rules.length > 0 && (

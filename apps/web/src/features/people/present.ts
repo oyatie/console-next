@@ -2,7 +2,7 @@
 import { ApiError } from "@console/api";
 import type { components } from "@console/api/schema";
 import { isMessageId, t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtKrw, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtKrw, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import type { IneligibleSeverance } from "./domain/severance";
 import type { Contract } from "./domain/facts";
 import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, ID_TYPE, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
@@ -312,7 +312,7 @@ export function severanceLabel(eligibility: IneligibleSeverance): string {
 export function workingDayText(c: Pick<Contract, "weekly_minutes" | "daily_minutes" | "scheduled_days_per_week" | "weekly_paid_minutes">): string | null {
   if (c.weekly_minutes == null) return null;
   const { daily_minutes: daily, scheduled_days_per_week: days, weekly_paid_minutes: paid } = c;
-  return daily != null && days != null && paid != null ? t("facts.contracts.day", { daily: daily / 60, days, paid: paid / 60 }) : t("facts.contracts.dayNotRecorded");
+  return daily != null && days != null && paid != null ? t("facts.contracts.day", { daily: fmtMinutes(daily), days, paid: fmtMinutes(paid) }) : t("facts.contracts.dayNotRecorded");
 }
 
 /** The refusals the correction sheet words itself, each with what to do instead. */

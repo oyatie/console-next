@@ -4,7 +4,8 @@ import { Link } from "@tanstack/react-router";
 import { Clock } from "lucide-react";
 import type { components, paths } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtKrw } from "@console/i18n/format";
+import { fmtKrw, fmtMinutes } from "@console/i18n/format";
+import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { Chip } from "../../../ui/chip";
 import { serviceSpan } from "../domain/card";
 import { titleSlots } from "../present";
@@ -107,18 +108,17 @@ export function buildPanelSummaryItems(opts: {
   const summaryItems: { key: string; label: ReactNode; value: ReactNode }[] = [];
   if (attMonth) {
     const workedDays = attMonth.days.filter(day => day.recognition.recognised > 0).length;
-    const approvedOtHours = Math.round((attMonth.totals.approved / 60) * 10) / 10;
     summaryItems.push({
       key: "att",
       label: <Link to="/attendance" search={{}}>{t("people.panel.summary.monthAtt", { month: monthNum })}</Link>,
-      value: t("people.panel.summary.attDetail", { work: workedDays, ot: approvedOtHours }),
+      value: t("people.panel.summary.attDetail", { work: workedDays, ot: fmtMinutes(attMonth.totals.approved) }),
     });
   }
   if (e.leave_remaining != null) {
     summaryItems.push({
       key: "leave",
       label: <Link to="/people/$id" params={{ id: e.id }} search={{}}>{t("people.field.leave")}</Link>,
-      value: t("people.field.leaveLeft", { days: e.leave_remaining }),
+      value: t("people.field.leaveLeft", { days: leaveDaysText(e.leave_remaining) ?? e.leave_remaining }),
     });
   }
   if (payDraft && payDraft.gross_won != null) {

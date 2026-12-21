@@ -72,11 +72,21 @@ export const PAY_UNITS: readonly PayUnit[] = ["MONTHLY", "HOURLY", "DAILY", "ANN
 export type ContractDraft = { kind: ContractKind | null; start: string; end: string; wage: string; unit: PayUnit | null; hours: string; daily: string; days: string; paid: string };
 export type ContractIssue = "required" | "endBeforeStart" | "wagePositive" | "hoursRange" | "scheduleWhole" | "dailyRange" | "daysRange" | "paidRange" | "weekFit" | "paidAboveWeek" | "scheduleKept";
 
-/** Hours as typed to whole minutes, or null when blank or outside (0, max], or [0, max] when none is a value. */
+/**
+ * Hours as typed ("37.5", "36:40") to whole minutes, counted in integers; null when blank, outside (0, max] ([0, max]
+ * when none is a value), or not a whole number of minutes (37.33 hours is refused, never rounded).
+ */
 const minutesOf = (hours: string, max: number, zero = false): number | null => {
-  const h = Number(hours);
-  return hours.trim() !== "" && Number.isFinite(h) && (zero ? h >= 0 : h > 0) && h <= max ? Math.round(h * 60) : null;
+  const s = hours.trim();
+  const clock = /^(\d{1,3}):([0-5]\d)$/.exec(s);
+  const decimal = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(s);
+  const share = decimal ? Number(decimal[2] ?? "0") * 60 : 0;
+  const scale = 10 ** (decimal?.[2]?.length ?? 0);
+  const m = clock ? Number(clock[1]) * 60 + Number(clock[2]) : decimal && share % scale === 0 ? Number(decimal[1]) * 60 + share / scale : null;
+  return m !== null && (zero ? m >= 0 : m > 0) && m <= max * 60 ? m : null;
 };
+/** Minutes as the hours a correction opens on: whole hours plain ("40"), else h:mm ("36:40"). */
+const typedHours = (m: number) => (m % 60 === 0 ? String(m / 60) : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`);
 /** Weekly hours as minutes, or null when not a number of hours in a week (0 < h ≤ 168). */
 export const weeklyMinutes = (hours: string) => minutesOf(hours, 168);
 export const dailyMinutes = (hours: string) => minutesOf(hours, 24);
@@ -125,8 +135,8 @@ export const draftOf = (c: Contract): ContractDraft => ({
   end: c.end_date ?? "",
   wage: String(c.wage_won),
   unit: c.pay_unit,
-  hours: c.weekly_minutes == null ? "" : String(c.weekly_minutes / 60),
-  daily: c.daily_minutes == null ? "" : String(c.daily_minutes / 60),
+  hours: c.weekly_minutes == null ? "" : typedHours(c.weekly_minutes),
+  daily: c.daily_minutes == null ? "" : typedHours(c.daily_minutes),
   days: c.scheduled_days_per_week == null ? "" : String(c.scheduled_days_per_week),
-  paid: c.weekly_paid_minutes == null ? "" : String(c.weekly_paid_minutes / 60),
+  paid: c.weekly_paid_minutes == null ? "" : typedHours(c.weekly_paid_minutes),
 });

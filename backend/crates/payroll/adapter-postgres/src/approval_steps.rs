@@ -23,6 +23,18 @@ pub fn today_kst() -> Date {
         .date()
 }
 
+/// Whether `user` holds payroll authority to decide the whole run now: tenant-wide, or over
+/// its pay group and every line of it. The decision write re-checks this in its own
+/// transaction, since a line can move out of a scoped approver's reach after admission.
+pub async fn decides_run_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    run_id: Uuid,
+    user: Uuid,
+) -> Result<bool, LifecycleError> {
+    delegation::decides_in_tx(tx, org_id, run_id, user, None).await
+}
+
 /// The grant a step's role key names, when it names one.
 #[must_use]
 pub fn step_required_grant(role_key: &str) -> Option<&str> {

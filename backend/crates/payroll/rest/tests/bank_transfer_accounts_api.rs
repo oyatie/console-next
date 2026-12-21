@@ -175,3 +175,62 @@ async fn an_account_entered_after_the_roster_was_taken_is_paid(pool: PgPool) {
         "{batch}"
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_bank_preview_needs_pay_export_and_the_file_with_numbers_bank_export_too(pool: PgPool) {
+    let h = Harness::new(pool, "bank-export").await;
+    let editor = h.user("editor").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, editor, &["view", "edit"]).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, editor, &["view", "export"]).await;
+    let viewer_exporter = h.user("viewer-exporter").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, viewer_exporter, &["view", "export"]).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, viewer_exporter, &["view", "export"]).await;
+    let pay_only = h.user("pay-only").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, pay_only, &["view", "edit", "export"]).await;
+    let exporter = h.user("exporter").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, exporter, &["view", "export"]).await;
+    let (run, _) = h.run_with_line("APPROVED", exporter).await;
+    let (calculated, _) = h.run_with_line("CALCULATED", exporter).await;
+    let app = h.app(&["payroll-exports"]).await;
+    let csv = |run| format!("{}&format=csv", bank(run));
+
+    for user in [editor, viewer_exporter] {
+        let (status, body) = call(&app, &h.token(user).await, "GET", &bank(run), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    }
+    assert_eq!(h.audit_count("payroll_run.bank_transfer.export").await, 0);
+
+    // The pay grants open the masked preview; the file with the numbers needs bank:export as well.
+    let pay_token = h.token(pay_only).await;
+    let (status, body) = call(&app, &pay_token, "GET", &bank(run), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(&app, &pay_token, "GET", &csv(run), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(
+        h.audit_count("payroll_run.bank_transfer.export").await,
+        1,
+        "a refused file writes no audit row"
+    );
+
+    let token = h.token(exporter).await;
+    let (status, body) = call(&app, &token, "GET", &bank(calculated), None).await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "an unapproved run has no payout file: {body}"
+    );
+    assert_eq!(h.audit_count("payroll_run.bank_transfer.export").await, 1);
+
+    // Past both grants, a server with no account vault opens no number and writes no file.
+    let (status, body) = call(&app, &token, "GET", &csv(run), None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert_eq!(
+        body["error"]["code"], "bank_account_vault_unavailable",
+        "{body}"
+    );
+    assert_eq!(h.audit_count("payroll_run.bank_transfer.export").await, 1);
+    let (status, body) = call(&app, &token, "GET", &bank(run), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(h.audit_count("payroll_run.bank_transfer.export").await, 2);
+}

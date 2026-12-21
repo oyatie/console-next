@@ -9,7 +9,7 @@ import { rate } from "../../../../../../e2e/mock/payroll";
 import { commitLabel } from "../../../ui/composer/actions";
 import type { PayrollRate } from "../api";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt } from "../present";
+import { fmtWon, issuedReceipt, unpaidByBankFile } from "../present";
 import { PayGroupMembersPage } from "./pay-group-members-page";
 import { PayrollReferenceConsole } from "./reference-console";
 import { ReferenceRegister } from "./reference-register";
@@ -18,7 +18,7 @@ import { RunLifecyclePane } from "./run-lifecycle-pane";
 const reads = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
-  useQuery: (await import("../../../lib/read-harness")).answerReads(reads),
+  useQuery: (await import("../../../lib/read-test-helpers")).answerReads(reads),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: unknown }) => <span>{children as never}</span>,
@@ -107,4 +107,42 @@ test("the issue receipt says how many were issued and how many wait for a link",
   expect(issuedReceipt(summary)).toBe(t("payrollRun.issuePayslips.doneWaiting", { issued: 3, waiting: 2 }));
   expect(issuedReceipt({ ...summary, unlinked_employees: [] })).toBe(t("payrollRun.issuePayslips.done"));
   expect(issuedReceipt({ ...summary, unlinked_employees: undefined })).toBe(t("payrollRun.issuePayslips.done"));
+});
+
+test("the delivery pane shows whom the bank file leaves unpaid and whose payslip is held", () => {
+  reads.set("/api/v1/payroll/runs/{id}/payslip-delivery", {
+    ...summary, unlinked_employees: [],
+    unpaid_held: [{ line_id: "l5", employee_id: "e5", employee_display_name: "Kim Unpaid" }],
+  });
+  const detail = {
+    run: { id: runId, status: "PAID" }, lines: [], disbursement: null,
+    bank_transfer: {
+      transfer_count: 3, total_transfer_won: 9_000_000, outstanding_won: 2_500_000,
+      unpaid: [{ line_id: "l5", employee_id: "e5", employee_name: "Kim Unpaid", reason: "MISSING_BANK_ACCOUNT_ATTESTATION", net_pay_won: 2_500_000 }],
+    },
+  } as unknown as PayrollRunDetail;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="delivery" detail={detail} /></QueryClientProvider>,
+  );
+  expect(html).toContain(t("payrollRun.unpaid.title", { count: 1, amount: fmtWon(2_500_000) }));
+  expect(html).toContain(t("payroll.exports.bank.reason.MISSING_BANK_ACCOUNT_ATTESTATION"));
+  expect(html).toContain(t("payrollRun.delivery.heldTitle", { count: 1 }));
+  expect(html).not.toContain("MISSING_BANK_ACCOUNT_ATTESTATION");
+});
+
+test("the paid confirmation names whom the bank file leaves unpaid before it is attested", () => {
+  const detail = {
+    run: { id: runId, status: "DISBURSEMENT_SCHEDULED" }, lines: [], disbursement: null,
+    bank_transfer: {
+      transfer_count: 3, total_transfer_won: 9_000_000, outstanding_won: 2_500_000,
+      unpaid: [{ line_id: "l5", employee_id: "e5", employee_name: "Kim Unpaid", reason: "OPEN_EXCEPTION", net_pay_won: 2_500_000 }],
+    },
+  } as unknown as PayrollRunDetail;
+  // The attest sheet lists these rows while PAID is chosen; it renders in a portal, so the rows are read here.
+  const unpaid = unpaidByBankFile(detail.bank_transfer)!;
+  expect(unpaid.title).toBe(t("payrollRun.unpaid.title", { count: 1, amount: fmtWon(2_500_000) }));
+  expect(unpaid.rows).toEqual([
+    { key: "l5", name: "Kim Unpaid", reason: t("payroll.exports.bank.reason.OPEN_EXCEPTION"), net: fmtWon(2_500_000) },
+  ]);
+  expect(unpaidByBankFile({ ...detail.bank_transfer!, outstanding_won: 0, unpaid: [] })).toBeNull();
 });

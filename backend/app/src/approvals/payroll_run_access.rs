@@ -89,6 +89,7 @@ async fn reach_in_tx(
     org: console_kernel_core::OrgId,
     action: &str,
     feature: console_platform_authz::Feature,
+    run: Option<Uuid>,
 ) -> Result<Reach, KernelError> {
     use console_payroll_adapter_postgres::pay_groups::RlsPayGroupFacts;
     use console_platform_authz::access::{NodeKind, NodeRef};
@@ -104,7 +105,7 @@ async fn reach_in_tx(
         Default::default()
     } else {
         console_payroll_adapter_postgres::pay_groups::incomplete_runs_in_tx(
-            tx, facts, feature, &groups, None,
+            tx, facts, feature, &groups, run,
         )
         .await?
     };
@@ -115,10 +116,13 @@ async fn reach_in_tx(
     })
 }
 
+/// `run` narrows the whole-run checks to the one run a document read opens; a page
+/// checks every run the inbox lists.
 #[cfg(feature = "payroll")]
 pub(super) async fn resolve_access(
     tx: &mut Tx<'_>,
     p: &Principal,
+    run: Option<Uuid>,
 ) -> Result<PayrollAccess, KernelError> {
     use console_platform_authz::{Feature, cedar_pbac::visible::load_facts};
 
@@ -137,6 +141,7 @@ pub(super) async fn resolve_access(
         p.org_id,
         "payroll_run_read",
         Feature::PayrollRunRead,
+        run,
     )
     .await?;
     let manage = reach_in_tx(
@@ -145,6 +150,7 @@ pub(super) async fn resolve_access(
         p.org_id,
         "payroll_run_manage",
         Feature::PayrollRunManage,
+        run,
     )
     .await?;
 
@@ -182,6 +188,7 @@ pub(super) async fn resolve_access(
             p.org_id,
             "payroll_run_manage",
             Feature::PayrollRunManage,
+            run,
         )
         .await?;
         if manage.tenant || !manage.groups.is_empty() {
@@ -215,6 +222,7 @@ pub(super) async fn resolve_access(
 pub(super) async fn resolve_access(
     _tx: &mut Tx<'_>,
     _p: &Principal,
+    _run: Option<Uuid>,
 ) -> Result<PayrollAccess, KernelError> {
     Ok(PayrollAccess::denied())
 }

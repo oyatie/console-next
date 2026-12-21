@@ -12,6 +12,8 @@ pub enum StepDecisionScope {
     Requests(Vec<Uuid>),
     OpenQueue,
     Submitted,
+    /// One submitted request, as its approval document reads it.
+    Document(Uuid),
 }
 
 pub struct StepDecisionFacts {
@@ -59,6 +61,14 @@ pub async fn step_decision_facts_in_tx(
     step_decision_facts_with_access_in_tx(tx, org, actor, scope, &access).await
 }
 
+/// Whether `actor` reads org changes over the whole tenant, which alone discloses their
+/// participants. A snapshot that does not load reads as no.
+pub async fn reads_tenant_in_tx(tx: Tx<'_, '_>, org: OrgId, actor: UserId) -> bool {
+    load_facts(tx, org, *actor.as_uuid())
+        .await
+        .is_ok_and(|facts| super::step_authority::reads_tenant(&facts, org))
+}
+
 /// Keep record/person decisions live while sharing a read request's account facts.
 pub async fn step_decision_facts_with_access_in_tx(
     tx: Tx<'_, '_>,
@@ -75,6 +85,7 @@ pub async fn step_decision_facts_with_access_in_tx(
         StepDecisionScope::Requests(ids) => (Some(ids), false),
         StepDecisionScope::OpenQueue => (None, false),
         StepDecisionScope::Submitted => (None, true),
+        StepDecisionScope::Document(id) => (Some(vec![id]), true),
     };
     let rows: Vec<FactRow> = sqlx::query_as(
         "SELECT r.id, d.maker_person IS NOT NULL AND d.checker_person IS NOT NULL \
@@ -116,9 +127,10 @@ pub async fn step_decision_facts_with_access_in_tx(
                             WHERE m.org_id=$1 AND m.request_id=r.id) \
            ORDER BY c.step_order LIMIT 1 \
          ) cur ON r.status = 'IN_APPROVAL' \
-         WHERE r.org_id=$1 AND (r.id=ANY($3::uuid[]) OR ($3 IS NULL AND NOT $4 AND r.status='IN_APPROVAL') \
-           OR ($4 AND r.status NOT IN ('DRAFT','PRECHECKED') AND EXISTS \
-             (SELECT 1 FROM org_change_approval_steps s WHERE s.org_id=r.org_id AND s.request_id=r.id)))",
+         WHERE r.org_id=$1 AND ($3 IS NULL OR r.id=ANY($3::uuid[])) \
+           AND CASE WHEN $4 THEN r.status NOT IN ('DRAFT','PRECHECKED') AND EXISTS \
+               (SELECT 1 FROM org_change_approval_steps s WHERE s.org_id=r.org_id AND s.request_id=r.id) \
+             ELSE $3 IS NOT NULL OR r.status='IN_APPROVAL' END",
     )
     .bind(org.as_uuid())
     .bind(actor.as_uuid())
@@ -132,12 +144,21 @@ pub async fn step_decision_facts_with_access_in_tx(
     })?;
     let mut facts = Vec::with_capacity(rows.len());
     for row in rows {
-        let nodes = super::draft_admission::request_nodes(
-            org,
-            TargetKind::from_db(&row.target_kind)?,
-            &row.target_ref,
-            &row.proposal.0,
-        )?;
+        let parsed = TargetKind::from_db(&row.target_kind)
+            .map_err(PgOrgChangeError::from)
+            .and_then(|kind| Ok((kind, crate::rows::parse_proposal(&row.proposal)?)));
+        let (kind, proposal) = match parsed {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                // One unreadable stored request is left out, never the whole page.
+                tracing::warn!(request = %row.id, error = %error, "org change left out: it cannot be read");
+                continue;
+            }
+        };
+        // A unit named by label reaches no node, so only a tenant-wide holder keeps the request.
+        let nodes =
+            super::draft_admission::request_nodes(access, org, kind, &row.target_ref, &proposal)
+                .unwrap_or_default();
         let gate = super::step_authority::StepGate::new(
             row.assigned_user_id,
             row.eligible_user_ids,
@@ -151,7 +172,9 @@ pub async fn step_decision_facts_with_access_in_tx(
             participant: row.participant,
             completed: row.completed,
             tenant_read,
-            read: authority.reads(&nodes) || delegated,
+            // Its drafter and those who decided it keep the record, whatever later
+            // happens to the units it names.
+            read: authority.reads(&nodes) || delegated || row.requester || row.participant,
             delegated,
             decision: Facts {
                 holds_permission: !admitting.is_empty(),
@@ -179,5 +202,5 @@ struct FactRow {
     required_grant: Option<String>,
     target_kind: String,
     target_ref: String,
-    proposal: sqlx::types::Json<Vec<OrgProposalOp>>,
+    proposal: serde_json::Value,
 }

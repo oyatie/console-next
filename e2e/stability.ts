@@ -33,7 +33,7 @@ export const SHIFT_BUDGET = 0.02;
 
 declare global {
   interface Window {
-    __shifts?: { value: number; control: boolean; at: string; nodes: string[] }[];
+    __shifts?: { value: number; control: boolean; rows: boolean; at: string; nodes: string[] }[];
     __shiftGeneration?: number;
   }
 }
@@ -151,6 +151,21 @@ export function recordShifts() {
           return !!el && far && !kept && (el.matches(CONTROL) || (whole && !!el.querySelector(CONTROL)));
         }),
         nodes: moved.map((s, i) => `${describe(els[i]!)} (${rect(s.previousRect)} → ${rect(s.currentRect)})`),
+        // Only a list's own rows moved (rows closing up as others leave): a spec of a job that removes rows may set these
+        // aside with dropRowShifts, and still be charged for anything else that moved, the list itself included.
+        // A virtual list moves the positioned box that holds a row, so a box whose own child is a row counts as one. Rows
+        // closing up only move straight up: a row that moved sideways or down (a column resizing) is not set aside. The
+        // same frame may nudge a count's text beside them (its digits narrowing); anything else that moved, a control
+        // or anything moved 8 px or more, keeps the entry.
+        rows: (() => {
+          const up = moved.map(({ previousRect: a, currentRect: b }, i) => {
+            const el = els[i];
+            const row = !!el && (!!el.closest('[role="row"][data-row-id]') || !!el.querySelector(':scope > [role="row"][data-row-id]'));
+            return row && Math.abs(b.x - a.x) < 1 && b.y < a.y;
+          });
+          return up.some(Boolean) && moved.every(({ previousRect: a, currentRect: b }, i) => up[i] ||
+            (!!els[i] && !els[i]!.matches(CONTROL) && !els[i]!.querySelector(CONTROL) && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) < NEAR));
+        })(),
       };
       if (!attended) shifts.push(record);
       else {
@@ -173,6 +188,12 @@ export async function forgetResize(page: Page) {
   // Two frames for the relayout, then time for the observer to deliver it (and for a deferred input-adjacent one).
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 400)))));
   await page.evaluate(clearShifts);
+}
+
+/** In the page: sets aside the recorded shifts in which only a list's own rows moved, keeping every other one. */
+export function dropRowShifts() {
+  const kept = (window.__shifts ?? []).filter((s) => !s.rows);
+  window.__shifts?.splice(0, window.__shifts.length, ...kept);
 }
 
 /** Clears the current screen and prevents delayed input checks from leaking into the next audit. */

@@ -6,11 +6,10 @@ import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
 
 type PayrollUnlinkedPayslipRecipient = components["schemas"]["PayrollUnlinkedPayslipRecipient"];
+type People = readonly PayrollUnlinkedPayslipRecipient[];
 
-/** People the run could not deliver a payslip to, because no account is linked to them yet. */
-export function UnlinkedRecipients({ people }: { people: readonly PayrollUnlinkedPayslipRecipient[] }) {
+function WithoutPayslip({ people, title }: { people: People; title: string }) {
   if (people.length === 0) return null;
-  const title = t("payrollRun.delivery.unlinkedTitle", { count: people.length });
   return (
     <Card title={title} meta={<Chip tone="warn">{t("payrollRun.delivery.unlinkedTag")}</Chip>}>
       <Table
@@ -24,3 +23,13 @@ export function UnlinkedRecipients({ people }: { people: readonly PayrollUnlinke
     </Card>
   );
 }
+
+/** People the run could not deliver a payslip to, because no account is linked to them yet. */
+export const UnlinkedRecipients = ({ people }: { people: People }) => (
+  <WithoutPayslip people={people} title={t("payrollRun.delivery.unlinkedTitle", { count: people.length })} />
+);
+
+/** People whose payslip is held because the bank file attested paid did not pay them. */
+export const UnpaidHeld = ({ people }: { people: People }) => (
+  <WithoutPayslip people={people} title={t("payrollRun.delivery.heldTitle", { count: people.length })} />
+);

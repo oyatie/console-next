@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 use console_kernel_core::UserId;
+use console_orgchange_adapter_postgres::PgOrgChangeError;
 use console_platform_authz::cedar_pbac::actions::approval_document_list;
 use serde_json::json;
 use uuid::Uuid;
@@ -15,7 +16,27 @@ async fn first_step(w: &World, id: Uuid) -> Uuid {
     .unwrap()
 }
 
-async fn pending(w: &World, actor: UserId, scope: StepDecisionScope) -> Vec<Uuid> {
+/// A refusal as its caller sees it.
+fn refusal(result: Result<impl std::fmt::Debug, PgOrgChangeError>) -> String {
+    format!("{:?}", result.expect_err("refused"))
+}
+
+/// The refusal a decision on a request that does not exist gets: out of scope must match it.
+async fn unknown(w: &World, actor: UserId) -> String {
+    let id = Uuid::new_v4();
+    let random = scope_org(
+        w.org,
+        w.store.decide_step(actor, id, Uuid::new_v4(), true, None),
+    )
+    .await;
+    let answer = refusal(random);
+    assert!(answer.contains("NotFound"), "{answer}");
+    let revealed = scope_org(w.org, w.store.reveal_decision(actor, id)).await;
+    assert_eq!(refusal(revealed), answer);
+    answer
+}
+
+pub(super) async fn pending(w: &World, actor: UserId, scope: StepDecisionScope) -> Vec<Uuid> {
     let mut tx = w.store.pool().begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org',$1,true)")
         .bind(w.org.to_string())
@@ -98,10 +119,17 @@ async fn local_review_checks_target_and_every_proposal_node_before_listing_or_de
             )
             .await;
             assert_eq!(code(refused), Some("org_change.refuse.missing_grant"));
+            let hidden = scope_org(w.org, w.store.reveal_decision(actor, id)).await;
+            assert_eq!(refusal(hidden), unknown(&w, actor).await);
             assert_eq!(snapshot(&pool, id).await, before);
         }
     }
     let step = first_step(&w, own).await;
+    for actor in [dept, site] {
+        scope_org(w.org, w.store.reveal_decision(actor, own))
+            .await
+            .unwrap();
+    }
     scope_org(w.org, w.store.decide_step(site, own, step, true, None))
         .await
         .unwrap();
@@ -150,6 +178,8 @@ async fn a_local_head_and_their_delegate_lose_the_step_when_the_grant_is_revoked
         );
         let refused = scope_org(w.org, w.store.decide_step(actor, id, step.id, true, None)).await;
         assert_eq!(code(refused), Some("org_change.refuse.missing_grant"));
+        let hidden = scope_org(w.org, w.store.reveal_decision(actor, id)).await;
+        assert_eq!(refusal(hidden), unknown(&w, actor).await);
     }
     assert!(facts_of(&w, other, id).await);
 }

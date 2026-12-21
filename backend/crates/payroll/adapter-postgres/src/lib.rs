@@ -77,6 +77,12 @@ pub struct MyPayrollLine {
     pub overtime_hours: Option<f64>,
     pub night_hours: Option<f64>,
     pub holiday_hours: Option<f64>,
+    /// Exact time in whole minutes; the `*_hours` fields are rounded to two decimals and kept
+    /// for older readers only.
+    pub regular_minutes: Option<i64>,
+    pub overtime_minutes: Option<i64>,
+    pub night_minutes: Option<i64>,
+    pub holiday_minutes: Option<i64>,
     pub leave_used: Option<f64>,
     pub leave_remaining: Option<f64>,
     pub gross_pay_source_present: bool,
@@ -338,6 +344,10 @@ fn my_line_from_row(row: &sqlx::postgres::PgRow) -> Result<MyPayrollLine, PgPayr
         overtime_hours: row.try_get("overtime_hours")?,
         night_hours: row.try_get("night_hours")?,
         holiday_hours: row.try_get("holiday_hours")?,
+        regular_minutes: row.try_get("regular_minutes")?,
+        overtime_minutes: row.try_get("overtime_minutes")?,
+        night_minutes: row.try_get("night_minutes")?,
+        holiday_minutes: row.try_get("holiday_minutes")?,
         leave_used: row.try_get("leave_used")?,
         leave_remaining: row.try_get("leave_remaining")?,
         gross_pay_source_present: row.try_get("gross_pay_source_present")?,

@@ -44,6 +44,8 @@
 .box { flex: none; display: inline-grid; place-items: center; width: var(--space-4); height: var(--space-4); border: 1px solid var(--control-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--on-primary); }
 .check[data-selected] .box, .check[data-indeterminate] .box { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .check[data-focus-visible] .box { outline: 2px solid var(--primary); outline-offset: 2px; }
+.check[data-disabled] { cursor: not-allowed; }
+.check[data-disabled] .box { border-color: var(--border); background: var(--muted); }
 .empty { padding: var(--space-5); color: var(--steel); }
 /* The next page's note floats over the last loaded row from a slot of no height (LAYOUT's loaderHeight): it shows once
    the end of what is loaded is in view, and no row moves as it appears or as the page lands. */

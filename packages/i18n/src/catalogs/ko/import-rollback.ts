@@ -5,7 +5,7 @@ export const koImportRollback: Record<keyof typeof enImportRollback, string> = {
   "importRollback.branchUnset": "미지정",
   "importRollback.runs.title": "최근 가져오기",
   "importRollback.runs.scoped": "조회 범위 내 신규 등록",
-  "importRollback.runs.visible": "등록 당시와 현재 모두 조회할 수 있는 신규 직원 {count}명",
+  "importRollback.runs.visible": "등록 당시와 현재 모두 조회할 수 있는 신규 직원 {count, number}명",
   "importRollback.runs.col.file": "파일",
   "importRollback.runs.col.status": "상태",
   "importRollback.runs.col.applied": "반영",

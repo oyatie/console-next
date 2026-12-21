@@ -13,7 +13,7 @@ use super::{
     load_profile_in_tx, self_audit,
 };
 use crate::certificates::self_service::require_self_employee;
-use crate::corrections::{lock_employee, normalize_value};
+use crate::corrections::lock_employee;
 use crate::directory::normalize::normalize_phone_e164;
 use crate::requests::ChangeRequestResponse;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
@@ -208,17 +208,15 @@ impl HrService {
                 serde_json::from_str::<Value>(&normalized)
                     .map_err(|_| HrError::validation("address must be a valid address object"))?
             }
+            // The sealed salary account is the one record of an account on file: the employee
+            // enters or confirms it through the profile write, and the flag follows it.
             SelfChangeRequestField::BankAccountRegistered => {
-                if body.address.is_some() {
-                    return Err(HrError::validation(
-                        "address must not be sent for a bank_account_registered request",
-                    ));
-                }
-                let flag = body.bank_account_registered.ok_or_else(|| {
-                    HrError::validation("bank_account_registered boolean is required")
-                })?;
-                normalize_value("bank_account_registered", &json!(flag))?;
-                json!(flag)
+                return Err(HrError::from_kernel(
+                    console_kernel_core::KernelError::validation(
+                        "enter or confirm the salary account itself; the flag follows it",
+                    )
+                    .with_code("bank_account_registered_retired"),
+                ));
             }
         };
         let note = body

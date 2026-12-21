@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "./index";
-import { fmtDate, fmtDateInput, fmtDateShortWeekday, fmtDateTime, fmtDateTimeShort, fmtKrw, fmtMonth, fmtRecordTime, fmtWeekday, parseTimestamp } from "./format";
+import { fmtDate, fmtDateInput, fmtDateShortWeekday, fmtDateTime, fmtDateTimeShort, fmtKrw, fmtMinutes, fmtMonth, fmtRecordTime, fmtWeekday, parseTimestamp } from "./format";
 
 beforeAll(() => loadCatalog("ko"));
 afterEach(() => i18n.set("ko"));
@@ -76,9 +76,20 @@ test("English timestamps keep the same KST instant and label", () => {
   expect(fmtDateTime("2026-09-30T05:45:53Z")).toBe("09/30/2026, 14:45 KST");
 });
 
+test("a duration in whole minutes reads as hours and minutes, never a decimal hour", async () => {
+  await loadCatalog("en");
+  i18n.set("en");
+  expect([fmtMinutes(2200), fmtMinutes(2400), fmtMinutes(30), fmtMinutes(null)]).toEqual(["36 h 40 min", "40 h", "0 h 30 min", "Not computable"]);
+});
+
 test("missing money is 산정 불가, never 0", () => {
   expect(fmtKrw(null)).toBe("산정 불가");
   expect(fmtKrw("3000000")).toBe("3,000,000원");
+});
+
+test("money is shown as stored: a decimal string is never turned into a float first", () => {
+  expect(fmtKrw("9007199254740993")).toContain("9,007,199,254,740,993");
+  expect(fmtKrw("-1500")).toContain("-1,500");
 });
 
 test("the period-unlock formatter export remains compatible", () => {

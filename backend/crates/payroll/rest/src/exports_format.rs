@@ -48,17 +48,19 @@ fn encode_csv(rows: &[Vec<String>]) -> Vec<u8> {
     out.into_bytes()
 }
 
-fn fmt_hundredths(v: Option<i64>) -> String {
+/// Exact days from millionths of a day, with no trailing zeros (0.125, 21).
+fn fmt_micro_days(v: Option<i64>) -> String {
     let Some(n) = v else {
         return String::new();
     };
     let sign = if n < 0 { "-" } else { "" };
     let abs = n.unsigned_abs();
-    let frac = abs % 100;
-    if frac == 0 {
-        format!("{sign}{}", abs / 100)
+    let frac = format!("{:06}", abs % 1_000_000);
+    let frac = frac.trim_end_matches('0');
+    if frac.is_empty() {
+        format!("{sign}{}", abs / 1_000_000)
     } else {
-        format!("{sign}{}.{:02}", abs / 100, frac)
+        format!("{sign}{}.{frac}", abs / 1_000_000)
     }
 }
 
@@ -121,7 +123,7 @@ fn wage_ledger_table(report: &WageLedgerReport) -> Vec<Vec<String>> {
             row.hire_date.clone().unwrap_or_else(|| "MISSING".into()),
             row.department.clone().unwrap_or_default(),
             row.position.clone().unwrap_or_default(),
-            fmt_hundredths(row.work_days_hundredths),
+            fmt_micro_days(row.work_days_micro),
             fmt_minutes_as_hhmm(row.regular_minutes),
             fmt_minutes_as_hhmm(row.overtime_minutes),
             fmt_minutes_as_hhmm(row.night_minutes),
@@ -225,9 +227,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn formats_hundredths_and_minutes_without_floats_and_neutralizes_formulas() {
-        assert_eq!(fmt_hundredths(Some(2100)), "21");
-        assert_eq!(fmt_hundredths(Some(2050)), "20.50");
+    fn formats_exact_days_and_minutes_without_floats_and_neutralizes_formulas() {
+        assert_eq!(fmt_micro_days(Some(21_000_000)), "21");
+        assert_eq!(fmt_micro_days(Some(20_500_000)), "20.5");
+        // A 0.125-day balance stays 0.125, never 0.13.
+        assert_eq!(fmt_micro_days(Some(125_000)), "0.125");
         assert_eq!(fmt_minutes_as_hhmm(Some(930)), "15:30");
         assert_eq!(csv_cell("=SUM(A1:A2)"), "'=SUM(A1:A2)");
         assert_eq!(csv_cell("hello,world"), "\"hello,world\"");
@@ -255,6 +259,7 @@ mod tests {
             department: None,
             position: None,
             work_days_hundredths: None,
+            work_days_micro: None,
             regular_minutes: None,
             overtime_minutes: None,
             night_minutes: None,

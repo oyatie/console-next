@@ -72,7 +72,7 @@ async fn a_withdrawn_adjustment_for_someone_the_close_dropped_lets_the_run_submi
         &app,
         &token,
         run,
-        json!({ "employee_id": leaver, "source_period": "2026-10", "reason": "October back pay", "delta_base_won": 100_000 }),
+        json!({ "employee_id": leaver, "source_period": "2026-10", "source_period_end": "2026-10", "reason": "October back pay", "delta_base_won": 100_000 }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{original}");
@@ -194,12 +194,10 @@ async fn a_settlement_is_the_recorded_difference_and_settles_once(pool: PgPool) 
     let (source, person) = h.run_with_line("PAID", operator).await;
     provisional_calculation(&h, source, 3_000).await;
     let (target, _) = h.run_with_line("READY_FOR_REVIEW", operator).await;
-    sqlx::query("UPDATE payroll_draft_lines SET employee_id = $2 WHERE run_id = $1")
-        .bind(target)
-        .bind(person)
-        .execute(&h.pool)
-        .await
-        .unwrap();
+    let entity = run_entity(&h, source).await;
+    for run in [source, target] {
+        employ(&h, run, person, entity).await;
+    }
 
     let settle = |typed: i64| {
         json!({
@@ -232,4 +230,89 @@ async fn a_settlement_is_the_recorded_difference_and_settles_once(pool: PgPool) 
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(report["items"][0]["net_delta_won"], 3_000, "{report}");
     assert_eq!(report["items"][0]["settled_net_won"], 3_000, "{report}");
+}
+
+/// Moves `run`'s line to `person` and `entity`, the legal entity that employs them.
+// rls-arming: ok owner seeds the roster before requests use console_rt.
+async fn employ(h: &Harness, run: Uuid, person: Uuid, entity: Uuid) {
+    sqlx::query(
+        "UPDATE payroll_draft_lines SET employee_id = $2, legal_entity_id = $3 WHERE run_id = $1",
+    )
+    .bind(run)
+    .bind(person)
+    .bind(entity)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+}
+
+async fn run_entity(h: &Harness, run: Uuid) -> Uuid {
+    sqlx::query_scalar(
+        "SELECT g.legal_entity_id FROM payroll_draft_runs r JOIN pay_groups g ON g.id = r.pay_group_id WHERE r.id = $1",
+    )
+    .bind(run)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap()
+}
+
+/// A calculation that leaves the recorded settlement out (an older release's) is never
+/// submitted, and once such a run is past submission its settlement no longer counts as
+/// settled, so the refund can be recorded again. A settlement never draws on a run of
+/// another legal entity.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_settlement_left_out_of_a_calculation_is_never_lost(pool: PgPool) {
+    let h = Harness::new(pool, "retro-settle-parity").await;
+    let operator = h.user("operator").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, operator, &["view", "edit"]).await;
+    let app = h.app(&["payroll-retro"]).await;
+    let token = h.token(operator).await;
+    let (source, person) = h.run_with_line("PAID", operator).await;
+    provisional_calculation(&h, source, 3_000).await;
+    let entity = run_entity(&h, source).await;
+    let (target, _) = h.run_with_line("READY_FOR_REVIEW", operator).await;
+    let (later, _) = h.run_with_line("READY_FOR_REVIEW", operator).await;
+    let (elsewhere, _) = h.run_with_line("READY_FOR_REVIEW", operator).await;
+    for run in [source, target, later] {
+        employ(&h, run, person, entity).await;
+    }
+    employ(&h, elsewhere, person, run_entity(&h, elsewhere).await).await;
+    let settle = json!({
+        "employee_id": person, "adjustment_kind": "PROVISIONAL_SETTLEMENT",
+        "source_period": "2026-11", "reason": "Employment insurance confirmed",
+    });
+    let (status, body) = post_retro(&app, &token, elsewhere, settle.clone()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let (status, body) = post_retro(&app, &token, target, settle.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    // rls-arming: ok owner writes the calculation an older release would, without the settlement.
+    sqlx::query(
+        "INSERT INTO payroll_line_calculations (org_id, run_id, line_id, version, gross_won, \
+         deductions, total_deductions_won, net_won, tax_table_version) \
+         SELECT org_id, run_id, id, 1, 3000000, '[]', 300000, 2700000, 'NTS-2026' \
+         FROM payroll_draft_lines WHERE run_id = $1",
+    )
+    .bind(target)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE payroll_draft_runs SET status = 'CALCULATED' WHERE id = $1")
+        .bind(target)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let submit = format!("/api/v1/payroll/runs/{target}/submit");
+    let (status, body) = call(&app, &token, "POST", &submit, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+    // December's run was paid without the refund.
+    sqlx::query("UPDATE payroll_draft_runs SET status = 'PAID', attribution_month = '2026-12-01' WHERE id = $1")
+        .bind(target)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let (status, body) = post_retro(&app, &token, later, settle).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["total_gross_delta_won"], 3_000, "{body}");
 }

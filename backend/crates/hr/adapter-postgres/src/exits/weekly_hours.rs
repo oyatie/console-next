@@ -118,6 +118,15 @@ pub async fn evaluate_exit_weekly_hours(
         .whole("HOURS_PER_WEEK")
         .filter(|hours| *hours > 0);
 
+    let start = |text: Option<&str>| text.map(parse_yyyy_mm_dd).transpose();
+    let (service_start, severance_start) = (
+        start(context.service_start_date.as_deref())?,
+        start(context.hire_date.as_deref())?,
+    );
+    // Only this employment's contracts are evidence: an earlier employment's (a rehire's
+    // lapsed part-time contract, which never got an end date) says nothing about the new
+    // service, and the days no current contract covers carry no evidence of short hours.
+    let employment_start = service_start.into_iter().chain(severance_start).min();
     let rows = sqlx::query(
         r#"
         SELECT c.start_date, c.end_date, c.weekly_minutes
@@ -125,6 +134,7 @@ pub async fn evaluate_exit_weekly_hours(
         WHERE c.org_id = $1
           AND c.employee_id = $2
           AND c.start_date <= $3
+          AND ($4::date IS NULL OR c.start_date >= $4)
           AND NOT EXISTS (
               SELECT 1
               FROM employee_contracts s
@@ -138,6 +148,7 @@ pub async fn evaluate_exit_weekly_hours(
     .bind(org_uuid)
     .bind(context.employee_id)
     .bind(exit_date)
+    .bind(employment_start)
     .fetch_all(tx.as_mut())
     .await?;
 
@@ -148,10 +159,9 @@ pub async fn evaluate_exit_weekly_hours(
         let weekly_minutes: Option<i32> = row.try_get("weekly_minutes")?;
         contracts.push((start, end, weekly_minutes.map(i64::from)));
     }
-    let start = |text: Option<&str>| text.map(parse_yyyy_mm_dd).transpose();
     let (Some(service_start), Some(severance_start), true) = (
-        start(context.service_start_date.as_deref())?,
-        start(context.hire_date.as_deref())?,
+        service_start,
+        severance_start,
         contracts.iter().any(|(_, _, minutes)| minutes.is_some()),
     ) else {
         return Ok(WeeklyHoursCheck {

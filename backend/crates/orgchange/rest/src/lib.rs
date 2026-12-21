@@ -18,8 +18,8 @@ mod org_units;
 mod requests;
 mod step_decision;
 
-pub use access::scoped_approver;
 use access::*;
+pub use access::{confined, scoped_approver};
 use dto::*;
 pub use error::RestError as OrgChangeRefusal;
 use error::*;

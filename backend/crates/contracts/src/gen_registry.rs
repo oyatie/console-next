@@ -6416,6 +6416,12 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         path: "/api/platform/requests",
         operations: &[
             Operation {
+                method: "delete",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__requests.delete.yaml"
+                ),
+            },
+            Operation {
                 method: "get",
                 body: include_str!(
                     "../../identity/rest/openapi/paths/api__platform__requests.get.yaml"
@@ -7763,6 +7769,12 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         path: "/api/v1/tenant/platform-requests",
         operations: &[
             Operation {
+                method: "delete",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__v1__tenant__platform-requests.delete.yaml"
+                ),
+            },
+            Operation {
                 method: "get",
                 body: include_str!(
                     "../../identity/rest/openapi/paths/api__v1__tenant__platform-requests.get.yaml"
@@ -8525,6 +8537,16 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PlatformRequestReceipt",
         body: include_str!("../../identity/rest/openapi/schemas/PlatformRequestReceipt.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestRedaction",
+        body: include_str!("../../identity/rest/openapi/schemas/PlatformRequestRedaction.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestStaffRedaction",
+        body: include_str!(
+            "../../identity/rest/openapi/schemas/PlatformRequestStaffRedaction.yaml"
+        ),
     },
     NamedYaml {
         name: "PlatformTenantHealth",
@@ -14022,6 +14044,10 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollBankTransferItem",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollBankTransferItem.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferSummary",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollBankTransferSummary.yaml"),
     },
     NamedYaml {
         name: "PayrollCalculationDeduction",

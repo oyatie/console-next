@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import type { ChangeRequest, LifecycleEvent } from "./api";
 import { employeeWarningText, describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, placeText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, workingDayText } from "./present";
 
@@ -135,7 +136,9 @@ test("reasonText localizes known request reason codes, maps unknown enums, and k
 
 test("a contract row says its working day, or that it records none and the daily wage assumes a standard week", () => {
   const week = { weekly_minutes: 1920, daily_minutes: 480, scheduled_days_per_week: 4, weekly_paid_minutes: 384 };
-  expect(workingDayText(week)).toBe(t("facts.contracts.day", { daily: 8, days: 4, paid: 6.4 }));
+  expect(workingDayText(week)).toBe(t("facts.contracts.day", { daily: fmtMinutes(480), days: 4, paid: fmtMinutes(384) }));
+  // 6.4 hours paid off reads as 6 h 24 min, never a decimal hour.
+  expect(fmtMinutes(384)).toBe(t("format.hoursMinutes", { hours: 6, minutes: 24 }));
   expect(workingDayText({ ...week, daily_minutes: null, scheduled_days_per_week: null, weekly_paid_minutes: null })).toBe(t("facts.contracts.dayNotRecorded"));
   // A contract with no working week (a service contract, a mandate) has no working day to state.
   expect(workingDayText({ weekly_minutes: null, daily_minutes: null, scheduled_days_per_week: null, weekly_paid_minutes: null })).toBeNull();

@@ -354,6 +354,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/PayrollBankTransferItem.yaml"),
     },
     NamedYaml {
+        name: "PayrollBankTransferSummary",
+        body: include_str!("../openapi/schemas/PayrollBankTransferSummary.yaml"),
+    },
+    NamedYaml {
         name: "PayrollCalculationDeduction",
         body: include_str!("../openapi/schemas/PayrollCalculationDeduction.yaml"),
     },

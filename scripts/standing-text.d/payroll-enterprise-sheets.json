@@ -1,23 +1,23 @@
 {
   "baseline": {
-    "apps/web/src/features/payroll/ui/run-retro-sheet.tsx#RunRetroSheet": 29,
-    "apps/web/src/features/payroll/ui/run-exports-sheet.tsx#RunExportsSheet": 35
+    "apps/web/src/features/payroll/ui/run-retro-sheet.tsx#RunRetroSheet": 27,
+    "apps/web/src/features/payroll/ui/run-exports-sheet.tsx#RunExportsSheet": 34
   },
   "newScreens": {
     "apps/web/src/features/payroll/ui/run-retro-sheet.tsx#RunRetroSheet": {
       "FACT": 9,
-      "REFUSAL": 17,
-      "EMPTY": 2,
+      "REFUSAL": 7,
+      "EMPTY": 1,
       "LEGAL": 0,
-      "RECEIPT": 1,
+      "RECEIPT": 10,
       "EXPLANATION": 0
     },
     "apps/web/src/features/payroll/ui/run-exports-sheet.tsx#RunExportsSheet": {
-      "FACT": 15,
-      "REFUSAL": 18,
-      "EMPTY": 1,
+      "FACT": 12,
+      "REFUSAL": 12,
+      "EMPTY": 0,
       "LEGAL": 0,
-      "RECEIPT": 1,
+      "RECEIPT": 10,
       "EXPLANATION": 0
     }
   }

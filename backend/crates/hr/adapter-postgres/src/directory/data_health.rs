@@ -57,8 +57,8 @@ fn push_scoped_cte(q: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters
                     AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
                     AND (e.org_unit_id IS NULL OR e.org_unit_id NOT IN (SELECT department_unit_ids())) \
                     AND e.id NOT IN (SELECT supervised_without_department_employee_ids())) AS no_department, \
-                  COALESCE((SELECT epf.bank_account_registered FROM employee_personal_facts epf \
-                    WHERE epf.org_id = e.org_id AND epf.employee_id = e.id), FALSE) AS bank_ok, \
+                  EXISTS (SELECT 1 FROM employee_bank_accounts b \
+                    WHERE b.org_id = e.org_id AND b.employee_id = e.id) AS bank_ok, \
                   (SELECT epf.nationality FROM employee_personal_facts epf \
                     WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS nationality, \
                   (SELECT epf.residence_status FROM employee_personal_facts epf \

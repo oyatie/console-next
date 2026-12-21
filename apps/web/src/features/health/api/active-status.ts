@@ -70,9 +70,10 @@ export function parseActiveStatus(raw: unknown, now = Date.now()): ActiveStatus 
   if (typeof raw.evidence_expires_at !== "string" || !raw.evidence_expires_at.trim()) {
     return { kind: "unknown" };
   }
-  const publication = raw.publication_expires_at;
-  if (publication !== undefined && typeof publication !== "string") return { kind: "unknown" };
-  const expiresAtMs = Math.min(Date.parse(raw.evidence_expires_at), publication === undefined ? Infinity : Date.parse(publication));
+  // Absent and null both mean the publication sets no deadline of its own, as the external probe reads it.
+  const publication = raw.publication_expires_at ?? null;
+  if (publication !== null && typeof publication !== "string") return { kind: "unknown" };
+  const expiresAtMs = Math.min(Date.parse(raw.evidence_expires_at), publication === null ? Infinity : Date.parse(publication));
   if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now) {
     return { kind: "unknown" };
   }
@@ -152,12 +153,14 @@ export async function fetchActiveStatus(signal?: AbortSignal, now?: number): Pro
 
 type HealthNoticesSnapshot = {
   outage: OutageInfo | null;
+  /** The last public read could not verify service health (no outage reported either). */
+  unverified: boolean;
   retrying: boolean;
   stale: boolean;
   lastEventAt: number | null;
 };
 
-const EMPTY_NOTICES: HealthNoticesSnapshot = { outage: null, retrying: false, stale: false, lastEventAt: null };
+const EMPTY_NOTICES: HealthNoticesSnapshot = { outage: null, unverified: false, retrying: false, stale: false, lastEventAt: null };
 const listeners = new Set<() => void>();
 let current: HealthNoticesSnapshot = EMPTY_NOTICES;
 let enabled = false;
@@ -204,7 +207,7 @@ function refreshActive() {
     if (fetchCtrl === ctrl) fetchCtrl = null;
     const outage = next.kind === "outage" ? { severity: next.severity, title: next.title, affected: next.affected, expiresAtMs: next.expiresAtMs } : null;
     scheduleExpiry(outage);
-    emit({ ...current, outage });
+    emit({ ...current, outage, unverified: next.kind === "unknown" });
   });
 }
 
@@ -265,7 +268,7 @@ export const healthStatus = {
       if (ctrl.signal.aborted || !enabled || mountEpoch !== epoch) return;
       const outage = next.kind === "outage" ? { severity: next.severity, title: next.title, affected: next.affected, expiresAtMs: next.expiresAtMs } : null;
       scheduleExpiry(outage);
-      emit({ ...current, outage });
+      emit({ ...current, outage, unverified: next.kind === "unknown" });
       await retryLive();
     } finally {
       if (fetchCtrl === ctrl) {

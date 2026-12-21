@@ -9,11 +9,11 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use console_hr_adapter_postgres::bank_account::transfer::{masked_for, open_all, sealed_for};
+use console_hr_adapter_postgres::bank_account::transfer::{open_all, sealed_for};
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_kernel_core::{KernelError, OrgId, UserId};
 use console_payroll_adapter_postgres::exports::{
-    BankTransferBatch, BankTransferExclusion, load_bank_transfer_batch_in_tx, sha256_hex,
+    load_bank_transfer_batch_in_tx, record_bank_transfer_file_in_tx, sha256_hex,
 };
 use console_platform_authz::Feature;
 use console_platform_authz::access::{Domain, Level, NodeKind, NodeRef, action_group};
@@ -60,28 +60,23 @@ async fn require_bank_export_in_tx(
     }
 }
 
-/// The tenant's bank transfer policy: whether the employee must confirm an account before payroll
-/// pays into it, and the file layout.
-async fn transfer_policy(
+/// The tenant's bank transfer file layout. Who is paid is the batch's decision.
+async fn transfer_layout(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
-) -> Result<(bool, &'static str), RestError> {
+) -> Result<&'static str, RestError> {
     let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
         .fetch_one(tx.as_mut())
         .await
         .map_err(console_platform_db::DbError::from)?;
-    let keys = [
-        SettingKey::PayrollBankTransferRequireConfirmation,
-        SettingKey::PayrollBankTransferFormat,
-    ];
+    let keys = [SettingKey::PayrollBankTransferFormat];
     let resolved = resolve_in_tx(tx.as_mut(), org, &keys, None, now)
         .await
         .map_err(|err| {
             tracing::error!(error = %err, "bank transfer policy resolution failed");
             RestError::unavailable("payroll policy resolution is unavailable")
         })?;
-    let required = matches!(resolved.get(&keys[0]), Some(Ok(v)) if matches!(v.value, SettingValue::Bool(true)));
-    let format = match resolved.get(&keys[1]) {
+    let format = match resolved.get(&keys[0]) {
         Some(Ok(v)) => match &v.value {
             SettingValue::Code(code) => *code,
             _ => {
@@ -96,51 +91,7 @@ async fn transfer_policy(
             ));
         }
     };
-    Ok((required, format))
-}
-
-/// Leave out each transfer whose person has no account on file, or an unconfirmed one where
-/// confirmation is required; mark the rest with their bank and last four digits.
-async fn apply_accounts(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    batch: &mut BankTransferBatch,
-    required: bool,
-) -> Result<(), RestError> {
-    let ids: Vec<Uuid> = batch.items.iter().filter_map(|i| i.employee_id).collect();
-    let accounts = masked_for(tx, *org.as_uuid(), &ids)
-        .await
-        .map_err(|e| RestError::new(e.status, e.code, e.message))?;
-    let mut kept = Vec::with_capacity(batch.items.len());
-    for mut item in std::mem::take(&mut batch.items) {
-        let account = item.employee_id.and_then(|id| accounts.get(&id));
-        let reason = match account {
-            None => Some("MISSING_BANK_ACCOUNT"),
-            Some(a) if required && a.confirmed_at.is_none() => Some("UNCONFIRMED_BANK_ACCOUNT"),
-            Some(_) => None,
-        };
-        if let Some(reason) = reason {
-            batch.excluded.push(BankTransferExclusion {
-                line_id: item.line_id,
-                employee_id: item.employee_id,
-                employee_name: item.employee_name,
-                reason,
-                net_pay_won: Some(item.net_pay_won),
-            });
-            continue;
-        }
-        if let Some(a) = account {
-            item.bank_name = Some(a.bank_name.clone());
-            item.account_last4 = Some(a.account_last4.clone());
-        }
-        kept.push(item);
-    }
-    batch.items = kept;
-    batch.transfer_count = batch.items.len();
-    batch.excluded_count = batch.excluded.len();
-    let total: i128 = batch.items.iter().map(|i| i128::from(i.net_pay_won)).sum();
-    batch.total_transfer_won = i64::try_from(total).unwrap_or(i64::MAX);
-    Ok(())
+    Ok(format)
 }
 
 pub(crate) async fn bank_transfer_export(
@@ -172,11 +123,10 @@ pub(crate) async fn bank_transfer_export(
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
             require_pay_export_in_tx(tx, org, actor).await?;
-            let mut batch = load_bank_transfer_batch_in_tx(tx, run_id)
+            let batch = load_bank_transfer_batch_in_tx(tx, run_id)
                 .await
                 .map_err(RestError::from_lifecycle)?;
-            let (required, layout) = transfer_policy(tx, org).await?;
-            apply_accounts(tx, org, &mut batch, required).await?;
+            let layout = transfer_layout(tx, org).await?;
             let payload = if format == "csv" {
                 // The file carries the numbers: the bank export grant on top of the pay grants.
                 require_bank_export_in_tx(tx, org, actor).await?;
@@ -203,6 +153,10 @@ pub(crate) async fn bank_transfer_export(
                         "a salary account changed while the file was written; download it again",
                     ));
                 }
+                // The CSV is the file that goes to the bank: its submission attests this file.
+                record_bank_transfer_file_in_tx(tx, &batch)
+                    .await
+                    .map_err(RestError::from_lifecycle)?;
                 ExportPayload {
                     bytes: bank_transfer_csv(&batch, &opened),
                     content_type: "text/csv; charset=utf-8",

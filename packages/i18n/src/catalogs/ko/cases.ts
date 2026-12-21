@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { enPlatformRequests } from "../en/platform-requests";
-export const koPlatformRequests: Record<keyof typeof enPlatformRequests, string> = {
+import type { enCases } from "../en/cases";
+export const koCases: Record<keyof typeof enCases, string> = {
   "cases.title": "도움 요청 및 기능 제안",
   "cases.queue": "고객 요청",
   "cases.waiting": "답변 대기 중",
@@ -38,4 +38,13 @@ export const koPlatformRequests: Record<keyof typeof enPlatformRequests, string>
   "cases.category": "요청 유형",
   "cases.message": "내용",
   "cases.placeholder": "발생한 문제나 필요한 기능을 설명하십시오. 지원 참조 번호가 있다면 함께 입력하십시오.",
+  "cases.redact": "내용 삭제",
+  "cases.redactConfirm": "이 대화에 있는 모든 메시지의 내용을 삭제하시겠습니까? 삭제한 내용은 복구할 수 없으며, 요청과 그 기록은 남습니다.",
+  "cases.keep": "내용 유지",
+  "cases.redacted": "삭제된 내용",
+  "cases.tooMany": "이 계정으로 오늘 보낸 요청이 많습니다. 답변을 기다리거나 내일 다시 시도하십시오.",
+  "cases.redactReason": "사유",
+  "cases.redactReasonPick": "사유를 선택하십시오",
+  "cases.redactReason.ERASURE_REQUEST": "정보주체 또는 고객의 삭제 요청",
+  "cases.redactReason.SHARED_IN_ERROR": "개인정보가 잘못 공유됨",
 } as const;

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { blockerText, employerPremiumRows } from "../present";
+import { RECORD_PAY_FIXES, blockerText, employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { ExternalLink } from "lucide-react";
+import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -12,8 +13,8 @@ import { Ledger, type LedgerRow, type LedgerTotalRow } from "../../../ui/ledger/
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { RegisterNetBox, RegisterNowrap, RegisterPreviewCols } from "../../../ui/patterns/register-totals-parts";
 import {
-  DEDUCTION_CODES, blockerCode, deductionAmount, deductionRateBasis, hasBankBlocker,
-  type DeductionCode, type PayrollLineSummary, type PayrollRates, type PayrollRunDetail,
+  DEDUCTION_CODES, blockerCode, deductionAmount, deductionRateBasis, hasBankBlocker, otherPayWon,
+  type PayrollLineSummary, type PayrollRates, type PayrollRunDetail,
 } from "../domain/run-register";
 
 const DEDUCTION_LABEL_KEY = {
@@ -23,16 +24,20 @@ const DEDUCTION_LABEL_KEY = {
   EMPLOYMENT_INSURANCE: "enum.insurer.EI",
   INCOME_TAX: "payroll.run.col.incomeTax",
   LOCAL_INCOME_TAX: "payroll.run.col.localIncomeTax",
-} as const satisfies Record<DeductionCode, Parameters<typeof t>[0]>;
+  PROVISIONAL_SETTLEMENT: "payslip.deduction.PROVISIONAL_SETTLEMENT",
+} as const satisfies Record<(typeof DEDUCTION_CODES)[number], Parameters<typeof t>[0]>;
 
 export function RunPayslipPreview({
   detail,
   line,
   rates,
+  onRecordPay,
 }: {
   detail: PayrollRunDetail;
   line: PayrollLineSummary;
   rates?: PayrollRates;
+  /** Opens the run's calculation, where the person's verified pay is recorded; absent when the reader cannot calculate. */
+  onRecordPay?: () => void;
 }) {
   const monthNum = Number(detail.run.attribution_month?.slice(5, 7) ?? 0);
   const monthText = monthNum > 0 ? t("attendanceHolidays.monthN", { n: monthNum }) : detail.run.attribution_month;
@@ -43,8 +48,18 @@ export function RunPayslipPreview({
   // Why the line has no amounts, when the calculation stored a reason.
   const lineBlockers = line.blockers.map(entry => blockerCode(entry)).filter(Boolean);
   const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
+  // Source cells the roster could not read: noted on the line, never holding it.
+  const notices = [...new Set((line.notices ?? []).map(blockerText))];
+  // Overtime as stated in minutes; a line written by an older release keeps its hours.
+  const overtimeDetail =
+    line.overtime_minutes != null && line.overtime_minutes > 0
+      ? t("payroll.run.overtimeTimeDetail", { time: fmtMinutes(line.overtime_minutes), month: monthText })
+      : line.overtime_hours != null && line.overtime_hours > 0
+        ? t("payroll.run.overtimeDetail", { hours: line.overtime_hours, month: monthText })
+        : undefined;
   const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
   const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
+  const otherWon = otherPayWon(line);
   const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
@@ -65,9 +80,7 @@ export function RunPayslipPreview({
                 key: "overtime-pay",
                 label: t("payroll.run.col.overtimePay"),
                 detail:
-                  line.overtime_hours != null && line.overtime_hours > 0
-                    ? t("payroll.run.overtimeDetail", { hours: line.overtime_hours, month: monthText })
-                    : undefined,
+                  overtimeDetail,
                 amount: fmtNumber(line.overtime_pay_won),
                 numericValue: line.overtime_pay_won,
               },
@@ -94,6 +107,9 @@ export function RunPayslipPreview({
               },
             ]
           : []),
+        ...(otherWon
+          ? [{ key: "other-pay", label: t("payslip.item.otherAllowance"), amount: fmtNumber(otherWon), numericValue: otherWon }]
+          : []),
       ]
     : line.gross_won != null
       ? [
@@ -101,9 +117,7 @@ export function RunPayslipPreview({
             key: "gross-line",
             label: t("payroll.employee.gross"),
             detail:
-              line.overtime_hours != null && line.overtime_hours > 0
-                ? t("payroll.run.overtimeDetail", { hours: line.overtime_hours, month: monthText })
-                : undefined,
+              overtimeDetail,
             amount: fmtNumber(line.gross_won),
             numericValue: line.gross_won,
           },
@@ -188,12 +202,19 @@ export function RunPayslipPreview({
         title={t("payroll.run.previewTitle")}
         meta={headerMeta}
         actions={
-          line.employee_id ? (
-            <Link to="/people/$id" params={{ id: line.employee_id }} className={buttonClass("secondary", { size: "sm" })}>
-              <ExternalLink size={12} aria-hidden="true" />
-              <RegisterNowrap>{t("payroll.run.openCard")}</RegisterNowrap>
-            </Link>
-          ) : undefined
+          <>
+            {onRecordPay && lineBlockers.some(code => RECORD_PAY_FIXES.has(code)) && (
+              <Button variant="primary" size="sm" onClick={onRecordPay}>
+                <RegisterNowrap>{t("payroll.run.recordVerifiedPay")}</RegisterNowrap>
+              </Button>
+            )}
+            {line.employee_id ? (
+              <Link to="/people/$id" params={{ id: line.employee_id }} className={buttonClass("secondary", { size: "sm" })}>
+                <ExternalLink size={12} aria-hidden="true" />
+                <RegisterNowrap>{t("payroll.run.openCard")}</RegisterNowrap>
+              </Link>
+            ) : null}
+          </>
         }
       />
       <RegisterPreviewCols
@@ -230,6 +251,7 @@ export function RunPayslipPreview({
                     ? [{ key: "provisional", label: t("payroll.run.provisionalBadge"), value: t("payroll.run.provisionalNotice") }]
                     : []),
                   ...employerPremiumRows(line.employer_contributions),
+                  ...(notices.length ? [{ key: "notices", label: t("payroll.run.sourceNotice"), value: notices.join(" · ") }] : []),
                   {
                     key: "payDate",
                     label: t("payroll.create.payDate"),

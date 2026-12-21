@@ -2,6 +2,7 @@
 import { isMessageId, t } from "@console/i18n";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
 import { fmtNumber } from "@console/i18n/format";
+import { codeText } from "../../lib/code-text";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
 import {
@@ -75,7 +76,9 @@ export function draftBlockers(data: PayslipDraft): string[] {
   return [...new Set([...codes, ...(minimum ? [minimum] : [])])];
 }
 
-const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions" } as const;
+const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions", SOURCE_TIME_UNREADABLE: "payroll.employee.sourceTimeUnreadable", NTS_WITHHOLDING_RETRO_SPANS_MONTHS: "payroll.employee.retroSpansMonths", CONTRACT_TERMS_REQUIRES_PRORATION: "payroll.employee.contractProration" } as const;
+/** Blockers the person's verified pay, recorded in the run's calculation, fixes. */
+export const RECORD_PAY_FIXES: ReadonlySet<string> = new Set(["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "CONTRACT_TERMS_REQUIRES_PRORATION"]);
 export function blockerText(code: string) {
   const key = code.split(":")[0]!;
   return Object.hasOwn(blockerLabels, key) ? t(blockerLabels[key as keyof typeof blockerLabels]) : t("payroll.employee.blocker", { code });
@@ -84,6 +87,11 @@ export function blockerText(code: string) {
 const RUN_CSV_HEADERS = [
   "payroll.run.col.name",
   "payroll.run.col.unit",
+  "payroll.run.col.basePay",
+  "payroll.run.col.overtimePay",
+  "payroll.run.col.mealAllowance",
+  "payroll.run.retroAdjustment",
+  "payslip.item.otherAllowance",
   "payroll.run.col.grossTotal",
   "enum.insurer.NPS",
   "enum.insurer.NHIS",
@@ -91,6 +99,7 @@ const RUN_CSV_HEADERS = [
   "enum.insurer.EI",
   "payroll.run.col.incomeTax",
   "payroll.run.col.localIncomeTax",
+  "payslip.deduction.PROVISIONAL_SETTLEMENT",
   "payroll.run.col.deductionsTotal",
   "payroll.run.col.netPay",
   "payroll.run.col.workDays",
@@ -171,6 +180,21 @@ export function buildRunStatusSegments({
 export function issuedReceipt(summary: Pick<components["schemas"]["PayrollPayslipDeliverySummary"], "issued" | "unlinked_employees">) {
   const waiting = summary.unlinked_employees?.length ?? 0;
   return waiting ? t("payrollRun.issuePayslips.doneWaiting", { issued: summary.issued, waiting }) : t("payrollRun.issuePayslips.done");
+}
+
+type BankTransferSummary = NonNullable<PayrollRunDetail["bank_transfer"]>;
+/** The bank file's title and one row per person it leaves unpaid, with their net and why; empty when it pays all. */
+export function unpaidByBankFile(summary: BankTransferSummary | null | undefined) {
+  if (!summary || summary.outstanding_won <= 0) return null;
+  return {
+    title: t("payrollRun.unpaid.title", { count: summary.unpaid.length, amount: fmtWon(summary.outstanding_won) }),
+    rows: summary.unpaid.map((row) => ({
+      key: row.line_id,
+      name: row.employee_name,
+      reason: codeText(`payroll.exports.bank.reason.${row.reason}`, row.reason),
+      net: row.net_pay_won != null ? fmtWon(row.net_pay_won) : "—",
+    })),
+  };
 }
 
 export function payrollLifecycleError(code: string) {

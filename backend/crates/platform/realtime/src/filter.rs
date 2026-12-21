@@ -33,6 +33,8 @@ pub(crate) struct ChangeRow {
     pub(crate) resource_id: Option<String>,
     pub(crate) branch_id: Option<uuid::Uuid>,
     pub(crate) ver: Option<String>,
+    /// The act of the bulk job a `bulk_job` row names, read with the row.
+    pub(crate) bulk_job_act: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,6 +195,7 @@ mod tests {
             resource_id: id.map(str::to_owned),
             branch_id: branch,
             ver: None,
+            bulk_job_act: None,
         }
     }
 

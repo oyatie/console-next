@@ -131,14 +131,14 @@ pub(super) async fn load_profile_in_tx(
                     THEN NULLIF(btrim(console_employee_facts(e.org_id, e.id)->>'phone'), '')
                     ELSE COALESCE(NULLIF(btrim(p.phone_e164), ''), NULLIF(btrim(u.phone), ''))
                END AS raw_phone,
-               COALESCE(epf.bank_account_registered, FALSE) AS bank_account_registered,
+               EXISTS (SELECT 1 FROM employee_bank_accounts b
+                        WHERE b.org_id = e.org_id AND b.employee_id = e.id) AS bank_account_registered,
                a.si_nm,
                a.sgg_nm,
                a.emd_nm
         FROM person_employees_current e
         LEFT JOIN users u ON u.org_id = e.org_id AND u.id = $3
         LEFT JOIN employee_employment_profiles p ON p.org_id = e.org_id AND p.employee_id = e.id
-        LEFT JOIN employee_personal_facts epf ON epf.org_id = e.org_id AND epf.employee_id = e.id
         LEFT JOIN employee_register_facts erf ON erf.org_id = e.org_id AND erf.employee_id = e.id
         LEFT JOIN employee_addresses a ON a.org_id = erf.org_id AND a.id = erf.address_id
         LEFT JOIN LATERAL (

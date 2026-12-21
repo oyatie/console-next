@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-export const enPlatformRequests = {
+export const enCases = {
   "cases.title": "Help and feature requests",
   "cases.queue": "Customer requests",
   "cases.waiting": "Awaiting a reply",
@@ -37,4 +37,13 @@ export const enPlatformRequests = {
   "cases.category": "Request type",
   "cases.message": "Message",
   "cases.placeholder": "Describe what happened or what you need. Include a support reference if available.",
+  "cases.redact": "Remove text",
+  "cases.redactConfirm": "Remove the text of every message in this conversation? It cannot be restored; the request and its record stay.",
+  "cases.keep": "Keep text",
+  "cases.redacted": "Text removed",
+  "cases.tooMany": "This account has sent many requests today. Continue tomorrow, or wait for a reply.",
+  "cases.redactReason": "Reason",
+  "cases.redactReasonPick": "Choose a reason",
+  "cases.redactReason.ERASURE_REQUEST": "The person or the customer asked for erasure",
+  "cases.redactReason.SHARED_IN_ERROR": "Personal data was shared by mistake",
 } as const;

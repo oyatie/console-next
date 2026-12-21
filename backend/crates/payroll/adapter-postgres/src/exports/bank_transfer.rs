@@ -56,18 +56,98 @@ pub struct BankTransferBatch {
     pub excluded: Vec<BankTransferExclusion>,
 }
 
+/// What the run's bank transfer file pays and what it leaves unpaid, for the run detail.
+#[derive(Debug, Clone, Serialize)]
+pub struct BankTransferSummary {
+    pub transfer_count: usize,
+    pub total_transfer_won: i64,
+    /// The approved net pay the file leaves unpaid.
+    pub outstanding_won: i64,
+    /// The lines left out with approved net pay, each with its reason.
+    pub unpaid: Vec<BankTransferExclusion>,
+}
+
 impl BankTransferBatch {
-    /// What of `approved_net_won` neither a transfer nor a listed exclusion accounts for.
+    /// The file's totals and the people it leaves unpaid.
+    pub fn summary(self) -> Result<BankTransferSummary, LifecycleError> {
+        let outstanding_won = i64::try_from(self.outstanding_won())
+            .map_err(|_| LifecycleError::InvalidState("outstanding net pay overflow".to_owned()))?;
+        Ok(BankTransferSummary {
+            transfer_count: self.transfer_count,
+            total_transfer_won: self.total_transfer_won,
+            outstanding_won,
+            unpaid: self
+                .excluded
+                .into_iter()
+                .filter(|e| e.net_pay_won.is_some_and(|net| net > 0))
+                .collect(),
+        })
+    }
+
+    /// The lines and nets this file pays, in line order: what a bank submission records.
     #[must_use]
-    pub fn unaccounted_won(&self, approved_net_won: i64) -> i128 {
-        let listed: i128 = self
-            .excluded
+    pub fn transfer_record(&self) -> serde_json::Value {
+        let mut lines: Vec<(Uuid, i64)> = self
+            .items
+            .iter()
+            .map(|i| (i.line_id, i.net_pay_won))
+            .collect();
+        lines.sort_unstable();
+        serde_json::Value::Array(
+            lines
+                .into_iter()
+                .map(|(line_id, net)| serde_json::json!({ "line_id": line_id, "net_pay_won": net }))
+                .collect(),
+        )
+    }
+
+    /// The approved net pay this file leaves unpaid: every excluded line's positive net.
+    #[must_use]
+    pub fn outstanding_won(&self) -> i128 {
+        self.excluded
             .iter()
             .filter_map(|e| e.net_pay_won)
+            .filter(|net| *net > 0)
             .map(i128::from)
-            .sum();
-        let transferred: i128 = self.items.iter().map(|i| i128::from(i.net_pay_won)).sum();
-        i128::from(approved_net_won) - transferred - listed
+            .sum()
+    }
+}
+
+/// Records `batch` as the file downloaded for the bank: what a bank submission then attests.
+pub async fn record_bank_transfer_file_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    batch: &BankTransferBatch,
+) -> Result<(), LifecycleError> {
+    sqlx::query("UPDATE payroll_draft_runs SET bank_transfer_file = $2 WHERE id = $1")
+        .bind(batch.run_id)
+        .bind(batch.transfer_record())
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
+}
+
+/// Whether the tenant pays an HR-entered account only once it is confirmed
+/// (`payroll.bank_transfer.require_confirmation`).
+async fn confirmation_required_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<bool, LifecycleError> {
+    use console_platform_db::settings_read::{SettingKey, SettingValue, resolve_in_tx};
+    let now: time::OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(tx.as_mut())
+        .await?;
+    let key = SettingKey::PayrollBankTransferRequireConfirmation;
+    let org = console_kernel_core::OrgId::from_uuid(org);
+    let resolved = resolve_in_tx(tx.as_mut(), org, &[key], None, now)
+        .await
+        .map_err(|err| {
+            LifecycleError::InvalidState(format!("bank transfer policy is unavailable: {err}"))
+        })?;
+    match resolved.get(&key) {
+        Some(Ok(v)) => Ok(matches!(v.value, SettingValue::Bool(true))),
+        _ => Err(LifecycleError::InvalidState(
+            "bank transfer policy did not resolve".to_owned(),
+        )),
     }
 }
 
@@ -77,7 +157,7 @@ pub async fn load_bank_transfer_batch_in_tx(
 ) -> Result<BankTransferBatch, LifecycleError> {
     let run = sqlx::query(
         r#"
-        SELECT id, to_char(attribution_month, 'YYYY-MM') AS attribution_month,
+        SELECT id, org_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month,
                pay_date, period_end, status
         FROM payroll_draft_runs
         WHERE id = $1
@@ -100,17 +180,16 @@ pub async fn load_bank_transfer_batch_in_tx(
     let month_tag = attribution_month
         .clone()
         .unwrap_or_else(|| format!("{}-{:02}", period_end.year(), u8::from(period_end.month())));
+    let confirmation_required = confirmation_required_in_tx(tx, run.try_get("org_id")?).await?;
 
     let rows = sqlx::query(
         r#"
         SELECT l.id AS line_id, l.employee_id, e.employee_number,
                l.employee_display_name AS employee_name,
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS department,
-               -- An account entered after the roster was taken counts: the store decides, not the snapshot.
-               (l.bank_account_registered OR EXISTS (
-                   SELECT 1 FROM employee_bank_accounts b
-                   WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id
-               )) AS bank_account_registered,
+               -- The sealed store decides, as it stands now: an account entered after the roster
+               -- was taken counts, and the roster's boolean does not.
+               b.bank_name, b.account_last4, b.confirmed_at IS NOT NULL AS account_confirmed,
                l.calculation_status,
                c.net_won,
                EXISTS (
@@ -128,6 +207,7 @@ pub async fn load_bank_transfer_batch_in_tx(
             ORDER BY r.version DESC
             LIMIT 1
         ) ou ON e.org_unit_id IS NOT NULL
+        LEFT JOIN employee_bank_accounts b ON b.org_id = l.org_id AND b.employee_id = l.employee_id
         LEFT JOIN payroll_current_line_calculations c
           ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id)
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
@@ -147,7 +227,8 @@ pub async fn load_bank_transfer_batch_in_tx(
         let employee_id: Option<Uuid> = row.try_get("employee_id")?;
         let employee_name: String = row.try_get("employee_name")?;
         let calc_status: String = row.try_get("calculation_status")?;
-        let bank_registered: bool = row.try_get("bank_account_registered")?;
+        let bank_name: Option<String> = row.try_get("bank_name")?;
+        let account_confirmed: bool = row.try_get("account_confirmed")?;
         let has_open_exception: bool = row.try_get("has_open_exception")?;
         let net_won: Option<i64> = row.try_get("net_won")?;
         let exclude = |reason| BankTransferExclusion {
@@ -166,8 +247,12 @@ pub async fn load_bank_transfer_batch_in_tx(
             excluded.push(exclude("BLOCKED_OR_UNCALCULATED"));
             continue;
         }
-        if !bank_registered {
-            excluded.push(exclude("MISSING_BANK_ACCOUNT_ATTESTATION"));
+        if bank_name.is_none() {
+            excluded.push(exclude("MISSING_BANK_ACCOUNT"));
+            continue;
+        }
+        if confirmation_required && !account_confirmed {
+            excluded.push(exclude("UNCONFIRMED_BANK_ACCOUNT"));
             continue;
         }
         let net_pay_won = net_won.unwrap_or(0);
@@ -184,8 +269,8 @@ pub async fn load_bank_transfer_batch_in_tx(
             employee_name,
             department: row.try_get("department")?,
             bank_account_registered: true,
-            bank_name: None,
-            account_last4: None,
+            bank_name,
+            account_last4: row.try_get("account_last4")?,
             net_pay_won,
             payment_memo: format!("PAYROLL-{month_tag}"),
         });
@@ -244,7 +329,7 @@ mod tests {
                     line_id: id,
                     employee_id: None,
                     employee_name: "Lee".into(),
-                    reason: "MISSING_BANK_ACCOUNT_ATTESTATION",
+                    reason: "MISSING_BANK_ACCOUNT",
                     net_pay_won,
                 })
                 .collect(),
@@ -252,11 +337,16 @@ mod tests {
     }
 
     #[test]
-    fn transfers_and_listed_exclusions_account_for_the_approved_net() {
-        let paid = batch(&[2_000_000], &[Some(500_000), None]);
-        assert_eq!(paid.unaccounted_won(2_500_000), 0);
-        // A line dropped without being listed leaves its net unaccounted.
-        assert_eq!(batch(&[2_000_000], &[]).unaccounted_won(2_500_000), 500_000);
-        assert_eq!(batch(&[], &[Some(-10_000)]).unaccounted_won(-10_000), 0);
+    fn a_file_records_what_it_pays_and_what_it_leaves_unpaid() {
+        let paid = batch(&[2_000_000], &[Some(500_000), None, Some(-10_000)]);
+        assert_eq!(paid.outstanding_won(), 500_000);
+        assert_eq!(
+            paid.transfer_record(),
+            serde_json::json!([{ "line_id": Uuid::nil(), "net_pay_won": 2_000_000 }])
+        );
+        assert_ne!(
+            paid.transfer_record(),
+            batch(&[1_999_999], &[]).transfer_record()
+        );
     }
 }

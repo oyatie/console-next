@@ -70,7 +70,7 @@ UPDATE payroll_draft_lines l
        IS DISTINCT FROM (p.legal_entity_id, p.workplace_id, p.org_unit_id, p.company)
 "#;
 
-pub(super) async fn place_lines_in_tx(
+pub(crate) async fn place_lines_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
     run_id: Uuid,

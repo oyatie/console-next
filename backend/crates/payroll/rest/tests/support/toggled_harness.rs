@@ -168,18 +168,15 @@ impl Harness {
 
     /// A salary account on file for `employee`, its envelope opaque bytes: the JSON preview
     /// reads only the bank and last four digits, and never opens it.
-    // rls-arming: ok owner seeds the account before requests use console_rt.
     pub async fn account_on_file(&self, employee: Uuid, by: UserId, confirmed: bool) {
-        sqlx::query(
-            "INSERT INTO employee_bank_accounts (org_id, employee_id, bank_code, bank_name, account_last4,              holder_name, ciphertext, nonce, dek_wrapped, dek_nonce, key_version, alg_id, kek_id, msg_id,              commitment_tag, source, recorded_by, confirmed_by, confirmed_at)              VALUES ($1, $2, '088', 'Synthetic Bank', '6789', 'Kim Synthetic', decode(repeat('ab', 32), 'hex'),                      decode(repeat('01', 12), 'hex'), decode(repeat('02', 40), 'hex'), ''::bytea, 3,                      'aws-esdk-v2-aes256-gcm-hkdf-sha256-kwp', 'test-kek', decode(repeat('03', 32), 'hex'),                      decode(repeat('04', 32), 'hex'), 'HR', $3, CASE WHEN $4 THEN $3 END, CASE WHEN $4 THEN now() END)",
+        console_platform_test_support::bank_account::seed_bank_account(
+            &self.pool,
+            *self.org.as_uuid(),
+            employee,
+            *by.as_uuid(),
+            confirmed,
         )
-        .bind(self.org.as_uuid())
-        .bind(employee)
-        .bind(by.as_uuid())
-        .bind(confirmed)
-        .execute(&self.pool)
-        .await
-        .unwrap();
+        .await;
     }
 
     pub async fn audit_count(&self, action: &str) -> i64 {
@@ -214,4 +211,74 @@ pub async fn call(
     let value =
         serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({ "raw_len": bytes.len() }));
     (status, value)
+}
+
+/// A vault whose every sealed account opens to one synthetic number ending in the last four
+/// `account_on_file` records, for tests of the transfer file rather than of the seal.
+pub struct SyntheticAccounts;
+
+impl console_hr_domain::import::rrn_value::RrnVault for SyntheticAccounts {
+    fn seal(
+        &self,
+        _: Uuid,
+        _: &console_hr_domain::import::rrn_value::Rrn,
+    ) -> Result<
+        console_hr_domain::import::rrn_value::SealedRrn,
+        console_hr_domain::import::rrn_value::VaultError,
+    > {
+        Err(console_hr_domain::import::rrn_value::VaultError)
+    }
+    fn blind_index(&self, _: Uuid, _: &console_hr_domain::import::rrn_value::Rrn) -> Vec<u8> {
+        Vec::new()
+    }
+    fn open(
+        &self,
+        _: Uuid,
+        _: &console_hr_domain::import::rrn_value::SealedRrn,
+    ) -> Result<
+        console_hr_domain::import::rrn_value::Rrn,
+        console_hr_domain::import::rrn_value::VaultError,
+    > {
+        Err(console_hr_domain::import::rrn_value::VaultError)
+    }
+    fn accounts(&self) -> Option<&dyn console_hr_domain::personal::bank_account::AccountVault> {
+        Some(self)
+    }
+}
+
+impl console_hr_domain::personal::bank_account::AccountVault for SyntheticAccounts {
+    fn seal_account(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: &console_hr_domain::personal::bank_account::AccountNumber,
+    ) -> Result<
+        console_hr_domain::personal::bank_account::SealedAccount,
+        console_hr_domain::import::rrn_value::VaultError,
+    > {
+        Err(console_hr_domain::import::rrn_value::VaultError)
+    }
+    fn open_account(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: &console_hr_domain::personal::bank_account::SealedAccount,
+    ) -> Result<
+        console_hr_domain::personal::bank_account::AccountNumber,
+        console_hr_domain::import::rrn_value::VaultError,
+    > {
+        console_hr_domain::personal::bank_account::AccountNumber::from_opened("1100000006789")
+            .map_err(|_| console_hr_domain::import::rrn_value::VaultError)
+    }
+    fn reseal_account(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        sealed: &console_hr_domain::personal::bank_account::SealedAccount,
+    ) -> Result<
+        console_hr_domain::personal::bank_account::SealedAccount,
+        console_hr_domain::import::rrn_value::VaultError,
+    > {
+        Ok(sealed.clone())
+    }
 }

@@ -11,14 +11,14 @@ import {
 
 describe("leave-form domain helpers", () => {
   test("parses 6-decimal backend units without coercing null or whitespace to zero", () => {
-    expect(parseLeaveUnits("15.000000")).toBe(15);
-    expect(parseLeaveUnits("5.500000")).toBe(5.5);
+    expect(parseLeaveUnits("15.000000")).toBe(15_000_000);
+    expect(parseLeaveUnits("5.500000")).toBe(5_500_000);
     expect(parseLeaveUnits(null)).toBeNull();
     expect(parseLeaveUnits(undefined)).toBeNull();
     expect(parseLeaveUnits("")).toBeNull();
     expect(parseLeaveUnits("   ")).toBeNull();
-    expect(formatLeaveDays(15)).toBe("15");
-    expect(formatLeaveDays(8.5)).toBe("8.5");
+    expect(formatLeaveDays(15_000_000)).toBe("15");
+    expect(formatLeaveDays(8_500_000)).toBe("8.5");
   });
 
   test("half-day requests always deduct 0.5 and lock end_date to start_date without reason", () => {
@@ -28,7 +28,7 @@ describe("leave-form domain helpers", () => {
         startDate: "2026-11-20",
         endDate: "2026-11-23",
       }),
-    ).toBe(0.5);
+    ).toBe(500_000);
 
     const payload = buildLeaveCreatePayload({
       idempotencyKey: "11111111-1111-4111-8111-111111111111",
@@ -60,7 +60,7 @@ describe("leave-form domain helpers", () => {
         endDate: "2026-11-23",
         scheduleByDate,
       }),
-    ).toBe(2);
+    ).toBe(2_000_000);
 
     expect(
       computeRequestedDays({
@@ -68,7 +68,7 @@ describe("leave-form domain helpers", () => {
         startDate: "2026-11-20",
         endDate: "2026-11-23",
       }),
-    ).toBe(4);
+    ).toBe(4_000_000);
 
     const payload = buildLeaveCreatePayload({
       idempotencyKey: "22222222-2222-4222-8222-222222222222",
@@ -119,7 +119,7 @@ describe("leave-form domain helpers", () => {
         scheduleByDate,
         loadedMonths: loadedThree,
       }),
-    ).toBe(25);
+    ).toBe(25_000_000);
 
     // Partial 503: 2026-11 loaded, 2026-12 failed -> 2026-11-27..2026-12-06 skips Dec 5 (Sat) & Dec 6 (Sun) = 6 days
     const novOnlyMap = new Map([...scheduleByDate].filter(([date]) => date.startsWith("2026-11")));
@@ -131,6 +131,6 @@ describe("leave-form domain helpers", () => {
         scheduleByDate: novOnlyMap,
         loadedMonths: new Set(["2026-11"]),
       }),
-    ).toBe(6);
+    ).toBe(6_000_000);
   });
 });

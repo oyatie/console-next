@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use http::StatusCode;
 use serde_json::json;
-use sqlx::{PgPool, Row};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::app_router;
@@ -32,20 +32,25 @@ async fn screen6_change_requests_attestations_certificates_and_address_search(po
     assert_eq!(st, StatusCode::UNAUTHORIZED, "{refused}");
     assert_eq!(refused["error"]["code"], "step_up_required", "{refused}");
     assert!(!refused.to_string().contains("654321"), "{refused}");
-    assert_eq!(
-        call_json(
+    // The flag is not filed on its own any more: the sealed account is the one record of an
+    // account on file, and the flag follows it. A request for it is refused, with or without a
+    // number, and the flag stays as it was.
+    for body in [
+        json!({"field": "bank_account_registered", "bank_account_registered": true, "account_number": "123"}),
+        json!({"field": "bank_account_registered", "bank_account_registered": true}),
+    ] {
+        let (st, _, refused) = call_json(
             app.clone(),
             "POST",
             "/api/v1/me/profile/change-requests",
             Some(&fx.tok_a),
-            Some(json!({"field": "bank_account_registered", "bank_account_registered": true, "account_number": "123"})),
+            Some(body),
             &[],
         )
-        .await
-        .0,
-        StatusCode::UNPROCESSABLE_ENTITY
-    );
-    let (st, _, cr) = call_json(
+        .await;
+        assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    }
+    let (_, _, refused) = call_json(
         app.clone(),
         "POST",
         "/api/v1/me/profile/change-requests",
@@ -54,33 +59,9 @@ async fn screen6_change_requests_attestations_certificates_and_address_search(po
         &[],
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "{cr}");
     assert_eq!(
-        call_json(
-            app.clone(),
-            "POST",
-            "/api/v1/me/profile/change-requests",
-            Some(&fx.tok_a),
-            Some(json!({"field": "bank_account_registered", "bank_account_registered": true})),
-            &[],
-        )
-        .await
-        .0,
-        StatusCode::CONFLICT
-    );
-    let cr_id: Uuid = cr["id"].as_str().unwrap().parse().unwrap();
-    assert_eq!(
-        call_json(
-            app.clone(),
-            "POST",
-            &format!("/api/v1/change-requests/{cr_id}/decide"),
-            Some(&fx.tok_admin),
-            Some(json!({"decision": "APPLY", "reason_code": "USER_REQUEST"})),
-            &[],
-        )
-        .await
-        .0,
-        StatusCode::OK
+        refused["error"]["code"], "bank_account_registered_retired",
+        "{refused}"
     );
     let (_, _, prof2) = call_json(
         app.clone(),
@@ -91,23 +72,16 @@ async fn screen6_change_requests_attestations_certificates_and_address_search(po
         &[],
     )
     .await;
-    assert_eq!(prof2["bank_account_registered"], true);
-
-    let att = sqlx::query(
-        "SELECT old_value, new_value, change_request_id \
-         FROM employee_bank_account_attestations WHERE org_id = $1 AND employee_id = $2",
+    assert_eq!(prof2["bank_account_registered"], false);
+    let filed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM employee_bank_account_attestations WHERE org_id = $1 AND employee_id = $2",
     )
     .bind(fx.org_a.as_uuid())
     .bind(fx.emp_a)
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(att.try_get::<Option<bool>, _>("old_value").unwrap(), None);
-    assert!(att.try_get::<bool, _>("new_value").unwrap());
-    assert_eq!(
-        att.try_get::<Option<Uuid>, _>("change_request_id").unwrap(),
-        Some(cr_id)
-    );
+    assert_eq!(filed, 0);
 
     // 2. Self-service certificates + tenant isolation.
     assert_eq!(

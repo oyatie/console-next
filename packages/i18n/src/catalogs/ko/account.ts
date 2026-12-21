@@ -159,7 +159,7 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.hub.payslip": "임금명세서",
   "account.hub.payslipPayDate": "{period} · 지급일 {date}",
   "account.hub.payslipSheetTitle": "임금명세서 상세",
-  "account.hub.payslipIssuedAt": "발급 일시",
+  "account.hub.payslipIssuedAt": "교부 일시",
   "account.hub.certificates": "증명서 발급",
   "account.hub.certificatesMeta": "재직증명서 등",
   "account.selfEdit.title": "내가 수정할 수 있는 정보",

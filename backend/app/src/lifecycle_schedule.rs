@@ -85,6 +85,7 @@ pub fn spawn(
     tokio::spawn(async move {
         // LC-B3: the day the case clock tick last finished in every tenant.
         let mut case_clock_day: Option<Date> = None;
+        let mut staged_ttl_day: Option<Date> = None;
         let mut ticker = tokio::time::interval(period);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -213,6 +214,17 @@ pub fn spawn(
                                     }
                                 }
                                 Err(error) => tracing::warn!(%error, "lifecycle case clock tick failed"),
+                            }
+                        }
+                        // Once per KST day, a run never applied loses its staged import values at the TTL, though
+                        // its tenant never previews again.
+                        if staged_ttl_day != Some(today) {
+                            match console_hr_adapter_postgres::HrService::new(pool.clone())
+                                .purge_expired_import_stages()
+                                .await
+                            {
+                                Ok(()) => staged_ttl_day = Some(today),
+                                Err(error) => tracing::warn!(%error, "staged import TTL pass failed"),
                             }
                         }
                         // R5: pre-auth rate-limit windows older than an hour.

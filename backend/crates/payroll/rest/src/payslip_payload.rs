@@ -24,6 +24,10 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "overtime_hours": line.overtime_hours,
         "night_hours": line.night_hours,
         "holiday_hours": line.holiday_hours,
+        "regular_minutes": line.regular_minutes,
+        "overtime_minutes": line.overtime_minutes,
+        "night_minutes": line.night_minutes,
+        "holiday_minutes": line.holiday_minutes,
         "leave_used": line.leave_used,
         "leave_remaining": line.leave_remaining,
         "bank_account_registered": line.bank_account_registered,
@@ -92,10 +96,14 @@ mod tests {
             provisional_rate_codes: Vec::new(),
             work_days: None,
             paid_holiday_days: None,
-            regular_hours: None,
-            overtime_hours: None,
+            regular_hours: Some(8.5),
+            overtime_hours: Some(1.33),
             night_hours: None,
             holiday_hours: None,
+            regular_minutes: Some(510),
+            overtime_minutes: Some(80),
+            night_minutes: None,
+            holiday_minutes: None,
             leave_used: None,
             leave_remaining: None,
             bank_account_registered: true,
@@ -111,6 +119,11 @@ mod tests {
         .map(|key| payload[key].as_i64().unwrap())
         .sum();
         assert_eq!(items, payload["gross_won"].as_i64().unwrap());
+        // Hours are stated in whole minutes; the two-decimal hours stay for older readers.
+        assert_eq!(
+            (&payload["regular_minutes"], &payload["overtime_minutes"]),
+            (&json!(510), &json!(80))
+        );
     }
 
     fn line(company: &str) -> IssuanceLine {
@@ -141,6 +154,10 @@ mod tests {
             overtime_hours: None,
             night_hours: None,
             holiday_hours: None,
+            regular_minutes: None,
+            overtime_minutes: None,
+            night_minutes: None,
+            holiday_minutes: None,
             leave_used: None,
             leave_remaining: None,
             bank_account_registered: false,
