@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enSupport } from "../en/support";
-import { koPlatformRequests } from "./platform-requests";
 export const koSupport: Record<keyof typeof enSupport, string> = {
-  ...koPlatformRequests,
   "support.refuse.step_up_required": "등록된 보안 키로 본인임을 다시 확인하십시오.",
   "support.refuse.requester_cannot_approve": "요청자는 승인할 수 없습니다. 다른 공급사 운영자에게 승인을 요청하십시오.",
   "support.refuse.no_second_operator": "보안 키가 등록된 다른 공급사 운영자가 필요합니다. 운영자 추가를 요청하십시오.",
