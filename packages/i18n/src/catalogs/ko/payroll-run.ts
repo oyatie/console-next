@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enPayrollRun } from "../en/payroll-run";
 export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
+  "payrollRun.source.otherDeductions": "기타 공제",
+  "payrollRun.source.fileTotals": "파일에 입력한 대조 금액 합계(원)",
+  "payrollRun.source.splitTotals": "공제 항목별 대조 금액 합계(원)",
+  "payrollRun.source.noRegister": "파일에 급여대장 대조 금액이 없습니다. 최종 금액을 대조하려면 직원별 지급 총액, 공제 총액, 실지급액을 입력하십시오.",
+  "payrollRun.source.missingRegister": "직원 {count, number}명의 급여대장 대조 금액이 없습니다. 파일 합계를 보려면 직원마다 세 금액을 모두 입력하십시오.",
+  "payrollRun.source.compareRegister": "파일에 입력한 금액(원)을 같은 직원 {count, number}명의 검토된 급여대장과 대조하십시오. 직원당 한 번만 합산합니다. 제출 시 계산 결과와 대조합니다.",
+  "payrollRun.source.missingSplit": "직원 {count, number}명의 공제 내역이 없습니다. 항목별 합계를 대조하려면 직원마다 공제 항목 여덟 열을 모두 입력하십시오.",
   "payrollRun.source.receipts": "연장근로 정산 내역 내려받기",
   "payrollRun.source.template": "현재 페이지 직원의 CSV 양식 내려받기",
   "payrollRun.source.label": "검증된 급여 원천자료",

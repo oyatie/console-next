@@ -580,6 +580,15 @@ create a deduction, authorize a refund or appear on a payslip. If the register
 and calculation differ, check the period, individual bases, rates, signed
 settlements, rounding and adjustment records before revising the source.
 
+Before calculating, compare the [file preview](../../apps/web/src/features/payroll/ui/register-preview.tsx)
+with the reviewed register for the same people. It sums only the expected amounts
+in the selected CSV. Repeated earning and interval rows count once per employee.
+File totals require all three controls for each employee. Per-column totals require
+all eight deduction columns for everyone. A missing control is never a zero.
+The preview keeps signed integer precision even when a column sum exceeds the
+safe JavaScript number range. The server still verifies each individual amount.
+A file subtotal cannot prove full coverage of a run or authorize payment.
+
 For a synthetic example, a rate of 12,000 with a supplement of 20,900 divided by
 209 produces 12,100 per hour. Applying 1.5 hours and a factor of 0.5 produces
 9,075 won. These are arithmetic examples. Confirm the actual terms, eligibility

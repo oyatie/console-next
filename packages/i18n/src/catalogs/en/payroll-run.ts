@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enPayrollRun = {
+  "payrollRun.source.otherDeductions": "Other deductions",
+  "payrollRun.source.fileTotals": "Expected totals from this file in KRW",
+  "payrollRun.source.splitTotals": "Expected deductions by column (KRW)",
+  "payrollRun.source.noRegister": "This file has no register amounts to compare. To check the final amounts, add expected gross, deductions and net pay for each employee.",
+  "payrollRun.source.missingRegister": "Register amounts are missing for {count, plural, one {# employee} other {# employees}}. Add all three expected amounts for each employee to see file totals.",
+  "payrollRun.source.compareRegister": "Compare these expected amounts in KRW with the reviewed register for the same {count, plural, one {# employee} other {# employees}}. Each employee in this file counts once. Console will check the calculated amounts on submission.",
+  "payrollRun.source.missingSplit": "Deduction details are missing for {count, plural, one {# employee} other {# employees}}. Fill in all eight columns for each employee to compare deductions by column.",
   "payrollRun.source.receipts": "Download overtime settlement details",
   "payrollRun.source.template": "Download CSV for the employees on this page",
   "payrollRun.source.label": "Verified wage sources",
