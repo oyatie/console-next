@@ -56,6 +56,17 @@ pub(crate) async fn grant_pay_levels(
     grant_lines(pool, org, actor, None, "pay", levels).await
 }
 
+/// A tenant-wide bank role line with exactly `levels`, such as export for the transfer file.
+#[allow(dead_code)] // Only the bank transfer suites hold salary account grants.
+pub(crate) async fn grant_bank_levels(
+    pool: &PgPool,
+    org: OrgId,
+    actor: UserId,
+    levels: &[&str],
+) -> Uuid {
+    grant_lines(pool, org, actor, None, "bank", levels).await
+}
+
 #[allow(dead_code)] // Some consumers only exercise ordinary payroll access.
 pub(crate) async fn grant_sensitive(
     pool: &PgPool,

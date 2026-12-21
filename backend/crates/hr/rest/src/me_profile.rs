@@ -71,8 +71,12 @@ async fn get_profile(
 async fn patch_profile(
     State(s): State<MeProfileState>,
     Extension(principal): Extension<Principal>,
-    Json(body): Json<UpdateMeProfileRequest>,
+    body: Result<Json<UpdateMeProfileRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Json<MeProfileResponse>, HrApiError> {
+    // The framework's rejection can quote the body, a salary account number included: never return it.
+    let Json(body) = body.map_err(|_| {
+        console_hr_adapter_postgres::HrError::validation("the profile change is invalid")
+    })?;
     Ok(Json(s.hr.update_me_profile(principal, body).await?))
 }
 

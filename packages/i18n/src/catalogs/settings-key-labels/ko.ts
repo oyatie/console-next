@@ -20,6 +20,8 @@ export const koSettingLabels: Record<keyof typeof enSettingLabels, string> = {
   "settingsHub.key.approval.step_up.import_rollback": "패스키 확인 · 가져오기 되돌리기",
   "settingsHub.key.approval.step_up.registration_void": "패스키 확인 · 등록 취소",
   "settingsHub.key.approval.step_up.payroll_run": "패스키 확인 · 급여 정산",
+  "settingsHub.key.payroll.bank_transfer.require_confirmation": "본인 확인한 급여 계좌만 이체",
+  "settingsHub.key.payroll.bank_transfer.format": "대량이체 파일 형식",
   "settingsHub.key.approval.overdue.escalate_after_business_days": "지연 결재 상향 보고 기한",
   "settingsHub.key.approval.delegation.max_days": "대리 결재 최대 기간",
   "settingsHub.key.approval.returned.reminder_days": "반려 문서 재상신 알림",

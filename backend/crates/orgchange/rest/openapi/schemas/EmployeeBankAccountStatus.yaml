@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [employee_id, account, can_edit]
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  account:
+    oneOf:
+      - $ref: '#/components/schemas/MaskedBankAccount'
+      - type: 'null'
+  can_edit:
+    type: boolean
+    description: The reader holds the Bank edit grant at this person's place.

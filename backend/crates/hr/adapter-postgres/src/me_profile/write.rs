@@ -33,11 +33,13 @@ impl HrService {
                 "support sessions cannot modify self-service profile fields",
             ));
         }
-        if body.phone.is_none() && body.emergency_contacts.is_none() {
+        if body.phone.is_none() && body.emergency_contacts.is_none() && body.bank_account.is_none()
+        {
             return Err(HrError::validation(
-                "provide at least one of phone or emergency_contacts to update",
+                "provide at least one of phone, emergency_contacts or bank_account to update",
             ));
         }
+        let (bank_change, vault) = (body.bank_account, self.rrn_vault.clone());
         let next_phone: Option<Option<String>> = match body.phone {
             None => None,
             Some(None) => Some(None),
@@ -148,6 +150,11 @@ impl HrService {
                     .execute(tx.as_mut())
                     .await?;
                     updated_fields.push("emergency_contacts");
+                }
+                if let Some(change) = bank_change {
+                    let who = (org_uuid, employee_id, user_uuid);
+                    crate::bank_account::apply_own(tx, vault.as_ref(), who, change).await?;
+                    updated_fields.push("bank_account");
                 }
 
                 let profile = load_profile_in_tx(tx, org_uuid, user_uuid, employee_id).await?;

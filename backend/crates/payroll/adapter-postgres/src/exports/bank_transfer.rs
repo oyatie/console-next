@@ -4,8 +4,8 @@
 //! Excludes open-exception, blocked, uncalculated, zero-net and
 //! missing-bank-attestation lines, each listed with its reason and net. A HELD
 //! exception moves only its disputed amount to a later run, and the stored net
-//! already leaves that amount out, so the rest of the line is paid. Never
-//! fabricates or stores raw bank account numbers.
+//! already leaves that amount out, so the rest of the line is paid. Holds no
+//! account number: the transfer file opens the sealed accounts at generation.
 
 use serde::Serialize;
 use sqlx::{Postgres, Row, Transaction};
@@ -22,6 +22,11 @@ pub struct BankTransferItem {
     pub employee_name: String,
     pub department: Option<String>,
     pub bank_account_registered: bool,
+    /// The account's bank and last four digits, filled from the account store at export.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_last4: Option<String>,
     pub net_pay_won: i64,
     pub payment_memo: String,
 }
@@ -175,6 +180,8 @@ pub async fn load_bank_transfer_batch_in_tx(
             employee_name,
             department: row.try_get("department")?,
             bank_account_registered: true,
+            bank_name: None,
+            account_last4: None,
             net_pay_won,
             payment_memo: format!("PAYROLL-{month_tag}"),
         });
@@ -221,6 +228,8 @@ mod tests {
                     employee_name: "Kim".into(),
                     department: None,
                     bank_account_registered: true,
+                    bank_name: None,
+                    account_last4: None,
                     net_pay_won,
                     payment_memo: "PAYROLL".into(),
                 })

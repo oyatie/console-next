@@ -35,6 +35,7 @@ pub use openapi::OPENAPI_FRAGMENT;
 
 mod access;
 mod exports;
+mod exports_bank;
 mod exports_format;
 mod lifecycle;
 mod lifecycle_disbursement;
@@ -139,6 +140,8 @@ pub struct PayrollRestState {
     jwt_verifier: Option<JwtVerifier>,
     passkey_step_up: Option<PasskeyService>,
     release_toggles: Vec<String>,
+    /// Opens salary account numbers for the bank transfer file.
+    account_vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
 }
 
 impl std::fmt::Debug for PayrollRestState {

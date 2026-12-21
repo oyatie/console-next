@@ -54,6 +54,15 @@ impl Harness {
     }
 
     pub async fn app(&self, toggles: &[&str]) -> axum::Router {
+        self.app_with_vault(toggles, None).await
+    }
+
+    /// The router with a vault that opens salary account numbers for the transfer file.
+    pub async fn app_with_vault(
+        &self,
+        toggles: &[&str],
+        vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
+    ) -> axum::Router {
         let public = self
             .signing
             .verifying_key()
@@ -63,7 +72,8 @@ impl Harness {
         let rt = console_platform_test_support::runtime_role_pool(&self.pool).await;
         router(
             PayrollRestState::new(PgPayrollStore::new(rt), Some(verifier))
-                .with_release_toggles(toggles.iter().map(|t| (*t).to_owned()).collect()),
+                .with_release_toggles(toggles.iter().map(|t| (*t).to_owned()).collect())
+                .with_account_vault(vault),
         )
     }
 
@@ -154,6 +164,22 @@ impl Harness {
         .await
         .unwrap();
         (run, employee)
+    }
+
+    /// A salary account on file for `employee`, its envelope opaque bytes: the JSON preview
+    /// reads only the bank and last four digits, and never opens it.
+    // rls-arming: ok owner seeds the account before requests use console_rt.
+    pub async fn account_on_file(&self, employee: Uuid, by: UserId, confirmed: bool) {
+        sqlx::query(
+            "INSERT INTO employee_bank_accounts (org_id, employee_id, bank_code, bank_name, account_last4,              holder_name, ciphertext, nonce, dek_wrapped, dek_nonce, key_version, alg_id, kek_id, msg_id,              commitment_tag, source, recorded_by, confirmed_by, confirmed_at)              VALUES ($1, $2, '088', 'Synthetic Bank', '6789', 'Kim Synthetic', decode(repeat('ab', 32), 'hex'),                      decode(repeat('01', 12), 'hex'), decode(repeat('02', 40), 'hex'), ''::bytea, 3,                      'aws-esdk-v2-aes256-gcm-hkdf-sha256-kwp', 'test-kek', decode(repeat('03', 32), 'hex'),                      decode(repeat('04', 32), 'hex'), 'HR', $3, CASE WHEN $4 THEN $3 END, CASE WHEN $4 THEN now() END)",
+        )
+        .bind(self.org.as_uuid())
+        .bind(employee)
+        .bind(by.as_uuid())
+        .bind(confirmed)
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     pub async fn audit_count(&self, action: &str) -> i64 {

@@ -12275,6 +12275,69 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/{id}/bank-account:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "bank:view", "scope": "hr"}
+      tags: [employees]
+      operationId: getEmployeeBankAccount
+      summary: An employee's salary bank account, masked
+      description: 'The bank and the last four digits, with who recorded it and whether the employee confirmed it. Needs the Bank view grant at the person''s place; a person outside it and no such person are refused alike (403 out_of_scope). Each read leaves an access record. The full number opens only through POST /api/v1/employees/{id}/reveal with field BANK_ACCOUNT.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The masked account, or null when none is recorded; never cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBankAccountStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "bank:edit", "scope": "hr"}
+      tags: [employees]
+      operationId: recordEmployeeBankAccount
+      summary: Enter or replace an employee's salary bank account
+      description: 'Needs the Bank edit grant at the person''s place. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeBankAccountInput'
+      responses:
+        '200':
+          description: The masked account as recorded; never cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBankAccountStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/employees/{id}/contracts:
     get:
       tags:
@@ -29255,12 +29318,18 @@ paths:
   /api/v1/payroll/runs/{id}/bank-transfer-export:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permissions": ["pay:edit", "pay:export"], "all": true, "scope": "tenant"}
+      x-console-authz: {"permissions": ["pay:edit", "pay:export", "bank:export"], "all": true, "scope": "tenant"}
       tags:
       - payroll
       operationId: exportPayrollRunBankTransfer
       summary: Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
-      description: Returns 403 feature_not_released until payroll exports are released on this deployment.
+      description: >-
+        Returns 403 feature_not_released until payroll exports are released on this deployment. Needs bank:export on top of
+        the pay grants. The JSON preview shows each transfer's bank and last four digits. The CSV is the file for the bank
+        (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW),
+        Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written,
+        and every generation is audited without them. A person with no account on file, or with one they have not
+        confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason.
       security:
       - bearerAuth: []
       parameters:
@@ -50238,6 +50307,38 @@ components:
         offset:
           type: integer
           format: int64
+    EmployeeBankAccountInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [bank_code, bank_name, account_number, holder_name]
+      properties:
+        bank_code:
+          type: string
+          description: The bank's standard three-digit code.
+        bank_name:
+          type: string
+          maxLength: 40
+        account_number:
+          type: string
+          description: Digits, hyphens and spaces as written; 8 to 16 digits. Sealed before it is stored, never returned.
+        holder_name:
+          type: string
+          maxLength: 100
+    EmployeeBankAccountStatus:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [employee_id, account, can_edit]
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        account:
+          oneOf:
+            - $ref: '#/components/schemas/MaskedBankAccount'
+            - type: 'null'
+        can_edit:
+          type: boolean
+          description: The reader holds the Bank edit grant at this person's place.
     EmployeeBulkJob:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -51028,7 +51129,8 @@ components:
       properties:
         field:
           type: string
-          enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL]
+          enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL, BANK_ACCOUNT]
+          description: BANK_ACCOUNT needs the Bank view grant at the person's place instead of directory manage.
         reason_code:
           type: string
           description: A reason from rrn_reveal.
@@ -51046,7 +51148,7 @@ components:
           $ref: '#/components/schemas/Uuid'
         field:
           type: string
-          x-extensible-enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL]
+          x-extensible-enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL, BANK_ACCOUNT]
         value:
           oneOf:
             - type: string
@@ -60403,6 +60505,32 @@ components:
       properties:
         last_read_message_id:
           $ref: '#/components/schemas/Uuid'
+    MaskedBankAccount:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: A salary bank account as shown without a reveal. The number itself is never in this object.
+      required: [bank_code, bank_name, account_last4, holder_name, source, recorded_at]
+      properties:
+        bank_code:
+          type: string
+          pattern: '^[0-9]{3}$'
+        bank_name:
+          type: string
+        account_last4:
+          type: string
+          pattern: '^[0-9]{4}$'
+        holder_name:
+          type: string
+        source:
+          type: string
+          x-extensible-enum: [HR, SELF, IMPORT]
+        recorded_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the employee confirmed it; null while unconfirmed.
     MeAuthzCapability:
       type: object
       properties:
@@ -60565,6 +60693,11 @@ components:
           - 'null'
         bank_account_registered:
           type: boolean
+        bank_account:
+          description: The salary account as its holder sees it without a reveal; null when none is recorded.
+          oneOf:
+            - $ref: '#/components/schemas/SelfBankAccount'
+            - type: 'null'
         open_change_requests:
           type: array
           items:
@@ -64441,7 +64574,10 @@ components:
           type: string
         reason:
           type: string
-          description: OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION or NON_POSITIVE_NET_PAY.
+          description: >-
+            OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION, NON_POSITIVE_NET_PAY,
+            MISSING_BANK_ACCOUNT (no salary account on file) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires the employee
+            to confirm the account HR entered, and they have not).
         net_pay_won:
           type: [integer, 'null']
           format: int64
@@ -64469,6 +64605,12 @@ components:
           type: [string, 'null']
         bank_account_registered:
           type: boolean
+        bank_name:
+          type: string
+          description: The receiving account's bank, from the account store.
+        account_last4:
+          type: string
+          description: The receiving account's last four digits; the number itself is only in the CSV file.
         net_pay_won:
           type: integer
           format: int64
@@ -72047,6 +72189,46 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ObjectHead'
+    SelfBankAccount:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [bank_code, bank_name, account_last4, holder_name, source, confirmed]
+      properties:
+        bank_code:
+          type: string
+        bank_name:
+          type: string
+        account_last4:
+          type: string
+        holder_name:
+          type: string
+        source:
+          type: string
+          x-extensible-enum: [HR, SELF, IMPORT]
+        confirmed:
+          type: boolean
+          description: The employee confirmed it, or entered it themselves.
+    SelfBankAccountChange:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      description: >-
+        Either confirm the account HR recorded as it stands (confirm true, nothing else), or replace it with the four
+        account fields, which seals the new number and confirms it at once. Applies immediately; no number is returned.
+      properties:
+        confirm:
+          type: boolean
+        bank_code:
+          type: string
+        bank_name:
+          type: string
+          maxLength: 40
+        account_number:
+          type: string
+          description: Digits, hyphens and spaces as written; 8 to 16 digits.
+        holder_name:
+          type: string
+          maxLength: 100
     SelfBindingError:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -75902,6 +76084,8 @@ components:
           maxItems: 3
           items:
             $ref: '#/components/schemas/SelfEmergencyContactInput'
+        bank_account:
+          $ref: '#/components/schemas/SelfBankAccountChange'
     UpdateNoticeDraftRequest:
       type: object
       properties:

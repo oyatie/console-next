@@ -14,7 +14,10 @@ properties:
     type: string
   reason:
     type: string
-    description: OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION or NON_POSITIVE_NET_PAY.
+    description: >-
+      OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION, NON_POSITIVE_NET_PAY,
+      MISSING_BANK_ACCOUNT (no salary account on file) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires the employee
+      to confirm the account HR entered, and they have not).
   net_pay_won:
     type: [integer, 'null']
     format: int64

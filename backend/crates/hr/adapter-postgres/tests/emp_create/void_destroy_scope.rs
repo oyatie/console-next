@@ -41,6 +41,14 @@ VALUES ('{O}', '{E}', 'FEMALE', '{A}', 'ZZSENTINEL register')
 ON CONFLICT (org_id, employee_id) DO UPDATE SET sex = EXCLUDED.sex, address_id = EXCLUDED.address_id, register_note = EXCLUDED.register_note;
 INSERT INTO employee_bank_account_attestations (org_id, employee_id, old_value, new_value, reason_code, note, attested_by)
 VALUES ('{O}', '{E}', false, true, 'SETUP_ENTRY', 'ZZSENTINEL bank note', '{U}');
+INSERT INTO employee_bank_accounts (org_id, employee_id, bank_code, bank_name, account_last4, holder_name, ciphertext,
+  nonce, dek_wrapped, dek_nonce, key_version, alg_id, kek_id, msg_id, commitment_tag, source, recorded_by)
+VALUES ('{O}', '{E}', '088', 'ZZSENTINEL bank', '6789', 'ZZSENTINEL holder', decode(repeat('ab', 32), 'hex'),
+  decode(repeat('01', 12), 'hex'), decode(repeat('02', 40), 'hex'), ''::bytea, 3, 'aws-esdk-v2-aes256-gcm-hkdf-sha256-kwp',
+  'test-kek', decode(repeat('03', 32), 'hex'), decode(repeat('04', 32), 'hex'), 'HR', '{U}');
+INSERT INTO employee_bank_account_history (org_id, employee_id, bank_code, bank_name, account_last4, source, recorded_by,
+  recorded_at, replaced_by)
+VALUES ('{O}', '{E}', '004', 'ZZSENTINEL old bank', '1234', 'HR', '{U}', now(), '{U}');
 INSERT INTO roster_field_values (org_id, employee_id, field_id, value_text, updated_by)
 VALUES ('{O}', '{E}', gen_random_uuid(), 'ZZSENTINEL roster', '{U}');
 INSERT INTO import_run_row_snapshots (org_id, run_id, employee_id, source_key, outcome, before)

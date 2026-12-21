@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One binding and one transaction gate for personal-field reveals (SEC-01).
-use super::FieldRevealRequest;
+use super::{FieldRevealRequest, RevealField};
 use crate::{
     HrError,
     authz::{hr_reach, out_of_scope, person_in_reach},
+    bank_account::{bank_level_at, out_of_scope as bank_out_of_scope},
     digest::sha256_hex,
     import::caps::settings_in_tx,
 };
@@ -12,6 +13,7 @@ use console_platform_auth::{
 };
 use console_platform_authz::{
     Feature, Principal,
+    access::Level,
     cedar_pbac::actions::employee_pii::{self, PiiFacts},
 };
 use console_settings_adapter_postgres::validate_reason_in_tx;
@@ -79,6 +81,8 @@ pub(super) async fn authorize(
         Ok(reach) => person_in_reach(tx, reach, employee).await?,
         Err(_) => false,
     };
+    let bank = request.field == RevealField::BankAccount;
+    let bank_grant_at_subject = bank && bank_level_at(tx, principal, employee, Level::View).await?;
     let reason = request.reason_code.trim();
     let purpose = validate_reason_in_tx(
         tx.as_mut(),
@@ -143,12 +147,18 @@ pub(super) async fn authorize(
             purpose_given: purpose.is_ok(),
             step_up_verified: step_up.is_ok(),
             within_rate,
+            bank_grant_at_subject,
         },
     )
     .map_err(HrError::internal)?;
     if !allowed {
-        reach?;
-        if !subject_in_scope {
+        if bank && !bank_grant_at_subject {
+            return Err(bank_out_of_scope());
+        }
+        if !bank {
+            reach?;
+        }
+        if !bank && !subject_in_scope {
             return Err(out_of_scope(principal, Feature::EmployeeDirectoryManage));
         }
         if proof_missing {

@@ -2939,6 +2939,63 @@
    ]
   },
   {
+   "id": "HR.employee_bank_account",
+   "module": "HR",
+   "mvp": true,
+   "label": "급여 계좌 (salary bank account)",
+   "kind": "child",
+   "parent": "HR.employee",
+   "tables": [
+    "employee_bank_accounts",
+    "employee_bank_account_history"
+   ],
+   "effective_dated": false,
+   "ops": {
+    "create": {
+     "st": "ok",
+     "be": [
+      "PUT /api/v1/employees/{id}/bank-account",
+      "PATCH /api/v1/me/profile"
+     ]
+    },
+    "read": {
+     "st": "ok",
+     "be": [
+      "GET /api/v1/employees/{id}/bank-account",
+      "POST /api/v1/employees/{id}/reveal",
+      "GET /api/v1/me/profile"
+     ]
+    },
+    "update": {
+     "st": "ok",
+     "be": [
+      "PUT /api/v1/employees/{id}/bank-account",
+      "PATCH /api/v1/me/profile"
+     ]
+    },
+    "lifecycle": {
+     "st": "by-design",
+     "why": "trg_employee_rrn_destroy_with_pii also deletes the sealed account and its history when the employee's PII is destroyed; 개인정보보호법 §21 파기."
+    },
+    "history": {
+     "st": "ok",
+     "why": "A replaced account leaves a history row with its bank and last four digits only; every masked read, write and reveal is a 접속기록 audit row."
+    }
+   },
+   "bulk": {
+    "st": "gap"
+   },
+   "gaps": [
+    {
+     "op": "bulk",
+     "sev": "P2",
+     "layer": "BE",
+     "title": "Roster import does not yet map an account column into the sealed store",
+     "lane": "new: bank-accounts import"
+    }
+   ]
+  },
+  {
    "id": "HR.employment",
    "module": "HR",
    "mvp": true,

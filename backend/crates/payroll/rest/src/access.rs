@@ -235,7 +235,18 @@ impl PayrollRestState {
             jwt_verifier,
             passkey_step_up: None,
             release_toggles: Vec::new(),
+            account_vault: None,
         }
+    }
+
+    /// The vault the bank transfer file opens salary account numbers with.
+    #[must_use]
+    pub fn with_account_vault(
+        mut self,
+        vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
+    ) -> Self {
+        self.account_vault = vault;
+        self
     }
 
     #[must_use]

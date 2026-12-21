@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [bank_code, bank_name, account_last4, holder_name, source, confirmed]
+properties:
+  bank_code:
+    type: string
+  bank_name:
+    type: string
+  account_last4:
+    type: string
+  holder_name:
+    type: string
+  source:
+    type: string
+    x-extensible-enum: [HR, SELF, IMPORT]
+  confirmed:
+    type: boolean
+    description: The employee confirmed it, or entered it themselves.

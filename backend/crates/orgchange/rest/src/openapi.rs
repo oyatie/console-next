@@ -882,6 +882,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/{id}/bank-account",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__id__bank-account.get.yaml"
+                ),
+            },
+            Operation {
+                method: "put",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__id__bank-account.put.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/employees/{id}/reveal",
         operations: &[Operation {
             method: "post",
@@ -1954,6 +1971,18 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeRrnStatus",
         body: include_str!("../openapi/schemas/EmployeeRrnStatus.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBankAccountInput",
+        body: include_str!("../openapi/schemas/EmployeeBankAccountInput.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBankAccountStatus",
+        body: include_str!("../openapi/schemas/EmployeeBankAccountStatus.yaml"),
+    },
+    NamedYaml {
+        name: "MaskedBankAccount",
+        body: include_str!("../openapi/schemas/MaskedBankAccount.yaml"),
     },
     NamedYaml {
         name: "EmployeeUnitPosition",

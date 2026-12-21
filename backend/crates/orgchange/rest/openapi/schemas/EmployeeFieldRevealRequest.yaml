@@ -5,7 +5,8 @@ required: [field, reason_code]
 properties:
   field:
     type: string
-    enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL]
+    enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL, BANK_ACCOUNT]
+    description: BANK_ACCOUNT needs the Bank view grant at the person's place instead of directory manage.
   reason_code:
     type: string
     description: A reason from rrn_reveal.

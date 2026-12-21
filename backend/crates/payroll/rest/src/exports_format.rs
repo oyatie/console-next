@@ -2,8 +2,12 @@
 //! Formula-injection-safe CSV and XLSX formatters for wage ledger and generic
 //! bank transfer exports (zero floats; exact integer minutes and won; zero GL).
 
+use std::collections::HashMap;
+
+use console_hr_adapter_postgres::bank_account::transfer::OpenedAccount;
 use console_payroll_adapter_postgres::exports::{BankTransferBatch, WageLedgerReport};
 use console_platform_excel::umya_spreadsheet;
+use uuid::Uuid;
 
 /// A plain signed number (a clawback amount, a negative hundredths value)
 /// cannot start a formula, so it stays a number the spreadsheet can sum.
@@ -178,31 +182,39 @@ pub(crate) fn wage_ledger_xlsx(report: &WageLedgerReport) -> Result<Vec<u8>, Str
     Ok(bytes)
 }
 
-pub(crate) fn bank_transfer_csv(batch: &BankTransferBatch) -> Vec<u8> {
-    let mut rows = vec![vec![
-        "Batch Ref".into(),
-        "Employee No".into(),
-        "Employee Name".into(),
-        "Department".into(),
-        "Deposit Account Registered".into(),
-        "Currency".into(),
-        "Net Pay (KRW)".into(),
-        "Payment Memo".into(),
-    ]];
+/// The generic bulk-transfer layout: one transfer per row, the receiving bank's code, account and
+/// holder, the amount and the recipient's statement memo, then the people it pays for reconciling.
+pub(crate) fn bank_transfer_csv(
+    batch: &BankTransferBatch,
+    accounts: &HashMap<Uuid, OpenedAccount>,
+) -> Vec<u8> {
+    let mut rows = vec![
+        [
+            "Bank Code",
+            "Account Number",
+            "Account Holder",
+            "Amount (KRW)",
+            "Recipient Memo",
+            "Employee No",
+            "Employee Name",
+            "Batch Ref",
+        ]
+        .map(String::from)
+        .to_vec(),
+    ];
     for item in &batch.items {
+        let Some(account) = item.employee_id.and_then(|id| accounts.get(&id)) else {
+            continue;
+        };
         rows.push(vec![
-            batch.batch_reference.clone(),
-            item.employee_number.clone().unwrap_or_default(),
-            item.employee_name.clone(),
-            item.department.clone().unwrap_or_default(),
-            if item.bank_account_registered {
-                "REGISTERED".into()
-            } else {
-                "MISSING".into()
-            },
-            batch.currency.to_owned(),
+            account.bank_code.clone(),
+            account.number.digits().to_owned(),
+            account.holder_name.clone(),
             item.net_pay_won.to_string(),
             item.payment_memo.clone(),
+            item.employee_number.clone().unwrap_or_default(),
+            item.employee_name.clone(),
+            batch.batch_reference.clone(),
         ]);
     }
     encode_csv(&rows)
@@ -294,7 +306,7 @@ mod tests {
         );
         let table = wage_ledger_table(&report(Some(0)));
         assert!(table[1][first..=last].iter().all(|cell| cell == "0"));
-        // A statutory field the roster lacks is marked, as the bank file marks a missing account.
+        // A statutory field the roster lacks is marked, never left looking like a value.
         let hire = table[0].iter().position(|h| h == "Hire Date").unwrap();
         assert_eq!(table[1][hire], "MISSING");
     }

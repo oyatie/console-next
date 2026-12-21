@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "bank:edit", "scope": "hr"}
+tags: [employees]
+operationId: recordEmployeeBankAccount
+summary: Enter or replace an employee's salary bank account
+description: 'Needs the Bank edit grant at the person''s place. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.'
+security:
+  - bearerAuth: []
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/EmployeeBankAccountInput'
+responses:
+  '200':
+    description: The masked account as recorded; never cached.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeBankAccountStatus'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '503':
+    $ref: '#/components/responses/ServiceUnavailable'

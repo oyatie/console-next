@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [bank_code, bank_name, account_number, holder_name]
+properties:
+  bank_code:
+    type: string
+    description: The bank's standard three-digit code.
+  bank_name:
+    type: string
+    maxLength: 40
+  account_number:
+    type: string
+    description: Digits, hyphens and spaces as written; 8 to 16 digits. Sealed before it is stored, never returned.
+  holder_name:
+    type: string
+    maxLength: 100

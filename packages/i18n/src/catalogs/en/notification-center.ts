@@ -28,6 +28,7 @@ export const enNotificationCenter = {
   "notificationCenter.muteSource": "Mute this source",
   "notificationCenter.everything": "All notifications",
   "notificationCenter.object": "{kind} · {id}",
+  "notificationCenter.template.employee.bank_account.entered.v1": "HR recorded your salary bank account. Check it on your account page, and confirm it or correct it there.",
   "notificationCenter.bellLabel": "Notifications",
   "notificationCenter.bellUnread": "Notifications, {count, number} unread",
   "notificationCenter.drawerTitle": "Notifications",

@@ -12,6 +12,8 @@ pub mod cedar_parity;
 #[cfg(all(feature = "dev-auth", not(debug_assertions)))]
 compile_error!("the dev-auth feature is forbidden in non-development builds");
 
+#[path = "hr/bank_vault.rs"]
+mod bank_vault;
 mod coldstart_guard;
 #[cfg(feature = "calendar")]
 mod collaboration;

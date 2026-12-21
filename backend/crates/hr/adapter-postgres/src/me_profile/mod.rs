@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Self-service profile read, immediate update (`phone`, `emergency_contacts`),
+//! Self-service profile read, immediate update (`phone`, `emergency_contacts`, the salary account),
 //! passkey-step-up reveal, and approval-gated change-request filing (`address`,
 //! boolean `bank_account_registered`) gated by Cedar `employee_self_read`.
 
@@ -55,6 +55,7 @@ pub struct MeProfileResponse {
     pub emergency_contacts: Vec<SelfEmergencyContactSummary>,
     pub address_masked: Option<String>,
     pub bank_account_registered: bool,
+    pub bank_account: Option<crate::bank_account::SelfBankAccount>,
     pub open_change_requests: Vec<SelfChangeRequestSummary>,
 }
 
@@ -65,6 +66,8 @@ pub struct UpdateMeProfileRequest {
     pub phone: Option<Option<String>>,
     #[serde(default)]
     pub emergency_contacts: Option<Vec<EmergencyContactInput>>,
+    #[serde(default)]
+    pub bank_account: Option<crate::bank_account::SelfBankAccountChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -257,6 +260,7 @@ pub(super) async fn load_profile_in_tx(
         emergency_contacts,
         address_masked,
         bank_account_registered: row.try_get("bank_account_registered")?,
+        bank_account: crate::bank_account::load_own(tx, org_id, employee_id).await?,
         open_change_requests,
     })
 }

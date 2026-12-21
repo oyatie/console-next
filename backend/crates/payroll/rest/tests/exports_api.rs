@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 //! Payroll file exports: dark until `payroll-exports` is released, and then a
-//! download needs the tenant's `pay:export` grant on top of run access. Every
-//! refusal writes no export audit row; every download writes exactly one.
+//! download needs the tenant's `pay:export` grant on top of run access, and the
+//! bank transfer file the tenant's `bank:export` too. Every refusal writes no
+//! export audit row; every download writes exactly one.
 
 #[path = "support/toggled_harness.rs"]
 mod harness;
@@ -108,19 +109,24 @@ async fn the_wage_ledger_needs_pay_export_not_just_pay_view(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_bank_transfer_file_needs_pay_export_on_top_of_pay_edit(pool: PgPool) {
+async fn the_bank_transfer_file_needs_pay_export_and_bank_export_on_top_of_pay_edit(pool: PgPool) {
     let h = Harness::new(pool, "bank-export").await;
     let editor = h.user("editor").await;
     pay_view::grant_pay_levels(&h.pool, h.org, editor, &["view", "edit"]).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, editor, &["view", "export"]).await;
     let viewer_exporter = h.user("viewer-exporter").await;
     pay_view::grant_pay_levels(&h.pool, h.org, viewer_exporter, &["view", "export"]).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, viewer_exporter, &["view", "export"]).await;
+    let pay_only = h.user("pay-only").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, pay_only, &["view", "edit", "export"]).await;
     let exporter = h.user("exporter").await;
     pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, exporter, &["view", "export"]).await;
     let (run, _) = h.run_with_line("APPROVED", exporter).await;
     let (calculated, _) = h.run_with_line("CALCULATED", exporter).await;
     let app = h.app(&["payroll-exports"]).await;
 
-    for user in [editor, viewer_exporter] {
+    for user in [editor, viewer_exporter, pay_only] {
         let (status, body) = call(&app, &h.token(user).await, "GET", &bank(run), None).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     }
@@ -227,7 +233,9 @@ async fn a_held_overtime_dispute_still_pays_the_undisputed_net(pool: PgPool) {
     let h = Harness::new(pool, "bank-held").await;
     let exporter = h.user("exporter").await;
     pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
-    let (run, _) = h.run_with_line("APPROVED", exporter).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, exporter, &["view", "export"]).await;
+    let (run, employee) = h.run_with_line("APPROVED", exporter).await;
+    h.account_on_file(employee, exporter, false).await;
     let line = calculate(&h, run, 2_000_000).await;
     hold_overtime(&h, run, line, exporter).await;
     let app = h.app(&["payroll-exports"]).await;
@@ -250,7 +258,9 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     let h = Harness::new(pool, "bank-paid").await;
     let payer = h.user("payer").await;
     pay_view::grant_pay_levels(&h.pool, h.org, payer, &["view", "edit", "export"]).await;
-    let (run, _) = h.run_with_line("DISBURSEMENT_SCHEDULED", payer).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, payer, &["view", "export"]).await;
+    let (run, employee) = h.run_with_line("DISBURSEMENT_SCHEDULED", payer).await;
+    h.account_on_file(employee, payer, false).await;
     let line = calculate(&h, run, 2_000_000).await;
     hold_overtime(&h, run, line, payer).await;
     // A second person with no attested bank account: listed with their net.

@@ -14,7 +14,27 @@ async fn screen6_change_requests_attestations_certificates_and_address_search(po
     let fx = seed_profile_fixture(&pool, &priv_pem, &pub_pem).await;
     let app = app_router(role_pool(&pool, "console_rt").await, priv_pem, pub_pem);
 
-    // 1. Change request for boolean bank_account_registered (reject raw account_number).
+    // 1. A change request's payload is kept in clear, so it never takes an account number: a
+    // number goes only into the sealed store, through the profile write, which on a server with no
+    // vault refuses it without echoing it and stores nothing.
+    let (st, _, refused) = call_json(
+        app.clone(),
+        "PATCH",
+        "/api/v1/me/profile",
+        Some(&fx.tok_a),
+        Some(
+            json!({"bank_account": {"bank_code": "088", "bank_name": "Synthetic Bank",
+                                      "account_number": "110-987-654321", "holder_name": "Kim"}}),
+        ),
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{refused}");
+    assert_eq!(
+        refused["error"]["code"], "bank_account_vault_unavailable",
+        "{refused}"
+    );
+    assert!(!refused.to_string().contains("654321"), "{refused}");
     assert_eq!(
         call_json(
             app.clone(),
