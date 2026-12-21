@@ -106,6 +106,8 @@ pub struct RetroAdjustmentRow {
 pub struct EmployeeRunAdjustments {
     pub retro: RetroTotals,
     pub provisional_settlement_won: i64,
+    /// Source months whose net taxable retro is not zero.
+    pub taxable_source_months: usize,
 }
 
 pub async fn list_retro_adjustments_in_tx(
@@ -155,12 +157,14 @@ pub async fn create_retro_adjustment_in_tx(
     actor_user_id: Uuid,
     input: CreateRetroAdjustmentInput,
 ) -> Result<RetroAdjustmentRow, LifecycleError> {
-    let status: Option<String> =
-        sqlx::query_scalar("SELECT status FROM payroll_draft_runs WHERE id = $1 FOR UPDATE")
-            .bind(run_id)
-            .fetch_optional(tx.as_mut())
-            .await?;
-    let Some(status) = status else {
+    let head: Option<(String, String)> = sqlx::query_as(
+        "SELECT status, to_char(COALESCE(attribution_month, period_end), 'YYYY') \
+         FROM payroll_draft_runs WHERE id = $1 FOR UPDATE",
+    )
+    .bind(run_id)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let Some((status, run_year)) = head else {
         return Err(LifecycleError::NotFound);
     };
     // The run row lock above also serializes withdrawals and settlements of one run.
@@ -194,6 +198,14 @@ pub async fn create_retro_adjustment_in_tx(
             reason,
         )
         .await;
+    }
+    // Retro pay is income of the year the work was done: one for another year belongs
+    // to that year's wages and its year-end settlement, not to this run's year.
+    if input.adjustment_kind == RetroAdjustmentKind::Retro && !source_period.starts_with(&run_year)
+    {
+        return Err(LifecycleError::Validation(format!(
+            "retroactive pay for {source_period} belongs to that year's wages; this run pays {run_year} wages"
+        )));
     }
     let (delta, settlement) = if input.adjustment_kind == RetroAdjustmentKind::ProvisionalSettlement
     {
@@ -270,7 +282,7 @@ pub async fn retro_totals_by_employee_in_tx(
 ) -> Result<HashMap<Uuid, EmployeeRunAdjustments>, LifecycleError> {
     let rows = sqlx::query(
         r#"
-        SELECT employee_id, adjustment_kind, delta_base_won, delta_overtime_won,
+        SELECT employee_id, adjustment_kind, source_period, delta_base_won, delta_overtime_won,
                delta_other_taxable_won, delta_nontaxable_won
         FROM payroll_retro_adjustments
         WHERE run_id = $1
@@ -282,6 +294,7 @@ pub async fn retro_totals_by_employee_in_tx(
     .await?;
 
     let mut retro_grouped: HashMap<Uuid, Vec<RetroDelta>> = HashMap::new();
+    let mut taxable_by_month: HashMap<(Uuid, String), i64> = HashMap::new();
     let mut settlement_by_emp: HashMap<Uuid, i64> = HashMap::new();
     for row in rows {
         let employee_id: Uuid = row.try_get("employee_id")?;
@@ -302,6 +315,15 @@ pub async fn retro_totals_by_employee_in_tx(
                 LifecycleError::Validation("provisional settlement overflow".into())
             })?;
         } else {
+            let taxable = delta
+                .taxable_won()
+                .map_err(|err| LifecycleError::Validation(err.message))?;
+            let month = taxable_by_month
+                .entry((employee_id, row.try_get("source_period")?))
+                .or_insert(0);
+            *month = month
+                .checked_add(taxable)
+                .ok_or_else(|| LifecycleError::Validation("retroactive taxable overflow".into()))?;
             retro_grouped.entry(employee_id).or_default().push(delta);
         }
     }
@@ -310,6 +332,11 @@ pub async fn retro_totals_by_employee_in_tx(
         let sum = aggregate_retro_adjustments(&items)
             .map_err(|err| LifecycleError::Validation(err.message))?;
         totals.entry(employee_id).or_default().retro = sum;
+    }
+    for ((employee_id, _), won) in taxable_by_month {
+        if won != 0 {
+            totals.entry(employee_id).or_default().taxable_source_months += 1;
+        }
     }
     for (employee_id, won) in settlement_by_emp {
         totals
