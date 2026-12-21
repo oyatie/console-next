@@ -25,7 +25,7 @@ import {
   resolvePayrollException,
   type PayrollException,
 } from "../api";
-import { payrollLifecycleError } from "../present";
+import { payrollLifecycleError, preflightNote } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { UnlinkedRecipients, UnpaidHeld } from "./run-delivery-unlinked";
 import { LockRunPeriod } from "./run-period-lock";
@@ -93,6 +93,7 @@ export function RunLifecyclePane({
                       <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
                         {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
                       </Chip>
+                      {preflightNote(c.note) && <span>{preflightNote(c.note)}</span>}
                       {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} />}
                     </div>
                   ),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What a run does with closed attendance after it reads it: overtime the close holds opens
 //! the overtime review and reaches the wage ledger; a month closed again is taken on the next
-//! calculation and refused before then; a read of the close counts the months whose snapshot
+//! calculation and refused before then; a read of the close names the months whose snapshot
 //! the close takes; and a close that only workplaces made is locked for the pay group.
 use super::{closed_days, closed_month};
 use crate::pay_group::{JUNE, member, single_group_run};
@@ -206,48 +206,34 @@ async fn a_close_that_only_workplaces_made_is_locked_for_the_pay_group(pool: PgP
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_read_counts_a_month_whose_snapshot_the_close_takes_and_takes_none(pool: PgPool) {
+async fn a_read_names_the_months_whose_snapshot_the_close_takes(pool: PgPool) {
     let (f, le, site) = single_group_run(&pool, "REGULAR").await;
-    member(&pool, &f, "emp-1", (le, site)).await;
-    // Closed before snapshots were taken: the close takes one; a read only names the month.
-    let actor = user(&pool, f.org).await;
-    let lock: Uuid = sqlx::query_scalar(
-        "INSERT INTO period_locks (org_id,domain,period_start,period_end,reason,locked_by) \
-         VALUES ($1,'payroll',$2,$3,'attendance close',$4) RETURNING id",
-    )
-    .bind(f.org)
-    .bind(JUNE.0)
-    .bind(JUNE.1)
-    .bind(actor)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    sqlx::query("INSERT INTO attendance_month_closes (org_id,month,checks,attested_by,period_lock_id) VALUES ($1,$2,'{}'::jsonb,$3,$4)")
-        .bind(f.org).bind(JUNE.0).bind(actor).bind(lock).execute(&pool).await.unwrap();
+    let person = member(&pool, &f, "emp-1", (le, site)).await;
+    // The snapshot a read took in its own transaction, as the close would take it.
+    let snapshot = closed_month(&pool, f.org, JUNE.0, JUNE.1).await;
+    closed_days(&pool, f.org, snapshot, person, JUNE).await;
     materialise_for(&pool, &f, JUNE).await;
-    let mut tx = pool.begin().await.unwrap();
-    let verdict = close_preflight_pending_in_tx(&mut tx, f.run, &[JUNE.0])
-        .await
-        .unwrap()
-        .unwrap();
-    tx.commit().await.unwrap();
-    let attendance = &verdict.checks[0];
-    assert_eq!(
-        (
-            verdict.can_close,
-            attendance.ok,
-            attendance.warn,
-            attendance.note.as_deref()
-        ),
-        (true, true, true, Some("snapshot_pending:2026-06"))
-    );
-    let taken: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM attendance_close_snapshots WHERE org_id = $1")
-            .bind(f.org)
-            .fetch_one(&pool)
+    for (pending, warned) in [
+        (&[][..], None),
+        (&[JUNE.0][..], Some("snapshot_pending:2026-06")),
+    ] {
+        let mut tx = pool.begin().await.unwrap();
+        let verdict = close_preflight_pending_in_tx(&mut tx, f.run, pending)
             .await
+            .unwrap()
             .unwrap();
-    assert_eq!(taken, 0);
+        tx.rollback().await.unwrap();
+        let attendance = &verdict.checks[0];
+        assert_eq!(
+            (
+                verdict.can_close,
+                attendance.ok,
+                attendance.warn,
+                attendance.note.as_deref()
+            ),
+            (true, true, warned.is_some(), warned)
+        );
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

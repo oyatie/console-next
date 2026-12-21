@@ -3,8 +3,10 @@
 
 mod close_marks;
 mod close_snapshot;
+mod close_snapshot_race;
 mod closed_month;
 mod closed_month_db_guard;
+mod closed_month_decisions;
 mod closed_month_order;
 mod closed_month_plans;
 mod conflict;

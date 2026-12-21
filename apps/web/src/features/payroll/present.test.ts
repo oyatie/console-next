@@ -4,7 +4,7 @@ import { ApiError } from "@console/api";
 import { isMessageId, loadCatalog, t, type MessageId } from "@console/i18n";
 import { failureText } from "../../lib/refusal";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { payDateRule, payrollLifecycleError, periodRule, rateValue, referenceStatus, standardHoursText } from "./present";
+import { payDateRule, payrollLifecycleError, periodRule, preflightNote, rateValue, referenceStatus, standardHoursText } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
 test("typed pay rules render every explicit choice without inferred dates", () => {
@@ -76,4 +76,11 @@ test("the minimum-wage hours name their source, and say so when the contract wag
   // An older server names no source: it always used the contract wage.
   expect(standardHoursText(check(209), 209)?.hours).toBe(t("payroll.employee.standardHours.contractWage", { hours: 209 }));
   expect(standardHoursText(check(null), 209)).toBeNull();
+});
+test("close check notes read in words, and a note with no code stays unshown", () => {
+  expect(preflightNote("snapshot_pending:2026-05,2026-06")).toBe(t("payrollRun.preflight.snapshotPending", { months: "2026-05, 2026-06" }));
+  expect(preflightNote("pay_group_lock_at_close")).toBe(t("payrollRun.preflight.payGroupLock"));
+  expect(preflightNote("unclosed_workplaces:2:2026-06")).toBe(t("payrollRun.preflight.unclosedWorkplaces", { count: 2, months: "2026-06" }));
+  expect(preflightNote(null)).toBeUndefined();
+  expect(preflightNote("legacy free text")).toBeUndefined();
 });

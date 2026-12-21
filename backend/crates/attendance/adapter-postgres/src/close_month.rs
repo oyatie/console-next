@@ -4,6 +4,31 @@
 use super::*;
 
 impl PgAttendanceStore {
+    /// The checks a month close runs, read without closing.
+    pub async fn close_checks(
+        &self,
+        caller: &CallerScope,
+        close: &CloseMonth,
+    ) -> Result<ClosePreflightRead, AttendanceStoreError> {
+        let branch_scope = close_branch(caller, close)?;
+        let range = AttendanceDateRange::selected_month_with_buffer(&close.month)
+            .map_err(app::AttendanceApplicationError::from)?;
+        let caller_org = caller.org_id;
+        let org = OrgId::from_uuid(caller_org);
+        with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
+                Ok(ClosePreflightRead {
+                    month: range.from,
+                    branch_id: branch_scope,
+                    checks: checks.read(),
+                    can_close: checks.ready(),
+                })
+            })
+        })
+        .await
+    }
+
     pub async fn close_month(
         &self,
         caller: &CallerScope,
@@ -14,8 +39,7 @@ impl PgAttendanceStore {
                 app::AttendanceApplicationError::MissingAttestation,
             ));
         }
-        let branch = close.branch_scope;
-        app::ensure_scope(caller, branch)?;
+        let branch = close_branch(caller, &close)?;
         let month = AttendanceDateRange::selected_month_with_buffer(&close.month)
             .map_err(app::AttendanceApplicationError::from)?
             .from;
@@ -55,7 +79,7 @@ impl PgAttendanceStore {
                     Some(id) => (Some(id), false),
                     None => {
                         let overlaps: i64 = sqlx::query_scalar(
-                            "SELECT count(*) FROM period_locks WHERE domain='payroll' AND period_lock_effective(period_locks) AND period_start <= $2 AND period_end >= $1",
+                            "SELECT count(*) FROM period_locks WHERE domain='payroll' AND pay_group_id IS NULL AND period_lock_effective(period_locks) AND period_start <= $2 AND period_end >= $1",
                         ).bind(month).bind(last).fetch_one(tx.as_mut()).await?;
                         if overlaps != 0 { return Err(AttendanceStoreError::Conflict); }
                         let id = sqlx::query_scalar(

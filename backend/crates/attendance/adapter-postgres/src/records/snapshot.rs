@@ -5,7 +5,7 @@
 
 use console_attendance_domain::records::{EntryKind, RECOGNITION_RULE_V2};
 use serde_json::{Value, json};
-use sqlx::{Postgres, Transaction};
+use sqlx::{Acquire, Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
@@ -181,30 +181,57 @@ pub async fn ensure_close_snapshots(
         crate::close_month_lock(tx, org, month).await?;
         month = (month + Duration::days(31)).replace_day(1).unwrap_or(month);
     }
+    take_stale(tx, org, (first, last), actor).await.map(drop)
+}
+
+/// What a read needs to judge closed attendance as the close will: the snapshots the close
+/// would take, taken in the reader's transaction, which the reader rolls back. It takes no
+/// month lock; the close takes them again under its locks. Where a close is taking the same
+/// snapshot, the read waits for it and then reads the close's. Returns the months it took.
+pub async fn preview_close_snapshots(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    first: Date,
+    last: Date,
+    actor: Uuid,
+) -> Result<Vec<Date>, ScheduleStoreError> {
+    let mut attempt = tx.begin().await?;
+    match take_stale(&mut attempt, org, (first, last), actor).await {
+        Ok(taken) => {
+            attempt.commit().await?;
+            Ok(taken)
+        }
+        // A close committed the snapshot this read was taking: the close's is current now.
+        Err(ScheduleStoreError::Sql(sqlx::Error::Database(e)))
+            if matches!(e.code().as_deref(), Some("23505" | "23P01")) =>
+        {
+            attempt.rollback().await?;
+            take_stale(tx, org, (first, last), actor).await
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Takes each stale close's next snapshot, or retires the snapshot of a reopened month;
+/// returns the months taken.
+async fn take_stale(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    (first, last): (Date, Date),
+    actor: Uuid,
+) -> Result<Vec<Date>, ScheduleStoreError> {
+    let mut taken = Vec::new();
     for (close, rule) in stale(tx, first, last).await? {
         match rule {
-            Some(rule) => drop(take(tx, org, close, actor, rule, true).await?),
+            Some(rule) => {
+                take(tx, org, close, actor, rule, true).await?;
+                taken.push(close.month);
+            }
             None => supersede(tx, close.id).await?,
         }
     }
-    Ok(())
-}
-
-/// The months of `first..=last` whose close the next payroll close would snapshot: closed,
-/// with no current snapshot. A read names them; it takes no lock and writes nothing.
-pub async fn close_snapshots_pending(
-    tx: &mut Transaction<'_, Postgres>,
-    first: Date,
-    last: Date,
-) -> Result<Vec<Date>, ScheduleStoreError> {
-    let mut months: Vec<Date> = stale(tx, first, last)
-        .await?
-        .into_iter()
-        .filter(|(_, rule)| rule.is_some())
-        .map(|(close, _)| close.month)
-        .collect();
-    months.dedup();
-    Ok(months)
+    taken.dedup();
+    Ok(taken)
 }
 
 /// Each close of `first..=last`'s months whose snapshot is not current: with the rule to take

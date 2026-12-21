@@ -210,6 +210,16 @@ export function unpaidByBankFile(summary: BankTransferSummary | null | undefined
   };
 }
 
+/** A close check's coded note in words; a note with no code of its own stays unshown. */
+export function preflightNote(note: string | null | undefined) {
+  const [code, first = "", second = ""] = (note ?? "").split(":");
+  const months = (list: string) => list.split(",").join(", ");
+  if (code === "snapshot_pending") return t("payrollRun.preflight.snapshotPending", { months: months(first) });
+  if (code === "pay_group_lock_at_close") return t("payrollRun.preflight.payGroupLock");
+  if (code === "unclosed_workplaces") return t("payrollRun.preflight.unclosedWorkplaces", { count: Number(first), months: months(second) });
+  return undefined;
+}
+
 export function payrollLifecycleError(code: string) {
   const key = payrollErrorMessageKey(code);
   return key && isMessageId(key) ? t(key) : undefined;

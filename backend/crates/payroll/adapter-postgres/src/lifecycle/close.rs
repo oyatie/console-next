@@ -20,10 +20,9 @@ const PREFLIGHT_REF_CAP: i64 = 50;
 
 /// The run's live lines with no attendance material: no imported attendance rows, and some
 /// day of the attendance period (the variable period, else the run period) within the
-/// person's employment that no current close snapshot holds, outside the months `$pending`
-/// names (closed months whose snapshot the close itself takes).
+/// person's employment that no current close snapshot holds.
 macro_rules! missing_attendance_sql {
-    ($pending:literal) => { concat!(
+    () => {
         "SELECT l.id, l.employee_company, l.employee_display_name \
     FROM payroll_draft_lines l \
     JOIN payroll_draft_runs r ON r.org_id = l.org_id AND r.id = l.run_id \
@@ -34,21 +33,16 @@ macro_rules! missing_attendance_sql {
             GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start - 366)), \
             LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end + 366)), \
             interval '1 day') d \
-          WHERE date_trunc('month', d)::date <> ALL(", $pending, "::date[]) \
-            AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
+          WHERE NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
             JOIN attendance_close_snapshots s ON s.org_id = sd.org_id AND s.id = sd.snapshot_id \
             WHERE s.superseded_at IS NULL AND sd.org_id = l.org_id \
-              AND sd.employee_id = l.employee_id AND sd.work_date = d::date))")
+              AND sd.employee_id = l.employee_id AND sd.work_date = d::date))"
     };
 }
-const MISSING_COUNT_SQL: &str = concat!(
-    "SELECT COUNT(*) FROM (",
-    missing_attendance_sql!("$2"),
-    ") m"
-);
+const MISSING_COUNT_SQL: &str = concat!("SELECT COUNT(*) FROM (", missing_attendance_sql!(), ") m");
 const MISSING_REFS_SQL: &str = concat!(
     "SELECT m.id FROM (",
-    missing_attendance_sql!("$4"),
+    missing_attendance_sql!(),
     ") m WHERE m.id = ANY($3) ORDER BY m.employee_company, m.employee_display_name LIMIT $2"
 );
 
@@ -63,8 +57,8 @@ pub async fn close_preflight_in_tx(
     close_preflight_pending_in_tx(tx, run_id, &[]).await
 }
 
-/// The verdict a read gives: `pending` are closed months with no current snapshot, which the
-/// close takes; their days count as held, and the attendance check names them.
+/// The verdict a read gives, judged on the snapshots the close would take (`pending`), taken
+/// in the reader's rolled-back transaction: the attendance check names those months.
 pub async fn close_preflight_pending_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -118,14 +112,12 @@ async fn preflight_for(
     //    (fix-links). A VOID line is someone no longer on the roster.
     let missing_total: i64 = sqlx::query_scalar(MISSING_COUNT_SQL)
         .bind(run.id)
-        .bind(pending)
         .fetch_one(tx.as_mut())
         .await?;
     let missing_refs: Vec<Uuid> = sqlx::query_scalar(MISSING_REFS_SQL)
         .bind(run.id)
         .bind(PREFLIGHT_REF_CAP)
         .bind(saved)
-        .bind(pending)
         .fetch_all(tx.as_mut())
         .await?;
     // A run with NO lines had `missing_total == 0` and so passed this check

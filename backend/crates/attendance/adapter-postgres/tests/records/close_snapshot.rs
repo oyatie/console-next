@@ -3,7 +3,7 @@
 //! a month closed before snapshots existed is snapshotted later under the rule it closed under.
 
 use console_attendance_adapter_postgres::{
-    GridQuery, close_snapshots_pending, ensure_close_snapshots,
+    GridQuery, ensure_close_snapshots, preview_close_snapshots,
 };
 use console_attendance_application::CloseMonth;
 use console_attendance_application::records::CellInput;
@@ -101,7 +101,7 @@ async fn ensure(w: &World, first: Date, last: Date) {
     tx.commit().await.unwrap();
 }
 
-/// The months a payroll close would snapshot, as a read names them.
+/// The months a payroll close would snapshot, as a read takes them in a transaction it rolls back.
 async fn pending(w: &World, first: Date, last: Date) -> Vec<Date> {
     let mut tx = w.store.pool().begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org', $1, true)")
@@ -109,8 +109,10 @@ async fn pending(w: &World, first: Date, last: Date) -> Vec<Date> {
         .execute(&mut *tx)
         .await
         .unwrap();
-    let months = close_snapshots_pending(&mut tx, first, last).await.unwrap();
-    tx.commit().await.unwrap();
+    let months = preview_close_snapshots(&mut tx, w.org, first, last, w.admin)
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
     months
 }
 
@@ -240,7 +242,7 @@ async fn a_month_closed_before_snapshots_keeps_the_first_rule_when_payroll_snaps
         "the first rule has no weekly limit"
     );
 
-    // A read names the month and takes nothing; payroll's close takes the snapshot.
+    // A read takes the month's snapshot only in its own transaction; payroll's close keeps one.
     let last = october + Duration::days(30);
     assert_eq!(pending(&w, october, last).await, [october]);
     assert_eq!(snapshots(&w, october).await, []);
