@@ -91,6 +91,7 @@ export const enPayrollRun = {
   "payrollRun.error.no_deliverable_payslips": "No payslip can be issued yet: no one in this run has a linked account to receive it.",
   "payrollRun.error.stale_version": "This run changed while you were deciding. Reopen it and decide on the current version.",
   "payrollRun.error.preflight_blocked": "Resolve all hard preflight blockers before closing attendance.",
+  "payrollRun.error.payroll_register_deductions_mismatch": "The deductions differ from the register. Check each insurance, tax, settlement and other deduction column, including refund signs. Then calculate again.",
   "payrollRun.error.payroll_register_mismatch": "The final gross, deductions or net pay differ from the register. No changes were saved. Check adjustments and deductions before calculating again.",
   "payrollRun.error.payroll_earnings_mismatch": "The earnings do not match the supplied totals. Check base pay, premiums, meals, units and rounding before calculating again.",
   "payrollRun.error.assessment_year_split": "This run's base period ends in a different year from its attribution month, so its employee and employer premiums would use two years' rates. Set the pay group's base pay period to start on the 1st of the current month, or on a day from the 2nd to the 28th of the previous month, so the period ends in the attribution month. The change applies only to runs created afterwards; this run keeps its period.",

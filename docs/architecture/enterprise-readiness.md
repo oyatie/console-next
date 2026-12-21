@@ -421,6 +421,30 @@ original imported gross on every row when reconciling intervals.
 | `monthly_gross_pay_won`, base, overtime and meal amounts | Optional cross-checks on an itemized source, before retroactive adjustments. Gross is mandatory for a flat source. |
 | `expected_gross_won`, `expected_deductions_won`, `expected_net_won` | Supply all three final register amounts together or leave all blank. The comparison follows adjustments. It never changes a tax, rate or entitlement to match the register. |
 
+To compare the register column by column, also supply all eight values below on
+every row for the person. Use zero where the approved register shows no amount.
+Use signed whole won, including negative refunds. A blank group skips this
+additional comparison. Once supplied, retain the split on later revisions.
+
+| Column | Register value |
+| --- | --- |
+| `expected_national_pension_won` | Employee pension |
+| `expected_health_insurance_won` | Employee health premium |
+| `expected_long_term_care_won` | Employee care premium |
+| `expected_employment_insurance_won` | Employee employment insurance |
+| `expected_income_tax_won` | Income tax withheld |
+| `expected_local_income_tax_won` | Local income tax withheld |
+| `expected_provisional_settlement_won` | Recovery or refund of a provisional difference |
+| `expected_other_deductions_won` | Other itemized deductions |
+
+The eight columns must sum to the final deduction total. Console compares each
+with the actual calculation lines. It cannot use an unexplained residual as
+another deduction. Moving one won from tax to insurance fails the comparison
+even when total deductions and net pay still agree. Expected amounts do not
+create a deduction, authorize a refund or appear on a payslip. If the register
+and calculation differ, check the period, individual bases, rates, signed
+settlements, rounding and adjustment records before revising the source.
+
 For a synthetic example, a rate of 12,000 with a supplement of 20,900 divided by
 209 produces 12,100 per hour. Applying 1.5 hours and a factor of 0.5 produces
 9,075 won. These are arithmetic examples. Confirm the actual terms, eligibility

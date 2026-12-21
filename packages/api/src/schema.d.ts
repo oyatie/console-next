@@ -30916,6 +30916,17 @@ export interface components {
                     gross_won: number;
                     deductions_won: number;
                     net_won: number;
+                    /** @description Optional complete split by wage ledger column. Enter explicit zeros and signed whole won for refunds. Every column must match the calculation and add to deductions_won. */
+                    deductions?: {
+                        national_pension_won: number;
+                        health_insurance_won: number;
+                        long_term_care_won: number;
+                        employment_insurance_won: number;
+                        income_tax_won: number;
+                        local_income_tax_won: number;
+                        provisional_settlement_won: number;
+                        other_deductions_won: number;
+                    };
                 };
                 /** @description Positive wage items. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks. */
                 earnings?: {

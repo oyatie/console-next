@@ -198,14 +198,14 @@
         "급여 관리 권한으로 근태 마감 후 급여 계산에서 CSV 양식을 내려받으세요. 항목마다 직원, 원천자료, 차수와 세금 정보를 반복하고 서로 다른 earning_code를 쓰세요. 임금명세서에 코드가 표시되므로 개인정보나 내부 메모를 넣지 마세요. 분류별 합계에서만 원 단위 금액이 확정되면 여러 코드가 한 줄에 표시됩니다. earning_bucket은 BASE(기본급), PREMIUM(가산수당), MEAL(식대), ALLOWANCE(기타 수당) 중에서 선택하세요.",
         "시간당 12000원으로 2.5시간에 1.5배를 적용하는 예시입니다. rate_won에 12000, supplement_won에 0, rate_divisor에 1, earning_units에 2.5, earning_factor에 1.5를 입력하면 45000원입니다. 고정 수당은 수량과 배수를 모두 1로 지정하세요.",
         "item_rounding은 항목, subtotal_rounding은 분류별 합계의 처리 방식입니다. EXACT는 소수 부분을 유지하며 합계는 원 단위여야 합니다. 원 또는 10원 단위로 반올림, 올림, 버림하려면 NEAREST, UP, DOWN 뒤에 _WON 또는 _TEN을 붙이세요. 승인한 기준을 따르세요.",
-        "monthly_gross_pay_won은 소급 정산 전 합계와 대조합니다. 최종 급여대장과 비교하려면 expected_gross_won, expected_deductions_won, expected_net_won 세 열에 소급 정산을 반영한 금액을 모두 입력하세요. 차이가 있으면 단가, 시간, 배수와 반올림 시점을 확인하세요. 원천자료가 바뀌면 새 차수로 다시 확인하세요. 가산수당에 필요한 근무 근거와 검토 절차는 그대로 유지됩니다."
+        "monthly_gross_pay_won은 소급 정산 전 합계와 대조합니다. 최종 급여대장과 비교하려면 expected_gross_won, expected_deductions_won, expected_net_won 세 열에 소급 정산을 반영한 금액을 모두 입력하세요. 공제 항목도 대조하려면 expected_national_pension_won부터 expected_other_deductions_won까지 여덟 열에 금액을 모두 입력하세요. 해당 금액이 없으면 0을, 환급액은 음수로 입력하세요. 차이가 있으면 공제별 금액, 단가, 시간, 배수와 반올림 시점을 확인하세요. 원천자료가 바뀌면 새 차수로 다시 확인하세요. 가산수당에 필요한 근무 근거와 검토 절차는 그대로 유지됩니다."
       ],
       [
         "Calculate hourly pay and allowances",
         "With payroll management access, close attendance, open Calculate in Payroll and download the CSV. Repeat the employee, source, revision and tax facts for each distinct earning_code. Employees see these codes on their payslips. Leave out private notes and identifiers. Codes appear together when only the subtotal settles to whole won or rounding changes the subtotal. Choose BASE, PREMIUM, MEAL or ALLOWANCE for earning_bucket.",
         "For a worked example, enter 12000 in rate_won, 0 in supplement_won, 1 in rate_divisor, 2.5 in earning_units and 1.5 in earning_factor. The result is 45000 won. Set both units and factor to 1 for a fixed allowance.",
         "Use item_rounding for each item and subtotal_rounding for its bucket. EXACT carries fractions and requires a whole-won subtotal. For rounding to one or ten won, combine NEAREST, UP or DOWN with _WON or _TEN. Follow the reviewed terms.",
-        "Use monthly_gross_pay_won to check the subtotal before adjustments. To compare the final register, fill in expected_gross_won, expected_deductions_won and expected_net_won with amounts after adjustments. Investigate differing rates, hours, multipliers and rounding before approval. Reload a changed revision and verify again. Premiums still require the applicable time evidence and review."
+        "Use monthly_gross_pay_won to check the subtotal before adjustments. To compare the final register, fill in expected_gross_won, expected_deductions_won and expected_net_won with amounts after adjustments. For an itemized check, fill in all eight columns from expected_national_pension_won through expected_other_deductions_won. Use zero for an absent amount and a negative sign for a refund. Check each deduction, rate, quantity, multiplier and rounding rule before approval. Reload a changed revision and verify again. Premiums still require the applicable time evidence and review."
       ]
     ],
     [

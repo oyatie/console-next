@@ -92,6 +92,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.error.no_deliverable_payslips": "명세서를 받을 계정이 연결된 직원이 없어 아직 발행할 수 없습니다.",
   "payrollRun.error.stale_version": "결정하는 사이 급여가 바뀌었습니다. 다시 열어 최신 내용으로 결정하십시오.",
   "payrollRun.error.preflight_blocked": "사전 점검의 마감 불가 항목을 해소한 뒤 근태 마감을 진행하십시오.",
+  "payrollRun.error.payroll_register_deductions_mismatch": "급여대장의 공제 내역과 계산 결과가 다릅니다. 보험료, 세금, 정산액, 기타 공제액과 환급액 부호를 확인한 뒤 다시 계산하십시오.",
   "payrollRun.error.payroll_register_mismatch": "급여대장의 지급액, 공제액 또는 차인지급액이 계산 결과와 다릅니다. 저장되지 않았습니다. 소급분, 정산액과 공제 내역을 확인한 뒤 다시 계산하십시오.",
   "payrollRun.error.payroll_earnings_mismatch": "급여 항목의 합계가 입력한 금액과 다릅니다. 기본급, 가산수당, 식대, 수량과 반올림 기준을 확인하십시오.",
   "payrollRun.error.assessment_year_split": "이 급여의 기준기간(기본급 산정 기간)이 귀속월과 다른 해에 끝나 근로자·사업주 보험료에 두 해의 요율이 섞입니다. 급여 그룹의 기본급 산정 기간을 “당월 1일부터 한 달” 또는 “전월 2일~28일 중 하루부터 한 달”로 변경하면 귀속월 안에서 끝납니다. 변경은 이후 등록하는 급여에만 적용되며, 이 급여는 기존 기간을 유지합니다.",

@@ -207,13 +207,6 @@ pub async fn calculate_run_with_options_in_tx(
                 options.use_taxable_basis,
             ) {
                 Ok(computed) => {
-                    if let Some(control) = register {
-                        control.verify(
-                            computed.calc.gross_won,
-                            computed.total_deductions_won,
-                            computed.net_won,
-                        )?;
-                    }
                     let breakdown = [
                         computed.folded.base_pay_won,
                         computed.folded.overtime_pay_won,
@@ -252,6 +245,14 @@ pub async fn calculate_run_with_options_in_tx(
                             "amount_won": -computed.provisional_settlement_won,
                             "source_url": "",
                         }));
+                    }
+                    if let Some(control) = register {
+                        control.verify(
+                            computed.calc.gross_won,
+                            computed.total_deductions_won,
+                            computed.net_won,
+                            &deductions,
+                        )?;
                     }
                     insert_line_calculation_in_tx(
                         tx,

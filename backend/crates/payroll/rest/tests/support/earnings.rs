@@ -135,6 +135,30 @@ async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: Pg
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["lines"][0]["wage_source_revision"], 2);
     check["expected_revision"] = json!(2);
+    // A pair of offsetting errors leaves every headline unchanged.
+    let mut detailed = check.clone();
+    detailed["payroll"]["expected_register"]["deductions"] = json!({
+        "national_pension_won":142500,"health_insurance_won":107850,"long_term_care_won":14170,
+        "employment_insurance_won":27000,"income_tax_won":74350,"local_income_tax_won":7430,
+        "provisional_settlement_won":0,"other_deductions_won":0,
+    });
+    let mut different = detailed.clone();
+    different["payroll"]["expected_register"]["deductions"]["income_tax_won"] = json!(74349);
+    different["payroll"]["expected_register"]["deductions"]["local_income_tax_won"] = json!(7431);
+    let (status, detail) = post(different).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{detail}");
+    assert_eq!(
+        detail["error"]["code"],
+        "payroll_register_deductions_mismatch"
+    );
+    let (status, detail) = post(detailed).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["lines"][0]["wage_source_revision"], 3);
+    check["expected_revision"] = json!(3);
+    assert_eq!(
+        post(check.clone()).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
     check["payroll"]
         .as_object_mut()
         .unwrap()

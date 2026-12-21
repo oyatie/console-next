@@ -2,6 +2,7 @@
 import type { components } from "@console/api/schema";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 
+import { deductionHeaders, readRegister, registerHeaders } from "./register-sheet";
 import { earningHeaders, mergeSource, readEarning } from "./earnings-sheet";
 import { employerHeaders, readEmployerInsurance } from "./employer-insurance-sheet";
 import { annexHeaders, readTaxSource } from "./annex-source-sheet";
@@ -14,23 +15,12 @@ const wageHeaders = ["employee_id", "employee_number", "expected_revision", "sou
 const priorHeaders = [...wageHeaders, ...overtimeHeaders] as const;
 const withholdingHeaders = [...priorHeaders, ...annexHeaders] as const;
 const assessmentHeaders = [...withholdingHeaders, ...employerHeaders] as const;
-const registerHeaders = ["expected_gross_won", "expected_deductions_won", "expected_net_won"] as const;
-export const sourceHeaders = [...assessmentHeaders, ...earningHeaders, ...registerHeaders] as const;
-
-function readRegister(field: (column: typeof registerHeaders[number]) => string) {
-  if (registerHeaders.every(key => !field(key))) return undefined;
-  const gross = field("expected_gross_won");
-  const deductions = field("expected_deductions_won");
-  const net = field("expected_net_won");
-  if (!/^\d+$/.test(gross) || !/^\d+$/.test(deductions) || !/^-?\d+$/.test(net)
-    || ![gross, deductions, net].map(Number).every(Number.isSafeInteger)
-    || Number(gross) - Number(deductions) !== Number(net)) return false;
-  return { gross_won: Number(gross), deductions_won: Number(deductions), net_won: Number(net) };
-}
+const itemizedHeaders = [...assessmentHeaders, ...earningHeaders, ...registerHeaders] as const;
+export const sourceHeaders = [...itemizedHeaders, ...deductionHeaders] as const;
 
 export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidRow: number } {
   const [header, ...records] = readDelimited(raw.replace(/^\uFEFF/, ""), { delimiter: "," });
-  if (!header || ![wageHeaders, priorHeaders, withholdingHeaders, assessmentHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
+  if (!header || ![wageHeaders, priorHeaders, withholdingHeaders, assessmentHeaders, itemizedHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
   const rows: WageSource[] = [];
   const employees = new Map<string, WageSource>();
   let count = 0;

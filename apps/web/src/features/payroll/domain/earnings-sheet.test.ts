@@ -65,3 +65,24 @@ test("the register check requires three whole-won controls that agree across eve
     expect(parseWageSheet(sheet({ ...checked, expected_net_won }))).toEqual({ invalidRow: 2 });
   }
 });
+
+test("register deductions are complete, exact and consistent even with refunds", () => {
+  const row = { ...data, expected_gross_won: "3000000", expected_deductions_won: "1200",
+    expected_net_won: "2998800", expected_income_tax_won: "200", expected_local_income_tax_won: "20",
+    expected_national_pension_won: "1000", expected_health_insurance_won: "0", expected_long_term_care_won: "0",
+    expected_employment_insurance_won: "0", expected_provisional_settlement_won: "-40", expected_other_deductions_won: "20" };
+  expect(parseWageSheet(sheet(row))).toMatchObject({ rows: [{ payroll: { expected_register: {
+    deductions: { provisional_settlement_won: -40, national_pension_won: 1000, other_deductions_won: 20 },
+  } } }] });
+  for (const patch of [{ expected_income_tax_won: "201" }, { expected_health_insurance_won: "" },
+    { expected_provisional_settlement_won: "-40.0" }, { expected_net_won: "" },
+    { expected_employment_insurance_won: "9007199254740992", expected_long_term_care_won: "-9007199254740992" }]) {
+    expect(parseWageSheet(sheet({ ...row, ...patch }))).toEqual({ invalidRow: 2 });
+  }
+  const changed = { ...row, ...other, expected_income_tax_won: "199", expected_local_income_tax_won: "21" };
+  expect(parseWageSheet(sheet(row, changed))).toEqual({ invalidRow: 3 });
+  const header = sourceHeaders.slice(0, sourceHeaders.indexOf("expected_national_pension_won"));
+  const legacy: Record<string, string> = row;
+  const old = parseWageSheet([header.join(","), header.map(k => legacy[k] ?? "").join(",")].join("\n"));
+  expect(old).toMatchObject({ rows: [{ payroll: { expected_register: { net_won: 2998800 } } }] });
+});

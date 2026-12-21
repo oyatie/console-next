@@ -218,11 +218,9 @@ pub async fn record_wage_sources_in_tx(
                 "retain or revise the itemized earnings when replacing this source".into(),
             ));
         }
-        if previous
-            .as_ref()
-            .is_some_and(|row| row.2.get("expected_register").is_some())
-            && input.payroll.expected_register.is_none()
-        {
+        if previous.as_ref().is_some_and(|row| {
+            !ExpectedRegister::retained(&row.2, input.payroll.expected_register.as_ref())
+        }) {
             return Err(LifecycleError::Validation(
                 "retain or revise the register controls when replacing this source".into(),
             ));
