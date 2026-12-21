@@ -82,6 +82,7 @@
       "post"
     ],
     "/api/platform/requests": [
+      "delete",
       "get",
       "post"
     ],
@@ -499,6 +500,7 @@
       "post"
     ],
     "/api/v1/tenant/platform-requests": [
+      "delete",
       "get",
       "post"
     ],
@@ -691,6 +693,7 @@
     "PlatformRequestMessage",
     "PlatformRequestPage",
     "PlatformRequestReceipt",
+    "PlatformRequestRedaction",
     "PlatformTenantHealth",
     "PlatformTenantRole",
     "PolicyAssignmentPreviewResponse",

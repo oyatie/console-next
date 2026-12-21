@@ -31,6 +31,12 @@ export function submit(org: string | undefined, draft: Draft, id: string) {
     : unwrap(api.POST(queue, { headers, body, params: { query: { org_id: org } } }));
 }
 
+export function redact(org: string | undefined, request_id: string) {
+  return org === undefined
+    ? unwrap(api.DELETE(personal, { params: { query: { request_id } } }))
+    : unwrap(api.DELETE(queue, { params: { query: { org_id: org, request_id } } }));
+}
+
 export async function verify(org: string | undefined, draft: Draft, id: string) {
   const request_id = draft.latest?.request_id ?? id;
   const result = await conversation(org, request_id).queryFn();

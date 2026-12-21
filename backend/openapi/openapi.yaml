@@ -2180,13 +2180,55 @@ paths:
         '422':
           description: Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers.
   /api/platform/requests:
+    delete:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: redactPlatformRequest
+      summary: Remove the text of a customer's request
+      description: >
+        For an erasure request or text that should not have been shared. Replaces every message of the
+        conversation with a fixed placeholder and marks it redacted; receipts, order and the audit trail stay.
+        Repeating it changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: org_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: request_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Messages whose text was removed by this call
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestRedaction'
+        '400':
+          description: Invalid query
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '404':
+          description: Request unavailable
+        '500':
+          description: Storage unavailable
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - identity
       operationId: listVendorRequests
       summary: Read submitted messages for one tenant
-      description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+      description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before. Each read is audited to the customer.
       security:
         - bearerAuth: []
       parameters:
@@ -2272,10 +2314,12 @@ paths:
       tags:
         - identity
       operationId: listWaitingPlatformRequests
-      summary: Find active customers awaiting a response
+      summary: Find customers awaiting a response
       description: >
-        Platform support operators can page through outstanding receipts in queue order.
-        Follow-up messages keep the original position until a response or resolution.
+        Platform support operators can page through outstanding receipts. Every customer's longest-waiting
+        conversation comes first, oldest first, before any customer's second, so one customer cannot push the
+        others back. Follow-up messages keep the original wait until a response or resolution. Suspended
+        customers stay listed; archived ones do not.
         Read a conversation separately with the selected organization and request identifiers.
       security:
         - bearerAuth: []
@@ -2283,10 +2327,10 @@ paths:
         - in: query
           name: after
           required: false
-          description: Continue from the position returned on the previous page.
+          description: Continue from the cursor returned on the previous page.
           schema:
             type: string
-            pattern: '^[1-9][0-9]{0,18}$'
+            pattern: '^[1-9][0-9]{0,18}\.[0-9]{1,19}\.[1-9][0-9]{0,18}$'
       responses:
         '200':
           description: Waiting receipts, without messages or requester identities.
@@ -35626,6 +35670,41 @@ paths:
         '422':
           description: Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers.
   /api/v1/tenant/platform-requests:
+    delete:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: redactMyPlatformRequest
+      summary: Remove the text of one of my requests
+      description: >
+        Replaces every message of the conversation with a fixed placeholder and marks it redacted.
+        Receipts, order and the audit trail stay, and the conversation can continue. Repeating it changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: request_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Messages whose text was removed by this call
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestRedaction'
+        '400':
+          description: Invalid query
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '404':
+          description: Request unavailable
+        '500':
+          description: Storage unavailable
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
@@ -35697,6 +35776,8 @@ paths:
           description: Stale revision, conflicting id or invalid transition
         '422':
           description: Invalid message
+        '429':
+          description: Too many new requests from this account in a day (too_many_requests); continue an open one
         '500':
           description: Storage unavailable
   /api/v1/users:
@@ -67451,7 +67532,7 @@ components:
     PlatformRequestEvent:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [id, request_id, revision, category, action, message, vendor, created_at]
+      required: [id, request_id, revision, category, action, message, vendor, created_at, redacted]
       properties:
         id:
           type: string
@@ -67472,11 +67553,15 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+          description: The text as sent, or a fixed placeholder once redacted.
         vendor:
           type: boolean
         created_at:
           type: string
           format: date-time
+        redacted:
+          type: boolean
+          description: The conversation's text was removed; show that instead of message.
     PlatformRequestMessage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -67535,6 +67620,17 @@ components:
         revision:
           type: integer
           minimum: 1
+    PlatformRequestRedaction:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [request_id, redacted]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        redacted:
+          type: integer
+          minimum: 0
     PlatformTenantHealth:
       type: object
       required:

@@ -37,4 +37,9 @@ export const enCases = {
   "cases.category": "Request type",
   "cases.message": "Message",
   "cases.placeholder": "Describe what happened or what you need. Include a support reference if available.",
+  "cases.redact": "Remove text",
+  "cases.redactConfirm": "Remove the text of every message in this conversation? It cannot be restored; the request and its record stay.",
+  "cases.keep": "Keep text",
+  "cases.redacted": "Text removed",
+  "cases.tooMany": "This account has sent many new requests today. Continue an open request or try again tomorrow.",
 } as const;

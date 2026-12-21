@@ -8,6 +8,10 @@ function verifiedTime(obs: PublicStatus["observed_at"]) {
   return obs.state === "Verified" && obs.value ? Date.parse(obs.value) : NaN;
 }
 
+// The publisher, the collector and the API run on separate machines. Synchronized clocks agree to well
+// under a second; a time further ahead than this is a clock fault, not a fresh publication.
+export const CLOCK_SKEW_MS = 30_000;
+
 // A collector can successfully parse active.json even when the publisher has
 // stopped producing measurements. Use its explicit expiry, never the HTTP result.
 export function publicEvidence(health: OpsServiceHealth) {
@@ -18,7 +22,7 @@ export function publicEvidence(health: OpsServiceHealth) {
   const expires = verifiedTime(pub.expires_at);
   const samples = Object.values(pub.components);
   if (pub.feed_ok.state !== "Verified" || pub.feed_ok.value !== true ||
-      !(read <= evaluated && published <= evaluated && published < expires) ||
+      !(read <= evaluated + CLOCK_SKEW_MS && published <= evaluated + CLOCK_SKEW_MS && published < expires) ||
       !samples.length) return { reason: "unavailable" } as const;
   const incomplete = pub.unknown_components.state !== "Verified" || pub.unknown_components.value !== 0 ||
     samples.some((s) => s.state !== "Verified" || !s.value || s.value === "Unknown");

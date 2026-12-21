@@ -43,7 +43,7 @@ test("a tenant can recover an accepted feature request and must review a concurr
     if (req.method() === "GET") return route.fulfill({ json: { items: events, before: null } });
     const body = req.postDataJSON();
     writes.push(req.headers()["idempotency-key"]!);
-    events.unshift({ ...body, revision: body.expected_revision + 1, created_at: now, vendor: false });
+    events.unshift({ ...body, revision: body.expected_revision + 1, created_at: now, vendor: false, redacted: false });
     if (body.action === "OPEN") return route.abort("failed");
     return route.fulfill({ json: events[0] });
   });
@@ -82,14 +82,14 @@ test("a platform operator selects a customer before reading or resolving a reque
   const targets: (string | null)[] = [];
   let event: RequestEvent = {
     id: "initial", request_id: "initial", category: "SUPPORT", action: "OPEN", vendor: false,
-    message: "How to reset?", revision: 1, created_at: now,
+    message: "How to reset?", revision: 1, created_at: now, redacted: false,
   };
   await page.route(url => url.pathname === "/api/platform/requests", route => {
     const req = route.request();
     targets.push(new URL(req.url()).searchParams.get("org_id"));
     if (req.method() === "GET") return route.fulfill({ json: { items: [event], before: null } });
     const body = req.postDataJSON();
-    event = { ...body, revision: body.expected_revision + 1, vendor: true, created_at: now };
+    event = { ...body, revision: body.expected_revision + 1, vendor: true, created_at: now, redacted: false };
     return route.fulfill({ json: event });
   });
   await openBrowserTestPage(page, h.url + "?operator", page.locator("#account"));
@@ -115,10 +115,10 @@ test("the mobile worklist pages without fetching case content and opens only the
   await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
   const targets: string[][] = [];
   await page.route("**/api/platform/requests/waiting*", route => {
-    const next = new URL(route.request().url()).searchParams.get("after") === "26";
+    const next = new URL(route.request().url()).searchParams.get("after") === "1.1766275200000000.26";
     return route.fulfill({ json: {
       items: [{ org_id: org.id, request_id: next ? "next-receipt" : "first-receipt", waiting_since: now }],
-      after: next ? null : "26",
+      after: next ? null : "1.1766275200000000.26",
     } });
   });
   await page.route(url => url.pathname === "/api/platform/requests", route => {
@@ -126,7 +126,7 @@ test("the mobile worklist pages without fetching case content and opens only the
     targets.push([params.get("org_id") ?? "", params.get("request_id") ?? ""]);
     return route.fulfill({ json: { items: [{
       id: "next-receipt", request_id: "next-receipt", category: "FEATURE", action: "OPEN", vendor: false,
-      message: "A private feature request", revision: 1, created_at: now,
+      message: "A private feature request", revision: 1, created_at: now, redacted: false,
     }], before: null } });
   });
   await openBrowserTestPage(page, h.url + "?operator", page.locator("#account"));
@@ -147,3 +147,48 @@ test("the mobile worklist pages without fetching case content and opens only the
   await button(t("cases.waiting")).click();
   await expect(page.getByText("first-receipt")).toBeVisible();
 });
+
+test("a requester removes a conversation's text after confirming, and a flood is explained", async () => {
+  const { page } = h;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const event = (id: string, message: string, revision: number, vendor: boolean): RequestEvent => ({
+    id, request_id: "shared", category: "SUPPORT", action: revision === 1 ? "OPEN" : "REPLY", vendor,
+    message, revision, created_at: now, redacted: false,
+  });
+  let events = [event("answer", "We will check.", 2, true), event("shared", "My colleague's ID is in here", 1, false)];
+  const removals: (string | null)[] = [];
+  await page.route(url => url.pathname === "/api/v1/tenant/platform-requests", route => {
+    const req = route.request();
+    if (req.method() === "DELETE") {
+      removals.push(new URL(req.url()).searchParams.get("request_id"));
+      events = events.map(item => ({ ...item, message: "[redacted]", redacted: true }));
+      return route.fulfill({ json: { request_id: "shared", redacted: 2 } });
+    }
+    if (req.method() === "POST") {
+      return route.fulfill({ status: 429, json: { error: { code: "too_many_requests", message: "too many new requests today" } } });
+    }
+    return route.fulfill({ json: { items: events, before: null } });
+  });
+  await openBrowserTestPage(page, h.url, page.locator("#account"));
+  await page.locator("#account").click();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button(t("cases.title")).click();
+  await button(t("cases.view")).first().click();
+  await expect(page.getByText("My colleague's ID is in here")).toBeVisible();
+  await button(t("cases.redact")).click();
+  expect(removals).toEqual([]);
+  await expect(page.getByText(t("cases.redactConfirm"))).toBeVisible();
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await button(t("cases.keep")).click();
+  await expect(button(t("composer.verb.remove"))).toHaveCount(0);
+  await button(t("cases.redact")).click();
+  await button(t("composer.verb.remove")).click();
+  await expect(page.getByText(t("cases.redacted"))).toHaveCount(2);
+  await expect(page.getByText("My colleague's ID is in here")).toHaveCount(0);
+  await expect(page.getByText("[redacted]")).toHaveCount(0);
+  await expect(button(t("cases.redact"))).toHaveCount(0);
+  expect(removals).toEqual(["shared"]);
+  await page.locator("textarea").fill("One more question");
+  await button(t("cases.reply")).click();
+  await expect(page.getByText(t("cases.tooMany"))).toBeVisible();
+}, 60_000);

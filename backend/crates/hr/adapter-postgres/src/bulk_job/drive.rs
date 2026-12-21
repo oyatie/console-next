@@ -14,7 +14,8 @@ use uuid::Uuid;
 use super::act::{apply_batch, open_batch};
 use super::resume::next_size;
 use super::{
-    BulkAct, EmployeeBulkJob, JOB_COLUMNS, authority, batch_event, job_from_row, progress_event,
+    BulkAct, EmployeeBulkJob, FORGET, JOB_COLUMNS, authority, batch_event, job_from_row,
+    progress_event,
 };
 use crate::{HrError, HrService};
 
@@ -263,7 +264,8 @@ async fn step(
 }
 
 /// Ends the job in `state` (the people not reached stay pending), with its progress event and the act's one batch
-/// event over the whole job.
+/// event over the whole job. An ended job keeps its counts and outcome, not what it applied (a note about the
+/// people) or the grants it acted with.
 pub(super) async fn end(
     tx: &mut Transaction<'_, Postgres>,
     act: BulkAct,
@@ -273,8 +275,8 @@ pub(super) async fn end(
     error: Option<Value>,
 ) -> Result<Stepped, HrError> {
     let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE employee_bulk_jobs SET state = $3, error = $4, finished_at = now(), heartbeat_at = now() \
-          WHERE org_id = $1 AND id = $2 RETURNING {JOB_COLUMNS}"
+        "UPDATE employee_bulk_jobs SET state = $3, error = $4, finished_at = now(), heartbeat_at = now(), \
+           {FORGET} WHERE org_id = $1 AND id = $2 RETURNING {JOB_COLUMNS}"
     )))
     .bind(org.as_uuid())
     .bind(id)
