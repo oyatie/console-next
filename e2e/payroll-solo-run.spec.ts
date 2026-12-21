@@ -82,10 +82,12 @@ test("one administrator pays a month from closed attendance to issued payslips",
     await go(admin, `/people/${employee.id}`);
     await admin.getByRole("button", { name: t("identifiers.bank.record"), exact: true }).click();
     const sheet = admin.getByRole("dialog", { name: t("identifiers.bank.title") });
-    await sheet.getByLabel(t("identifiers.bank.bankName")).fill("Synthetic Bank");
-    await sheet.getByLabel(t("identifiers.bank.bankCode")).fill("004");
-    await sheet.getByLabel(t("identifiers.bank.number")).fill("12345678901234");
-    await sheet.getByLabel(t("identifiers.bank.holder")).fill(worker);
+    // Each field's name is its label and the required mark: "은행" alone also matches "은행코드".
+    const field = (label: string) => sheet.getByRole("textbox", { name: new RegExp(`^${label}\\s`) });
+    await field(t("identifiers.bank.bankName")).fill("Synthetic Bank");
+    await field(t("identifiers.bank.bankCode")).fill("004");
+    await field(t("identifiers.bank.number")).fill("12345678901234");
+    await field(t("identifiers.bank.holder")).fill(worker);
     const saved = admin.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === `/api/v1/employees/${employee.id}/bank-account`);
     await sheet.getByRole("button", { name: commitLabel({ kind: "profile", mode: "save", count: 1 }), exact: true }).click();
     expect((await saved).ok()).toBe(true);
