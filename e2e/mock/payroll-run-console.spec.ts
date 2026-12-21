@@ -889,3 +889,98 @@ test("issue payslips and see who waits for an account link, in the receipt and t
     expect(fixture.unexpected).toEqual([]);
   } finally { fixture.release(); }
 });
+
+// Moving the register to another month: while that month's run is looked up, the run on screen shows none of its totals
+// and offers none of its actions (nothing reads as the other month's); a month with no run says so; back on the run's
+// own month, its totals and actions return.
+test("another month's register hides this run's totals and actions while it is looked up, and says when it has no run", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
+  let release!: () => void;
+  const held = new Promise<void>(done => { release = done; });
+  const lookups: (string | null)[] = [];
+  await mockRoute(page, "get", "/api/v1/payroll/runs", async request => {
+    lookups.push(new URL(request.url()).searchParams.get("attribution_month"));
+    await held;
+    return { status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    const root = page.locator('[data-pattern="register-totals"]');
+    const net = fmtNumber(initialDetail.calculation!.total_net_won!);
+    await expect(root.getByRole("grid", { name: t("payroll.run.registerLabel"), exact: true }).locator("tbody tr[data-id]")).toHaveCount(10);
+    await expect(root.getByText(net).first()).toBeVisible();
+    const approve = root.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true });
+    const exportButton = root.getByRole("button", { name: t("payroll.run.export"), exact: true });
+    await expect(approve).toBeVisible();
+    await expect(exportButton).toBeVisible();
+
+    await root.getByRole("button", { name: t("attendanceRecords.toolbar.nextMonth"), exact: true }).click();
+    await expect.poll(() => lookups).toContain("2026-11");
+    await expect(root.getByText(net)).toHaveCount(0);
+    await expect(approve).toHaveCount(0);
+    await expect(exportButton).toHaveCount(0);
+
+    release();
+    await expect(root.getByText(t("payroll.run.emptyPeriod", { month: fmtMonth("2026-11") }))).toBeVisible();
+    await expect(approve).toHaveCount(0);
+
+    await root.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
+    await expect(approve).toBeVisible();
+    await expect(root.getByText(net).first()).toBeVisible();
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    release();
+    fixture.release();
+  }
+});
+
+// The register's "needs check" filter asks the server for the lines that need a check, so one on a later page is found
+// rather than the filter looking only at the page on screen.
+test("the needs-check filter asks the server for the lines that need a check", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture, runId } = await setupSaeonPayrollRun(page);
+  const reads: URLSearchParams[] = [];
+  await page.route(`**/api/v1/payroll/runs/${runId}?*`, route => { reads.push(new URL(route.request().url()).searchParams); return route.fallback(); });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    const root = page.locator('[data-pattern="register-totals"]');
+    const rows = root.getByRole("grid", { name: t("payroll.run.registerLabel"), exact: true }).locator("tbody tr[data-id]");
+    await expect(rows).toHaveCount(10);
+    // At least one line that needs a check is not among the ten the register first draws: only the server finds it.
+    const firstDrawn = saeonPayrollRunDetail({ offset: 0, limit: 50 }).lines.slice(0, 10).map(line => line.id);
+    const needing = saeonPayrollRunDetail({ offset: 0, limit: 50, attention_only: true }).lines;
+    const offScreen = needing.find(line => !firstDrawn.includes(line.id));
+    expect(offScreen).toBeDefined();
+    await root.getByRole("group", { name: t("payroll.run.filterLabel"), exact: true })
+      .getByRole("button", { name: new RegExp(t("payroll.run.attentionFilter")) }).click();
+    await expect.poll(() => reads.some(read => read.get("attention_only") === "true")).toBe(true);
+    await expect(rows.filter({ hasText: offScreen!.employee_display_name })).toHaveCount(1);
+    await expect(rows).toHaveCount(needing.length);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    fixture.release();
+  }
+});
+
+// Before its board is approved the register's workplace filter is dark: a workplace in the address narrows nothing,
+// and no workplace choice is offered.
+test("with the register filters dark, a workplace in the address narrows nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture, runId } = await setupSaeonPayrollRun(page);
+  const site = saeonUniverse.entities[0]!.workplaces[1]!;
+  const reads: URLSearchParams[] = [];
+  await page.route(`**/api/v1/payroll/runs/${runId}*`, route => { reads.push(new URL(route.request().url()).searchParams); return route.fallback(); });
+  try {
+    await page.goto(`/payroll/runs/${runId}?workplace=${site.id}`);
+    const root = page.locator('[data-pattern="register-totals"]');
+    await expect(root.getByRole("grid", { name: t("payroll.run.registerLabel"), exact: true }).locator("tbody tr[data-id]")).toHaveCount(10);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every(read => !read.has("workplace_id"))).toBe(true);
+    await expect(root.getByRole("button", { name: new RegExp(`${t("payroll.home.filter.workplace")}$`) })).toHaveCount(0);
+    await expect(root.getByText(t("payroll.run.wholeRunNote"))).toHaveCount(0);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    fixture.release();
+  }
+});
