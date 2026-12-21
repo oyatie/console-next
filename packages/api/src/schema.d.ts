@@ -30158,6 +30158,11 @@ export interface components {
             variable_period_end: string;
             /** Format: date */
             attendance_cutoff_date?: string | null;
+            /**
+             * Format: int64
+             * @description People employed in the period with no legal entity. No pay group holds them, so the run leaves them out until they are placed.
+             */
+            people_without_legal_entity?: number;
         };
         PayrollRunSummary: {
             id: components["schemas"]["Uuid"];
@@ -33401,7 +33406,7 @@ export interface components {
             unplaced_people: number;
             /**
              * Format: int64
-             * @description People employed today with no legal entity; payroll would leave them out, so go-live waits for them.
+             * @description People employed today with no legal entity; payroll leaves them out, and go-live lists them without waiting.
              */
             entity_unknown_people: number;
             /** Format: int64 */

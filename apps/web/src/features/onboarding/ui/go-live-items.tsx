@@ -60,6 +60,8 @@ function RecordFixes({ x }: { x: GoLiveItem }) {
 /** What resolves a line: its records' own fixes, the terms or a passkey in place, else the screen where it is fixed. */
 function Fixes({ x }: { x: GoLiveItem }) {
   if (x.remedy === "accept_terms") return <AcceptTerms />;
+  // People with no legal entity are placed in one call from here, beside the list that names them.
+  if (x.code === "entity_unknown_people") return <><AssignEntity /><RecordFixes x={x} /></>;
   if (x.remedy === "add_passkey") return <AddPasskey count={x.count ?? 0} />;
   if (x.records.length > 0) return <RecordFixes x={x} />;
   return <FixLink code={x.remedy} />;
@@ -91,8 +93,7 @@ export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed
                   code={current.code}
                   title={itemText(current)}
                   owner={owner}
-                  actions={current.code === "entity_unknown_people" ? <><AssignEntity /><FixLink code={current.remedy} /></>
-                    : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
+                  actions={hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
                 >
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
                 </BlockedPanel>
