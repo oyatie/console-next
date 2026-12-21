@@ -35,6 +35,8 @@ pub use openapi::OPENAPI_FRAGMENT;
 
 mod access;
 mod closed_attendance;
+mod error;
+pub(crate) use error::{RestError, rest_error_from_request_context};
 mod exports;
 mod exports_bank;
 mod exports_format;
@@ -55,17 +57,11 @@ mod runs_query;
 mod self_service;
 
 pub(crate) use access::principal_from_headers;
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::Router;
 use axum::routing::{get, post};
-use axum::{Json, Router};
-use console_kernel_core::KernelError;
-use console_payroll_adapter_postgres::{PgPayrollError, PgPayrollStore};
+use console_payroll_adapter_postgres::PgPayrollStore;
 use console_platform_auth::{JwtVerifier, PasskeyService};
-use console_platform_db::DbError;
-use console_platform_request_context::RequestContextError;
 pub(crate) use runs_query::list_runs_page;
-use serde::Serialize;
 
 pub const PAYROLL_REFERENCE_RATES_PATH: &str = "/api/v1/payroll/reference/rates";
 pub const PAYROLL_RUNS_PATH: &str = "/api/v1/payroll/runs";
@@ -232,124 +228,3 @@ pub fn router(state: PayrollRestState) -> Router {
 }
 
 pub(crate) use self_service::PageParams;
-
-#[derive(Debug, Serialize)]
-struct ErrorBody {
-    error: ErrorPayload,
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorPayload {
-    code: &'static str,
-    message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    details: Option<serde_json::Value>,
-}
-
-#[derive(Debug)]
-pub(crate) struct RestError {
-    pub(crate) status: StatusCode,
-    code: &'static str,
-    message: String,
-    details: Option<serde_json::Value>,
-}
-
-impl RestError {
-    pub(crate) fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            status,
-            code,
-            message: message.into(),
-            details: None,
-        }
-    }
-
-    pub(crate) fn with_details(mut self, details: Option<serde_json::Value>) -> Self {
-        self.details = details;
-        self
-    }
-
-    fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, "unauthorized", message)
-    }
-
-    fn unavailable(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", message)
-    }
-
-    pub(crate) fn from_kernel(err: KernelError) -> Self {
-        Self::new(
-            StatusCode::from_u16(err.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-            err.code.unwrap_or(err.kind.code()),
-            err.message,
-        )
-    }
-
-    pub(crate) fn from_store(err: PgPayrollError) -> Self {
-        match err {
-            PgPayrollError::Domain(err) => Self::from_kernel(err),
-            PgPayrollError::Db(_) => {
-                // Never leak sqlx/schema internals (OWASP A05). Log server-side.
-                tracing::error!(error = %err, "payroll store error");
-                Self::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "internal",
-                    "internal server error",
-                )
-            }
-        }
-    }
-}
-
-impl From<DbError> for RestError {
-    fn from(err: DbError) -> Self {
-        tracing::error!(error = %err, "payroll db error");
-        Self::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal",
-            "internal server error",
-        )
-    }
-}
-
-impl IntoResponse for RestError {
-    fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(ErrorBody {
-                error: ErrorPayload {
-                    code: self.code,
-                    message: self.message,
-                    details: self.details,
-                },
-            }),
-        )
-            .into_response()
-    }
-}
-
-fn rest_error_from_request_context(err: RequestContextError) -> RestError {
-    match err {
-        RequestContextError::VerifierUnavailable => {
-            RestError::unavailable("JWT verification is not configured for the payroll API")
-        }
-        RequestContextError::WrongTokenTier => {
-            RestError::unauthorized("token tier is not valid for this route")
-        }
-        RequestContextError::AccessScope(error) => RestError::from_kernel(error),
-        RequestContextError::BranchScope(message)
-        | RequestContextError::EffectivePolicy(message) => {
-            RestError::from_kernel(KernelError::internal(message))
-        }
-        RequestContextError::MissingOrg => RestError::from_kernel(KernelError::internal(
-            "no tenant context is bound to the current request",
-        )),
-        RequestContextError::MissingBearer => {
-            RestError::unauthorized("missing or malformed bearer token")
-        }
-        RequestContextError::InvalidToken => RestError::unauthorized("invalid bearer token"),
-        RequestContextError::InvalidClaim(message) => {
-            RestError::unauthorized(format!("token claim is invalid: {message}"))
-        }
-    }
-}
