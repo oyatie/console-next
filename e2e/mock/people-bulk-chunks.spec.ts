@@ -93,7 +93,7 @@ for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter 
 
 // A finished job that refused more people than one page holds: its receipt names how many it refused in all, lists
 // them a page at a time in the server's order, and offers the next page until everyone is listed.
-test("a bulk job's receipt lists every refused person a page at a time", async ({ page }) => {
+test("a bulk job's receipt lists every refused person a page at a time, and all of them as one CSV", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
   const job = queuedJob("exit_report", 1200);
@@ -123,6 +123,14 @@ test("a bulk job's receipt lists every refused person a page at a time", async (
     await expect(list.getByText("Refused Person 120", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: anyCount(t("crud.bulkJob.refusedMore", { shown: 999999, total: 120 })) })).toHaveCount(0);
     expect(pages).toEqual(["first", refused[49]!.employee_id, refused[99]!.employee_id]);
+    // The whole list as one file beside the pages: every refused person and why, read at the server's largest page.
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: t("crud.bulkJob.refusedCsv", { count: 120 }), exact: true }).click();
+    const stream = await (await saved).createReadStream();
+    const lines = Buffer.concat(await stream.toArray()).toString("utf8").replace(/^\uFEFF/, "").trim().split("\r\n");
+    expect(lines).toHaveLength(121);
+    expect(lines[0]).toBe(`${t("people.col.name")},${t("crud.bulkJob.refusedWhy")}`);
+    expect(lines.at(-1)).toBe(`Refused Person 120,${t("crud.bulkExit.refusal.out_of_scope")}`);
     await expectAxe(page, "bulk job receipt with every refused person listed");
     expect(fixture.unexpected).toEqual([]);
   } finally {
@@ -148,6 +156,8 @@ for (const width of [1440, 390] as const) test(`a running registration cancel ke
     const main = page.getByRole("main");
     await expect(main.locator('[role="row"][data-row-id]').first()).toBeVisible();
     await expect(main.locator('[aria-busy="true"]')).toHaveCount(0);
+    // The job may be acting on any of them, so none can be picked meanwhile.
+    await expect(main.locator('[role="row"][data-row-id]').first().getByRole("checkbox")).toBeDisabled();
     await fits(page, `registration cancel running ${width}`);
     await expectAxe(page, `registration cancel running ${width}`);
     expect(fixture.unexpected).toEqual([]);
