@@ -36,7 +36,7 @@ fn hourly_premiums_fixed_amounts_and_a_distinct_rate_basis() {
             item("special", Bucket::Premium, 12000, 750_000, 20000),
             night,
             item("transport", Bucket::Allowance, 30000, 1_000_000, 10000),
-            item("직책", Bucket::Allowance, 50000, 1_000_000, 10000),
+            item("rôle", Bucket::Allowance, 50000, 1_000_000, 10000),
         ],
         Exact,
     )
